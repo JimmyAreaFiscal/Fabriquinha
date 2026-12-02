@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, constants, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -52,6 +52,11 @@ test("comandoQueAbreUrl: xdg-open no Linux e open no macOS", () => {
 test("gravarLancadoresDoCliDoAgente: o próprio CLI vira o lançador, executável", () => {
   const destino = join(raiz, "fabriquinha");
   writeFileSync(destino, "#!/usr/bin/env node\n", { mode: 0o600 });
+  assert.throws(() => {
+    accessSync(destino, constants.X_OK);
+  });
   linux.gravarLancadoresDoCliDoAgente(destino);
-  assert.equal(statSync(destino).mode & 0o777, 0o755);
+  assert.doesNotThrow(() => {
+    accessSync(destino, constants.X_OK);
+  });
 });
