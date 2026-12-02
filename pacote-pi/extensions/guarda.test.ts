@@ -14,7 +14,6 @@ test("barra quem cria, altera, reabre ou faz merge de PR pelo gh ou pelo az (P1 
     "gh api repos/d/r/pulls -f title=x",
     "az repos pr create --title t",
     "az repos pr update --id 9 --status completed",
-    // Os demais subcomandos da lista do P1 §3.1, e os separadores, as crases e a substituição.
     ...["new", "close", "ready", "review", "comment"].map((sub) => `gh pr ${sub} 1`),
     ...["set-vote", "reviewer", "work-item"].map((sub) => `az repos pr ${sub} --id 9`),
     "true || gh pr close 1",
@@ -25,7 +24,11 @@ test("barra quem cria, altera, reabre ou faz merge de PR pelo gh ou pelo az (P1 
     "echo `gh pr create`",
     "x=$(gh pr create)",
     "/opt/az repos pr create",
-    // Opções antes e depois de `pr`, com o valor separado ou com `=`; na dúvida se a opção leva valor, barra.
+    '"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 1',
+    "GH.EXE pr create",
+    "az.cmd repos pr create --title x",
+    "C:\\tools\\gh.bat pr close 1",
+    "gh.ps1 pr edit 1",
     "gh --repo dono/r pr create",
     "gh --repo=dono/r pr merge 1",
     "gh pr -R dono/r create",
@@ -42,7 +45,9 @@ test("libera as leituras de PR e o que não mexe em PR (P1 §6)", () => {
   for (const comando of [
     "gh pr view 12 --json state",
     "gh pr list",
-    // O subcomando é a primeira palavra depois de `pr` que não é opção: o resto da linha não conta.
+    "gh.exe pr view 1",
+    "ghx pr create",
+    "mygh.exe pr create",
     "gh pr list --label ready",
     "gh pr list --search review",
     "gh pr view 12 --comments --json reviews",
@@ -60,7 +65,6 @@ test("libera as leituras de PR e o que não mexe em PR (P1 §6)", () => {
     "az repos pr list --status create",
     "az repos pr show --id 9 --query reviewer",
     "npm test && git status",
-    // `pr` e `create` sem o `gh` antes, no mesmo trecho.
     "pr create; gh status",
   ])
     assert.equal(bloqueio(comando), null, comando);
@@ -70,7 +74,7 @@ test('recusa `echo "gh pr create"`, o falso positivo aceito (P1 §3.1)', () => {
   assert.equal(bloqueio('echo "gh pr create"'), RECUSA);
 });
 
-test("a extensão responde no tool_call do bash com block e reason, sem terminate, e ignora as outras ferramentas", () => {
+test("a extensão responde no tool_call do bash e do powershell com block e reason, sem terminate, e ignora as outras ferramentas", () => {
   const tratadores: Record<string, (evento: { toolName: string; input: { command: string } }) => unknown> = {};
   guarda({
     on(nome, tratador) {
@@ -83,7 +87,27 @@ test("a extensão responde no tool_call do bash com block e reason, sem terminat
     block: true,
     reason: RECUSA,
   });
+  assert.deepEqual(tratador({ toolName: "powershell", input: { command: "gh pr create --fill" } }), {
+    block: true,
+    reason: RECUSA,
+  });
+  assert.deepEqual(tratador({ toolName: "powershell", input: { command: "GH.EXE pr create" } }), {
+    block: true,
+    reason: RECUSA,
+  });
+  assert.deepEqual(tratador({ toolName: "powershell", input: { command: "az.cmd repos pr create --title x" } }), {
+    block: true,
+    reason: RECUSA,
+  });
+  assert.deepEqual(
+    tratador({ toolName: "bash", input: { command: '"C:\\Program Files\\GitHub CLI\\gh.exe" pr merge 1' } }),
+    {
+      block: true,
+      reason: RECUSA,
+    },
+  );
   assert.equal(tratador({ toolName: "bash", input: { command: "gh pr view 1" } }), undefined);
+  assert.equal(tratador({ toolName: "powershell", input: { command: "gh.exe pr view 1" } }), undefined);
   assert.equal(tratador({ toolName: "write", input: { command: "gh pr create" } }), undefined);
 });
 
