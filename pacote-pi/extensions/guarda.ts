@@ -1,16 +1,21 @@
-// Extensão `guarda` do pacote P1 `pi-fabriquinha` (P1 §3.1): a segunda camada contra PR criado pelo agente (F5 §5.0).
-// No `tool_call` do `bash`, recusa o comando que cria, altera, reabre ou faz merge de PR pelo `gh` ou pelo `az`; o pi
-// devolve o `reason` ao modelo como erro da ferramenta, e o agente segue o trabalho. Não importa o pacote do pi.
+/**
+ * Extensão `guarda` do pacote P1 `pi-fabriquinha` (P1 §3.1): a segunda camada contra PR criado pelo agente (F5 §5.0).
+ * No `tool_call` do `bash` e do `powershell`, recusa o comando que cria, altera, reabre ou faz merge de PR pelo `gh` ou
+ * pelo `az`; o pi devolve o `reason` ao modelo como erro da ferramenta, e o agente segue o trabalho. Não importa o
+ * pacote do pi.
+ */
 
 const RECUSA = "Somente a Fabriquinha cria e altera PR. Termine o seu ticket; ela publica o PR no encerramento.";
 
 type Teste = (palavra: string) => boolean;
 
-/** O programa pelo nome ou por um caminho terminado nele (`/usr/bin/gh`). */
+/** O programa pelo nome do arquivo: último segmento do caminho (`/` ou `\`), sem maiúsculas e sem `.exe`, `.cmd`, `.bat` e `.ps1`. */
 const programa =
   (nome: string): Teste =>
   (palavra) =>
-    palavra === nome || palavra.endsWith("/" + nome);
+    String(palavra.split(/[/\\]/).pop())
+      .toLowerCase()
+      .replace(/\.(exe|cmd|bat|ps1)$/, "") === nome;
 const umDe =
   (...nomes: string[]): Teste =>
   (palavra) =>
@@ -73,7 +78,7 @@ export function bloqueio(comando: string): string | null {
   return mexe ? RECUSA : null;
 }
 
-/** O que a ferramenta `bash` recebe. */
+/** O que as ferramentas `bash` e `powershell` recebem. */
 interface Entrada {
   command: string;
 }
@@ -88,7 +93,8 @@ interface Pi {
 
 export default function guarda(pi: Pi): void {
   pi.on("tool_call", (evento) => {
-    const reason = evento.toolName === "bash" ? bloqueio(evento.input.command) : null;
+    const reason =
+      evento.toolName === "bash" || evento.toolName === "powershell" ? bloqueio(evento.input.command) : null;
     return reason === null ? undefined : { block: true, reason };
   });
 }
