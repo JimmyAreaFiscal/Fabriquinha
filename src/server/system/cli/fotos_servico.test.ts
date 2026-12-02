@@ -1,5 +1,3 @@
-// Fotos do CLI de serviço, gravadas do código de antes da refatoração da I-282: stdout, stderr e código de saída
-// byte a byte para servidor e abrir. Nenhum valor esperado muda depois.
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -7,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { after, test } from "node:test";
-import { comandoDoNavegador, executarFabriquinha as principal } from "../executar_fabriquinha.ts";
+import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
+import { executarFabriquinha as principal } from "../executar_fabriquinha.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-fotos-servico-"));
 after(() => {
@@ -77,7 +76,7 @@ test("foto servidor: sobe o serviço e escreve a porta; porta ocupada é recusad
 test("foto abrir: abre o navegador na URL de web.url; sem o arquivo é recusado; opção desconhecida é uso inválido", async () => {
   const raiz = mkdtempSync(join(base, "abrir-"));
   const bin = mkdtempSync(join(base, "bin-"));
-  const navegador = join(bin, comandoDoNavegador(process.platform));
+  const navegador = join(bin, plataformaDoSistema().comandoQueAbreUrl("").programa);
   writeFileSync(navegador, "#!/bin/sh\n");
   chmodSync(navegador, 0o755);
   const env = { FABRIQUINHA_ROOT: raiz, PATH: bin };
