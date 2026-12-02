@@ -87,7 +87,7 @@ async function dependenciasDaWorktreeIguaisAsDaImagem(ambiente: Ambiente, caminh
 }
 
 /**
- * F5 §3.2: cada comando com /bin/sh -c, na worktree, em ordem, parando no primeiro que falhar. Fora da fila git.
+ * F5 §3.2: cada comando no shell da Plataforma, na worktree, em ordem, parando no primeiro que falhar. Fora da fila git.
  * Antes da `preparacao`, a `instalacao` roda no Ambiente sem dependências prontas e também no que as traz quando os
  * arquivos de dependências da worktree diferem dos da imagem (a worktree nasce da branch da demanda, a imagem da base);
  * com eles iguais, ela é pulada e a worktree só é ligada às dependências da imagem.
