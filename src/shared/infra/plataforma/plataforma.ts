@@ -11,6 +11,12 @@ export interface ComandoDoSistema {
 
 /** O que muda de um sistema operacional do host para outro; o Ambiente (host ou container) é independente dela. */
 export interface Plataforma {
+  /**
+   * O processo lançado lidera um grupo novo, que `encerrarArvoreDeProcessos` alcança inteiro. No Windows, `detached`
+   * tira o console do filho (o PowerShell falha ao ajustar a codificação e cada neto abre uma janela), e o taskkill já
+   * alcança a árvore pelo PID: lá o filho nasce sem `detached`, com um console escondido.
+   */
+  readonly processoLideraGrupoProprio: boolean;
   /** O shell que roda um comando configurado pelo Auditor, com stderr junto do stdout na ordem em que saem. */
   comandoDoShell(comando: string, env?: NodeJS.ProcessEnv): ComandoDoSistema;
   /** Encerra o processo `pid` e os descendentes dele; árvore que já acabou é ignorada. */

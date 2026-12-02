@@ -79,6 +79,7 @@ export function criarWindows({
   executarSincrono = spawnSync,
 }: Dependencias = {}): Plataforma {
   return {
+    processoLideraGrupoProprio: false,
     comandoDoShell(comando, env = process.env) {
       const shell = acharExecutavelNoPath("pwsh", env, existeNoDisco) ?? "powershell.exe";
       return {

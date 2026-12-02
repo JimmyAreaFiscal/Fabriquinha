@@ -16,6 +16,10 @@ test("comandoDoShell: /bin/sh -c com o stderr junto do stdout na mesma linha do 
   assert.deepEqual(linux.comandoDoShell("echo oi"), { programa: "/bin/sh", argumentos: ["-c", "exec 2>&1; echo oi"] });
 });
 
+test("o processo lidera um grupo próprio, que o sinal alcança inteiro", () => {
+  assert.equal(linux.processoLideraGrupoProprio, true);
+});
+
 test("encerrarArvoreDeProcessos: manda o sinal ao grupo inteiro", (t) => {
   const kill = t.mock.method(process, "kill", () => true);
   linux.encerrarArvoreDeProcessos(321, "SIGKILL");

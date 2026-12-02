@@ -5,6 +5,7 @@ const PROGRAMA_QUE_ABRE_URL = { linux: "xdg-open", darwin: "open" } as const;
 
 export function criarPosix(sistema: keyof typeof PROGRAMA_QUE_ABRE_URL): Plataforma {
   return {
+    processoLideraGrupoProprio: true,
     comandoDoShell: (comando) => ({ programa: "/bin/sh", argumentos: ["-c", `exec 2>&1; ${comando}`] }),
     encerrarArvoreDeProcessos(pid, sinal) {
       try {

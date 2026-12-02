@@ -53,7 +53,8 @@ function rodar(
 ): Promise<Saida> {
   return new Promise((resolve, reject) => {
     const { programa, argumentos, windowsVerbatimArguments } = comandoDoSistema();
-    const detached = limiteMs !== undefined;
+    const comLimite = limiteMs !== undefined;
+    const detached = comLimite && plataformaDoSistema().processoLideraGrupoProprio;
     const filho = spawn(programa, argumentos, {
       env,
       cwd,
@@ -66,7 +67,7 @@ function rodar(
     let saida = "";
     let erro = "";
     let limiteEstourado = false;
-    const relogio = detached
+    const relogio = comLimite
       ? setTimeout(() => {
           limiteEstourado = true;
           sinalNoGrupo(Number(filho.pid), "SIGKILL");

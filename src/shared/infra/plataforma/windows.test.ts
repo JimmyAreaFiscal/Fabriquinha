@@ -32,6 +32,10 @@ test("comandoDoShell: o roteiro vai em Base64, sem quebra de linha nem aspas na 
   assert.ok(roteiroDecodificado(argumentos).includes(`& {\n${comando}\n}`));
 });
 
+test("o processo não lidera grupo próprio: sem `detached` ele nasce com um console escondido, que o PowerShell e os netos usam", () => {
+  assert.equal(windows.processoLideraGrupoProprio, false);
+});
+
 test("comandoDoShell: sem pwsh, cai no powershell.exe", () => {
   const { programa } = plataformaComArquivos().comandoDoShell("exit 3", { PATH: "C:\\a" });
   assert.equal(programa, "powershell.exe");

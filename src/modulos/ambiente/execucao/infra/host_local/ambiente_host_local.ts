@@ -37,11 +37,12 @@ export class AmbienteHostLocal implements Ambiente {
   }
 
   lancar({ programa, argumentos, cwd, env }: ComandoNoAmbiente): ProcessoNoAmbiente {
-    const executavel = plataformaDoSistema().resolverExecutavel(programa, argumentos, env);
+    const plataforma = plataformaDoSistema();
+    const executavel = plataforma.resolverExecutavel(programa, argumentos, env);
     const filho = spawn(executavel.programa, executavel.argumentos, {
       cwd,
       env,
-      detached: true,
+      detached: plataforma.processoLideraGrupoProprio,
       windowsHide: true,
       windowsVerbatimArguments: executavel.windowsVerbatimArguments,
       stdio: ["pipe", "pipe", "pipe"],
