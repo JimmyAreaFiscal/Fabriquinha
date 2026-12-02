@@ -215,6 +215,31 @@ test("stdout: cada objeto JSON vira evento; texto solto, null e número vão par
   }
 });
 
+test("ambiente: no Windows a chave Path do sistema é preservada, sem segunda chave de PATH", () => {
+  const pathOriginal = process.env.PATH;
+  delete process.env.PATH;
+  process.env.Path = "C:\\Windows";
+  try {
+    const env = harness.variaveisDeAmbiente("/r/execucoes/E-7");
+    const chavesDoPath = Object.keys(env).filter((chave) => chave.toUpperCase() === "PATH");
+    assert.deepEqual(chavesDoPath, ["Path"]);
+    assert.equal(env.Path, `${PACOTE}/bin:C:\\Windows`);
+  } finally {
+    delete process.env.Path;
+    process.env.PATH = pathOriginal;
+  }
+});
+
+test("ambiente: sem PATH no serviço, só pacote-pi/bin", () => {
+  const pathOriginal = process.env.PATH;
+  delete process.env.PATH;
+  try {
+    assert.equal(harness.variaveisDeAmbiente("/r/execucoes/E-7").PATH, `${PACOTE}/bin`);
+  } finally {
+    process.env.PATH = pathOriginal;
+  }
+});
+
 test("padrões do Auditor: o pi do PATH", () => {
   delete process.env.FABRIQUINHA_PI;
   assert.equal(harness.binarioPi(), "pi");
