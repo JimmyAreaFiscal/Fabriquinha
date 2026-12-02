@@ -49,7 +49,10 @@ test("comandoQueAbreUrl: xdg-open no Linux e open no macOS", () => {
   });
 });
 
-test("gravarLancadoresDoCliDoAgente: o próprio CLI vira o lançador, executável", () => {
+const SEM_BIT_DE_EXECUCAO =
+  process.platform === "win32" && "o Windows não tem bit de execução: o acesso X_OK sempre passa";
+
+test("gravarLancadoresDoCliDoAgente: o próprio CLI vira o lançador, executável", { skip: SEM_BIT_DE_EXECUCAO }, () => {
   const destino = join(raiz, "fabriquinha");
   writeFileSync(destino, "#!/usr/bin/env node\n", { mode: 0o600 });
   assert.throws(() => {
