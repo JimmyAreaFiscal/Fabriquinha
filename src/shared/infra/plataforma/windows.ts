@@ -15,6 +15,10 @@ const roteiroDoPowershell = (comando: string): string =>
     "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
   ].join("\n");
 
+/** `-EncodedCommand` (UTF-16LE em Base64) não deixa a linha de comando do Windows cortar o roteiro nas quebras de linha nem nas aspas. */
+const roteiroEmBase64 = (comando: string): string =>
+  Buffer.from(roteiroDoPowershell(comando), "utf16le").toString("base64");
+
 const CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE = '@node "%~dp0fabriquinha" %*\r\n';
 
 type ExecutorSincrono = (programa: string, argumentos: string[], opcoes: SpawnSyncOptions) => unknown;
@@ -79,7 +83,7 @@ export function criarWindows({
       const shell = acharExecutavelNoPath("pwsh", env, existeNoDisco) ?? "powershell.exe";
       return {
         programa: shell,
-        argumentos: ["-NoProfile", "-NonInteractive", "-Command", roteiroDoPowershell(comando)],
+        argumentos: ["-NoProfile", "-NonInteractive", "-EncodedCommand", roteiroEmBase64(comando)],
       };
     },
     encerrarArvoreDeProcessos(pid) {

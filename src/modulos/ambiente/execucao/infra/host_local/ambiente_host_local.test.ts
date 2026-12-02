@@ -65,11 +65,21 @@ test("passado o limite, mata a árvore inteira, não só o processo lançado", a
   assert.ok(Date.now() - inicio < 10_000);
 });
 
-test("o limite vale também para o filho que segura o stdout depois que o pai saiu", async () => {
-  const saida = await ambiente.executar(comandoNode(PAI_QUE_SAI_COM_UM_FILHO_QUE_SEGURA_O_STDOUT, { limiteMs: 1500 }));
-  assert.equal(saida.limiteEstourado, true);
-  assert.equal(saida.codigo, 0);
-});
+const NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS =
+  process.platform === "win32" &&
+  "no Windows o close não espera o neto órfão, e o taskkill /T não alcança neto cujo pai já morreu (aceito na demanda)";
+
+test(
+  "o limite vale também para o filho que segura o stdout depois que o pai saiu",
+  { skip: NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS },
+  async () => {
+    const saida = await ambiente.executar(
+      comandoNode(PAI_QUE_SAI_COM_UM_FILHO_QUE_SEGURA_O_STDOUT, { limiteMs: 1500 }),
+    );
+    assert.equal(saida.limiteEstourado, true);
+    assert.equal(saida.codigo, 0);
+  },
+);
 
 test("com `ultimosBytes`, guarda só o fim de cada saída", async () => {
   const saida = await ambiente.executar(
