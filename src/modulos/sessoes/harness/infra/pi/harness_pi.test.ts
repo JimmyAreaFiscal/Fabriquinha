@@ -177,7 +177,7 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
     pi.enviar({ type: "prompt", message: "oi" });
     assert.equal(await pi.saiu, -2);
     await pi.parar();
-    assert.match(readFileSync(log, "utf8"), /pi: spawn .*nao-existe ENOENT/);
+    assert.match(readFileSync(log, "utf8"), /pi: não foi possível rodar .*nao-existe: spawn .*nao-existe ENOENT/);
   } finally {
     delete process.env.FABRIQUINHA_PI;
   }

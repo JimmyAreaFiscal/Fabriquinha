@@ -1,7 +1,12 @@
-// O Ambiente que é o próprio host do serviço: embrulha `infra/processo.ts` e o spawn do pi.
 import { spawn } from "node:child_process";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { executar, executarNoShell, sinalNoGrupo } from "../../../../../shared/infra/processo.ts";
+import {
+  erroDeProgramaQueNaoRodou,
+  executar,
+  executarNoShell,
+  sinalNoGrupo,
+} from "../../../../../shared/infra/processo.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import type {
   Ambiente,
   ComandoNoAmbiente,
@@ -12,6 +17,7 @@ import type {
 
 const ID_DO_HOST_LOCAL = "host_local";
 
+/** O Ambiente que é o próprio host do serviço: embrulha `infra/processo.ts` e o spawn do pi. */
 export class AmbienteHostLocal implements Ambiente {
   readonly id = ID_DO_HOST_LOCAL;
   readonly processosMorremComOServico = true;
@@ -31,7 +37,15 @@ export class AmbienteHostLocal implements Ambiente {
   }
 
   lancar({ programa, argumentos, cwd, env }: ComandoNoAmbiente): ProcessoNoAmbiente {
-    const filho = spawn(programa, argumentos, { cwd, env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
+    const executavel = plataformaDoSistema().resolverExecutavel(programa, argumentos, env);
+    const filho = spawn(executavel.programa, executavel.argumentos, {
+      cwd,
+      env,
+      detached: true,
+      windowsHide: true,
+      windowsVerbatimArguments: executavel.windowsVerbatimArguments,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     return {
       identificador: { ambiente_id: this.id, grupo_processo: Number(filho.pid) },
       stdin: filho.stdin,
@@ -39,7 +53,9 @@ export class AmbienteHostLocal implements Ambiente {
       stderr: filho.stderr,
       saiu: new Promise((resolve) => filho.on("close", resolve)),
       aoFalhar(ouvinte) {
-        filho.on("error", ouvinte);
+        filho.on("error", (falha) => {
+          ouvinte(erroDeProgramaQueNaoRodou(programa, falha));
+        });
         filho.stdin.on("error", ouvinte);
       },
     };
@@ -66,7 +82,8 @@ export class AmbienteHostLocal implements Ambiente {
     return caminhoNoHost;
   }
 
+  /** O processo do host local enxerga as pastas da Fabriquinha onde elas estão. */
   abrigarProcesso(): void {
-    // O processo do host local enxerga as pastas da Fabriquinha onde elas estão.
+    return;
   }
 }
