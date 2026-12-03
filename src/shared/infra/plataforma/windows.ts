@@ -1,0 +1,118 @@
+import { spawnSync, type SpawnSyncOptions } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+import { win32 } from "node:path";
+import type { ComandoDoSistema, Plataforma } from "./plataforma.ts";
+
+const EXTENSOES_PADRAO_DO_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+const METACARACTERES_DO_CMD = /([()\][%!^"`<>&|;, *?])/g;
+const ARQUIVO_DE_LOTE = /\.(cmd|bat)$/i;
+const LIMITE_DO_TASKKILL_MS = 10_000;
+
+/**
+ * O comando segue em Base64 e vira bloco em tempo de execução: o erro de sintaxe lança uma exceção que o roteiro manda
+ * para a saída. Se o comando fosse parte do roteiro, o PowerShell recusaria o roteiro inteiro e não escreveria nada.
+ */
+const roteiroDoPowershell = (comando: string): string =>
+  [
+    "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)",
+    `try { $bloco = [scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(comando).toString("base64")}'))) } catch { $_.Exception.GetBaseException().Message; exit 1 }`,
+    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ } } | Out-String -Stream",
+    "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
+  ].join("\n");
+
+/** `-EncodedCommand` (UTF-16LE em Base64) não deixa a linha de comando do Windows cortar o roteiro nas quebras de linha nem nas aspas. */
+const roteiroEmBase64 = (comando: string): string =>
+  Buffer.from(roteiroDoPowershell(comando), "utf16le").toString("base64");
+
+const CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE = '@node "%~dp0fabriquinha" %*\r\n';
+
+type ExecutorSincrono = (programa: string, argumentos: string[], opcoes: SpawnSyncOptions) => unknown;
+
+interface Dependencias {
+  existeNoDisco?: (caminho: string) => boolean;
+  executarSincrono?: ExecutorSincrono;
+}
+
+function valorDaVariavel(env: NodeJS.ProcessEnv, nome: string): string | undefined {
+  return Object.entries(env).find(([chave]) => chave.toUpperCase() === nome)?.[1];
+}
+
+const escaparParaCmd = (texto: string): string => texto.replace(METACARACTERES_DO_CMD, "^$1");
+
+function entreAspasParaCreateProcess(argumento: string): string {
+  let escapado = "";
+  let barrasPendentes = 0;
+  for (const caractere of argumento) {
+    if (caractere === "\\") {
+      barrasPendentes++;
+    } else {
+      const barrasDeEscape = caractere === '"' ? barrasPendentes * 2 + 1 : barrasPendentes;
+      escapado += "\\".repeat(barrasDeEscape) + caractere;
+      barrasPendentes = 0;
+    }
+  }
+  return `"${escapado}${"\\".repeat(barrasPendentes * 2)}"`;
+}
+
+function comandoNoCmd(linha: string): ComandoDoSistema {
+  return { programa: "cmd.exe", argumentos: ["/d", "/s", "/c", `"${linha}"`], windowsVerbatimArguments: true };
+}
+
+function acharExecutavelNoPath(
+  nome: string,
+  env: NodeJS.ProcessEnv,
+  existeNoDisco: (caminho: string) => boolean,
+): string | undefined {
+  const extensoes = (valorDaVariavel(env, "PATHEXT") ?? EXTENSOES_PADRAO_DO_PATHEXT).split(";").filter(Boolean);
+  const jaTemExtensao = extensoes.some((extensao) => nome.toUpperCase().endsWith(extensao.toUpperCase()));
+  const nomesPossiveis = jaTemExtensao ? [nome] : extensoes.map((extensao) => nome + extensao);
+  const temDiretorio = /[\\/]/.test(nome);
+  const diretoriosDeBusca = temDiretorio
+    ? [""]
+    : (valorDaVariavel(env, "PATH") ?? "")
+        .split(win32.delimiter)
+        .map((diretorio) => diretorio.replaceAll('"', ""))
+        .filter(Boolean);
+  return diretoriosDeBusca
+    .flatMap((diretorio) => nomesPossiveis.map((possivel) => win32.join(diretorio, possivel)))
+    .find(existeNoDisco);
+}
+
+/** @testes os testes injetam o disco e o taskkill; a produção usa só o `windows` pronto */
+export function criarWindows({
+  existeNoDisco = existsSync,
+  executarSincrono = spawnSync,
+}: Dependencias = {}): Plataforma {
+  return {
+    processoLideraGrupoProprio: false,
+    comandoDoShell(comando, env = process.env) {
+      const shell = acharExecutavelNoPath("pwsh", env, existeNoDisco) ?? "powershell.exe";
+      return {
+        programa: shell,
+        argumentos: ["-NoProfile", "-NonInteractive", "-EncodedCommand", roteiroEmBase64(comando)],
+      };
+    },
+    encerrarArvoreDeProcessos(pid) {
+      executarSincrono("taskkill", ["/T", "/F", "/PID", String(pid)], {
+        stdio: "ignore",
+        windowsHide: true,
+        timeout: LIMITE_DO_TASKKILL_MS,
+      });
+    },
+    resolverExecutavel(nome, argumentos, env) {
+      const caminho = acharExecutavelNoPath(nome, env, existeNoDisco);
+      if (caminho === undefined) return { programa: nome, argumentos };
+      if (!ARQUIVO_DE_LOTE.test(caminho)) return { programa: caminho, argumentos };
+      const argumentosEscapados = argumentos.map((argumento) =>
+        escaparParaCmd(escaparParaCmd(entreAspasParaCreateProcess(argumento))),
+      );
+      return comandoNoCmd([escaparParaCmd(caminho), ...argumentosEscapados].join(" "));
+    },
+    comandoQueAbreUrl: (url) => comandoNoCmd(`start "" ${escaparParaCmd(url)}`),
+    gravarLancadoresDoCliDoAgente: (destino) => {
+      writeFileSync(`${destino}.cmd`, CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE);
+    },
+  };
+}
+
+export const windows = criarWindows();

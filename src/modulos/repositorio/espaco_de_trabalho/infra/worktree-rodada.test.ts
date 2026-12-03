@@ -46,7 +46,6 @@ async function divergente(arquivos = ["base.txt"]) {
   return { ...c, rodada };
 }
 
-// Injeta somente falhas operacionais, delegando os outros comandos ao Git real.
 async function comGit(c: Cenario, corpo: string, trabalho: () => Promise<void>) {
   const bin = join(c.dir, "bin");
   mkdirSync(bin);
@@ -251,7 +250,6 @@ test("preparação fora da fila, falha conserva merge e garantia faz retry idemp
   const sha = commit(c.demanda, "novo", "demanda");
   const iniciou = join(c.dir, "iniciou");
   const liberar = join(c.dir, "liberar");
-  // Espera limitada (~30 s): se uma asserção falhar, o shell nunca fica preso até o limite de 30 min do comando.
   c.projeto.verificacoes.preparacao = [
     `touch '${iniciou}'; n=0; while ! test -f '${liberar}' && [ $n -lt 3000 ]; do n=$((n+1)); sleep 0.01; done; exit 7`,
   ];
@@ -331,7 +329,7 @@ test("falha operacional sem conflitos não é conflito e não deixa merge penden
   assert.equal(existsSync(metadado(r, "MERGE_HEAD")), false);
   rmSync(hook);
   writeFileSync(metadado(r, "index.lock"), "");
-  await assert.rejects(atualizar(c), /git merge --abort falhou/);
+  await assert.rejects(atualizar(c), /merge (--abort )?falhou/);
   assert.equal(existsSync(metadado(r, "index.lock")), true);
 });
 

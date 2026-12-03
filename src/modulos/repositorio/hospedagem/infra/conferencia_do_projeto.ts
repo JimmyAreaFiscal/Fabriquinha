@@ -1,9 +1,8 @@
-// Conferência do projeto antes de C19 (F5 §2): para no primeiro problema, com a mensagem do que fazer.
+import { resolve } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { Hospedagem, ProjetoDoRepositorio } from "../../git/publico.ts";
 import { executar, git } from "../../../../shared/infra/processo.ts";
 
-// F5 §2.1. O `usuario@` opcional nas URLs HTTPS do Azure é o formato que o próprio botão Clone do Azure DevOps dá.
 const REMOTOS: [RegExp, Hospedagem][] = [
   [/^https:\/\/github\.com\/[^/\s]+\/[^/\s]+$/, "github"],
   [/^git@github\.com:[^/\s]+\/[^/\s]+$/, "github"],
@@ -27,8 +26,7 @@ export async function conferirProjeto({
   if (topo.codigo !== 0) {
     throw new ErroDeRegra(`${repo} não é um repositório git`, "informe o caminho da raiz de um clone do projeto");
   }
-  // Literal, como o F5 pede: "/x/repo/" ou um symlink não viram um segundo projeto para o mesmo repositório.
-  const raiz = topo.saida.trim();
+  const raiz = resolve(topo.saida.trim());
   if (raiz !== repo) {
     throw new ErroDeRegra(`${repo} não é a raiz do repositório git`, `informe a raiz, ${raiz}`);
   }
@@ -54,7 +52,6 @@ export async function conferirProjeto({
     );
   }
 
-  // O padrão começa com refs/heads/: um branch_base como "--upload-pack=…" nunca vira opção do git.
   const ref = `refs/heads/${branch_base}`;
   const remoto = await git(repo, "ls-remote", "--heads", "origin", ref);
   if (remoto.codigo !== 0) {
@@ -63,7 +60,6 @@ export async function conferirProjeto({
       "confira o acesso ao remoto com git ls-remote origin",
     );
   }
-  // ls-remote casa pelo fim do nome (main casaria feature/main): confere a ref exata.
   if (!remoto.saida.split("\n").some((linha) => linha.endsWith(`\t${ref}`))) {
     throw new ErroDeRegra(`a branch ${branch_base} não existe no origin`, "informe uma branch base já publicada");
   }

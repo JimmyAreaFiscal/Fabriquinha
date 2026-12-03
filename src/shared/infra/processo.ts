@@ -1,4 +1,3 @@
-// Roda um comando externo com `spawn` e argumentos em lista, sem shell: nenhum argumento vira comando.
 import { type ChildProcessByStdio, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -6,20 +5,26 @@ import { join } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { LIMITE_COMANDO_MS } from "../nucleo/primitivos.ts";
+import { type ComandoDoSistema, plataformaDoSistema } from "./plataforma/plataforma.ts";
 
 /**
- * `sinal` para o grupo de processos `pgid` inteiro. Grupo que já acabou é ignorado: quem ainda segura o stdout saiu
- * do grupo (setsid) e não é alcançável daqui.
+ * Encerra o grupo de processos `pgid` inteiro pela Plataforma do host. Grupo que já acabou é ignorado: quem ainda
+ * segura o stdout saiu do grupo (setsid) e não é alcançável daqui.
  */
 export function sinalNoGrupo(pgid: number, sinal: NodeJS.Signals): void {
-  try {
-    process.kill(-pgid, sinal);
-  } catch {
-    // ESRCH: o grupo já acabou.
-  }
+  plataformaDoSistema().encerrarArvoreDeProcessos(pgid, sinal);
+}
+
+/** O erro de um programa que nem chega a rodar (ex.: não está instalado). */
+export function erroDeProgramaQueNaoRodou(programa: string, falha: Error): ErroDeRegra {
+  return new ErroDeRegra(
+    `não foi possível rodar ${programa}: ${falha.message}`,
+    `instale ${programa} ou confira o PATH`,
+  );
 }
 
 interface Saida {
+  /** `null` quando o comando morreu por sinal ou foi morto pelo limite (no Windows o taskkill deixa o código 1, não um sinal). */
   codigo: number | null;
   saida: string;
   erro: string;
@@ -41,33 +46,36 @@ interface Opcoes {
 /**
  * Espera o comando terminar e devolve o código de saída, o stdout e o stderr. O stdin leva só a `entrada`, e fecha:
  * o comando nunca espera resposta de quem não está ali. Só lança se o programa nem chega a rodar (ex.: não está
- * instalado).
+ * instalado). Com limite, o filho lidera um grupo novo, para o encerramento pegar também os netos.
  */
-export function executar(
-  comando: string,
-  args: readonly string[],
-  { env = process.env, cwd, limiteMs, ultimos = Infinity, entrada }: Opcoes = {},
+function rodar(
+  comandoDoSistema: () => ComandoDoSistema,
+  { env = process.env, cwd, limiteMs, ultimos = Infinity, entrada }: Opcoes,
 ): Promise<Saida> {
   return new Promise((resolve, reject) => {
-    // Com limite, o filho lidera um grupo novo, para o SIGKILL no grupo pegar também os netos.
-    const detached = limiteMs !== undefined;
-    const filho = spawn(comando, args, {
+    const { programa, argumentos, windowsVerbatimArguments } = comandoDoSistema();
+    const comLimite = limiteMs !== undefined;
+    const detached = comLimite && plataformaDoSistema().processoLideraGrupoProprio;
+    const filho = spawn(programa, argumentos, {
       env,
       cwd,
       detached,
+      windowsHide: true,
+      windowsVerbatimArguments,
       stdio: [entrada === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     }) as ChildProcessByStdio<Writable | null, Readable, Readable>;
     filho.stdin?.end(entrada);
     let saida = "";
     let erro = "";
     let limiteEstourado = false;
-    const relogio = detached
+    let morridoPeloLimite = false;
+    const relogio = comLimite
       ? setTimeout(() => {
           limiteEstourado = true;
+          morridoPeloLimite = filho.exitCode === null;
           sinalNoGrupo(Number(filho.pid), "SIGKILL");
         }, limiteMs)
       : undefined;
-    // Corta só quando passa do dobro, para não copiar a string inteira a cada pedaço.
     const juntar = (atual: string, parte: string) => {
       const junto = atual + parte;
       return junto.length > 2 * ultimos ? junto.slice(-ultimos) : junto;
@@ -76,24 +84,41 @@ export function executar(
     filho.stderr.setEncoding("utf8").on("data", (parte: string) => (erro = juntar(erro, parte)));
     filho.on("error", (falha) => {
       clearTimeout(relogio);
-      reject(
-        new ErroDeRegra(`não foi possível rodar ${comando}: ${falha.message}`, `instale ${comando} ou confira o PATH`),
-      );
+      reject(erroDeProgramaQueNaoRodou(programa, falha));
     });
-    // Desarma só no close: neto em segundo plano que sobrevive ao shell segura o stdout e também leva o SIGKILL.
     filho.on("close", (codigo) => {
       clearTimeout(relogio);
-      resolve({ codigo, saida, erro, limiteEstourado });
+      resolve({ codigo: morridoPeloLimite ? null : codigo, saida, erro, limiteEstourado });
     });
   });
 }
 
 /**
- * Lança o comando solto, em grupo próprio e sem stdio, e volta assim que ele nasce: ele segue vivo depois que o
- * chamador sai (o navegador do `abrir`). Só lança se o programa nem chega a rodar.
+ * Executa o `comando` com `args`, resolvendo o programa pela Plataforma do host (no Windows, `.cmd` e `.bat` rodam
+ * pelo `cmd.exe`).
  */
-export async function lancarSolto(comando: string, args: readonly string[], env: NodeJS.ProcessEnv): Promise<void> {
-  const filho = spawn(comando, args, { env, detached: true, stdio: "ignore" });
+export function executar(comando: string, args: readonly string[], opcoes: Opcoes = {}): Promise<Saida> {
+  return rodar(() => plataformaDoSistema().resolverExecutavel(comando, args, opcoes.env ?? process.env), opcoes);
+}
+
+/**
+ * Lança o comando solto, em grupo próprio e sem stdio, e volta assim que ele nasce: ele segue vivo depois que o
+ * chamador sai (o navegador do `abrir`). Só lança se o programa nem chega a rodar. `windowsVerbatimArguments` vem
+ * do `ComandoDoSistema` da Plataforma, cujos argumentos já estão escapados para o `cmd.exe`.
+ */
+export async function lancarSolto(
+  comando: string,
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  windowsVerbatimArguments?: boolean,
+): Promise<void> {
+  const filho = spawn(comando, args, {
+    env,
+    detached: true,
+    windowsHide: true,
+    windowsVerbatimArguments,
+    stdio: "ignore",
+  });
   await once(filho, "spawn");
   filho.unref();
 }
@@ -109,7 +134,6 @@ async function lerConfigsFixasDoServico(dir: string): Promise<string[]> {
     await executar("git", ["-C", dir, "config", "--show-scope", "-z", "--list"], { limiteMs: LIMITE_COMANDO_MS })
   ).saida
     .split("\0")
-    // O -z separa o escopo, a chave e o valor assim: `escopo\0chave\nvalor\0`.
     .reduce<{ escopo: string; chave: string; valor: string }[]>((lidas, campo, i, campos) => {
       if (i % 2 === 1) {
         const [chave = "", ...valor] = campo.split("\n");
@@ -120,7 +144,6 @@ async function lerConfigsFixasDoServico(dir: string): Promise<string[]> {
   const doServico = configs.filter(({ escopo }) => escopo === "system" || escopo === "global");
   const ehHelper = ({ chave }: { chave: string }) => /^credential\.(.*\.)?helper$/i.test(chave);
   const sshCommand = doServico.findLast(({ chave }) => chave.toLowerCase() === "core.sshcommand")?.valor ?? "ssh";
-  // Valor vazio zera a lista da chave, inclusive o que o repositório definiu nela: zera toda chave vista e repete as do serviço.
   const chavesDeHelper = new Set(["credential.helper", ...configs.filter(ehHelper).map(({ chave }) => chave)]);
   return [
     "-c",
@@ -178,10 +201,10 @@ interface Resultado {
 }
 
 /**
- * Comando de shell configurado pelo Auditor (testes, fitness, preparação): `/bin/sh -c`, com `cwd` na worktree e
- * `limiteMs`. O `exec 2>&1` na mesma linha junta stderr ao stdout na ordem em que o comando escreve, sem mudar o
- * número das linhas nas mensagens do shell. Erro de sintaxe impede o shell de rodar a linha, `exec` inclusive: a
- * mensagem chega pelo stderr, e por isso o stderr entra no log antes do stdout.
+ * Comando de shell configurado pelo Auditor (testes, fitness, preparação), no shell que a Plataforma do host escolhe,
+ * com `cwd` na worktree e `limiteMs`. O shell junta stderr ao stdout (no POSIX, na ordem em que o comando escreve). Erro de
+ * sintaxe impede o shell de rodar a linha: a mensagem chega pelo stderr, e por isso o stderr entra no log antes do
+ * stdout.
  * ponytail: só o fim do log; se precisar do início, guardar as duas pontas (F3 §6).
  */
 export async function executarNoShell(
@@ -199,12 +222,15 @@ export async function executarNoShell(
   },
 ): Promise<Resultado> {
   const inicio = performance.now();
-  const r = await executar("/bin/sh", ["-c", `exec 2>&1; ${comando}`], { env, cwd, limiteMs, ultimos: limiteLog });
+  const r = await rodar(() => plataformaDoSistema().comandoDoShell(comando, env), {
+    env,
+    cwd,
+    limiteMs,
+    ultimos: limiteLog,
+  });
   const duracaoMs = Math.round(performance.now() - inicio);
-  // A saída já veio decodificada (byte inválido vira U+FFFD); o byte nulo, que a classe `texto` recusa, também.
   const bytes = Buffer.from((r.erro + r.saida).replaceAll("\0", "\uFFFD"));
   let corte = Math.max(0, bytes.length - limiteLog);
-  // Não começa no meio de um caractere: pula os bytes de continuação (10xxxxxx).
   while ((bytes[corte] ?? 0) >> 6 === 0b10) corte++;
   return {
     codigo: r.limiteEstourado ? null : r.codigo,

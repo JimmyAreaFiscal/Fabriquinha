@@ -140,8 +140,7 @@ test("PR: merge do GitHub e do Azure dão o número aos commits trazidos; squash
   assert.equal(commits[h.squash]?.pr, "9");
   assert.equal(commits[h.direto]?.pr, null);
   assert.equal(commits[h.direto]?.mensagem, "direto na main");
-  assert.equal(commits[h.direto]?.data, atras(5).replace(".000Z", "Z").replace("Z", "+00:00"));
-  // O merge em si não é alteração e não entra nos commits.
+  assert.equal(commits[h.direto]?.data.replace("+00:00", "Z"), atras(5).replace(".000Z", "Z"));
   assert.equal(
     Object.values(commits).some((c) => c.mensagem.startsWith("Merge pull request")),
     false,
@@ -154,7 +153,6 @@ test("o total da raiz é a soma das linhas; pasta soma o que há abaixo; a ordem
   const soma = (raiz.filhos ?? []).reduce((total, f) => total + f.alteracoes, 0);
   assert.equal(raiz.alteracoes, soma);
   const mapa = porCaminho(raiz);
-  // a.ts 5 + b.ts 1; pr: x.ts 2 + y.ts 1; docs: z.md 1 + s.md 1 + d.md 1; dois.txt 1.
   assert.equal(mapa.get("src")?.alteracoes, 9);
   assert.equal(mapa.get("src/pr")?.alteracoes, 3);
   assert.equal(mapa.get("docs")?.alteracoes, 3);
@@ -233,7 +231,6 @@ test("lerLog e prsDos: o merge de PR não leva o que um merge anterior já troux
   );
   assert.deepEqual(log[1]?.arquivos, ["f.txt"]);
   assert.deepEqual(log.at(-1)?.pais, []);
-  // f1 vem de um commit fora do log; f2 nasceu de f1, que já é do #1; o merge sem número de PR não dá PR a f3.
   assert.deepEqual(
     [...prsDos(log, "m3")],
     [

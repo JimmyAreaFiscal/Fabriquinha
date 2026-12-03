@@ -187,9 +187,14 @@ export class HarnessPi implements Harness {
       FABRIQUINHA_ROOT: _raizHerdada,
       ...semCredenciais
     } = ambienteSemCredenciais(process.env, join(dir, "vazio"));
+    const chavesDoPath = Object.keys(semCredenciais).filter((chave) => chave.toUpperCase() === "PATH");
+    const chaveDoPath = chavesDoPath[0] ?? "PATH";
+    const semChavesDoPath = Object.fromEntries(
+      Object.entries(semCredenciais).filter(([chave]) => !chavesDoPath.includes(chave)),
+    );
     return {
-      ...semCredenciais,
-      PATH: [join(PACOTE, "bin"), semCredenciais.PATH].filter(Boolean).join(delimiter),
+      ...semChavesDoPath,
+      [chaveDoPath]: [join(PACOTE, "bin"), semCredenciais[chaveDoPath]].filter(Boolean).join(delimiter),
       FABRIQUINHA_SAIDA: join(dir, "saida"),
     };
   }

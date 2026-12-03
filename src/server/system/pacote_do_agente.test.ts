@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { garantirPacoteDoAgente } from "./pacote_do_agente.ts";
 
@@ -63,11 +63,23 @@ test("módulo do Node que o código só arrasta, sem usar, fica fora do pacote; 
   const entradaQueArrasta = join(pasta, "arrasta.ts");
   writeFileSync(
     entradaQueArrasta,
-    'import { join } from "node:path";\nimport { nome } from "./banco.ts";\nconsole.log(join(nome));\n',
+    'import { dirname, join } from "node:path";\nimport { nome } from "./banco.ts";\nconsole.log(join(nome));\n',
   );
   const destinoQueArrasta = join(pasta, "bin", "arrasta");
   assert.equal(await garantirPacoteDoAgente(destinoQueArrasta, entradaQueArrasta), true);
   const pacote = readFileSync(destinoQueArrasta, "utf8");
   assert.doesNotMatch(pacote, /node:sqlite/);
   assert.match(pacote, /from "node:path"/);
+});
+
+test("o hash ignora o que vem de node_modules: mudar a dependência não regera o pacote", async () => {
+  const dependencia = join(pasta, "node_modules", "dep", "index.ts");
+  mkdirSync(dirname(dependencia), { recursive: true });
+  writeFileSync(dependencia, 'export const dep = "um";\n');
+  const entradaComDependencia = join(pasta, "com_dep.ts");
+  writeFileSync(entradaComDependencia, 'import { dep } from "./node_modules/dep/index.ts";\nconsole.log(dep);\n');
+  const destinoComDependencia = join(pasta, "bin", "com_dep");
+  assert.equal(await garantirPacoteDoAgente(destinoComDependencia, entradaComDependencia), true);
+  writeFileSync(dependencia, 'export const dep = "dois";\n');
+  assert.equal(await garantirPacoteDoAgente(destinoComDependencia, entradaComDependencia), false);
 });
