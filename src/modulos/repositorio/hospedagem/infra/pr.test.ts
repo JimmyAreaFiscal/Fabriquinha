@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
@@ -18,7 +20,6 @@ after(() => {
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-// A credencial do serviço, que os comandos de PR precisam ver (F5 §5.0).
 process.env.GH_TOKEN = "token-do-servico";
 
 const hospedagem = hospedagemFalsa(base);
@@ -129,6 +130,24 @@ test("GitHub: sem PR, publica a branch e cria o PR com o corpo por arquivo, no a
   assert.ok(!existsSync(String(chamadas[1].args[9])), "o arquivo do corpo foi apagado");
 });
 
+test("a falha ao apagar o arquivo do corpo não troca o resultado: o PR já criado é devolvido", async (t) => {
+  const c = cenario();
+  const removerDeVerdade = fsPromises.rm;
+  const remocao = t.mock.method(fsPromises, "rm", async (...argumentos: Parameters<typeof fsPromises.rm>) => {
+    await removerDeVerdade(...argumentos);
+    throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" });
+  });
+  syncBuiltinESMExports();
+  try {
+    const pr = await c.publicar("corpo");
+    assert.deepEqual(pr, { id: "1", url: `${URL_GH}1`, branch: BRANCH, head: c.head });
+    assert.equal(remocao.mock.callCount(), 1);
+  } finally {
+    remocao.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 test("GitHub: PR já publicado e fechado é reaberto antes de ter título e corpo trocados inteiros", async () => {
   const c = cenario();
   hospedagem.abrirPr({ head: BRANCH, base: "main", titulo: "feat: velho [I-1]", corpo: "velho", estado: "fechado" });
@@ -158,7 +177,6 @@ test("conferência: PR da branch fora das evidências barra antes do push; fecha
   await recusa(c.publicar("x"), `PR criado fora da Fabriquinha: ${URL_GH}1 (feche-o e reabra o ticket)`);
   assert.equal(c.publicado(), "", "nada foi publicado");
 
-  // Mergeado fora também barra, com o que o Auditor pode fazer: fechar não é mais possível.
   hospedagem.mudar(1, { estado: "mergeado" });
   await recusa(
     c.publicar("x"),
@@ -174,7 +192,6 @@ test("conferência: PR da branch fora das evidências barra antes do push; fecha
 
 test("a marca só adota PR deste repositório e para a base; fechado com a marca e base errada nunca é reaberto", async () => {
   const c = cenario();
-  // Um agente com o token forja a marca num PR para outra base, e um fork abre o seu com a mesma branch.
   hospedagem.abrirPr({ head: BRANCH, base: "producao", titulo: "x", corpo: `${MARCA}\nforjado`, estado: "fechado" });
   hospedagem.abrirPr({
     head: BRANCH,
@@ -198,7 +215,6 @@ test("a marca só adota PR deste repositório e para a base; fechado com a marca
   );
   assert.ok(!hospedagem.chamadas().some((ch) => ch.args[1] === "reopen"));
 
-  // Abertos, eles são de fora: barram.
   hospedagem.mudar(2, { estado: "aberto" });
   await recusa(c.publicar("x", ["3"]), `PR criado fora da Fabriquinha: ${URL_GH}2 (feche-o e reabra o ticket)`);
 });
@@ -254,7 +270,6 @@ test("retomada: o PR com a marca deste ticket, criado por uma execução que nã
 
 test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre e atualiza o mesmo PR", async () => {
   const c = cenario("azure-devops");
-  // Um PR de fora, abandonado e sem descrição, não barra; um de fork com a marca não é adotado.
   hospedagem.abrirPr({ head: BRANCH, base: "main", titulo: "pelo agente", corpo: "", estado: "fechado" });
   hospedagem.abrirPr({ head: BRANCH, base: "main", titulo: "fork", corpo: MARCA, estado: "fechado", fork: true });
 
@@ -317,7 +332,6 @@ test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre 
       [3, "aberto", `${MARCA}\ncorpo 2`],
     ],
   );
-  // Aberto, é só atualizado.
   await c.publicar("corpo 3", ["3"]);
   assert.deepEqual(
     hospedagem
@@ -503,7 +517,6 @@ test("verificarPR: o check falho volta com o nome (e a URL, quando a plataforma 
     ],
   });
   hospedagem.zerar();
-  // No Azure DevOps o revisor mínimo está rejeitado e há um build que não se aplica: nenhum dos dois é check.
   const az = verificar("azure-devops", { checks });
   assert.deepEqual(await az.resultado, {
     conflito: false,
@@ -531,8 +544,6 @@ test("verificarPR: check em andamento e conflito ainda calculado esperam, anotam
 });
 
 test("verificarPR: a lista vazia só vale depois da carência, e então é um PR sem CI", async (t) => {
-  // O relógio é congelado: o gh/az falso é um processo de verdade e, com a máquina carregada, a primeira consulta
-  // podia passar dos 300 ms sozinha e a carência acabar antes de qualquer espera.
   t.mock.timers.enable({ apis: ["Date"] });
   for (const tipo of HOSPEDAGENS) {
     let decidido = false;
@@ -784,7 +795,6 @@ test("integrarPR: merge commit pela hospedagem no GitHub e no Azure DevOps, e o 
       ],
     );
 
-    // Já mergeado: devolve o SHA sem pedir outro merge.
     assert.equal(await integrarPR({ raiz_git: c.repo, hospedagem: tipo }, "1"), sha);
     assert.equal(pedidos().length, 1);
     hospedagem.zerar();

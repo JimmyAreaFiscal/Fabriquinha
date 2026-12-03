@@ -1,7 +1,10 @@
-// PR das rodadas e da demanda (F5 §5): conferência de PR criado fora da Fabriquinha (§5.0), publicação (§5.1) e
-// leitura do estado (§5.2) com `gh` ou `az`, no ambiente do serviço, que é o autenticado. Sempre com argumentos em
-// lista: título e corpo nunca viram comando.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+/**
+ * PR das rodadas e da demanda (F5 §5): conferência de PR criado fora da Fabriquinha (§5.0), publicação (§5.1) e
+ * leitura do estado (§5.2) com `gh` ou `az`, no ambiente do serviço, que é o autenticado. Sempre com argumentos em
+ * lista: título e corpo nunca viram comando.
+ */
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
@@ -74,9 +77,7 @@ const DE_NOVO = "execute o ticket de novo";
 async function rodar(cli: "gh" | "az", args: readonly string[], cwd: string, deNovo = DE_NOVO): Promise<string> {
   const r = await executar(cli, args, { cwd, limiteMs: LIMITE_COMANDO_MS });
   if (r.codigo !== 0) {
-    // Estouro do limite sai com código null.
     throw new ErroExterno(
-      // O az nomeia o comando até a primeira opção (`repos pr policy list`); o gh, em duas palavras.
       `${cli} ${args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ")} saiu com código ${String(r.codigo)}: ${(r.erro + r.saida).trim()}`,
       `confira o acesso do ${cli} à hospedagem e ${deNovo}`,
     );
@@ -102,14 +103,18 @@ function lerJson<T>(saida: string, schema: z.ZodType<T>, comando: string, deNovo
   return r.data;
 }
 
-/** `gh` (`--body-file`) e `az` (`--description @arquivo`) leem o corpo de um arquivo: ele não passa pela linha de comando, que no Windows o cmd.exe interpreta. */
+/**
+ * `gh` (`--body-file`) e `az` (`--description @arquivo`) leem o corpo de um arquivo: ele não passa pela linha de comando,
+ * que no Windows o cmd.exe interpreta. A limpeza da pasta não propaga a falha: um EBUSY depois do PR criado não pode
+ * trocar o resultado do trabalho.
+ */
 async function comCorpo<T>(corpo: string, trabalho: (arquivo: string) => Promise<T>): Promise<T> {
   const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-pr-"));
   try {
     writeFileSync(join(pasta, "corpo.md"), corpo, { mode: 0o600 });
     return await trabalho(join(pasta, "corpo.md"));
   } finally {
-    rmSync(pasta, { recursive: true, force: true });
+    await rm(pasta, { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -234,7 +239,6 @@ const github: CliDePR = {
   criar: (repo, base, branch, titulo, corpo) =>
     comCorpo(corpo, async (arquivo) => {
       const args = ["pr", "create", "--base", base, "--head", branch, "--title", titulo, "--body-file", arquivo];
-      // O gh imprime a URL do PR criado na última linha.
       const url = String((await rodar("gh", args, repo)).trim().split("\n").at(-1));
       const id = /\/pull\/(\d+)$/.exec(url)?.[1];
       if (id === undefined) {
@@ -244,7 +248,6 @@ const github: CliDePR = {
     }),
   atualizar: (repo, pr, titulo, corpo) =>
     comCorpo(corpo, async (arquivo) => {
-      // A API REST, não `gh pr edit`: o gh antigo (2.45 do apt) consulta os Projects (classic), que o GitHub desligou.
       const caminho = `repos/{owner}/{repo}/pulls/${pr.id}`;
       const args = ["api", caminho, "--method", "PATCH", "-f", `title=${titulo}`, "-F", `body=@${arquivo}`, "--silent"];
       await rodar("gh", args, repo);
@@ -404,7 +407,6 @@ export async function publicarPRDe(
   const cli = CLIS[projeto.hospedagem];
 
   const existentes = await cli.listar(repo, branch);
-  // Mergeado não é adotável: o código já entrou na base sem passar pelo encerramento.
   const adotavel = (p: PRNaHospedagem) =>
     p.corpo.includes(pr.marca) && p.base === base && !p.deFork && p.estado !== "mergeado";
   const deFora = existentes.filter((p) => !pr.conhecidos.includes(p.id) && !adotavel(p));
@@ -427,7 +429,6 @@ export async function publicarPRDe(
     return sha;
   });
 
-  // O conhecido sempre vence: um adotável mais novo só conta quando a demanda ainda não registrou PR algum.
   const existente = existentes.find((p) => p.id === pr.conhecidos.at(-1)) ?? existentes.find(adotavel);
   if (!existente) return { ...(await cli.criar(repo, base, branch, pr.titulo, pr.corpo)), branch, head };
   if (existente.estado === "fechado") await cli.reabrir(repo, existente.id);

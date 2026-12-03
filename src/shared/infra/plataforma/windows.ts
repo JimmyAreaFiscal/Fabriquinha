@@ -67,7 +67,11 @@ function entreAspasParaCreateProcess(argumento: string): string {
 }
 
 function comandoNoCmd(linha: string): ComandoDoSistema {
-  return { programa: "cmd.exe", argumentos: ["/d", "/s", "/c", `"${linha}"`], windowsVerbatimArguments: true };
+  return {
+    programa: "cmd.exe",
+    argumentos: ["/d", "/v:off", "/s", "/c", `"${linha}"`],
+    windowsVerbatimArguments: true,
+  };
 }
 
 function acharExecutavelNoPath(
