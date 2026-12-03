@@ -98,7 +98,6 @@ test("executar: o env do container tem só a lista permitida, nada do host", asy
       .filter(Boolean)
       .map((linha): [string, string] => [linha.split("=")[0] ?? "", linha.split("=").slice(1).join("=")]),
   );
-  // O shell exporta PWD, SHLVL e _, e o node põe NODE_V8_COVERAGE nos filhos quando mede a cobertura; nenhuma vem do core.
   assert.deepEqual(
     Object.keys(variaveis)
       .filter((nome) => !["PWD", "SHLVL", "_", "NODE_V8_COVERAGE"].includes(nome))
@@ -116,12 +115,10 @@ test("executar: o env do container tem só a lista permitida, nada do host", asy
   );
   const homeDoContainer = docker.homeDoContainer(containerId);
   assert.equal(variaveis.HOME, homeDoContainer);
-  assert.equal(variaveis.FABRIQUINHA_API, urlDaApi); // o 127.0.0.1 do core não chega do container
-  // O pi lê a cópia que a criação do container fez no home dele, e não o diretório do host.
+  assert.equal(variaveis.FABRIQUINHA_API, urlDaApi);
   assert.equal(variaveis.PI_CODING_AGENT_DIR, join(homeDoContainer, ".pi", "agent"));
   assert.equal(variaveis.FABRIQUINHA_TOKEN, "token-do-ticket");
   assert.equal(variaveis.ANTHROPIC_API_KEY, "chave-do-provedor");
-  // O pacote vai à frente do PATH da imagem, e o PATH do core não passa.
   assert.ok(String(variaveis.PATH).startsWith(`${binDoPacote}:`));
   assert.ok(!String(variaveis.PATH).startsWith(`${binDoPacote}:/usr/bin:/bin`));
   for (const segredo of [
@@ -149,7 +146,7 @@ test("executar: as variáveis do .env do projeto entram no env, sem sobrepor as 
   assert.match(saida.saida, /^FABRIQUINHA_TOKEN=token-do-ticket$/m);
   assert.ok(!saida.saida.includes("sonar-segredo"));
   assert.ok(!saida.saida.includes("ssh-do-host"));
-  assert.doesNotMatch(saida.saida, /gh-do-env|github-do-env|sonar-do-env/); // credencial no .env do projeto também fica fora
+  assert.doesNotMatch(saida.saida, /gh-do-env|github-do-env|sonar-do-env/);
   writeFileSync(join(raizGit, ".env"), 'COM_QUEBRA="a\nSONAR_TOKEN=x"\n');
   ambiente.levarEnvDoProjeto(raizGit);
   await assert.rejects(ambiente.executar(comando("true", [])), /quebra de linha/);
@@ -159,10 +156,10 @@ test("executar: as variáveis do .env do projeto entram no env, sem sobrepor as 
   );
   ambiente.levarEnvDoProjeto(raizGit);
   const saidaSemCredenciais = (await ambiente.executar(comando("env", []))).saida;
-  assert.doesNotMatch(saidaSemCredenciais, /^(GH_PAT|SONAR_HOST_URL|AZURE_DEVOPS_PAT|GITHUB_PAT)=/m); // prefixo e padrão de token do GitHub
+  assert.doesNotMatch(saidaSemCredenciais, /^(GH_PAT|SONAR_HOST_URL|AZURE_DEVOPS_PAT|GITHUB_PAT)=/m);
   assert.match(saidaSemCredenciais, /^VARIAVEL_COMUM=fica$/m);
   rmSync(join(raizGit, ".env"));
-  ambiente.levarEnvDoProjeto(raizGit); // sem .env, as variáveis do projeto anterior somem
+  ambiente.levarEnvDoProjeto(raizGit);
   assert.doesNotMatch((await ambiente.executar(comando("env", []))).saida, /DATABASE_URL|COM_ASPAS/);
 });
 
@@ -358,7 +355,7 @@ test("sandboxCaiu: só o container rodando e com o docker respondendo está de p
   docker.pararContainer(id);
   assert.equal(await doContainer.sandboxCaiu(), true);
   const pathComDocker = process.env.PATH;
-  process.env.PATH = "/inexistente"; // o docker nem roda
+  process.env.PATH = "/inexistente";
   try {
     assert.equal(await doContainer.sandboxCaiu(), true);
   } finally {

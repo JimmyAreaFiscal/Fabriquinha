@@ -192,11 +192,11 @@ test(
     const lancador = join(pasta, "eco.cmd");
     writeFileSync(lancador, '@node "%~dp0eco.js" %*\r\n');
     const comando = windows.resolverExecutavel(lancador, ARGUMENTOS_DO_CMD, process.env);
-    const resultado = spawnSync(comando.programa, comando.argumentos, {
+    const saidaDoLancador = spawnSync(comando.programa, comando.argumentos, {
       encoding: "utf8",
       windowsVerbatimArguments: comando.windowsVerbatimArguments,
     });
-    assert.deepEqual(JSON.parse(resultado.stdout) as string[], ARGUMENTOS_DO_CMD);
+    assert.deepEqual(JSON.parse(saidaDoLancador.stdout) as string[], ARGUMENTOS_DO_CMD);
     assert.throws(() => windows.resolverExecutavel(lancador, ["a\nb"], process.env), /quebra de linha/);
   },
 );

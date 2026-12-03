@@ -28,17 +28,19 @@ const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
 
 test("executar: o limite de tempo mata a árvore do comando, o filho que segura o stdout inclusive", async () => {
   const inicio = Date.now();
-  const r = await executar(process.execPath, ["-e", PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO], { limiteMs: 300 });
-  assert.equal(r.limiteEstourado, true);
-  assert.equal(r.codigo, null);
+  const saidaDoComando = await executar(process.execPath, ["-e", PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO], {
+    limiteMs: 300,
+  });
+  assert.equal(saidaDoComando.limiteEstourado, true);
+  assert.equal(saidaDoComando.codigo, null);
   assert.ok(Date.now() - inicio < 10_000);
 });
 
 test("executar: sem limite, devolve código, stdout e stderr, e a entrada chega ao stdin", async () => {
   const script =
     "process.stdin.on('data', (d) => process.stdout.write('eco:' + d)); process.stderr.write('erro'); process.exitCode = 3";
-  const r = await executar(process.execPath, ["-e", script], { entrada: "oi" });
-  assert.deepEqual(r, { codigo: 3, saida: "eco:oi", erro: "erro", limiteEstourado: false });
+  const saidaDoComando = await executar(process.execPath, ["-e", script], { entrada: "oi" });
+  assert.deepEqual(saidaDoComando, { codigo: 3, saida: "eco:oi", erro: "erro", limiteEstourado: false });
 });
 
 test("executar: programa que não existe rejeita com a orientação de instalar", async () => {
@@ -60,19 +62,22 @@ test("erroDeProgramaQueNaoRodou: diz o programa, a causa e a solução", () => {
 });
 
 test("executarNoShell: o shell da plataforma junta stderr e stdout, na ordem em que o comando escreve onde ela é garantida", async () => {
-  const r = await executarNoShell(
+  const registroDoShell = await executarNoShell(
     `node -e "console.log('um'); console.error('dois'); console.log('tres'); process.exitCode = 3"`,
     base,
     { limiteLog: LIMITE_DO_LOG },
   );
-  assert.equal(r.codigo, 3);
-  assert.equal(r.estourou, false);
-  assert.deepEqual(linhasComOrdemSoOndeGarantida(r.log), linhasComOrdemSoOndeGarantida("um\ndois\ntres\n"));
-  assert.ok(Number.isInteger(r.duracaoMs) && r.duracaoMs >= 0);
+  assert.equal(registroDoShell.codigo, 3);
+  assert.equal(registroDoShell.estourou, false);
+  assert.deepEqual(
+    linhasComOrdemSoOndeGarantida(registroDoShell.log),
+    linhasComOrdemSoOndeGarantida("um\ndois\ntres\n"),
+  );
+  assert.ok(Number.isInteger(registroDoShell.duracaoMs) && registroDoShell.duracaoMs >= 0);
 });
 
 test("executarNoShell: roda no cwd pedido e entrega o env ao comando", async () => {
-  const r = await executarNoShell(
+  const registroDoShell = await executarNoShell(
     `node -e "console.log(process.cwd()); console.log(process.env.VARIAVEL_DO_TESTE)"`,
     base,
     {
@@ -80,23 +85,23 @@ test("executarNoShell: roda no cwd pedido e entrega o env ao comando", async () 
       limiteLog: LIMITE_DO_LOG,
     },
   );
-  assert.equal(normalizarQuebras(r.log), `${base}\nvalor\n`);
+  assert.equal(normalizarQuebras(registroDoShell.log), `${base}\nvalor\n`);
 });
 
 test("executarNoShell: o limite de tempo mata a árvore do shell e o código vira null", async () => {
-  const r = await executarNoShell(`node -e "${PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO}"`, base, {
+  const registroDoShell = await executarNoShell(`node -e "${PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO}"`, base, {
     limiteMs: 1000,
     limiteLog: LIMITE_DO_LOG,
   });
-  assert.equal(r.estourou, true);
-  assert.equal(r.codigo, null);
-  assert.ok(r.duracaoMs >= 1000 && r.duracaoMs < 15_000);
+  assert.equal(registroDoShell.estourou, true);
+  assert.equal(registroDoShell.codigo, null);
+  assert.ok(registroDoShell.duracaoMs >= 1000 && registroDoShell.duracaoMs < 15_000);
 });
 
 test("executarNoShell: guarda só o fim do log, sem cortar caractere nem levar byte nulo", async () => {
   const script = "process.stdout.write(Buffer.from([120, 0, 121])); process.stdout.write('\\u00e9'.repeat(6) + 'a')";
-  const r = await executarNoShell(`node -e "${script}"`, base, { limiteLog: 10 });
-  assert.match(normalizarQuebras(r.log).trimEnd(), ULTIMOS_DEZ_BYTES_ESPERADOS);
+  const registroDoShell = await executarNoShell(`node -e "${script}"`, base, { limiteLog: 10 });
+  assert.match(normalizarQuebras(registroDoShell.log).trimEnd(), ULTIMOS_DEZ_BYTES_ESPERADOS);
   const inteiro = await executarNoShell(`node -e "process.stdout.write(Buffer.from([120, 0, 121]))"`, base, {
     limiteLog: LIMITE_DO_LOG,
   });
@@ -105,25 +110,27 @@ test("executarNoShell: guarda só o fim do log, sem cortar caractere nem levar b
 
 test("executarNoShell: erro de sintaxe sai com código diferente de zero e a mensagem vai para o log", async () => {
   for (const linha of ["npm test (", 'echo "sem fim', "true &&"]) {
-    const r = await executarNoShell(linha, base, { limiteLog: LIMITE_DO_LOG });
-    assert.notEqual(r.codigo, 0, linha);
+    const registroDoShell = await executarNoShell(linha, base, { limiteLog: LIMITE_DO_LOG });
+    assert.notEqual(registroDoShell.codigo, 0, linha);
     if (process.platform === "win32") {
-      assert.match(r.log, /\S/, linha);
+      assert.match(registroDoShell.log, /\S/, linha);
     } else {
-      assert.equal(r.codigo, 2, linha);
-      assert.match(r.log, /syntax error/i, linha);
+      assert.equal(registroDoShell.codigo, 2, linha);
+      assert.match(registroDoShell.log, /syntax error/i, linha);
     }
   }
 });
 
 test("executarNoShell: comando que não existe sai com código diferente de zero", async () => {
-  const r = await executarNoShell("comando-que-nao-existe-na-fabriquinha", base, { limiteLog: LIMITE_DO_LOG });
-  assert.notEqual(r.codigo, 0);
+  const registroDoShell = await executarNoShell("comando-que-nao-existe-na-fabriquinha", base, {
+    limiteLog: LIMITE_DO_LOG,
+  });
+  assert.notEqual(registroDoShell.codigo, 0);
   if (process.platform === "win32") {
-    assert.match(r.log, /comando-que-nao-existe-na-fabriquinha/);
+    assert.match(registroDoShell.log, /comando-que-nao-existe-na-fabriquinha/);
   } else {
-    assert.equal(r.codigo, 127);
-    assert.match(r.log, /comando-que-nao-existe-na-fabriquinha: (command )?not found/);
+    assert.equal(registroDoShell.codigo, 127);
+    assert.match(registroDoShell.log, /comando-que-nao-existe-na-fabriquinha: (command )?not found/);
   }
 });
 
