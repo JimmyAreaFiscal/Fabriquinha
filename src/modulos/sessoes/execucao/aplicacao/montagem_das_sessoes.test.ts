@@ -1,8 +1,9 @@
-// A interface montada sobre o banco: cada pedido chega ao motor do serviço com o banco, a lista traz o processo vivo, e a
-// montagem do serviço grava o catálogo de preços em segundo plano, que o `parar` espera.
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { hostLocalComPidDoWindows } from "../../../../../apoio-testes/falsos/host_local_com_pid_do_windows.ts";
+import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
 import { montarSessoesDeAgente, motorDoBanco } from "./montagem_das_sessoes.ts";
 
@@ -89,4 +90,39 @@ test("a montagem do serviço grava o catálogo do harness, e a falha dele vai ao
     banco.close();
   }
   assert.deepEqual(erros, [falhaDoCatalogo]);
+});
+
+const PID_DE_OUTRA_INSTANCIA = 4242;
+
+function bancoComExecucaoAbertaDeOutraInstancia() {
+  const banco = bancoComUmaSessao();
+  banco.prepare("UPDATE processo_do_trabalho SET grupo_processo = ? WHERE id = 'e1'").run(PID_DE_OUTRA_INSTANCIA);
+  return banco;
+}
+
+test("a subida no Windows não manda taskkill ao PID de execução aberta de outra instância", async () => {
+  const banco = bancoComExecucaoAbertaDeOutraInstancia();
+  const { ambiente, pidsEncerrados } = hostLocalComPidDoWindows();
+  await montarSessoesDeAgente({
+    banco,
+    ambientes: gestaoQueSoUsa(ambiente),
+    subida: { aoEncerrarExecucaoOrfa: () => undefined },
+  });
+  assert.deepEqual(pidsEncerrados, []);
+  assert.equal(banco.prepare("SELECT fim FROM processo_do_trabalho WHERE id = 'e1'").get()?.fim == null, false);
+  banco.close();
+});
+
+test("interromper a execução órfã no Windows não manda taskkill ao PID dela, e a execução é encerrada", () => {
+  const banco = bancoComExecucaoAbertaDeOutraInstancia();
+  const { ambiente, pidsEncerrados } = hostLocalComPidDoWindows();
+  const encerradas: unknown[] = [];
+  montarSessoesDeAgente({ banco }).interromper("e1", {
+    ambiente: () => ambiente,
+    aoEncerrar: (contexto) => encerradas.push(contexto),
+    relogio: relogioFixo(T),
+  });
+  assert.deepEqual(pidsEncerrados, []);
+  assert.deepEqual(encerradas, [{ demanda_id: "I-1", ticket_id: 1 }]);
+  banco.close();
 });

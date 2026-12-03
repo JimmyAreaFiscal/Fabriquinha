@@ -1,12 +1,10 @@
-// O CLI do agente (pacote-pi/bin/fabriquinha) empacotado a partir de src/server/system/cli/agente, na montagem do serviço. O
-// arquivo não vai ao git; a versão dele é o hash do código-fonte, gravada ao lado, para o serviço regerar só quando o
-// código muda.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { PACOTE } from "../../shared/infra/isolamento_do_ambiente.ts";
+import { plataformaDoSistema } from "../../shared/infra/plataforma/plataforma.ts";
 
 const DESTINO_DO_CLI_DO_AGENTE = join(PACOTE, "bin", "fabriquinha");
 const ENTRADA_DO_CLI_DO_AGENTE = fileURLToPath(new URL("./cli/agente/principal.ts", import.meta.url));
@@ -15,7 +13,7 @@ function hashDoCodigoFonte(arquivosDeEntrada: string[]): string {
   const hash = createHash("sha256");
   for (const arquivo of arquivosDeEntrada
     .map((a) => resolve(a))
-    .filter((a) => !a.includes("/node_modules/"))
+    .filter((a) => !a.includes(`${sep}node_modules${sep}`))
     .sort((a, b) => a.localeCompare(b))) {
     hash.update(arquivo).update(readFileSync(arquivo));
   }
@@ -37,8 +35,6 @@ export async function garantirPacoteDoAgente(
     logLevel: "silent",
     metafile: true,
     write: false,
-    // O CLI chega à fachada do Ciclo de Vida, que traz o armazenamento dos subdomínios: o import de `node:sqlite` dele,
-    // sem nada usado, ficaria no pacote e o Node avisaria do SQLite experimental no stderr de todo comando do agente.
     plugins: [
       {
         name: "modulos-do-node-sem-efeito-colateral",
@@ -53,8 +49,8 @@ export async function garantirPacoteDoAgente(
   if (existsSync(destino) && existsSync(arquivoDaVersao) && readFileSync(arquivoDaVersao, "utf8") === hash)
     return false;
   mkdirSync(dirname(destino), { recursive: true });
-  for (const { contents } of resultado.outputFiles) writeFileSync(destino, contents); // um só entryPoint, um só arquivo
-  chmodSync(destino, 0o755);
+  for (const { contents } of resultado.outputFiles) writeFileSync(destino, contents);
+  plataformaDoSistema().gravarLancadoresDoCliDoAgente(destino);
   writeFileSync(arquivoDaVersao, hash);
   return true;
 }

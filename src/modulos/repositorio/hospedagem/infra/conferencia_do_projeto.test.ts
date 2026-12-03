@@ -17,19 +17,16 @@ import { after, beforeEach, test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { conferirProjeto, hospedagemDoRemoto } from "./conferencia_do_projeto.ts";
 
-// realpath: a conferência 1 compara caminhos literais, e o tmpdir pode ser um symlink (ex.: /tmp no macOS).
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina: a identidade só existe onde o teste a põe.
 const globalVazio = join(base, "gitconfig");
 writeFileSync(globalVazio, "");
 process.env.GIT_CONFIG_GLOBAL = globalVazio;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// gh e az falsos na frente do PATH (F5 §9): anotam a chamada e saem com o código das variáveis FALSO_*.
 const bin = join(base, "bin");
 const log = join(base, "chamadas.log");
 mkdirSync(bin);
@@ -126,6 +123,29 @@ test("1: recusa caminho que não é literalmente a raiz: barra no fim, symlink, 
   assert.deepEqual(chamadas(), []);
 });
 
+test("1: a saída do git é normalizada, como o C:/x/repo do Windows; o caminho informado continua literal", async () => {
+  const repo = clone();
+  const binDoGitFalso = mkdtempSync(join(base, "git-falso-"));
+  const gitFalso = join(binDoGitFalso, "git");
+  writeFileSync(
+    gitFalso,
+    `#!/bin/sh\ncase "$*" in *"rev-parse --show-toplevel"*) echo "$FALSO_TOPO"; exit 0 ;; esac\nPATH="$PATH_SEM_GIT_FALSO" exec git "$@"\n`,
+  );
+  chmodSync(gitFalso, 0o755);
+  const pathOriginal = process.env.PATH;
+  process.env.PATH_SEM_GIT_FALSO = pathOriginal;
+  process.env.PATH = `${binDoGitFalso}:${pathOriginal ?? ""}`;
+  try {
+    process.env.FALSO_TOPO = `${repo}/sub/..`;
+    assert.deepEqual(await conferirProjeto({ raiz_git: repo, branch_base: "main" }), { hospedagem: "github" });
+    await recusa({ raiz_git: `${repo}/` }, `${repo}/ não é a raiz do repositório git (informe a raiz, ${repo})`);
+  } finally {
+    process.env.PATH = pathOriginal;
+    Reflect.deleteProperty(process.env, "PATH_SEM_GIT_FALSO");
+    Reflect.deleteProperty(process.env, "FALSO_TOPO");
+  }
+});
+
 test("1: recusa caminho que não é repositório git", async () => {
   const pasta = mkdtempSync(join(base, "solta-"));
   await recusa(
@@ -189,7 +209,7 @@ test("4: branch_base com cara de opção não vira opção do git", async () => 
 test("4: recusa quando o origin não pode ser lido, com a saída do git", async () => {
   const repo = clone();
   const [chave = ""] = git(repo, "config", "--get-regexp", String.raw`^url\..*\.insteadof$`).split(" ");
-  rmSync(chave.slice("url.".length, -".insteadof".length), { recursive: true }); // some o bare do origin
+  rmSync(chave.slice("url.".length, -".insteadof".length), { recursive: true });
   await assert.rejects(
     conferirProjeto({ raiz_git: repo, branch_base: "main" }),
     (erro) =>

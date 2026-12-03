@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
@@ -17,6 +18,7 @@ import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
+import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
 import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
@@ -36,7 +38,6 @@ test("framing: divide só em \\n, junta pedaços, tira \\r final e mantém U+202
 });
 
 test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e confiança; sem prompt de sistema extra", () => {
-  // O pacote vem do próprio repositório, ao lado de `src/`.
   assert.equal(existsSync(join(PACOTE, "extensions", "guarda.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "pergunta.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "tempo_limite.ts")), true);
@@ -98,7 +99,6 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--exclude-tools",
     "ask_user_question",
   ]);
-  // F4 §6.5: a consulta roda sem as ferramentas de escrita.
   const consulta = {
     ...comum,
     skills: [],
@@ -114,7 +114,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
 });
 
 test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num diretório vazio", () => {
-  process.env.FABRIQUINHA_EXECUCAO = "9"; // nem herdadas do serviço
+  process.env.FABRIQUINHA_EXECUCAO = "9";
   process.env.FABRIQUINHA_ROOT = "/herdada";
   process.env.GH_TOKEN = "segredo";
   process.env.SYSTEM_ACCESSTOKEN = "segredo";
@@ -171,16 +171,88 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
   const log = join(base, "log-inexistente");
   process.env.FABRIQUINHA_PI = join(base, "nao-existe");
   try {
-    // Variável indefinida do env não vai ao Ambiente.
     const env = { ...process.env, SEM_VALOR: undefined };
     const pi = harness.lancarProcesso(new AmbienteHostLocal(), [], { cwd: base, env, log }, () => undefined);
     pi.enviar({ type: "prompt", message: "oi" });
     assert.equal(await pi.saiu, -2);
     await pi.parar();
-    assert.match(readFileSync(log, "utf8"), /pi: spawn .*nao-existe ENOENT/);
+    assert.match(readFileSync(log, "utf8"), /pi: não foi possível rodar .*nao-existe: spawn .*nao-existe ENOENT/);
   } finally {
     delete process.env.FABRIQUINHA_PI;
   }
+});
+
+function ambienteQueRegistraSinais(
+  saiu: Promise<number | null>,
+  gracaAteOSigkillMs?: number,
+  aoSinalizar?: (sinal: NodeJS.Signals) => void,
+) {
+  const sinais: NodeJS.Signals[] = [];
+  const processo = {
+    identificador: { ambiente_id: "falso", grupo_processo: 1 },
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    saiu,
+    saiuOProcesso: saiu.then(() => undefined),
+    aoFalhar: () => undefined,
+  };
+  const ambiente = {
+    lancar: () => processo,
+    caminhoNoAmbiente: (caminho: string) => caminho,
+    sinalizar: (_identificador: unknown, sinal: NodeJS.Signals) => {
+      sinais.push(sinal);
+      aoSinalizar?.(sinal);
+      return Promise.resolve();
+    },
+  } as unknown as Ambiente;
+  const pi = new HarnessPi(undefined, gracaAteOSigkillMs).lancarProcesso(
+    ambiente,
+    [],
+    { cwd: base, env: {}, log: join(base, "log-sinais") },
+    () => undefined,
+  );
+  return { pi, sinais };
+}
+
+test("parar: o processo que já saiu ainda recebe SIGTERM e SIGKILL no grupo, que pode ter membros", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve(0));
+  await new Promise((resolve) => setImmediate(resolve));
+  await pi.parar();
+  assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
+});
+
+test(
+  "parar: o pi que saiu deixando um neto no grupo, que segura o stdout, mata o neto e saiu resolve",
+  { skip: process.platform === "win32" },
+  async () => {
+    const piQueSaiDeixandoUmNeto = join(base, "pi-que-deixa-neto");
+    writeFileSync(piQueSaiDeixandoUmNeto, "#!/bin/sh\nsleep 30 &\nexit 0\n", { mode: 0o755 });
+    process.env.FABRIQUINHA_PI = piQueSaiDeixandoUmNeto;
+    try {
+      const ambiente = new AmbienteHostLocal();
+      const pi = new HarnessPi(undefined, 1000).lancarProcesso(
+        ambiente,
+        [],
+        { cwd: base, env: process.env, log: join(base, "log-neto") },
+        () => undefined,
+      );
+      await dormir(300);
+      assert.equal(await Promise.race([pi.saiu, dormir(100, "ainda preso")]), "ainda preso");
+      await pi.parar();
+      assert.equal(await pi.saiu, 0);
+    } finally {
+      delete process.env.FABRIQUINHA_PI;
+    }
+  },
+);
+
+test("parar: o processo que não sai dentro da graça recebe SIGTERM e depois SIGKILL", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(new Promise<number | null>(() => undefined), 1);
+  const manterLoopVivo = setInterval(() => undefined, 10);
+  await pi.parar();
+  clearInterval(manterLoopVivo);
+  assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
 });
 
 test("stdout: cada objeto JSON vira evento; texto solto, null e número vão para o log, e o stderr também", async () => {
@@ -207,11 +279,35 @@ test("stdout: cada objeto JSON vira evento; texto solto, null e número vão par
       /pi, fora do protocolo: aviso solto\n.*pi, fora do protocolo: null\n.*pi, fora do protocolo: 5\n/,
     );
     assert.match(texto, /^erro$/m);
-    // Escrever depois que o pi saiu dá EPIPE, que só vai para o log.
     pi.enviar({ type: "abort" });
     await pi.parar();
   } finally {
     delete process.env.FABRIQUINHA_PI;
+  }
+});
+
+test("ambiente: no Windows a chave Path do sistema é preservada, sem segunda chave de PATH", () => {
+  const pathOriginal = process.env.PATH;
+  delete process.env.PATH;
+  process.env.Path = "C:\\Windows";
+  try {
+    const env = harness.variaveisDeAmbiente("/r/execucoes/E-7");
+    const chavesDoPath = Object.keys(env).filter((chave) => chave.toUpperCase() === "PATH");
+    assert.deepEqual(chavesDoPath, ["Path"]);
+    assert.equal(env.Path, `${PACOTE}/bin:C:\\Windows`);
+  } finally {
+    delete process.env.Path;
+    process.env.PATH = pathOriginal;
+  }
+});
+
+test("ambiente: sem PATH no serviço, só pacote-pi/bin", () => {
+  const pathOriginal = process.env.PATH;
+  delete process.env.PATH;
+  try {
+    assert.equal(harness.variaveisDeAmbiente("/r/execucoes/E-7").PATH, `${PACOTE}/bin`);
+  } finally {
+    process.env.PATH = pathOriginal;
   }
 });
 
@@ -234,7 +330,6 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
       usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: { total: 0.5 } },
     },
   });
-  // O pi falso grava a sessão no diretório que a consulta lhe deu, como o pi de verdade.
   const pi =
     (codigo: number | null): typeof executar =>
     (_comando, args, opcoes) => {
@@ -366,7 +461,6 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
       () => undefined,
     );
     assert.equal(await Promise.race([ticket.saiu, dormir(200, "preso")]), "preso");
-    // Com a suíte inteira em paralelo, o pi falso pode não ter gravado o início em 200 ms: parar antes o mataria sem registro.
     for (let esperaMs = 0; piFalso.registro().length === 0; esperaMs += 10) {
       assert.ok(esperaMs < 5000, "o pi falso não começou em 5 s");
       await dormir(10);

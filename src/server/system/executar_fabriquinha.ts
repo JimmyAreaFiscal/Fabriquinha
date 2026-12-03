@@ -1,24 +1,27 @@
-// Monta o que o CLI não pode abrir sozinho (o banco da raiz, o serviço, o navegador) e roda `principal` com isso.
 import { join } from "node:path";
 import { raizPadrao } from "../../shared/armazenamento/banco.ts";
 import { abrirBancoDaFabriquinha, montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "./banco_da_fabriquinha.ts";
 import { type DepsDoCli } from "./cli/comando.ts";
 import { principal } from "./cli/cli.ts";
+import { mensagem } from "../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../shared/nucleo/relogio.ts";
 import { PACOTE } from "../../shared/infra/isolamento_do_ambiente.ts";
+import { plataformaDoSistema } from "../../shared/infra/plataforma/plataforma.ts";
 import { lancarSolto } from "../../shared/infra/processo.ts";
 import { iniciarServico } from "./montagem.ts";
 
 /** O processo visto pelo CLI; o ponto de entrada passa o real, os testes passam o seu. */
 type ProcessoDoCli = Pick<DepsDoCli, "env" | "stdin" | "stdout" | "stderr" | "parada" | "sair">;
 
-/** O programa que abre uma URL no navegador padrão. */
-/** @testes o teste confere o comando de cada plataforma */
-export const comandoDoNavegador = (plataforma: NodeJS.Platform): string =>
-  plataforma === "darwin" ? "open" : "xdg-open";
-
 /** Roda `fabriquinha <args>` no `processo` e devolve o código de saída (F7 §3.3). */
-export function executarFabriquinha(args: readonly string[], processo: ProcessoDoCli): Promise<number> {
+export async function executarFabriquinha(args: readonly string[], processo: ProcessoDoCli): Promise<number> {
+  let plataforma;
+  try {
+    plataforma = plataformaDoSistema();
+  } catch (erro) {
+    processo.stderr.write(`${mensagem(erro)}\n`);
+    return 1;
+  }
   const raiz = raizPadrao(processo.env);
   const relogio = relogioDoSistema;
   return principal(args, {
@@ -34,6 +37,9 @@ export function executarFabriquinha(args: readonly string[], processo: ProcessoD
       }
     },
     iniciarServico: () => iniciarServico(raiz, join(PACOTE, "bin")),
-    abrirNoNavegador: (url) => lancarSolto(comandoDoNavegador(process.platform), [url], processo.env),
+    abrirNoNavegador: (url) => {
+      const { programa, argumentos, windowsVerbatimArguments } = plataforma.comandoQueAbreUrl(url);
+      return lancarSolto(programa, argumentos, processo.env, windowsVerbatimArguments);
+    },
   });
 }

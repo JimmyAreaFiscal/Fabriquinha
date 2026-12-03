@@ -1,6 +1,3 @@
-// CLI (F7 §7, CLI) contra banco real numa raiz temporária: os comandos legados e os do agente fora do alcance, com e sem
-// FABRIQUINHA_EXECUCAO; a ajuda; o servidor, o abrir e o executável de verdade. Os comandos da ferramenta externa têm o
-// teste deles; os do agente são do cliente empacotado.
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -12,7 +9,8 @@ import { Readable } from "node:stream";
 import { after, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../apoio-testes/banco/banco_temporario.ts";
-import { comandoDoNavegador, executarFabriquinha } from "../executar_fabriquinha.ts";
+import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
+import { executarFabriquinha } from "../executar_fabriquinha.ts";
 
 const novoBancoTemporario = fabricaDeBancosTemporarios();
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-cli-"));
@@ -77,7 +75,6 @@ function desconhecido(s: Saida, args: readonly string[]): void {
   assert.match(s.err, /^Uso:$/m);
 }
 
-// O nome é montado para o grep de nomes legados (CA-2) não acusar o teste que prova que o grupo saiu do CLI.
 const GRUPO_REMOVIDO_DO_FLUXO_ANTIGO = ["is", "sue"].join("");
 
 /** Os comandos da tabela legada (o grupo do fluxo antigo, ticket, necessidade, evidência e revisão), que saíram do CLI. */
@@ -113,7 +110,6 @@ test("CA-1: sem FABRIQUINHA_EXECUCAO, o grupo do fluxo antigo, ticket e necessid
   for (const linha of usos) assert.match(linha, /^ {2}fabriquinha (servidor|abrir|demanda )/);
   assert.match(ajuda.out, /^ {2}fabriquinha servidor$/m);
   assert.match(ajuda.out, /^ {2}fabriquinha abrir$/m);
-  // Sem grupo conhecido, a ajuda inteira, sem nenhum comando do agente.
   for (const args of [[], ["tick"]]) {
     const s = await cli(env, args);
     assert.equal(s.codigo, 2);
@@ -197,7 +193,6 @@ test("servidor sobe o serviço na raiz e para na parada; não sobe uma segunda i
   usoInvalido(await cli({ FABRIQUINHA_ROOT: raiz }, ["servidor", "a-mais"]), "argumento a mais: a-mais", "servidor");
   usoInvalido(await cli({ FABRIQUINHA_ROOT: raiz }, ["abrir", "--porta", "1"]), /^Unknown option '--porta'/, "abrir");
 
-  // Na porta 0, a linha leva a porta que o serviço escolheu.
   process.env.FABRIQUINHA_PORTA = "0";
   const livre = await cli({ FABRIQUINHA_ROOT: raiz }, ["servidor"]);
   const { porta } = json(livre) as { porta: number };
@@ -208,7 +203,7 @@ test("abrir lê web.url e abre o navegador; sem o arquivo, diz que o serviço n�
   const raiz = mkdtempSync(join(base, "abrir-"));
   const bin = mkdtempSync(join(base, "bin-"));
   const aberto = join(bin, "aberto");
-  const navegador = join(bin, comandoDoNavegador(process.platform));
+  const navegador = join(bin, plataformaDoSistema().comandoQueAbreUrl("").programa);
   writeFileSync(navegador, `#!/bin/sh\nprintf '%s' "$1" > ${aberto}\n`);
   chmodSync(navegador, 0o755);
   const env = { FABRIQUINHA_ROOT: raiz, PATH: bin };
@@ -221,7 +216,6 @@ test("abrir lê web.url e abre o navegador; sem o arquivo, diz que o serviço n�
   const url = "http://127.0.0.1:8123/entrar?token=abc";
   writeFileSync(join(raiz, "web.url"), `${url}\n`);
   assert.deepEqual(json(await cli(env, ["abrir"])), { url });
-  // O `>` cria o arquivo vazio antes do printf: espera o conteúdo, que o printf escreve de uma vez.
   while (!existsSync(aberto) || readFileSync(aberto, "utf8") === "") await dormir(10);
   assert.equal(readFileSync(aberto, "utf8"), url);
 
@@ -231,9 +225,14 @@ test("abrir lê web.url e abre o navegador; sem o arquivo, diz que o serviço n�
   );
 });
 
-test("o navegador é aberto com open no macOS e xdg-open nos demais", () => {
-  assert.equal(comandoDoNavegador("darwin"), "open");
-  assert.equal(comandoDoNavegador("linux"), "xdg-open");
+test("sistema fora do mapa de Plataformas: sai com código 1 e a mensagem, sem tocar no banco", async () => {
+  const sistemaOriginal = Reflect.get(process, "platform");
+  Object.defineProperty(process, "platform", { value: "aix" });
+  try {
+    falha(await cli({ FABRIQUINHA_ROOT: join(base, "aix") }, ["abrir"]), "a Fabriquinha não suporta o sistema aix");
+  } finally {
+    Object.defineProperty(process, "platform", { value: sistemaOriginal });
+  }
 });
 
 test("o executável roda o CLI direto, sem aviso no stderr, com os códigos de saída", () => {

@@ -1,6 +1,8 @@
-// O Ambiente que é um container (CONCEITOS.md §7): todo comando do Espaço roda por `docker exec` no container alocado,
-// com um env que começa vazio e só recebe o que o agente precisa. Não herda `HOME`, `SSH_AUTH_SOCK` nem credencial de
-// hospedagem ou do SonarQube: o container não as tem, e o git que precisa delas fica no core.
+/**
+ * O Ambiente que é um container (CONCEITOS.md §7): todo comando do Espaço roda por `docker exec` no container alocado,
+ * com um env que começa vazio e só recebe o que o agente precisa. Não herda `HOME`, `SSH_AUTH_SOCK` nem credencial de
+ * hospedagem ou do SonarQube: o container não as tem, e o git que precisa delas fica no core.
+ */
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -96,7 +98,6 @@ export class AmbienteContainer implements Ambiente {
     const inicio = performance.now();
     const { argumentosDoDocker, identificador, apagarArquivoDeEnv } = this.#prepararDockerExec(comando, false);
     const limite: { estourou: boolean; matouOGrupo?: Promise<void> } = { estourou: false };
-    // O limite não pode matar só o `docker exec` do host: o grupo de processos que importa está dentro do container.
     const relogio =
       limiteMs === undefined
         ? undefined
@@ -105,13 +106,11 @@ export class AmbienteContainer implements Ambiente {
             limite.matouOGrupo = this.sinalizar(identificador, "SIGKILL");
           }, limiteMs);
     try {
-      // O `docker exec` do host também tem prazo: com o container travado, nem o `kill` dentro dele volta.
       const r = await executar("docker", argumentosDoDocker, {
         ultimos: ultimosBytes,
         limiteMs: limiteMs === undefined ? undefined : limiteMs + LIMITE_DO_SINAL_MS,
       });
       await limite.matouOGrupo;
-      // Como no host: `null` no limite e, no shell, stderr e stdout juntos em `saida`, sem byte nulo.
       return {
         codigo: limite.estourou ? null : r.codigo,
         saida: noShell ? (r.erro + r.saida).replaceAll("\0", "\uFFFD") : r.saida,
@@ -127,7 +126,6 @@ export class AmbienteContainer implements Ambiente {
 
   lancar(comando: ComandoNoAmbiente): ProcessoNoAmbiente {
     const { argumentosDoDocker, identificador, apagarArquivoDeEnv } = this.#prepararDockerExec(comando, true);
-    // O docker vem do PATH do serviço, como em `executar`; o docker falso dos testes entra assim.
     const filho = spawn("docker", argumentosDoDocker, { stdio: ["pipe", "pipe", "pipe"] }); // NOSONAR
     return {
       identificador,
@@ -140,6 +138,14 @@ export class AmbienteContainer implements Ambiente {
           resolve(codigo);
         }),
       ),
+      saiuOProcesso: new Promise((resolve) => {
+        filho.once("exit", () => {
+          resolve();
+        });
+        filho.once("error", () => {
+          resolve();
+        });
+      }),
       aoFalhar(ouvinte) {
         filho.on("error", ouvinte);
         filho.stdin.on("error", ouvinte);
@@ -147,7 +153,6 @@ export class AmbienteContainer implements Ambiente {
     };
   }
 
-  // O grupo que já acabou é ignorado, como no host: o `kill` falha e o `docker exec` também.
   async sinalizar({ ambiente_id, grupo_processo }: IdentificadorDoProcesso, sinal: NodeJS.Signals): Promise<void> {
     if (ambiente_id !== this.id)
       throw new ErroDeRegra(
@@ -210,7 +215,7 @@ export class AmbienteContainer implements Ambiente {
     );
   }
 
-  // shortcut: sem `setsid`, porque o `docker exec` já faz do comando líder do próprio grupo, e o `setsid` faria um fork
+  // ponytail: sem `setsid`, porque o `docker exec` já faz do comando líder do próprio grupo, e o `setsid` faria um fork
   // que perde o código de saída; o arquivo de pid de cada comando fica em PASTA_DOS_PIDS até o container ser eliminado.
   /**
    * `docker exec` do comando: o `$$` do shell é o grupo de processos dele (o `exec` mantém o pid), gravado em
@@ -240,7 +245,7 @@ export class AmbienteContainer implements Ambiente {
       `mkdir -p ${PASTA_DOS_PIDS}`,
       `echo $$ > ${PASTA_DOS_PIDS}/${String(identificador.grupo_processo)}`,
       `export PATH=${entreAspas(this.#binDoPacote)}:"$PATH"`,
-      `export PI_CODING_AGENT_DIR="$HOME/${DIR_DO_PI_NO_HOME}"`, // a cópia do pi do Auditor, feita na criação do container
+      `export PI_CODING_AGENT_DIR="$HOME/${DIR_DO_PI_NO_HOME}"`,
       `exec ${programaEArgumentos.map(entreAspas).join(" ")}`,
     ].join("; ");
     return {
