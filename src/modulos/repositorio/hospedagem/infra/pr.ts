@@ -74,7 +74,12 @@ export interface LeituraDoPR {
 const DE_NOVO = "execute o ticket de novo";
 
 /** Roda o CLI e devolve o stdout; a falha vira ErroExterno com a saída do comando (F3 §6, F5 §5.2). */
-async function rodar(cli: "gh" | "az", args: readonly string[], cwd: string, deNovo = DE_NOVO): Promise<string> {
+async function rodarCliDaHospedagem(
+  cli: "gh" | "az",
+  args: readonly string[],
+  cwd: string,
+  deNovo = DE_NOVO,
+): Promise<string> {
   const r = await executar(cli, args, { cwd, limiteMs: LIMITE_COMANDO_MS });
   if (r.codigo !== 0) {
     throw new ErroExterno(
@@ -106,13 +111,16 @@ function lerJson<T>(saida: string, schema: z.ZodType<T>, comando: string, deNovo
 /**
  * `gh` (`--body-file`) e `az` (`--description @arquivo`) leem o corpo de um arquivo: ele não passa pela linha de comando,
  * que no Windows o cmd.exe interpreta. A limpeza da pasta não propaga a falha: um EBUSY depois do PR criado não pode
- * trocar o resultado do trabalho.
+ * trocar o resultado da publicação.
  */
-async function comCorpo<T>(corpo: string, trabalho: (arquivo: string) => Promise<T>): Promise<T> {
+async function comCorpoDoPrEmArquivo<T>(
+  corpo: string,
+  publicarComArquivoDoCorpo: (arquivo: string) => Promise<T>,
+): Promise<T> {
   const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-pr-"));
   try {
     writeFileSync(join(pasta, "corpo.md"), corpo, { mode: 0o600 });
-    return await trabalho(join(pasta, "corpo.md"));
+    return await publicarComArquivoDoCorpo(join(pasta, "corpo.md"));
   } finally {
     await rm(pasta, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -227,7 +235,7 @@ const github: CliDePR = {
   async listar(repo, branch) {
     const campos = "number,url,state,body,baseRefName,isCrossRepository";
     const args = ["pr", "list", "--head", branch, "--state", "all", "--json", campos];
-    return lerJson(await rodar("gh", args, repo), ListaGh, "gh pr list").map((p) => ({
+    return lerJson(await rodarCliDaHospedagem("gh", args, repo), ListaGh, "gh pr list").map((p) => ({
       id: String(p.number),
       url: p.url,
       estado: estadoDe("gh", ESTADO_GH, p.state),
@@ -237,9 +245,9 @@ const github: CliDePR = {
     }));
   },
   criar: (repo, base, branch, titulo, corpo) =>
-    comCorpo(corpo, async (arquivo) => {
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
       const args = ["pr", "create", "--base", base, "--head", branch, "--title", titulo, "--body-file", arquivo];
-      const url = String((await rodar("gh", args, repo)).trim().split("\n").at(-1));
+      const url = String((await rodarCliDaHospedagem("gh", args, repo)).trim().split("\n").at(-1));
       const id = /\/pull\/(\d+)$/.exec(url)?.[1];
       if (id === undefined) {
         throw new ErroExterno(`saída inesperada de gh pr create: ${url}`, "confira a versão do gh");
@@ -247,27 +255,27 @@ const github: CliDePR = {
       return { id, url };
     }),
   atualizar: (repo, pr, titulo, corpo) =>
-    comCorpo(corpo, async (arquivo) => {
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
       const caminho = `repos/{owner}/{repo}/pulls/${pr.id}`;
       const args = ["api", caminho, "--method", "PATCH", "-f", `title=${titulo}`, "-F", `body=@${arquivo}`, "--silent"];
-      await rodar("gh", args, repo);
+      await rodarCliDaHospedagem("gh", args, repo);
       return { id: pr.id, url: pr.url };
     }),
   async reabrir(repo, id) {
-    await rodar("gh", ["pr", "reopen", id], repo);
+    await rodarCliDaHospedagem("gh", ["pr", "reopen", id], repo);
   },
   async ler(repo, id) {
     const args = ["pr", "view", id, "--json", "state,url,mergedAt,mergeCommit"];
-    const p = lerJson(await rodar("gh", args, repo, LER_DE_NOVO), PrGh, "gh pr view", LER_DE_NOVO);
+    const p = lerJson(await rodarCliDaHospedagem("gh", args, repo, LER_DE_NOVO), PrGh, "gh pr view", LER_DE_NOVO);
     const estado = estadoDe("gh", ESTADO_GH, p.state);
     return { estado, url: p.url, ...mergeadoEm(estado, p.mergedAt), ...mergeSha(estado, p.mergeCommit?.oid) };
   },
   async integrar(repo, id) {
-    await rodar("gh", ["pr", "merge", id, "--merge"], repo);
+    await rodarCliDaHospedagem("gh", ["pr", "merge", id, "--merge"], repo);
   },
   async situacao(repo, id) {
     const args = ["pr", "view", id, "--json", "mergeable,statusCheckRollup"];
-    const p = lerJson(await rodar("gh", args, repo), SituacaoGh, "gh pr view");
+    const p = lerJson(await rodarCliDaHospedagem("gh", args, repo), SituacaoGh, "gh pr view");
     const checks = p.statusCheckRollup.map((c): SituacaoDoPR["checks"][number] => {
       if (c.__typename === "StatusContext") {
         return { nome: c.context, estado: ESTADO_STATUS_GH.get(c.state) ?? "falho", ...comUrl(c.targetUrl) };
@@ -301,20 +309,22 @@ const doAz = (p: PrAz) => ({
 const azure: CliDePR = {
   async listar(repo, branch) {
     const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
-    return lerJson(await rodar("az", [...args, "--output", "json"], repo), z.array(PrAz), "az repos pr list").map(
-      (p) => ({
-        ...doAz(p),
-        estado: estadoDe("az", ESTADO_AZ, p.status),
-        corpo: p.description ?? "",
-        base: p.targetRefName.replace(/^refs\/heads\//, ""),
-        deFork: p.forkSource != null,
-      }),
-    );
+    return lerJson(
+      await rodarCliDaHospedagem("az", [...args, "--output", "json"], repo),
+      z.array(PrAz),
+      "az repos pr list",
+    ).map((p) => ({
+      ...doAz(p),
+      estado: estadoDe("az", ESTADO_AZ, p.status),
+      corpo: p.description ?? "",
+      base: p.targetRefName.replace(/^refs\/heads\//, ""),
+      deFork: p.forkSource != null,
+    }));
   },
   criar: (repo, base, branch, titulo, corpo) =>
-    comCorpo(corpo, async (arquivo) => {
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
       const args = ["repos", "pr", "create", "--detect", "true", "--source-branch", branch, "--target-branch", base];
-      const saida = await rodar(
+      const saida = await rodarCliDaHospedagem(
         "az",
         [...args, "--title", titulo, "--description", `@${arquivo}`, "--output", "json"],
         repo,
@@ -322,15 +332,22 @@ const azure: CliDePR = {
       return doAz(lerJson(saida, PrAz, "az repos pr create"));
     }),
   atualizar: (repo, pr, titulo, corpo) =>
-    comCorpo(corpo, async (arquivo) => {
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
       const args = ["repos", "pr", "update", "--id", pr.id, "--title", titulo, "--description", `@${arquivo}`];
-      return doAz(lerJson(await rodar("az", [...args, "--output", "json"], repo), PrAz, "az repos pr update"));
+      return doAz(
+        lerJson(await rodarCliDaHospedagem("az", [...args, "--output", "json"], repo), PrAz, "az repos pr update"),
+      );
     }),
   async reabrir(repo, id) {
-    await rodar("az", ["repos", "pr", "update", "--id", id, "--status", "active"], repo);
+    await rodarCliDaHospedagem("az", ["repos", "pr", "update", "--id", id, "--status", "active"], repo);
   },
   async ler(repo, id) {
-    const saida = await rodar("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo, LER_DE_NOVO);
+    const saida = await rodarCliDaHospedagem(
+      "az",
+      ["repos", "pr", "show", "--id", id, "--output", "json"],
+      repo,
+      LER_DE_NOVO,
+    );
     const p = lerJson(saida, PrAz, "az repos pr show", LER_DE_NOVO);
     const estado = estadoDe("az", ESTADO_AZ, p.status);
     return {
@@ -341,13 +358,13 @@ const azure: CliDePR = {
     };
   },
   async integrar(repo, id) {
-    await rodar("az", ["repos", "pr", "update", "--id", id, "--status", "completed"], repo);
+    await rodarCliDaHospedagem("az", ["repos", "pr", "update", "--id", id, "--status", "completed"], repo);
   },
   async situacao(repo, id) {
-    const pr = await rodar("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+    const pr = await rodarCliDaHospedagem("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
     const { mergeStatus } = lerJson(pr, z.object({ mergeStatus: z.string() }), "az repos pr show");
     const args = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
-    const politicas = lerJson(await rodar("az", args, repo), PoliticasAz, "az repos pr policy list");
+    const politicas = lerJson(await rodarCliDaHospedagem("az", args, repo), PoliticasAz, "az repos pr policy list");
     const checks = politicas
       .filter((p) => POLITICAS_DE_CI.has(p.configuration.type.displayName) && p.status !== "notApplicable")
       .map((p) => ({

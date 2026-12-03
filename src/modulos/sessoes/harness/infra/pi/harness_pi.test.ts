@@ -184,7 +184,7 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
 
 function ambienteQueRegistraSinais(
   saiuOProcesso: Promise<void>,
-  graciaMs?: number,
+  gracaAteOSigkillMs?: number,
   aoSinalizar?: (sinal: NodeJS.Signals) => void,
 ) {
   const sinais: NodeJS.Signals[] = [];
@@ -206,7 +206,7 @@ function ambienteQueRegistraSinais(
       return Promise.resolve();
     },
   } as unknown as Ambiente;
-  const pi = new HarnessPi(undefined, graciaMs).lancarProcesso(
+  const pi = new HarnessPi(undefined, gracaAteOSigkillMs).lancarProcesso(
     ambiente,
     [],
     { cwd: base, env: {}, log: join(base, "log-sinais") },
