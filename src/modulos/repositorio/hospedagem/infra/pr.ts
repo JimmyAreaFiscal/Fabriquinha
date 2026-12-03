@@ -102,7 +102,7 @@ function lerJson<T>(saida: string, schema: z.ZodType<T>, comando: string, deNovo
   return r.data;
 }
 
-/** `gh` lê o corpo de um arquivo (`--body-file`): o corpo do GitHub chega a 65.536 caracteres. */
+/** `gh` (`--body-file`) e `az` (`--description @arquivo`) leem o corpo de um arquivo: ele não passa pela linha de comando, que no Windows o cmd.exe interpreta. */
 async function comCorpo<T>(corpo: string, trabalho: (arquivo: string) => Promise<T>): Promise<T> {
   const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-pr-"));
   try {
@@ -308,15 +308,21 @@ const azure: CliDePR = {
       }),
     );
   },
-  async criar(repo, base, branch, titulo, corpo) {
-    const args = ["repos", "pr", "create", "--detect", "true", "--source-branch", branch, "--target-branch", base];
-    const saida = await rodar("az", [...args, "--title", titulo, "--description", corpo, "--output", "json"], repo);
-    return doAz(lerJson(saida, PrAz, "az repos pr create"));
-  },
-  async atualizar(repo, pr, titulo, corpo) {
-    const args = ["repos", "pr", "update", "--id", pr.id, "--title", titulo, "--description", corpo];
-    return doAz(lerJson(await rodar("az", [...args, "--output", "json"], repo), PrAz, "az repos pr update"));
-  },
+  criar: (repo, base, branch, titulo, corpo) =>
+    comCorpo(corpo, async (arquivo) => {
+      const args = ["repos", "pr", "create", "--detect", "true", "--source-branch", branch, "--target-branch", base];
+      const saida = await rodar(
+        "az",
+        [...args, "--title", titulo, "--description", `@${arquivo}`, "--output", "json"],
+        repo,
+      );
+      return doAz(lerJson(saida, PrAz, "az repos pr create"));
+    }),
+  atualizar: (repo, pr, titulo, corpo) =>
+    comCorpo(corpo, async (arquivo) => {
+      const args = ["repos", "pr", "update", "--id", pr.id, "--title", titulo, "--description", `@${arquivo}`];
+      return doAz(lerJson(await rodar("az", [...args, "--output", "json"], repo), PrAz, "az repos pr update"));
+    }),
   async reabrir(repo, id) {
     await rodar("az", ["repos", "pr", "update", "--id", id, "--status", "active"], repo);
   },

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -152,3 +153,44 @@ test("gravarLancadoresDoCliDoAgente: grava fabriquinha.cmd ao lado do CLI, chama
   windows.gravarLancadoresDoCliDoAgente(destino);
   assert.equal(readFileSync(`${destino}.cmd`, "utf8"), '@node "%~dp0fabriquinha" %*\r\n');
 });
+
+const ARGUMENTOS_DO_CMD = ['a&b|c"d', "%PATH:a=b%", "%X:~0,1%", "50%", "^x^", "a b", "c:\\dir\\"];
+
+test("resolverExecutavel: .cmd troca todo % por %%cd:~,%, que o cmd.exe expande para um % literal", () => {
+  const [, , , linha] = plataformaComArquivos("C:\\npm\\az.cmd").resolverExecutavel("az", ["%PATH:a=b%", "%X:~0,1%"], {
+    PATH: "C:\\npm",
+    PATHEXT: ".cmd",
+  }).argumentos;
+  assert.equal(linha, '"C:\\npm\\az.cmd ^^^"%%cd:~,%PATH:a=b%%cd:~,%^^^" ^^^"%%cd:~,%X:~0^^^,1%%cd:~,%^^^""');
+  assert.equal(linha.replaceAll("%%cd:~,%", "").includes("%"), false);
+});
+
+test("resolverExecutavel: .cmd recusa argumento com CR ou LF, que o cmd.exe usa para descartar o resto da linha", () => {
+  const plataforma = plataformaComArquivos("C:\\npm\\az.cmd");
+  const env = { PATH: "C:\\npm", PATHEXT: ".cmd" };
+  for (const argumento of ["a\nb", "a\rb", "a\r\nb"]) {
+    assert.throws(
+      () => plataforma.resolverExecutavel("az", ["--description", argumento], env),
+      /tem quebra de linha.*passe o texto por arquivo/,
+    );
+  }
+  assert.equal(plataforma.resolverExecutavel("az.exe", ["a\nb"], env).programa, "az.exe");
+});
+
+test(
+  'resolverExecutavel: .cmd real recebe & | " % ^ e %PATH:a=b% intactos',
+  { skip: process.platform !== "win32" && "só o cmd.exe do Windows interpreta o .cmd" },
+  () => {
+    const pasta = mkdtempSync(join(raiz, "eco-"));
+    writeFileSync(join(pasta, "eco.js"), "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
+    const lancador = join(pasta, "eco.cmd");
+    writeFileSync(lancador, '@node "%~dp0eco.js" %*\r\n');
+    const comando = windows.resolverExecutavel(lancador, ARGUMENTOS_DO_CMD, process.env);
+    const resultado = spawnSync(comando.programa, comando.argumentos, {
+      encoding: "utf8",
+      windowsVerbatimArguments: comando.windowsVerbatimArguments,
+    });
+    assert.deepEqual(JSON.parse(resultado.stdout) as string[], ARGUMENTOS_DO_CMD);
+    assert.throws(() => windows.resolverExecutavel(lancador, ["a\nb"], process.env), /quebra de linha/);
+  },
+);
