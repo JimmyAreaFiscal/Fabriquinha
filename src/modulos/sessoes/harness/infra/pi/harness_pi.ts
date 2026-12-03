@@ -121,9 +121,11 @@ const skillsDoPacote = (skills: readonly string[]): string[] =>
 
 export class HarnessPi implements Harness {
   readonly #rodarComando: RodarComando;
+  readonly #graciaMs: number;
 
-  constructor(rodarComando: RodarComando = executar) {
+  constructor(rodarComando: RodarComando = executar, graciaMs = GRACA_MS) {
     this.#rodarComando = rodarComando;
+    this.#graciaMs = graciaMs;
   }
 
   /** O binário do pi: `$FABRIQUINHA_PI` ou `pi` do PATH (F4 §10). */
@@ -247,6 +249,7 @@ export class HarnessPi implements Harness {
       }
     });
     const { saiu } = processo;
+    const graciaMs = this.#graciaMs;
     return {
       identificador,
       saiu,
@@ -255,8 +258,8 @@ export class HarnessPi implements Harness {
       },
       async parar() {
         await ambiente.sinalizar(identificador, "SIGTERM");
-        await Promise.race([saiu, dormir(GRACA_MS, undefined, { ref: false })]);
-        await ambiente.sinalizar(identificador, "SIGKILL");
+        const saiuNaGraca = await Promise.race([saiu.then(() => true), dormir(graciaMs, false, { ref: false })]);
+        if (!saiuNaGraca) await ambiente.sinalizar(identificador, "SIGKILL");
       },
     };
   }

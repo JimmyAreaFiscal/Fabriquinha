@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
@@ -17,6 +18,7 @@ import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
+import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
 import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
@@ -181,6 +183,47 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
   } finally {
     delete process.env.FABRIQUINHA_PI;
   }
+});
+
+function ambienteQueRegistraSinais(saiu: Promise<number | null>, graciaMs?: number) {
+  const sinais: NodeJS.Signals[] = [];
+  const processo = {
+    identificador: { ambiente_id: "falso", grupo_processo: 1 },
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    saiu,
+    aoFalhar: () => undefined,
+  };
+  const ambiente = {
+    lancar: () => processo,
+    caminhoNoAmbiente: (caminho: string) => caminho,
+    sinalizar: (_identificador: unknown, sinal: NodeJS.Signals) => {
+      sinais.push(sinal);
+      return Promise.resolve();
+    },
+  } as unknown as Ambiente;
+  const pi = new HarnessPi(undefined, graciaMs).lancarProcesso(
+    ambiente,
+    [],
+    { cwd: base, env: {}, log: join(base, "log-sinais") },
+    () => undefined,
+  );
+  return { pi, sinais };
+}
+
+test("parar: o processo que sai no SIGTERM não recebe SIGKILL", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve(0));
+  await pi.parar();
+  assert.deepEqual(sinais, ["SIGTERM"]);
+});
+
+test("parar: o processo que não sai dentro da graça recebe SIGTERM e depois SIGKILL", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(new Promise(() => undefined), 1);
+  const manterLoopVivo = setInterval(() => undefined, 10);
+  await pi.parar();
+  clearInterval(manterLoopVivo);
+  assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
 });
 
 test("stdout: cada objeto JSON vira evento; texto solto, null e número vão para o log, e o stderr também", async () => {
