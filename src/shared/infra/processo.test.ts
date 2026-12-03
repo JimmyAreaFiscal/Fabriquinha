@@ -21,6 +21,7 @@ test("executar: o limite de tempo mata a árvore do comando, o filho que segura 
   const inicio = Date.now();
   const r = await executar(process.execPath, ["-e", PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO], { limiteMs: 300 });
   assert.equal(r.limiteEstourado, true);
+  assert.equal(r.codigo, null);
   assert.ok(Date.now() - inicio < 10_000);
 });
 

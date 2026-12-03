@@ -24,6 +24,7 @@ export function erroDeProgramaQueNaoRodou(programa: string, falha: Error): ErroD
 }
 
 interface Saida {
+  /** `null` quando o comando morreu por sinal ou foi morto pelo limite (no Windows o taskkill deixa o código 1, não um sinal). */
   codigo: number | null;
   saida: string;
   erro: string;
@@ -67,9 +68,11 @@ function rodar(
     let saida = "";
     let erro = "";
     let limiteEstourado = false;
+    let morridoPeloLimite = false;
     const relogio = comLimite
       ? setTimeout(() => {
           limiteEstourado = true;
+          morridoPeloLimite = filho.exitCode === null;
           sinalNoGrupo(Number(filho.pid), "SIGKILL");
         }, limiteMs)
       : undefined;
@@ -85,7 +88,7 @@ function rodar(
     });
     filho.on("close", (codigo) => {
       clearTimeout(relogio);
-      resolve({ codigo, saida, erro, limiteEstourado });
+      resolve({ codigo: morridoPeloLimite ? null : codigo, saida, erro, limiteEstourado });
     });
   });
 }
