@@ -128,9 +128,13 @@ test("noShell: shell da plataforma no cwd, stdout e stderr intercalados na saíd
 
 test("noShell: comando não encontrado vai para a saída com o nome dele", async () => {
   const r = await ambiente.executar(comandoNoShell("comando-que-nao-existe-na-fabriquinha"));
-  assert.match(r.saida, /comando-que-nao-existe-na-fabriquinha/);
   assert.notEqual(r.codigo, 0);
-  if (process.platform !== "win32") assert.equal(r.codigo, 127);
+  if (process.platform === "win32") {
+    assert.match(r.saida, /comando-que-nao-existe-na-fabriquinha/);
+  } else {
+    assert.equal(r.codigo, 127);
+    assert.match(r.saida, /comando-que-nao-existe-na-fabriquinha: (command )?not found/);
+  }
 });
 
 test("noShell: passado o limite, o código é null e estourou", async () => {
@@ -155,7 +159,12 @@ test("noShell: erro de sintaxe, que impede o shell de rodar a linha, também vai
   for (const linha of ["npm test (", 'echo "sem fim', "true &&"]) {
     const r = await ambiente.executar(comandoNoShell(linha));
     assert.notEqual(r.codigo, 0, linha);
-    assert.match(r.saida, /\S/, linha);
+    if (process.platform === "win32") {
+      assert.match(r.saida, /\S/, linha);
+    } else {
+      assert.equal(r.codigo, 2, linha);
+      assert.match(r.saida, /syntax error/i, linha);
+    }
   }
 });
 
@@ -281,7 +290,9 @@ test("lancar: erro do stdin chega a aoFalhar como veio", async () => {
 test("sinalizar: o sinal chega à árvore inteira do processo lançado", async () => {
   const processo = ambiente.lancar(comandoNode(PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO));
   await ambiente.sinalizar(processo.identificador, "SIGKILL");
-  assert.notEqual(await processo.saiu, 0);
+  const saiu = await processo.saiu;
+  if (process.platform === "win32") assert.notEqual(saiu, 0);
+  else assert.equal(saiu, null);
 });
 
 test("sinalizar: grupo que já acabou é ignorado", async () => {

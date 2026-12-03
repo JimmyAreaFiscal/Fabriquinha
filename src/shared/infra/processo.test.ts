@@ -107,14 +107,24 @@ test("executarNoShell: erro de sintaxe sai com código diferente de zero e a men
   for (const linha of ["npm test (", 'echo "sem fim', "true &&"]) {
     const r = await executarNoShell(linha, base, { limiteLog: LIMITE_DO_LOG });
     assert.notEqual(r.codigo, 0, linha);
-    assert.match(r.log, /\S/, linha);
+    if (process.platform === "win32") {
+      assert.match(r.log, /\S/, linha);
+    } else {
+      assert.equal(r.codigo, 2, linha);
+      assert.match(r.log, /syntax error/i, linha);
+    }
   }
 });
 
 test("executarNoShell: comando que não existe sai com código diferente de zero", async () => {
   const r = await executarNoShell("comando-que-nao-existe-na-fabriquinha", base, { limiteLog: LIMITE_DO_LOG });
   assert.notEqual(r.codigo, 0);
-  assert.match(r.log, /comando-que-nao-existe-na-fabriquinha/);
+  if (process.platform === "win32") {
+    assert.match(r.log, /comando-que-nao-existe-na-fabriquinha/);
+  } else {
+    assert.equal(r.codigo, 127);
+    assert.match(r.log, /comando-que-nao-existe-na-fabriquinha: (command )?not found/);
+  }
 });
 
 test(
