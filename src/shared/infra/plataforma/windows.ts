@@ -8,10 +8,15 @@ const METACARACTERES_DO_CMD = /([()\][%!^"`<>&|;, *?])/g;
 const ARQUIVO_DE_LOTE = /\.(cmd|bat)$/i;
 const LIMITE_DO_TASKKILL_MS = 10_000;
 
+/**
+ * O comando segue em Base64 e vira bloco em tempo de execução: o erro de sintaxe lança uma exceção que o roteiro manda
+ * para a saída. Se o comando fosse parte do roteiro, o PowerShell recusaria o roteiro inteiro e não escreveria nada.
+ */
 const roteiroDoPowershell = (comando: string): string =>
   [
     "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)",
-    `& {\n${comando}\n} 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ } } | Out-String -Stream`,
+    `try { $bloco = [scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(comando).toString("base64")}'))) } catch { $_.Exception.GetBaseException().Message; exit 1 }`,
+    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ } } | Out-String -Stream",
     "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
   ].join("\n");
 

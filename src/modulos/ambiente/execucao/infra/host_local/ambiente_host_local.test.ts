@@ -9,7 +9,7 @@ import { ambienteSemCredenciais } from "../../../../../shared/infra/isolamento_d
 import type { ComandoNoAmbiente } from "../ambiente.ts";
 import { AmbienteHostLocal } from "./ambiente_host_local.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -32,6 +32,13 @@ function comandoNoShell(linha: string, resto: Partial<ComandoNoAmbiente> = {}): 
 const nodeNoShell = (script: string): string => `node -e "${script}"`;
 
 const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\n");
+
+const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
+
+const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
+  const linhas = normalizarQuebras(texto).split("\n");
+  return ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA ? linhas : linhas.sort();
+};
 
 function semDuracao<T extends { duracaoMs: number }>(saida: T): Omit<T, "duracaoMs"> {
   const { duracaoMs, ...resto } = saida;
@@ -92,18 +99,15 @@ test("com `ultimosBytes`, guarda só o fim de cada saída", async () => {
   assert.ok(saida.erro.endsWith("8") && saida.erro.length <= 20);
 });
 
-test("noShell: shell da plataforma no cwd, stdout e stderr intercalados na saída, código e duração", async () => {
+test("noShell: shell da plataforma no cwd, stdout e stderr intercalados na saída (em ordem onde ela é garantida), código e duração", async () => {
   const r = await ambiente.executar(
     comandoNoShell(
       nodeNoShell("console.log(process.cwd()); console.error('erro'); console.log(1 + 1); process.exitCode = 3"),
     ),
   );
-  assert.deepEqual(semDuracao({ ...r, saida: normalizarQuebras(r.saida) }), {
-    codigo: 3,
-    saida: `${base}\nerro\n2\n`,
-    erro: "",
-    limiteEstourado: false,
-  });
+  const { saida, ...resto } = semDuracao(r);
+  assert.deepEqual(resto, { codigo: 3, erro: "", limiteEstourado: false });
+  assert.deepEqual(linhasComOrdemSoOndeGarantida(saida), linhasComOrdemSoOndeGarantida(`${base}\nerro\n2\n`));
 });
 
 test("noShell: comando não encontrado vai para a saída com o nome dele", async () => {
@@ -156,6 +160,7 @@ test("ambienteSemCredenciais tira os tokens e aponta gh e az para a pasta vazia;
   const envComOQueOShellPrecisaParaRodar = {
     ...env,
     PATH: process.env.PATH ?? "",
+    PATHEXT: process.env.PATHEXT ?? "",
     SystemRoot: process.env.SystemRoot ?? "",
   };
   const r = await ambiente.executar(

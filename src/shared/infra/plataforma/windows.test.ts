@@ -16,6 +16,11 @@ const plataformaComArquivos = (...arquivos: string[]) =>
 const roteiroDecodificado = (argumentos: readonly string[]): string =>
   Buffer.from(argumentos[3] ?? "", "base64").toString("utf16le");
 
+const comandoDecodificado = (argumentos: readonly string[]): string => {
+  const [, emBase64 = ""] = /FromBase64String\('([A-Za-z0-9+/]+=*)'\)/.exec(roteiroDecodificado(argumentos)) ?? [];
+  return Buffer.from(emBase64, "base64").toString("utf8");
+};
+
 test("comandoDoShell: usa o pwsh quando está no PATH, ignorando a caixa do nome da variável", () => {
   const { programa, argumentos } = plataformaComArquivos("C:\\ps\\pwsh.EXE").comandoDoShell("Write-Output pronto", {
     Path: "C:\\a;C:\\ps",
@@ -25,11 +30,12 @@ test("comandoDoShell: usa o pwsh quando está no PATH, ignorando a caixa do nome
   assert.equal(argumentos.length, 4);
 });
 
-test("comandoDoShell: o roteiro vai em Base64, sem quebra de linha nem aspas na linha de comando, e volta igual ao decodificar", () => {
-  const comando = "node -e \"console.log('a b')\"\nexit 3";
+test("comandoDoShell: o roteiro e o comando vão em Base64, sem quebra de linha nem aspas na linha de comando, e voltam iguais ao decodificar", () => {
+  const comando = "node -e \"console.log('a b é')\"\nexit 3";
   const { argumentos } = plataformaComArquivos().comandoDoShell(comando, {});
   assert.match(argumentos[3] ?? "", /^[A-Za-z0-9+/]+=*$/);
-  assert.ok(roteiroDecodificado(argumentos).includes(`& {\n${comando}\n}`));
+  assert.equal(comandoDecodificado(argumentos), comando);
+  assert.doesNotMatch(roteiroDecodificado(argumentos), /node -e/);
 });
 
 test("o processo não lidera grupo próprio: sem `detached` ele nasce com um console escondido, que o PowerShell e os netos usam", () => {
@@ -41,10 +47,13 @@ test("comandoDoShell: sem pwsh, cai no powershell.exe", () => {
   assert.equal(programa, "powershell.exe");
 });
 
-test("comandoDoShell: sem env usa o do processo, e o roteiro junta stderr, mantém o comando em linhas próprias e propaga o código do último nativo", () => {
+test("comandoDoShell: sem env usa o do processo, e o roteiro cria o bloco do comando, manda o erro de sintaxe para a saída, junta stderr e propaga o código do último nativo", () => {
   const { argumentos } = plataformaComArquivos().comandoDoShell("Write-Output pronto # fim");
   const roteiro = roteiroDecodificado(argumentos);
-  assert.match(roteiro, /& \{\nWrite-Output pronto # fim\n\} 2>&1 \|/);
+  assert.equal(comandoDecodificado(argumentos), "Write-Output pronto # fim");
+  assert.match(roteiro, /\$bloco = \[scriptblock\]::Create\(/);
+  assert.match(roteiro, /catch \{ \$_\.Exception\.GetBaseException\(\)\.Message; exit 1 \}/);
+  assert.match(roteiro, /\n& \$bloco 2>&1 \|/);
   assert.match(roteiro, /ErrorRecord/);
   assert.match(roteiro, /UTF8Encoding/);
   assert.match(roteiro, /if \(\$LASTEXITCODE\) \{ exit \$LASTEXITCODE \}$/);

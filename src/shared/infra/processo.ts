@@ -202,7 +202,7 @@ interface Resultado {
 
 /**
  * Comando de shell configurado pelo Auditor (testes, fitness, preparação), no shell que a Plataforma do host escolhe,
- * com `cwd` na worktree e `limiteMs`. O shell junta stderr ao stdout na ordem em que o comando escreve. Erro de
+ * com `cwd` na worktree e `limiteMs`. O shell junta stderr ao stdout (no POSIX, na ordem em que o comando escreve). Erro de
  * sintaxe impede o shell de rodar a linha: a mensagem chega pelo stderr, e por isso o stderr entra no log antes do
  * stdout.
  * ponytail: só o fim do log; se precisar do início, guardar as duas pontas (F3 §6).

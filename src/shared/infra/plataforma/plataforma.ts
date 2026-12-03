@@ -17,7 +17,11 @@ export interface Plataforma {
    * alcança a árvore pelo PID: lá o filho nasce sem `detached`, com um console escondido.
    */
   readonly processoLideraGrupoProprio: boolean;
-  /** O shell que roda um comando configurado pelo Auditor, com stderr junto do stdout na ordem em que saem. */
+  /**
+   * O shell que roda um comando configurado pelo Auditor, com stderr junto do stdout. No POSIX as linhas saem na ordem
+   * em que o comando escreve; no PowerShell o Windows não garante a ordem entre os dois. Erro de sintaxe do comando vai
+   * para a saída e o código de saída é diferente de zero.
+   */
   comandoDoShell(comando: string, env?: NodeJS.ProcessEnv): ComandoDoSistema;
   /** Encerra o processo `pid` e os descendentes dele; árvore que já acabou é ignorada. */
   encerrarArvoreDeProcessos(pid: number, sinal: NodeJS.Signals): void;

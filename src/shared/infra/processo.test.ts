@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { erroDeProgramaQueNaoRodou, executar, executarNoShell, lancarSolto, sinalNoGrupo } from "./processo.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-processo-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-processo-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -16,6 +16,13 @@ const PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO = `require('node:child_process').spaw
 const LIMITE_DO_LOG = 1024;
 
 const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\n");
+
+const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
+
+const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
+  const linhas = normalizarQuebras(texto).split("\n");
+  return ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA ? linhas : linhas.sort();
+};
 
 test("executar: o limite de tempo mata a árvore do comando, o filho que segura o stdout inclusive", async () => {
   const inicio = Date.now();
@@ -50,7 +57,7 @@ test("erroDeProgramaQueNaoRodou: diz o programa, a causa e a solução", () => {
   );
 });
 
-test("executarNoShell: o shell da plataforma junta stderr e stdout na ordem em que o comando escreve", async () => {
+test("executarNoShell: o shell da plataforma junta stderr e stdout, na ordem em que o comando escreve onde ela é garantida", async () => {
   const r = await executarNoShell(
     `node -e "console.log('um'); console.error('dois'); console.log('tres'); process.exitCode = 3"`,
     base,
@@ -58,7 +65,7 @@ test("executarNoShell: o shell da plataforma junta stderr e stdout na ordem em q
   );
   assert.equal(r.codigo, 3);
   assert.equal(r.estourou, false);
-  assert.equal(normalizarQuebras(r.log), "um\ndois\ntres\n");
+  assert.deepEqual(linhasComOrdemSoOndeGarantida(r.log), linhasComOrdemSoOndeGarantida("um\ndois\ntres\n"));
   assert.ok(Number.isInteger(r.duracaoMs) && r.duracaoMs >= 0);
 });
 
