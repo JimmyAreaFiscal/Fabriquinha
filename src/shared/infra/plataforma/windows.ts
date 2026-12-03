@@ -101,6 +101,7 @@ export function criarWindows({
 }: AcessosAoSistemaDoWindows = {}): Plataforma {
   return {
     processoLideraGrupoProprio: false,
+    identificadorSinalizavelDepoisDeSair: false,
     comandoDoShell(comando, env = process.env) {
       const shell = acharExecutavelNoPath("pwsh", env, existeNoDisco) ?? "powershell.exe";
       return {

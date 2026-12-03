@@ -183,7 +183,7 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
 });
 
 function ambienteQueRegistraSinais(
-  saiuOProcesso: Promise<void>,
+  saiu: Promise<number | null>,
   gracaAteOSigkillMs?: number,
   aoSinalizar?: (sinal: NodeJS.Signals) => void,
 ) {
@@ -193,8 +193,8 @@ function ambienteQueRegistraSinais(
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-    saiu: new Promise<number | null>(() => undefined),
-    saiuOProcesso,
+    saiu,
+    saiuOProcesso: saiu.then(() => undefined),
     aoFalhar: () => undefined,
   };
   const ambiente = {
@@ -215,30 +215,40 @@ function ambienteQueRegistraSinais(
   return { pi, sinais };
 }
 
-test("parar: o processo que já saiu não recebe sinal algum", async () => {
-  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve());
+test("parar: o processo que já saiu ainda recebe SIGTERM e SIGKILL no grupo, que pode ter membros", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve(0));
   await new Promise((resolve) => setImmediate(resolve));
   await pi.parar();
-  assert.deepEqual(sinais, []);
+  assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
 });
 
-test("parar: o processo que sai durante a graça recebe só o SIGTERM", async () => {
-  let sair: () => void = () => undefined;
-  const { pi, sinais } = ambienteQueRegistraSinais(
-    new Promise<void>((resolve) => {
-      sair = resolve;
-    }),
-    1000,
-    () => {
-      sair();
-    },
-  );
-  await pi.parar();
-  assert.deepEqual(sinais, ["SIGTERM"]);
-});
+test(
+  "parar: o pi que saiu deixando um neto no grupo, que segura o stdout, mata o neto e saiu resolve",
+  { skip: process.platform === "win32" },
+  async () => {
+    const piQueSaiDeixandoUmNeto = join(base, "pi-que-deixa-neto");
+    writeFileSync(piQueSaiDeixandoUmNeto, "#!/bin/sh\nsleep 30 &\nexit 0\n", { mode: 0o755 });
+    process.env.FABRIQUINHA_PI = piQueSaiDeixandoUmNeto;
+    try {
+      const ambiente = new AmbienteHostLocal();
+      const pi = new HarnessPi(undefined, 1000).lancarProcesso(
+        ambiente,
+        [],
+        { cwd: base, env: process.env, log: join(base, "log-neto") },
+        () => undefined,
+      );
+      await dormir(300);
+      assert.equal(await Promise.race([pi.saiu, dormir(100, "ainda preso")]), "ainda preso");
+      await pi.parar();
+      assert.equal(await pi.saiu, 0);
+    } finally {
+      delete process.env.FABRIQUINHA_PI;
+    }
+  },
+);
 
 test("parar: o processo que não sai dentro da graça recebe SIGTERM e depois SIGKILL", async () => {
-  const { pi, sinais } = ambienteQueRegistraSinais(new Promise<void>(() => undefined), 1);
+  const { pi, sinais } = ambienteQueRegistraSinais(new Promise<number | null>(() => undefined), 1);
   const manterLoopVivo = setInterval(() => undefined, 10);
   await pi.parar();
   clearInterval(manterLoopVivo);
