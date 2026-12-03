@@ -1,4 +1,3 @@
-// O Ambiente (CONCEITOS.md §7): o lugar físico onde o Espaço de Trabalho roda. Todo processo do Espaço passa por aqui.
 import type { Readable, Writable } from "node:stream";
 
 export interface ComandoNoAmbiente {
@@ -39,14 +38,15 @@ export interface ProcessoNoAmbiente {
   stderr: Readable;
   /** O código de saída; `null` se morreu por sinal. */
   saiu: Promise<number | null>;
-  /** Resolve quando o processo lançado sai (ou nem chega a rodar), sem esperar o stdout fechar: depois disso, o identificador pode ser de outro processo e não se sinaliza mais. */
+  /** Resolve quando o processo lançado sai (ou nem chega a rodar), sem esperar o stdout fechar: no Windows, depois disso o identificador pode ser de outro processo. */
   saiuOProcesso: Promise<void>;
   /** Avisa de falha do processo ou do stdin (ex.: EPIPE), que sem ouvinte derrubaria o serviço. */
   aoFalhar(ouvinte: (erro: Error) => void): void;
 }
 
 /**
- * O Ambiente responde o que quem roda nele precisa saber pelo significado, nunca pelo tipo: um adapter novo é só uma
+ * O Ambiente (CONCEITOS.md §7): o lugar físico onde o Espaço de Trabalho roda. Todo processo do Espaço passa por aqui.
+ * Ele responde o que quem roda nele precisa saber pelo significado, nunca pelo tipo: um adapter novo é só uma
  * classe nova e o registro dela na fábrica da Configuração do Ambiente.
  */
 export interface Ambiente {

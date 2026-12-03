@@ -7,6 +7,8 @@ import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { git, gitComLimite } from "../../../../../shared/infra/processo.ts";
 import { ambienteSemCredenciais } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
+import { hostLocalComPidDoWindows } from "../../../../../../apoio-testes/falsos/host_local_com_pid_do_windows.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { AmbienteHostLocal } from "./ambiente_host_local.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-")));
@@ -297,6 +299,57 @@ test("sinalizar: o sinal chega à árvore inteira do processo lançado", async (
 
 test("sinalizar: grupo que já acabou é ignorado", async () => {
   await assert.doesNotReject(ambiente.sinalizar({ ambiente_id: "host_local", grupo_processo: 2 ** 22 + 1 }, "SIGTERM"));
+});
+
+test("sinalizar onde o identificador sobrevive à saída (POSIX): sinaliza o grupo mesmo de quem não foi lançado ou já saiu", async () => {
+  const pidsEncerrados: number[] = [];
+  const hostLocalComIdentificadorQueSobrevive = new AmbienteHostLocal({
+    ...plataformaDoSistema(),
+    identificadorSinalizavelDepoisDeSair: true,
+    encerrarArvoreDeProcessos: (pid) => {
+      pidsEncerrados.push(pid);
+    },
+  });
+  const processo = hostLocalComIdentificadorQueSobrevive.lancar(comandoNode("process.exitCode = 0"));
+  await processo.saiu;
+  await processo.saiuOProcesso;
+  await hostLocalComIdentificadorQueSobrevive.sinalizar(processo.identificador, "SIGTERM");
+  await hostLocalComIdentificadorQueSobrevive.sinalizar({ ambiente_id: "host_local", grupo_processo: 7 }, "SIGKILL");
+  assert.deepEqual(pidsEncerrados, [processo.identificador.grupo_processo, 7]);
+});
+
+test("sinalizar com a regra de PID do Windows: encerra a árvore do processo lançado que não saiu e nenhuma outra", async () => {
+  const { ambiente: hostLocal, pidsEncerrados } = hostLocalComPidDoWindows();
+  const processo = hostLocal.lancar(comandoNode(FICA_VIVO));
+  await hostLocal.sinalizar({ ambiente_id: "host_local", grupo_processo: 2 ** 22 + 1 }, "SIGKILL");
+  assert.deepEqual(pidsEncerrados, []);
+  await hostLocal.sinalizar(processo.identificador, "SIGKILL");
+  assert.deepEqual(pidsEncerrados, [processo.identificador.grupo_processo]);
+  await processo.saiu;
+});
+
+test("sinalizar com a regra de PID do Windows: depois que o processo lançado sai, nenhum taskkill vai ao PID dele", async () => {
+  const { ambiente: hostLocal, pidsEncerrados } = hostLocalComPidDoWindows();
+  const processo = hostLocal.lancar(comandoNode("process.exitCode = 0"));
+  await processo.saiu;
+  await processo.saiuOProcesso;
+  await hostLocal.sinalizar(processo.identificador, "SIGTERM");
+  await hostLocal.sinalizar(processo.identificador, "SIGKILL");
+  assert.deepEqual(pidsEncerrados, []);
+});
+
+test("sinalizar com a regra de PID do Windows: o programa que nem roda não deixa PID a sinalizar", async () => {
+  const { ambiente: hostLocal, pidsEncerrados } = hostLocalComPidDoWindows();
+  const processo = hostLocal.lancar({
+    programa: "programa-que-nao-existe-na-fabriquinha",
+    argumentos: [],
+    cwd: base,
+    env: envDoServico,
+  });
+  processo.aoFalhar(() => undefined);
+  await processo.saiuOProcesso;
+  await hostLocal.sinalizar(processo.identificador, "SIGKILL");
+  assert.deepEqual(pidsEncerrados, []);
 });
 
 test("sinalizar: recusa processo de outro ambiente", async () => {

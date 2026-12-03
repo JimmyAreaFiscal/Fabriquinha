@@ -10,6 +10,7 @@ import { type ComandoDoSistema, plataformaDoSistema } from "./plataforma/platafo
 /**
  * Encerra o grupo de processos `pgid` inteiro pela Plataforma do host. Grupo que já acabou é ignorado: quem ainda
  * segura o stdout saiu do grupo (setsid) e não é alcançável daqui.
+ * @testes o e2e a usa para matar o grupo do serviço; na produção só o `processo.ts` a chama
  */
 export function sinalNoGrupo(pgid: number, sinal: NodeJS.Signals): void {
   plataformaDoSistema().encerrarArvoreDeProcessos(pgid, sinal);

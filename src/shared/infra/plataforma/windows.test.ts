@@ -41,6 +41,7 @@ test("comandoDoShell: o roteiro e o comando vão em Base64, sem quebra de linha 
 
 test("o processo não lidera grupo próprio: sem `detached` ele nasce com um console escondido, que o PowerShell e os netos usam", () => {
   assert.equal(windows.processoLideraGrupoProprio, false);
+  assert.equal(windows.identificadorSinalizavelDepoisDeSair, false);
 });
 
 test("comandoDoShell: sem pwsh, cai no powershell.exe", () => {

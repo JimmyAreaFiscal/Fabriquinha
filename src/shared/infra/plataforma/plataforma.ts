@@ -18,6 +18,12 @@ export interface Plataforma {
    */
   readonly processoLideraGrupoProprio: boolean;
   /**
+   * O identificador do processo lançado continua alcançando o que ele abriu depois que ele sai. No POSIX é o pgid, que
+   * o sistema não reutiliza enquanto o grupo tem membros. No Windows é o PID, que o sistema reaproveita: sinalizá-lo
+   * depois da saída pode encerrar a árvore de outro processo.
+   */
+  readonly identificadorSinalizavelDepoisDeSair: boolean;
+  /**
    * O shell que roda um comando configurado pelo Auditor, com stderr junto do stdout. No POSIX as linhas saem na ordem
    * em que o comando escreve; no PowerShell o Windows não garante a ordem entre os dois. Erro de sintaxe do comando vai
    * para a saída e o código de saída é diferente de zero.

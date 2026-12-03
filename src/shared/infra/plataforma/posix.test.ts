@@ -18,6 +18,7 @@ test("comandoDoShell: /bin/sh -c com o stderr junto do stdout na mesma linha do 
 
 test("o processo lidera um grupo próprio, que o sinal alcança inteiro", () => {
   assert.equal(linux.processoLideraGrupoProprio, true);
+  assert.equal(linux.identificadorSinalizavelDepoisDeSair, true);
 });
 
 test("encerrarArvoreDeProcessos: manda o sinal ao grupo inteiro", (t) => {

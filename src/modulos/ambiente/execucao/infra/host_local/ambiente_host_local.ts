@@ -1,12 +1,7 @@
 import { spawn } from "node:child_process";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import {
-  erroDeProgramaQueNaoRodou,
-  executar,
-  executarNoShell,
-  sinalNoGrupo,
-} from "../../../../../shared/infra/processo.ts";
-import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
+import { erroDeProgramaQueNaoRodou, executar, executarNoShell } from "../../../../../shared/infra/processo.ts";
+import { type Plataforma, plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import type {
   Ambiente,
   ComandoNoAmbiente,
@@ -24,6 +19,16 @@ export class AmbienteHostLocal implements Ambiente {
   readonly isolaAsVariaveisDoServico = false;
   readonly escreveEmTodoOGitDoClone = true;
   readonly trazDependenciasInstaladas: boolean = false;
+  readonly #plataformaInjetada: Plataforma | undefined;
+  readonly #lancadosQueAindaNaoSairam = new Set<number>();
+
+  constructor(plataforma?: Plataforma) {
+    this.#plataformaInjetada = plataforma;
+  }
+
+  #plataforma(): Plataforma {
+    return this.#plataformaInjetada ?? plataformaDoSistema();
+  }
 
   async executar(comando: ComandoNoAmbiente): Promise<SaidaDoComando> {
     const { programa, argumentos, cwd, env, limiteMs, ultimosBytes = Infinity } = comando;
@@ -37,7 +42,7 @@ export class AmbienteHostLocal implements Ambiente {
   }
 
   lancar({ programa, argumentos, cwd, env }: ComandoNoAmbiente): ProcessoNoAmbiente {
-    const plataforma = plataformaDoSistema();
+    const plataforma = this.#plataforma();
     const executavel = plataforma.resolverExecutavel(programa, argumentos, env);
     const filho = spawn(executavel.programa, executavel.argumentos, {
       cwd,
@@ -47,17 +52,24 @@ export class AmbienteHostLocal implements Ambiente {
       windowsVerbatimArguments: executavel.windowsVerbatimArguments,
       stdio: ["pipe", "pipe", "pipe"],
     });
+    const grupoProcesso = Number(filho.pid);
+    this.#lancadosQueAindaNaoSairam.add(grupoProcesso);
+    const esquecerAoSair = () => {
+      this.#lancadosQueAindaNaoSairam.delete(grupoProcesso);
+    };
     return {
-      identificador: { ambiente_id: this.id, grupo_processo: Number(filho.pid) },
+      identificador: { ambiente_id: this.id, grupo_processo: grupoProcesso },
       stdin: filho.stdin,
       stdout: filho.stdout,
       stderr: filho.stderr,
       saiu: new Promise((resolve) => filho.on("close", resolve)),
       saiuOProcesso: new Promise((resolve) => {
         filho.once("exit", () => {
+          esquecerAoSair();
           resolve();
         });
         filho.once("error", () => {
+          esquecerAoSair();
           resolve();
         });
       }),
@@ -70,6 +82,10 @@ export class AmbienteHostLocal implements Ambiente {
     };
   }
 
+  /**
+   * Onde o identificador não sobrevive à saída do processo (Windows), só sinaliza o que esta instância lançou e ainda
+   * não saiu: o PID de outra instância ou de um processo que já saiu pode ser de outro processo agora.
+   */
   sinalizar({ ambiente_id, grupo_processo }: IdentificadorDoProcesso, sinal: NodeJS.Signals): Promise<void> {
     if (ambiente_id !== this.id) {
       return Promise.reject(
@@ -79,7 +95,10 @@ export class AmbienteHostLocal implements Ambiente {
         ),
       );
     }
-    sinalNoGrupo(grupo_processo, sinal);
+    const plataforma = this.#plataforma();
+    if (plataforma.identificadorSinalizavelDepoisDeSair || this.#lancadosQueAindaNaoSairam.has(grupo_processo)) {
+      plataforma.encerrarArvoreDeProcessos(grupo_processo, sinal);
+    }
     return Promise.resolve();
   }
 
