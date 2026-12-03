@@ -16,8 +16,10 @@ const roteiroDoPowershell = (comando: string): string =>
   [
     "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)",
     `try { $bloco = [scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(comando).toString("base64")}'))) } catch { $_.Exception.GetBaseException().Message; exit 1 }`,
-    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ } } | Out-String -Stream",
+    "$teveErroNoBloco = $false",
+    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { if ($_.FullyQualifiedErrorId -notlike 'NativeCommandError*') { $teveErroNoBloco = $true }; $_.ToString() } else { $_ } } | Out-String -Stream",
     "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
+    "if ($teveErroNoBloco) { exit 1 }",
   ].join("\n");
 
 /** `-EncodedCommand` (UTF-16LE em Base64) não deixa a linha de comando do Windows cortar o roteiro nas quebras de linha nem nas aspas. */

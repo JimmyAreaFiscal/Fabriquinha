@@ -113,6 +113,8 @@ test("noShell: shell da plataforma no cwd, stdout e stderr intercalados na saíd
 test("noShell: comando não encontrado vai para a saída com o nome dele", async () => {
   const r = await ambiente.executar(comandoNoShell("comando-que-nao-existe-na-fabriquinha"));
   assert.match(r.saida, /comando-que-nao-existe-na-fabriquinha/);
+  assert.notEqual(r.codigo, 0);
+  if (process.platform !== "win32") assert.equal(r.codigo, 127);
 });
 
 test("noShell: passado o limite, o código é null e estourou", async () => {

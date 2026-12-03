@@ -56,7 +56,9 @@ test("comandoDoShell: sem env usa o do processo, e o roteiro cria o bloco do com
   assert.match(roteiro, /\n& \$bloco 2>&1 \|/);
   assert.match(roteiro, /ErrorRecord/);
   assert.match(roteiro, /UTF8Encoding/);
-  assert.match(roteiro, /if \(\$LASTEXITCODE\) \{ exit \$LASTEXITCODE \}$/);
+  assert.match(roteiro, /\$teveErroNoBloco = \$false\n& \$bloco/);
+  assert.match(roteiro, /notlike 'NativeCommandError\*'\) \{ \$teveErroNoBloco = \$true \}/);
+  assert.match(roteiro, /if \(\$LASTEXITCODE\) \{ exit \$LASTEXITCODE \}\nif \(\$teveErroNoBloco\) \{ exit 1 \}$/);
 });
 
 test("encerrarArvoreDeProcessos: taskkill /T /F /PID para qualquer sinal, sem janela e sem prender", () => {

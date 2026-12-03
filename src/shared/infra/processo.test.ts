@@ -109,6 +109,27 @@ test("executarNoShell: erro de sintaxe sai com código diferente de zero e a men
   }
 });
 
+test("executarNoShell: comando que não existe sai com código diferente de zero", async () => {
+  const r = await executarNoShell("comando-que-nao-existe-na-fabriquinha", base, { limiteLog: LIMITE_DO_LOG });
+  assert.notEqual(r.codigo, 0);
+  assert.match(r.log, /comando-que-nao-existe-na-fabriquinha/);
+});
+
+test(
+  "executarNoShell: erro de cmdlet sem código nativo sai com código diferente de zero",
+  { skip: process.platform !== "win32" },
+  async () => {
+    const falha = await executarNoShell("Get-Item /nao/existe", base, { limiteLog: LIMITE_DO_LOG });
+    assert.notEqual(falha.codigo, 0);
+    const ok = await executarNoShell("Write-Output pronto", base, { limiteLog: LIMITE_DO_LOG });
+    assert.equal(ok.codigo, 0);
+    const nativoComStderr = await executarNoShell(`node -e "console.error('aviso')"`, base, {
+      limiteLog: LIMITE_DO_LOG,
+    });
+    assert.equal(nativoComStderr.codigo, 0);
+  },
+);
+
 test("lancarSolto: volta assim que o programa nasce, e programa que não existe rejeita", async () => {
   await assert.doesNotReject(lancarSolto(process.execPath, ["-e", "0"], process.env));
   await assert.rejects(lancarSolto("programa-que-nao-existe-na-fabriquinha", [], process.env), /ENOENT/);
