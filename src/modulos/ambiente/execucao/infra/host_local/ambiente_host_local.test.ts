@@ -245,6 +245,28 @@ test("lancar: programa que não existe chega a aoFalhar com a orientação de in
   );
 });
 
+test("lancar: saiuOProcesso resolve quando o pai sai, antes de saiu, que espera o filho soltar o stdout", async () => {
+  const processo = ambiente.lancar(comandoNode(PAI_QUE_SAI_COM_UM_FILHO_FORA_DO_GRUPO_QUE_SEGURA_O_STDOUT));
+  processo.stdout.resume();
+  const primeiro = await Promise.race([
+    processo.saiuOProcesso.then(() => "saiuOProcesso"),
+    processo.saiu.then(() => "saiu"),
+  ]);
+  assert.equal(primeiro, "saiuOProcesso");
+  assert.equal(await processo.saiu, 0);
+});
+
+test("lancar: saiuOProcesso resolve também quando o programa nem chega a rodar", async () => {
+  const processo = ambiente.lancar({
+    programa: "programa-que-nao-existe-na-fabriquinha",
+    argumentos: [],
+    cwd: base,
+    env: envDoServico,
+  });
+  processo.aoFalhar(() => undefined);
+  await processo.saiuOProcesso;
+});
+
 test("lancar: erro do stdin chega a aoFalhar como veio", async () => {
   const processo = ambiente.lancar(comandoNode(FICA_VIVO));
   const falha = new Promise<Error>((resolve) => {

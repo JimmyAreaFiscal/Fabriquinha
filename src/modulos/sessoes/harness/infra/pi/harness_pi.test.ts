@@ -182,14 +182,19 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
   }
 });
 
-function ambienteQueRegistraSinais(saiu: Promise<number | null>, graciaMs?: number) {
+function ambienteQueRegistraSinais(
+  saiuOProcesso: Promise<void>,
+  graciaMs?: number,
+  aoSinalizar?: (sinal: NodeJS.Signals) => void,
+) {
   const sinais: NodeJS.Signals[] = [];
   const processo = {
     identificador: { ambiente_id: "falso", grupo_processo: 1 },
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
-    saiu,
+    saiu: new Promise<number | null>(() => undefined),
+    saiuOProcesso,
     aoFalhar: () => undefined,
   };
   const ambiente = {
@@ -197,6 +202,7 @@ function ambienteQueRegistraSinais(saiu: Promise<number | null>, graciaMs?: numb
     caminhoNoAmbiente: (caminho: string) => caminho,
     sinalizar: (_identificador: unknown, sinal: NodeJS.Signals) => {
       sinais.push(sinal);
+      aoSinalizar?.(sinal);
       return Promise.resolve();
     },
   } as unknown as Ambiente;
@@ -209,14 +215,30 @@ function ambienteQueRegistraSinais(saiu: Promise<number | null>, graciaMs?: numb
   return { pi, sinais };
 }
 
-test("parar: o processo que sai no SIGTERM não recebe SIGKILL", async () => {
-  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve(0));
+test("parar: o processo que já saiu não recebe sinal algum", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve());
+  await new Promise((resolve) => setImmediate(resolve));
+  await pi.parar();
+  assert.deepEqual(sinais, []);
+});
+
+test("parar: o processo que sai durante a graça recebe só o SIGTERM", async () => {
+  let sair: () => void = () => undefined;
+  const { pi, sinais } = ambienteQueRegistraSinais(
+    new Promise<void>((resolve) => {
+      sair = resolve;
+    }),
+    1000,
+    () => {
+      sair();
+    },
+  );
   await pi.parar();
   assert.deepEqual(sinais, ["SIGTERM"]);
 });
 
 test("parar: o processo que não sai dentro da graça recebe SIGTERM e depois SIGKILL", async () => {
-  const { pi, sinais } = ambienteQueRegistraSinais(new Promise(() => undefined), 1);
+  const { pi, sinais } = ambienteQueRegistraSinais(new Promise<void>(() => undefined), 1);
   const manterLoopVivo = setInterval(() => undefined, 10);
   await pi.parar();
   clearInterval(manterLoopVivo);

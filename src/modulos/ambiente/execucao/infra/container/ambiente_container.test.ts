@@ -272,6 +272,12 @@ test("lancar: -i, stdin e stdout do docker exec são os do programa, e o identif
   assert.ok(!existsSync(String(exec[exec.indexOf("--env-file") + 1])));
 });
 
+test("lancar: saiuOProcesso resolve quando o processo sai", async () => {
+  const processo = ambiente.lancar(comando("true", []));
+  await processo.saiuOProcesso;
+  assert.equal(await processo.saiu, 0);
+});
+
 test("lancar: falha do stdin e do docker chegam a aoFalhar", async () => {
   const processo = ambiente.lancar(comando("true", []));
   const falhaDoStdin = new Promise<Error>((resolve) => {

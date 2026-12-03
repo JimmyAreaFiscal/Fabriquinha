@@ -249,7 +249,11 @@ export class HarnessPi implements Harness {
         else anotar(log, `pi, fora do protocolo: ${linha}`);
       }
     });
-    const { saiu } = processo;
+    const { saiu, saiuOProcesso } = processo;
+    let jaSaiu = false;
+    void saiuOProcesso.then(() => {
+      jaSaiu = true;
+    });
     const graciaMs = this.#graciaMs;
     return {
       identificador,
@@ -258,8 +262,12 @@ export class HarnessPi implements Harness {
         processo.stdin.write(JSON.stringify(comando) + "\n");
       },
       async parar() {
+        if (jaSaiu) return;
         await ambiente.sinalizar(identificador, "SIGTERM");
-        const saiuNaGraca = await Promise.race([saiu.then(() => true), dormir(graciaMs, false, { ref: false })]);
+        const saiuNaGraca = await Promise.race([
+          saiuOProcesso.then(() => true),
+          dormir(graciaMs, false, { ref: false }),
+        ]);
         if (!saiuNaGraca) await ambiente.sinalizar(identificador, "SIGKILL");
       },
     };

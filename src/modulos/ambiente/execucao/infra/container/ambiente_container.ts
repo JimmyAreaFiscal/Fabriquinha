@@ -140,6 +140,14 @@ export class AmbienteContainer implements Ambiente {
           resolve(codigo);
         }),
       ),
+      saiuOProcesso: new Promise((resolve) => {
+        filho.once("exit", () => {
+          resolve();
+        });
+        filho.once("error", () => {
+          resolve();
+        });
+      }),
       aoFalhar(ouvinte) {
         filho.on("error", ouvinte);
         filho.stdin.on("error", ouvinte);
