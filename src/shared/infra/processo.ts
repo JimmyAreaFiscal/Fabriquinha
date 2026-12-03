@@ -48,7 +48,7 @@ interface Opcoes {
  * o comando nunca espera resposta de quem não está ali. Só lança se o programa nem chega a rodar (ex.: não está
  * instalado). Com limite, o filho lidera um grupo novo, para o encerramento pegar também os netos.
  */
-function rodar(
+function executarComandoDoSistema(
   comandoDoSistema: () => ComandoDoSistema,
   { env = process.env, cwd, limiteMs, ultimos = Infinity, entrada }: Opcoes,
 ): Promise<Saida> {
@@ -76,12 +76,12 @@ function rodar(
           sinalNoGrupo(Number(filho.pid), "SIGKILL");
         }, limiteMs)
       : undefined;
-    const juntar = (atual: string, parte: string) => {
+    const acrescentarGuardandoSoOFim = (atual: string, parte: string) => {
       const junto = atual + parte;
       return junto.length > 2 * ultimos ? junto.slice(-ultimos) : junto;
     };
-    filho.stdout.setEncoding("utf8").on("data", (parte: string) => (saida = juntar(saida, parte)));
-    filho.stderr.setEncoding("utf8").on("data", (parte: string) => (erro = juntar(erro, parte)));
+    filho.stdout.setEncoding("utf8").on("data", (parte: string) => (saida = acrescentarGuardandoSoOFim(saida, parte)));
+    filho.stderr.setEncoding("utf8").on("data", (parte: string) => (erro = acrescentarGuardandoSoOFim(erro, parte)));
     filho.on("error", (falha) => {
       clearTimeout(relogio);
       reject(erroDeProgramaQueNaoRodou(programa, falha));
@@ -98,7 +98,10 @@ function rodar(
  * pelo `cmd.exe`).
  */
 export function executar(comando: string, args: readonly string[], opcoes: Opcoes = {}): Promise<Saida> {
-  return rodar(() => plataformaDoSistema().resolverExecutavel(comando, args, opcoes.env ?? process.env), opcoes);
+  return executarComandoDoSistema(
+    () => plataformaDoSistema().resolverExecutavel(comando, args, opcoes.env ?? process.env),
+    opcoes,
+  );
 }
 
 /**
@@ -222,7 +225,7 @@ export async function executarNoShell(
   },
 ): Promise<Resultado> {
   const inicio = performance.now();
-  const r = await rodar(() => plataformaDoSistema().comandoDoShell(comando, env), {
+  const r = await executarComandoDoSistema(() => plataformaDoSistema().comandoDoShell(comando, env), {
     env,
     cwd,
     limiteMs,

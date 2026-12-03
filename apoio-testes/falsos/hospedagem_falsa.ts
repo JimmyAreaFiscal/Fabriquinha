@@ -43,6 +43,7 @@ const salvar = () => writeFileSync(arquivo, JSON.stringify(estado));
 estado.chamadas.push({ cli, args, cwd: process.cwd(), token: process.env.GH_TOKEN ?? null });
 salvar();
 const opcao = (nome) => args[args.indexOf(nome) + 1];
+const descricao = () => readFileSync(opcao("--description").slice(1), "utf8");
 const comando = args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ");
 if (estado.falha[comando] !== undefined) {
   process.stderr.write(estado.falha[comando]);
@@ -180,7 +181,7 @@ switch (comando) {
     break;
   case "repos pr create":
     resposta = JSON.stringify(
-      az(novo(opcao("--source-branch"), opcao("--target-branch"), opcao("--title"), opcao("--description"))),
+      az(novo(opcao("--source-branch"), opcao("--target-branch"), opcao("--title"), descricao())),
     );
     break;
   case "repos pr show":
@@ -192,7 +193,7 @@ switch (comando) {
   case "repos pr update":
     if (opcao("--status") === "active") pr(opcao("--id")).estado = "aberto";
     else if (opcao("--status") === "completed") integrar(pr(opcao("--id")));
-    else editar(pr(opcao("--id")), opcao("--title"), opcao("--description"));
+    else editar(pr(opcao("--id")), opcao("--title"), descricao());
     resposta = JSON.stringify(az(pr(opcao("--id"))));
     break;
   default:

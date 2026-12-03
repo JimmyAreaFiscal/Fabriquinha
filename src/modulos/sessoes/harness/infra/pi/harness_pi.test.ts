@@ -10,6 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { PassThrough } from "node:stream";
 import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
@@ -17,6 +18,7 @@ import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
+import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
 import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
@@ -36,7 +38,6 @@ test("framing: divide só em \\n, junta pedaços, tira \\r final e mantém U+202
 });
 
 test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e confiança; sem prompt de sistema extra", () => {
-  // O pacote vem do próprio repositório, ao lado de `src/`.
   assert.equal(existsSync(join(PACOTE, "extensions", "guarda.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "pergunta.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "tempo_limite.ts")), true);
@@ -98,7 +99,6 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--exclude-tools",
     "ask_user_question",
   ]);
-  // F4 §6.5: a consulta roda sem as ferramentas de escrita.
   const consulta = {
     ...comum,
     skills: [],
@@ -114,7 +114,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
 });
 
 test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num diretório vazio", () => {
-  process.env.FABRIQUINHA_EXECUCAO = "9"; // nem herdadas do serviço
+  process.env.FABRIQUINHA_EXECUCAO = "9";
   process.env.FABRIQUINHA_ROOT = "/herdada";
   process.env.GH_TOKEN = "segredo";
   process.env.SYSTEM_ACCESSTOKEN = "segredo";
@@ -171,7 +171,6 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
   const log = join(base, "log-inexistente");
   process.env.FABRIQUINHA_PI = join(base, "nao-existe");
   try {
-    // Variável indefinida do env não vai ao Ambiente.
     const env = { ...process.env, SEM_VALOR: undefined };
     const pi = harness.lancarProcesso(new AmbienteHostLocal(), [], { cwd: base, env, log }, () => undefined);
     pi.enviar({ type: "prompt", message: "oi" });
@@ -181,6 +180,47 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
   } finally {
     delete process.env.FABRIQUINHA_PI;
   }
+});
+
+function ambienteQueRegistraSinais(saiu: Promise<number | null>, graciaMs?: number) {
+  const sinais: NodeJS.Signals[] = [];
+  const processo = {
+    identificador: { ambiente_id: "falso", grupo_processo: 1 },
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    saiu,
+    aoFalhar: () => undefined,
+  };
+  const ambiente = {
+    lancar: () => processo,
+    caminhoNoAmbiente: (caminho: string) => caminho,
+    sinalizar: (_identificador: unknown, sinal: NodeJS.Signals) => {
+      sinais.push(sinal);
+      return Promise.resolve();
+    },
+  } as unknown as Ambiente;
+  const pi = new HarnessPi(undefined, graciaMs).lancarProcesso(
+    ambiente,
+    [],
+    { cwd: base, env: {}, log: join(base, "log-sinais") },
+    () => undefined,
+  );
+  return { pi, sinais };
+}
+
+test("parar: o processo que sai no SIGTERM não recebe SIGKILL", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(Promise.resolve(0));
+  await pi.parar();
+  assert.deepEqual(sinais, ["SIGTERM"]);
+});
+
+test("parar: o processo que não sai dentro da graça recebe SIGTERM e depois SIGKILL", async () => {
+  const { pi, sinais } = ambienteQueRegistraSinais(new Promise(() => undefined), 1);
+  const manterLoopVivo = setInterval(() => undefined, 10);
+  await pi.parar();
+  clearInterval(manterLoopVivo);
+  assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
 });
 
 test("stdout: cada objeto JSON vira evento; texto solto, null e número vão para o log, e o stderr também", async () => {
@@ -207,7 +247,6 @@ test("stdout: cada objeto JSON vira evento; texto solto, null e número vão par
       /pi, fora do protocolo: aviso solto\n.*pi, fora do protocolo: null\n.*pi, fora do protocolo: 5\n/,
     );
     assert.match(texto, /^erro$/m);
-    // Escrever depois que o pi saiu dá EPIPE, que só vai para o log.
     pi.enviar({ type: "abort" });
     await pi.parar();
   } finally {
@@ -259,7 +298,6 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
       usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 1, cost: { total: 0.5 } },
     },
   });
-  // O pi falso grava a sessão no diretório que a consulta lhe deu, como o pi de verdade.
   const pi =
     (codigo: number | null): typeof executar =>
     (_comando, args, opcoes) => {
@@ -391,7 +429,6 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
       () => undefined,
     );
     assert.equal(await Promise.race([ticket.saiu, dormir(200, "preso")]), "preso");
-    // Com a suíte inteira em paralelo, o pi falso pode não ter gravado o início em 200 ms: parar antes o mataria sem registro.
     for (let esperaMs = 0; piFalso.registro().length === 0; esperaMs += 10) {
       assert.ok(esperaMs < 5000, "o pi falso não começou em 5 s");
       await dormir(10);

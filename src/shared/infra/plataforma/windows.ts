@@ -1,10 +1,12 @@
 import { spawnSync, type SpawnSyncOptions } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { win32 } from "node:path";
+import { ErroDeRegra } from "../../nucleo/erros.ts";
 import type { ComandoDoSistema, Plataforma } from "./plataforma.ts";
 
 const EXTENSOES_PADRAO_DO_PATHEXT = ".COM;.EXE;.BAT;.CMD";
-const METACARACTERES_DO_CMD = /([()\][%!^"`<>&|;, *?])/g;
+const METACARACTERES_DO_CMD = /([()\][!^"`<>&|;, *?])/g;
+const QUEBRA_DE_LINHA = /[\r\n]/;
 const ARQUIVO_DE_LOTE = /\.(cmd|bat)$/i;
 const LIMITE_DO_TASKKILL_MS = 10_000;
 
@@ -16,8 +18,10 @@ const roteiroDoPowershell = (comando: string): string =>
   [
     "[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)",
     `try { $bloco = [scriptblock]::Create([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${Buffer.from(comando).toString("base64")}'))) } catch { $_.Exception.GetBaseException().Message; exit 1 }`,
-    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { $_.ToString() } else { $_ } } | Out-String -Stream",
+    "$teveErroNoBloco = $false",
+    "& $bloco 2>&1 | ForEach-Object { if ($_ -is [Management.Automation.ErrorRecord]) { if ($_.FullyQualifiedErrorId -notlike 'NativeCommandError*') { $teveErroNoBloco = $true }; $_.ToString() } else { $_ } } | Out-String -Stream",
     "if ($LASTEXITCODE) { exit $LASTEXITCODE }",
+    "if ($teveErroNoBloco) { exit 1 }",
   ].join("\n");
 
 /** `-EncodedCommand` (UTF-16LE em Base64) não deixa a linha de comando do Windows cortar o roteiro nas quebras de linha nem nas aspas. */
@@ -28,7 +32,7 @@ const CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE = '@node "%~dp0fabriquinha" %*\r\n';
 
 type ExecutorSincrono = (programa: string, argumentos: string[], opcoes: SpawnSyncOptions) => unknown;
 
-interface Dependencias {
+interface AcessosAoSistemaDoWindows {
   existeNoDisco?: (caminho: string) => boolean;
   executarSincrono?: ExecutorSincrono;
 }
@@ -37,7 +41,15 @@ function valorDaVariavel(env: NodeJS.ProcessEnv, nome: string): string | undefin
   return Object.entries(env).find(([chave]) => chave.toUpperCase() === nome)?.[1];
 }
 
-const escaparParaCmd = (texto: string): string => texto.replace(METACARACTERES_DO_CMD, "^$1");
+const escaparCaracteresDoCmd = (texto: string): string => texto.replace(METACARACTERES_DO_CMD, "^$1");
+
+/**
+ * O cmd expande `%VAR%` antes de tratar o `^`, então o acento circunflexo não segura o `%`. `%cd:~,%` expande para vazio,
+ * e `%%cd:~,%` entrega um `%` literal (técnica do BatBadBut). Vem depois do escape, que não pode tocar nesses caracteres.
+ */
+const neutralizarPercentDoCmd = (texto: string): string => texto.replaceAll("%", "%%cd:~,%");
+
+const escaparParaCmd = (texto: string): string => neutralizarPercentDoCmd(escaparCaracteresDoCmd(texto));
 
 function entreAspasParaCreateProcess(argumento: string): string {
   let escapado = "";
@@ -82,7 +94,7 @@ function acharExecutavelNoPath(
 export function criarWindows({
   existeNoDisco = existsSync,
   executarSincrono = spawnSync,
-}: Dependencias = {}): Plataforma {
+}: AcessosAoSistemaDoWindows = {}): Plataforma {
   return {
     processoLideraGrupoProprio: false,
     comandoDoShell(comando, env = process.env) {
@@ -103,8 +115,14 @@ export function criarWindows({
       const caminho = acharExecutavelNoPath(nome, env, existeNoDisco);
       if (caminho === undefined) return { programa: nome, argumentos };
       if (!ARQUIVO_DE_LOTE.test(caminho)) return { programa: caminho, argumentos };
+      if (argumentos.some((argumento) => QUEBRA_DE_LINHA.test(argumento))) {
+        throw new ErroDeRegra(
+          `o argumento de ${caminho} tem quebra de linha, que o cmd.exe não aceita`,
+          "passe o texto por arquivo",
+        );
+      }
       const argumentosEscapados = argumentos.map((argumento) =>
-        escaparParaCmd(escaparParaCmd(entreAspasParaCreateProcess(argumento))),
+        neutralizarPercentDoCmd(escaparCaracteresDoCmd(escaparCaracteresDoCmd(entreAspasParaCreateProcess(argumento)))),
       );
       return comandoNoCmd([escaparParaCmd(caminho), ...argumentosEscapados].join(" "));
     },

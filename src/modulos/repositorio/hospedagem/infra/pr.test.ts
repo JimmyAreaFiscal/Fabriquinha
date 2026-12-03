@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { setTimeout as esperar } from "node:timers/promises";
 import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
@@ -30,6 +30,8 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 const MARCA = "<!-- fabriquinha I-1/T-6 -->";
 const BRANCH = "fabriquinha/I-1";
 const URL_GH = "https://github.com/org/loja/pull/";
+/** O `az` lê a descrição de `@arquivo`, num diretório temporário: só o nome do arquivo entra na comparação. */
+const comDescricaoPorArquivo = (arg: string) => (arg.startsWith("@") ? `@${basename(arg)}` : arg);
 const URL_AZ = "https://dev.azure.com/org/loja/_git/loja/pullrequest/";
 
 let n = 0;
@@ -259,7 +261,7 @@ test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre 
   const criado = await c.publicar("corpo");
   assert.deepEqual(criado, { id: "3", url: `${URL_AZ}3`, branch: BRANCH, head: c.head });
   assert.deepEqual(
-    hospedagem.chamadas().map((ch) => ch.args),
+    hospedagem.chamadas().map((ch) => ch.args.map(comDescricaoPorArquivo)),
     [
       ["repos", "pr", "list", "--detect", "true", "--source-branch", BRANCH, "--status", "all", "--output", "json"],
       [
@@ -275,7 +277,7 @@ test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre 
         "--title",
         "feat: A [I-1]",
         "--description",
-        `${MARCA}\ncorpo`,
+        "@corpo.md",
         "--output",
         "json",
       ],
@@ -289,7 +291,7 @@ test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre 
     hospedagem
       .chamadas()
       .slice(3)
-      .map((ch) => ch.args),
+      .map((ch) => ch.args.map(comDescricaoPorArquivo)),
     [
       ["repos", "pr", "update", "--id", "3", "--status", "active"],
       [
@@ -301,7 +303,7 @@ test("Azure DevOps: cria pelo az com --detect e a URL da página; depois reabre 
         "--title",
         "feat: A [I-1]",
         "--description",
-        `${MARCA}\ncorpo 2`,
+        "@corpo.md",
         "--output",
         "json",
       ],
