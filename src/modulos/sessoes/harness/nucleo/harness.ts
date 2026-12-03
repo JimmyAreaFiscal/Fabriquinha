@@ -44,7 +44,7 @@ export interface ProcessoDoAgente {
   enviar(comando: object): void;
   /** Resolve com o código de saída quando o agente termina e o stdout fecha, inclusive se ele nem chegou a rodar. */
   readonly saiu: Promise<number | null>;
-  /** SIGTERM no grupo, um tempo de graça, e SIGKILL no grupo, para não sobrar o que o agente abriu. */
+  /** SIGTERM no grupo, um tempo de graça, e SIGKILL no grupo, para não sobrar o que o agente abriu; nenhum sinal se o processo já saiu. */
   parar(): Promise<void>;
 }
 

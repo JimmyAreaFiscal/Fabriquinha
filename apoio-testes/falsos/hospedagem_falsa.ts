@@ -1,4 +1,4 @@
-// `gh` e `az` falsos para a frente do PATH (F5 §9), usados pelos testes de PR; o teste próprio confere o formato de cada CLI.
+/** `gh` e `az` falsos para a frente do PATH (F5 §9), usados pelos testes de PR; o teste próprio confere o formato de cada CLI. */
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 
@@ -66,7 +66,6 @@ const az = (p) => ({
   status: { aberto: "active", fechado: "abandoned", mergeado: "completed" }[p.estado],
   description: p.corpo === "" ? null : p.corpo,
   targetRefName: "refs/heads/" + p.base,
-  // Como o az real: os campos sem valor vêm como null, não ausentes.
   forkSource: p.fork ? { name: "refs/heads/" + p.head } : null,
   closedDate: p.estado === "aberto" ? null : "2026-10-11T13:00:00.1234567Z",
   lastMergeCommit: p.estado === "mergeado" ? { commitId: p.mergeSha ?? "abc" } : null,
@@ -74,14 +73,12 @@ const az = (p) => ({
   url: "https://dev.azure.com/org/_apis/git/pullRequests/" + p.id,
   repository: { url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja", webUrl: "https://dev.azure.com/org/loja/_git/loja" },
 });
-// Como o az real (azure-devops 1.0.4): a listagem não traz o webUrl do repositório.
 const azNaLista = (p) => {
   const { webUrl: _, ...repository } = az(p).repository;
   return { ...az(p), repository };
 };
 const conflito = (p) => p.conflito ?? false;
 const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
-// O rollup do gh: CheckRun para os checks de nome com "/" e StatusContext para os demais.
 const rollup = (p) =>
   checks(p).map((c) =>
     c.nome.includes("/")
@@ -94,7 +91,6 @@ const rollup = (p) =>
           detailsUrl: "https://ci.exemplo.com/" + c.nome,
         },
   );
-// As políticas do az: as de CI (Build) com o nome e as que a Fabriquinha ignora (revisores, build que não se aplica).
 const politicas = (p) => [
   { status: "rejected", configuration: { type: { displayName: "Minimum number of reviewers" }, settings: {} } },
   { status: "notApplicable", configuration: { type: { displayName: "Build" }, settings: { displayName: "so-na-main" } } },
@@ -118,7 +114,6 @@ const editar = (p, titulo, corpo) => {
   }
   Object.assign(p, { titulo, corpo });
 };
-// O merge commit de verdade: clona o origin, junta o head na base e empurra; o PR passa a mergeado com o SHA.
 const integrar = (p) => {
   if (p.estado !== "aberto") {
     process.stderr.write("o PR não está aberto");
@@ -128,8 +123,6 @@ const integrar = (p) => {
   const origem = git(process.cwd(), "remote", "get-url", "origin");
   const tmp = mkdtempSync(join(tmpdir(), "hospedagem-merge-"));
   try {
-    // Sem --no-local, o clone de um bare local cria hardlinks e falha ("hardlink different from source") quando um
-    // push simultâneo grava a quarentena de objetos no mesmo bare.
     git(tmp, "clone", "-q", "--no-local", origem, "c");
     const c = join(tmp, "c");
     git(c, "checkout", "-q", p.base);
@@ -150,7 +143,6 @@ switch (comando) {
     resposta = gh(novo(opcao("--head"), opcao("--base"), opcao("--title"), readFileSync(opcao("--body-file"), "utf8"))).url;
     break;
   case "api repos/{owner}/{repo}/pulls/" + args[1].split("/").at(-1):
-    // Só a edição do PR: gh api repos/{owner}/{repo}/pulls/<id> --method PATCH -f title=… -F body=@arquivo.
     if (opcao("--method") !== "PATCH") {
       process.stderr.write("chamada desconhecida: " + args.join(" "));
       process.exit(2);

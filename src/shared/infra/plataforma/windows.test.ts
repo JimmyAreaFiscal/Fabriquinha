@@ -116,7 +116,7 @@ test("resolverExecutavel: não achado volta como veio, para o spawn falhar com E
   });
 });
 
-test("resolverExecutavel: .cmd roda no cmd.exe /d /s /c com os argumentos escapados e sem requote", () => {
+test("resolverExecutavel: .cmd roda no cmd.exe /d /v:off /s /c com os argumentos escapados e sem requote", () => {
   const plataforma = plataformaComArquivos("C:\\npm\\pi.cmd");
   const comando = plataforma.resolverExecutavel("pi", ["--mode", "a b", 'x"y', "c:\\dir\\", "a&b"], {
     Path: "C:\\npm",
@@ -126,6 +126,7 @@ test("resolverExecutavel: .cmd roda no cmd.exe /d /s /c com os argumentos escapa
   assert.equal(comando.windowsVerbatimArguments, true);
   assert.deepEqual(comando.argumentos, [
     "/d",
+    "/v:off",
     "/s",
     "/c",
     '"C:\\npm\\pi.cmd ^^^"--mode^^^" ^^^"a^^^ b^^^" ^^^"x\\^^^"y^^^" ^^^"c:\\dir\\\\^^^" ^^^"a^^^&b^^^""',
@@ -137,13 +138,13 @@ test("resolverExecutavel: .cmd sem argumentos não deixa espaço sobrando", () =
     PATH: "C:\\npm",
     PATHEXT: ".cmd",
   });
-  assert.deepEqual(comando.argumentos, ["/d", "/s", "/c", '"C:\\npm\\az.cmd"']);
+  assert.deepEqual(comando.argumentos, ["/d", "/v:off", "/s", "/c", '"C:\\npm\\az.cmd"']);
 });
 
-test("comandoQueAbreUrl: cmd.exe /d /s /c start com a URL escapada", () => {
+test("comandoQueAbreUrl: cmd.exe /d /v:off /s /c start com a URL escapada", () => {
   assert.deepEqual(windows.comandoQueAbreUrl("http://localhost:3000/?a=1&b=2"), {
     programa: "cmd.exe",
-    argumentos: ["/d", "/s", "/c", '"start "" http://localhost:3000/^?a=1^&b=2"'],
+    argumentos: ["/d", "/v:off", "/s", "/c", '"start "" http://localhost:3000/^?a=1^&b=2"'],
     windowsVerbatimArguments: true,
   });
 });
@@ -154,13 +155,17 @@ test("gravarLancadoresDoCliDoAgente: grava fabriquinha.cmd ao lado do CLI, chama
   assert.equal(readFileSync(`${destino}.cmd`, "utf8"), '@node "%~dp0fabriquinha" %*\r\n');
 });
 
-const ARGUMENTOS_DO_CMD = ['a&b|c"d', "%PATH:a=b%", "%X:~0,1%", "50%", "^x^", "a b", "c:\\dir\\"];
+const ARGUMENTOS_DO_CMD = ['a&b|c"d', "%PATH:a=b%", "%X:~0,1%", "50%", "^x^", "a b", "c:\\dir\\", "!PATH!"];
 
 test("resolverExecutavel: .cmd troca todo % por %%cd:~,%, que o cmd.exe expande para um % literal", () => {
-  const [, , , linha] = plataformaComArquivos("C:\\npm\\az.cmd").resolverExecutavel("az", ["%PATH:a=b%", "%X:~0,1%"], {
-    PATH: "C:\\npm",
-    PATHEXT: ".cmd",
-  }).argumentos;
+  const [, , , , linha] = plataformaComArquivos("C:\\npm\\az.cmd").resolverExecutavel(
+    "az",
+    ["%PATH:a=b%", "%X:~0,1%"],
+    {
+      PATH: "C:\\npm",
+      PATHEXT: ".cmd",
+    },
+  ).argumentos;
   assert.equal(linha, '"C:\\npm\\az.cmd ^^^"%%cd:~,%PATH:a=b%%cd:~,%^^^" ^^^"%%cd:~,%X:~0^^^,1%%cd:~,%^^^""');
   assert.equal(linha.replaceAll("%%cd:~,%", "").includes("%"), false);
 });
@@ -178,10 +183,10 @@ test("resolverExecutavel: .cmd recusa argumento com CR ou LF, que o cmd.exe usa 
 });
 
 test(
-  'resolverExecutavel: .cmd real recebe & | " % ^ e %PATH:a=b% intactos',
+  'resolverExecutavel: .cmd real recebe & | " % ^ ! e %PATH:a=b% intactos, mesmo em pasta com espaço',
   { skip: process.platform !== "win32" && "só o cmd.exe do Windows interpreta o .cmd" },
   () => {
-    const pasta = mkdtempSync(join(raiz, "eco-"));
+    const pasta = mkdtempSync(join(raiz, "eco com espaco-"));
     writeFileSync(join(pasta, "eco.js"), "process.stdout.write(JSON.stringify(process.argv.slice(2)));");
     const lancador = join(pasta, "eco.cmd");
     writeFileSync(lancador, '@node "%~dp0eco.js" %*\r\n');

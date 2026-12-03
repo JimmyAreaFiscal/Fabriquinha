@@ -39,6 +39,8 @@ export interface ProcessoNoAmbiente {
   stderr: Readable;
   /** O código de saída; `null` se morreu por sinal. */
   saiu: Promise<number | null>;
+  /** Resolve quando o processo lançado sai (ou nem chega a rodar), sem esperar o stdout fechar: depois disso, o identificador pode ser de outro processo e não se sinaliza mais. */
+  saiuOProcesso: Promise<void>;
   /** Avisa de falha do processo ou do stdin (ex.: EPIPE), que sem ouvinte derrubaria o serviço. */
   aoFalhar(ouvinte: (erro: Error) => void): void;
 }

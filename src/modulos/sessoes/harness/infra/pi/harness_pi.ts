@@ -123,11 +123,11 @@ const skillsDoPacote = (skills: readonly string[]): string[] =>
 
 export class HarnessPi implements Harness {
   readonly #rodarComando: RodarComando;
-  readonly #graciaMs: number;
+  readonly #gracaAteOSigkillMs: number;
 
-  constructor(rodarComando: RodarComando = executar, graciaMs = GRACA_MS) {
+  constructor(rodarComando: RodarComando = executar, gracaAteOSigkillMs = GRACA_MS) {
     this.#rodarComando = rodarComando;
-    this.#graciaMs = graciaMs;
+    this.#gracaAteOSigkillMs = gracaAteOSigkillMs;
   }
 
   /** O binário do pi: `$FABRIQUINHA_PI` ou `pi` do PATH (F4 §10). */
@@ -249,8 +249,12 @@ export class HarnessPi implements Harness {
         else anotar(log, `pi, fora do protocolo: ${linha}`);
       }
     });
-    const { saiu } = processo;
-    const graciaMs = this.#graciaMs;
+    const { saiu, saiuOProcesso } = processo;
+    let jaSaiu = false;
+    void saiuOProcesso.then(() => {
+      jaSaiu = true;
+    });
+    const gracaAteOSigkillMs = this.#gracaAteOSigkillMs;
     return {
       identificador,
       saiu,
@@ -258,8 +262,12 @@ export class HarnessPi implements Harness {
         processo.stdin.write(JSON.stringify(comando) + "\n");
       },
       async parar() {
+        if (jaSaiu) return;
         await ambiente.sinalizar(identificador, "SIGTERM");
-        const saiuNaGraca = await Promise.race([saiu.then(() => true), dormir(graciaMs, false, { ref: false })]);
+        const saiuNaGraca = await Promise.race([
+          saiuOProcesso.then(() => true),
+          dormir(gracaAteOSigkillMs, false, { ref: false }),
+        ]);
         if (!saiuNaGraca) await ambiente.sinalizar(identificador, "SIGKILL");
       },
     };

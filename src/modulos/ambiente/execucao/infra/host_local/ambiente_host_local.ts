@@ -53,6 +53,14 @@ export class AmbienteHostLocal implements Ambiente {
       stdout: filho.stdout,
       stderr: filho.stderr,
       saiu: new Promise((resolve) => filho.on("close", resolve)),
+      saiuOProcesso: new Promise((resolve) => {
+        filho.once("exit", () => {
+          resolve();
+        });
+        filho.once("error", () => {
+          resolve();
+        });
+      }),
       aoFalhar(ouvinte) {
         filho.on("error", (falha) => {
           ouvinte(erroDeProgramaQueNaoRodou(programa, falha));
