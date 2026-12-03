@@ -19,6 +19,8 @@ const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\
 
 const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
 
+const ULTIMOS_DEZ_BYTES_ESPERADOS = process.platform === "win32" ? /^é{3,4}a$/ : /^ééééa$/;
+
 const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
   const linhas = normalizarQuebras(texto).split("\n");
   return ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA ? linhas : linhas.sort();
@@ -94,7 +96,7 @@ test("executarNoShell: o limite de tempo mata a árvore do shell e o código vir
 test("executarNoShell: guarda só o fim do log, sem cortar caractere nem levar byte nulo", async () => {
   const script = "process.stdout.write(Buffer.from([120, 0, 121])); process.stdout.write('\\u00e9'.repeat(6) + 'a')";
   const r = await executarNoShell(`node -e "${script}"`, base, { limiteLog: 10 });
-  assert.match(normalizarQuebras(r.log).trimEnd(), /^é{3,4}a$/);
+  assert.match(normalizarQuebras(r.log).trimEnd(), ULTIMOS_DEZ_BYTES_ESPERADOS);
   const inteiro = await executarNoShell(`node -e "process.stdout.write(Buffer.from([120, 0, 121]))"`, base, {
     limiteLog: LIMITE_DO_LOG,
   });

@@ -32,7 +32,7 @@ const CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE = '@node "%~dp0fabriquinha" %*\r\n';
 
 type ExecutorSincrono = (programa: string, argumentos: string[], opcoes: SpawnSyncOptions) => unknown;
 
-interface Dependencias {
+interface AcessosAoSistemaDoWindows {
   existeNoDisco?: (caminho: string) => boolean;
   executarSincrono?: ExecutorSincrono;
 }
@@ -94,7 +94,7 @@ function acharExecutavelNoPath(
 export function criarWindows({
   existeNoDisco = existsSync,
   executarSincrono = spawnSync,
-}: Dependencias = {}): Plataforma {
+}: AcessosAoSistemaDoWindows = {}): Plataforma {
   return {
     processoLideraGrupoProprio: false,
     comandoDoShell(comando, env = process.env) {

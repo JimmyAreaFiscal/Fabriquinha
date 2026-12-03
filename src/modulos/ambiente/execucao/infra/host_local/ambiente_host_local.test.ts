@@ -19,6 +19,7 @@ const envDoServico = process.env as Record<string, string>;
 
 const FICA_VIVO = "setInterval(() => {}, 1000)";
 const PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO = `require('node:child_process').spawn(process.execPath, ['-e', '${FICA_VIVO}'], { stdio: 'inherit' }); ${FICA_VIVO}`;
+const PAI_QUE_SAI_COM_UM_FILHO_FORA_DO_GRUPO_QUE_SEGURA_O_STDOUT = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 3000)'], { stdio: 'inherit', detached: true }).unref()`;
 const PAI_QUE_SAI_COM_UM_FILHO_QUE_SEGURA_O_STDOUT = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 4000)'], { stdio: 'inherit' }).unref()`;
 
 function comandoNode(script: string, resto: Partial<ComandoNoAmbiente> = {}): ComandoNoAmbiente {
@@ -34,6 +35,8 @@ const nodeNoShell = (script: string): string => `node -e "${script}"`;
 const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\n");
 
 const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
+
+const ULTIMOS_DEZ_BYTES_ESPERADOS = process.platform === "win32" ? /^é{3,4}a$/ : /^ééééa$/;
 
 const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
   const linhas = normalizarQuebras(texto).split("\n");
@@ -69,6 +72,7 @@ test("passado o limite, mata a árvore inteira, não só o processo lançado", a
   const inicio = Date.now();
   const saida = await ambiente.executar(comandoNode(PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO, { limiteMs: 200 }));
   assert.equal(saida.limiteEstourado, true);
+  assert.equal(saida.codigo, null);
   assert.ok(Date.now() - inicio < 10_000);
 });
 
@@ -82,6 +86,18 @@ test(
   async () => {
     const saida = await ambiente.executar(
       comandoNode(PAI_QUE_SAI_COM_UM_FILHO_QUE_SEGURA_O_STDOUT, { limiteMs: 1500 }),
+    );
+    assert.equal(saida.limiteEstourado, true);
+    assert.equal(saida.codigo, 0);
+  },
+);
+
+test(
+  "filho fora do grupo (setsid) não derruba o limite: o kill sem alvo é ignorado e o close vem quando ele sai",
+  { skip: process.platform === "win32" },
+  async () => {
+    const saida = await ambiente.executar(
+      comandoNode(PAI_QUE_SAI_COM_UM_FILHO_FORA_DO_GRUPO_QUE_SEGURA_O_STDOUT, { limiteMs: 1500 }),
     );
     assert.equal(saida.limiteEstourado, true);
     assert.equal(saida.codigo, 0);
@@ -130,7 +146,7 @@ test("noShell: guarda os últimos `ultimosBytes` bytes, sem cortar caractere nem
       ultimosBytes: 10,
     }),
   );
-  assert.match(normalizarQuebras(r.saida).trimEnd(), /^é{3,4}a$/);
+  assert.match(normalizarQuebras(r.saida).trimEnd(), ULTIMOS_DEZ_BYTES_ESPERADOS);
   const curto = await ambiente.executar(comandoNoShell(nodeNoShell(bytesComNulo)));
   assert.equal(curto.saida.trimEnd(), "x\uFFFDy");
 });

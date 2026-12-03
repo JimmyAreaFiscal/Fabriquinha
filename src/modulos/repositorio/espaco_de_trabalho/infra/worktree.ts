@@ -1,4 +1,4 @@
-// Preparação da worktree (F5 §3.2), descarte das alterações (F5 §3.3), poda e remoção das worktrees do projeto.
+/** Preparação da worktree (F5 §3.2), descarte das alterações (F5 §3.3), poda e remoção das worktrees do projeto. */
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -69,7 +69,7 @@ async function ignorarNodeModulesNoGit(ambiente: Ambiente, caminho: string): Pro
     await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")
   ).trim();
   mkdirSync(dirname(exclude), { recursive: true });
-  appendFileSync(exclude, ""); // cria o arquivo quando o clone não veio com o modelo do git
+  appendFileSync(exclude, "");
   if (readFileSync(exclude, "utf8").split("\n").includes(LINHA_DO_NODE_MODULES_NO_EXCLUDE)) return;
   appendFileSync(exclude, `\n${LINHA_DO_NODE_MODULES_NO_EXCLUDE}\n`);
 }

@@ -1,5 +1,7 @@
-// O harness pi (F4 §6.1): o binário, a linha de comando e o ambiente de cada modo, o lançamento em modo RPC com o
-// framing do stdout e a parada do grupo de processos, a consulta sem ferramentas, a lista de modelos e o arquivo da sessão.
+/**
+ * O harness pi (F4 §6.1): o binário, a linha de comando e o ambiente de cada modo, o lançamento em modo RPC com o
+ * framing do stdout e a parada do grupo de processos, a consulta sem ferramentas, a lista de modelos e o arquivo da sessão.
+ */
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -233,7 +235,6 @@ export class HarnessPi implements Harness {
       ),
     });
     const { identificador } = processo;
-    // Escrever no stdin de um pi que já saiu dá EPIPE; sem ouvinte, o erro derrubaria o serviço.
     processo.aoFalhar((erro) => {
       anotar(log, `pi: ${erro.message}`);
     });
@@ -309,7 +310,6 @@ export class HarnessPi implements Harness {
         "confira o pi rodando pi --list-models",
       );
     }
-    // A saída é uma tabela com cabeçalho e colunas separadas por dois ou mais espaços: provedor, modelo, contexto…
     // ponytail: um nome de modelo com dois espaços seguidos não casaria; nenhum provedor usa isso.
     return lista.saida
       .split("\n")
