@@ -1,7 +1,3 @@
-// O Repositório do projeto (MELHORIAS §10): a única interface do módulo. Confere o remoto, prepara, atualiza e limpa os
-// Espaços de Trabalho no Ambiente que a gestão de Ambientes aloca a cada um, commita os tickets, publica, lê e integra os
-// PRs e informa o histórico da base. A fila git por projeto, o git do Ambiente e a varredura dos commits humanos ficam
-// aqui dentro; a varredura diária a montagem liga, e `parar` desliga.
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra, existe, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
@@ -80,10 +76,11 @@ interface PRPublicado {
   head: string;
 }
 
-/** O que a limpeza do Espaço fez: o removido, o que falhou (para repetir) e o removido que ainda sobrou no disco ou no git. */
+/** O que a limpeza do Espaço fez: o removido, o que falhou (para repetir), o motivo de cada falha e o removido que ainda sobrou no disco ou no git. */
 interface LimpezaDoEspaco {
   removidos: string[];
   pendentes: string[];
+  motivos: string[];
   sobras: string[];
 }
 
@@ -323,7 +320,6 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     async alteracoesDoEspaco(projeto, espaco) {
       const ponta = async (branch: string) =>
         (await exigirGit(projeto.raiz_git, "rev-parse", `refs/heads/${branch}`)).trim();
-      // `base...head` é o diff desde o ancestral comum: o que o Espaço fez, mesmo se a base avançou depois.
       const base = await ponta(espaco.base);
       const head = await ponta(espaco.branch);
       const diff = (formato: string) => exigirGit(projeto.raiz_git, "diff", "-z", "-M", formato, `${base}...${head}`);
@@ -336,7 +332,6 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       );
       const basePublicada = `refs/remotes/origin/${projeto.branch_base}`;
       const conferirCommits = async (head: string) => {
-        // Commit que já está na base publicada veio de trazer a base para o Espaço (merge), não de um agente: não é órfão.
         await exigirGit(projeto.raiz_git, "fetch", "origin", `+refs/heads/${projeto.branch_base}:${basePublicada}`);
         const jaNaBase = [`^${basePublicada}`, ...(daRodada ? [`^refs/heads/${espaco.base}`] : [])];
         const novos = await exigirGit(projeto.raiz_git, "rev-list", "--no-merges", head, ...jaNaBase);
