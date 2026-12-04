@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { ErroDeRegra } from "../../nucleo/erros.ts";
 import { criarWindows, windows } from "./windows.ts";
 
 const raiz = mkdtempSync(join(tmpdir(), "fabriquinha-windows-"));
@@ -154,6 +155,37 @@ test("gravarLancadoresDoCliDoAgente: grava fabriquinha.cmd ao lado do CLI, chama
   const destino = join(raiz, "fabriquinha");
   windows.gravarLancadoresDoCliDoAgente(destino);
   assert.equal(readFileSync(`${destino}.cmd`, "utf8"), '@node "%~dp0fabriquinha" %*\r\n');
+});
+
+test("restringirAoUsuario: icacls sem herança e só o usuário do serviço com controle total, herdado por pasta e não por arquivo", () => {
+  const chamadas: unknown[][] = [];
+  const usuario = userInfo().username;
+  const plataforma = criarWindows({
+    executarSincrono: (...chamada) => {
+      chamadas.push(chamada);
+      return { status: 0 };
+    },
+  });
+  const arquivo = join(raiz, "fabriquinha.db");
+  writeFileSync(arquivo, "");
+  plataforma.restringirAoUsuario(raiz);
+  plataforma.restringirAoUsuario(arquivo);
+  const opcoes = { stdio: "ignore", windowsHide: true, timeout: 30_000 };
+  assert.deepEqual(chamadas, [
+    ["icacls", [raiz, "/inheritance:r", "/grant:r", `${usuario}:(OI)(CI)F`], opcoes],
+    ["icacls", [arquivo, "/inheritance:r", "/grant:r", `${usuario}:F`], opcoes],
+  ]);
+});
+
+test("restringirAoUsuario: icacls que falha vira ErroDeRegra com a pasta no texto", () => {
+  const plataforma = criarWindows({ executarSincrono: () => ({ status: 5 }) });
+  assert.throws(
+    () => {
+      plataforma.restringirAoUsuario(raiz);
+    },
+    (erro) =>
+      erro instanceof ErroDeRegra && erro.message.startsWith(`não foi possível restringir as permissões de ${raiz}`),
+  );
 });
 
 const ARGUMENTOS_DO_CMD = ['a&b|c"d', "%PATH:a=b%", "%X:~0,1%", "50%", "^x^", "a b", "c:\\dir\\", "!PATH!"];

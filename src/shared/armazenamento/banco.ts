@@ -1,9 +1,8 @@
-// Abertura do banco, unidade de trabalho, executor de migrações, sequência de IDs (F2 §2, §3.1, §3.2, §3.4, §3.7) e as
-// instruções preparadas uma vez por conexão.
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { ESQUEMA_V36, type Migracao, MIGRACOES, VERSAO_LINHA_DE_BASE } from "./migracoes/migracoes.ts";
 
@@ -41,17 +40,14 @@ export function enfileirarDepoisDoHistorico(migracoesDosDominios: readonly Migra
 /** Cria a raiz, abre o banco, aplica os PRAGMAs e as migrações pendentes: as do histórico e as dos domínios. */
 export function abrir(raiz = raizPadrao(), migracoesDosDominios: readonly MigracoesDoDominio[] = []): DatabaseSync {
   const migracoes = enfileirarDepoisDoHistorico(migracoesDosDominios);
-  // Evidências podem conter telas e dados sensíveis: diretório 0700, arquivos 0600.
   mkdirSync(raiz, { recursive: true, mode: 0o700 });
-  chmodSync(raiz, 0o700);
+  plataformaDoSistema().restringirAoUsuario(raiz);
   const arquivo = join(raiz, "fabriquinha.db");
-  // O SQLite cria -wal e -shm com a permissão do banco; criá-lo antes garante 0600 nos três.
   writeFileSync(arquivo, "", { flag: "a", mode: 0o600 });
-  chmodSync(arquivo, 0o600);
+  plataformaDoSistema().restringirAoUsuario(arquivo);
 
   const banco = new DatabaseSync(arquivo);
   try {
-    // busy_timeout vem antes do WAL: trocar o journal pega lock, e dois processos podem abrir juntos.
     banco.exec(`
       PRAGMA busy_timeout = 5000;
       PRAGMA journal_mode = WAL;
@@ -91,10 +87,7 @@ export function migrar(banco: DatabaseSync, migracoes: readonly Migracao[]): voi
       `suba a Fabriquinha da versão anterior à linha de base (I-263) para o banco chegar à v${String(VERSAO_LINHA_DE_BASE)}, e depois esta`,
     );
   }
-  if (inicial === versaoAtual) return; // em dia: nem pega o lock
-  // As FKs ficam desligadas fora da transação (o PRAGMA não vale dentro dela), porque recriar uma tabela com DROP/RENAME
-  // falha com FK ligada. Em troca, `foreign_key_check` confere antes do COMMIT.
-  // A versão é relida dentro do lock: dois processos abrindo juntos não aplicam a mesma migração duas vezes.
+  if (inicial === versaoAtual) return;
   banco.exec("PRAGMA foreign_keys = OFF");
   try {
     let pendente = true;
@@ -134,8 +127,8 @@ function concluirMigracao(banco: DatabaseSync, versaoNova: number): void {
 const versao = (banco: DatabaseSync): number =>
   (banco.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
 
-const emTransacao = (banco: DatabaseSync): boolean => banco.isTransaction; // fora do narrowing do TS
-const profundidadePorConexao = new WeakMap<DatabaseSync, number>(); // escritas aninhadas em andamento; dá o nome do SAVEPOINT
+const emTransacao = (banco: DatabaseSync): boolean => banco.isTransaction;
+const profundidadePorConexao = new WeakMap<DatabaseSync, number>();
 
 /**
  * A unidade de trabalho (MELHORIAS §5.2): roda `trabalho` numa transação de escrita. `BEGIN IMMEDIATE` pega o lock no início, então duas escritas
@@ -167,7 +160,7 @@ export function escrever<T>(banco: DatabaseSync, trabalho: () => T): T {
     banco.exec("COMMIT");
     return resultado;
   } catch (error_) {
-    if (emTransacao(banco)) banco.exec("ROLLBACK"); // o COMMIT pode ter falhado com a transação ainda aberta
+    if (emTransacao(banco)) banco.exec("ROLLBACK");
     throw error_;
   }
 }

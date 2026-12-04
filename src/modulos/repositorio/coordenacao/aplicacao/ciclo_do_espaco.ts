@@ -1,6 +1,3 @@
-// O ciclo do Espaço de Trabalho (CONCEITOS.md §7): criar, atualizar com a base, integrar e limpar num lugar só. Combina o
-// Git, o Espaço de Trabalho e a Hospedagem, que não têm regra de SDLC, com o Ambiente onde o Espaço roda. Integrar o PR
-// da rodada é operação daqui; o PR final, só o humano integra.
 import { ErroDeRegra, existe, mensagem } from "../../../../shared/nucleo/erros.ts";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import {
@@ -88,7 +85,9 @@ abstract class CicloDoEspaco {
    * lista de uma passada anterior (`pendentes`), repete só ela: a posse some junto com a branch local, e uma remota que
    * falhou só é reconhecida pela lista.
    */
-  async limpar(pendentes?: readonly string[]): Promise<{ removidos: string[]; pendentes: string[] }> {
+  async limpar(
+    pendentes?: readonly string[],
+  ): Promise<{ removidos: string[]; pendentes: string[]; motivos: string[] }> {
     await this.alocarAmbiente();
     const resultado = await limparDemanda(
       this.ambiente,
@@ -96,7 +95,6 @@ abstract class CicloDoEspaco {
       this.projeto,
       pendentes ?? (await pendenciasDoEspaco(this.ambiente, this.projeto, this.espaco)),
     );
-    // O Ambiente só volta ao conjunto quando o Espaço acabou de verdade; com pendência, a repetição do limpar o libera.
     if (resultado.pendentes.length === 0) await this.devolverAmbiente();
     return resultado;
   }
@@ -135,11 +133,8 @@ export class CicloDoEspacoDaRodada extends CicloDoEspaco {
     await integrarPR(this.projeto, String(pr.numero));
     const { pasta: demanda, branch } = espacoDaDemanda(this.projeto, demanda_id, raiz);
     await naFilaDoProjeto(raiz, this.projeto.nome, async () => {
-      // No clone, e não na worktree: o Ambiente do Espaço controla o `.git` da worktree, e o fetch roda com as credenciais do core.
       const refRemota = `refs/remotes/origin/${branch}`;
       await exigirGit(this.projeto.raiz_git, "fetch", "origin", `+refs/heads/${branch}:${refRemota}`);
-      // O SHA lido no host, e não o nome da ref: o container do Docker Desktop vê o `.git` pelo virtiofs, que guarda o
-      // arquivo da ref que o fetch acabou de trocar, e o merge pela ref daria "Already up to date" na ponta antiga.
       const mergeDoPR = (
         await exigirGit(this.projeto.raiz_git, "rev-parse", "--verify", `${refRemota}^{commit}`)
       ).trim();

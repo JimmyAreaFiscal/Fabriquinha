@@ -69,7 +69,7 @@ test("toda conexão aplica WAL, foreign_keys, busy_timeout=5000 e synchronous=NO
     assert.equal(valor(banco, "PRAGMA journal_mode"), "wal");
     assert.equal(valor(banco, "PRAGMA foreign_keys"), 1);
     assert.equal(valor(banco, "PRAGMA busy_timeout"), 5000);
-    assert.equal(valor(banco, "PRAGMA synchronous"), 1); // NORMAL
+    assert.equal(valor(banco, "PRAGMA synchronous"), 1);
     banco.close();
   }
 });
@@ -77,18 +77,17 @@ test("toda conexão aplica WAL, foreign_keys, busy_timeout=5000 e synchronous=NO
 test("abrir() aplica as migrações e grava a versão; reabrir não reaplica", () => {
   const raiz = raizTemp();
   abrir(raiz).close();
-  const banco = abrir(raiz); // CREATE TABLE sem IF NOT EXISTS: reaplicar falharia
+  const banco = abrir(raiz);
   assert.equal(valor(banco, "PRAGMA user_version"), VERSAO_LINHA_DE_BASE + MIGRACOES.length);
   assert.equal(valor(banco, "SELECT count(*) FROM sequencia"), 0);
   banco.close();
 });
 
-// A versão que o histórico congelado entrega; a primeira migração de domínio é a seguinte.
 const VERSAO_DO_HISTORICO = VERSAO_LINHA_DE_BASE + MIGRACOES.length;
 
 test("abrir() aplica, depois do histórico, as migrações registradas pelos domínios na ordem das versões; reabrir não reaplica", () => {
   const raiz = raizTemp();
-  abrir(raiz).close(); // o banco real: o histórico inteiro aplicado
+  abrir(raiz).close();
   const migracoesDosDominios = [
     {
       dominio: "dominio_b",
@@ -108,7 +107,7 @@ test("abrir() aplica, depois do histórico, as migrações registradas pelos dom
     },
   ];
   abrir(raiz, migracoesDosDominios).close();
-  const banco = abrir(raiz, migracoesDosDominios); // CREATE TABLE sem IF NOT EXISTS: reaplicar falharia
+  const banco = abrir(raiz, migracoesDosDominios);
   assert.equal(valor(banco, "PRAGMA user_version"), VERSAO_DO_HISTORICO + 3);
   assert.deepEqual(
     banco
@@ -257,7 +256,7 @@ test("abrir() propaga a falha de migração sem deixar a versão avançar", () =
   const raiz = raizTemp();
   abrir(raiz).close();
   const direto = new DatabaseSync(join(raiz, "fabriquinha.db"));
-  direto.exec("PRAGMA user_version = 0"); // a tabela já existe: a linha de base vai falhar
+  direto.exec("PRAGMA user_version = 0");
   assert.throws(() => abrir(raiz), /table projeto already exists/);
   assert.equal(valor(direto, "PRAGMA user_version"), 0);
   direto.close();
@@ -334,7 +333,6 @@ test("escrever() pega o lock de escrita no início (BEGIN IMMEDIATE)", () => {
   const outro = abrir(raiz);
   outro.exec("PRAGMA busy_timeout = 0");
   escrever(banco, () => {
-    // Ainda nada foi escrito; com BEGIN DEFERRED a outra conexão conseguiria o lock.
     assert.throws(() => {
       outro.exec("BEGIN IMMEDIATE");
     }, /database is locked/);
@@ -415,7 +413,6 @@ test("escrever() aninhada: cada conexão conta os próprios SAVEPOINTs, sem conf
   escrever(conexaoA, () => {
     novoId(conexaoA, "demanda");
     escrever(conexaoA, () => {
-      // A segura o lock de escrita num SAVEPOINT aberto; a escrita aninhada de B falha no nível interno.
       conexaoB.exec("BEGIN");
       escrever(conexaoB, () => {
         assert.throws(() => escrever(conexaoB, () => novoId(conexaoB, "demanda")), /database is locked/);
@@ -438,7 +435,6 @@ test("escrever() como unidade de trabalho de um coordenador: as escritas de dois
   const banco = abrir(raiz);
   const leitor = abrir(raiz);
   banco.exec("CREATE TABLE do_dominio_a (numero INTEGER); CREATE TABLE do_dominio_b (numero INTEGER)");
-  // Cada domínio abre a própria unidade de trabalho; dentro da do coordenador, ela não abre outra transação.
   const gravarNoDominioA = (numeroGravado: number) =>
     escrever(banco, () => banco.prepare("INSERT INTO do_dominio_a VALUES (?)").run(numeroGravado));
   const gravarNoDominioB = (numeroGravado: number) => {

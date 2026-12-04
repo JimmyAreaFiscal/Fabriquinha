@@ -155,6 +155,8 @@ async function lerConfigsFixasDoServico(dir: string): Promise<string[]> {
     "-c",
     "core.fsmonitor=false",
     "-c",
+    "core.longpaths=true",
+    "-c",
     `core.sshCommand=${sshCommand}`,
     ...[...chavesDeHelper].flatMap((chave) => ["-c", `${chave}=`]),
     ...doServico.filter(ehHelper).flatMap(({ chave, valor }) => ["-c", `${chave}=${valor}`]),

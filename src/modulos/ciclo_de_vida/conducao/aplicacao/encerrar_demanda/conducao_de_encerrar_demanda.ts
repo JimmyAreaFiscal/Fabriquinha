@@ -1,7 +1,3 @@
-// A condução do `encerrar_demanda` (comparacao-sdlc-implementacao.md §§5 e 6), sem agente, gate nem nota: PR final da
-// branch da demanda para a base do projeto (D02), conflito (D06), check final, espera do merge humano na plataforma
-// (a integração final depende do humano), integração confirmada com SHA, limpeza por posse e evidências. Cada efeito
-// externo é seguido da transição do domínio, que decide se ele se repete (progresso recuperável).
 import {
   DEFINICAO_DO_ENCERRAR_DEMANDA,
   type Endereco,
@@ -119,7 +115,6 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     const ag = this.agregadoDe(endereco);
     const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
     const log = this.logDoEncerramento(demanda_id);
-    // O erro até a tentativa registrada sobe e a base falha o ticket.
     const publicado = await publicarPRFinal(this.deps, ag, projeto, log);
     registrarTentativaDoEncerramento(
       banco,
@@ -139,8 +134,6 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         conferencia_do_pr: () =>
           new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, this.opcoes.verificacao),
       });
-      // O PR que o humano já integrou (o check_final volta a rodar depois de o ticket falhar) não tem conflito a decidir,
-      // e o GitHub devolve `mergeable: UNKNOWN` dele para sempre: a conferência esperaria até o limite. A integração o lê.
       const prJaIntegrado =
         (await this.deps.repositorio.situacaoDoPR(projeto, publicado.id, relogio)).estado === "mergeado";
       const problemas = prJaIntegrado ? { conflito: false, checksFalhos: [] } : await conferenciaDoPR.conferir();
@@ -162,13 +155,11 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       return "parar";
     }
 
-    // Daqui até o merge só o humano age: a demanda não segura sandbox, e a limpeza aloca de novo.
     await devolverAmbienteDoEspaco(this.deps, { demanda_id });
     solicitarIntegracaoFinal(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
     return "seguir";
   }
 
-  // A Fabriquinha não integra o PR final: a plataforma pode exigir a aprovação do humano (Azure Repos) e o merge é dele.
   private async aguardarMergeHumano(endereco: Endereco): Promise<ResultadoDoPasso> {
     const { banco, relogio } = this.deps;
     const { demanda_id } = endereco;
@@ -182,7 +173,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     try {
       leitura = await this.deps.repositorio.situacaoDoPR(projeto, String(pr.numero), relogio);
     } catch (erro) {
-      devolverParaEspera(); // a leitura que falha não é decisão do humano: o próximo ciclo relê
+      devolverParaEspera();
       throw erro;
     }
     if (leitura.estado === "fechado") {
@@ -231,7 +222,6 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     );
     const sobras = [...feito.pendentes, ...feito.sobras];
     const demonstracao = montarDemonstracaoLimpeza(feito.removidos, sobras);
-    // Com sobras só a demonstração é submetida: o Avaliador a recusa e nada é gravado.
     const submissoes = [
       ...(sobras.length === 0
         ? [
@@ -257,12 +247,13 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
           this.falharPasso(
             endereco,
             "limpeza",
-            falhaQueExigeOAuditor(`${avaliacao.motivo}: a limpeza deixou ${sobras.join(", ")}`),
+            falhaQueExigeOAuditor(
+              [`${avaliacao.motivo}: a limpeza deixou ${sobras.join(", ")}`, ...feito.motivos].join("; "),
+            ),
             sobras,
           );
           return "parar";
         }
-        // A falha de limpeza exige pendências; a evidência inválida falha só o ticket, e reaberto ele submete de novo.
         registrarFalhaDoTicket(banco, this.ticketDe(endereco), falhaQueExigeOAuditor(avaliacao.motivo), relogio);
         return "parar";
       }
