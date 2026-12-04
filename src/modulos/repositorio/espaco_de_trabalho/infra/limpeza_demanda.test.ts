@@ -131,3 +131,27 @@ test("arquivo travado que não solta: falha com o caminho e a orientação, e a 
     trava.soltar();
   }
 });
+
+test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a poda da demanda não a tira (I-331.T13)", async () => {
+  const c = await cenario();
+  const trava = travarArquivoNaWorktree(c.rodada);
+  try {
+    const pendentes = await pendenciasDeLimpeza(ambiente, c.raiz, c.projeto, ag);
+    const r = await limparDemanda(ambiente, c.raiz, c.projeto, pendentes);
+    assert.ok(r.pendentes.includes(`worktree:${c.rodada}`));
+    assert.ok(r.pendentes.includes(`branch_local:${br}`));
+    assert.ok(!r.pendentes.includes(`worktree:${c.demanda}`));
+    assert.equal(existsSync(c.demanda), false);
+    const listadas = worktreesListadas(c.repo);
+    assert.ok(listadas.includes(c.rodada));
+    assert.ok(!listadas.includes("prunable"));
+  } finally {
+    trava.soltar();
+  }
+});
+
+test("worktree já ausente no disco conta como feita", async () => {
+  const c = await cenario();
+  const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${join(c.dir, "inexistente")}`]);
+  assert.deepEqual(r.pendentes, []);
+});
