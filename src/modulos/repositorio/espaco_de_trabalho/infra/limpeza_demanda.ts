@@ -1,4 +1,5 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import type { EspacoDeTrabalho } from "../nucleo/espaco_de_trabalho.ts";
@@ -77,6 +78,15 @@ async function worktreeBloqueadaNoGit(repo: string, alvo: string): Promise<boole
   return lista.saida.split("\n\n").some((bloco) => bloco.startsWith(`worktree ${alvo}\n`) && /^locked/m.test(bloco));
 }
 
+/** O `.git` da worktree sai por último: sem ele o git marca a worktree como 'prunable' e a poda tira o registro dela. */
+function apagarPastaDaWorktreeDeixandoGitPorUltimo(alvo: string): void {
+  if (!existsSync(alvo)) return;
+  for (const entrada of readdirSync(alvo)) {
+    if (entrada !== ".git") rmSync(join(alvo, entrada), { recursive: true, force: true });
+  }
+  rmSync(alvo, { recursive: true, force: true });
+}
+
 /**
  * Apaga a pasta da worktree repetindo por ~5 s enquanto algum arquivo estiver travado por outro processo (comum no
  * Windows). O registro no git só sai depois, na poda: se a pasta não sai, lança com o caminho travado e a orientação, e
@@ -87,7 +97,7 @@ async function apagarPastaDaWorktreeComRepeticao(repo: string, alvo: string): Pr
   let ultimoErro: unknown;
   for (let tentativa = 1; tentativa <= TENTATIVAS_DE_REMOCAO_DA_WORKTREE; tentativa++) {
     try {
-      rmSync(alvo, { recursive: true, force: true });
+      apagarPastaDaWorktreeDeixandoGitPorUltimo(alvo);
       return;
     } catch (erro) {
       ultimoErro = erro;
