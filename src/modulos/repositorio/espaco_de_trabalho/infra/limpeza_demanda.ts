@@ -1,10 +1,10 @@
-// Limpeza da demanda por posse (comparacao-sdlc-implementacao.md §5, CA-10 a CA-12): só worktrees e branches que a
-// Fabriquinha criou para a demanda e as rodadas; a base e qualquer branch alheia nunca entram.
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
+import { setTimeout as dormir } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import type { EspacoDeTrabalho } from "../nucleo/espaco_de_trabalho.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import { git } from "../../../../shared/infra/processo.ts";
+import { ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { caminhoDaWorktreeDemanda, caminhoDaWorktreeRodada } from "./worktree-demanda.ts";
 import {
   exigirGit,
@@ -13,7 +13,11 @@ import {
   naFilaDoProjeto,
   type ProjetoDoRepositorio,
 } from "../../git/publico.ts";
-import { podarWorktreesNoCore } from "./worktree.ts";
+import { OPCOES_RM_COM_REPETICAO, podarWorktreesNoCore } from "./worktree.ts";
+
+const TENTATIVAS_DE_REMOCAO_DA_WORKTREE = 20;
+const ESPERA_ENTRE_TENTATIVAS_MS = 250;
+const FALHA_DE_ARQUIVO_TRAVADO = /EBUSY|EPERM|busy|permission denied|being used|Device or resource/i;
 
 type ProjetoLimpeza = Pick<ProjetoDoRepositorio, "nome" | "raiz_git">;
 
@@ -31,7 +35,6 @@ const pendenciaDaWorktree = (caminho: string): string[] => (existsSync(caminho) 
 
 /** `branch_local:<nome>` e `branch_remota:<nome>` da branch que a Fabriquinha criou; a posse vive na config da branch local. */
 async function pendenciasDaBranch(ambiente: Ambiente, raizGit: string, branch: string): Promise<string[]> {
-  // A posse mora na config do clone, que o container vê congelada e só em leitura: quem a lê e a apaga é o core.
   const posse = await exigirGit(raizGit, "config", "--default", "", "--get", `branch.${branch}.fabriquinha`);
   if (posse.trim() === "") return [];
   const pendentes: string[] = [];
@@ -76,10 +79,31 @@ export async function pendenciasDeLimpeza(
   return pendentes;
 }
 
+/**
+ * `git worktree remove --force`, repetido por ~5 s enquanto a falha for de arquivo travado por outro processo (comum no
+ * Windows). Esgotada a espera, apaga a pasta com repetição; se ainda travar, lança com o caminho travado e a orientação,
+ * e a worktree continua registrada no git.
+ */
+async function removerWorktreeComRepeticao(ambiente: Ambiente, repo: string, alvo: string): Promise<void> {
+  for (let tentativa = 1; tentativa <= TENTATIVAS_DE_REMOCAO_DA_WORKTREE; tentativa++) {
+    const resultado = await gitNoAmbiente(ambiente, repo, "worktree", "remove", "--force", alvo);
+    if (resultado.codigo === 0 || !FALHA_DE_ARQUIVO_TRAVADO.test(resultado.erro)) return;
+    if (tentativa < TENTATIVAS_DE_REMOCAO_DA_WORKTREE) await dormir(ESPERA_ENTRE_TENTATIVAS_MS);
+  }
+  try {
+    rmSync(alvo, OPCOES_RM_COM_REPETICAO);
+  } catch (erro) {
+    throw new ErroDeRegra(
+      `não foi possível apagar ${alvo}: ${mensagem(erro)}`,
+      "feche o programa que usa esse caminho e tente de novo",
+    );
+  }
+}
+
 async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: string): Promise<boolean> {
   if (tipo === "worktree") {
-    await gitNoAmbiente(ambiente, repo, "worktree", "remove", "--force", alvo);
-    await podarWorktreesNoCore(repo); // o container não escreve em `.git/worktrees`
+    await removerWorktreeComRepeticao(ambiente, repo, alvo);
+    await podarWorktreesNoCore(repo);
     return !existsSync(alvo);
   }
   if (tipo === "branch_local") {
@@ -87,7 +111,6 @@ async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: st
     return !(await refLocal(ambiente, repo, alvo));
   }
   if (tipo === "branch_remota") {
-    // Já ausente conta como feito.
     if (await refRemota(repo, alvo)) await git(repo, "push", "origin", "--delete", alvo);
     return !(await refRemota(repo, alvo));
   }
@@ -104,7 +127,7 @@ export function limparDemanda(
   raiz: string,
   projeto: ProjetoLimpeza,
   pendentes: readonly string[],
-): Promise<{ removidos: string[]; pendentes: string[] }> {
+): Promise<{ removidos: string[]; pendentes: string[]; motivos: string[] }> {
   const ordem = ["worktree", "branch_remota", "branch_local"];
   const posicao = (item: string): number => {
     const [tipo, alvo] = partir(item);
@@ -112,9 +135,12 @@ export function limparDemanda(
   };
   const ordenados = [...pendentes].sort((a, b) => posicao(a) - posicao(b));
   return naFilaDoProjeto(raiz, projeto.nome, async () => {
-    const resultado = { removidos: [] as string[], pendentes: [] as string[] };
+    const resultado = { removidos: [] as string[], pendentes: [] as string[], motivos: [] as string[] };
     for (const item of ordenados) {
-      const feito = await executar(ambiente, projeto.raiz_git, ...partir(item)).catch(() => false);
+      const feito = await executar(ambiente, projeto.raiz_git, ...partir(item)).catch((erro: unknown) => {
+        resultado.motivos.push(mensagem(erro));
+        return false;
+      });
       (feito ? resultado.removidos : resultado.pendentes).push(item);
     }
     return resultado;

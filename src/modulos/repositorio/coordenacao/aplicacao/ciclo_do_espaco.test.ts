@@ -223,7 +223,7 @@ test("limpar com a lista de pendências de uma passada anterior repete só ela",
   await daDemanda().criar();
   const { pasta } = await daRodada().criar();
   const resultado = await daRodada().limpar([`worktree:${pasta}`]);
-  assert.deepEqual(resultado, { removidos: [`worktree:${pasta}`], pendentes: [] });
+  assert.deepEqual(resultado, { removidos: [`worktree:${pasta}`], pendentes: [], motivos: [] });
   assert.equal(existsSync(espacoDemanda.pasta), true);
   assert.notEqual(rodarGit(c.repo, "for-each-ref", "--format=%(refname)", `refs/heads/${espacoRodada.branch}`), "");
 });

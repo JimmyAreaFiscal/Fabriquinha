@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
@@ -7,6 +7,7 @@ import { limparDemanda, pendenciasDeLimpeza, sobrasDaDemanda } from "./limpeza_d
 import { criarRepositorioDeTeste, rodarGit as git } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { caminhoDaWorktreeRodada, garantirWorktreeDemanda, garantirWorktreeRodada } from "./worktree-demanda.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import type { ComandoNoAmbiente } from "../../../ambiente/publico.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -82,7 +83,60 @@ test("remota já ausente conta como feita; item desconhecido ou erro do git fica
   mkdirSync(sem);
   git(sem, "init", "-q");
   const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`branch_remota:${bd}`, "outro:x"]);
-  assert.deepEqual(r, { removidos: [`branch_remota:${bd}`], pendentes: ["outro:x"] });
+  assert.deepEqual(r, { removidos: [`branch_remota:${bd}`], pendentes: ["outro:x"], motivos: [] });
   const erro = await limparDemanda(ambiente, c.raiz, { ...c.projeto, raiz_git: sem }, ["branch_remota:x"]);
   assert.deepEqual(erro.pendentes, ["branch_remota:x"]);
+});
+
+class AmbienteComArquivoTravado extends AmbienteHostLocal {
+  readonly liberaApos: number;
+  tentativas = 0;
+
+  constructor(liberaApos: number) {
+    super();
+    this.liberaApos = liberaApos;
+  }
+
+  override executar(comando: ComandoNoAmbiente) {
+    const ehRemocao = comando.argumentos.includes("remove");
+    if (ehRemocao && this.tentativas++ < this.liberaApos) {
+      return Promise.resolve({
+        codigo: 128,
+        saida: "",
+        erro: "error: failed to delete: Device or resource busy",
+        limiteEstourado: false,
+        duracaoMs: 0,
+      });
+    }
+    return super.executar(comando);
+  }
+}
+
+const worktreesListadas = (repo: string) => git(repo, "worktree", "list", "--porcelain");
+
+test("arquivo travado que solta em até 3 s: a limpeza repete e a worktree some (CA-1)", async () => {
+  const c = await cenario();
+  const travado = new AmbienteComArquivoTravado(8);
+  const r = await limparDemanda(travado, c.raiz, c.projeto, [`worktree:${c.rodada}`]);
+  assert.deepEqual(r.pendentes, []);
+  assert.ok(travado.tentativas > 8);
+  assert.equal(existsSync(c.rodada), false);
+  assert.ok(!worktreesListadas(c.repo).includes(c.rodada));
+});
+
+test("arquivo travado que não solta: falha com o caminho e a orientação, e a worktree continua listada (CA-2)", async () => {
+  const c = await cenario();
+  const pastaTravada = join(c.rodada, "travada");
+  mkdirSync(pastaTravada);
+  writeFileSync(join(pastaTravada, "preso.txt"), "x");
+  chmodSync(pastaTravada, 0o500);
+  try {
+    const r = await limparDemanda(new AmbienteComArquivoTravado(Infinity), c.raiz, c.projeto, [`worktree:${c.rodada}`]);
+    assert.deepEqual(r.pendentes, [`worktree:${c.rodada}`]);
+    assert.ok(r.motivos.join().includes(join(pastaTravada, "preso.txt")));
+    assert.match(r.motivos.join(), /feche o programa que usa esse caminho e tente de novo/);
+    assert.ok(worktreesListadas(c.repo).includes(c.rodada));
+  } finally {
+    chmodSync(pastaTravada, 0o700);
+  }
 });

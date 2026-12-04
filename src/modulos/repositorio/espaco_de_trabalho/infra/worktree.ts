@@ -23,6 +23,9 @@ import {
  */
 const LIMITE_LOG_PREPARACAO = 5 * 1024 * 1024;
 
+/** Opções de `rmSync` que repetem em EBUSY/EPERM/ENOTEMPTY (arquivo aberto por outro processo no Windows): ~4,5 s no total. */
+export const OPCOES_RM_COM_REPETICAO = { recursive: true, force: true, maxRetries: 9, retryDelay: 100 } as const;
+
 /**
  * `git worktree prune` no core: o container não escreve em `.git/worktrees`. Depois dele, apaga a pasta administrativa
  * da Fabriquinha cuja entrada (o link em `worktrees`) a poda levou.
@@ -33,7 +36,7 @@ export async function podarWorktreesNoCore(raiz_git: string): ReturnType<typeof 
   if (resultadoDoPrune.codigo === 0 && existsSync(pastaDasEntradas))
     for (const nome of readdirSync(pastaDasEntradas))
       if (!existsSync(join(raiz_git, ".git", "worktrees", nome)))
-        rmSync(join(pastaDasEntradas, nome), { recursive: true, force: true });
+        rmSync(join(pastaDasEntradas, nome), OPCOES_RM_COM_REPETICAO);
   return resultadoDoPrune;
 }
 
@@ -161,7 +164,7 @@ export function removerWorktrees(
     const avisos: string[] = [];
     const pasta = pastaDasWorktreesDoProjeto(raiz, projeto.nome);
     try {
-      await rm(pasta, { recursive: true, force: true });
+      await rm(pasta, OPCOES_RM_COM_REPETICAO);
     } catch (error_) {
       avisos.push(`não foi possível apagar ${pasta}: ${mensagem(error_)}`);
     }
