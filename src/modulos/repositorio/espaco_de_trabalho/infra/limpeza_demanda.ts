@@ -6,18 +6,11 @@ import type { Ambiente } from "../../../ambiente/publico.ts";
 import { git } from "../../../../shared/infra/processo.ts";
 import { ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { caminhoDaWorktreeDemanda, caminhoDaWorktreeRodada } from "./worktree-demanda.ts";
-import {
-  exigirGit,
-  exigirGitNoAmbiente,
-  gitNoAmbiente,
-  naFilaDoProjeto,
-  type ProjetoDoRepositorio,
-} from "../../git/publico.ts";
-import { OPCOES_RM_COM_REPETICAO, podarWorktreesNoCore } from "./worktree.ts";
+import { exigirGit, exigirGitNoAmbiente, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
+import { podarWorktreesNoCore } from "./worktree.ts";
 
 const TENTATIVAS_DE_REMOCAO_DA_WORKTREE = 20;
 const ESPERA_ENTRE_TENTATIVAS_MS = 250;
-const FALHA_DE_ARQUIVO_TRAVADO = /EBUSY|EPERM|busy|permission denied|being used|Device or resource/i;
 
 type ProjetoLimpeza = Pick<ProjetoDoRepositorio, "nome" | "raiz_git">;
 
@@ -79,30 +72,37 @@ export async function pendenciasDeLimpeza(
   return pendentes;
 }
 
+async function worktreeBloqueadaNoGit(repo: string, alvo: string): Promise<boolean> {
+  const lista = await git(repo, "worktree", "list", "--porcelain");
+  return lista.saida.split("\n\n").some((bloco) => bloco.startsWith(`worktree ${alvo}\n`) && /^locked/m.test(bloco));
+}
+
 /**
- * `git worktree remove --force`, repetido por ~5 s enquanto a falha for de arquivo travado por outro processo (comum no
- * Windows). Esgotada a espera, apaga a pasta com repetição; se ainda travar, lança com o caminho travado e a orientação,
- * e a worktree continua registrada no git.
+ * Apaga a pasta da worktree repetindo por ~5 s enquanto algum arquivo estiver travado por outro processo (comum no
+ * Windows). O registro no git só sai depois, na poda: se a pasta não sai, lança com o caminho travado e a orientação, e
+ * a worktree continua registrada. Worktree bloqueada com `git worktree lock` não é tocada.
  */
-async function removerWorktreeComRepeticao(ambiente: Ambiente, repo: string, alvo: string): Promise<void> {
+async function apagarPastaDaWorktreeComRepeticao(repo: string, alvo: string): Promise<void> {
+  if (await worktreeBloqueadaNoGit(repo, alvo)) return;
+  let ultimoErro: unknown;
   for (let tentativa = 1; tentativa <= TENTATIVAS_DE_REMOCAO_DA_WORKTREE; tentativa++) {
-    const resultado = await gitNoAmbiente(ambiente, repo, "worktree", "remove", "--force", alvo);
-    if (resultado.codigo === 0 || !FALHA_DE_ARQUIVO_TRAVADO.test(resultado.erro)) return;
-    if (tentativa < TENTATIVAS_DE_REMOCAO_DA_WORKTREE) await dormir(ESPERA_ENTRE_TENTATIVAS_MS);
+    try {
+      rmSync(alvo, { recursive: true, force: true });
+      return;
+    } catch (erro) {
+      ultimoErro = erro;
+      if (tentativa < TENTATIVAS_DE_REMOCAO_DA_WORKTREE) await dormir(ESPERA_ENTRE_TENTATIVAS_MS);
+    }
   }
-  try {
-    rmSync(alvo, OPCOES_RM_COM_REPETICAO);
-  } catch (erro) {
-    throw new ErroDeRegra(
-      `não foi possível apagar ${alvo}: ${mensagem(erro)}`,
-      "feche o programa que usa esse caminho e tente de novo",
-    );
-  }
+  throw new ErroDeRegra(
+    `não foi possível apagar ${alvo}: ${mensagem(ultimoErro)}`,
+    "feche o programa que usa esse caminho e tente de novo",
+  );
 }
 
 async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: string): Promise<boolean> {
   if (tipo === "worktree") {
-    await removerWorktreeComRepeticao(ambiente, repo, alvo);
+    await apagarPastaDaWorktreeComRepeticao(repo, alvo);
     await podarWorktreesNoCore(repo);
     return !existsSync(alvo);
   }

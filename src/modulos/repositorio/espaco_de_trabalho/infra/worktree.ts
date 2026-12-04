@@ -24,7 +24,7 @@ import {
 const LIMITE_LOG_PREPARACAO = 5 * 1024 * 1024;
 
 /** Opções de `rmSync` que repetem em EBUSY/EPERM/ENOTEMPTY (arquivo aberto por outro processo no Windows): ~4,5 s no total. */
-export const OPCOES_RM_COM_REPETICAO = { recursive: true, force: true, maxRetries: 9, retryDelay: 100 } as const;
+const OPCOES_RM_COM_REPETICAO = { recursive: true, force: true, maxRetries: 9, retryDelay: 100 } as const;
 
 /**
  * `git worktree prune` no core: o container não escreve em `.git/worktrees`. Depois dele, apaga a pasta administrativa
