@@ -1,5 +1,6 @@
-import { spawnSync, type SpawnSyncOptions } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
+import { existsSync, statSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { win32 } from "node:path";
 import { ErroDeRegra } from "../../nucleo/erros.ts";
 import type { ComandoDoSistema, Plataforma } from "./plataforma.ts";
@@ -9,6 +10,7 @@ const METACARACTERES_DO_CMD = /([()\][!^"`<>&|;, *?])/g;
 const QUEBRA_DE_LINHA = /[\r\n]/;
 const ARQUIVO_DE_LOTE = /\.(cmd|bat)$/i;
 const LIMITE_DO_TASKKILL_MS = 10_000;
+const LIMITE_DO_ICACLS_MS = 30_000;
 
 /**
  * O comando segue em Base64 e vira bloco em tempo de execução: o erro de sintaxe lança uma exceção que o roteiro manda
@@ -134,6 +136,20 @@ export function criarWindows({
     comandoQueAbreUrl: (url) => comandoNoCmd(`start "" ${escaparParaCmd(url)}`),
     gravarLancadoresDoCliDoAgente: (destino) => {
       writeFileSync(`${destino}.cmd`, CONTEUDO_DO_LANCADOR_DO_CLI_DO_AGENTE);
+    },
+    restringirAoUsuario(caminho) {
+      const heranca = statSync(caminho).isDirectory() ? "(OI)(CI)F" : "F";
+      const resultado = executarSincrono(
+        "icacls",
+        [caminho, "/inheritance:r", "/grant:r", `${userInfo().username}:${heranca}`],
+        { stdio: "ignore", windowsHide: true, timeout: LIMITE_DO_ICACLS_MS },
+      ) as Pick<SpawnSyncReturns<string>, "status">;
+      if (resultado.status !== 0) {
+        throw new ErroDeRegra(
+          `não foi possível restringir as permissões de ${caminho}`,
+          "confira se o usuário do serviço pode alterar as permissões da pasta (icacls) e tente de novo",
+        );
+      }
     },
   };
 }

@@ -6,7 +6,7 @@ import { MODULO_DAS_FACHADAS, QUALQUER_EXTERNO, type RegraDoModulo, SO_ZOD_E_PAT
 
 export const MATRIZ_DAS_CAMADAS: Record<string, RegraDoModulo> = {
   nucleo: { modulosPermitidos: [MODULO_DAS_FACHADAS], externoPermitido: SO_ZOD_E_PATH },
-  armazenamento: { modulosPermitidos: ["nucleo", MODULO_DAS_FACHADAS], externoPermitido: QUALQUER_EXTERNO },
+  armazenamento: { modulosPermitidos: ["nucleo", "infra", MODULO_DAS_FACHADAS], externoPermitido: QUALQUER_EXTERNO },
   infra: { modulosPermitidos: ["nucleo", MODULO_DAS_FACHADAS], externoPermitido: QUALQUER_EXTERNO },
   aplicacao: {
     modulosPermitidos: ["nucleo", "armazenamento", "infra", MODULO_DAS_FACHADAS],
