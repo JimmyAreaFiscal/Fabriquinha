@@ -38,7 +38,7 @@ test("o git do Espaço pede ao Ambiente: caminho convertido, sem terminal para s
     { programa, argumentos, cwd, limiteMs },
     {
       programa: "git",
-      argumentos: ["-C", "/ambiente/repo", "status", "--short"],
+      argumentos: ["-c", "core.longpaths=true", "-C", "/ambiente/repo", "status", "--short"],
       cwd: "/",
       limiteMs: 30 * 60_000,
     },

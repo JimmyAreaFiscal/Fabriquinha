@@ -339,8 +339,8 @@ test("falhas de leitura, abort e verificação nunca viram conflito ou sucesso",
     const original = git(c.rodada, "rev-parse", "HEAD");
     const comum = join(c.dir, "abortou");
     const corpo = `
-if [ "$3" = diff ] && { [ '${modo}' = leitura ] || [ '${modo}' = ambos ]; }; then echo leitura-falhou >&2; exit 71; fi
-if [ "$3 $4" = 'merge --abort' ]; then
+if [ "$5" = diff ] && { [ '${modo}' = leitura ] || [ '${modo}' = ambos ]; }; then echo leitura-falhou >&2; exit 71; fi
+if [ "$5 $6" = 'merge --abort' ]; then
   if [ '${modo}' = abort ] || [ '${modo}' = ambos ]; then echo abort-falhou >&2; exit 72; fi
   /usr/bin/git "$@" || exit "$?"
   touch '${comum}'
@@ -348,8 +348,8 @@ if [ "$3 $4" = 'merge --abort' ]; then
   exit 0
 fi
 if test -f '${comum}'; then
-  if [ '${modo}' = head ] && [ "$3 $4" = 'rev-parse HEAD' ]; then echo head-inesperado; exit 0; fi
-  if [ '${modo}' = status ] && [ "$3 $4" = '--no-optional-locks status' ]; then echo status-falhou >&2; exit 73; fi
+  if [ '${modo}' = head ] && [ "$5 $6" = 'rev-parse HEAD' ]; then echo head-inesperado; exit 0; fi
+  if [ '${modo}' = status ] && [ "$5 $6" = '--no-optional-locks status' ]; then echo status-falhou >&2; exit 73; fi
 fi`;
     await comGit(c, corpo, async () => {
       await assert.rejects(atualizar(c), (e: unknown) => {
@@ -420,7 +420,7 @@ test("merge rejeitado antes de iniciar não tenta abortar operação inexistente
   const r = await garantir(c);
   commit(c.demanda, "novo", "demanda");
   const antes = git(r, "rev-parse", "HEAD");
-  await comGit(c, `if [ "$3" = merge ]; then echo falha-operacional >&2; exit 75; fi`, async () => {
+  await comGit(c, `if [ "$5" = merge ]; then echo falha-operacional >&2; exit 75; fi`, async () => {
     await assert.rejects(atualizar(c), /merge falhou:.*falha-operacional/);
   });
   assert.equal(git(r, "rev-parse", "HEAD"), antes);
