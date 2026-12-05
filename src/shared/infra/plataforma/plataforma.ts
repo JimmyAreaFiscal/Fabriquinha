@@ -36,6 +36,11 @@ export interface Plataforma {
   comandoQueAbreUrl(url: string): ComandoDoSistema;
   /** Deixa o CLI do agente, já gravado em `destino`, executável pelo shell do sistema. */
   gravarLancadoresDoCliDoAgente(destino: string): void;
+  /**
+   * Deixa `caminho` (pasta ou arquivo) acessível só ao usuário que roda o serviço. No POSIX, `chmod` 0700 em pasta e 0600
+   * em arquivo. No Windows, `icacls` sem herança, e o que nasce dentro da pasta herda a restrição. Falha vira `ErroDeRegra`.
+   */
+  restringirAoUsuario(caminho: string): void;
 }
 
 const PLATAFORMAS: Partial<Record<NodeJS.Platform, Plataforma>> = {

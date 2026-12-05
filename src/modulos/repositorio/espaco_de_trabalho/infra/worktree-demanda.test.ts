@@ -265,7 +265,7 @@ test("o git local da worktree roda no Ambiente e o fetch, que precisa de credenc
     return ambiente.executar(comando);
   };
   const pasta = await garantirWorktreeDemanda(ambienteQueRegistra, c.raiz, c.projeto, "D-1", c.log);
-  const subcomandosNoAmbiente = argumentosNoAmbiente.map((argumentos) => argumentos[2]);
+  const subcomandosNoAmbiente = argumentosNoAmbiente.map((argumentos) => argumentos[4]);
   assert.ok(subcomandosNoAmbiente.includes("worktree"));
   assert.ok(argumentosNoAmbiente.some((argumentos) => argumentos.includes("add") && argumentos.includes(pasta)));
   assert.ok(subcomandosNoAmbiente.includes("rev-parse"));

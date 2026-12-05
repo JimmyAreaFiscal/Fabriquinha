@@ -1,5 +1,3 @@
-// Os comandos git (F5 §6): a fila por projeto, o git do clone do host, com as credenciais do serviço, e o git do Espaço,
-// rodado pelo Ambiente.
 import { resolve } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { git } from "../../../../shared/infra/processo.ts";
@@ -61,8 +59,7 @@ export async function gitNoAmbiente(
   const pasta = ambiente.caminhoNoAmbiente(dir);
   const r = await ambiente.executar({
     programa: "git",
-    argumentos: ["-C", pasta, ...args],
-    // O `-C` leva o git à pasta; um cwd inexistente faria o spawn falhar sem o motivo do git.
+    argumentos: ["-c", "core.longpaths=true", "-C", pasta, ...args],
     cwd: "/",
     env: { ...envCompletoDoServico(), GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
     limiteMs: LIMITE_COMANDO_MS,

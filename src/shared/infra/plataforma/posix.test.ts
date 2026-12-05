@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { accessSync, constants, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, chmodSync, constants, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -67,4 +67,15 @@ test("gravarLancadoresDoCliDoAgente: o próprio CLI vira o lançador, executáve
   assert.doesNotThrow(() => {
     accessSync(destino, constants.X_OK);
   });
+});
+
+test("restringirAoUsuario: pasta fica 0700 e arquivo 0600", { skip: SEM_BIT_DE_EXECUCAO }, () => {
+  const pasta = mkdtempSync(join(raiz, "restrita-"));
+  const arquivo = join(pasta, "fabriquinha.db");
+  writeFileSync(arquivo, "", { mode: 0o644 });
+  chmodSync(pasta, 0o755);
+  linux.restringirAoUsuario(pasta);
+  linux.restringirAoUsuario(arquivo);
+  assert.equal(statSync(pasta).mode & 0o777, 0o700);
+  assert.equal(statSync(arquivo).mode & 0o777, 0o600);
 });

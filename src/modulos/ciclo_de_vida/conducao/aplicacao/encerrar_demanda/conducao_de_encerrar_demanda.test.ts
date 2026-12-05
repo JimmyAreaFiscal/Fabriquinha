@@ -1,5 +1,3 @@
-// Encerramento final da demanda com banco real, git real e hospedagem falsa (CA-1 a CA-6, 9, 10, 12, 13 e 16 da I-231).
-// A integração final é do humano: o teste faz o merge do PR na plataforma falsa, como ele faria.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
@@ -46,7 +44,6 @@ const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
 const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-demanda-")));
-// A credencial do serviço, que os comandos de PR precisam ver.
 process.env.GH_TOKEN = "token-do-servico";
 
 const hospedagem = hospedagemFalsa(temporario);
@@ -184,7 +181,6 @@ async function cenario({
     reabrir: () =>
       comDemanda(banco, D, (a) => ({
         ...a,
-        // reabrir descarta o motivo da falha
         tickets: a.tickets.map((t) => (t.ticket_id === 8 ? { ...t, estado: "aberto" as const } : t)),
       })),
   };
@@ -221,14 +217,12 @@ test("CA-1, CA-9, CA-11, CA-13, CA-14 e CA-15: PR final para a base configurada,
 
   const aguardando = await conduzir(c.banco);
 
-  // A Fabriquinha não integra: o ticket volta a aberto e a demanda espera o humano integrar o PR na plataforma.
   assert.deepEqual(merges(), []);
   assert.equal(aguardando.encerramento?.aguardando_merge_humano, true);
   assert.equal(c.ticket()?.estado, "aberto");
   assert.equal(aguardando.demanda.estado, "encerrar_demanda");
   assert.equal(existsSync(c.demanda), true);
 
-  // Cada ciclo, enquanto o humano não integra, só relê o PR: sem push, edição nem nova verificação.
   const antes = hospedagem.chamadas().length;
   await conduzir(c.banco);
   assert.deepEqual(
@@ -254,7 +248,6 @@ test("CA-1, CA-9, CA-11, CA-13, CA-14 e CA-15: PR final para a base configurada,
   assert.deepEqual(ag.encerramento.limpeza_pendente, []);
   assert.equal(ag.demanda.estado, "concluida");
   assert.equal(c.ticket()?.estado, "concluido");
-  // A base e a branch alheia ficam; tudo o que a Fabriquinha criou some, local e remotamente.
   assert.equal(c.noRemoto("develop"), "develop");
   assert.equal(c.noRemoto("alheia"), "alheia");
   assert.equal(c.noRemoto(BRANCH_DEMANDA), "");
@@ -295,7 +288,6 @@ test("CA-2: com o PR final no progresso nenhum PR novo é criado e o progresso m
     pullRequests: [{ numero: 1, url: URL_PR, head: "velho", estado: "aberto", atualizado_em: em }],
   });
   hospedagem.abrirPr({ head: BRANCH_DEMANDA, base: "develop", titulo: "velho", corpo: "sem marca", estado: "aberto" });
-  // Evidência de uma tentativa que caiu antes de concluir: a nova a substitui.
   comDemanda(c.banco, D, (a) => ({
     ...a,
     evidencias: [
@@ -331,7 +323,7 @@ test("a base é varrida uma vez antes de publicar o PR final, e a falha da varre
   assert.equal(cursorDaBase(varrida.banco, "loja"), rodarGit(varrida.repo, "rev-parse", "refs/remotes/origin/develop"));
 
   const sem = await cenario();
-  sem.banco.exec("DROP TABLE varredura_base"); // a varredura falha ao ler o cursor
+  sem.banco.exec("DROP TABLE varredura_base");
   await conduzir(sem.banco);
   assert.equal(sem.ag().encerramento?.aguardando_merge_humano, true);
   assert.match(
@@ -414,8 +406,6 @@ test("PR final que o humano já integrou antes do check_final: sem esperar o con
   const c = await cenario();
   const aguardando = await conduzir(c.banco);
   assert.equal(aguardando.encerramento?.aguardando_merge_humano, true);
-  // O ticket falhou e foi reaberto (o check_final volta a rodar) depois de o humano integrar o PR: no GitHub, o PR
-  // mergeado devolve `mergeable: UNKNOWN` para sempre.
   execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
   hospedagem.mudar(1, { conflito: "calculando" });
   c.banco.prepare("UPDATE encerramento_demanda SET aguardando_merge_humano = 0 WHERE demanda_id = ?").run(D);
@@ -448,7 +438,6 @@ test("CA-5 e CA-6: conflito cria o resolver_conflito e devolve o ticket; resolvi
   assert.deepEqual(merges(), []);
   assert.equal(podeTentarEncerramento(conflito), false);
 
-  // O resolver_conflito concluiu com tudo aprovado (fechamento_ticket); o agendador reserva o encerramento de novo.
   comDemanda(c.banco, D, (a) =>
     concluirResolucaoConflito(
       a,
@@ -486,7 +475,6 @@ test("PR final fechado sem merge falha o ticket em integracao; reaberto e integr
   assert.equal(fechado.encerramento.integracao, undefined);
   assert.equal(existsSync(c.demanda), true);
 
-  // O humano reabre o PR na plataforma, o Auditor reabre o ticket: volta a esperar, sem a falha, até o merge.
   hospedagem.mudar(1, { estado: "aberto" });
   c.reabrir();
   const reaberto = await conduzir(c.banco);
@@ -525,11 +513,9 @@ test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto
   assert.equal(parcial.demanda.estado, "encerrar_demanda");
   assert.equal(existsSync(c.demanda), false);
   assert.equal(merges().length, 1);
-  // Com sobras o Avaliador recusa a demonstração: nada é gravado, e o motivo vai à Tentativa.
   assert.deepEqual(parcial.evidencias, []);
   assert.match(c.motivo() ?? "", /não atende a regra nada_sobrou.*: a limpeza deixou/);
 
-  // O Auditor reabre; o agendador reserva.
   rodarGit(c.repo, "worktree", "unlock", c.rodada);
   c.reabrir();
   const chamadas = hospedagem.chamadas().length;
@@ -551,9 +537,40 @@ test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto
   assert.deepEqual(limpeza.sobras, []);
 });
 
+test("CA-2: a limpeza que falha por arquivo travado leva o caminho e a orientação à falha registrada", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  const caminhoTravado = join(c.rodada, "preso.txt");
+  const erroDeArquivoTravado = new ErroDeRegra(
+    `não foi possível apagar ${caminhoTravado}: EBUSY`,
+    "feche o programa que usa esse caminho e tente de novo",
+  );
+  const modulos = modulosDoCicloDeTeste(c.banco);
+  const repositorio = {
+    ...modulos.repositorio,
+    limparEspaco: () =>
+      Promise.resolve({
+        removidos: [],
+        pendentes: [`worktree:${c.rodada}`],
+        motivos: [erroDeArquivoTravado.message],
+        sobras: [],
+      }),
+  };
+
+  await new ConducaoDeEncerrarDemanda(
+    { ...modulos, repositorio, relogio: relogioFixo("2026-01-01T00:00:00.000Z"), registro: anotar },
+    {},
+  ).conduzir(reservadoPeloDespacho(c.banco, Endereco.doTicket(D, 8)));
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.equal(c.ag().encerramento?.falha?.etapa, "limpeza");
+  assert.ok(c.motivo()?.includes(caminhoTravado));
+  assert.match(c.motivo() ?? "", /feche o programa que usa esse caminho e tente de novo/);
+});
+
 test("árvore de PRs inválida falha a Tentativa, sem gravar evidência nem concluir", async () => {
   const c = await cenario();
-  // Ferramenta externa vazia: a árvore sai com sessão sem ferramenta, que o schema recusa.
   c.banco
     .prepare("INSERT INTO uso_declarado (ferramenta, sessao, demanda_id, linhas) VALUES ('', 's1', ?, '[]')")
     .run(D);
@@ -568,7 +585,6 @@ test("árvore de PRs inválida falha a Tentativa, sem gravar evidência nem conc
 });
 
 test("CA-16: fora de encerramento, com o encerrar_demanda já reservado ou ausente, recusa sem efeito externo", async () => {
-  // O ticket já reservado não volta à Condução: o Despacho recusa a segunda reserva.
   const reservarDeNovo = (banco: DatabaseSync) =>
     Promise.resolve().then(() =>
       reservarTicketParaAFabriquinha(

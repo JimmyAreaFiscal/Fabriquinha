@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
@@ -82,7 +82,76 @@ test("remota já ausente conta como feita; item desconhecido ou erro do git fica
   mkdirSync(sem);
   git(sem, "init", "-q");
   const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`branch_remota:${bd}`, "outro:x"]);
-  assert.deepEqual(r, { removidos: [`branch_remota:${bd}`], pendentes: ["outro:x"] });
+  assert.deepEqual(r, { removidos: [`branch_remota:${bd}`], pendentes: ["outro:x"], motivos: [] });
   const erro = await limparDemanda(ambiente, c.raiz, { ...c.projeto, raiz_git: sem }, ["branch_remota:x"]);
   assert.deepEqual(erro.pendentes, ["branch_remota:x"]);
+});
+
+const worktreesListadas = (repo: string) => git(repo, "worktree", "list", "--porcelain");
+
+function travarArquivoNaWorktree(worktree: string): { arquivo: string; soltar: () => void } {
+  const pasta = join(worktree, "travada");
+  mkdirSync(pasta);
+  writeFileSync(join(pasta, "preso.txt"), "x");
+  chmodSync(pasta, 0o500);
+  return {
+    arquivo: join(pasta, "preso.txt"),
+    soltar: () => {
+      chmodSync(pasta, 0o700);
+    },
+  };
+}
+
+test("arquivo travado que solta em até 3 s: a limpeza repete e a worktree some (CA-1)", async () => {
+  const c = await cenario();
+  const trava = travarArquivoNaWorktree(c.rodada);
+  const timer = setTimeout(trava.soltar, 1500);
+  try {
+    const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${c.rodada}`]);
+    assert.deepEqual(r, { removidos: [`worktree:${c.rodada}`], pendentes: [], motivos: [] });
+    assert.equal(existsSync(c.rodada), false);
+    assert.ok(!worktreesListadas(c.repo).includes(c.rodada));
+  } finally {
+    clearTimeout(timer);
+    if (existsSync(trava.arquivo)) trava.soltar();
+  }
+});
+
+test("arquivo travado que não solta: falha com o caminho e a orientação, e a worktree continua listada (CA-2)", async () => {
+  const c = await cenario();
+  const trava = travarArquivoNaWorktree(c.rodada);
+  try {
+    const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${c.rodada}`]);
+    assert.deepEqual(r.pendentes, [`worktree:${c.rodada}`]);
+    assert.ok(r.motivos.join().includes(trava.arquivo));
+    assert.match(r.motivos.join(), /feche o programa que usa esse caminho e tente de novo/);
+    assert.ok(existsSync(c.rodada));
+    assert.ok(worktreesListadas(c.repo).includes(c.rodada));
+  } finally {
+    trava.soltar();
+  }
+});
+
+test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a poda da demanda não a tira (I-331.T13)", async () => {
+  const c = await cenario();
+  const trava = travarArquivoNaWorktree(c.rodada);
+  try {
+    const pendentes = await pendenciasDeLimpeza(ambiente, c.raiz, c.projeto, ag);
+    const r = await limparDemanda(ambiente, c.raiz, c.projeto, pendentes);
+    assert.ok(r.pendentes.includes(`worktree:${c.rodada}`));
+    assert.ok(r.pendentes.includes(`branch_local:${br}`));
+    assert.ok(!r.pendentes.includes(`worktree:${c.demanda}`));
+    assert.equal(existsSync(c.demanda), false);
+    const listadas = worktreesListadas(c.repo);
+    assert.ok(listadas.includes(c.rodada));
+    assert.ok(!listadas.includes("prunable"));
+  } finally {
+    trava.soltar();
+  }
+});
+
+test("worktree já ausente no disco conta como feita", async () => {
+  const c = await cenario();
+  const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${join(c.dir, "inexistente")}`]);
+  assert.deepEqual(r.pendentes, []);
 });
