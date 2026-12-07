@@ -24,7 +24,7 @@ export function travarArquivoNaRemocao(t: TestContext, arquivo: string): { solta
     falharSeContiverOArquivo(alvo);
     rmSyncOriginal(alvo, opcoes);
   });
-  t.mock.method(fsPromises, "rm", (alvo: fs.PathLike, opcoes?: fs.RmOptions) => {
+  t.mock.method(fsPromises, "rm", async (alvo: fs.PathLike, opcoes?: fs.RmOptions) => {
     falharSeContiverOArquivo(alvo);
     return rmOriginal(alvo, opcoes);
   });
