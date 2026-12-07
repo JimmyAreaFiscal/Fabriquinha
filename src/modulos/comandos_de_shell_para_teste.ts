@@ -67,3 +67,9 @@ export function comandoQueImprimeVariavelDeAmbiente(nome: string, plataforma = p
 export function comandoQueEscreveDiretorioAtual(plataforma = plataformaDoSistema()): string {
   return shellDaPlataformaEhPosix(plataforma) ? "pwd" : "(Get-Location).Path";
 }
+
+/** Comando de shell que roda o script `caminhoDoScript` com o mesmo node dos testes. @testes auxiliar dos testes de src/modulos/ */
+export function comandoQueExecutaScriptEmNode(caminhoDoScript: string, plataforma = plataformaDoSistema()): string {
+  const comando = `${textoEntreAspasSimples(process.execPath, plataforma)} ${textoEntreAspasSimples(caminhoDoScript, plataforma)}`;
+  return shellDaPlataformaEhPosix(plataforma) ? comando : `& ${comando}`;
+}

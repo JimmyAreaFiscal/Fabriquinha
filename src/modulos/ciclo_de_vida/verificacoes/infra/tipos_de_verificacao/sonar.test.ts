@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -18,44 +17,59 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { exigirGitNoAmbiente } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { analisarSonar, arquivosAlterados, type OpcoesSonar, VerificacaoSonar } from "./sonar.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-sonar-")));
 
-// git sem a configuração do usuário da máquina.
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// sonar-scanner falso no PATH: grava os argumentos, a pasta e o ambiente que recebeu e imita o scanner conforme
-// SCANNER_FALSO.
 const bin = join(base, "bin");
 const ARGS = join(base, "scanner.args");
 mkdirSync(bin);
+const scannerFalso = join(bin, "sonar-scanner");
 writeFileSync(
-  join(bin, "sonar-scanner"),
-  `#!/bin/sh
-printf '%s\\n' "$@" > "${ARGS}"
-pwd > "${ARGS}.cwd"
-printf '%s' "$SONAR_HOST_URL" > "${ARGS}.host"
-printf '%s' "$SONAR_TOKEN" > "${ARGS}.token"
-for a; do case $a in -Dsonar.working.directory=*) w=\${a#*=};; -Dproject.settings=*) c=\${a#*=};; esac; done
-cat "$c" > "${ARGS}.settings"
-case $SCANNER_FALSO in
-  falha) echo "INFO: Scanner"; echo "ERROR: Not authorized" >&2; exit 3;;
-  dorme) exec sleep 5;;
-  sem-tarefa) echo "serverUrl=http://sonar" > "$w/report-task.txt";;
-  sem-relatorio) echo "INFO: EXECUTION SUCCESS";;
-  *) printf 'ceTaskId=AX1\\n' > "$w/report-task.txt";;
-esac
+  scannerFalso,
+  `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const ARGS = ${JSON.stringify(ARGS)};
+const argumentos = process.argv.slice(2);
+const valorDe = (prefixo) => argumentos.find((argumento) => argumento.startsWith(prefixo)).slice(prefixo.length);
+writeFileSync(ARGS, argumentos.map((argumento) => argumento + "\\n").join(""));
+writeFileSync(ARGS + ".cwd", process.cwd());
+writeFileSync(ARGS + ".host", process.env.SONAR_HOST_URL ?? "");
+writeFileSync(ARGS + ".token", process.env.SONAR_TOKEN ?? "");
+const trabalho = valorDe("-Dsonar.working.directory=");
+writeFileSync(ARGS + ".settings", readFileSync(valorDe("-Dproject.settings=")));
+const relatorio = join(trabalho, "report-task.txt");
+switch (process.env.SCANNER_FALSO) {
+  case "falha":
+    console.log("INFO: Scanner");
+    console.error("ERROR: Not authorized");
+    process.exitCode = 3;
+    break;
+  case "dorme":
+    setTimeout(() => {}, 5000);
+    break;
+  case "sem-tarefa":
+    writeFileSync(relatorio, "serverUrl=http://sonar\\n");
+    break;
+  case "sem-relatorio":
+    console.log("INFO: EXECUTION SUCCESS");
+    break;
+  default:
+    writeFileSync(relatorio, "ceTaskId=AX1\\n");
+}
 `,
 );
-chmodSync(join(bin, "sonar-scanner"), 0o755);
+plataformaDoSistema().gravarLancadoresDoCliDoAgente(scannerFalso);
 process.env.PATH = `${bin}${delimiter}${String(process.env.PATH)}`;
 
-// SonarQube falso: responde conforme `sonar` e registra os pedidos.
 interface Sonar {
   status: string;
   /** Respostas de ce/task em ordem; a última se repete. */
@@ -158,7 +172,6 @@ const semSobra = (worktree: string) => readdirSync(dirname(worktree)).filter((no
 test("analisa a worktree, espera o Compute Engine e devolve as issues dos arquivos alterados, página por página", async () => {
   const worktree = cenario();
   sonar.tarefas = [{ status: "PENDING" }, { status: "IN_PROGRESS" }, { status: "SUCCESS" }];
-  // Página 1: uma issue em a.ts e 499 no intocado b.ts; página 2: uma em c.ts, sem linha.
   sonar.issues = [issue("a.ts", 3), ...Array.from({ length: 499 }, () => issue("b.ts", 1)), issue("c.ts")];
 
   assert.deepEqual(await analisar(worktree, { intervaloMs: 1 }), {
@@ -184,7 +197,6 @@ test("analisa a worktree, espera o Compute Engine e devolve as issues dos arquiv
   const basic = `Basic ${Buffer.from("segredo:").toString("base64")}`;
   assert.deepEqual(new Set(pedidos.map((p) => p.autorizacao)), new Set([basic]));
 
-  // O scanner roda na worktree, no host (nenhum docker); o host e o token vão pelo ambiente, nunca na linha de comando.
   const args = readFileSync(ARGS, "utf8").trimEnd().split("\n");
   const trabalho = args.find((a) => a.startsWith("-Dsonar.working.directory="))?.split("=")[1] ?? "";
   assert.equal(dirname(trabalho), dirname(worktree));
@@ -195,7 +207,6 @@ test("analisa a worktree, espera o Compute Engine e devolve as issues dos arquiv
   ]);
   assert.equal(realpathSync(readFileSync(`${ARGS}.cwd`, "utf8").trimEnd()), realpathSync(worktree));
   assert.equal(readFileSync(`${ARGS}.host`, "utf8"), HOST);
-  // O sonar-project.properties da worktree, que o agente edita, não vale: o scanner lê um arquivo vazio.
   assert.equal(readFileSync(`${ARGS}.settings`, "utf8"), "");
   assert.equal(readFileSync(`${ARGS}.token`, "utf8"), "segredo");
   assert.deepEqual(semSobra(worktree), []);
@@ -213,7 +224,6 @@ test("sem issue nos arquivos alterados: nenhuma; a barra no fim do SONAR_HOST_UR
 test("100 mil `/` seguidas no SONAR_HOST_URL: as do meio não travam a leitura, e as do fim saem", async () => {
   const worktree = cenario();
   const barras = "/".repeat(100_000);
-  // Barras seguidas de outra coisa: `\/+$` voltaria atrás a cada barra. Sem token, falha antes de consultar.
   delete process.env.SONAR_TOKEN;
   process.env.SONAR_HOST_URL = `${HOST}${barras}x`;
   const inicio = Date.now();
@@ -299,7 +309,6 @@ test("Compute Engine falhando, cancelado, parado na fila ou recusando o token: f
   sonar.tarefas = [{ status: "CANCELED" }];
   await falha(worktree, `o SonarQube não processou a análise: CANCELED ${dica}`);
   sonar.tarefas = [{ status: "PENDING" }];
-  // O limite vale também para o scanner: folga para o scanner falso terminar antes dele numa máquina carregada.
   await falha(worktree, `a análise passou do tempo limite na fila do SonarQube ${dica}`, {
     limiteMs: 1000,
     intervaloMs: 5,

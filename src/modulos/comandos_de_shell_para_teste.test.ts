@@ -10,6 +10,7 @@ import {
   comandoQueEscreveDiretorioAtual,
   comandoQueEscreveArquivo,
   comandoQueEscreveTextoNaSaida,
+  comandoQueExecutaScriptEmNode,
   comandoQueFalha,
   comandoQueImprimeVariavelDeAmbiente,
   comandoQueLeArquivo,
@@ -75,6 +76,20 @@ test("comandoQueEscreveArquivo e comandoQueLeArquivo: gravam e leem o conteúdo 
   assert.equal(readFileSync(caminho, "utf8"), "conteúdo 'x'");
   writeFileSync(caminho, "lido\n");
   assert.equal(executarNoShellDaPlataforma(comandoQueLeArquivo(caminho)).saida, "lido\n");
+});
+
+test("comandoQueExecutaScriptEmNode: roda o script com o node dos testes, mesmo com espaço e aspas no caminho", () => {
+  const script = join(raiz, "script d'o teste.cjs");
+  writeFileSync(script, "console.log('rodou'); process.exitCode = 4;");
+  assert.equal(
+    comandoQueExecutaScriptEmNode(script, windows),
+    `& '${process.execPath.replaceAll("'", "''")}' '${script.replaceAll("'", "''")}'`,
+  );
+  assert.equal(
+    comandoQueExecutaScriptEmNode(script, posix),
+    `'${process.execPath.replaceAll("'", `'\\''`)}' '${script.replaceAll("'", `'\\''`)}'`,
+  );
+  assert.deepEqual(executarNoShellDaPlataforma(comandoQueExecutaScriptEmNode(script)), { codigo: 4, saida: "rodou\n" });
 });
 
 test("comandoQueFalha: sai com código diferente de zero", () => {
