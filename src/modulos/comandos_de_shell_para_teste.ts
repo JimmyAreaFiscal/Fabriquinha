@@ -73,3 +73,24 @@ export function comandoQueExecutaScriptEmNode(caminhoDoScript: string, plataform
   const comando = `${textoEntreAspasSimples(process.execPath, plataforma)} ${textoEntreAspasSimples(caminhoDoScript, plataforma)}`;
   return shellDaPlataformaEhPosix(plataforma) ? comando : `& ${comando}`;
 }
+
+/** Comando de shell que acrescenta `conteudo`, sem quebra de linha, ao fim de `caminho`. @testes auxiliar dos testes de src/modulos/ */
+export function comandoQueAcrescentaAoArquivo(
+  caminho: string,
+  conteudo: string,
+  plataforma = plataformaDoSistema(),
+): string {
+  const caminhoEscapado = textoEntreAspasSimples(caminho, plataforma);
+  const conteudoEscapado = textoEntreAspasSimples(conteudo, plataforma);
+  return shellDaPlataformaEhPosix(plataforma)
+    ? `printf '%s' ${conteudoEscapado} >> ${caminhoEscapado}`
+    : `Add-Content -LiteralPath ${caminhoEscapado} -Value ${conteudoEscapado} -NoNewline`;
+}
+
+/** Comando de shell que cria a pasta `caminho` e as que faltarem até ela. @testes auxiliar dos testes de src/modulos/ */
+export function comandoQueCriaPasta(caminho: string, plataforma = plataformaDoSistema()): string {
+  const caminhoEscapado = textoEntreAspasSimples(caminho, plataforma);
+  return shellDaPlataformaEhPosix(plataforma)
+    ? `mkdir -p ${caminhoEscapado}`
+    : `New-Item -ItemType Directory -Force -Path ${caminhoEscapado} | Out-Null`;
+}

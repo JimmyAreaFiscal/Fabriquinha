@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { Ambiente, ComandoNoAmbiente, SaidaDoComando } from "../../../ambiente/publico.ts";
@@ -63,7 +65,7 @@ test("git que passa do limite diz por quê no stderr, e exigir vira ErroDeRegra 
 
 test("a Preparação roda no shell do Ambiente com o env completo do serviço e guarda o fim do log", async () => {
   const { ambiente, comandos } = ambienteQueResponde({ saida: "saída\n" });
-  const log = `${process.env.TMPDIR ?? "/tmp"}/preparacao-no-ambiente-${String(process.pid)}.log`;
+  const log = join(tmpdir(), `preparacao-no-ambiente-${String(process.pid)}.log`);
   await preparar(ambiente, "/worktree", { preparacao: ["npm ci"], instalacao: [] }, log);
   const [comando] = comandos;
   assert.ok(comando);

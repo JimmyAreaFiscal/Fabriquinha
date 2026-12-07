@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { delimiter, dirname, join, normalize, sep } from "node:path";
 import { test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
@@ -18,6 +18,12 @@ import {
 } from "./worktree-demanda.ts";
 import { naFilaDoProjeto } from "../../git/publico.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import {
+  comandoQueAcrescentaAoArquivo,
+  comandoQueEscreveTextoNaSaida,
+  comandoQueExecutaScriptEmNode,
+} from "../../../comandos_de_shell_para_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -46,14 +52,29 @@ async function divergente(arquivos = ["base.txt"]) {
   return { ...c, rodada };
 }
 
-async function comGit(c: Cenario, corpo: string, trabalho: () => Promise<void>) {
+function scriptDePreparacao(c: Cenario, nome: string, scriptEmNode: string) {
+  const caminhoDoScript = join(c.dir, `${nome}.mjs`);
+  writeFileSync(caminhoDoScript, scriptEmNode);
+  return comandoQueExecutaScriptEmNode(caminhoDoScript);
+}
+
+async function comGit(c: Cenario, corpoEmNode: string, trabalho: () => Promise<void>) {
   const bin = join(c.dir, "bin");
   mkdirSync(bin);
-  const executavel = join(bin, "git");
-  writeFileSync(executavel, `#!/bin/sh\n${corpo}\nexec /usr/bin/git "$@"\n`);
-  chmodSync(executavel, 0o755);
-  const anterior = process.env.PATH;
-  process.env.PATH = `${bin}:${String(anterior)}`;
+  const anterior = process.env.PATH ?? "";
+  instalarProgramaFalsoEmNode(
+    bin,
+    "git",
+    `import { spawnSync } from "node:child_process";
+import { existsSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const subcomandos = args[4] + " " + args[5];
+const executarGitDeVerdade = () =>
+  spawnSync("git", args, { stdio: "inherit", env: { ...process.env, PATH: ${JSON.stringify(anterior)} } });
+${corpoEmNode}
+process.exit(executarGitDeVerdade().status ?? 1);`,
+  );
+  process.env.PATH = `${bin}${delimiter}${anterior}`;
   try {
     await trabalho();
   } finally {
@@ -170,10 +191,10 @@ test("irmãs 1/2 e demanda, ignore compartilhado, ponta local atual e integraç�
   for (const p of [r1, r2, c.demanda]) {
     writeFileSync(join(p, "ignorado"), "cache");
     assert.equal(git(p, "status", "--porcelain"), "");
-    assert.equal(git(p, "rev-parse", "--show-toplevel"), p);
+    assert.equal(normalize(git(p, "rev-parse", "--show-toplevel")), p);
   }
   for (const a of [r1, r2, c.demanda]) {
-    for (const b of [r1, r2, c.demanda]) assert.equal(a.startsWith(`${b}/`), false);
+    for (const b of [r1, r2, c.demanda]) assert.equal(a.startsWith(`${b}${sep}`), false);
   }
   assert.equal(await garantir(c), r1);
   assert.deepEqual(await atualizar(c), { status: "sem_alteracao" });
@@ -203,7 +224,7 @@ test("symlink, pasta ocupada, aninhamento e checkout estrangeiro são rejeitados
     const c = await cenario();
     const p = caminho(c);
     mkdirSync(dirname(p), { recursive: true });
-    if (tipo === "symlink") symlinkSync(join(c.dir, "inexistente"), p);
+    if (tipo === "symlink") symlinkSync(join(c.dir, "inexistente"), p, "junction");
     if (tipo === "pasta") mkdirSync(p);
     if (tipo === "ancestral") git(c.repo, "worktree", "add", "-b", "humana", dirname(p));
     if (tipo === "descendente" || tipo === "registrada") {
@@ -230,7 +251,7 @@ test("fast-forward, merge de dois pais e sem alteração preservam ancestrais", 
   const c = await cenario();
   const r = await garantir(c);
   const sha = commit(c.demanda, "primeiro", "demanda");
-  c.projeto.verificacoes.preparacao = ["printf x >> ignorado"];
+  c.projeto.verificacoes.preparacao = [comandoQueAcrescentaAoArquivo("ignorado", "x")];
   git(c.repo, "config", "core.excludesFile", join(c.dir, "ignore"));
   writeFileSync(join(c.dir, "ignore"), "ignorado\n");
   assert.deepEqual(await atualizar(c), { status: "atualizada" });
@@ -250,9 +271,11 @@ test("preparação fora da fila, falha conserva merge e garantia faz retry idemp
   const sha = commit(c.demanda, "novo", "demanda");
   const iniciou = join(c.dir, "iniciou");
   const liberar = join(c.dir, "liberar");
-  c.projeto.verificacoes.preparacao = [
-    `touch '${iniciou}'; n=0; while ! test -f '${liberar}' && [ $n -lt 3000 ]; do n=$((n+1)); sleep 0.01; done; exit 7`,
-  ];
+  const esperaDaLiberacao = `import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(iniciou)}, "");
+for (let i = 0; i < 3000 && !existsSync(${JSON.stringify(liberar)}); i++) await new Promise((pronto) => setTimeout(pronto, 10));
+process.exit(7);`;
+  c.projeto.verificacoes.preparacao = [scriptDePreparacao(c, "espera-da-liberacao", esperaDaLiberacao)];
   const pendente = assert.rejects(atualizar(c), /preparação.*código 7/);
   try {
     for (let i = 0; i < 1000 && !existsSync(iniciou); i++) await setTimeout(10);
@@ -267,11 +290,12 @@ test("preparação fora da fila, falha conserva merge e garantia faz retry idemp
   await pendente;
   assert.equal(git(r, "rev-parse", "HEAD"), sha);
   assert.equal(existsSync(metadado(r)), false);
-  c.projeto.verificacoes.preparacao = ["printf recuperado"];
+  const preparacaoRecuperada = comandoQueEscreveTextoNaSaida("recuperado");
+  c.projeto.verificacoes.preparacao = [preparacaoRecuperada];
   await garantir(c);
   await garantir(c);
   assert.equal(existsSync(metadado(r)), true);
-  assert.equal(readFileSync(c.log, "utf8").match(/preparação: printf recuperado/g)?.length, 1);
+  assert.equal(readFileSync(c.log, "utf8").split(`preparação: ${preparacaoRecuperada}`).length - 1, 1);
 });
 
 test("conflitos com espaços, acentos e newline retornam nomes exatos e abort conservador", async () => {
@@ -321,8 +345,8 @@ test("falha operacional sem conflitos não é conflito e não deixa merge penden
   commit(c.demanda, "novo", "demanda");
   const antes = git(r, "rev-parse", "HEAD");
   const hook = join(git(r, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks", "pre-merge-commit");
-  writeFileSync(hook, "#!/bin/sh\nexit 1\n");
-  chmodSync(hook, 0o755);
+  const pastaDoHook = dirname(hook);
+  instalarProgramaFalsoEmNode(pastaDoHook, "pre-merge-commit", "process.exit(1);");
   await assert.rejects(atualizar(c), (e: unknown) => e instanceof ErroDeRegra && e.message.includes("merge falhou"));
   assert.equal(git(r, "rev-parse", "HEAD"), antes);
   assert.equal(git(r, "status", "--porcelain"), "");
@@ -339,18 +363,33 @@ test("falhas de leitura, abort e verificação nunca viram conflito ou sucesso",
     const original = git(c.rodada, "rev-parse", "HEAD");
     const comum = join(c.dir, "abortou");
     const corpo = `
-if [ "$5" = diff ] && { [ '${modo}' = leitura ] || [ '${modo}' = ambos ]; }; then echo leitura-falhou >&2; exit 71; fi
-if [ "$5 $6" = 'merge --abort' ]; then
-  if [ '${modo}' = abort ] || [ '${modo}' = ambos ]; then echo abort-falhou >&2; exit 72; fi
-  /usr/bin/git "$@" || exit "$?"
-  touch '${comum}'
-  if [ '${modo}' = pendente ]; then touch '${metadado(c.rodada, "MERGE_HEAD")}'; fi
-  exit 0
-fi
-if test -f '${comum}'; then
-  if [ '${modo}' = head ] && [ "$5 $6" = 'rev-parse HEAD' ]; then echo head-inesperado; exit 0; fi
-  if [ '${modo}' = status ] && [ "$5 $6" = '--no-optional-locks status' ]; then echo status-falhou >&2; exit 73; fi
-fi`;
+const modo = ${JSON.stringify(modo)};
+const comum = ${JSON.stringify(comum)};
+if (args[4] === "diff" && (modo === "leitura" || modo === "ambos")) {
+  console.error("leitura-falhou");
+  process.exit(71);
+}
+if (subcomandos === "merge --abort") {
+  if (modo === "abort" || modo === "ambos") {
+    console.error("abort-falhou");
+    process.exit(72);
+  }
+  const abortou = executarGitDeVerdade();
+  if (abortou.status !== 0) process.exit(abortou.status ?? 1);
+  writeFileSync(comum, "");
+  if (modo === "pendente") writeFileSync(${JSON.stringify(metadado(c.rodada, "MERGE_HEAD"))}, "");
+  process.exit(0);
+}
+if (existsSync(comum)) {
+  if (modo === "head" && subcomandos === "rev-parse HEAD") {
+    console.log("head-inesperado");
+    process.exit(0);
+  }
+  if (modo === "status" && subcomandos === "--no-optional-locks status") {
+    console.error("status-falhou");
+    process.exit(73);
+  }
+}`;
     await comGit(c, corpo, async () => {
       await assert.rejects(atualizar(c), (e: unknown) => {
         assert.ok(e instanceof ErroDeRegra);
@@ -388,14 +427,17 @@ test("reference-transaction rejeitada mantém HEAD e índice alterado sem descar
     "hooks",
     "reference-transaction",
   );
-  writeFileSync(
-    hook,
-    `#!/bin/sh\nif [ "$1" = prepared ]; then\n  while read -r antigo novo ref; do\n    if [ "$ref" = 'refs/heads/${br}' ]; then exit 1; fi\n  done\nfi\nexit 0\n`,
+  instalarProgramaFalsoEmNode(
+    dirname(hook),
+    "reference-transaction",
+    `import { readFileSync } from "node:fs";
+if (process.argv[2] === "prepared") {
+  for (const linha of readFileSync(0, "utf8").split("\\n")) {
+    if (linha.split(" ")[2] === ${JSON.stringify(`refs/heads/${br}`)}) process.exit(1);
+  }
+}`,
   );
-  chmodSync(hook, 0o755);
-  await comGit(c, "ulimit -c 0", async () => {
-    await assert.rejects(atualizar(c), /worktree com alterações/);
-  });
+  await assert.rejects(atualizar(c), /worktree com alterações/);
   assert.equal(git(r, "rev-parse", "HEAD"), antes);
   assert.equal(existsSync(metadado(r, "MERGE_HEAD")), false);
   assert.equal(readFileSync(join(r, "novo"), "utf8"), "demanda");
@@ -407,8 +449,11 @@ test("HEAD avançado invalida marca mesmo quando post-merge deixa sujeira", asyn
   const r = await garantir(c);
   const sha = commit(c.demanda, "novo", "demanda");
   const hook = join(git(r, "rev-parse", "--path-format=absolute", "--git-common-dir"), "hooks", "post-merge");
-  writeFileSync(hook, "#!/bin/sh\nprintf humano > base.txt\n");
-  chmodSync(hook, 0o755);
+  instalarProgramaFalsoEmNode(
+    dirname(hook),
+    "post-merge",
+    'import { writeFileSync } from "node:fs";\nwriteFileSync("base.txt", "humano");',
+  );
   await assert.rejects(atualizar(c), /worktree com alterações/);
   assert.equal(git(r, "rev-parse", "HEAD"), sha);
   assert.equal(existsSync(metadado(r)), false);
@@ -420,7 +465,8 @@ test("merge rejeitado antes de iniciar não tenta abortar operação inexistente
   const r = await garantir(c);
   commit(c.demanda, "novo", "demanda");
   const antes = git(r, "rev-parse", "HEAD");
-  await comGit(c, `if [ "$5" = merge ]; then echo falha-operacional >&2; exit 75; fi`, async () => {
+  const mergeRecusado = 'if (args[4] === "merge") {\n  console.error("falha-operacional");\n  process.exit(75);\n}';
+  await comGit(c, mergeRecusado, async () => {
     await assert.rejects(atualizar(c), /merge falhou:.*falha-operacional/);
   });
   assert.equal(git(r, "rev-parse", "HEAD"), antes);
@@ -429,7 +475,10 @@ test("merge rejeitado antes de iniciar não tenta abortar operação inexistente
 
 test("falhas de disco da marca recebem orientação e retry sem reescrever histórico", async () => {
   const c = await cenario();
-  c.projeto.verificacoes.preparacao = ['mkdir "$(git rev-parse --git-path fabriquinha-preparada)"'];
+  const criaPastaNoLugarDaMarca = `import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+mkdirSync(execFileSync("git", ["rev-parse", "--git-path", "fabriquinha-preparada"], { encoding: "utf8" }).trim());`;
+  c.projeto.verificacoes.preparacao = [scriptDePreparacao(c, "pasta-no-lugar-da-marca", criaPastaNoLugarDaMarca)];
   await assert.rejects(garantir(c), (e: unknown) => e instanceof ErroDeRegra && e.message.includes("EISDIR"));
   const r = caminho(c);
   const antes = git(r, "rev-parse", "HEAD");

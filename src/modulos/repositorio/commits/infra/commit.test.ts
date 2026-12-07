@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,11 +12,12 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test, type TestContext } from "node:test";
 import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { ErroDeRegra, ErroDeReprovacao, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal, AmbienteContainer } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { arquivosDe, commitar } from "./commit.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -26,7 +26,6 @@ after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina, e com a detecção de renomeação desligada: o -M explícito vale.
 writeFileSync(
   join(base, "gitconfig"),
   "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n[diff]\n\trenames = false\n",
@@ -40,13 +39,33 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 const LIMITE_MS = 60_000;
 
+const escreveEnvEm = (arquivo: string) =>
+  `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(arquivo)}, Object.entries(process.env).map(([nome, valor]) => nome + "=" + valor).join("\\n"));`;
+const hookQueReprovaComSaida = (saidaPadrao: string, saidaDeErro?: string) =>
+  [
+    `console.log(${JSON.stringify(saidaPadrao)});`,
+    ...(saidaDeErro === undefined ? [] : [`console.error(${JSON.stringify(saidaDeErro)});`]),
+    "process.exit(1);",
+  ].join("\n");
+const hookQueNaoTermina = 'console.log("comecei");\nsetTimeout(() => {}, 5000);';
+
+function criarLinkDeArquivo(t: TestContext, alvo: string, link: string): boolean {
+  try {
+    symlinkSync(alvo, link, "file");
+    return true;
+  } catch (erro) {
+    if (process.platform !== "win32" || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
+    t.skip("links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows");
+    return false;
+  }
+}
+
 let n = 0;
-/** Uma worktree com um commit inicial e os `hooks` dados (nome → corpo). */
+/** Uma worktree com um commit inicial e os `hooks` dados (nome → script em node). */
 function cenario(hooks: Record<string, string> = {}) {
   const worktree = join(base, `worktree${String(++n)}`);
   mkdirSync(worktree, { recursive: true });
   git(worktree, "init", "-q");
-  // O commit no container não herda o gitconfig do host.
   git(worktree, "config", "user.name", "Auditor");
   git(worktree, "config", "user.email", "auditor@exemplo.com");
   for (const [nome, conteudo] of [
@@ -60,18 +79,18 @@ function cenario(hooks: Record<string, string> = {}) {
   }
   git(worktree, "add", ".");
   git(worktree, "commit", "-q", "-m", "inicial");
-  for (const [nome, corpo] of Object.entries(hooks)) {
-    writeFileSync(join(worktree, ".git", "hooks", nome), `#!/bin/sh\n${corpo}\n`);
-    chmodSync(join(worktree, ".git", "hooks", nome), 0o755);
+  for (const [nome, scriptEmNode] of Object.entries(hooks)) {
+    instalarProgramaFalsoEmNode(join(worktree, ".git", "hooks"), nome, scriptEmNode);
   }
   return { worktree, head: () => git(worktree, "rev-parse", "HEAD").trim() };
 }
 
-test("commita com os hooks, sem credenciais, e as listas do git dão cada arquivo mudado", async () => {
+test("commita com os hooks, sem credenciais, e as listas do git dão cada arquivo mudado", async (t) => {
   const env = join(base, "env-do-hook");
   const c = cenario({
-    "pre-commit": `env > "${env}"`,
-    "commit-msg": `printf '\\nRevisado-por: hook\\n' >> "$1"`,
+    "pre-commit": escreveEnvEm(env),
+    "commit-msg":
+      'import { appendFileSync } from "node:fs";\nappendFileSync(process.argv[2], "\\nRevisado-por: hook\\n");',
   });
   const antes = c.head();
   git(c.worktree, "mv", "velho.txt", "novo é.txt");
@@ -80,7 +99,7 @@ test("commita com os hooks, sem credenciais, e as listas do git dão cada arquiv
   unlinkSync(join(c.worktree, "del.txt"));
   writeFileSync(join(c.worktree, "bin.dat"), "\0\x02\x03");
   unlinkSync(join(c.worktree, "link"));
-  symlinkSync("mod.txt", join(c.worktree, "link"));
+  if (!criarLinkDeArquivo(t, "mod.txt", join(c.worktree, "link"))) return;
   writeFileSync(join(c.worktree, "tab\tx.txt"), "n\n");
 
   git(c.worktree, "add", "-A");
@@ -101,16 +120,15 @@ test("commita com os hooks, sem credenciais, e as listas do git dão cada arquiv
     { caminho: "novo é.txt", caminhoAnterior: "velho.txt", status: "R", adicionadas: 1, removidas: 0 },
     { caminho: "tab\tx.txt", status: "A", adicionadas: 1, removidas: 0 },
   ]);
-  // O hook rodou sem as credenciais e com gh e az olhando um diretório vazio, que já foi apagado.
   const doHook = readFileSync(env, "utf8");
   assert.doesNotMatch(doHook, /segredo/);
   const dir = /^GH_CONFIG_DIR=(.*)$/m.exec(doHook)?.[1];
   assert.match(String(dir), /fabriquinha-commit-/);
-  assert.match(doHook, new RegExp(`^AZURE_CONFIG_DIR=${String(dir)}$`, "m"));
+  assert.ok(doHook.split("\n").includes(`AZURE_CONFIG_DIR=${String(dir)}`));
 });
 
 test("hook que reprova, ou passa do limite, reprova o ticket com o fim da saída, sem commit", async () => {
-  const c = cenario({ "pre-commit": `echo "lint: 2 erros em mod.txt"; echo "${"y".repeat(2000)}" >&2; exit 1` });
+  const c = cenario({ "pre-commit": hookQueReprovaComSaida("lint: 2 erros em mod.txt", "y".repeat(2000)) });
   const antes = c.head();
   writeFileSync(join(c.worktree, "mod.txt"), "mudou\n");
   const dica = "corrija o que a saída aponta e execute o ticket de novo; a Fabriquinha nunca pula os hooks";
@@ -127,7 +145,7 @@ test("hook que reprova, ou passa do limite, reprova o ticket com o fim da saída
   });
   assert.equal(c.head(), antes);
 
-  writeFileSync(join(c.worktree, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho comecei\nexec sleep 5\n");
+  instalarProgramaFalsoEmNode(join(c.worktree, ".git", "hooks"), "pre-commit", hookQueNaoTermina);
   await assert.rejects(
     commitarSemEmendar(300),
     new ErroExterno("o git commit passou de 0.005 minutos, com os hooks do repositório: comecei", dica),
@@ -175,17 +193,17 @@ test("no container, o hook roda com o env limpo, sem diretório vazio de gh e az
     raiz: base,
     url_da_api: "http://host.docker.internal:3000",
   });
-  process.env.SSH_AUTH_SOCK = "/tmp/ssh-do-host";
+  process.env.SSH_AUTH_SOCK = join(base, "ssh-do-host");
   const env = join(base, "env-do-hook-no-container");
-  const c = cenario({ "pre-commit": `env > "${env}"` });
+  const c = cenario({ "pre-commit": escreveEnvEm(env) });
   git(c.worktree, "commit", "-q", "--allow-empty", "-m", "base");
   await commitar(ambienteContainer, c.worktree, "fix: no container", { emendar: false, semAlteracao: true }, LIMITE_MS);
   const doHook = readFileSync(env, "utf8");
   assert.doesNotMatch(doHook, /segredo|SSH_AUTH_SOCK|^GH_|^AZURE_|^SONAR_/m);
 
   const dica = "corrija o que a saída aponta e execute o ticket de novo; a Fabriquinha nunca pula os hooks";
-  const hooks = join(c.worktree, ".git", "hooks", "pre-commit");
-  writeFileSync(hooks, '#!/bin/sh\necho "lint: 2 erros"\nexit 1\n');
+  const pastaDosHooks = join(c.worktree, ".git", "hooks");
+  instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueReprovaComSaida("lint: 2 erros"));
   await assert.rejects(
     commitar(ambienteContainer, c.worktree, "fix: reprova", { emendar: false, semAlteracao: true }, LIMITE_MS),
     (e) =>
@@ -194,7 +212,7 @@ test("no container, o hook roda com o env limpo, sem diretório vazio de gh e az
       e.message.endsWith(`lint: 2 erros (${dica})`),
   );
 
-  writeFileSync(hooks, "#!/bin/sh\necho comecei\nexec sleep 3\n");
+  instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueNaoTermina);
   await assert.rejects(
     commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 300),
     (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.005 minutos"),

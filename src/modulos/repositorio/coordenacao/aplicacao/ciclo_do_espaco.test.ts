@@ -1,4 +1,3 @@
-// O ciclo do Espaço com git real (origin bare) e hospedagem falsa.
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -28,6 +27,7 @@ import { naFilaDoProjeto } from "../../git/publico.ts";
 import { CicloDoEspacoDaDemanda, CicloDoEspacoDaRodada, cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { dirDoPiDoAuditor, PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { comandoQueAcrescentaAoArquivo } from "../../../comandos_de_shell_para_teste.ts";
 
 const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ciclo-")));
 const hospedagem = hospedagemFalsa(temporario);
@@ -65,7 +65,7 @@ function cenario(comandosDePreparacao: string[] = []) {
 }
 
 test("criar da demanda: cria da base com a posse, prepara uma vez e só diz que buscou a base na primeira", async () => {
-  const { c, espacoDemanda, daDemanda } = cenario(["printf x >> preparado"]);
+  const { c, espacoDemanda, daDemanda } = cenario([comandoQueAcrescentaAoArquivo("preparado", "x")]);
   const primeira = await daDemanda().criar();
   assert.deepEqual(primeira, { pasta: espacoDemanda.pasta, buscouBase: true });
   assert.equal(
@@ -82,7 +82,6 @@ test("a fila git do projeto fica livre depois do criar(), e a falha da varredura
   const ciclo = daDemanda();
   assert.equal((await ciclo.criar()).buscouBase, true);
   let entrouNaFila = false;
-  // A varredura roda depois do criar(), fora da fila: ela consegue entrar na fila por conta própria.
   await naFilaDoProjeto(c.raiz, c.projeto.nome, () => {
     entrouNaFila = true;
     return Promise.resolve();
@@ -140,8 +139,6 @@ test("integrar avança a demanda mesmo quando o Ambiente ainda vê a ref remota 
     corpo: "c",
     estado: "aberto",
   });
-  // O container do Docker Desktop lê o `.git` do host pelo virtiofs, que guarda o arquivo da ref que o fetch do host
-  // trocou: dentro dele, a ref remota continua na ponta de antes do merge.
   const refRemota = join(c.repo, ".git", "refs", "remotes", "origin", ...espacoDemanda.branch.split("/"));
   const pontaAntesDoMerge = rodarGit(c.repo, "rev-parse", espacoDemanda.branch);
   class AmbienteComARefRemotaEmCache extends AmbienteHostLocal {
@@ -260,7 +257,6 @@ async function cenarioComContainer() {
     await noHostLocal.parar();
   });
   const registro = { raiz: c.raiz, log: c.log };
-  // A imagem lê as dependências de origin/<branch_base>: o clone as commita e as publica.
   commitarArquivo(c.projeto.raiz_git, "package.json", "{}");
   commitarArquivo(c.projeto.raiz_git, "package-lock.json", "{}");
   rodarGit(c.projeto.raiz_git, "push", "-q", "origin", c.projeto.branch_base);
@@ -288,7 +284,7 @@ test("com container e imagem, criar aloca o container ao Espaço e limpar o devo
   const ciclo = cicloDaDemanda();
   assert.equal(ciclo.ambiente, ambiente);
   await ciclo.criar();
-  assert.equal(ciclo.ambiente.id, alocado.id); // depois de alocar, o ciclo trabalha no container
+  assert.equal(ciclo.ambiente.id, alocado.id);
   assert.ok(ciclo.ambiente instanceof AmbienteContainer);
   await cicloDaDemanda().limpar();
   assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
@@ -300,7 +296,12 @@ test("criar leva o .env do clone do Projeto para o container alocado", async () 
   writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
   const ciclo = cicloDaDemanda();
   await ciclo.criar();
-  const { saida } = await ciclo.ambiente.executar({ programa: "env", argumentos: [], cwd: c.raiz, env: {} });
+  const { saida } = await ciclo.ambiente.executar({
+    programa: process.execPath,
+    argumentos: ["-e", "for (const [nome, valor] of Object.entries(process.env)) console.log(nome + '=' + valor)"],
+    cwd: c.raiz,
+    env: {},
+  });
   assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
   assert.ok(docker.containers().length > 0);
 });
@@ -327,7 +328,7 @@ test("limpar com pendência não devolve o container ao conjunto", async () => {
 
 test("sem conjunto (host local) ou sem imagem no Projeto o docker nunca é chamado", async () => {
   const { c, docker, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
-  const chamadasDaSubida = docker.registro().length; // a conferência do conjunto na montagem
+  const chamadasDaSubida = docker.registro().length;
   await cicloDaDemanda(c.projeto).criar();
   await cicloDaDemanda(c.projeto).limpar();
   const hostLocal = cicloDaDemandaNoHostLocal();
@@ -346,7 +347,7 @@ test("devolverAmbiente deixa o container livre sem ocupante, a worktree intacta,
   assert.equal(devolvido?.estado, "livre");
   assert.equal(devolvido.alocado_para, null);
   assert.ok(existsSync(pasta));
-  assert.equal(ciclo.ambiente.id, "host_local"); // sem alocação, o ciclo volta ao Ambiente do serviço
+  assert.equal(ciclo.ambiente.id, "host_local");
   await cicloDaDemanda().criar();
   assert.equal(listarAmbientes(banco).length, 1);
   assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");

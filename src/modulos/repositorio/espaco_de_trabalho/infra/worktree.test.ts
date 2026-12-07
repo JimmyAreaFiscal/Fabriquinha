@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -19,6 +10,15 @@ import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { exigirGit, naFilaDoProjeto } from "../../git/publico.ts";
 import { descartarAlteracoes, preparar, removerWorktrees } from "./worktree.ts";
 import { AmbienteComDependencias, AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
+import {
+  comandoQueCriaPasta,
+  comandoQueDormeSegundos,
+  comandoQueEscreveArquivo,
+  comandoQueEscreveTextoNaSaida,
+  comandoQueLeArquivo,
+} from "../../../comandos_de_shell_para_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -27,7 +27,6 @@ after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina.
 const globalVazio = join(base, "gitconfig");
 writeFileSync(globalVazio, "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = globalVazio;
@@ -40,6 +39,14 @@ const commitar = (repo: string, arquivo: string, conteudo: string) => {
   git(repo, "commit", "-q", "-m", arquivo);
   return git(repo, "rev-parse", "HEAD");
 };
+
+const caminhoParaOGit = (caminho: string) => caminho.replaceAll("\\", "/");
+const escaparParaRegExp = (texto: string) => texto.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const INSTALOU = comandoQueEscreveTextoNaSaida("instalou");
+const PREPAROU = comandoQueEscreveTextoNaSaida("preparou");
+const LOG_DE_INSTALAR_E_PREPARAR = new RegExp(
+  `preparação: ${escaparParaRegExp(INSTALOU)}\\ninstalou\\n.*preparação: ${escaparParaRegExp(PREPAROU)}\\npreparou\\n$`,
+);
 
 let n = 0;
 /**
@@ -60,18 +67,20 @@ function cenario() {
   git(repo, "push", "-q", "origin", "main");
   git(repo, "worktree", "add", "-q", "-b", "fabriquinha/I-1", worktree);
   const log = join(raiz, "execucoes", "E-1", "log");
-  return { repo, raiz, worktree, log, lerLog: () => (existsSync(log) ? readFileSync(log, "utf8") : "") };
+  const lerLog = () => (existsSync(log) ? readFileSync(log, "utf8").replaceAll("\r\n", "\n") : "");
+  return { repo, raiz, worktree, log, lerLog };
 }
 
 test("preparação que falha para no primeiro erro, vai para o log e roda de novo na próxima vez", async () => {
   const sinal = join(base, "pode-preparar");
   const segundo = join(base, "segundo-rodou");
   const c = cenario();
-  const comandos = [`echo tentando; test -f ${sinal}`, `touch ${segundo}`];
+  const primeiroComando = `${comandoQueEscreveTextoNaSaida("tentando")}; ${comandoQueLeArquivo(sinal)}`;
+  const comandos = [primeiroComando, comandoQueEscreveArquivo(segundo, "")];
   const falha = (erro: unknown) =>
     erro instanceof ErroDeRegra &&
     erro.message ===
-      `a preparação da worktree falhou em "echo tentando; test -f ${sinal}": saiu com código 1 ` +
+      `a preparação da worktree falhou em "${primeiroComando}": saiu com código 1 ` +
         `(veja o log em ${c.log}; ela roda de novo na próxima execução)`;
 
   await assert.rejects(preparar(ambiente, c.worktree, { preparacao: comandos, instalacao: [] }, c.log), falha);
@@ -86,8 +95,8 @@ test("preparação que falha para no primeiro erro, vai para o log e roda de nov
 
 test("no host local a instalação roda antes da preparação", async () => {
   const c = cenario();
-  await preparar(ambiente, c.worktree, { instalacao: ["echo instalou"], preparacao: ["echo preparou"] }, c.log);
-  assert.match(c.lerLog(), /preparação: echo instalou\ninstalou\n.*preparação: echo preparou\npreparou\n$/);
+  await preparar(ambiente, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
+  assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
 });
 
 /** A pasta que faz de `/dependencias` com `node_modules`, `package.json` e `package-lock.json`; o lockfile da worktree vem de `lockfileDaWorktree`. */
@@ -105,11 +114,10 @@ function dependenciasDaImagem(worktree: string, lockfileDaWorktree: string) {
 test("com as dependências no Ambiente e o mesmo lockfile a instalação é pulada, a preparação roda e a worktree enxerga node_modules", async () => {
   const c = cenario();
   const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
-  await preparar(comDependencias, c.worktree, { instalacao: ["echo instalou"], preparacao: ["echo preparou"] }, c.log);
+  await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
   assert.doesNotMatch(c.lerLog(), /instalou/);
   assert.match(c.lerLog(), /preparou\n$/);
   assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
-  // O .gitignore ignora o symlink e o descarte (clean -fd sem -x) o mantém.
   assert.equal(git(c.worktree, "status", "--short"), "");
   await descartarAlteracoes(ambiente, c.worktree, c.log);
   assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
@@ -131,15 +139,16 @@ test("com .gitignore `node_modules/` o symlink continua fora do status e do git 
 test("com as dependências no Ambiente e lockfile diferente a instalação roda na worktree e nada é ligado à imagem", async () => {
   const c = cenario();
   const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-demanda");
-  await preparar(comDependencias, c.worktree, { instalacao: ["echo instalou"], preparacao: ["echo preparou"] }, c.log);
-  assert.match(c.lerLog(), /preparação: echo instalou\ninstalou\n.*preparação: echo preparou\npreparou\n$/);
+  await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
+  assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
   assert.equal(existsSync(join(c.worktree, "node_modules")), false);
 });
 
 test("o symlink de uma preparação anterior é trocado pela instalação local quando o lockfile muda", async () => {
   const c = cenario();
   const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
-  const verificacoes = { instalacao: ["mkdir node_modules && touch node_modules/local.txt"], preparacao: [] };
+  const instalacaoLocal = `${comandoQueCriaPasta("node_modules")}; ${comandoQueEscreveArquivo("node_modules/local.txt", "")}`;
+  const verificacoes = { instalacao: [instalacaoLocal], preparacao: [] };
   await preparar(comDependencias, c.worktree, verificacoes, c.log);
   assert.equal(existsSync(join(c.worktree, "node_modules", "pacote.txt")), true);
   assert.equal(existsSync(join(c.worktree, "node_modules", "local.txt")), false);
@@ -164,36 +173,35 @@ test("com as dependências Python no Ambiente, o requirements.txt igual pula a i
   mkdirSync(dependenciasPython);
   writeFileSync(join(dependenciasPython, "requirements.txt"), "pacote==1.0\n");
   const comDependenciasPython = new AmbienteComDependencias(dependenciasPython);
-  const verificacoes = { instalacao: ["echo instalou"], preparacao: ["echo preparou"] };
+  const verificacoes = { instalacao: [INSTALOU], preparacao: [PREPAROU] };
   commitar(c.worktree, "requirements.txt", "pacote==1.0\n");
 
   await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
   assert.doesNotMatch(c.lerLog(), /instalou/);
   assert.match(c.lerLog(), /preparou\n$/);
 
-  // A branch da demanda muda o requirements.txt: a imagem, da base, não tem a dependência nova.
   commitar(c.worktree, "requirements.txt", "pacote==1.0\noutro==2.0\n");
   await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
-  assert.match(c.lerLog(), /preparação: echo instalou\ninstalou\n.*preparação: echo preparou\npreparou\n$/);
+  assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
 });
 
 test("erro de sintaxe na preparação vai para o log", async () => {
   const c = cenario();
   await assert.rejects(
     preparar(ambiente, c.worktree, { preparacao: ["npm test ("], instalacao: [] }, c.log),
-    /saiu com código 2/,
+    /saiu com código [12]/,
   );
-  assert.match(c.lerLog(), /preparação: npm test \(\n.*syntax error.*preparação falhou: saiu com código 2\n$/is);
+  assert.match(c.lerLog(), /preparação: npm test \(\n.*preparação falhou: saiu com código [12]\n$/s);
 });
 
 test("comando de preparação que passa de 30 minutos é morto e a preparação falha", async (t) => {
   const c = cenario();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   let resultado: unknown;
-  const pedido = preparar(ambiente, c.worktree, { preparacao: ["sleep 600"], instalacao: [] }, c.log).catch(
+  const comandoLongo = comandoQueDormeSegundos(600);
+  const pedido = preparar(ambiente, c.worktree, { preparacao: [comandoLongo], instalacao: [] }, c.log).catch(
     (erro: unknown) => (resultado = erro),
   );
-  // O relógio falso anda um minuto por volta do laço de eventos real, depois que o comando começou.
   let minutos = 0;
   while (resultado === undefined) {
     await new Promise((pronto) => setImmediate(pronto));
@@ -204,7 +212,7 @@ test("comando de preparação que passa de 30 minutos é morto e a preparação 
   }
   await pedido;
   assert.ok(resultado instanceof ErroDeRegra);
-  assert.match(resultado.message, /^a preparação da worktree falhou em "sleep 600": passou de 30 minutos/);
+  assert.ok(resultado.message.startsWith(`a preparação da worktree falhou em "${comandoLongo}": passou de 30 minutos`));
   assert.ok(minutos >= 30);
 });
 
@@ -221,16 +229,13 @@ test("comando git que falha vira ErroDeRegra com a saída do git", async () => {
 test("git do core não executa hook nem comando de execução que o repositório (escrito pelo container) define", async () => {
   const c = cenario();
   const marca = join(c.raiz, "executou");
-  const gravaMarca = `#!/bin/sh\necho $0 >> ${marca}\n`;
-  mkdirSync(join(c.repo, ".git", "hooks"), { recursive: true });
-  const prePush = join(c.repo, ".git", "hooks", "pre-push");
-  writeFileSync(prePush, gravaMarca);
-  chmodSync(prePush, 0o755);
-  const comando = join(c.raiz, "comando.sh");
-  writeFileSync(comando, gravaMarca);
-  chmodSync(comando, 0o755);
-  git(c.repo, "config", "core.fsmonitor", comando);
-  git(c.repo, "config", "core.sshCommand", comando);
+  const gravaMarca = `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(marca)}, "executou\\n");`;
+  const pastaDosHooks = join(c.repo, ".git", "hooks");
+  mkdirSync(pastaDosHooks, { recursive: true });
+  instalarProgramaFalsoEmNode(pastaDosHooks, "pre-push", gravaMarca);
+  const comando = instalarProgramaFalsoEmNode(c.raiz, "comando", gravaMarca);
+  git(c.repo, "config", "core.fsmonitor", caminhoParaOGit(comando));
+  git(c.repo, "config", "core.sshCommand", caminhoParaOGit(comando));
   git(c.repo, "remote", "add", "remoto-ssh", "ssh://exemplo.invalido/repo.git");
 
   await exigirGit(c.repo, "push", "origin", "main");
@@ -256,9 +261,13 @@ async function comGitGlobal(conteudoGlobal: (arquivo: string) => string, corpo: 
 
 function criarScriptQueGravaMarca(c: { raiz: string }, nome: string) {
   const marca = join(c.raiz, `${nome}.marca`);
-  const script = join(c.raiz, `${nome}.sh`);
-  writeFileSync(script, `#!/bin/sh\necho "$@" >> ${marca}\necho username=u\necho password=p\n`);
-  chmodSync(script, 0o755);
+  const script = caminhoParaOGit(
+    instalarProgramaFalsoEmNode(
+      c.raiz,
+      nome,
+      `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(marca)}, process.argv.slice(2).join(" ") + "\\n");\nconsole.log("username=u\\npassword=p");`,
+    ),
+  );
   return { marca, script };
 }
 
@@ -302,7 +311,7 @@ test("git do core usa o core.sshCommand que o config do usuário define para o d
     (arquivo) => {
       const incluido = `${arquivo}.ssh`;
       writeFileSync(incluido, `[core]\n\tsshCommand = ${script}\n`);
-      return `[includeIf "gitdir:${c.repo}/.git"]\n\tpath = ${incluido}\n`;
+      return `[includeIf "gitdir:${caminhoParaOGit(c.repo)}/.git"]\n\tpath = ${caminhoParaOGit(incluido)}\n`;
     },
     async () => {
       await assert.rejects(exigirGit(c.repo, "ls-remote", "remoto-ssh"), ErroDeRegra);
@@ -350,7 +359,6 @@ test("fila por projeto: mesmo projeto em série (mesmo depois de uma falha), pro
   await assert.rejects(a1, /a1/);
   assert.equal(await a2, "a2");
   assert.equal(await b1, "b1");
-  // b1 começa antes de a1 terminar; a2 só começa depois que a1 terminou.
   assert.deepEqual(eventos.slice(0, 3), ["a1+", "b1+", "a1-"]);
   assert.ok(eventos.indexOf("a2+") > eventos.indexOf("a1-"));
 });
@@ -394,25 +402,23 @@ test("removerWorktrees: repositório que não existe mais vira o aviso do prune"
   const repo = join(c.raiz, "sumiu");
   const avisos = await removerWorktrees(c.raiz, { nome: "demo", raiz_git: repo });
   assert.equal(avisos.length, 1);
-  assert.match(String(avisos[0]), new RegExp(`^git -C ${repo} worktree prune falhou: .+`));
+  assert.ok(String(avisos[0]).startsWith(`git -C ${repo} worktree prune falhou: `));
 });
 
-test(
-  "removerWorktrees: pasta que não dá para apagar vira aviso com o caminho",
-  { skip: process.getuid?.() === 0 },
-  async (t) => {
-    const c = cenario();
-    const pasta = join(c.raiz, "worktrees", "demo");
-    const interna = join(pasta, "I-1");
-    mkdirSync(interna, { recursive: true });
-    writeFileSync(join(interna, "a.txt"), "");
-    chmodSync(interna, 0o500);
-    t.after(() => {
-      chmodSync(interna, 0o700);
-    });
+test("removerWorktrees: pasta que não dá para apagar vira aviso com o caminho", async (t) => {
+  const c = cenario();
+  const pasta = join(c.raiz, "worktrees", "demo");
+  const interna = join(pasta, "I-1");
+  mkdirSync(interna, { recursive: true });
+  const arquivoTravado = join(interna, "a.txt");
+  writeFileSync(arquivoTravado, "");
+  const trava = travarArquivoNaRemocao(t, arquivoTravado);
 
-    const avisos = await removerWorktrees(c.raiz, { nome: "demo", raiz_git: c.repo });
-    assert.equal(avisos.length, 1);
-    assert.match(String(avisos[0]), new RegExp(`^não foi possível apagar ${pasta}: `));
-  },
-);
+  const avisos = await removerWorktrees(c.raiz, { nome: "demo", raiz_git: c.repo });
+  assert.equal(avisos.length, 1);
+  assert.ok(String(avisos[0]).startsWith(`não foi possível apagar ${pasta}: `));
+
+  trava.soltar();
+  assert.deepEqual(await removerWorktrees(c.raiz, { nome: "demo", raiz_git: c.repo }), []);
+  assert.equal(existsSync(pasta), false);
+});

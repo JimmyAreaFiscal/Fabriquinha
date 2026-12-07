@@ -1,5 +1,3 @@
-// Commits humanos posteriores (F6 §4, §10) contra banco real e git real, com `origin` bare local. Tickets e commits
-// de ticket vão direto no banco: o que importa aqui é o histórico que o F6 encontra.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -17,7 +15,6 @@ after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina.
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -153,9 +150,7 @@ test("linha de commit humano é ignorada; um ticket nunca conta alteração post
   const b = c.commitar({ "humano.txt": linhas("B1", "B2", "h3") }, 2);
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 2, b);
   assert.deepEqual(c.linhasPosterioresDeTickets(), [deTicket(b, 2, 1, 1)]);
-  // O commit de A mudou a linha de uma pessoa: não é de ticket nenhum.
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 1, git(c.repo, "rev-parse", "HEAD~1"));
-  // As linhas de A, contadas para o próprio A, ficariam fora do CHECK do F6 §7.
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 1, b);
   assert.deepEqual(c.linhasPosterioresDeTickets(), [deTicket(b, 2, 1, 1)]);
   c.banco.close();
@@ -179,10 +174,8 @@ test("CA-11: o segundo ticket da demanda reescreve linhas do primeiro e vai para
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 2, b);
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 2, b);
   assert.deepEqual(c.linhasPosteriores(), esperado);
-  // O ticket nunca conta linhas posteriores sobre si mesmo.
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 1, b);
   assert.deepEqual(c.linhasPosteriores(), esperado);
-  // Linha de commit humano não conta.
   const h = c.commitar({ "humano.txt": linhas("H1", "h2", "h3") }, 3);
   await registrarCommitsHumanosDoTicket(c.banco, c.projeto, "I-1", 3, h);
   assert.deepEqual(c.linhasPosteriores(), esperado);
@@ -209,13 +202,10 @@ test("commit humano na base reescreve 2 linhas de A: (commit, null, autor, A, 2)
   const nove = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9"];
   c.commitar({ "a.txt": linhas(...nove) }, 1);
   const humano = c.commitar({ "a.txt": linhas("H1", "H2", ...nove.slice(2), "mais") }, undefined, "Maria");
-  // Um ticket de outra demanda reescreve as outras duas, numa branch mergeada com merge commit: nem o commit de
-  // ticket (já contado em 4.2) nem o merge (cujo diff contra o primeiro pai mostra as duas linhas) geram linha.
   git(c.repo, "checkout", "-q", "-b", "outra", "HEAD~1");
   c.commitar({ "a.txt": linhas("a1", "a2", "a3", "a4", "a5", "T6", "a7", "T8", "a9") }, 2);
   git(c.repo, "checkout", "-q", "main");
   git(c.repo, "merge", "-q", "--no-edit", "outra");
-  // Uma história sem relação trazida por merge começa num commit raiz, que não reescreve nada.
   git(c.repo, "checkout", "-q", "--orphan", "solta");
   git(c.repo, "rm", "-rqf", ".");
   c.commitar({ "solta.txt": "s\n" }, undefined, "Maria");
@@ -239,7 +229,6 @@ test("commit humano na base reescreve 2 linhas de A: (commit, null, autor, A, 2)
   assert.equal(depois.ultimo_sha, git(c.repo, "rev-parse", "main"));
   assert.ok(String(depois.em) >= String(antes.em));
 
-  // Sem nada novo, a varredura só renova a data.
   await varrerCommitsHumanos(c.banco, c.projeto);
   assert.equal(c.linhasPosteriores().length, 1);
   c.banco.close();

@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { plataformaDoSistema } from "../shared/infra/plataforma/plataforma.ts";
 import {
+  comandoQueAcrescentaAoArquivo,
+  comandoQueCriaPasta,
   comandoQueDormeSegundos,
   comandoQueEscreveDiretorioAtual,
   comandoQueEscreveArquivo,
@@ -102,4 +104,20 @@ test("comandoQueImprimeVariavelDeAmbiente: escreve o valor da variável do ambie
     executarNoShellDaPlataforma(comandoQueImprimeVariavelDeAmbiente("VARIAVEL_DO_TESTE"), env).saida,
     "valor 123\n",
   );
+});
+
+test("comandoQueAcrescentaAoArquivo e comandoQueCriaPasta: acrescentam ao arquivo e criam a pasta com as que faltam", () => {
+  assert.equal(comandoQueAcrescentaAoArquivo("a b", "x", posix), "printf '%s' 'x' >> 'a b'");
+  assert.equal(
+    comandoQueAcrescentaAoArquivo("a b", "x", windows),
+    "Add-Content -LiteralPath 'a b' -Value 'x' -NoNewline",
+  );
+  assert.equal(comandoQueCriaPasta("a b", posix), "mkdir -p 'a b'");
+  assert.equal(comandoQueCriaPasta("a b", windows), "New-Item -ItemType Directory -Force -Path 'a b' | Out-Null");
+  const pasta = join(raiz, "uma", "outra pasta");
+  assert.equal(executarNoShellDaPlataforma(comandoQueCriaPasta(pasta)).codigo, 0);
+  const arquivo = join(pasta, "log.txt");
+  executarNoShellDaPlataforma(comandoQueAcrescentaAoArquivo(arquivo, "um"));
+  executarNoShellDaPlataforma(comandoQueAcrescentaAoArquivo(arquivo, "dois"));
+  assert.equal(readFileSync(arquivo, "utf8"), "umdois");
 });
