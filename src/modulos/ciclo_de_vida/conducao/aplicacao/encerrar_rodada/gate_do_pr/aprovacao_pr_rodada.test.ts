@@ -1,4 +1,3 @@
-// Aprovação do PR da rodada com banco real, git real (origin bare) e hospedagem falsa (CA-1 a CA-11 e CA-24 da I-229).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -25,6 +24,8 @@ import { aprovarPRRodadaSeAutomatico } from "./aprovacao_pr_rodada.ts";
 import { decidirGate } from "../../gates.ts";
 import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { registrarProjeto } from "../../../../../../../apoio-testes/demandas_de_teste.ts";
+
+import { comandoQueSaiComCodigo } from "../../../../../comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -70,8 +71,8 @@ async function cenario(estado: "gate_pr" | "concluida" = "gate_pr", semPR = fals
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const ticket = (ticket_id: number, etapa: string, status: string) => ({
@@ -210,7 +211,10 @@ test("CA-7 e CA-8: a hospedagem rejeita a integração, o gate fica, e a nova te
 
 test("CA-8: PR já mergeado pela hospedagem (queda após a integração) não integra de novo", async () => {
   const { c, banco, estado, demandaRemota } = await cenario();
-  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
   const mergeado = demandaRemota();
 
   await aprovarPRRodada(banco, REF, 4, AUDITOR);

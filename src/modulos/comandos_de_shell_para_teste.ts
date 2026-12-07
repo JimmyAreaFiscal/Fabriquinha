@@ -62,3 +62,8 @@ export function comandoQueImprimeVariavelDeAmbiente(nome: string, plataforma = p
   if (!NOME_DE_VARIAVEL_DE_AMBIENTE.test(nome)) throw new Error(`nome de variável de ambiente inválido: ${nome}`);
   return shellDaPlataformaEhPosix(plataforma) ? `printf '%s\\n' "$${nome}"` : `Write-Output $env:${nome}`;
 }
+
+/** Comando de shell que escreve o diretório atual seguido de quebra de linha. @testes auxiliar dos testes de src/modulos/ */
+export function comandoQueEscreveDiretorioAtual(plataforma = plataformaDoSistema()): string {
+  return shellDaPlataformaEhPosix(plataforma) ? "pwd" : "(Get-Location).Path";
+}

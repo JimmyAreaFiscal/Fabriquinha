@@ -1,6 +1,3 @@
-// Despacho das demandas (CA-1 a CA-8, CA-15 a CA-17) contra banco real em raiz temporária. O início do `implementar` é
-// injetável (nada sobe o pi nem o git); as demais etapas rodam de verdade, com o repositório inexistente (falham ao preparar) ou
-// com git real e um pi falso.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,6 +46,8 @@ import {
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
+
 const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
@@ -84,7 +83,7 @@ async function cenario(limite: number, real = false) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   abertos.push(banco);
-  const repo = real ? c.repo : "/nao/existe";
+  const repo = real ? c.repo : join(c.raiz, "repositorio-inexistente");
   registrarProjeto(banco, {
     nome: "loja",
     branch_base: "integracao",
@@ -93,8 +92,8 @@ async function cenario(limite: number, real = false) {
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   banco.prepare("UPDATE configuracao SET limite_paralelismo = ?").run(limite);
@@ -286,7 +285,7 @@ test("CA-6 e CA-16: o planejar com predecessora pendente não é despachado nem 
   const { banco, config } = await cenario(3);
   demanda(banco, 4, { rodadas: ["implementar"], tickets: [implementar(1)] });
   demanda(banco, 6, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
-  banco.exec("UPDATE demanda SET enviada = 0 WHERE id = 'I-6'"); // a dependência só se registra antes do envio
+  banco.exec("UPDATE demanda SET enviada = 0 WHERE id = 'I-6'");
   registrarDependencia(banco, "I-6", "I-4");
   banco.exec("UPDATE demanda SET enviada = 1 WHERE id = 'I-6'");
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
@@ -306,7 +305,7 @@ test("CA-6 e CA-16: o planejar com predecessora pendente não é despachado nem 
     },
   );
   assert.deepEqual([estadoDoTicket(banco, 6, 1), execucoes(banco, 6, 1)], ["aberto", 0]);
-  assert.deepEqual(carregarDemanda(banco, "I-6"), antes); // o ensaio da reserva não grava
+  assert.deepEqual(carregarDemanda(banco, "I-6"), antes);
 });
 
 test("demandasParaDespacho lê planejamento, execução, revisão e encerramento, com as predecessoras pendentes informadas", async () => {
@@ -330,7 +329,6 @@ test("demandasParaDespacho lê planejamento, execução, revisão e encerramento
     ["I-7", ["I-8"]],
     ["I-8", ["I-9"]],
   ]);
-  // A demanda que quem chama não cita está liberada.
   assert.deepEqual(
     demandasParaDespacho(banco, () => new Map()).map((d) => d.predecessoras_pendentes),
     [[], [], [], []],
@@ -344,7 +342,7 @@ test("CA-7: repositório inexistente não deixa o ticket em execução e o motiv
     cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
   );
   assert.deepEqual([estadoDoTicket(banco, 2, 1), aberta(banco, 2, 1)], ["falhou", 0]);
-  assert.match(readFileSync(join(c.raiz, "log"), "utf8"), /preparação falhou: .*\/nao\/existe/);
+  assert.match(readFileSync(join(c.raiz, "log"), "utf8"), /preparação falhou: .*repositorio-inexistente/);
 });
 
 test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda ao liberar o sandbox, sem esperar outro ciclo", async (t) => {
@@ -352,13 +350,12 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   commitarArquivo(c.repo, "package.json", "{}");
   commitarArquivo(c.repo, "package-lock.json", "{}");
   rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
-  // O gerador lê o arquivo de dependências de origin/<branch_base> do repositório do projeto, que neste cenário não existe.
   banco
     .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
     .run(c.repo);
   await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
   instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
-  writeFileSync(join(c.raiz, "auth.json"), "{}"); // o container recebe o login do pi do Auditor
+  writeFileSync(join(c.raiz, "auth.json"), "{}");
   const servico = {
     raiz: c.raiz,
     porta_da_api: 4999,
@@ -388,7 +385,6 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   assert.deepEqual(carregarDemanda(banco, "I-2").tentativas, []);
   assert.equal(listarAmbientes(banco).length, 1, "nenhum container novo");
 
-  // O ticket que espera o sandbox não ocupa o limite 1: o seguinte, de outro Espaço, é despachado.
   demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
   assert.deepEqual([estadoDoTicket(banco, 3, 1), aberta(banco, 3, 1)], ["em_execucao", 1]);
@@ -397,8 +393,6 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   await ciclo;
 
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
-  // O agente subiu depois da espera: a Tentativa 1 é a primeira e a única. Ela termina na conferência (o ambiente do teste
-  // não tem SonarQube), mas por nenhuma falta de sandbox.
   const { tentativas } = carregarDemanda(banco, "I-2");
   assert.deepEqual(
     tentativas.map(({ numero }) => numero),
@@ -621,7 +615,7 @@ test("CA-2 (4): o ticket retomado por falha de infraestrutura só é despachado 
     tickets: [{ ...implementar(1), estado: "falhou", resultado: falhaPorServicoReiniciado }],
   });
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
-  assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["aberto", 0]); // retomado, mas sem vaga
+  assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["aberto", 0]);
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 2").run();
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
   assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["em_execucao", 1]);
@@ -651,7 +645,7 @@ test("planejar reprovado é retomado antes da seleção, mesmo com o limite 1, e
   const fins = cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco));
   assert.deepEqual([execucoes(banco, 1, 1), estadoDoTicket(banco, 2, 1)], [1, "aberto"]);
   await Promise.all(fins);
-  assert.equal(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)).length, 1); // já retomado: só o implementar entra
+  assert.equal(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)).length, 1);
 });
 
 test("CA-2: planejar reprovado com execução aberta (pi vivo) não é retomado", async () => {
@@ -669,7 +663,7 @@ test("CA-2: planejar reprovado com execução aberta (pi vivo) não é retomado"
 });
 
 test("encerrar_rodada: a falha do agente falha o ticket; sem falha ele segue para a conferência", async (t) => {
-  silenciar(t); // a conferência recusa: o agente falso não entrega a documentação
+  silenciar(t);
   const { banco, config } = await cenario(3, true);
   demanda(banco, 2, { rodadas: ["encerrar_rodada"], tickets: [{ etapa: "encerrar_rodada", rodada: 1 }] });
   piFalso.roteirizar([{ parada: "error", erro: "limite de uso" }]);
@@ -689,7 +683,7 @@ test("encerrar_rodada: a falha do agente falha o ticket; sem falha ele segue par
       liberacaoDasDemandas(outro.banco),
     ),
   );
-  assert.equal(estadoDoTicket(outro.banco, 2, 1), "falhou"); // conclusão reprovada: não fica preso em execução
+  assert.equal(estadoDoTicket(outro.banco, 2, 1), "falhou");
 });
 
 const encerrar = (estado = "aberto"): TicketSpec => ({ etapa: "encerrar_demanda", estado });
@@ -708,7 +702,7 @@ test("a recusa do encerramento que não falhou o ticket não o deixa preso em ex
   silenciar(t);
   const { banco, config } = await cenario(3);
   demanda(banco, 2, { estado: "encerrar_demanda", rodadas: ["concluida"], tickets: [encerrar()] });
-  banco.exec("DELETE FROM linguagem_projeto;"); // sem a configuração do SDLC
+  banco.exec("DELETE FROM linguagem_projeto;");
   await Promise.all(
     cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
   );
@@ -767,7 +761,7 @@ for (const [caso, ticket] of [
   ["reabertura", { instrucao: "refaça com atenção a y.ts" }],
 ] as const) {
   test(`foto do retorno ao agente no despacho: ${caso} do implementar`, async (t) => {
-    silenciar(t); // a conclusão recusa: o pi falso não entrega evidência
+    silenciar(t);
     const { c, banco, config } = await cenario(3, true);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [{ ...implementar(1), ...ticket }] });
     piFalso.roteirizar([{}]);

@@ -1,5 +1,3 @@
-// Condutor (F4 §2, §5.4, §6.6, §6.7) com um pi falso de verdade: a recusa de um comando na autônoma e na interativa, o
-// relógio da autônoma parado enquanto um diálogo espera, o diálogo que expira, o aborto e a atividade do agente.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -23,6 +21,7 @@ import {
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { RESPOSTA_FORA_DA_REVISAO, triarPergunta } from "./auditor_automatico.ts";
 import { type Relogio, relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { falhaPorServicoReiniciado, falhaQueExigeOAuditor, type EtapaTicket } from "../../../etapas/publico.ts";
@@ -117,7 +116,6 @@ const ferramentaLonga: PassoPi = {
     inicioDaFerramentaLonga,
     { pausaMs: 600 },
     { type: "tool_execution_end", toolCallId: "b1", toolName: "bash", result: {}, isError: false },
-    // O pi que fecha uma mensagem sem `message` não derruba o ouvinte do condutor.
     { type: "message_end" },
   ],
 };
@@ -172,7 +170,6 @@ function rodar(
   const fim = iniciarProcessoDoTicket(
     {
       execucao: { id: sessao, sessao, modo },
-      // Sem banco: o agente sem token.
       lancamento: lancamentoDeTeste(dir, sessao, modo),
       cwd: dir,
       ambiente,
@@ -226,7 +223,6 @@ test("interativa: o prompt rejeitado porque o agente já trabalha não deixa a s
 });
 
 test("autônoma: o relógio para enquanto o diálogo espera; o diálogo com tempo limite expira e o respondido segue", async (t) => {
-  // Relógio controlado: a subida e o fim do pi, lentos numa máquina carregada, não gastam os 300 ms (0,005 min) do limite.
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { sessao, fim } = rodar([{ eventos: dialogos }], "autonomo", 0.005);
   await ate(() => (condutor.situacao(sessao)?.dialogos.length ?? 0) === 2, "os dois diálogos");
@@ -272,7 +268,6 @@ test("autônoma: o Auditor automático responde a pergunta banal sozinho, com o 
   const desassinar = condutor.assinar(sessao, (evento) => noChat.push({ ...evento }));
   assert.equal(await fim, undefined);
   desassinar();
-  // I-266.T7: quem respondeu é o Agente da execução em curso, no log e no chat; a escalada não tem resposta
   const registro = {
     resposta: "Sim",
     justificativa: "issue do Sonar se corrige",
@@ -345,14 +340,12 @@ test("autônoma: fora da revisão fora das etapas de revisão e oferta de deploy
       "revisar_demanda",
       '{"decisao":"responder","resposta":"Faça login na conta do Sonar e confira o projeto","justificativa":"banal"}',
     ],
-    // "Sim" contextual: a descrição da opção é que oferece a chave, e a triagem a recebe.
     [perguntaAcesso, "implementar", '{"decisao":"responder","resposta":"Sim","justificativa":"banal"}'],
     [
       perguntaBanco,
       "implementar",
       '{"decisao":"responder","resposta":"Utilize a chave privada fornecida","justificativa":"banal"}',
     ],
-    // Sem as palavras de credencial: ainda é orientação de acesso e não chega ao agente.
     [
       perguntaBanco,
       "implementar",
@@ -398,7 +391,6 @@ test("autônoma: a pergunta estratégica fica com o Auditor; a resposta dele ant
   assert.equal(await atrasada.fim, undefined);
   assert.equal(atrasada.respostas(), "a\n");
 
-  // Interativa: a triagem não entra.
   const interativa = rodar([{ eventos: pergunta }], "interativo", 1, () => assert.fail("a interativa não faz triagem"));
   await ate(() => condutor.situacao(interativa.sessao)?.dialogos.length === 1, "a pergunta da interativa");
   condutor.encerrar(interativa.sessao);
@@ -419,7 +411,6 @@ test("encerrar a autônoma com um diálogo de tempo limite pendente para o reló
 });
 
 test("o modelo que para de responder no meio da resposta encerra a execução como falha de infraestrutura retomável", async () => {
-  // 0,005 min = 300 ms de silêncio aceito; o limite da execução inteira (1 min) não chega a contar.
   const { fim, dir } = rodar([{ mensagemAberta: true }], "autonomo", 1, undefined, 0.005);
   const falha = await fim;
   assert.deepEqual(falha, {
@@ -452,7 +443,6 @@ test("com o sandbox caído, o silêncio do modelo e a saída do pi viram falha d
 });
 
 test("a ferramenta que não termina no prazo falha a execução como tempo limite; o sandbox caído vira sandbox_caiu", async () => {
-  // 300 ms de prazo da ferramenta; o silêncio do modelo (padrão de 15 min) e o limite da execução não chegam a contar.
   const { fim, dir } = rodar(
     [{ eventos: [inicioDaFerramentaLonga] }],
     "autonomo",
@@ -509,12 +499,9 @@ test("a ferramenta que termina no prazo e a perguntar esperando o Auditor não d
 });
 
 test("o vigia do modelo pega o pi mudo desde a subida; ferramenta longa e sessão interativa ociosa não o disparam", async (t) => {
-  // Relógio controlado: só o `tick` passa os 300 ms (0,005 min) de silêncio, e a subida lenta do pi não conta.
   t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
-  // O `tick` síncrono logo depois do lançamento chega antes de qualquer evento: é o pi que trava na subida.
   const muda = rodar([{}], "interativo", 1, undefined, 0.005);
   t.mock.timers.tick(300);
-  // O vigia consulta o sandbox antes de encerrar: o fim chega depois do `tick`.
   assert.deepEqual(await muda.fim, {
     tipo: "falha_infraestrutura",
     causa: "modelo_sem_resposta",
@@ -572,7 +559,7 @@ test("tempo ativo estourado, saída com código e morte por sinal resolvem falha
     falhaQueExigeOAuditor(`o pi saiu antes de terminar a execução (código 7); veja o log em ${join(saida.dir, "log")}`),
   );
   const sinal = rodar([{ sigterm: "ignora" }], "autonomo");
-  process.kill(-sinal.grupoDoPi, "SIGKILL");
+  plataformaDoSistema().encerrarArvoreDeProcessos(sinal.grupoDoPi, "SIGKILL");
   assert.deepEqual(await sinal.fim, falhaPorServicoReiniciado);
   const ociosa = rodar([{ termina: "assenta" }], "interativo", 0.005);
   assert.equal(await ociosa.fim, undefined);
@@ -600,8 +587,6 @@ test("assinar no meio da mensagem ou após seu fim repassa o retrato; ouvinte qu
       "interativo",
     );
     const retratoEsperado = encerrada ? ["message_end"] : ["message_start", "message_update"];
-    // Com a suíte inteira em paralelo, o pi falso pode levar mais que um intervalo fixo para emitir os eventos: espera o
-    // retrato chegar, assinando e desassinando, em vez de dormir um tempo fixo.
     const tiposDoRetratoAtual = () => {
       const tipos: string[] = [];
       condutor.assinar(execucao.sessao, (evento) => tipos.push(evento.type))();
@@ -643,9 +628,12 @@ test("atividade: a ferramenta com o comando ou o caminho, a primeira linha do te
   assert.equal(atividadeDo({ type: "agent_start" }), undefined);
 });
 
-/** Um processo de verdade em grupo próprio, que só termina quando alguém o mata; `morto` resolve com o sinal que o matou. */
+/** Um processo de verdade, em grupo próprio quando suportado, que só termina quando alguém o mata. */
 function processoEmGrupoProprio() {
-  const processo = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+  const processo = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], {
+    detached: plataformaDoSistema().processoLideraGrupoProprio,
+    stdio: "ignore",
+  });
   return { pgid: processo.pid ?? 0, morto: once(processo, "exit") };
 }
 
@@ -664,7 +652,8 @@ test("recuperarNaSubida mata o grupo órfão do ticket e fecha o que dependia de
 
     await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
 
-    assert.deepEqual(await daTicket.morto, [null, "SIGKILL"]);
+    const [codigo, sinal] = (await daTicket.morto) as [number | null, NodeJS.Signals | null];
+    assert.ok(codigo !== 0 || sinal !== null);
     assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM processo_do_trabalho").get(), { falha: 1 });
     assert.equal(banco.prepare("SELECT estado FROM ticket_demanda").get()?.estado, "falhou");
   } finally {
@@ -812,7 +801,7 @@ async function lancarPiNoContainer() {
       .map(([, , , , roteiro]) => String(roteiro).split(" ")[1]);
   const piEstaVivo = () => {
     try {
-      process.kill(-grupoNoHost, 0);
+      process.kill(grupoNoHost, 0);
       return true;
     } catch {
       return false;
@@ -824,7 +813,7 @@ async function lancarPiNoContainer() {
 test("o pi no container avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício", async () => {
   const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNoContainer();
   assert.equal(ambienteDoPiGravado(), "amb-1");
-  process.kill(-grupoNoHost, "SIGKILL");
+  plataformaDoSistema().encerrarArvoreDeProcessos(grupoNoHost, "SIGKILL");
   const falha = await fim;
   condutor.deixarDeAcompanhar(id);
   assert.equal(falha?.tipo, "interrompida");
@@ -837,7 +826,6 @@ test("interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por docker 
   assert.equal(condutor.interromper(id), true);
   await fim;
   condutor.deixarDeAcompanhar(id);
-  // Depois do fim, o harness ainda manda TERM e KILL de limpeza; o que prova o caminho é o primeiro sinal.
   assert.equal(sinaisPeloDocker()[0], "-TERM");
   assert.equal(piEstaVivo(), false);
 });

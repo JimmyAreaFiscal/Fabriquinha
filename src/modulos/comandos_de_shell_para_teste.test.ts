@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { plataformaDoSistema } from "../shared/infra/plataforma/plataforma.ts";
 import {
   comandoQueDormeSegundos,
+  comandoQueEscreveDiretorioAtual,
   comandoQueEscreveArquivo,
   comandoQueEscreveTextoNaSaida,
   comandoQueFalha,
@@ -42,6 +43,14 @@ test("a sintaxe do POSIX usa sh e a do Windows usa PowerShell", () => {
   assert.equal(comandoQueFalha(windows), "[Console]::Error.WriteLine('falhou'); exit 1");
   assert.equal(comandoQueImprimeVariavelDeAmbiente("VAR", posix), `printf '%s\\n' "$VAR"`);
   assert.equal(comandoQueImprimeVariavelDeAmbiente("VAR", windows), "Write-Output $env:VAR");
+});
+
+test("comandoQueEscreveDiretorioAtual: escreve o diretório em que o shell roda", () => {
+  assert.equal(comandoQueEscreveDiretorioAtual(posix), "pwd");
+  assert.equal(comandoQueEscreveDiretorioAtual(windows), "(Get-Location).Path");
+  const { programa, argumentos } = plataformaDoSistema().comandoDoShell(comandoQueEscreveDiretorioAtual());
+  const resultado = spawnSync(programa, [...argumentos], { cwd: raiz, encoding: "utf8", windowsHide: true });
+  assert.equal(realpathSync(resultado.stdout.trim()), realpathSync(raiz));
 });
 
 test("comandoQueImprimeVariavelDeAmbiente: recusa nome que não é de variável", () => {

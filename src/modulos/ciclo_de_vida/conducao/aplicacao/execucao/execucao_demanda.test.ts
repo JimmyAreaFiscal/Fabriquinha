@@ -1,4 +1,3 @@
-// Execução do ticket da demanda com banco real, git real e um pi falso que fala o protocolo RPC (CA-1 a CA-7, CA-11 a CA-14).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -7,6 +6,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
+import { comandoQueDormeSegundos, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { setTimeout as dormir } from "node:timers/promises";
@@ -55,6 +57,16 @@ import { recuperarAposReinicio } from "../../../../../../apoio-testes/ciclo_de_v
 
 const ambiente = new AmbienteHostLocal();
 
+function processoEstaVivo(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (erro) {
+    if ((erro as NodeJS.ErrnoException).code === "ESRCH") return false;
+    throw erro;
+  }
+}
+
 /** A execução aberta que tem o token do agente, pela lista das Sessões. */
 const execucaoVivaDoToken = (banco: DatabaseSync, token: string): string | undefined =>
   montarSessoesDeAgente({ banco })
@@ -83,12 +95,12 @@ interface Opcoes {
   etapas?: { etapa: string; configuracao_agente?: ConfiguracaoAgente }[];
   /** O serviço cria a worktree da demanda (ticket global); senão ela já existe, para os tickets de rodada. */
   semWorktree?: boolean;
-  /** Comando de preparação da worktree (padrão `true`). */
+  /** Comando de preparação da worktree (padrão: sair com código 0). */
   preparacao?: string;
 }
 
 /** Projeto `loja` configurado, demanda I-1 em execução (rodadas 1 e 2) e a worktree da demanda criada. */
-async function cenario({ etapas = [], semWorktree, preparacao = "true" }: Opcoes = {}) {
+async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiComCodigo(0) }: Opcoes = {}) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   abertos.push(banco);
@@ -101,8 +113,8 @@ async function cenario({ etapas = [], semWorktree, preparacao = "true" }: Opcoes
     etapas,
     verificacoes: {
       preparacao: [preparacao],
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const ticket = (ticket_id: number, etapa: string, extra: object = {}) => ({
@@ -236,7 +248,7 @@ test("CA-1: sessão ligada ao ticket e execução aberta com o grupo de processo
   );
   assert.equal(sessao?.modo, "autonomo");
   assert.equal(e.fim, null);
-  process.kill(-e.grupo_processo, 0); // o grupo existe: lança se não
+  assert.equal(processoEstaVivo(e.grupo_processo), true);
   await fim;
 });
 
@@ -250,7 +262,7 @@ test("CA-2: retomar o ticket usa a mesma sessão e passa o identificador ao pi",
   }).fim;
   const { sessoes: ss, execucoes } = sessoes(1);
   assert.equal(ss.length, 1);
-  assert.equal(ss[0]?.modo, "autonomo"); // o modo é o da sessão
+  assert.equal(ss[0]?.modo, "autonomo");
   assert.deepEqual(
     execucoes.map((e) => [e.trabalho_id, e.fim !== null]),
     [
@@ -279,7 +291,6 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
 });
 
 test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo da execução, e a resposta volta ao agente", async (t) => {
-  // O pi falso da triagem sai sozinho e gravaria a cobertura dele no relatório da suíte.
   const cobertura = process.env.NODE_V8_COVERAGE;
   delete process.env.NODE_V8_COVERAGE;
   t.after(() => {
@@ -558,7 +569,6 @@ test("o ouvinte da sessão recebe `estado` depois do fim gravado, no fim normal 
   await fim;
   assert.ok(fimNoUltimoEstado);
   parar();
-  // Órfã: aberta sem condutor, a interrupção avisa depois de encerrar.
   const orfa = await cenario();
   comSessoesDoContexto(orfa.banco, ref(2), (estado) => {
     const s = { ...ref(2), id: "s-aviso", modo: "autonomo" as const, conversa_referencia: "s-aviso" };
@@ -575,7 +585,7 @@ test("o ouvinte da sessão recebe `estado` depois do fim gravado, no fim normal 
 });
 
 test("CA-8: interromper durante a preparação da worktree encerra interrompida e o pi recebe o término ao subir", async () => {
-  const { banco, sessoes } = await cenario({ semWorktree: true, preparacao: "sleep 1" });
+  const { banco, sessoes } = await cenario({ semWorktree: true, preparacao: comandoQueDormeSegundos(1) });
   const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
@@ -590,7 +600,10 @@ test("CA-8: interromper durante a preparação da worktree encerra interrompida 
 test("CA-8: execução órfã (sem condutor) leva SIGKILL no grupo e é encerrada direto", async () => {
   const { banco, sessoes } = await cenario();
   emExecucao(banco, 1);
-  const filho = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  const filho = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    detached: plataformaDoSistema().processoLideraGrupoProprio,
+    stdio: "ignore",
+  });
   const pgid = filho.pid ?? 0;
   const morreu = new Promise((r) => filho.on("exit", r));
   comSessoesDoContexto(banco, ref(1), (estado) => {
@@ -619,7 +632,10 @@ test("CA-10, CA-14: reinício mata o grupo gravado e falha as abertas (com ou se
   const { banco, sessoes } = await cenario();
   emExecucao(banco, 1);
   emExecucao(banco, 2);
-  const filho = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
+  const filho = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], {
+    detached: plataformaDoSistema().processoLideraGrupoProprio,
+    stdio: "ignore",
+  });
   const morreu = new Promise((r) => filho.on("exit", r));
   const abrirOrfa = (ticket: number, id: string, grupo_processo?: number) =>
     comSessoesDoContexto(banco, ref(ticket), (estado) => {
@@ -769,7 +785,7 @@ test("CA-12: reinício falha as revisões e o encerrar_rodada em encerramento; o
       ('I-1', 8, 'revisar_rodada', 'em_execucao', '${em}', 1),
       ('I-1', 9, 'encerrar_rodada', 'em_execucao', '${em}', 1),
       ('I-1', 10, 'encerrar_rodada', 'em_execucao', '${em}', 2)`);
-  for (const t of [3, 4]) emExecucao(banco, t); // planejar e revisar_demanda
+  for (const t of [3, 4]) emExecucao(banco, t);
   await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
   assert.deepEqual(
     [3, 4, 8, 9, 10].map((t) => statusDe(banco, t)?.estado),
@@ -795,7 +811,7 @@ test("a varredura da base roda só quando a worktree da demanda busca a base, e 
   const logDaExecucao = (raiz: string) =>
     readFileSync(join(raiz, "execucoes", String(readdirSync(join(raiz, "execucoes"))[0]), "log"), "utf8");
   const nova = await cenario({ semWorktree: true });
-  nova.banco.exec("DROP TABLE varredura_base"); // a varredura falha ao ler o cursor
+  nova.banco.exec("DROP TABLE varredura_base");
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(nova.banco), ref(3), { montarPrompt: promptDaEtapa, limiteMin: 1 })
     .fim;
   assert.match(logDaExecucao(nova.c.raiz), /varrerCommitsHumanos falhou: .*varredura_base/);
@@ -850,7 +866,7 @@ test("I-246 CA-1: aguardarTodos espera o condutor gravar o fim, e o ticket falha
   const fim = conduzirImplementar(banco, 1);
   const grupo = await grupoDoPi(sessoes, 1);
   const espera = motorDoBanco(banco).aguardarTodos(10_000);
-  process.kill(-grupo, "SIGTERM"); // como o cgroup do systemd
+  plataformaDoSistema().encerrarArvoreDeProcessos(grupo, "SIGTERM");
   await espera;
   const [execucao] = sessoes(1).execucoes;
   assert.notEqual(execucao?.fim, null);
@@ -865,7 +881,7 @@ test("I-246: pi morto por sinal antes do SIGTERM do serviço também grava 'serv
   const { banco, sessoes, piFalso } = await cenario();
   piFalso.roteirizar([{ ...PASSO_PI, termina: "nunca" }]);
   const fim = conduzirImplementar(banco, 1);
-  process.kill(-(await grupoDoPi(sessoes, 1)), "SIGTERM");
+  plataformaDoSistema().encerrarArvoreDeProcessos(await grupoDoPi(sessoes, 1), "SIGTERM");
   await fim;
   assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
@@ -881,25 +897,25 @@ test("I-246 CA-4: condutor que não termina no limite é morto, grava 'serviço 
   const [execucao] = sessoes(1).execucoes;
   assert.notEqual(execucao?.fim, null);
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
-  assert.throws(() => process.kill(-grupo, 0), { code: "ESRCH" });
+  assert.equal(processoEstaVivo(grupo), false);
 });
 
 test("I-246 CA-4: condutor fora do pi que não acorda nem depois do SIGKILL: aguardarTodos volta no limite", async () => {
-  const { banco } = await cenario({ preparacao: "sleep 1" });
+  const { banco } = await cenario({ preparacao: comandoQueDormeSegundos(1) });
   emExecucao(banco, 1);
   const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
   });
-  await new Promise((r) => setTimeout(r, 300)); // o condutor está na preparação
+  await new Promise((r) => setTimeout(r, 300));
   const inicio = Date.now();
   await motorDoBanco(banco).aguardarTodos(50, 100);
   assert.ok(Date.now() - inicio < 600);
-  await fim; // acorda com a parada já encerrada
+  await fim;
 });
 
 test("I-246 CA-4: parada durante a preparação: o pi não é lançado e o ticket falha com 'serviço reiniciado'", async () => {
-  const { banco, sessoes, registro } = await cenario({ preparacao: "sleep 1" });
+  const { banco, sessoes, registro } = await cenario({ preparacao: comandoQueDormeSegundos(1) });
   const fim = conduzirImplementar(banco, 1);
   await new Promise((r) => setTimeout(r, 300));
   motorDoBanco(banco).marcarParada();
@@ -907,20 +923,29 @@ test("I-246 CA-4: parada durante a preparação: o pi não é lançado e o ticke
   assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
   assert.deepEqual(registro(), []);
-  await motorDoBanco(banco).aguardarTodos(1000); // desfaz a parada para os testes seguintes
+  await motorDoBanco(banco).aguardarTodos(1000);
 });
 
 test("I-246.T15: parada e SIGTERM no comando de testes durante a coleta: falha 'serviço reiniciado', sem devolução nem evidência", async () => {
   const { banco, sessoes } = await cenario();
-  const arquivoComPidDaColeta = join(mkdtempSync(join(tmpdir(), "coleta-")), "coleta.pid");
-  banco
-    .prepare("UPDATE linguagem_projeto SET comando_teste = ? WHERE projeto = 'loja'")
-    .run(`sh -c 'echo $$ > ${arquivoComPidDaColeta}; exec sleep 31'`);
+  const diretorioDaColeta = mkdtempSync(join(tmpdir(), "coleta-"));
+  const arquivoComPidDaColeta = join(diretorioDaColeta, "coleta.pid");
+  const scriptDaColeta = join(diretorioDaColeta, "coleta.cjs");
+  writeFileSync(
+    scriptDaColeta,
+    `require("node:fs").writeFileSync(${JSON.stringify(arquivoComPidDaColeta)}, String(process.pid));
+setTimeout(() => {}, 31000);`,
+  );
+  const shellEhPowerShell = /pwsh|powershell/i.test(plataformaDoSistema().comandoDoShell("").programa);
+  const comandoDaColeta = shellEhPowerShell
+    ? `& '${process.execPath.replaceAll("'", "''")}' '${scriptDaColeta.replaceAll("'", "''")}'`
+    : `'${process.execPath.replaceAll("'", `'\\''`)}' '${scriptDaColeta.replaceAll("'", `'\\''`)}'`;
+  banco.prepare("UPDATE linguagem_projeto SET comando_teste = ? WHERE projeto = 'loja'").run(comandoDaColeta);
   const fim = conduzirImplementar(banco, 1);
   while (!existsSync(arquivoComPidDaColeta) || readFileSync(arquivoComPidDaColeta, "utf8").trim() === "")
-    await dormir(50); // a coleta está nos testes
+    await dormir(50);
   motorDoBanco(banco).marcarParada();
-  process.kill(Number(readFileSync(arquivoComPidDaColeta, "utf8")), "SIGTERM"); // como o cgroup do systemd, só no comando deste teste
+  process.kill(Number(readFileSync(arquivoComPidDaColeta, "utf8")), "SIGTERM");
   await fim;
   const ticket = carregarDemanda(banco, "I-1").tickets.find((t) => t.ticket_id === 1);
   assert.equal(ticket?.estado, "falhou");
@@ -931,7 +956,7 @@ test("I-246.T15: parada e SIGTERM no comando de testes durante a coleta: falha '
   );
   assert.equal(carregarDemanda(banco, "I-1").evidencias.length, 0);
   assert.equal(sessoes(1).execucoes[0]?.fim == null, false);
-  await motorDoBanco(banco).aguardarTodos(1000); // desfaz a parada para os testes seguintes
+  await motorDoBanco(banco).aguardarTodos(1000);
 });
 
 test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisões anteriores reprovadas da rodada", async () => {
@@ -964,7 +989,7 @@ test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisõ
     ]
       .map((l) => JSON.stringify(l))
       .join("\n"),
-  ); // a sessão s-9 fica sem arquivo
+  );
   const { id, fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(10), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
@@ -980,11 +1005,19 @@ test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisõ
 test("I-287: o pi recebe o token do processo e a URL da API; o token vale até o fim e nunca vai a log, prompt, evidência ou saída", async () => {
   const { c, banco, piFalso, sessoes } = await cenario();
   motorDoBanco(banco).urlDaApi = "http://127.0.0.1:9";
-  // Escrita atômica: o laço abaixo só vê o arquivo já completo, nunca o vazio que o `>` cria antes do printenv.
+  const scriptDoAmbiente = join(c.dir, "gravar-ambiente.mjs");
+  writeFileSync(
+    scriptDoAmbiente,
+    `import { writeFileSync, renameSync } from "node:fs";
+export default async function gravarAmbiente() {
+  writeFileSync("ambiente-do-pi.tmp", JSON.stringify(process.env));
+  renameSync("ambiente-do-pi.tmp", "ambiente-do-pi.txt");
+}`,
+  );
   piFalso.roteirizar([
     {
       ...PASSO_PI,
-      shell: "printenv > ambiente-do-pi.tmp && mv ambiente-do-pi.tmp ambiente-do-pi.txt",
+      agente: pathToFileURL(scriptDoAmbiente).href,
       termina: "nunca",
     },
   ]);
@@ -995,9 +1028,7 @@ test("I-287: o pi recebe o token do processo e a URL da API; o token vale até o
   const arquivoDoAmbiente = join(c.raiz, "worktrees", "loja", "I-1", "rodadas", "2", "ambiente-do-pi.txt");
   while (!existsSync(arquivoDoAmbiente)) await dormir(20);
   const variaveis = new Map(
-    readFileSync(arquivoDoAmbiente, "utf8")
-      .split("\n")
-      .map((linha) => [linha.slice(0, linha.indexOf("=")), linha.slice(linha.indexOf("=") + 1)] as const),
+    Object.entries(JSON.parse(readFileSync(arquivoDoAmbiente, "utf8")) as Record<string, string>),
   );
   const token = variaveis.get("FABRIQUINHA_TOKEN") ?? "";
   assert.match(token, /^[0-9a-f]{64}$/);
@@ -1039,7 +1070,6 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
     .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
   const sha = "bb".repeat(32);
   banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', 1, 'manual.txt', ?, 'text/plain', 3)").run(sha);
-  // Um caminho diferente na forma e igual no disco: o pi falso ainda lança na worktree.
   const noAmbiente = (caminhoNoHost: string): string =>
     caminhoNoHost.replace(c.raiz, join(c.raiz, "..", basename(c.raiz)));
   ligarGestaoDeAmbientesNosModulos(
