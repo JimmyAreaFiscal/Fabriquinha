@@ -27,11 +27,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run empacotar-cli-agente
-      - name: Testes da Plataforma, de processo.ts e do AmbienteHostLocal
+      - name: Testes da Plataforma, de processo.ts e de src/modulos
         run: >-
           node --disable-warning=ExperimentalWarning
           --import ./apoio-testes/harness_do_teste.ts
           --test --test-reporter=spec
           "src/shared/infra/plataforma/*.test.ts"
           "src/shared/infra/processo.test.ts"
-          "src/modulos/ambiente/execucao/infra/host_local/ambiente_host_local.test.ts"
+          "src/modulos/**/*.test.ts"

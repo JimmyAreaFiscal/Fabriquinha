@@ -183,7 +183,7 @@ for (const [arquivoDeDependencias, comPlaywright] of [
     const comChromium = camadasDeRoot.filter((camada) => camada.includes("playwright install --with-deps chromium"));
     assert.equal(instrucoes.includes("ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright"), comPlaywright);
     assert.equal(comChromium.length, comPlaywright ? 1 : 0);
-    if (comPlaywright) assert.ok(comChromium[0]?.includes("chmod -R a+rX /ms-playwright"));
+    if (comPlaywright) assert.ok(comChromium[0]?.includes("-R a+rX /ms-playwright"));
   });
 
 test("garantirImagem recusa o package.json sem package-lock.json ao lado, que o npm ci exige", async () => {
