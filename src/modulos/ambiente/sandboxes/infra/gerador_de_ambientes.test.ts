@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { GeradorDeAmbientes } from "./gerador_de_ambientes.ts";
@@ -23,7 +23,21 @@ import { GeradorDeAmbientes } from "./gerador_de_ambientes.ts";
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-gerador-"));
 const caminhoOriginal = process.env.PATH;
 const docker = instalarDockerFalso(join(base, "docker"));
-// O docker falso é um só para o arquivo e recusa nome repetido: cada container criado leva um slot novo.
+const NO_WINDOWS = process.platform === "win32";
+const PATH_COM_O_DOCKER_FALSO = () => `${join(base, "docker", "bin")}${delimiter}${caminhoOriginal ?? ""}`;
+
+/** Instala em `pasta` um programa falso `nome`, escrito em node, que o sistema lança pelo PATH como qualquer executável. */
+function instalarProgramaFalso(pasta: string, nome: string, scriptEmNode: string): void {
+  const caminho = join(pasta, nome);
+  writeFileSync(caminho, `#!/usr/bin/env node\n${scriptEmNode}\n`);
+  if (NO_WINDOWS) writeFileSync(`${caminho}.cmd`, `@node "%~dp0${nome}" %*\r\n`);
+  else plataformaDoSistema().gravarLancadoresDoCliDoAgente(caminho);
+}
+
+function separarMontagem(montagem: string): { origem?: string; destino?: string; modo?: string } {
+  const [origem, destino, modo] = montagem.split(/:(?=[A-Za-z]:[\\/]|\/|rw$|ro$)/);
+  return { origem, destino, modo };
+}
 let ultimoSlot = 100;
 const proximoSlot = () => ++ultimoSlot;
 const raizGit = join(base, "repo");
@@ -111,7 +125,6 @@ test("garantirImagem lê as dependências de origin/<branch_base>: a cópia de t
   const daRefRemota = await gerador.garantirImagem(doProjeto("requirements.txt"));
   const commitDaRefRemota = gitDoClone("rev-parse", REF_REMOTA_DA_BASE).trim();
   try {
-    // A cópia de trabalho muda e ganha um arquivo que não está commitado: nada disso conta.
     writeFileSync(join(raizGit, "requirements.txt"), "requests==9.9.9\n");
     mkdirSync(join(raizGit, "so-na-copia"), { recursive: true });
     writeFileSync(join(raizGit, "so-na-copia", "requirements.txt"), "six\n");
@@ -120,10 +133,8 @@ test("garantirImagem lê as dependências de origin/<branch_base>: a cópia de t
       gerador.garantirImagem(doProjeto("so-na-copia/requirements.txt")),
       /so-na-copia\/requirements.txt não existe em origin\/principal/,
     );
-    // A branch local à frente da remota: a imagem segue a remota.
     gitDoClone("commit", "-q", "-am", "só na branch local");
     assert.equal(await gerador.garantirImagem(doProjeto("requirements.txt")), daRefRemota);
-    // A remota avança e a local fica atrás: a imagem segue a remota.
     gitDoClone("update-ref", REF_REMOTA_DA_BASE, "HEAD");
     gitDoClone("reset", "-q", "--hard", commitDaRefRemota);
     const daRemotaNova = await gerador.garantirImagem(doProjeto("requirements.txt"));
@@ -150,7 +161,6 @@ for (const [arquivoDeDependencias, comPlaywright] of [
   test(`a imagem do ${arquivoDeDependencias} traz a base do sandbox: não-root, git de sistema, pids, Python, fuso, procps e /tmp limpo`, async () => {
     const imagem = await gerador.garantirImagem(doProjeto(arquivoDeDependencias));
     const instrucoes = instrucoesDoDockerfile(docker.dockerfileDaImagem(imagem));
-    // O Claude Code recusa rodar como root: o node é o último usuário, e nada roda como root depois dele.
     assert.equal(instrucoes.at(-1), "USER node");
     assert.ok(instrucoes.includes("ENV TZ=America/Sao_Paulo"), instrucoes.join("\n"));
     const camadasDeRoot = instrucoes.filter((instrucao) => instrucao.startsWith("RUN "));
@@ -169,7 +179,6 @@ for (const [arquivoDeDependencias, comPlaywright] of [
       "chown node:node /fabriquinha/pids",
     ])
       assert.ok(camadaDaBase.includes(trecho), `falta ${trecho} em: ${camadaDaBase}`);
-    // O que o root deixa no /tmp o node não apaga, e a limpeza do sandbox falha: toda camada de root termina limpando.
     for (const camada of camadasDeRoot) assert.match(camada, /rm -rf [^&;]* \/tmp\/\*$/);
     const comChromium = camadasDeRoot.filter((camada) => camada.includes("playwright install --with-deps chromium"));
     assert.equal(instrucoes.includes("ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright"), comPlaywright);
@@ -183,7 +192,6 @@ test("garantirImagem recusa o package.json sem package-lock.json ao lado, que o 
 });
 
 test("garantirImagem explica a falha do build", async () => {
-  // Um arquivo que nenhum teste construiu: sem a imagem pronta, o build roda e falha.
   commitarNaBranchBase({ "build-que-falha/requirements.txt": "requests==2.31.0\n" });
   docker.falharComando("build", "sem espaço em disco");
   await assert.rejects(
@@ -245,7 +253,6 @@ test("criar liga o container ao host pelo host-gateway, mesmo sem montagens, e t
     "-c",
     `iptables -A OUTPUT -d ${destino} -p tcp --dport ${String(PORTA_DA_API)} -j ACCEPT && iptables -A OUTPUT -d ${destino} -j REJECT`,
   ]);
-  // O container do Ambiente nasce sem NET_ADMIN: só o das regras o tem, e some ao terminar.
   const run = chamadas.find(([comando, opcao]) => comando === "run" && opcao === "-d") ?? [];
   assert.ok(!run.includes("--cap-add") && !run.includes("--privileged"));
 });
@@ -273,12 +280,15 @@ test("criar recusa o container que não conhece o host.docker.internal e o elimi
   const semHost = join(base, "sem-host");
   mkdirSync(semHost);
   const registro = join(semHost, "chamadas");
-  writeFileSync(
-    join(semHost, "docker"),
-    `#!/bin/sh\necho "$1" >> ${registro}\ncase "$1" in run) echo abc;; exec) echo "127.0.0.1 localhost";; esac\n`,
+  instalarProgramaFalso(
+    semHost,
+    "docker",
+    `const argumento = process.argv[2];
+require("node:fs").appendFileSync(${JSON.stringify(registro)}, argumento + "\\n");
+if (argumento === "run") console.log("abc");
+if (argumento === "exec") console.log("127.0.0.1 localhost");`,
   );
-  chmodSync(join(semHost, "docker"), 0o755);
-  process.env.PATH = `${semHost}:${caminhoOriginal ?? ""}`;
+  process.env.PATH = `${semHost}${delimiter}${caminhoOriginal ?? ""}`;
   try {
     await assert.rejects(
       gerador.criar("node:22-alpine", limites, PORTA_DA_API, proximoSlot()),
@@ -286,7 +296,7 @@ test("criar recusa o container que não conhece o host.docker.internal e o elimi
     );
     assert.deepEqual(readFileSync(registro, "utf8").trim().split("\n"), ["run", "exec", "rm"]);
   } finally {
-    process.env.PATH = `${join(base, "docker", "bin")}:${caminhoOriginal ?? ""}`;
+    process.env.PATH = PATH_COM_O_DOCKER_FALSO();
   }
 });
 
@@ -312,26 +322,19 @@ test("criar monta exatamente a pasta das worktrees do projeto, o .git, as pastas
   const montagens = docker
     .containers()
     .find((c) => c.id === criado.container_id)
-    ?.montagens.map((montagem) => {
-      const [origem, destino, modo] = montagem.split(":");
-      return { origem, destino, modo };
-    });
+    ?.montagens.map(separarMontagem);
   const mesmoCaminho = (caminho: string, modo: string) => ({ origem: caminho, destino: caminho, modo });
   const { sessoes, execucoes } = pastasDoAmbiente(raiz, criado.id);
-  // Lista exata: nenhum ~/.pi, ~/.claude nem ~/.codex, nenhum auth.json e nem a pasta inteira de sessões ou de execuções.
   assert.deepEqual(montagens, [
     mesmoCaminho(pastaDasWorktreesDoProjeto, "rw"),
-    // O topo do `.git` (commondir, config, hooks, info) é só leitura; escrita só onde o git de uma worktree grava.
     mesmoCaminho(join(raizGit, ".git"), "ro"),
     mesmoCaminho(join(raizGit, ".git", "objects"), "rw"),
     mesmoCaminho(join(raizGit, ".git", "refs"), "rw"),
     mesmoCaminho(join(raizGit, ".git", "logs"), "rw"),
-    // `worktrees` fica só leitura, e com ele as worktrees do usuário, existam ou não ao criar o container.
     mesmoCaminho(join(raizGit, ".git", PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA), "rw"),
     { origem: sessoes, destino: join(raiz, "sessoes"), modo: "rw" },
     { origem: execucoes, destino: join(raiz, "execucoes"), modo: "rw" },
     mesmoCaminho(pacote, "ro"),
-    // O pi do host entra só em leitura, e o `pi` do container aponta para o executável dele.
     mesmoCaminho(harness.raiz, "ro"),
   ]);
   assert.ok(
@@ -395,7 +398,6 @@ test("criar copia só a configuração do pi, do .claude e do .codex: credenciai
   for (const [pasta, arquivos] of Object.entries(vivos))
     for (const arquivo of arquivos)
       assert.ok(!existsSync(join(homeDoContainer, destinos[pasta] ?? "", arquivo)), `${pasta}/${arquivo} foi copiado`);
-  // A credencial vai enxuta, por gravarCredencial, nunca na cópia da configuração.
   assert.ok(!existsSync(join(homeDoContainer, ".pi", "agent", "auth.json")));
   assert.ok(!existsSync(join(homeDoContainer, ".claude", ".credentials.json")));
   assert.ok(existsSync(join(homeDoContainer, ".claude", "skills", "s", "SKILL.md")));
@@ -429,7 +431,6 @@ test("criar copia o pi do Auditor, o .claude e o .codex para o home do container
       chamada.some((argumento) => argumento === dirDoPi || argumento.startsWith(`${dirDoPi}:`)),
     ),
   );
-  // Sem .claude nem .codex no home do usuário, ou com um .claude sem nada da configuração, só o pi vai.
   const homeSemConfiguracao = join(base, "home-sem-configuracao");
   mkdirSync(join(homeSemConfiguracao, ".claude"), { recursive: true });
   writeFileSync(join(homeSemConfiguracao, ".claude", "history.jsonl"), "vivo");
@@ -476,20 +477,31 @@ test("criar com cópia que falha mata o docker exec da cópia, elimina o contain
   mkdirSync(home);
   writeFileSync(join(dirDoPi, "auth.json"), "{}");
   writeFileSync(join(dirDoPi, "trust.json"), "{}");
-  // O `docker exec` da cópia guarda o pid e fica preso; o tar só falha depois disso, para encontrá-lo ainda vivo.
   const comExecDaCopiaPreso = join(base, "com-exec-da-copia-preso");
   const arquivoDoPidDoExecPreso = join(comExecDaCopiaPreso, "pid");
   mkdirSync(comExecDaCopiaPreso);
-  writeFileSync(
-    join(comExecDaCopiaPreso, "docker"),
-    `#!/bin/sh\ncase "$*" in *'tar -x'*) echo $$ > '${arquivoDoPidDoExecPreso}'; exec sleep 30;; esac\nexec '${join(base, "docker", "bin", "docker")}' "$@"\n`,
+  instalarProgramaFalso(
+    comExecDaCopiaPreso,
+    "docker",
+    `const argumentos = process.argv.slice(2);
+if (argumentos.join(" ").includes("tar -x")) {
+  require("node:fs").writeFileSync(${JSON.stringify(arquivoDoPidDoExecPreso)}, process.pid + "\\n");
+  setTimeout(() => {}, 30000);
+} else {
+  const { spawnSync } = require("node:child_process");
+  process.exit(spawnSync(${JSON.stringify(join(base, "docker", "bin", "docker"))}, argumentos, { stdio: "inherit" }).status ?? 1);
+}`,
   );
-  writeFileSync(
-    join(comExecDaCopiaPreso, "tar"),
-    `#!/bin/sh\nwhile [ ! -s '${arquivoDoPidDoExecPreso}' ]; do sleep 0.01; done\necho 'tar: sem espaço' >&2\nexit 2\n`,
+  instalarProgramaFalso(
+    comExecDaCopiaPreso,
+    "tar",
+    `const fs = require("node:fs");
+const pausa = new Int32Array(new SharedArrayBuffer(4));
+while (!fs.existsSync(${JSON.stringify(arquivoDoPidDoExecPreso)}) || fs.statSync(${JSON.stringify(arquivoDoPidDoExecPreso)}).size === 0) Atomics.wait(pausa, 0, 0, 10);
+console.error("tar: sem espaço");
+process.exit(2);`,
   );
-  for (const programa of ["docker", "tar"]) chmodSync(join(comExecDaCopiaPreso, programa), 0o755);
-  process.env.PATH = `${comExecDaCopiaPreso}:${caminhoOriginal ?? ""}`;
+  process.env.PATH = `${comExecDaCopiaPreso}${delimiter}${caminhoOriginal ?? ""}`;
   const antes = docker.containers().length;
   try {
     await assert.rejects(
@@ -500,7 +512,7 @@ test("criar com cópia que falha mata o docker exec da cópia, elimina o contain
       /não foi possível copiar .*pi-com-cópia-ruim para o container: saiu com código 2; tar: sem espaço/,
     );
   } finally {
-    process.env.PATH = `${join(base, "docker", "bin")}:${caminhoOriginal ?? ""}`;
+    process.env.PATH = PATH_COM_O_DOCKER_FALSO();
   }
   assert.throws(() => process.kill(Number(readFileSync(arquivoDoPidDoExecPreso, "utf8")), 0), { code: "ESRCH" });
   assert.equal(docker.containers().length, antes);
@@ -511,17 +523,15 @@ test("gravarCredencial grava pelo stdin, troca o arquivo inteiro e o que o conta
   const homeDoContainer = docker.homeDoContainer(criado.container_id);
   const antes = docker.registro().length;
   await gerador.gravarCredencial(criado.container_id, ".claude/.credentials.json", '{"token":"um"}');
-  // O agente do container troca a cópia dele por um symlink para outro lugar: a gravação seguinte troca o symlink, sem segui-lo.
-  const alvoDoSymlink = join(base, "alvo-do-symlink-do-container");
-  writeFileSync(alvoDoSymlink, "intocado");
+  const alvoDoLinkDoContainer = join(base, "alvo-do-link-do-container");
+  writeFileSync(alvoDoLinkDoContainer, "intocado");
   rmSync(join(homeDoContainer, ".claude", ".credentials.json"));
-  symlinkSync(alvoDoSymlink, join(homeDoContainer, ".claude", ".credentials.json"));
+  linkSync(alvoDoLinkDoContainer, join(homeDoContainer, ".claude", ".credentials.json"));
   await gerador.gravarCredencial(criado.container_id, ".claude/.credentials.json", '{"token":"dois"}');
   assert.equal(readFileSync(join(homeDoContainer, ".claude", ".credentials.json"), "utf8"), '{"token":"dois"}');
-  assert.equal(readFileSync(alvoDoSymlink, "utf8"), "intocado");
+  assert.equal(readFileSync(alvoDoLinkDoContainer, "utf8"), "intocado");
   assert.deepEqual(readdirSync(join(homeDoContainer, ".claude")), [".credentials.json"]);
-  assert.equal(statSync(join(homeDoContainer, ".claude", ".credentials.json")).mode & 0o777, 0o600);
-  // O token só passa pelo stdin: nem os argumentos do docker nem o registro o têm.
+  if (!NO_WINDOWS) assert.equal(statSync(join(homeDoContainer, ".claude", ".credentials.json")).mode & 0o777, 0o600);
   assert.ok(!JSON.stringify(docker.registro().slice(antes)).includes("token"));
   await assert.rejects(gerador.gravarCredencial("nao-existe", ".codex/auth.json", "{}"), /docker exec falhou/);
 });
@@ -649,16 +659,15 @@ test("eliminar não esconde outra falha do docker", async () => {
 test("comando que passa do limite é morto e a falha diz o limite", async () => {
   const travado = join(base, "travado");
   mkdirSync(travado);
-  writeFileSync(join(travado, "docker"), "#!/bin/sh\nexec sleep 30\n");
-  chmodSync(join(travado, "docker"), 0o755);
-  process.env.PATH = `${travado}:${caminhoOriginal ?? ""}`;
+  instalarProgramaFalso(travado, "docker", "setTimeout(() => {}, 30000);");
+  process.env.PATH = `${travado}${delimiter}${caminhoOriginal ?? ""}`;
   try {
     await assert.rejects(
       new GeradorDeAmbientes(INSTANCIA, 100).listarDaFabriquinha(),
       /docker ps falhou: passou do limite de 100 ms/,
     );
   } finally {
-    process.env.PATH = `${join(base, "docker", "bin")}:${caminhoOriginal ?? ""}`;
+    process.env.PATH = PATH_COM_O_DOCKER_FALSO();
   }
 });
 
