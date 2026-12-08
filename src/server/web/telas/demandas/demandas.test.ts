@@ -997,6 +997,34 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
   assert.doesNotMatch(gate, /antiga|Comportamento/);
 });
 
+test("o gate do planejamento lista as decisões do plano, ou diz que não há (CA-5)", () => {
+  const gateCom = (dados: Record<string, unknown>) => {
+    const html = pagina({
+      ...dadosDaPagina(),
+      demanda: { ...dadosDaPagina().demanda, estado: "gate_planejamento" },
+      tickets: [
+        { ref: "I-206.T2", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+      ],
+      evidencias: [{ tipo: "plano", em: EM, ticket: "I-206.T2", dados, anexos: [] }],
+    });
+    return html.slice(html.indexOf('id="gate"'), html.indexOf("</textarea>"));
+  };
+  const comDuas = gateCom({
+    decisoes: [
+      { decisao: "Duas rodadas", motivo: "Isola a <UI>", alternativas_descartadas: ["Uma rodada", "Três rodadas"] },
+      { decisao: "Sem migração", motivo: "Dados já compatíveis", alternativas_descartadas: [] },
+    ],
+  });
+  assert.match(comDuas, /Decisões do plano/);
+  assert.match(
+    comDuas,
+    /Duas rodadas[\s\S]*Isola a &lt;UI&gt;[\s\S]*Alternativas descartadas: Uma rodada; Três rodadas/,
+  );
+  assert.match(comDuas, /Sem migração[\s\S]*Dados já compatíveis/);
+  assert.doesNotMatch(comDuas, /O plano não registrou decisões\./);
+  assert.match(gateCom({ decisoes: [] }), /Decisões do plano[\s\S]*O plano não registrou decisões\./);
+});
+
 test("a sessão de ajustes leva ao chat da sessão do ticket e conclui pela página (CA-10)", () => {
   const rodadas = [
     {
