@@ -1,6 +1,3 @@
-// Grupo do estresse das rotas GET de `ROTAS`: uma ação por rota, sobre os dados que `preparar` semeia uma vez no banco do
-// ambiente (leitura não os altera, então a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
-// corpo; nas rotas de SSE, até o primeiro evento. `semMedicao` confere a cobertura contra a tabela do produto.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgregadoDemanda, gravarAnexos } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -12,10 +9,11 @@ import { ROTAS } from "../../src/server/system/api/servidor.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { SKILL_DE_CONTEUDO, semearSkillsDeLeitura } from "./skills_do_estresse.ts";
 
 /** Uma rota HTTP medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoHttp {
-  metodo: "GET" | "POST" | "DELETE";
+  metodo: "GET" | "POST" | "PUT" | "DELETE";
   /** O padrão de `ROTAS`, que é o nome da ação na tabela. */
   caminho: string;
   /** Orçamento de p95 em ms: 3× o p95 medido nesta máquina (Linux, Node 22, SQLite local), para não virar teste instável. */
@@ -74,7 +72,6 @@ function semearDemanda(raiz: string, banco: ReturnType<typeof abrirBancoDaFabriq
     rodada_id: 1,
   });
   const { sha256, bytes } = guardarBytes(banco, Buffer.from("<h1>Desenho</h1>"));
-  // Aloca pela sequência `issue` (como o produto): gravar a I-1 sem avançá-la faz a próxima demanda nova colidir com ela.
   criarDemandaNova(
     banco,
     (id) =>
@@ -181,6 +178,7 @@ export async function acoesHttpLeitura(amb: Ambiente): Promise<AcaoHttp[]> {
   } finally {
     banco.close();
   }
+  await semearSkillsDeLeitura(amb);
   const acao = (caminho: string, url: string, orcamento: number, sse = false): AcaoHttp => ({
     metodo: "GET",
     caminho,
@@ -210,6 +208,11 @@ export async function acoesHttpLeitura(amb: Ambiente): Promise<AcaoHttp[]> {
     acao("/api/projetos/:nome/heatmap", "/api/projetos/loja/heatmap", 614),
     acao("/api/metricas", "/api/metricas", 77),
     acao("/api/metricas/demandas", "/api/metricas/demandas", 20),
+    acao("/api/skills", "/api/skills", 5450),
+    acao("/api/skills/atribuicoes", "/api/skills/atribuicoes", 70),
+    acao("/api/skills/:nome/versoes", `/api/skills/${SKILL_DE_CONTEUDO}/versoes`, 303),
+    acao("/api/projects/:projeto/skills", "/api/projects/loja/skills", 161),
+    acao("/api/execucoes/:id/skills", "/api/execucoes/ed-1/skills", 30),
     acao("/api/pastas", `/api/pastas?caminho=${encodeURIComponent(amb.raiz)}`, 17),
   ];
 }
