@@ -1,5 +1,5 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
@@ -78,14 +78,23 @@ async function copiarSkillDaOrigem(
   return { nome: copiada.nome, descricao: copiada.descricao, versaoExata: copiada.sha256 };
 }
 
+function exigirDestinoDentroDaPastaDasSkills(pastaDasSkills: string, caminho: string, nomeDaSkill: string): void {
+  const relativo = relative(resolve(pastaDasSkills), resolve(caminho));
+  if (relativo === "" || relativo.startsWith("..")) {
+    throw new ErroDeRegra(`nome de skill inválido: ${nomeDaSkill}`);
+  }
+}
+
 async function entregarUmaSkill(
   pedido: PedidoDeEntregaDasSkills,
   nomeDaSkill: string,
 ): Promise<{ entregue: SkillEntregue; origem: Skill["origem"]["tipo"]; versaoExata: string }> {
   const skillInstalada = lerSkillInstalada(pedido.banco, nomeDaSkill);
   const origem: Skill["origem"] = skillInstalada?.origem ?? { tipo: "embutida" };
-  const caminho = join(pedido.pastaDaExecucao, "skills", nomeDaSkill);
+  const pastaDasSkills = join(pedido.pastaDaExecucao, "skills");
+  const caminho = join(pastaDasSkills, nomeDaSkill);
   try {
+    exigirDestinoDentroDaPastaDasSkills(pastaDasSkills, caminho, nomeDaSkill);
     const copiada = await copiarSkillDaOrigem(pedido, nomeDaSkill, skillInstalada, caminho);
     if (copiada.nome !== nomeDaSkill) {
       throw new ErroDeRegra(`SKILL.md com name ${copiada.nome}, mas a skill é ${nomeDaSkill}`);

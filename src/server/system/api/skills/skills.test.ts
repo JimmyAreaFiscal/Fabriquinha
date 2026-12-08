@@ -160,6 +160,22 @@ test("GET /api/skills mostra o SHA-256 atual da pasta e ele muda quando o SKILL.
   assert.equal((await ler())?.sha256, null);
 });
 
+test("GET /api/skills lista as embutidas e a skill Git de branch com commit null quando o repositório sumiu", async () => {
+  const repositorio = novaPasta();
+  const git = (...args: string[]) => execFileSync("git", ["-C", repositorio, ...args], { encoding: "utf8" }).trim();
+  git("init", "--quiet", "--initial-branch=main");
+  mkdirSync(join(repositorio, "git-fora"));
+  writeFileSync(join(repositorio, "git-fora", "SKILL.md"), skillMd("git-fora"));
+  git("add", ".");
+  git("-c", "user.name=Teste", "-c", "user.email=teste@example.org", "commit", "--quiet", "-m", "skills");
+  const origem = { tipo: "git", url: repositorio, ref: "main", caminho: "git-fora" };
+  await chamar("POST", "/api/skills", { origem });
+  rmSync(repositorio, { recursive: true, force: true });
+  const catalogo = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
+  assert.equal(catalogo.find((skill) => skill.nome === "git-fora")?.commit, null);
+  assert.ok(catalogo.some((skill) => skill.nome === "artefato-plano" && skill.origem.tipo === "embutida"));
+});
+
 test("POST Git usa a raiz do serviço e congela tag e commit, mas não branch", async () => {
   const repositorio = novaPasta();
   const git = (...args: string[]) => execFileSync("git", ["-C", repositorio, ...args], { encoding: "utf8" }).trim();
@@ -328,11 +344,12 @@ test("GET /api/execucoes/:id/skills mantém o id como string e lê as versões e
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
     VALUES ('I-1', 1, 'implementar', 'em_execucao', '2026-10-11T12:00:00.000Z');
     INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 's1');
-    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('E-1', 's1', '2026-10-11T12:00:00.000Z', 0);
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('7a66a5d8', 's1', '2026-10-11T12:00:00.000Z', 0);
     INSERT INTO skill (nome, origem) VALUES ('artefato-plano', 'embutida');
-    INSERT INTO skill_execucao (execucao_id, skill_nome, origem, versao) VALUES ('E-1', 'artefato-plano', 'embutida', 'sha256-entregue')`);
-  assert.deepEqual(await chamar("GET", "/api/execucoes/E-1/skills"), [
-    { nome: "artefato-plano", origem: "embutida", versao: "sha256-entregue" },
-  ]);
-  assert.deepEqual(await chamar("GET", "/api/execucoes/ausente/skills"), []);
+    INSERT INTO skill_execucao (execucao_id, skill_nome, origem, versao) VALUES ('7a66a5d8', 'artefato-plano', 'embutida', 'sha256-entregue')`);
+  const entregues = [{ nome: "artefato-plano", origem: "embutida", versao: "sha256-entregue" }];
+  assert.deepEqual(await chamar("GET", "/api/execucoes/E-7a66a5d8/skills"), entregues);
+  assert.deepEqual(await chamar("GET", "/api/execucoes/7a66a5d8/skills"), entregues);
+  const [status] = (await chamar("GET", "/api/execucoes/E-ausente/skills")) as [number, ...unknown[]];
+  assert.equal(status, 404);
 });

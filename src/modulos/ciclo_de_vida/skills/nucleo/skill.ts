@@ -20,6 +20,8 @@ interface CabecalhoDoSkillMd {
 }
 
 const CABECALHO_DO_SKILL_MD = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+const NOME_VALIDO_DE_SKILL = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const TAMANHO_MAXIMO_DO_NOME_DE_SKILL = 64;
 const VALOR_ENTRE_ASPAS = /^(["'])(.*)\1$/;
 
 function valorDoCabecalho(cabecalho: string, chave: "name" | "description"): string {
@@ -27,12 +29,15 @@ function valorDoCabecalho(cabecalho: string, chave: "name" | "description"): str
   return valor.replace(VALOR_ENTRE_ASPAS, "$2").trim();
 }
 
-/** O `name` e a `description` do cabeçalho do `SKILL.md`; sem um dos dois, ErroDeRegra com "SKILL.md sem name" ou "SKILL.md sem description". */
+/** O `name` e a `description` do cabeçalho do `SKILL.md`; sem um dos dois, ErroDeRegra com "SKILL.md sem name" ou "SKILL.md sem description"; `name` fora de minúsculas, dígitos e hífens (até 64 caracteres) vira "SKILL.md com name inválido: <name>". */
 /** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function lerCabecalhoDoSkillMd(conteudo: string): CabecalhoDoSkillMd {
   const cabecalho = CABECALHO_DO_SKILL_MD.exec(conteudo)?.[1] ?? "";
   const name = valorDoCabecalho(cabecalho, "name");
   if (name === "") throw new ErroDeRegra("SKILL.md sem name");
+  if (name.length > TAMANHO_MAXIMO_DO_NOME_DE_SKILL || !NOME_VALIDO_DE_SKILL.test(name)) {
+    throw new ErroDeRegra(`SKILL.md com name inválido: ${name}`);
+  }
   const description = valorDoCabecalho(cabecalho, "description");
   if (description === "") throw new ErroDeRegra("SKILL.md sem description");
   return { name, description };
