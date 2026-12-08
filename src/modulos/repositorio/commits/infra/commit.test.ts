@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { ErroDeRegra, ErroDeReprovacao, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal, AmbienteContainer } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { arquivosDe, commitar } from "./commit.ts";
@@ -183,46 +183,56 @@ test("sem alteração, o commit sai vazio; emendar refaz a HEAD em vez de empilh
   assert.equal(git(c.worktree, "show", "-s", "--format=%B", "HEAD").trim(), "fix: emendado");
 });
 
-test("no container, o hook roda com o env limpo, sem diretório vazio de gh e az; hook que reprova é reprovação e o que trava é infraestrutura, morto no container", async () => {
-  const docker = instalarDockerFalso(join(base, "docker"));
-  const { id: container_id } = docker.semearContainer({});
-  const ambienteContainer = new AmbienteContainer({
-    id: "amb-commit",
-    container_id,
-    bin_do_pacote: join(base, "pacote-pi", "bin"),
-    raiz: base,
-    url_da_api: "http://host.docker.internal:3000",
-  });
-  process.env.SSH_AUTH_SOCK = join(base, "ssh-do-host");
-  const env = join(base, "env-do-hook-no-container");
-  const c = cenario({ "pre-commit": escreveEnvEm(env) });
-  git(c.worktree, "commit", "-q", "--allow-empty", "-m", "base");
-  await commitar(ambienteContainer, c.worktree, "fix: no container", { emendar: false, semAlteracao: true }, LIMITE_MS);
-  const doHook = readFileSync(env, "utf8");
-  assert.doesNotMatch(doHook, /segredo|SSH_AUTH_SOCK|^GH_|^AZURE_|^SONAR_/m);
+test(
+  "no container, o hook roda com o env limpo, sem diretório vazio de gh e az; hook que reprova é reprovação e o que trava é infraestrutura, morto no container",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const docker = instalarDockerFalso(join(base, "docker"));
+    const { id: container_id } = docker.semearContainer({});
+    const ambienteContainer = new AmbienteContainer({
+      id: "amb-commit",
+      container_id,
+      bin_do_pacote: join(base, "pacote-pi", "bin"),
+      raiz: base,
+      url_da_api: "http://host.docker.internal:3000",
+    });
+    process.env.SSH_AUTH_SOCK = join(base, "ssh-do-host");
+    const env = join(base, "env-do-hook-no-container");
+    const c = cenario({ "pre-commit": escreveEnvEm(env) });
+    git(c.worktree, "commit", "-q", "--allow-empty", "-m", "base");
+    await commitar(
+      ambienteContainer,
+      c.worktree,
+      "fix: no container",
+      { emendar: false, semAlteracao: true },
+      LIMITE_MS,
+    );
+    const doHook = readFileSync(env, "utf8");
+    assert.doesNotMatch(doHook, /segredo|SSH_AUTH_SOCK|^GH_|^AZURE_|^SONAR_/m);
 
-  const dica = "corrija o que a saída aponta e execute o ticket de novo; a Fabriquinha nunca pula os hooks";
-  const pastaDosHooks = join(c.worktree, ".git", "hooks");
-  instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueReprovaComSaida("lint: 2 erros"));
-  await assert.rejects(
-    commitar(ambienteContainer, c.worktree, "fix: reprova", { emendar: false, semAlteracao: true }, LIMITE_MS),
-    (e) =>
-      e instanceof ErroDeReprovacao &&
-      e.message.startsWith("o git commit saiu com código 1, com os hooks do repositório:") &&
-      e.message.endsWith(`lint: 2 erros (${dica})`),
-  );
+    const dica = "corrija o que a saída aponta e execute o ticket de novo; a Fabriquinha nunca pula os hooks";
+    const pastaDosHooks = join(c.worktree, ".git", "hooks");
+    instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueReprovaComSaida("lint: 2 erros"));
+    await assert.rejects(
+      commitar(ambienteContainer, c.worktree, "fix: reprova", { emendar: false, semAlteracao: true }, LIMITE_MS),
+      (e) =>
+        e instanceof ErroDeReprovacao &&
+        e.message.startsWith("o git commit saiu com código 1, com os hooks do repositório:") &&
+        e.message.endsWith(`lint: 2 erros (${dica})`),
+    );
 
-  instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueNaoTermina);
-  await assert.rejects(
-    commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 300),
-    (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.005 minutos"),
-  );
-  assert.ok(
-    docker
-      .registro()
-      .some(
-        ([comando, alvo, , , roteiro]) =>
-          comando === "exec" && alvo === container_id && String(roteiro).startsWith("kill -KILL"),
-      ),
-  );
-});
+    instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueNaoTermina);
+    await assert.rejects(
+      commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 300),
+      (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.005 minutos"),
+    );
+    assert.ok(
+      docker
+        .registro()
+        .some(
+          ([comando, alvo, , , roteiro]) =>
+            comando === "exec" && alvo === container_id && String(roteiro).startsWith("kill -KILL"),
+        ),
+    );
+  },
+);

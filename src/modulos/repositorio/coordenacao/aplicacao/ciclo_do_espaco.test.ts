@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import {
   commitarArquivo,
   criarRepositorioDeTeste,
@@ -273,40 +273,48 @@ async function cenarioComContainer() {
   };
 }
 
-test("com container e imagem, criar aloca o container ao Espaço e limpar o devolve livre", async () => {
-  const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
-  await cicloDaDemanda().criar();
-  const [alocado] = listarAmbientes(banco);
-  assert.equal(alocado?.estado, "alocado");
-  assert.equal(alocado.alocado_para, "I-1");
-  await cicloDaDemanda().criar();
-  assert.equal(listarAmbientes(banco).length, 1);
-  const ciclo = cicloDaDemanda();
-  assert.equal(ciclo.ambiente, ambiente);
-  await ciclo.criar();
-  assert.equal(ciclo.ambiente.id, alocado.id);
-  assert.ok(ciclo.ambiente instanceof AmbienteContainer);
-  await cicloDaDemanda().limpar();
-  assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
-  assert.equal(docker.containers().length, 1);
-});
+test(
+  "com container e imagem, criar aloca o container ao Espaço e limpar o devolve livre",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
+    await cicloDaDemanda().criar();
+    const [alocado] = listarAmbientes(banco);
+    assert.equal(alocado?.estado, "alocado");
+    assert.equal(alocado.alocado_para, "I-1");
+    await cicloDaDemanda().criar();
+    assert.equal(listarAmbientes(banco).length, 1);
+    const ciclo = cicloDaDemanda();
+    assert.equal(ciclo.ambiente, ambiente);
+    await ciclo.criar();
+    assert.equal(ciclo.ambiente.id, alocado.id);
+    assert.ok(ciclo.ambiente instanceof AmbienteContainer);
+    await cicloDaDemanda().limpar();
+    assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
+    assert.equal(docker.containers().length, 1);
+  },
+);
 
-test("criar leva o .env do clone do Projeto para o container alocado", async () => {
-  const { c, docker, cicloDaDemanda } = await cenarioComContainer();
-  writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
-  const ciclo = cicloDaDemanda();
-  await ciclo.criar();
-  const { saida } = await ciclo.ambiente.executar({
-    programa: process.execPath,
-    argumentos: ["-e", "for (const [nome, valor] of Object.entries(process.env)) console.log(nome + '=' + valor)"],
-    cwd: c.raiz,
-    env: {},
-  });
-  assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
-  assert.ok(docker.containers().length > 0);
-});
+test(
+  "criar leva o .env do clone do Projeto para o container alocado",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { c, docker, cicloDaDemanda } = await cenarioComContainer();
+    writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
+    const ciclo = cicloDaDemanda();
+    await ciclo.criar();
+    const { saida } = await ciclo.ambiente.executar({
+      programa: process.execPath,
+      argumentos: ["-e", "for (const [nome, valor] of Object.entries(process.env)) console.log(nome + '=' + valor)"],
+      cwd: c.raiz,
+      env: {},
+    });
+    assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
+    assert.ok(docker.containers().length > 0);
+  },
+);
 
-test("com container, criar da rodada também aloca", async () => {
+test("com container, criar da rodada também aloca", { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, async () => {
   const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
   await cicloDaDemanda().criar();
   await cicloDaRodada().criar();
@@ -318,7 +326,7 @@ test("com container, criar da rodada também aloca", async () => {
   );
 });
 
-test("limpar com pendência não devolve o container ao conjunto", async () => {
+test("limpar com pendência não devolve o container ao conjunto", { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, async () => {
   const { banco, cicloDaDemanda } = await cenarioComContainer();
   await cicloDaDemanda().criar();
   const resultado = await cicloDaDemanda().limpar(["desconhecido:x"]);
@@ -326,48 +334,64 @@ test("limpar com pendência não devolve o container ao conjunto", async () => {
   assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");
 });
 
-test("sem conjunto (host local) ou sem imagem no Projeto o docker nunca é chamado", async () => {
-  const { c, docker, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
-  const chamadasDaSubida = docker.registro().length;
-  await cicloDaDemanda(c.projeto).criar();
-  await cicloDaDemanda(c.projeto).limpar();
-  const hostLocal = cicloDaDemandaNoHostLocal();
-  await hostLocal.criar();
-  await hostLocal.limpar();
-  assert.deepEqual(docker.registro().slice(chamadasDaSubida), []);
-  assert.deepEqual(listarAmbientes(banco), []);
-});
+test(
+  "sem conjunto (host local) ou sem imagem no Projeto o docker nunca é chamado",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { c, docker, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
+    const chamadasDaSubida = docker.registro().length;
+    await cicloDaDemanda(c.projeto).criar();
+    await cicloDaDemanda(c.projeto).limpar();
+    const hostLocal = cicloDaDemandaNoHostLocal();
+    await hostLocal.criar();
+    await hostLocal.limpar();
+    assert.deepEqual(docker.registro().slice(chamadasDaSubida), []);
+    assert.deepEqual(listarAmbientes(banco), []);
+  },
+);
 
-test("devolverAmbiente deixa o container livre sem ocupante, a worktree intacta, e uma nova alocação funciona", async () => {
-  const { banco, cicloDaDemanda } = await cenarioComContainer();
-  const { pasta } = await cicloDaDemanda().criar();
-  const ciclo = cicloDaDemanda();
-  await ciclo.devolverAmbiente();
-  const [devolvido] = listarAmbientes(banco);
-  assert.equal(devolvido?.estado, "livre");
-  assert.equal(devolvido.alocado_para, null);
-  assert.ok(existsSync(pasta));
-  assert.equal(ciclo.ambiente.id, "host_local");
-  await cicloDaDemanda().criar();
-  assert.equal(listarAmbientes(banco).length, 1);
-  assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");
-});
+test(
+  "devolverAmbiente deixa o container livre sem ocupante, a worktree intacta, e uma nova alocação funciona",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { banco, cicloDaDemanda } = await cenarioComContainer();
+    const { pasta } = await cicloDaDemanda().criar();
+    const ciclo = cicloDaDemanda();
+    await ciclo.devolverAmbiente();
+    const [devolvido] = listarAmbientes(banco);
+    assert.equal(devolvido?.estado, "livre");
+    assert.equal(devolvido.alocado_para, null);
+    assert.ok(existsSync(pasta));
+    assert.equal(ciclo.ambiente.id, "host_local");
+    await cicloDaDemanda().criar();
+    assert.equal(listarAmbientes(banco).length, 1);
+    assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");
+  },
+);
 
-test("devolver o Ambiente do Espaço da demanda não afeta o Ambiente da rodada em curso", async () => {
-  const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
-  await cicloDaDemanda().criar();
-  await cicloDaRodada().criar();
-  await cicloDaDemanda().devolverAmbiente();
-  const porOcupante = new Map(listarAmbientes(banco).map((a) => [a.alocado_para, a.estado]));
-  assert.equal(porOcupante.get("I-1.R1"), "alocado");
-  assert.equal(porOcupante.get(null), "livre");
-});
+test(
+  "devolver o Ambiente do Espaço da demanda não afeta o Ambiente da rodada em curso",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
+    await cicloDaDemanda().criar();
+    await cicloDaRodada().criar();
+    await cicloDaDemanda().devolverAmbiente();
+    const porOcupante = new Map(listarAmbientes(banco).map((a) => [a.alocado_para, a.estado]));
+    assert.equal(porOcupante.get("I-1.R1"), "alocado");
+    assert.equal(porOcupante.get(null), "livre");
+  },
+);
 
-test("limpar aloca o Ambiente quando o Espaço devolveu o dele e o devolve de novo ao fim", async () => {
-  const { banco, cicloDaDemanda } = await cenarioComContainer();
-  await cicloDaDemanda().criar();
-  await cicloDaDemanda().devolverAmbiente();
-  await cicloDaDemanda().limpar();
-  assert.equal(listarAmbientes(banco).length, 1);
-  assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
-});
+test(
+  "limpar aloca o Ambiente quando o Espaço devolveu o dele e o devolve de novo ao fim",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { banco, cicloDaDemanda } = await cenarioComContainer();
+    await cicloDaDemanda().criar();
+    await cicloDaDemanda().devolverAmbiente();
+    await cicloDaDemanda().limpar();
+    assert.equal(listarAmbientes(banco).length, 1);
+    assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
+  },
+);

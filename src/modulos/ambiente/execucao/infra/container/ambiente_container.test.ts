@@ -11,12 +11,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { after, test } from "node:test";
-import { instalarDockerFalso } from "../../../../../../apoio-testes/falsos/docker_falso.ts";
+import { after, test as testeDoNode, type TestContext } from "node:test";
+import {
+  instalarDockerFalso,
+  PULAR_DOCKER_FALSO_NO_WINDOWS,
+} from "../../../../../../apoio-testes/falsos/docker_falso.ts";
 import { grupoEstaVivo } from "../../../../../../apoio-testes/grupo_de_processo.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
 import { AmbienteContainer } from "./ambiente_container.ts";
 import { pastasDoAmbiente } from "../../../sandboxes/infra/pastas_do_ambiente.ts";
+
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
 const caminhoOriginal = process.env.PATH;

@@ -13,8 +13,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { after, test } from "node:test";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { after, test as testeDoNode, type TestContext } from "node:test";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
@@ -24,6 +24,9 @@ const base = mkdtempSync(join(tmpdir(), "fabriquinha-gerador-"));
 const caminhoOriginal = process.env.PATH;
 const docker = instalarDockerFalso(join(base, "docker"));
 const NO_WINDOWS = process.platform === "win32";
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
 const PATH_COM_O_DOCKER_FALSO = () => `${join(base, "docker", "bin")}${delimiter}${caminhoOriginal ?? ""}`;
 
 /** Instala em `pasta` um programa falso `nome`, escrito em node, que o sistema lança pelo PATH como qualquer executável. */

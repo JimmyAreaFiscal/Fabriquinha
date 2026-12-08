@@ -87,7 +87,7 @@ test("sem $FABRIQUINHA_PI usa pi do PATH; binário ausente diz como resolver", a
     );
   } finally {
     process.env.PATH = pathOriginal;
-    process.env.FABRIQUINHA_PI = piFalso.caminho;
+    process.env.FABRIQUINHA_PI = piFalso.lancador;
   }
 });
 

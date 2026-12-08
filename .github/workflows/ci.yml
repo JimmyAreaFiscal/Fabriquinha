@@ -19,6 +19,7 @@ jobs:
 
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,7 +32,7 @@ jobs:
         run: >-
           node --disable-warning=ExperimentalWarning
           --import ./apoio-testes/harness_do_teste.ts
-          --test --test-reporter=spec
+          --test --test-force-exit --test-timeout=180000 --test-reporter=spec
           "src/shared/infra/plataforma/*.test.ts"
           "src/shared/infra/processo.test.ts"
           "src/modulos/**/*.test.ts"

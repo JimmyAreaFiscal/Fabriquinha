@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync,
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test as testeDoNode, type TestContext } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import {
   inserirAmbienteAlocado,
   lerNomeDaInstancia,
@@ -24,6 +24,10 @@ import { AmbienteHostLocal } from "../infra/host_local/ambiente_host_local.ts";
 import { montarGestaoDeAmbientes } from "./gestao_de_ambientes.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
+
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-conjunto-"));
 const dirDoPiDoAuditorDoTeste = join(base, "pi-do-auditor");

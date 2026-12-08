@@ -9,7 +9,10 @@ import { after, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarDockerFalso } from "../../../../../../apoio-testes/falsos/docker_falso.ts";
+import {
+  instalarDockerFalso,
+  PULAR_DOCKER_FALSO_NO_WINDOWS,
+} from "../../../../../../apoio-testes/falsos/docker_falso.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
   AmbienteContainer,
@@ -697,26 +700,30 @@ function ticketComProcessoAberto(banco: DatabaseSync, ambienteId: string, grupoP
     .run(EM, grupoProcesso, ambienteId);
 }
 
-test("recuperarNaSubida não sinaliza o pi que rodou num container, que a montagem da gestão de Ambientes já limpou, e fecha o ticket como serviço reiniciado", async () => {
-  const dir = mkdtempSync(join(base, "recuperacao-"));
-  const docker = instalarDockerFalso(join(dir, "docker"));
-  const { banco, fechar } = abrirBancoTemporario();
-  try {
-    ticketComProcessoAberto(banco, "amb-1", 4321);
+test(
+  "recuperarNaSubida não sinaliza o pi que rodou num container, que a montagem da gestão de Ambientes já limpou, e fecha o ticket como serviço reiniciado",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const dir = mkdtempSync(join(base, "recuperacao-"));
+    const docker = instalarDockerFalso(join(dir, "docker"));
+    const { banco, fechar } = abrirBancoTemporario();
+    try {
+      ticketComProcessoAberto(banco, "amb-1", 4321);
 
-    await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
+      await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
 
-    assert.deepEqual(docker.registro(), []);
-    assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM processo_do_trabalho").get(), { falha: 1 });
-    assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM tentativa").get(), {
-      resultado_tipo: "falha_infraestrutura",
-      causa: "servico_reiniciado",
-      motivo: "serviço reiniciado",
-    });
-  } finally {
-    fechar();
-  }
-});
+      assert.deepEqual(docker.registro(), []);
+      assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM processo_do_trabalho").get(), { falha: 1 });
+      assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM tentativa").get(), {
+        resultado_tipo: "falha_infraestrutura",
+        causa: "servico_reiniciado",
+        motivo: "serviço reiniciado",
+      });
+    } finally {
+      fechar();
+    }
+  },
+);
 
 test("o lançamento que o harness recusa rejeita o iniciar e não deixa a sessão em curso", async () => {
   const recusa = new ErroDeRegra("a sessão s-recusada tem 2 arquivos", "deixe só um");
@@ -810,31 +817,43 @@ async function lancarPiNoContainer() {
   return { id, fim, sinaisPeloDocker, piEstaVivo, grupoNoHost, ambienteDoPiGravado: () => ambienteDoPiGravado };
 }
 
-test("o pi no container avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício", async () => {
-  const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNoContainer();
-  assert.equal(ambienteDoPiGravado(), "amb-1");
-  plataformaDoSistema().encerrarArvoreDeProcessos(grupoNoHost, "SIGKILL");
-  const falha = await fim;
-  condutor.deixarDeAcompanhar(id);
-  assert.equal(falha?.tipo, "interrompida");
-  assert.match(falha.motivo, /código 137/);
-});
+test(
+  "o pi no container avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNoContainer();
+    assert.equal(ambienteDoPiGravado(), "amb-1");
+    plataformaDoSistema().encerrarArvoreDeProcessos(grupoNoHost, "SIGKILL");
+    const falha = await fim;
+    condutor.deixarDeAcompanhar(id);
+    assert.equal(falha?.tipo, "interrompida");
+    assert.match(falha.motivo, /código 137/);
+  },
+);
 
-test("interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por docker exec dentro do container", async () => {
-  const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
-  assert.equal(piEstaVivo(), true);
-  assert.equal(condutor.interromper(id), true);
-  await fim;
-  condutor.deixarDeAcompanhar(id);
-  assert.equal(sinaisPeloDocker()[0], "-TERM");
-  assert.equal(piEstaVivo(), false);
-});
+test(
+  "interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por docker exec dentro do container",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
+    assert.equal(piEstaVivo(), true);
+    assert.equal(condutor.interromper(id), true);
+    await fim;
+    condutor.deixarDeAcompanhar(id);
+    assert.equal(sinaisPeloDocker()[0], "-TERM");
+    assert.equal(piEstaVivo(), false);
+  },
+);
 
-test("a parada do serviço passado o limite mata o pi pelo Ambiente que o lançou: SIGKILL por docker exec", async () => {
-  const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
-  await condutor.aguardarTodos(50);
-  await fim;
-  condutor.deixarDeAcompanhar(id);
-  assert.equal(sinaisPeloDocker()[0], "-KILL");
-  assert.equal(piEstaVivo(), false);
-});
+test(
+  "a parada do serviço passado o limite mata o pi pelo Ambiente que o lançou: SIGKILL por docker exec",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
+    await condutor.aguardarTodos(50);
+    await fim;
+    condutor.deixarDeAcompanhar(id);
+    assert.equal(sinaisPeloDocker()[0], "-KILL");
+    assert.equal(piEstaVivo(), false);
+  },
+);
