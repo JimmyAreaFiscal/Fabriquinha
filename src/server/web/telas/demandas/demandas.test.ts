@@ -919,7 +919,7 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       { ref: "I-206.T4", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, no_formato: false, anexos: [] },
       {
         tipo: "comprovacao_criterios",
         em: EM,
@@ -974,8 +974,8 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
       { ref: "I-206.T3", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, anexos: [] },
-      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, no_formato: false, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, no_formato: false, anexos: [] },
       { tipo: "comportamento", em: EM, ticket: "I-206.T1", dados: {}, anexos: [] },
     ],
   });

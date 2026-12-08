@@ -1,4 +1,5 @@
 import { renderizadorGenerico } from "./generico.ts";
+import { renderizadorDoPlano } from "./plano.ts";
 
 interface ContextoDaEvidencia {
   criterios: readonly { id: string; dado: string; quando: string; entao: string }[];
@@ -6,7 +7,7 @@ interface ContextoDaEvidencia {
 
 type Renderizador = (dados: unknown, contexto: ContextoDaEvidencia) => string;
 
-const renderizadores: Partial<Record<string, Renderizador>> = {};
+const renderizadores: Partial<Record<string, Renderizador>> = { plano: renderizadorDoPlano };
 
 export const despachoDaEvidencia = (
   tipo: string,
