@@ -77,6 +77,10 @@ async function listarSkillsComCommit(banco: DatabaseSync, raiz: string) {
   const skills = listarCatalogo(banco, await lerSkillsEmbutidas());
   return Promise.all(
     skills.map(async (skill) => {
+      if (skill.origem.tipo === "pasta") {
+        const lida = await lerSkillDaPasta(skill.origem.caminho).catch(() => null);
+        return { ...skill, sha256: lida?.sha256 ?? null, commit: null };
+      }
       if (skill.origem.tipo !== "git") return { ...skill, commit: null };
       if (skill.commitCongelado !== null) return { ...skill, commit: skill.commitCongelado };
       await mkdir(join(raiz, "skills"), { recursive: true });
@@ -106,10 +110,13 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
       const embutidas = await lerSkillsEmbutidas();
       let nome: string;
       let commit: string | null = null;
+      let sha256DaPasta: string | null = null;
       if (origem.tipo === "conteudo") {
         nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas).nome;
       } else if (origem.tipo === "pasta") {
-        nome = (await lerSkillDaPasta(origem.caminho)).nome;
+        const lida = await lerSkillDaPasta(origem.caminho);
+        nome = lida.nome;
+        sha256DaPasta = lida.sha256;
         instalarSkillDaPasta(banco, { nome, origem }, embutidas);
       } else {
         const pastaDeSkills = join(ambientes.raiz, "skills");
@@ -133,7 +140,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
         }
       }
       const instalada = lerSkillInstalada(banco, nome);
-      return instalada && { ...instalada, commit };
+      return instalada && { ...instalada, sha256: sha256DaPasta ?? instalada.sha256, commit };
     },
     resposta: SkillDoCatalogo,
   },

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { lerSkillDaPasta } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { casar } from "../../../web/compartilhado/caminhos.ts";
 import { montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
@@ -137,8 +138,26 @@ test("POST pasta valida a pasta e SKILL.md, preserva a origem e recusa duplicata
   writeFileSync(join(caminho, "SKILL.md"), skillMd("estilo-da-casa"));
   const instalada = SkillDoCatalogo.parse(await chamar("POST", "/api/skills", { origem: { tipo: "pasta", caminho } }));
   assert.deepEqual(instalada.origem, { tipo: "pasta", caminho });
+  assert.equal(instalada.sha256, (await lerSkillDaPasta(caminho)).sha256);
   await recusa("POST", "/api/skills", { origem: { tipo: "pasta", caminho } }, "já existe");
   await recusa("PUT", "/api/skills/estilo-da-casa", { conteudo: skillMd("estilo-da-casa") });
+});
+
+test("GET /api/skills mostra o SHA-256 atual da pasta e ele muda quando o SKILL.md é editado", async () => {
+  const caminho = novaPasta();
+  writeFileSync(join(caminho, "SKILL.md"), skillMd("estilo-da-casa"));
+  await chamar("POST", "/api/skills", { origem: { tipo: "pasta", caminho } });
+  const ler = async () =>
+    CatalogoDeSkills.parse(await chamar("GET", "/api/skills")).find((skill) => skill.nome === "estilo-da-casa");
+  const antes = await ler();
+  assert.deepEqual(antes?.origem, { tipo: "pasta", caminho });
+  assert.equal(antes.sha256, (await lerSkillDaPasta(caminho)).sha256);
+  writeFileSync(join(caminho, "SKILL.md"), skillMd("estilo-da-casa", "editado"));
+  const depois = await ler();
+  assert.equal(depois?.sha256, (await lerSkillDaPasta(caminho)).sha256);
+  assert.notEqual(depois.sha256, antes.sha256);
+  rmSync(caminho, { recursive: true, force: true });
+  assert.equal((await ler())?.sha256, null);
 });
 
 test("POST Git usa a raiz do serviço e congela tag e commit, mas não branch", async () => {
