@@ -4,7 +4,7 @@
  */
 import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import type { Hospedagem } from "../../../../modulos/repositorio/publico.ts";
-import type { Effort } from "../../../../modulos/sessoes/publico.ts";
+import type { Effort, Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { ListaDePastas } from "../../../system/api/contrato/pastas.ts";
 import type {
@@ -19,6 +19,11 @@ import type { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configura
 /** A persona e o effort de cada etapa; a etapa ausente usa a persona padrão e o effort da persona. */
 type ConfiguracoesPorEtapa = Pick<ProjetoCadastrado, "configuracoes">;
 
+type Alocacao = NonNullable<ProjetoCadastrado["configuracoes"][EtapaTicket]>;
+
+/** A persona como o seletor da grade a lê. */
+export type PersonaDaGrade = Pick<Persona, "id" | "nome">;
+
 /** `GET /api/projetos`: os projetos cadastrados. */
 export type ProjetoListado = Projeto;
 
@@ -27,7 +32,12 @@ export type ProjetoListado = Projeto;
  * salvar).
  */
 export type Rascunho = Pick<Projeto, "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias"> &
-  ConfiguracoesPorEtapa & { preparacao: string[]; instalacao: string[]; hospedagem?: Hospedagem };
+  ConfiguracoesPorEtapa & {
+    auditor_automatico: Alocacao;
+    preparacao: string[];
+    instalacao: string[];
+    hospedagem?: Hospedagem;
+  };
 
 /** O projeto cadastrado como o formulário o edita: a preparação da worktree solta das Verificações. */
 export const rascunhoDe = ({
@@ -38,6 +48,8 @@ export const rascunhoDe = ({
   hospedagem,
   verificacoes,
   configuracoes,
+  persona_auditor_automatico,
+  effort_auditor_automatico,
 }: ProjetoCadastrado): Rascunho => ({
   nome,
   raiz_git,
@@ -47,6 +59,10 @@ export const rascunhoDe = ({
   preparacao: verificacoes.preparacao,
   instalacao: verificacoes.instalacao,
   configuracoes,
+  auditor_automatico: {
+    persona_id: persona_auditor_automatico,
+    ...(effort_auditor_automatico && { effort: effort_auditor_automatico }),
+  },
 });
 
 /** O item do menu escolhido, pelo endereço: `/config`, `/config?ambiente`, `/config?projeto=<nome>` ou `/config?novo`. */
@@ -67,6 +83,7 @@ export const NOVO: Rascunho = {
   preparacao: [],
   instalacao: [],
   configuracoes: {},
+  auditor_automatico: {},
 };
 
 /** As mensagens por caminho (`fitness[0].nome`) do 422, a partir do `z.prettifyError` que o servidor manda. */
@@ -112,9 +129,11 @@ const EFFORTS = Object.keys({
   max: 0,
 } satisfies Record<Effort, 0>);
 
-/** As etapas do ticket, na ordem do catálogo, com o rótulo do formulário. */
+/** As etapas que lançam agente, na ordem do catálogo, com o rótulo do formulário. */
 export const etapasDoFormulario = (): [EtapaTicket, string][] =>
-  etapasDoSdlc().etapas.map(({ nome, exibicao }) => [nome, escapar(exibicao.acao)]);
+  etapasDoSdlc()
+    .etapas.filter(({ executor }) => executor.startsWith("agente"))
+    .map(({ nome, exibicao }) => [nome, escapar(exibicao.acao)]);
 
 const atual = (sim: boolean): string => (sim ? ' aria-current="page"' : "");
 
@@ -267,6 +286,8 @@ interface OpcoesDoProjeto {
   rodaNoHost?: boolean;
   /** A mensagem do servidor que não é de um campo (502 do F5, 409), no rodapé. */
   falha?: string;
+  /** As personas que o seletor oferece (`GET /api/personas`). */
+  personas?: readonly PersonaDaGrade[];
 }
 
 /** Um campo de texto com rótulo, ajuda e o erro do caminho. */
@@ -321,22 +342,43 @@ function lista(
   return `<div class="campo${m.classe}" data-lista="${campo}">${rotulo} <span class="ajuda">${ajuda}</span><div class="lista">${linhas.join("")}${m.msg}<button type="button" class="link" data-adicionar="${campo}">${botaoDeAdicionar}</button></div></div>`;
 }
 
-/** Uma linha por etapa: o rótulo, o effort e a persona alocada, que segue como está; vazio usa o effort da persona. */
-function effortsPorEtapa(erros: Erros, p: ConfiguracoesPorEtapa): string {
-  const linhas = etapasDoFormulario().map(([etapa, rotulo]) => {
-    const effortEscolhido = p.configuracoes[etapa]?.effort;
-    const caminhoDaPersona = `configuracoes.${etapa}.persona_id`;
-    const personaAlocada = p.configuracoes[etapa]?.persona_id;
-    const persona = personaAlocada
-      ? `<input type="hidden" name="${caminhoDaPersona}" value="${String(personaAlocada)}">`
-      : "";
-    const caminhoDoEffort = `configuracoes.${etapa}.effort`;
-    const m = marca(erros, caminhoDoEffort);
-    const options = EFFORTS.map((e) => `<option value="${e}"${e === effortEscolhido ? " selected" : ""}>${e}</option>`);
-    const effort = `<div class="celula celula-effort${m.classe}"><select id="${idDe(caminhoDoEffort)}" name="${caminhoDoEffort}" aria-label="Effort de ${rotulo}"${effortEscolhido ? "" : ' class="padrao"'}${m.aria}><option value="">efetivo da persona</option>${options.join("")}</select>${m.msg}</div>`;
-    return `<label for="${idDe(caminhoDoEffort)}">${rotulo}</label>${persona}${effort}`;
+/** Uma linha da grade: o rótulo, o seletor de persona (vazio = a persona padrão) e o de effort (vazio = o da persona). */
+function linhaDeAlocacao(
+  erros: Erros,
+  personas: readonly PersonaDaGrade[],
+  { caminho, rotulo, alocacao }: { caminho: string; rotulo: string; alocacao: Alocacao | undefined },
+): string {
+  const caminhoDaPersona = `${caminho}.persona_id`;
+  const mp = marca(erros, caminhoDaPersona);
+  const opcoesDePersona = personas.map(
+    (persona) =>
+      `<option value="${String(persona.id)}"${persona.id === alocacao?.persona_id ? " selected" : ""}>${escapar(persona.nome)}</option>`,
+  );
+  const persona = `<div class="celula${mp.classe}"><select id="${idDe(caminhoDaPersona)}" name="${caminhoDaPersona}" aria-label="Persona de ${rotulo}"${alocacao?.persona_id ? "" : ' class="padrao"'}${mp.aria}><option value="">persona padrão</option>${opcoesDePersona.join("")}</select>${mp.msg}</div>`;
+  const caminhoDoEffort = `${caminho}.effort`;
+  const me = marca(erros, caminhoDoEffort);
+  const opcoesDeEffort = EFFORTS.map(
+    (e) => `<option value="${e}"${e === alocacao?.effort ? " selected" : ""}>${e}</option>`,
+  );
+  const effort = `<div class="celula celula-effort${me.classe}"><select id="${idDe(caminhoDoEffort)}" name="${caminhoDoEffort}" aria-label="Effort de ${rotulo}"${alocacao?.effort ? "" : ' class="padrao"'}${me.aria}><option value="">efetivo da persona</option>${opcoesDeEffort.join("")}</select>${me.msg}</div>`;
+  return `<label for="${idDe(caminhoDaPersona)}">${rotulo}</label>${persona}${effort}`;
+}
+
+/** Uma linha por etapa com agente e uma do Auditor automático; as etapas sem agente ficam de fora. */
+function alocacaoDePersonas(erros: Erros, p: Rascunho, personas: readonly PersonaDaGrade[]): string {
+  const linhasDasEtapas = etapasDoFormulario().map(([etapa, rotulo]) =>
+    linhaDeAlocacao(erros, personas, {
+      caminho: `configuracoes.${etapa}`,
+      rotulo,
+      alocacao: p.configuracoes[etapa],
+    }),
+  );
+  const linhaDoAuditorAutomatico = linhaDeAlocacao(erros, personas, {
+    caminho: "auditor_automatico",
+    rotulo: "Auditor automático",
+    alocacao: p.auditor_automatico,
   });
-  return `<div class="grupo"><h3>Effort por etapa <span class="nota">· o effort é o raciocínio da IA (pi --thinking); vazio usa o da persona alocada; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Effort</span>${linhas.join("")}</div></div>`;
+  return `<div class="grupo"><h3>Persona e effort por etapa <span class="nota">· a persona traz o modelo e o effort; o effort da etapa, se escolhido, vale no lugar do dela; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Persona</span><span class="modelos-cab" aria-hidden="true">Effort</span>${linhasDasEtapas.join("")}${linhaDoAuditorAutomatico}</div></div>`;
 }
 
 const plural = (n: number, um: string, varios: string): string => `${String(n)} ${n === 1 ? um : varios}`;
@@ -345,7 +387,10 @@ const plural = (n: number, um: string, varios: string): string => `${String(n)} 
 const BOTAO_ESCOLHER_PASTA = '<button type="button" class="btn" data-abrir-pastas>Escolher pasta…</button>';
 
 /** Projeto (F7 §4.4) nos três grupos, com o rodapé que diz o que é conferido ao salvar e quantos campos têm erro. */
-export function formularioDeProjeto(p: Rascunho, { novo, erros, rodaNoHost, falha }: OpcoesDoProjeto): string {
+export function formularioDeProjeto(
+  p: Rascunho,
+  { novo, erros, rodaNoHost, falha, personas = [] }: OpcoesDoProjeto,
+): string {
   const titulo = novo
     ? "Novo projeto"
     : `${escapar(p.nome)}<button type="button" class="btn btn-perigo remover-projeto" data-remover-projeto aria-label="Remover o projeto ${escapar(p.nome)}">Remover</button>`;
@@ -374,7 +419,7 @@ export function formularioDeProjeto(p: Rascunho, { novo, erros, rodaNoHost, falh
 <div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${htmlDoCampoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
 <div class="grupo"><h3>Instalação</h3><div class="grade">${lista(erros, "instalacao", "Instalação das dependências", "opcional; roda uma vez por conjunto de dependências", p.instalacao)}</div></div>
 <div class="grupo"><h3>Preparação</h3><div class="grade">${lista(erros, "preparacao", "Preparação da worktree", "opcional; roda ao criar a worktree", p.preparacao)}</div></div>
-${effortsPorEtapa(erros, p)}
+${alocacaoDePersonas(erros, p, personas)}
 <div class="rodape-form">${rodape}<button type="button" class="btn" data-cancelar>Cancelar</button><button type="submit" class="btn btn-primario">${novo ? "Cadastrar projeto" : "Salvar projeto"}</button></div></form>`;
 }
 

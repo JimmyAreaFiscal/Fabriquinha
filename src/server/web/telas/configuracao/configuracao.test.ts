@@ -27,7 +27,6 @@ import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
-// A hora da próxima busca sai no fuso do navegador; aqui, um fuso fixo.
 process.env.TZ = "America/Sao_Paulo";
 
 const LOJA: ProjetoCadastrado = {
@@ -60,6 +59,11 @@ test("rascunhoDe mantém os campos editáveis e solta apenas a preparação e a 
     preparacao: ["npm run build"],
     instalacao: ["npm ci"],
     configuracoes: {},
+    auditor_automatico: { persona_id: 1 },
+  });
+  assert.deepEqual(rascunhoDe({ ...LOJA, effort_auditor_automatico: "high" }).auditor_automatico, {
+    persona_id: 1,
+    effort: "high",
   });
   assert.equal("arquivos_de_dependencias" in rascunhoDe({ ...LOJA, arquivos_de_dependencias: undefined }), false);
 });
@@ -169,54 +173,81 @@ test("projeto salvo: nome só leitura, hospedagem, preparação e etapas; sem te
   assert.match(html, /<button type="submit" class="btn btn-primario">Salvar projeto<\/button>/);
 });
 
-test("effort por etapa: uma linha por etapa com o seletor de effort e a persona alocada, que segue escondida", () => {
+const PERSONAS = [
+  { id: 1, nome: "Desenvolvimento" },
+  { id: 2, nome: "Revisão" },
+  { id: 3, nome: "Encerramento" },
+];
+
+test("persona e effort por etapa: uma linha por etapa com agente e uma do Auditor automático, sem modelo (CA-10)", () => {
   const html = formularioDeProjeto(
     {
       ...rascunhoDe(LOJA),
-      configuracoes: { planejar: { persona_id: 1, effort: "high" }, implementar: { persona_id: 2 } },
+      configuracoes: { planejar: { persona_id: 1, effort: "high" }, revisar_rodada: { persona_id: 2 } },
+      auditor_automatico: { persona_id: 3, effort: "low" },
     },
-    { novo: false, erros: new Map() },
+    { novo: false, erros: new Map(), personas: PERSONAS },
   );
   assert.match(
     html,
-    /<h3>Effort por etapa <span class="nota">· o effort é o raciocínio da IA \(pi --thinking\); vazio usa o da persona alocada; o ticket pode sobrescrever<\/span><\/h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa<\/span><span class="modelos-cab" aria-hidden="true">Effort<\/span><label for="campo-configuracoes.entender_e_desenhar.effort">Demanda<\/label>/,
+    /<h3>Persona e effort por etapa <span class="nota">[^<]*<\/span><\/h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa<\/span><span class="modelos-cab" aria-hidden="true">Persona<\/span><span class="modelos-cab" aria-hidden="true">Effort<\/span><label for="campo-configuracoes.planejar.persona_id">Planejar<\/label>/,
   );
   assert.deepEqual(
-    [...html.matchAll(/<label for="campo-configuracoes\.[a-z_]+\.effort">([^<]+)<\/label>/g)].map((m) => m[1]),
+    [...html.matchAll(/<label for="campo-[a-z_.]+\.persona_id">([^<]+)<\/label>/g)].map((m) => m[1]),
     [
-      "Demanda",
       "Planejar",
       "Implementar",
       "Revisar rodada",
       "Encerrar rodada",
       "Sessão em aberto",
       "Revisar demanda",
-      "Encerrar demanda",
       "Resolver conflito",
+      "Auditor automático",
     ],
   );
-  assert.match(html, /<input type="hidden" name="configuracoes.planejar.persona_id" value="1">/);
-  assert.match(html, /<input type="hidden" name="configuracoes.implementar.persona_id" value="2">/);
-  assert.doesNotMatch(html, /configuracoes.revisar_rodada.persona_id/);
-  assert.doesNotMatch(html, /\.modelo"/);
+  assert.doesNotMatch(html, /entender_e_desenhar|encerrar_demanda|\.modelo"/);
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.planejar.persona_id" name="configuracoes.planejar.persona_id" aria-label="Persona de Planejar"><option value="">persona padrão<\/option><option value="1" selected>Desenvolvimento<\/option><option value="2">Revisão<\/option><option value="3">Encerramento<\/option><\/select>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.revisar_rodada.persona_id"[^>]*><option value="">persona padrão<\/option><option value="1">Desenvolvimento<\/option><option value="2" selected>Revisão<\/option>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-auditor_automatico.persona_id" name="auditor_automatico.persona_id" aria-label="Persona de Auditor automático">.*<option value="3" selected>Encerramento<\/option>/,
+  );
   assert.match(
     html,
     /<div class="celula celula-effort"><select id="campo-configuracoes.planejar.effort" name="configuracoes.planejar.effort" aria-label="Effort de Planejar"><option value="">efetivo da persona<\/option><option value="off">off<\/option>.*<option value="high" selected>high<\/option>/,
   );
+  assert.match(html, /<select id="campo-auditor_automatico.effort"[^>]*>.*<option value="low" selected>low<\/option>/);
   assert.match(
     html,
-    /<select id="campo-configuracoes.entender_e_desenhar.effort" name="configuracoes.entender_e_desenhar.effort" aria-label="Effort de Demanda" class="padrao">/,
+    /<select id="campo-configuracoes.implementar.effort" name="configuracoes.implementar.effort" aria-label="Effort de Implementar" class="padrao">/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.implementar.persona_id" name="configuracoes.implementar.persona_id" aria-label="Persona de Implementar" class="padrao">/,
   );
 
   const erro = formularioDeProjeto(rascunhoDe(LOJA), {
     novo: false,
-    erros: errosDoZod("✖ inválido\n  → at configuracoes.entender_e_desenhar.effort"),
+    erros: errosDoZod(
+      "✖ inválido\n  → at configuracoes.planejar.effort\n✖ não existe\n  → at auditor_automatico.persona_id",
+    ),
+    personas: PERSONAS,
   });
   assert.match(
     erro,
-    /<div class="celula celula-effort erro"><select id="campo-configuracoes.entender_e_desenhar.effort" [^>]*aria-invalid="true"[^>]*>.*?<\/select><span class="msg-erro" id="campo-configuracoes.entender_e_desenhar.effort-erro">inválido<\/span>/,
+    /<div class="celula celula-effort erro"><select id="campo-configuracoes.planejar.effort" [^>]*aria-invalid="true"[^>]*>.*?<\/select><span class="msg-erro" id="campo-configuracoes.planejar.effort-erro">inválido<\/span>/,
   );
-  assert.match(erro, /1 campo com erro/);
+  assert.match(
+    erro,
+    /<div class="celula erro"><select id="campo-auditor_automatico.persona_id" [^>]*aria-invalid="true"[^>]*>.*?<\/select><span class="msg-erro" id="campo-auditor_automatico.persona_id-erro">não existe<\/span>/,
+  );
+  assert.match(erro, /2 campos com erro/);
 });
 
 test("o formulário do projeto não tem o link do produto nem os usuários simulados, que eram da Simulação (ticket 02)", () => {

@@ -25,6 +25,7 @@ import {
   menu,
   NOVO,
   pagina,
+  type PersonaDaGrade,
   type ProjetoListado,
   projetoInexistente,
   rascunhoDe,
@@ -61,13 +62,15 @@ const lerAgendador = (form: HTMLFormElement) => ({
  * persona e o effort de cada etapa; a etapa sem persona nem effort fica de fora.
  */
 function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): Rascunho {
+  const lerAlocacao = (caminho: string): Rascunho["auditor_automatico"] => {
+    const persona = Number(valor(form, `[name="${caminho}.persona_id"]`));
+    const effort = valor(form, `[name="${caminho}.effort"]`);
+    return { ...(persona && { persona_id: persona }), ...(effort && { effort: effort as Effort }) };
+  };
   const configuracoes: Rascunho["configuracoes"] = {};
   for (const [etapa] of etapasDoFormulario()) {
-    const persona = Number(valor(form, `[name="configuracoes.${etapa}.persona_id"]`));
-    const effort = valor(form, `[name="configuracoes.${etapa}.effort"]`);
-    if (persona || effort) {
-      configuracoes[etapa] = { ...(persona && { persona_id: persona }), ...(effort && { effort: effort as Effort }) };
-    }
+    const alocacao = lerAlocacao(`configuracoes.${etapa}`);
+    if (alocacao.persona_id || alocacao.effort) configuracoes[etapa] = alocacao;
   }
   const arquivosDeDependencias = valor(form, '[name="arquivos_de_dependencias"]')
     .split("\n")
@@ -82,6 +85,7 @@ function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): 
     preparacao: [...form.querySelectorAll<HTMLInputElement>('[data-lista="preparacao"] input')].map((i) => i.value),
     instalacao: [...form.querySelectorAll<HTMLInputElement>('[data-lista="instalacao"] input')].map((i) => i.value),
     configuracoes,
+    auditor_automatico: lerAlocacao("auditor_automatico"),
   };
 }
 
@@ -250,11 +254,12 @@ function montarProjeto(
   menuHtml: string,
   salvo: ProjetoCadastrado | undefined,
   ambienteEmContainer: boolean,
+  personas: readonly PersonaDaGrade[],
 ): void {
   const rodaNoHost = ambienteEmContainer && salvo !== undefined && !salvo.arquivos_de_dependencias?.length;
   const inicial: Rascunho = salvo ? rascunhoDe(salvo) : NOVO;
   const desenhar = (p: Rascunho, erros: Erros, falha?: string): void => {
-    main.innerHTML = pagina(menuHtml, formularioDeProjeto(p, { novo: !salvo, erros, rodaNoHost, falha }));
+    main.innerHTML = pagina(menuHtml, formularioDeProjeto(p, { novo: !salvo, erros, rodaNoHost, falha, personas }));
     const form = main.querySelector<HTMLFormElement>("[data-projeto]");
     if (!form) return;
     if (salvo) montarRemocao(main, signal, salvo);
@@ -318,6 +323,9 @@ export async function montarConfiguracao(main: HTMLElement, _params: Parametros,
     main.innerHTML = pagina(menuHtml, projetoInexistente(sel.nome));
     return;
   }
-  const { configuracao } = await api<EstadoDoAmbiente>("/api/ambiente", { signal });
-  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container");
+  const [{ configuracao }, personas] = await Promise.all([
+    api<EstadoDoAmbiente>("/api/ambiente", { signal }),
+    api<PersonaDaGrade[]>("/api/personas", { signal }),
+  ]);
+  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container", personas);
 }
