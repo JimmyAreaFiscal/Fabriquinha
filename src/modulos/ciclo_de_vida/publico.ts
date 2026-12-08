@@ -41,6 +41,7 @@ export {
   ajustarSkillDaEtapaNoProjeto,
   criarSkillDeConteudo,
   desfazerAjusteDaSkillNoProjeto,
+  entregarSkillsDaExecucao,
   exigirSkillRetiravelDaEtapa,
   extrairSkillDoGit,
   instalarSkillDaPasta,
