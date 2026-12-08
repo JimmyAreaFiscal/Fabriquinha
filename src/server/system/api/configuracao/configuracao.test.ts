@@ -281,6 +281,24 @@ test("alocação por etapa: grava persona e sobreposição de effort, sem modelo
   assert.equal(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "implementar")?.persona_id, 3);
 });
 
+test("alocação do Auditor automático: grava persona e effort, o GET os traz, e a persona inexistente é recusada sem mudar nada", async () => {
+  const repo = clone();
+  const cadastrado = (await chamar("POST", "/api/projetos", {
+    ...formulario(repo),
+    auditor_automatico: { persona_id: 2, effort: "high" },
+  })) as { persona_auditor_automatico: number; effort_auditor_automatico?: string };
+  assert.equal(cadastrado.persona_auditor_automatico, 2);
+  assert.equal(cadastrado.effort_auditor_automatico, "high");
+  assert.deepEqual(await chamar("GET", "/api/projetos/loja"), cadastrado);
+  const [status, erro] = (await chamar("POST", "/api/projetos/loja", {
+    ...formulario(repo),
+    auditor_automatico: { persona_id: 999 },
+  })) as [number, string];
+  assert.equal(status, 409);
+  assert.match(erro, /999/);
+  assert.deepEqual(await chamar("GET", "/api/projetos/loja"), cadastrado);
+});
+
 test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravação substitui só o que é dela", async () => {
   const repo = clone();
   await chamar("POST", "/api/projetos", formulario(repo));
