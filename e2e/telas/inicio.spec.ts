@@ -1,6 +1,9 @@
-// Início (comparacao-sdlc §9.1, "Board com demanda"): a frase do mês, o que aguarda o Auditor, o que roda e o board só com
-// as demandas em andamento, com as colunas por estado da demanda e, na execução, por estado da rodada; prints a 1440 e
-// 375 px, sem rolagem horizontal da página (abaixo de 1320 px o board rola dentro dele).
+/**
+ * Início (comparacao-sdlc §9.1, "Board com demanda"): a frase do mês, o que aguarda o Auditor, o que roda e o board só com
+ * as demandas em andamento, com as colunas por estado da demanda e, na execução, por estado da rodada; prints a 1440 e
+ * 375 px, sem rolagem horizontal da página (abaixo de 1320 px o board rola dentro dele). As Pendências têm a cor da fase
+ * ou do erro, com contraste legível nos dois temas.
+ */
 import type { Locator, Page } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -12,7 +15,14 @@ import {
   semearPlanejamentoComPi,
   semearTicketAberto,
 } from "../demandas-apoio.ts";
-import { PENDENCIAS_ESPERADAS, semearPendencias } from "../pendencias-apoio.ts";
+import {
+  aparenciaDe,
+  type CorDaPendencia,
+  corDoToken,
+  PENDENCIAS_ESPERADAS,
+  semearPendencias,
+  TOKEN_DA_COR,
+} from "../pendencias-apoio.ts";
 
 /** A sessão autônoma do I-206.T3 com a execução aberta e o grupo do pi gravado: o pi roda. */
 function sessaoRodando(raiz: string): void {
@@ -51,19 +61,16 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
     "/metrics",
   );
 
-  // Aguarda você: o gate do PR da I-206.R1, o ticket falho da I-207 e o gate da I-208; a navegação conta o mesmo.
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(aguarda.locator(".contador")).toHaveText("3");
   await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("3");
   await expect(aguarda.locator(".decisao-motivo")).toHaveText([/^Gate · /, /^Bloqueado · /, /^Gate · /]);
   await expect(aguarda.locator(".decisao").first()).toContainText("PR #7 da rodada aguarda decisão");
 
-  // Rodando: a sessão do I-206.T3.
   const rodando = pagina.getByRole("region", { name: "Rodando" });
   await expect(rodando.locator(".rodando-linha")).toHaveCount(1);
   await expect(rodando.locator(".rodando-linha")).toContainText("I-206.T3");
 
-  // Board: as rodadas da execução nas colunas do estado delas; a concluída I-217 não aparece.
   const regiaoDoBoard = pagina.getByRole("region", { name: "Board" });
   await expect(regiaoDoBoard).toContainText("3 demandas em andamento");
   await expect(regiaoDoBoard).not.toContainText("I-217");
@@ -83,10 +90,6 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   await expect(coluna(pagina, "Aprovação da demanda").locator(".cartao")).toContainText("aguarda você · gate");
   await expect(pagina.locator(".coluna-gate")).toHaveCount(3);
 
-  // Nenhuma largura rola a página na horizontal nem quebra um endereço (I-206, I-206.R1, I-206.T3). A 1440 e a 1320 px
-  // as 11 colunas cabem inteiras, sem texto cortado; abaixo disso (375 px) o board rola dentro dele.
-  // O Início se redesenha a cada 5 s trocando o board inteiro: cada largura se mede numa avaliação só, porque entre duas
-  // chamadas o elemento achado pode já ter saído do DOM e medir zero.
   for (const largura of [1440, 1320, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     const medidas = await pagina.evaluate(() => {
@@ -118,12 +121,10 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
-  // Sem recarregar, a demanda nova aparece na próxima atualização.
   semearDemandaOciosa(fabriquinha.raiz);
   await expect(regiaoDoBoard).toContainText("4 demandas em andamento", { timeout: 10_000 });
   await expect(coluna(pagina, "Aprovação da demanda").locator(".cartao .id")).toHaveText(["I-208", "I-209"]);
 
-  // O cartão do que aguarda leva à página da demanda, e ela volta ao Início.
   await aguarda.getByRole("link", { name: /PR #7 da rodada aguarda decisão/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-206`);
   await expect(nav.getByRole("link", { name: /^Início/ })).toHaveAttribute("aria-current", "page");
@@ -162,7 +163,7 @@ test("sem nada em andamento, o Início diz que nada aguarda nem roda e mostra as
   await expect(pagina.locator(".coluna-vazia")).toHaveCount(11);
 });
 
-test("o Início lista uma Pendência de cada tipo, inclusive o merge final, e a navegação conta as seis", async ({
+test("o Início lista uma Pendência de cada fase e de cada erro, inclusive o merge final, e a navegação conta as oito", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -170,19 +171,11 @@ test("o Início lista uma Pendência de cada tipo, inclusive o merge final, e a 
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   await nav.getByRole("link", { name: "Métricas" }).click();
   await nav.getByRole("link", { name: /^Início/ }).click();
-  const titulos = {
-    gate_humano: "Gate",
-    item_bloqueado: "Bloqueado",
-    dialogo_do_agente: "Diálogo do agente",
-    revisao_parada: "Revisão parada",
-    acao_externa: "Ação externa",
-    despacho_parado: "Despacho parado",
-  };
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
-  await expect(aguarda.locator(".contador")).toHaveText("6");
-  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("6");
+  await expect(aguarda.locator(".contador")).toHaveText("8");
+  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("8");
   await expect(aguarda.locator(".decisao-motivo")).toHaveText(
-    PENDENCIAS_ESPERADAS.map((p) => new RegExp(`^${titulos[p.tipo]} · `)),
+    PENDENCIAS_ESPERADAS.map((p) => aparenciaDe(p.item).rotulo),
   );
   for (const [i, { item }] of PENDENCIAS_ESPERADAS.entries()) {
     await expect(aguarda.locator(".decisao").nth(i)).toContainText(item);
@@ -192,7 +185,150 @@ test("o Início lista uma Pendência de cada tipo, inclusive o merge final, e a 
   );
 });
 
-// Um pi que não termina, para o planejamento seguir ocupando a única vaga enquanto o ciclo recusa o outro ticket.
+interface CartaoMedido {
+  ref: string;
+  rotulo: string;
+  cor: string | undefined;
+  borda: string;
+  corDoRotulo: string;
+  fundo: string;
+}
+
+const COR_DAS_PENDENCIAS: readonly CorDaPendencia[] = ["verde", "amarela", "vermelha"];
+
+const demandaDoItem = (item: string): string => /^I-\d+/.exec(item)?.[0] ?? item;
+
+/** Mede todos os cartões do "Aguarda você" numa avaliação só: o Início se redesenha a cada 5 s e troca os nós. */
+const medirCartoesDoAguarda = (pagina: Page, cores: readonly CorDaPendencia[]): Promise<CartaoMedido[]> =>
+  pagina.evaluate((nomesDeCor) => {
+    const fundoDe = (no: Element | null): string => {
+      for (let atual = no; atual; atual = atual.parentElement) {
+        const fundo = getComputedStyle(atual).backgroundColor;
+        if (fundo !== "transparent" && !fundo.endsWith(", 0)")) return fundo;
+      }
+      return "rgb(255, 255, 255)";
+    };
+    return [...document.querySelectorAll(".bloco-aguarda .decisao")].map((cartao) => {
+      const rotulo = cartao.querySelector(".decisao-motivo");
+      return {
+        ref: cartao.querySelector(".id")?.textContent ?? "",
+        rotulo: rotulo?.textContent ?? "",
+        cor: nomesDeCor.find((nome) => cartao.classList.contains(nome)),
+        borda: getComputedStyle(cartao).borderLeftColor,
+        corDoRotulo: rotulo ? getComputedStyle(rotulo).color : "",
+        fundo: fundoDe(cartao),
+      };
+    });
+  }, cores);
+
+const medirMarcasDoBoard = (pagina: Page): Promise<{ ref: string; cor: string }[]> =>
+  pagina.evaluate(() =>
+    [...document.querySelectorAll(".board-etapas .cartao")].flatMap((cartao) =>
+      [...cartao.querySelectorAll(".pill")]
+        .filter((marca) => marca.textContent.startsWith("aguarda você"))
+        .map((marca) => ({ ref: cartao.querySelector(".id")?.textContent ?? "", cor: getComputedStyle(marca).color })),
+    ),
+  );
+
+function luminanciaRelativa(cor: string): number {
+  const canais = (cor.match(/[\d.]+/g) ?? []).slice(0, 3).map((canal) => {
+    const proporcao = Number(canal) / 255;
+    return proporcao <= 0.03928 ? proporcao / 12.92 : ((proporcao + 0.055) / 1.055) ** 2.4;
+  });
+  if (canais.length < 3) throw new Error(`cor ilegível: ${cor}`);
+  return [0.2126, 0.7152, 0.0722].reduce((soma, peso, i) => soma + peso * (canais[i] ?? 0), 0);
+}
+
+function contraste(texto: string, fundo: string): number {
+  const [maisClara, maisEscura] = [luminanciaRelativa(texto), luminanciaRelativa(fundo)].sort((a, b) => b - a);
+  return ((maisClara ?? 0) + 0.05) / ((maisEscura ?? 0) + 0.05);
+}
+
+test("cada Pendência tem o rótulo «tipo · fase» e a cor da fase ou do erro, igual no cartão, no board, no quadro e no Projeto", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  semearPendencias(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await expect(pagina.getByRole("region", { name: "Aguarda você" }).locator(".decisao")).toHaveCount(
+    PENDENCIAS_ESPERADAS.length,
+  );
+  const cartoes = await medirCartoesDoAguarda(pagina, COR_DAS_PENDENCIAS);
+  const corDoCartaoPorItem = new Map<string, string>();
+  for (const { item } of PENDENCIAS_ESPERADAS) {
+    const { rotulo, cor } = aparenciaDe(item);
+    const token = await corDoToken(pagina, TOKEN_DA_COR[cor]);
+    const cartao = cartoes.find((c) => demandaDoItem(c.ref) === demandaDoItem(item));
+    expect(cartao, item).toMatchObject({ rotulo, cor, borda: token, corDoRotulo: token });
+    corDoCartaoPorItem.set(item, token);
+  }
+
+  const marcasDoBoard = await medirMarcasDoBoard(pagina);
+  expect(marcasDoBoard).toHaveLength(PENDENCIAS_ESPERADAS.length);
+  for (const marca of marcasDoBoard) {
+    const cartao = cartoes.find((c) => c.ref === marca.ref);
+    expect(marca.cor, `a marca do board de ${marca.ref}`).toBe(cartao?.corDoRotulo);
+  }
+
+  await pagina.goto(`${fabriquinha.base}/projects/loja/demandas`);
+  await expect(pagina.locator(".dm-cartao .pill", { hasText: "aguarda você" })).toHaveCount(
+    PENDENCIAS_ESPERADAS.length,
+  );
+  const marcasDoQuadro = await pagina.evaluate(() =>
+    [...document.querySelectorAll(".dm-cartao .pill")]
+      .filter((marca) => marca.textContent.startsWith("aguarda você"))
+      .map((marca) => ({ texto: marca.textContent, cor: getComputedStyle(marca).color })),
+  );
+  await pagina.goto(`${fabriquinha.base}/projects/loja`);
+  await expect(pagina.locator(".pendencias li")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  const marcasDoProjeto = await pagina.evaluate(() =>
+    [...document.querySelectorAll(".pendencias li")].map((linha) => ({
+      item: linha.getAttribute("data-item"),
+      cor: getComputedStyle(linha.querySelector(".pill") ?? linha).color,
+    })),
+  );
+  for (const { item } of PENDENCIAS_ESPERADAS) {
+    const esperada = corDoCartaoPorItem.get(item);
+    expect(marcasDoQuadro.find((m) => m.texto.endsWith(` · ${item}`))?.cor, `o quadro de ${item}`).toBe(esperada);
+    expect(marcasDoProjeto.find((m) => m.item === item)?.cor, `o Projeto de ${item}`).toBe(esperada);
+  }
+});
+
+const TEMAS = [
+  { tema: "dark", nome: "escuro" },
+  { tema: "light", nome: "claro" },
+] as const;
+
+test("o rótulo de cada cor tem contraste de ao menos 4,5:1 contra o cartão nos temas claro e escuro, e cada cor tem print", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  semearPendencias(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/home`);
+  const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
+  await expect(aguarda.locator(".decisao")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  for (const { tema, nome } of TEMAS) {
+    await pagina.evaluate((aplicado) => {
+      document.documentElement.dataset.theme = aplicado;
+    }, tema);
+    await expect(pagina.locator("html")).toHaveAttribute("data-theme", tema);
+    const cartoes = await medirCartoesDoAguarda(pagina, COR_DAS_PENDENCIAS);
+    for (const cor of COR_DAS_PENDENCIAS) {
+      const daCor = cartoes.filter((c) => c.cor === cor);
+      expect(daCor.length, `cartões ${cor}`).toBeGreaterThan(0);
+      for (const cartao of daCor) {
+        expect(
+          contraste(cartao.corDoRotulo, cartao.fundo),
+          `${cartao.rotulo} (${cor}) no tema ${nome}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      const caminho = info.outputPath(`pendencia-${cor}-${nome}.png`);
+      await aguarda.locator(`.decisao.${cor}`).first().screenshot({ path: caminho });
+      await info.attach(`pendencia-${cor}-${nome}`, { path: caminho, contentType: "image/png" });
+    }
+  }
+});
+
 const roteiroDoPiParado: PassoPi[] = [{ termina: "trava" }];
 
 test.describe("I-281 CA-3", () => {
@@ -201,7 +337,6 @@ test.describe("I-281 CA-3", () => {
     pagina,
     fabriquinha,
   }) => {
-    // O agendador a cada minuto: o 1º ciclo (em ~60 s) recusa o I-216.T1 porque o planejamento da I-230 ocupa a vaga.
     test.setTimeout(120_000);
     projeto(fabriquinha.raiz, "UPDATE configuracao SET limite_paralelismo = 1, agendador_ativo = 1, intervalo_min = 1");
     semearTicketAberto(fabriquinha.raiz);
