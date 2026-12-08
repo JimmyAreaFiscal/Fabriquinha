@@ -29,6 +29,7 @@ if (process.env.PI_CODING_AGENT_DIR === undefined) {
 // home vazio; quem precisa de credencial grava a sua.
 const homeDosTestes = mkdtempSync(join(tmpdir(), "fabriquinha-home-"));
 process.env.HOME = homeDosTestes;
+process.env.USERPROFILE = homeDosTestes;
 process.on("exit", () => {
   rmSync(homeDosTestes, { recursive: true, force: true });
 });

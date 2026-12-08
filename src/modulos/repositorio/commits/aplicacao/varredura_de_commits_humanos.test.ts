@@ -10,7 +10,7 @@ import { registrarCommitsHumanosDoTicket, varrerCommitsHumanos } from "./varredu
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

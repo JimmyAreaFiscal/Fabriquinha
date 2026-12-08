@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { linhasReescritasPorCommitDeOrigem } from "./commits_humanos.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

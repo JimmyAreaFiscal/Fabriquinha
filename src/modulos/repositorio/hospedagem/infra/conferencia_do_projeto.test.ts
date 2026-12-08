@@ -17,7 +17,7 @@ import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { conferirProjeto, hospedagemDoRemoto } from "./conferencia_do_projeto.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

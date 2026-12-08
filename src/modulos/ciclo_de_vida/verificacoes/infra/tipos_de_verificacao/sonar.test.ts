@@ -17,12 +17,12 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { exigirGitNoAmbiente } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { analisarSonar, arquivosAlterados, type OpcoesSonar, VerificacaoSonar } from "./sonar.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-sonar-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-sonar-")));
 
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
@@ -31,11 +31,10 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 const bin = join(base, "bin");
 const ARGS = join(base, "scanner.args");
 mkdirSync(bin);
-const scannerFalso = join(bin, "sonar-scanner");
-writeFileSync(
-  scannerFalso,
-  `#!/usr/bin/env node
-const { readFileSync, writeFileSync } = require("node:fs");
+instalarProgramaFalsoEmNode(
+  bin,
+  "sonar-scanner",
+  `const { readFileSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const ARGS = ${JSON.stringify(ARGS)};
 const argumentos = process.argv.slice(2);
@@ -67,7 +66,6 @@ switch (process.env.SCANNER_FALSO) {
 }
 `,
 );
-plataformaDoSistema().gravarLancadoresDoCliDoAgente(scannerFalso);
 process.env.PATH = `${bin}${delimiter}${String(process.env.PATH)}`;
 
 interface Sonar {

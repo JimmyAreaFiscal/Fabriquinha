@@ -561,9 +561,11 @@ test("tempo ativo estourado, saída com código e morte por sinal resolvem falha
     await saida.fim,
     falhaQueExigeOAuditor(`o pi saiu antes de terminar a execução (código 7); veja o log em ${join(saida.dir, "log")}`),
   );
-  const sinal = rodar([{ sigterm: "ignora" }], "autonomo");
-  plataformaDoSistema().encerrarArvoreDeProcessos(sinal.grupoDoPi, "SIGKILL");
-  assert.deepEqual(await sinal.fim, falhaPorServicoReiniciado);
+  if (plataformaDoSistema().processoLideraGrupoProprio) {
+    const sinal = rodar([{ sigterm: "ignora" }], "autonomo");
+    plataformaDoSistema().encerrarArvoreDeProcessos(sinal.grupoDoPi, "SIGKILL");
+    assert.deepEqual(await sinal.fim, falhaPorServicoReiniciado);
+  }
   const ociosa = rodar([{ termina: "assenta" }], "interativo", 0.005);
   assert.equal(await ociosa.fim, undefined);
   assert.match(readFileSync(join(ociosa.dir, "log"), "utf8"), /sessão ociosa por 0.005 min/);
@@ -631,6 +633,12 @@ test("atividade: a ferramenta com o comando ou o caminho, a primeira linha do te
   assert.equal(atividadeDo({ type: "agent_start" }), undefined);
 });
 
+/** Onde o PID não sobrevive à saída do serviço (Windows), o órfão de um teste não é alcançado pelo serviço: o teste o encerra. */
+function encerrarOrfaQueOServicoNaoAlcanca(pid: number): void {
+  const plataforma = plataformaDoSistema();
+  if (!plataforma.identificadorSinalizavelDepoisDeSair) plataforma.encerrarArvoreDeProcessos(pid, "SIGKILL");
+}
+
 /** Um processo de verdade, em grupo próprio quando suportado, que só termina quando alguém o mata. */
 function processoEmGrupoProprio() {
   const processo = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], {
@@ -654,6 +662,7 @@ test("recuperarNaSubida mata o grupo órfão do ticket e fecha o que dependia de
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, grupo_processo) VALUES ('e1', 's1', '2026-10-11T12:00:00.000Z', 0, ${String(daTicket.pgid)})`);
 
     await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
+    encerrarOrfaQueOServicoNaoAlcanca(daTicket.pgid);
 
     const [codigo, sinal] = (await daTicket.morto) as [number | null, NodeJS.Signals | null];
     assert.ok(codigo !== 0 || sinal !== null);

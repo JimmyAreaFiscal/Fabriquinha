@@ -30,7 +30,7 @@ import { comandoQueSaiComCodigo } from "../../../../../comandos_de_shell_para_te
 const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-aprovacao-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-aprovacao-")));
 const hospedagem = hospedagemFalsa(temporario);
 beforeEach(() => {
   hospedagem.zerar();

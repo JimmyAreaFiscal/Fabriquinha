@@ -21,7 +21,7 @@ import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.
 
 const ambiente = new AmbienteHostLocal();
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commit-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commit-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

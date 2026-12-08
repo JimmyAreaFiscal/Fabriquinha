@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
+import { getSystemErrorMap } from "node:util";
 import { delimiter, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
@@ -24,7 +25,14 @@ import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_tes
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
 const harness = new HarnessPi();
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-harness-pi-")));
+
+/** O código negativo que o sistema dá ao ENOENT de um processo que não pôde subir (-2 no POSIX, -4058 no Windows). */
+const CODIGO_DO_ENOENT_DO_SISTEMA = [...getSystemErrorMap()].find(([, [nome]]) => nome === "ENOENT")?.[0];
+
+/** O PATH de um ambiente, qualquer que seja a caixa do nome da variável (`Path` no Windows). */
+const valorDoPath = (env: NodeJS.ProcessEnv): string | undefined =>
+  env[Object.keys(env).find((chave) => chave.toUpperCase() === "PATH") ?? "PATH"];
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-harness-pi-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -127,7 +135,7 @@ test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num dir
     assert.equal(env.GH_TOKEN, undefined);
     assert.equal(env.SYSTEM_ACCESSTOKEN, undefined);
     assert.equal(env.SONAR_TOKEN, undefined);
-    assert.equal(env.PATH, `${join(PACOTE, "bin")}${delimiter}${String(process.env.PATH)}`);
+    assert.equal(valorDoPath(env), `${join(PACOTE, "bin")}${delimiter}${String(process.env.PATH)}`);
     assert.equal(env.FABRIQUINHA_EXECUCAO, undefined);
     assert.equal(env.FABRIQUINHA_ROOT, undefined);
     assert.deepEqual(
@@ -177,7 +185,7 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
     const env = { ...process.env, SEM_VALOR: undefined };
     const pi = harness.lancarProcesso(new AmbienteHostLocal(), [], { cwd: base, env, log }, () => undefined);
     pi.enviar({ type: "prompt", message: "oi" });
-    assert.equal(await pi.saiu, -2);
+    assert.equal(await pi.saiu, CODIGO_DO_ENOENT_DO_SISTEMA);
     await pi.parar();
     assert.match(readFileSync(log, "utf8"), /pi: não foi possível rodar .*nao-existe: spawn .*nao-existe ENOENT/);
   } finally {
@@ -374,7 +382,7 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
     ]);
     assert.ok(!existsSync(dirDaSessao), "o diretório temporário da sessão é apagado");
     for (const nome of credenciais) assert.equal(chamadas[0].env[nome], undefined, nome);
-    assert.equal(chamadas[0].env.PATH, process.env.PATH);
+    assert.equal(valorDoPath(chamadas[0].env), process.env.PATH);
     assert.equal(await new HarnessPi(pi(1)).perguntar("pergunta", undefined, 1000), undefined);
     assert.ok(!chamadas[1]?.args.includes("--model"));
     const quebra = (() => Promise.reject(new Error("spawn pi ENOENT"))) as unknown as typeof executar;

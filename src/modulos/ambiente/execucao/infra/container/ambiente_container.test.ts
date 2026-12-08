@@ -25,7 +25,7 @@ const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => 
   void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
 };
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
 const caminhoOriginal = process.env.PATH;
 const dirDoDockerFalso = join(base, "docker");
 const docker = instalarDockerFalso(dirDoDockerFalso);

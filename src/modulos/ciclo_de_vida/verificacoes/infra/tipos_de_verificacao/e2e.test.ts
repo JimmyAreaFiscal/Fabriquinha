@@ -12,7 +12,7 @@ import {
 import { VerificacaoE2E } from "./e2e.ts";
 
 const ambiente = new AmbienteHostLocal();
-const worktree = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-e2e-")));
+const worktree = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-e2e-")));
 after(() => {
   rmSync(worktree, { recursive: true, force: true });
 });

@@ -29,7 +29,7 @@ import { dirDoPiDoAuditor, PACOTE } from "../../../../shared/infra/isolamento_do
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { comandoQueAcrescentaAoArquivo } from "../../../comandos_de_shell_para_teste.ts";
 
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ciclo-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ciclo-")));
 const hospedagem = hospedagemFalsa(temporario);
 beforeEach(() => {
   hospedagem.zerar();

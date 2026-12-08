@@ -15,7 +15,7 @@ import {
 import { VerificacaoDeFitness } from "./fitness.ts";
 
 const ambiente = new AmbienteHostLocal();
-const worktree = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-fitness-")));
+const worktree = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-fitness-")));
 after(() => {
   rmSync(worktree, { recursive: true, force: true });
 });

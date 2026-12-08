@@ -1,6 +1,6 @@
 // O cenário do planejamento: banco real, git real em repositório temporário e pi falso mínimo, com a demanda I-1 (ticket
 // `planejar` e, se pedido, o plano submetido) e uma predecessora I-2.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -26,6 +26,10 @@ import { reservadoPeloDespacho } from "../reserva_do_despacho.ts";
 import { registrarDependencia, registrarProjeto } from "../demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../falsos/ambiente_falso.ts";
 import { carregarSessoesDoContexto } from "../sessoes_de_teste.ts";
+import {
+  comandoQueExecutaScriptEmNode,
+  comandoQueSaiComCodigo,
+} from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const em = "2026-01-01T00:00:00.000Z";
 const temporario = mkdtempSync(join(tmpdir(), "fabriquinha-planejamento-"));
@@ -60,7 +64,16 @@ export const plano = (criterios = CRITERIOS) => ({
 
 /** Preparação: marca `preparado`; com o arquivo `quebra` na raiz, falha só em rodadas/1. */
 function preparacao(raiz: string): string {
-  return `[ -e ${raiz}/quebra ] && [ "$(basename "$PWD")" = 1 ] && exit 1; touch preparado; true`;
+  const script = join(raiz, "preparacao.cjs");
+  writeFileSync(
+    script,
+    `const { existsSync, writeFileSync } = require("node:fs");
+const { basename, join } = require("node:path");
+if (existsSync(join(${JSON.stringify(raiz)}, "quebra")) && basename(process.cwd()) === "1") process.exit(1);
+writeFileSync("preparado", "");
+`,
+  );
+  return comandoQueExecutaScriptEmNode(script);
 }
 
 function demanda(id: string, estado: string, extra: object = {}) {
@@ -98,8 +111,8 @@ export function cenarioDePlanejamento({
     etapas: [],
     verificacoes: {
       preparacao: [preparacao(c.raiz)],
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const base = {

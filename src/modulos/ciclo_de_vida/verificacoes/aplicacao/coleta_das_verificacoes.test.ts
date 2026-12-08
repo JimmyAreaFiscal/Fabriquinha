@@ -11,7 +11,7 @@ import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_f
 import { Projeto } from "../../../demandas/publico.ts";
 import { coletarVerificacoes } from "./coleta_das_verificacoes.ts";
 import { exigirGitNoAmbiente } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 import {
   comandoQueEscreveArquivo,
   comandoQueExecutaScriptEmNode,
@@ -26,18 +26,17 @@ const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGi
   });
 
 const ambiente = new AmbienteHostLocal();
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-verificacoes-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-verificacoes-")));
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const bin = join(base, "bin");
 mkdirSync(bin);
-const scannerFalso = join(bin, "sonar-scanner");
-writeFileSync(
-  scannerFalso,
-  `#!/usr/bin/env node
-const { existsSync, mkdirSync, writeFileSync } = require("node:fs");
+instalarProgramaFalsoEmNode(
+  bin,
+  "sonar-scanner",
+  `const { existsSync, mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 const prefixo = "-Dsonar.working.directory=";
 const trabalho = process.argv.find((argumento) => argumento.startsWith(prefixo)).slice(prefixo.length);
@@ -47,7 +46,6 @@ if (process.env.SCANNER_FALSO === "relatorio-ilegivel") mkdirSync(relatorio);
 else writeFileSync(relatorio, "ceTaskId=AX1\\n");
 `,
 );
-plataformaDoSistema().gravarLancadoresDoCliDoAgente(scannerFalso);
 process.env.PATH = `${bin}${delimiter}${String(process.env.PATH)}`;
 
 let status: string;

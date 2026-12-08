@@ -56,7 +56,7 @@ Caminhos do plano que a rodada não tocou:
 
 A Fabriquinha rodou cada fitness function na worktree antes desta execução:
 
-- **f** (d): `true` saiu com código 0; log `f.log`
+- **f** (d): `exit 0` saiu com código 0; log `f.log`
 
 Os logs, em arquivos que você lê:
 

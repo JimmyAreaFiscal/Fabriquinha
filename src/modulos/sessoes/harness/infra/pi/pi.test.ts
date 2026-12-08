@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { confianca } from "./pi.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-pi-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pi-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

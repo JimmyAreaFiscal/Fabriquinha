@@ -686,7 +686,7 @@ test("removerProjeto apaga as tabelas da demanda do projeto sem erro de chave es
   banco.close();
 });
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });

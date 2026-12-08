@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
@@ -8,12 +8,13 @@ import { basename, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { setTimeout as esperar } from "node:timers/promises";
 import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import type { Hospedagem } from "../../git/publico.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { integrarPR, lerPR, PADROES_DA_ESPERA_DO_PR, publicarPRDe, verificarPR } from "./pr.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-pr-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pr-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -455,7 +456,15 @@ test("estado de PR desconhecido do gh ou do az Ã© erro, na leitura e na publicaÃ
   );
   const az = cenario("azure-devops");
   hospedagem.abrirPr({ head: BRANCH, base: "main", titulo: "t", corpo: "", estado: "aberto" });
-  const lista = JSON.parse(execFileSync("az", ["repos", "pr", "list", "--source-branch", BRANCH]).toString()) as {
+  const { programa, argumentos, windowsVerbatimArguments } = plataformaDoSistema().resolverExecutavel(
+    "az",
+    ["repos", "pr", "list", "--source-branch", BRANCH],
+    process.env,
+  );
+  const lista = JSON.parse(
+    spawnSync(programa, argumentos, { encoding: "utf8", windowsVerbatimArguments: windowsVerbatimArguments ?? false })
+      .stdout,
+  ) as {
     status: string;
   }[];
   hospedagem.responder("repos pr list", JSON.stringify(lista.map((p) => ({ ...p, status: "notSet" }))));

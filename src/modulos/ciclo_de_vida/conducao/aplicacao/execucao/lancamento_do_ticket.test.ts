@@ -40,7 +40,7 @@ test("revisar_rodada traz só as duas skills do catálogo (CA-3)", () => {
   });
   assert.deepEqual(
     flags(args, "--skill"),
-    ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"].map((s) => `${PACOTE}/skills/${s}`),
+    ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"].map((s) => join(PACOTE, "skills", s)),
   );
 });
 
@@ -65,7 +65,7 @@ test("pacote real: skills na ordem do catálogo (CA-12)", () => {
     const args = argumentosDoAgenteDoTicket({ ...base, ticket: ticket({ etapa }), etapasDoProjeto: [] });
     assert.deepEqual(
       flags(args, "--skill"),
-      skillsDaEtapaDemanda(etapa).map((s) => `${PACOTE}/skills/${s}`),
+      skillsDaEtapaDemanda(etapa).map((s) => join(PACOTE, "skills", s)),
     );
   }
 });

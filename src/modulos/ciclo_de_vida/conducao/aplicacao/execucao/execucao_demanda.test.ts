@@ -67,6 +67,12 @@ function processoEstaVivo(pid: number): boolean {
   }
 }
 
+/** Onde o PID não sobrevive à saída do serviço (Windows), o órfão de um teste não é alcançado pelo serviço: o teste o encerra. */
+function encerrarOrfaQueOServicoNaoAlcanca(pid: number): void {
+  const plataforma = plataformaDoSistema();
+  if (!plataforma.identificadorSinalizavelDepoisDeSair) plataforma.encerrarArvoreDeProcessos(pid, "SIGKILL");
+}
+
 /** A execução aberta que tem o token do agente, pela lista das Sessões. */
 const execucaoVivaDoToken = (banco: DatabaseSync, token: string): string | undefined =>
   montarSessoesDeAgente({ banco })
@@ -613,6 +619,7 @@ test("CA-8: execução órfã (sem condutor) leva SIGKILL no grupo e é encerrad
     return { ...estado, sessoes: sessoesNovas, execucoes: iniciarExecucao(sessoesNovas, estado.execucoes, execucao) };
   });
   interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1));
+  encerrarOrfaQueOServicoNaoAlcanca(pgid);
   await morreu;
   const [e] = sessoes(1).execucoes;
   assert.deepEqual([e?.falha, motivoDe(banco, 1), e?.fim !== null], [true, "interrompida pelo Auditor", true]);
@@ -654,6 +661,7 @@ test("CA-10, CA-14: reinício mata o grupo gravado e falha as abertas (com ou se
   abrirOrfa(2, "e-sem-grupo");
   const antes = carregarDemanda(banco, "I-1");
   await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
+  encerrarOrfaQueOServicoNaoAlcanca(filho.pid ?? 0);
   await morreu;
   for (const t of [1, 2]) {
     const [e] = sessoes(t).execucoes;
@@ -877,15 +885,22 @@ test("I-246 CA-1: aguardarTodos espera o condutor gravar o fim, e o ticket falha
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
 });
 
-test("I-246: pi morto por sinal antes do SIGTERM do serviço também grava 'serviço reiniciado'", async () => {
-  const { banco, sessoes, piFalso } = await cenario();
-  piFalso.roteirizar([{ ...PASSO_PI, termina: "nunca" }]);
-  const fim = conduzirImplementar(banco, 1);
-  plataformaDoSistema().encerrarArvoreDeProcessos(await grupoDoPi(sessoes, 1), "SIGTERM");
-  await fim;
-  assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
-  assert.equal(motivoDe(banco, 1), "serviço reiniciado");
-});
+const PULAR_MORTE_POR_SINAL_NO_WINDOWS =
+  !plataformaDoSistema().processoLideraGrupoProprio && "morte por sinal só existe no POSIX";
+
+test(
+  "I-246: pi morto por sinal antes do SIGTERM do serviço também grava 'serviço reiniciado'",
+  { skip: PULAR_MORTE_POR_SINAL_NO_WINDOWS },
+  async () => {
+    const { banco, sessoes, piFalso } = await cenario();
+    piFalso.roteirizar([{ ...PASSO_PI, termina: "nunca" }]);
+    const fim = conduzirImplementar(banco, 1);
+    plataformaDoSistema().encerrarArvoreDeProcessos(await grupoDoPi(sessoes, 1), "SIGTERM");
+    await fim;
+    assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
+    assert.equal(motivoDe(banco, 1), "serviço reiniciado");
+  },
+);
 
 test("I-246 CA-4: condutor que não termina no limite é morto, grava 'serviço reiniciado' e nada fica vivo", async () => {
   const { banco, sessoes, piFalso } = await cenario();

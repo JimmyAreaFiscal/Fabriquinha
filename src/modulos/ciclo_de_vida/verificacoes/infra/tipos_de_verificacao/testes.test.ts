@@ -16,7 +16,7 @@ import {
 import { type EntradaDeTestes, VerificacaoDeTestes } from "./testes.ts";
 
 const ambiente = new AmbienteHostLocal();
-const worktree = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-comandos-")));
+const worktree = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-comandos-")));
 after(() => {
   rmSync(worktree, { recursive: true, force: true });
 });

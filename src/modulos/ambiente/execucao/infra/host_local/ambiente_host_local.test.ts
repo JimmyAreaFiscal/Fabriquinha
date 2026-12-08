@@ -13,7 +13,7 @@ import { AmbienteHostLocal } from "./ambiente_host_local.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-")));
 after(() => {
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
 });
 
 const ambiente = new AmbienteHostLocal();

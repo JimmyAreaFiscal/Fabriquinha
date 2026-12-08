@@ -1,5 +1,5 @@
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, openSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { win32 } from "node:path";
 import { ErroDeRegra } from "../../nucleo/erros.ts";
@@ -151,6 +151,14 @@ export function criarWindows({
         );
       }
     },
+    sincronizarDiretorio: () => undefined,
+    abrirArquivoSemSeguirLink(caminho) {
+      if (lstatSync(caminho).isSymbolicLink()) {
+        throw Object.assign(new Error(`ELOOP: link simbólico, open '${caminho}'`), { code: "ELOOP" });
+      }
+      return openSync(caminho, "r");
+    },
+    caminhoDoArquivoAberto: (_descritor, caminho) => realpathSync.native(caminho),
   };
 }
 

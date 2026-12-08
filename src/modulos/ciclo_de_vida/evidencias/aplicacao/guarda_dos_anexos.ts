@@ -1,10 +1,11 @@
 // A guarda dos anexos de uma evidência (F3 §5, passos 4 e 6): origem, classe e limite de cada arquivo, e a guarda.
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readlinkSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, readSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { guardarArquivos } from "../../../../shared/armazenamento/arquivos.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { type Classe, LIMITE, MIME_HTML, MIME_TEXTO, type RegraArquivos } from "../nucleo/schemas.ts";
 
 /** Um anexo guardado por conteúdo (F2 §5.1); `nome` é o nome original, que o `dados` referencia. */
@@ -107,7 +108,7 @@ function origemReal(raiz: string): string {
 function abrir(caminho: string, origens: Origens, abrirEm: string = caminho): number {
   let fd: number;
   try {
-    fd = openSync(abrirEm, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = plataformaDoSistema().abrirArquivoSemSeguirLink(abrirEm);
   } catch (error_) {
     const { code } = error_ as NodeJS.ErrnoException;
     if (code === "ELOOP") {
@@ -122,7 +123,7 @@ function abrir(caminho: string, origens: Origens, abrirEm: string = caminho): nu
     // O kernel dá o caminho do inode aberto, sem link algum. `realpath` aqui reabriria pelo nome e voltaria a
     // corrida. Se o arquivo foi trocado depois da abertura, vem com " (deleted)": é o último lugar dele, e o
     // conteúdo é o que estava lá.
-    const alvo = readlinkSync(`/proc/self/fd/${String(fd)}`);
+    const alvo = plataformaDoSistema().caminhoDoArquivoAberto(fd, abrirEm);
     if (![origens.worktree, origens.saida].some((raiz) => dentro(origemReal(raiz), alvo))) {
       throw new ErroDeRegra(`${caminho} está fora ${origens.fora}`, `copie-o para ${origens.copie}`);
     }

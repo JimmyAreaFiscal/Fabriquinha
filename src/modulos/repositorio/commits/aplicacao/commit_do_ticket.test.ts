@@ -13,7 +13,7 @@ import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_f
 import { acharCommitComMarca, commitarTicket, type PedidoDeCommit } from "./commit_do_ticket.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commit-demanda-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commit-demanda-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
