@@ -4,6 +4,7 @@ export const DEFINICAO_DO_PLANEJAR = {
   nome: "planejar",
   objetivo: "Dividir a demanda em rodadas e tickets que cubram todos os critérios de aceite.",
   escopo: "demanda",
+  fase: "planejamento",
   executor: "agente_autonomo",
   evidencias: [evidenciaExigida("planejar", "plano", "agente")],
   verificacoes: [],

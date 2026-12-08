@@ -25,6 +25,7 @@ const pendencia = (tipo: PendenciaDoInicio["tipo"], item: string, motivo = "moti
   item,
   motivo,
   acao_esperada: ACAO_DO_TIPO[tipo],
+  fase: "desenvolvimento",
   desde: "2026-11-05T10:00:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja",

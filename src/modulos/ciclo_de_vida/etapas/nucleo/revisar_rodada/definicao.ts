@@ -1,10 +1,10 @@
-// A definição do `revisar_rodada`: a Fabriquinha roda a fitness antes do agente, que confere a rodada e decide o gate.
 import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_REVISAR_RODADA = {
   nome: "revisar_rodada",
   objetivo: "Conferir se a rodada atende os critérios que cita, sem deixar a fitness quebrada.",
   escopo: "rodada",
+  fase: "desenvolvimento",
   executor: "agente_autonomo",
   evidencias: [
     evidenciaExigida("revisar_rodada", "arquivos_alterados", "fabriquinha"),

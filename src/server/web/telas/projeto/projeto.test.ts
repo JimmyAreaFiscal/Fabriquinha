@@ -95,6 +95,7 @@ const pendencia = (tipo: Pendencia["tipo"], item: string, resto: Partial<Pendenc
   item,
   motivo: `Motivo de ${item}`,
   acao_esperada: "decidir_gate",
+  fase: "desenvolvimento",
   desde: "2026-10-28T11:45:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja <api>",

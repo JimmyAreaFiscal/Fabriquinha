@@ -44,6 +44,7 @@ const pendencia = (tipo: TipoPendencia, resto: Partial<PendenciaDoInicio> = {}):
   item: "I-206",
   motivo: `motivo de ${tipo}`,
   acao_esperada: "decidir_gate",
+  fase: "desenvolvimento",
   demanda: "I-206",
   projeto: "loja",
   titulo: "Busca <rápida>",
