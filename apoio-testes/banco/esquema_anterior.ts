@@ -1,5 +1,7 @@
-// O esquema anterior à migração 38 (I-267.R1): os valores antigos de estado, o mapeamento para os novos e a volta de um
-// banco migrado para esse esquema, para o teste que precisa de uma demanda em cada valor antigo antes de migrar.
+/**
+ * O esquema anterior à migração 38 (I-267.R1): os valores antigos de estado, o mapeamento para os novos e a volta de um
+ * banco migrado para esse esquema, para o teste que precisa de uma demanda em cada valor antigo antes de migrar.
+ */
 import { DatabaseSync } from "node:sqlite";
 import { migrar } from "../../src/shared/armazenamento/banco.ts";
 import { ESQUEMA_V36, MIGRACOES, VERSAO_LINHA_DE_BASE } from "../../src/shared/armazenamento/migracoes/migracoes.ts";
@@ -90,7 +92,6 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
   banco.exec("PRAGMA foreign_keys = OFF");
   banco.exec("BEGIN");
   try {
-    // A 52 deu ao estado da demanda a tabela do Processo, e a 53 deixou as colunas antigas sem uso: a volta as lê de lá.
     const doProcesso = (coluna: string) =>
       `(SELECT p.${coluna} FROM processo_demanda p WHERE p.demanda_id = demanda.id)`;
     copiar("demanda", {
@@ -98,9 +99,8 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       fase_alterada_em: doProcesso("estado_alterado_em"),
       branch: doProcesso("branch"),
     });
-    // A 56 criou o catálogo de preços e deu ao Uso a referência do preço da estimativa: a volta apaga as duas.
+    banco.exec("DROP TABLE alteracao_persona; DROP TABLE persona;");
     banco.exec("ALTER TABLE uso_modelo_execucao DROP COLUMN preco_id; DROP TABLE preco_do_modelo;");
-    // A 54 deu à Configuração do Ambiente a tabela própria: a volta a apaga, e a 45 abaixo apaga as colunas antigas.
     banco.exec("DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;");
     copiar("rodada", { fase: voltaDoMapeamento("estado", ESTADO_NOVO_DA_RODADA) });
     copiar("ticket_demanda", {
@@ -114,14 +114,11 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       retomadas_automaticas: "0",
     });
     copiar("configuracao_etapa_projeto", { etapa: voltaDoMapeamento("etapa", ETAPA_NOVA) });
-    // A 41 deu o gate à decisão, trocou 'recusado' por 'reprovado' e removeu o histórico dos gates antigos.
     copiar("decisao_ticket", { resultado: "CASE resultado WHEN 'reprovado' THEN 'recusado' ELSE resultado END" });
-    // A 50 deu ao processo o hash do token da API do agente: a volta apaga o índice e a coluna.
     banco.exec(`
       DROP INDEX ux_processo_do_trabalho_hash_do_token;
       ALTER TABLE processo_do_trabalho DROP COLUMN hash_do_token;
     `);
-    // A 49 renomeou a tabela dos commits humanos posteriores e os índices dela: a volta devolve os nomes antigos.
     banco.exec(`
       ALTER TABLE commit_humano_posterior RENAME TO retrabalho_demanda;
       DROP INDEX ix_commit_humano_posterior_origem;
@@ -129,22 +126,17 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       CREATE INDEX ix_retrabalho_demanda_origem ON retrabalho_demanda(demanda_id, ticket_origem_id);
       CREATE INDEX ix_retrabalho_demanda_alterador ON retrabalho_demanda(alterador_demanda_id, ticket_id);
     `);
-    // A 47 criou o Plano com versões e os arquivos previstos de rodada e demanda: a volta apaga as três tabelas.
     banco.exec(`
       DROP TABLE versao_plano;
       DROP TABLE arquivo_previsto_rodada;
       DROP TABLE arquivo_previsto_demanda;
     `);
-    // A 60 deu à Fabriquinha o nome da instância: a volta apaga a tabela dele.
     banco.exec("DROP TABLE instancia_da_fabriquinha;");
-    // A 59 deu à instalação das dependências a lista própria: a volta a apaga.
     banco.exec("DROP TABLE comando_instalacao_projeto;");
-    // A 58 trocou a imagem do Ambiente do projeto pelos arquivos de dependências: a volta devolve a coluna da imagem, vazia, e apaga a nova.
     banco.exec(`
       ALTER TABLE projeto ADD COLUMN imagem_do_ambiente TEXT CHECK (imagem_do_ambiente IS NULL OR length(imagem_do_ambiente) > 0);
       ALTER TABLE projeto DROP COLUMN arquivos_de_dependencias;
     `);
-    // A 45 abriu o conjunto de Ambientes em container: a volta apaga a tabela e as colunas novas.
     banco.exec(`
       DROP TABLE ambiente;
       ALTER TABLE configuracao DROP COLUMN ambiente_tipo;
@@ -154,7 +146,6 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       ALTER TABLE projeto DROP COLUMN imagem_do_ambiente;
       ALTER TABLE processo_do_trabalho DROP COLUMN ambiente_id;
     `);
-    // A 46 criou `uso_declarado` e fez `trabalho_nao_gerenciado` apontar para ele: a volta recria a tabela sem a FK. A 42 renomeou as tabelas da sessão (e os índices delas) e deu `grupo_processo` à avaliação: a volta desfaz tudo.
     banco.exec(`
       CREATE TABLE sessao_externa_demanda (
         ferramenta TEXT NOT NULL,
@@ -174,12 +165,10 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       CREATE INDEX ix_execucao_sessao_sessao ON execucao_sessao(sessao_id);
       ALTER TABLE avaliacao DROP COLUMN grupo_processo;
     `);
-    // A 40 criou `tentativa` e tirou `erro` das execuções: a volta apaga as Tentativas e devolve a coluna vazia.
     banco.exec(`
       DROP TABLE tentativa;
       ALTER TABLE execucao_sessao ADD COLUMN erro TEXT CHECK (erro IS NULL OR length(erro) > 0);
     `);
-    // A 43 tirou o PR do encerramento para `pull_request`: a volta devolve o PR final às colunas e apaga a tabela.
     copiar("encerramento_demanda", {
       pr_numero:
         "(SELECT numero FROM pull_request p WHERE p.demanda_id = encerramento_demanda.demanda_id AND p.rodada_id IS NULL)",
@@ -211,7 +200,6 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       banco.exec(`ALTER TABLE ${tabela}_antiga RENAME TO ${tabela}`);
     }
     banco.exec(criacaoAnterior(esquemaAnterior, "decisao_ticket_historico", "decisao_ticket_historico"));
-    // A 39 renomeou duas colunas de `projeto` e tirou o cursor: o cursor fica só em `varredura_base`, onde a 39 o deixa.
     banco.exec(`
       ALTER TABLE projeto RENAME COLUMN raiz_git TO repo;
       ALTER TABLE projeto RENAME COLUMN chave_sonarqube TO sonar_project_key;
