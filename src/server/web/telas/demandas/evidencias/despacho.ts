@@ -1,5 +1,13 @@
 import { renderizadorDaComprovacaoDeCriterios, renderizadorDosCriteriosDeAceite } from "./criterios.ts";
 import {
+  renderizadorDaAulaDeCodigo,
+  renderizadorDaMensagemDoPr,
+  renderizadorDoDesenhoDeSolucao,
+  renderizadorDoPrAberto,
+  renderizadorDoPrototipo,
+  renderizadorDoVideoDeDemonstracao,
+} from "./documentos.ts";
+import {
   renderizadorDaExecucaoDeTestes,
   renderizadorDaExplicacaoDeFitness,
   renderizadorDaMatrizFitness,
@@ -38,6 +46,12 @@ const renderizadores: Partial<Record<string, Renderizador>> = {
   analise_seguranca: renderizadorDaAnaliseDeSeguranca,
   relatorio_produtividade: renderizadorDaProdutividade,
   comportamento: renderizadorDoComportamento,
+  desenho_solucao: renderizadorDoDesenhoDeSolucao,
+  pr_aberto: renderizadorDoPrAberto,
+  mensagem_pr: renderizadorDaMensagemDoPr,
+  prototipo: renderizadorDoPrototipo,
+  aula_codigo: renderizadorDaAulaDeCodigo,
+  video_demonstracao: renderizadorDoVideoDeDemonstracao,
 };
 
 export const despachoDaEvidencia = (

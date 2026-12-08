@@ -2861,6 +2861,20 @@ svg.barras :not(.hit) {
 .ev-conteudo .ev-id {
   white-space: nowrap;
 }
+.ev-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ev-markdown > :first-child {
+  margin-top: 0;
+}
+.ev-markdown > :last-child {
+  margin-bottom: 0;
+}
+.ev-markdown pre {
+  overflow-x: auto;
+  max-width: 100%;
+}
 .ev-sem-rodada {
   color: var(--danger);
   background: var(--danger-bg);
