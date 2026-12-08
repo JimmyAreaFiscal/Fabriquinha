@@ -18,6 +18,7 @@ import {
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
 import { EM_ALERTA, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { despachoDaEvidencia } from "./evidencias/despacho.ts";
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
 
@@ -162,14 +163,15 @@ function resumoDaEvidencia({ tipo, dados }: Evidencia): { texto: string; classe:
  * As evidências em chips, junto de quem as gerou (CA-10). O chip abre na caixa os anexos e os dados, guardados no
  * `<template>` ao lado; a imagem anexada e o HTML ganham chip próprio, porque são o que o Auditor quer ver.
  */
-function chipsDasEvidencias(evidencias: readonly Evidencia[]): string {
+function chipsDasEvidencias(evidencias: readonly Evidencia[], criterios: readonly CriterioDeAceite[] = []): string {
   const chips = evidencias.flatMap((e) => {
     const nome = tipoDaEvidencia(e.tipo);
     const { texto, classe } = resumoDaEvidencia(e);
     const anexos = e.anexos.map(
       (a) => `<li><a class="link" href="${escapar(a.link)}" target="_blank" rel="noopener">${escapar(a.nome)}</a></li>`,
     );
-    const conteudo = `${anexos.length > 0 ? `<ul class="dm-anexos">${anexos.join("")}</ul>` : ""}<pre class="dm-dados">${escapar(JSON.stringify(e.dados, null, 2))}</pre>`;
+    const visualizacao = despachoDaEvidencia(e.tipo, e.dados, e.no_formato, { criterios });
+    const conteudo = `${anexos.length > 0 ? `<ul class="dm-anexos">${anexos.join("")}</ul>` : ""}<div class="dm-dados">${visualizacao}</div>`;
     return [
       `<button type="button" class="dm-chip${classe}" data-evidencia="${escapar(`${nome} · ${e.ticket ?? e.rodada ?? "demanda"}`)}">${texto}</button><template>${conteudo}</template>`,
       ...e.anexos
@@ -655,6 +657,8 @@ export function pagina(p: PaginaDaDemanda): string {
   const naAprovacao = d.estado === "gate_demanda";
   const evidenciasDaDemanda = chipsDasEvidencias(
     p.evidencias.filter((e) => e.rodada === undefined && e.ticket === undefined),
+    (evidenciaDaDemanda(p, "criterios_aceite")?.dados as { criterios?: CriterioDeAceite[] } | undefined)?.criterios ??
+      [],
   );
   const lateral = [
     pendenciasDaPagina(p),

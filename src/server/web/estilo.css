@@ -2639,10 +2639,63 @@ svg.barras :not(.hit) {
   color: var(--danger);
 }
 .dm-dados {
+  min-width: 0;
+  max-width: 100%;
+  overflow: auto;
+}
+.dm-evidencia-generica,
+.dm-evidencia-objeto,
+.dm-evidencia-lista {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dm-evidencia-objeto {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin: 0;
+}
+.dm-evidencia-objeto > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
+  gap: var(--s-3);
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+.dm-evidencia-objeto dt {
+  color: var(--muted);
+  font-weight: var(--w-strong);
+}
+.dm-evidencia-objeto dd {
+  min-width: 0;
+  margin: 0;
+}
+.dm-evidencia-lista {
+  margin: 0;
+  padding-left: var(--s-5);
+}
+.dm-evidencia-tabela {
   max-width: 100%;
   overflow-x: auto;
-  white-space: pre-wrap;
+}
+.dm-evidencia-tabela table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.dm-evidencia-tabela th,
+.dm-evidencia-tabela td {
+  padding: var(--s-2);
+  border: 1px solid var(--line);
   overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: top;
+}
+.dm-evidencia-tabela th {
+  color: var(--muted);
+  font-weight: var(--w-strong);
+}
+.caixa-corpo > * {
+  flex-shrink: 0;
 }
 
 /* Demandas: a página em mesa — a lateral fixa com o contexto, a linha do tempo dos tickets no centro. */
