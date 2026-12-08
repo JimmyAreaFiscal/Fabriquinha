@@ -43,6 +43,7 @@ export type Dialogo = PedidoDeExtensao & {
   expiraEm?: string;
   pergunta?: true;
   multiSelect?: boolean;
+  recommendedOption?: number;
   descricoes?: (string | undefined)[];
 };
 
@@ -95,10 +96,12 @@ export function daPergunta(
 ): Partial<Dialogo> | undefined {
   const args = [...emExecucao].find((a) => a.question === evento.title);
   if (!args) return undefined;
-  const opcoes = (args.options ?? []) as { description?: string }[];
+  const opcoes = (args.options ?? []) as { description?: string; recommended?: boolean }[];
+  const recommendedOption = opcoes.findIndex((opcao) => opcao.recommended === true);
   return {
     pergunta: true,
     multiSelect: Boolean(args.multiSelect),
+    ...(recommendedOption >= 0 && { recommendedOption }),
     descricoes: opcoes.map((o) => o.description),
     message: args.details as string | undefined,
   };
