@@ -267,4 +267,69 @@ test("sem eventos produz taxas sem dados", () => {
   InteracaoDoAuditor.parse(resultado);
   assert.ok(resultado.etapas.every((etapa) => etapa.percentual === null));
   assert.ok(resultado.gates.every((gate) => gate.aprovadoSemMudanca === null));
+  assert.deepEqual(resultado.artefatos, []);
+});
+
+test("artefatos: taxa de abertura e de leitura até o fim por tipo, com o PR só de abertura", () => {
+  const inicio = inicioDaMedicao(banco);
+  const instante = new Date(Date.parse(inicio) + 1000).toISOString();
+  const mes = mesDe(instante);
+  registrarProjeto(banco, {
+    nome: "loja",
+    raiz_git: "/repos/loja",
+    branch_base: "main",
+    hospedagem: "github",
+    chave_sonarqube: "loja",
+  });
+  const demandas = ["I-1", "I-2", "I-3", "I-4"];
+  for (const id of demandas)
+    banco.exec(`INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)
+      VALUES ('${id}', 'loja', 'Título', 'problema', 'd', 'em_execucao', '${instante}', 'f', 's', 1, 'b-${id}');
+      INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('p-${id}', '${id}', 'plano', '{}', '${instante}');`);
+  banco.exec(`INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'planejar', 'concluido', '${instante}');
+    INSERT INTO rodada VALUES ('I-1', 1, 't', 'implementar', '${instante}', 0, 'b');
+    INSERT INTO evidencia_demanda (id, demanda_id, ticket_id, tipo, dados, em) VALUES ('d1', 'I-1', 1, 'desenho_solucao', '{}', '${instante}');
+    INSERT INTO evidencia_demanda (id, demanda_id, rodada_id, tipo, dados, em) VALUES ('pr1', 'I-1', 1, 'pr_aberto', '{}', '${instante}');
+    INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('antiga', 'I-2', 'aula_codigo', '{}', '${new Date(Date.parse(inicio) - 1000).toISOString()}');
+    INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('aula', 'I-3', 'aula_codigo', '{}', '${instante}');`);
+  const evento = (tipo: "abertura_de_artefato" | "fim_de_artefato", demanda: string, resto: object) =>
+    gravarEventoDeInteracao(banco, {
+      tipo,
+      projeto: "loja",
+      demanda,
+      instante,
+      tipoDeArtefato: "plano",
+      classe: "dados",
+      ...resto,
+    });
+  evento("abertura_de_artefato", "I-1", {});
+  evento("abertura_de_artefato", "I-1", {});
+  evento("fim_de_artefato", "I-1", {});
+  evento("abertura_de_artefato", "I-2", {});
+  evento("fim_de_artefato", "I-3", {});
+  evento("abertura_de_artefato", "I-1", { tipoDeArtefato: "desenho_solucao", ticket: "I-1.T1" });
+  evento("abertura_de_artefato", "I-1", { tipoDeArtefato: "pr", rodada: "I-1.R1", classe: "pr" });
+  const cicloDeVida = {
+    andamentos: () =>
+      [...demandas, "I-9"].map((id) => ({
+        demanda: { id, projeto: id === "I-9" ? "site" : "loja" },
+        tickets: [],
+        decisoes: [],
+      })),
+  } as unknown as CicloDeVida;
+  const resultado = consultarInteracaoDoAuditor(
+    banco,
+    cicloDeVida,
+    { projeto: "loja", de: mes, ate: mes },
+    { agora: () => instante },
+  );
+  InteracaoDoAuditor.parse(resultado);
+  assert.deepEqual(resultado.artefatos, [
+    { tipo: "aula_codigo", gerados: 1, abertos: 0, lidosAteOFim: 0, taxaDeAbertura: 0, taxaDeLeituraAteOFim: null },
+    { tipo: "desenho_solucao", gerados: 1, abertos: 1, lidosAteOFim: 0, taxaDeAbertura: 100, taxaDeLeituraAteOFim: 0 },
+    { tipo: "plano", gerados: 4, abertos: 2, lidosAteOFim: 1, taxaDeAbertura: 50, taxaDeLeituraAteOFim: 50 },
+    { tipo: "pr", gerados: 1, abertos: 1, lidosAteOFim: null, taxaDeAbertura: 100, taxaDeLeituraAteOFim: null },
+    { tipo: "pr_aberto", gerados: 1, abertos: 0, lidosAteOFim: 0, taxaDeAbertura: 0, taxaDeLeituraAteOFim: null },
+  ]);
 });

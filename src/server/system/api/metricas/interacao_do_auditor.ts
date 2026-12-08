@@ -4,13 +4,17 @@ import {
   type Decisao,
   EtapaTicket,
   etapaDonaDoGate,
+  evidenciasDoTipoDasDemandas,
   MOTIVO_APROVACAO_AUTOMATICA_PR,
   Periodo,
+  TipoEvidencia,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   inicioDaMedicao,
+  lerEventosDeArtefato,
   lerEventosDeInteracao,
   type EventoDeInteracao,
+  TIPO_DE_ARTEFATO_PR,
 } from "../../../../modulos/interacao/publico.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import type { FiltroDeMetricas } from "../contrato/metricas.ts";
@@ -65,6 +69,67 @@ function classificarMudancas(decisao: Decisao, eventos: readonly EventoDeInterac
   return mudancas;
 }
 
+const percentual = (parte: number, total: number) => (total === 0 ? null : (100 * parte) / total);
+
+const chaveDoArtefato = (demanda: string, tipo: string, dono: string) => `${demanda}|${tipo}|${dono}`;
+
+function donoDaEvidencia(evidencia: { demanda_id: string; ticket_id: number | null; rodada_id: number | null }) {
+  if (evidencia.ticket_id !== null) return `${evidencia.demanda_id}.T${String(evidencia.ticket_id)}`;
+  if (evidencia.rodada_id !== null) return `${evidencia.demanda_id}.R${String(evidencia.rodada_id)}`;
+  return "";
+}
+
+function artefatosGeradosPorTipo(
+  banco: DatabaseSync,
+  demandas: readonly string[],
+  { de, ate }: { de: string; ate: string },
+): Map<string, Set<string>> {
+  const geradosPorTipo = new Map<string, Set<string>>();
+  if (demandas.length === 0) return geradosPorTipo;
+  for (const tipo of TipoEvidencia.options) {
+    for (const evidencia of evidenciasDoTipoDasDemandas(banco, { demandas, tipo })) {
+      if (evidencia.em < de || evidencia.em >= ate) continue;
+      const dono = donoDaEvidencia(evidencia);
+      const nomes = tipo === "pr_aberto" ? [tipo, TIPO_DE_ARTEFATO_PR] : [tipo];
+      for (const nome of nomes) {
+        const chaves = geradosPorTipo.get(nome) ?? new Set<string>();
+        chaves.add(chaveDoArtefato(evidencia.demanda_id, nome, dono));
+        geradosPorTipo.set(nome, chaves);
+      }
+    }
+  }
+  return geradosPorTipo;
+}
+
+function consultarArtefatos(
+  banco: DatabaseSync,
+  demandas: readonly string[],
+  recorte: { de: string; ate: string; projeto?: string },
+) {
+  const geradosPorTipo = artefatosGeradosPorTipo(banco, demandas, recorte);
+  const abertos = new Set<string>();
+  const lidos = new Set<string>();
+  for (const evento of lerEventosDeArtefato(banco, { ...recorte, ate: "9999-12-31T00:00:00.000Z" })) {
+    const chave = chaveDoArtefato(evento.demanda, evento.tipoDeArtefato, evento.ticket ?? evento.rodada ?? "");
+    (evento.tipo === "abertura_de_artefato" ? abertos : lidos).add(chave);
+  }
+  return [...geradosPorTipo]
+    .map(([tipo, gerados]) => {
+      const abertosDoTipo = [...gerados].filter((chave) => abertos.has(chave));
+      const lidosDoTipo = abertosDoTipo.filter((chave) => lidos.has(chave));
+      const soAbertura = tipo === TIPO_DE_ARTEFATO_PR;
+      return {
+        tipo: tipo as TipoEvidencia | typeof TIPO_DE_ARTEFATO_PR,
+        gerados: gerados.size,
+        abertos: abertosDoTipo.length,
+        lidosAteOFim: soAbertura ? null : lidosDoTipo.length,
+        taxaDeAbertura: percentual(abertosDoTipo.length, gerados.size),
+        taxaDeLeituraAteOFim: soAbertura ? null : percentual(lidosDoTipo.length, abertosDoTipo.length),
+      };
+    })
+    .toSorted((a, b) => a.tipo.localeCompare(b.tipo));
+}
+
 export function consultarInteracaoDoAuditor(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
@@ -98,8 +163,10 @@ export function consultarInteracaoDoAuditor(
       },
     ]),
   ) as Record<GateMedido, { decisoes: number; semMudanca: number; mudancas: Record<Mudanca, number> }>;
-  for (const resumo of cicloDeVida.andamentos({ arquivadas: true })) {
-    if (recorte.projeto && resumo.demanda.projeto !== recorte.projeto) continue;
+  const andamentos = cicloDeVida
+    .andamentos({ arquivadas: true })
+    .filter((resumo) => !recorte.projeto || resumo.demanda.projeto === recorte.projeto);
+  for (const resumo of andamentos) {
     for (const decisao of resumo.decisoes) {
       if (
         !GATES.includes(decisao.gate as GateMedido) ||
@@ -132,7 +199,13 @@ export function consultarInteracaoDoAuditor(
       for (const mudanca of mudancas) registro.mudancas[mudanca]++;
     }
   }
+  const artefatos = consultarArtefatos(
+    banco,
+    andamentos.map((resumo) => resumo.demanda.id),
+    { ...recorte, de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao },
+  );
   return {
+    artefatos,
     etapas: EtapaTicket.options.map((etapa) => {
       const total = etapas.get(etapa) ?? { recomendadas: 0, total: 0 };
       return {
