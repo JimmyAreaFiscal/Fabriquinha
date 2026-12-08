@@ -399,6 +399,12 @@ test("envio em diálogo: o formulário do método, com Cancelar e Responder", ()
   });
   assert.match(unica, /<span class="opcao-descricao">porque &#60;sim&#62;<\/span><\/button>/);
   assert.equal(unica.match(/opcao-descricao/g)?.length, 1);
+  const recomendada = com({ method: "select", title: "t", options: ["A", "B"], pergunta: true, recommendedOption: 1 });
+  assert.match(
+    recomendada,
+    /<span class="opcao-rotulo">2\. B <span class="opcao-recomendada">Recommended<\/span><\/span>/,
+  );
+  assert.doesNotMatch(/data-opcao="A"[^>]+/.exec(recomendada)?.[0] ?? "", /opcao-recomendada/);
   assert.match(
     unica,
     /<button type="button" class="opcao" data-outros><span class="opcao-rotulo">Outros<\/span><\/button><\/div><textarea name="outro" rows="3" aria-label="Outros" required hidden disabled><\/textarea>/,

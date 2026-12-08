@@ -5,6 +5,7 @@
 
 interface Opcao {
   label: string;
+  recommended?: boolean;
   value?: string;
   description?: string;
 }
@@ -50,11 +51,8 @@ const CANCELADA = "User cancelled the question";
 const opcao = {
   type: "object",
   properties: {
-    label: {
-      type: "string",
-      description:
-        'Display label for the option. If you recommend an option, place it first and append "(Recommended)" to the label.',
-    },
+    label: { type: "string", description: "Display label for the option." },
+    recommended: { type: "boolean", description: "Whether this is the recommended option." },
     value: {
       type: "string",
       description: "Optional machine-readable value returned for the option. Defaults to the label.",
@@ -119,12 +117,15 @@ export default function pergunta(pi: Pi): void {
       "If you need answers to multiple questions, make multiple separate perguntar tool calls instead of combining them into one prompt.",
       'Users will always be able to select "Other" to provide custom text input when options are provided.',
       "Use multiSelect: true only when you need multiple answers to the same question.",
-      'If you recommend a specific option, make it the first option in the list and add "(Recommended)" at the end of the label.',
+      "Set recommended: true on the recommended option when you have one.",
       "Prefer this tool over guessing when requirements, preferences, or implementation choices are unclear.",
       "Use this tool when multiple valid implementation paths exist and the preferred path depends on user choice.",
     ],
     parameters: PARAMETROS,
     async execute(_id, { question, details, options = [], multiSelect }, _sinal, _aoAndar, ctx) {
+      if (options.filter((o) => o.recommended).length > 1) {
+        throw new Error("Only one option can be recommended");
+      }
       if (!ctx.hasUI) return resultado("ask_user_question requires interactive mode UI");
       const rotulos = options.map((o) => o.label.trim()).filter(Boolean);
       if (rotulos.length === 0) {
