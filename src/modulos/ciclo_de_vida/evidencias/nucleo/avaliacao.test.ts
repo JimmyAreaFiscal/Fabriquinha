@@ -271,7 +271,13 @@ test("evidenciasPendentes lista só as obrigatórias ausentes da Etapa do ticket
 
 test("regra do tipo plano: a validação do plano recusa; o erro que não é de regra sobe", () => {
   const ag = agregado();
-  const entrada = submissao("plano", ticket(6), { demanda_id: "I-1", criterios: [], rodadas: [], tickets: [] });
+  const entrada = submissao("plano", ticket(6), {
+    demanda_id: "I-1",
+    criterios: [],
+    decisoes: [],
+    rodadas: [],
+    tickets: [],
+  });
   const com = (validar: () => never) => new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validar);
   assert.equal(
     motivo(
@@ -348,7 +354,7 @@ test("definição congelada: depois do envio a autora também é recusada", () =
 test("plano: só o agente submete, e a validação do plano real recusa fora de planejar", () => {
   const ag = agregado();
   const comValidacaoReal = new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validarPlano);
-  const plano = { demanda_id: "I-1", criterios: ["CA-1"], rodadas: [], tickets: [] };
+  const plano = { demanda_id: "I-1", criterios: ["CA-1"], decisoes: [], rodadas: [], tickets: [] };
   for (const produtor of [AUDITOR, EXTERNO, FABRIQUINHA]) {
     assert.match(
       motivo(comValidacaoReal.avaliar(ag, submissao("plano", ticket(6), plano, produtor))),

@@ -50,6 +50,7 @@ const agente = (execucao: number): Ator => ({ tipo: "agente", trabalho_id: `exec
 const plano = (id: string, titulo: string, rodadas = 1) => ({
   demanda_id: id,
   criterios: ["CA-1"],
+  decisoes: [],
   rodadas: Array.from({ length: rodadas }, (_, i) => ({
     demanda_id: id,
     rodada_id: i + 1,

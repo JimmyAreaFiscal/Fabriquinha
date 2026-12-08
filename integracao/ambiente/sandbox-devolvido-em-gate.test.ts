@@ -103,6 +103,7 @@ async function planejarAteOGate(c: Cenario, pi: PiFalso): Promise<string> {
     {
       demanda_id: id,
       criterios: ["CA-1"],
+      decisoes: [],
       rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "Rodada 1", e2e: false, criterios: ["CA-1"], depende: [] }],
       tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "Ticket 1.1", descricao: "d" }],
     },

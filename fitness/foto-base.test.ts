@@ -27,6 +27,8 @@ const MOTIVO_TRES_NIVEIS =
   "I-280.R1: o plano prevê `arquivos_previstos` na demanda, na rodada e no ticket (Ticket ⊆ Rodada ⊆ Demanda), e mudança de rumo é correção do Plano";
 const TRES_NIVEIS_NO_PLANEJAR =
   "   Os arquivos previstos existem em três níveis: `arquivos_previstos` na demanda, em cada rodada e em cada ticket. Todo arquivo previsto do ticket está na sua rodada e todo arquivo previsto da rodada está na demanda (Ticket ⊆ Rodada ⊆ Demanda); o plano que viola isso é recusado na submissão, com o arquivo e o nível no motivo.\n   Depois da aprovação não há replanejamento: mudança de rumo é correção do Plano, nunca um plano novo.\n";
+const MOTIVO_DECISOES_DO_PLANO =
+  "I-354.R1: o plano ganha o campo obrigatório `decisoes`, e o agente decide sozinho e registra o motivo e as alternativas descartadas";
 const MOTIVO_PLANEJAR_AUTONOMO =
   "I-354: o planejar passa a agente autônomo: não pergunta ao Auditor e registra as decisões no plano";
 const MOTIVO_NOME_NOVO = "o fluxo de issues foi desligado (cutover de 2026-10-28), e o texto passa a falar de demanda";
@@ -462,6 +464,30 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     de,
     para,
     motivo: MOTIVO_TRES_NIVEIS,
+  })),
+  ...(
+    [
+      [
+        "5. Declare `depende`",
+        "5. Decida e registre em `decisoes` cada decisão (rodadas, ordem, o que fica de fora), com o `motivo` e as `alternativas_descartadas`: ele lê a lista no gate do planejamento.\n6. Declare `depende`",
+      ],
+      ["6. Use `e2e", "7. Use `e2e"],
+      ["7. O ideal", "8. O ideal"],
+      ["8. Os `arquivos_previstos` existem", "9. Os `arquivos_previstos` existem"],
+      [
+        "- `rodadas`: `demanda_id`, `rodada_id`, `titulo`, `e2e`, `criterios`, `arquivos_previstos`, `depende`.",
+        "- `decisoes` (obrigatório, pode ser `[]`): cada item tem `decisao`, `motivo` e `alternativas_descartadas` (lista de textos, pode ser vazia). O plano sem o campo é recusado.\n- `rodadas`: `demanda_id`, `rodada_id`, `titulo`, `e2e`, `criterios`, `arquivos_previstos`, `depende`.",
+      ],
+      [
+        '  "arquivos_previstos": ["src/cadastro/**", "src/listagem/**"],\n',
+        '  "decisoes": [],\n  "arquivos_previstos": ["src/cadastro/**", "src/listagem/**"],\n',
+      ],
+    ] as const
+  ).map(([de, para]) => ({
+    arquivo: "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+    de,
+    para,
+    motivo: MOTIVO_DECISOES_DO_PLANO,
   })),
 ];
 

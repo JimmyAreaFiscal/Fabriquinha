@@ -131,6 +131,7 @@ export async function planejarDemanda(c: Cenario, id: string, rodadas: RodadaPla
     {
       demanda_id: id,
       criterios: ["CA-1"],
+      decisoes: [],
       rodadas: rodadas.map((r, i) => ({
         demanda_id: id,
         rodada_id: i + 1,
