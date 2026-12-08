@@ -1,10 +1,7 @@
-// Rotas do chat da sessão de ticket da demanda (F7 §4.2, §4.4; F4 §5.4, §6.8): a sessão com a conversa, os eventos ao
-// vivo por SSE, as mensagens, os diálogos de extensão, o aborto e o histórico em Markdown. A sessão que não é de uma
-// demanda não existe (404). Cada rota só converte a entrada e chama o F4; as regras ficam lá. A resposta JSON é o tipo
-// de `contrato/sessoes/chat.ts`.
 import type { DatabaseSync } from "node:sqlite";
 import type { CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
+import { classificarRespostaAPergunta, gravarEventoDeInteracao } from "../../../../modulos/interacao/publico.ts";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import { abrirChatDemanda, type ChatDemanda, exportarHistoricoDemanda } from "./consulta_chat.ts";
 import { DadosDoChatDemanda, NovaMensagemDoChat, RespostaDoDialogo } from "../contrato/sessoes/chat.ts";
@@ -41,8 +38,6 @@ export const ROTAS_DO_CHAT: Rota[] = [
     metodo: "GET",
     caminho: "/api/sessoes/:sessao/eventos",
     fluxoSse: true,
-    // Primeiro `{ type: "chat" }` com a sessão e a conversa até agora, lidas logo antes de assinar; depois cada evento
-    // do pi como veio e `{ type: "estado" }` com o cabeçalho novo (F4 §5.4).
     tratar: ({ banco, cicloDeVida, demandas, params, resposta }) => {
       const chat = chatDa(banco, cicloDeVida, demandas, String(params.sessao));
       abrirFluxoSse(resposta, { type: "chat", ...chat.cabecalho, conversa: chat.conversa }, (escrever) =>
@@ -54,10 +49,19 @@ export const ROTAS_DO_CHAT: Rota[] = [
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/mensagens",
     resposta: SemCorpoEmJson,
-    tratar: ({ cicloDeVida, params, corpo }) => {
+    tratar: ({ banco, cicloDeVida, demandas, relogio, params, corpo }) => {
       const { texto, modo } = NovaMensagemDoChat.parse(corpo);
       const sessao = String(params.sessao);
       if (!cicloDeVida.mandar(sessao, texto, modo)) throw naoExiste(sessao);
+      const chat = chatDa(banco, cicloDeVida, demandas, sessao);
+      gravarEventoDeInteracao(banco, {
+        tipo: "mensagem_livre",
+        sessao,
+        etapa: chat.cabecalho.etapa,
+        projeto: chat.cabecalho.sessao.projeto,
+        demanda: chat.cabecalho.demanda,
+        instante: relogio.agora(),
+      });
     },
   },
   {
@@ -80,10 +84,39 @@ export const ROTAS_DO_CHAT: Rota[] = [
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/dialogos/:id",
     resposta: SemCorpoEmJson,
-    tratar: ({ cicloDeVida, params, corpo }) => {
+    tratar: ({ banco, cicloDeVida, demandas, relogio, params, corpo }) => {
       const resposta = RespostaDoDialogo.parse(corpo);
       const sessao = String(params.sessao);
-      if (!cicloDeVida.responder(sessao, String(params.id), resposta)) throw naoExiste(sessao);
+      const chat = chatDa(banco, cicloDeVida, demandas, sessao);
+      const dialogo = chat.cabecalho.sessao.dialogos.find((pendente) => pendente.id === String(params.id));
+      cicloDeVida.responder(sessao, String(params.id), resposta);
+      if (dialogo?.pergunta && "value" in resposta) {
+        const opcoes = dialogo.options ?? [];
+        const recomendada =
+          dialogo.recommendedOption === undefined ? null : (opcoes[dialogo.recommendedOption] ?? null);
+        let escolhidas = [resposta.value];
+        if (dialogo.multiSelect) {
+          try {
+            const selecao = JSON.parse(resposta.value) as unknown;
+            if (Array.isArray(selecao) && selecao.every((opcao): opcao is string => typeof opcao === "string")) {
+              escolhidas = selecao;
+            }
+          } catch {
+            escolhidas = [resposta.value];
+          }
+        }
+        gravarEventoDeInteracao(banco, {
+          tipo: "resposta_a_pergunta",
+          sessao,
+          etapa: chat.cabecalho.etapa,
+          projeto: chat.cabecalho.sessao.projeto,
+          demanda: chat.cabecalho.demanda,
+          instante: relogio.agora(),
+          pergunta: dialogo.title ?? "",
+          recomendada,
+          tipoDeResposta: classificarRespostaAPergunta({ opcoes, recomendada, escolhidas }),
+        });
+      }
     },
   },
   {
