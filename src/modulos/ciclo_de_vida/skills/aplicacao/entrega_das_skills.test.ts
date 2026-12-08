@@ -309,3 +309,23 @@ test("embutida ausente da pasta das embutidas e conteúdo sem versão salva: lan
     message: "skill sem-versao inacessível (conteúdo salvo): nenhuma versão do conteúdo foi salva",
   });
 });
+
+test("nome de skill com travessia de caminho: não apaga nem grava nada fora da pasta da execução", async () => {
+  const { banco, entregar } = novoCenario();
+  const alvo = novaPasta("alvo-fora");
+  mkdirSync(join(alvo, "sub"));
+  writeFileSync(join(alvo, "sub", "dado.txt"), "intacto");
+  const pastaDeFora = novaPasta("origem-fora");
+  writeFileSync(join(pastaDeFora, "SKILL.md"), skillMd("estilo-da-casa"));
+  const nomeMalicioso = `../../../../${alvo.slice(1)}`;
+  banco.prepare("INSERT INTO skill (nome, origem, caminho) VALUES (?, 'pasta', ?)").run(nomeMalicioso, pastaDeFora);
+  banco.prepare("INSERT INTO skill_padrao_etapa (etapa, skill_nome) VALUES ('implementar', ?)").run(nomeMalicioso);
+
+  await assert.rejects(entregar("E-1", "a", "implementar"), {
+    name: "ErroDeSkillInacessivel",
+    message: new RegExp(`nome de skill inválido: ${nomeMalicioso.replaceAll(".", "\\.")}`),
+  });
+  assert.equal(readFileSync(join(alvo, "sub", "dado.txt"), "utf8"), "intacto");
+  assert.equal(existsSync(join(alvo, "SKILL.md")), false);
+  assert.deepEqual(listarSkillsDaExecucao(banco, "E-1"), []);
+});

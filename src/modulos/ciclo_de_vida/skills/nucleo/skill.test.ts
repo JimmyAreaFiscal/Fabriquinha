@@ -34,6 +34,17 @@ test("recusa SKILL.md sem cabeçalho ou com name vazio", () => {
   assert.throws(() => lerCabecalhoDoSkillMd(skillMd("name: ''\ndescription: x")), new ErroDeRegra("SKILL.md sem name"));
 });
 
+test("recusa name fora de minúsculas, dígitos e hífens, ou com mais de 64 caracteres", () => {
+  for (const name of ["../x", "A B", "a/b", "-a", "a--b", "a_b", "x".repeat(65)]) {
+    assert.throws(
+      () => lerCabecalhoDoSkillMd(skillMd(`name: ${name}\ndescription: x`)),
+      new ErroDeRegra(`SKILL.md com name inválido: ${name}`),
+    );
+  }
+  assert.equal(lerCabecalhoDoSkillMd(skillMd(`name: ${"x".repeat(64)}\ndescription: x`)).name, "x".repeat(64));
+  assert.equal(lerCabecalhoDoSkillMd(skillMd("name: revisao-sql2\ndescription: x")).name, "revisao-sql2");
+});
+
 test("ErroDeSkillInacessivel nomeia a skill e a origem Git", () => {
   const erro = new ErroDeSkillInacessivel(
     "revisao-sql",
