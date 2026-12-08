@@ -315,9 +315,11 @@ test("a cabeça da fila que refaz a alocação, sozinha na fila, não perde a li
   assert.ok(sandbox);
   await conjunto.limpar(sandbox.id);
   assert.ok(ladraoLevaOSandbox());
+  const { naPrisao: naRetentativa, soltar: soltarARetentativa } = prenderProximaImagemDe(projetoDoA);
   soltar();
-  await new Promise((resolver) => setTimeout(resolver, 50));
+  await naRetentativa;
   assert.deepEqual(conjunto.ocupantesNaFilaDeEspera(), ["I-2"]);
+  soltarARetentativa();
 
   await conjunto.limpar(sandbox.id);
   assert.equal((await esperaDoA).alocado_para, "I-2");

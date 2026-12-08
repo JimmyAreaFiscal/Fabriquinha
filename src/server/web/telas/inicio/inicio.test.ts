@@ -6,7 +6,7 @@ import type { TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts
 import type { PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
 import type { MotivoDeRecusaEmJson } from "../../../system/api/contrato/despacho.ts";
-import { inicio, ROTULO_DO_TIPO_DE_PENDENCIA, textoDoMotivoDeRecusa } from "./inicio.ts";
+import { corDaPendencia, inicio, ROTULO_DO_TIPO_DE_PENDENCIA, textoDoMotivoDeRecusa } from "./inicio.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 
@@ -123,12 +123,12 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
   const html = inicio(
     dados({
       aguarda: [
-        pendencia("gate_humano"),
-        pendencia("gate_humano", { item: "I-206.R1", rodada: "I-206.R1" }),
+        pendencia("gate_humano", { fase: "demanda" }),
+        pendencia("gate_humano", { item: "I-206.R1", rodada: "I-206.R1", fase: "planejamento" }),
         pendencia("item_bloqueado", { item: "I-206.T3", rodada: "I-206.R2", motivo: "serviço reiniciado" }),
         pendencia("dialogo_do_agente", { item: "I-206.T4", sessao: "s/1", motivo: "O agente pergunta: Qual ordem?" }),
         pendencia("revisao_parada", { motivo: "A revisão integral foi rejeitada" }),
-        pendencia("acao_externa", { motivo: "Integrar o PR final #9 na plataforma" }),
+        pendencia("acao_externa", { motivo: "Integrar o PR final #9 na plataforma", fase: "encerramento" }),
         pendencia("despacho_parado", { item: "I-206.T5" }),
       ],
     }),
@@ -139,13 +139,13 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
   const cartoes = html.split('<a class="decisao').slice(1);
   const rotulo = (c: string) => /decisao-motivo">([^<]+)<\/span><span class="([^"]+)">([^<]+)</.exec(c)?.slice(1);
   assert.deepEqual(cartoes.map(rotulo), [
-    ["Gate", "btn btn-primario btn-pequeno", "Decidir →"],
-    ["Gate", "btn btn-primario btn-pequeno", "Decidir →"],
-    ["Bloqueado", "btn btn-pequeno", "Reabrir o ticket →"],
-    ["Diálogo do agente", "btn btn-primario btn-pequeno", "Responder →"],
-    ["Revisão parada", "btn btn-pequeno", "Ver a demanda →"],
-    ["Ação externa", "btn btn-primario btn-pequeno", "Integrar o PR →"],
-    ["Despacho parado", "btn btn-primario btn-pequeno", "Executar →"],
+    ["Gate · Demanda", "btn btn-primario btn-pequeno", "Decidir →"],
+    ["Gate · Planejamento", "btn btn-primario btn-pequeno", "Decidir →"],
+    ["Bloqueado · Desenvolvimento", "btn btn-pequeno", "Reabrir o ticket →"],
+    ["Diálogo do agente · Desenvolvimento", "btn btn-primario btn-pequeno", "Responder →"],
+    ["Revisão parada · Desenvolvimento", "btn btn-pequeno", "Ver a demanda →"],
+    ["Ação externa · Encerramento", "btn btn-pequeno", "Integrar o PR →"],
+    ["Despacho parado · Desenvolvimento", "btn btn-pequeno", "Executar →"],
   ]);
   assert.deepEqual(
     cartoes.map((c) => /decisao-texto">([^<]*)</.exec(c)?.[1]),
@@ -164,9 +164,10 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
     cartoes.map((c) => /^[^"]*" href="([^"]+)"/.exec(c)?.[1]),
     [...Array<string>(3).fill("/demandas/I-206"), "/sessions/s%2F1", ...Array<string>(3).fill("/demandas/I-206")],
   );
-  assert.match(String(cartoes[2]), /^ superficie falha"/);
-  assert.match(String(cartoes[4]), /^ superficie falha"/);
-  assert.match(String(cartoes[0]), /^ superficie"/);
+  assert.deepEqual(
+    cartoes.map((c) => /^ superficie (\w+)"/.exec(c)?.[1]),
+    ["verde", "verde", "vermelha", "amarela", "vermelha", "vermelha", "vermelha"],
+  );
   assert.match(String(cartoes[0]), /<span class="id">I-206<\/span> Busca &#60;rápida&#62;/);
   assert.match(String(cartoes[1]), /<span class="id">I-206\.R1<\/span>/);
   // O rodapé cita o ticket quando o item é um; senão, só o projeto e há quanto tempo.
@@ -175,6 +176,20 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
     /<span class="tag">loja<\/span><span><span class="mono">I-206\.T3<\/span> · há 45\u00a0min</,
   );
   assert.match(String(cartoes[0]), /<span class="tag">loja<\/span><span>há 45\u00a0min<\/span>/);
+});
+
+test("a cor da Pendência segue a fase; erros e o encerramento da demanda ficam em vermelho", () => {
+  const cor = (tipo: TipoPendencia, fase: PendenciaDoInicio["fase"]) => corDaPendencia(pendencia(tipo, { fase }));
+  assert.equal(cor("gate_humano", "demanda"), "verde");
+  assert.equal(cor("gate_humano", "planejamento"), "verde");
+  assert.equal(cor("gate_humano", "desenvolvimento"), "amarela");
+  assert.equal(cor("dialogo_do_agente", "desenvolvimento"), "amarela");
+  assert.equal(cor("acao_externa", "encerramento"), "vermelha");
+  for (const tipo of ["item_bloqueado", "revisao_parada", "despacho_parado"] as const) {
+    for (const fase of ["demanda", "planejamento", "desenvolvimento", "encerramento"] as const) {
+      assert.equal(cor(tipo, fase), "vermelha");
+    }
+  }
 });
 
 test("os rótulos cobrem os seis tipos de Pendência, sem repetir título", () => {
@@ -295,11 +310,11 @@ test("board: o cartão na coluna do estado, com o ticket em curso e as marcas de
   );
   assert.match(
     desenvolvimento,
-    /<span class="pill pill-rodando"><span>em execução · menos de 1\u00a0min<\/span><\/span><span class="pill pill-falha"><span>aguarda você · bloqueado<\/span>/,
+    /<span class="pill pill-rodando"><span>em execução · menos de 1\u00a0min<\/span><\/span><span class="pill pill-vermelha"><span>aguarda você · bloqueado<\/span>/,
   );
   const pr = coluna(html, "Aprovação do PR");
   assert.match(pr, /<a class="cartao aguarda"/);
-  assert.match(pr, /<span class="pill pill-aguarda"><span>aguarda você · gate<\/span>/);
+  assert.match(pr, /<span class="pill pill-amarela"><span>aguarda você · gate<\/span>/);
   assert.doesNotMatch(pr, /cartao-ticket/);
   const gate = coluna(html, "Aprovação da demanda");
   assert.match(gate, /<a class="cartao bloqueada" href="\/demandas\/I-207">/);

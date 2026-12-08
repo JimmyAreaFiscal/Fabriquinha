@@ -1,5 +1,3 @@
-/* Cliente da Fabriquinha (F7 §4.4): tokens e fontes da variante C · Plex quente, vindos de
-   prototipos/base.css, e as peças comuns às páginas. Os estilos de cada página entram numa seção própria. */
 @font-face {
   font-family: "IBM Plex Sans";
   font-weight: 400;
@@ -72,7 +70,6 @@
   --r-sm: 3px;
   --r-md: 4px;
   --r-lg: 6px;
-  /* Séries dos gráficos de Métricas, validadas no fundo escuro (dataviz: categórica 1–3, CVD ΔE ≥ 9,4). */
   --serie-1: #3987e5;
   --serie-2: #d95926;
   --serie-3: #199e70;
@@ -82,7 +79,6 @@
   --grade: #2c2924;
 }
 
-/* Tema claro: só os valores de cor mudam; a estrutura dos tokens é a do :root. */
 [data-theme="light"] {
   color-scheme: light;
   --bg: #f6f3ec;
@@ -160,7 +156,6 @@ a {
   color: var(--muted);
   font-size: var(--fs-sm);
 }
-/* Um rótulo (I-n, T-n, E-n, CA-n), em .id ou num trecho em .mono, nunca quebra no hífen. */
 .id,
 span.mono {
   white-space: nowrap;
@@ -171,7 +166,6 @@ span.mono {
   border-radius: var(--r-lg);
 }
 
-/* Navegação fixa: "Páginas" do diagrama. */
 .nav {
   position: sticky;
   top: 0;
@@ -275,7 +269,6 @@ span.mono {
   }
 }
 
-/* Botões */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -304,7 +297,6 @@ span.mono {
   border-color: var(--ink);
 }
 
-/* Estados de sessão e marcas. */
 .pill {
   display: inline-flex;
   align-items: center;
@@ -339,6 +331,18 @@ span.mono {
   color: var(--closed);
   background: var(--closed-bg);
 }
+.pill-verde {
+  color: var(--closed);
+  background: var(--closed-bg);
+}
+.pill-amarela {
+  color: var(--open);
+  background: var(--open-bg);
+}
+.pill-vermelha {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
 .pill-neutro {
   color: var(--muted);
   background: var(--surface-2);
@@ -367,8 +371,6 @@ span.mono {
   color: var(--muted);
   white-space: nowrap;
 }
-
-/* Board por estado. */
 
 .coluna {
   display: flex;
@@ -426,7 +428,6 @@ span.mono {
   border-left: 3px solid var(--open);
 }
 
-/* Demandas: os blocos do que aguarda o Auditor e do que roda. */
 .bloco {
   margin-top: var(--s-8);
 }
@@ -447,7 +448,6 @@ span.mono {
   color: var(--muted);
 }
 
-/* Projeto: o seletor, as abas e os cards do mês. */
 .seletor-linha {
   display: flex;
   flex-wrap: wrap;
@@ -484,7 +484,6 @@ span.mono {
   display: flex;
   gap: var(--s-2);
 }
-/* Abas da página do projeto: Demandas e Heatmap. */
 .abas {
   display: flex;
   gap: var(--s-1);
@@ -507,7 +506,6 @@ span.mono {
   border-bottom-color: var(--accent);
 }
 
-/* Heatmap: cabeçalho com a janela, árvore de pastas e arquivos com cor de calor, e o detalhe de cada arquivo. */
 .hm-cabeca {
   display: flex;
   flex-wrap: wrap;
@@ -712,14 +710,12 @@ span.mono {
   min-width: 0;
 }
 
-/* A caixa estreita, da altura do conteúdo. */
 .caixa.estreita {
   width: min(560px, 94vw);
   height: fit-content;
   max-height: 88vh;
 }
 
-/* Aviso abaixo da navegação: erro da API como o servidor mandou, inclusive o de entrar de novo. */
 .aviso {
   margin: var(--s-4) var(--s-6) 0;
   padding: var(--s-2) var(--s-3);
@@ -757,7 +753,6 @@ span.mono {
   }
 }
 
-/* Caixa: janela sobreposta que abre um artefato ou as execuções de um ticket sem sair da página. */
 .caixa {
   width: min(1100px, 94vw);
   height: min(820px, 88vh);
@@ -827,7 +822,6 @@ span.mono {
   white-space: pre-wrap;
 }
 
-/* Formulários: campos, ajuda e erro ao lado do campo (F7 §4.4). */
 input,
 select,
 textarea {
@@ -880,7 +874,6 @@ input.erro {
   cursor: progress;
 }
 
-/* Filtros no topo de uma lista (Histórico, Métricas). */
 .filtros {
   display: flex;
   flex-wrap: wrap;
@@ -906,7 +899,6 @@ input.erro {
   border-radius: var(--r-md);
 }
 
-/* Configuração: menu lateral e o formulário do item escolhido. */
 .config {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
@@ -969,7 +961,6 @@ input.erro {
   gap: var(--s-3) var(--s-5);
   margin-top: var(--s-3);
 }
-/* Mais largo que os tempos do Agendador: a capacidade vazia mostra "sem limite" inteiro, e os vizinhos a acompanham. */
 .limites-ambiente .num-campo input {
   width: 104px;
 }
@@ -979,7 +970,6 @@ input.erro {
 
 .agendador {
   display: grid;
-  /* O protótipo dá até 180px a cada tempo, e o status ficava espremido em uma palavra por linha: aqui, o conteúdo. */
   grid-template-columns: auto repeat(3, auto) minmax(0, 1fr) auto;
   gap: var(--s-3) var(--s-5);
   align-items: end;
@@ -1139,7 +1129,6 @@ input.erro {
 .rodape-form .ajuda + .msg-erro {
   margin-right: var(--s-2);
 }
-/* A falha de salvar o projeto numa linha própria, acima da nota e dos botões. */
 .painel-config .rodape-form {
   flex-wrap: wrap;
 }
@@ -1147,8 +1136,6 @@ input.erro {
   flex-basis: 100%;
 }
 
-/* Modelo e effort por etapa: o rótulo da etapa, o seletor de modelo e o de effort numa linha; vazio é o padrão do pi,
-   apagado. */
 .modelos-grade {
   display: grid;
   grid-template-columns: 150px minmax(0, 360px) minmax(0, 140px);
@@ -1167,8 +1154,6 @@ input.erro {
 .modelos-grade select.padrao {
   color: var(--muted);
 }
-/* No celular, a etapa e o effort dividem a linha de cima, e o modelo, de nome longo, fica com a de baixo inteira: o
-   `dense` sobe o effort para o lado da etapa. */
 @media (max-width: 700px) {
   .modelos-grade {
     grid-template-columns: minmax(0, 1fr) 124px;
@@ -1187,7 +1172,6 @@ input.erro {
   }
 }
 
-/* O campo de minutos com erro, no Agendador e no Ambiente. */
 .num-campo.erro input {
   border-color: var(--danger);
 }
@@ -1196,7 +1180,6 @@ input.erro {
   .agendador {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  /* O interruptor com a explicação ocupa a linha inteira: espremido numa coluna, o texto quebra palavra a palavra. */
   .agendador .chave {
     grid-column: 1 / -1;
   }
@@ -1211,7 +1194,6 @@ input.erro {
   }
 }
 
-/* Tabelas: as execuções de um ticket e as tabelas dos tipos de gate (F7 §4.5). */
 .rola {
   overflow-x: auto;
 }
@@ -1236,11 +1218,9 @@ input.erro {
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
-/* Ambientes: cada célula numa linha só, para as linhas terem a mesma altura em qualquer largura. */
 .tabela-dos-ambientes td {
   white-space: nowrap;
 }
-/* Um valor longo sem espaço (a imagem com o hash inteiro na tag) corta com reticências; o inteiro fica no `title`. */
 .tabela td.corta {
   max-width: 16ch;
   white-space: nowrap;
@@ -1255,10 +1235,6 @@ input.erro {
 .tabela tr:last-child td {
   border-bottom: 0;
 }
-/*
- * O texto do agente (Markdown em linha, como os critérios de aceite) quebra até no meio de um `código` longo: a tabela
- * cabe na coluna estreita do chat sem rolar de lado, e a altura da linha fica a das outras tabelas.
- */
 .tabela td.md {
   line-height: normal;
   overflow-wrap: anywhere;
@@ -1280,7 +1256,6 @@ input.erro {
   color: var(--danger);
 }
 
-/* Markdown de agente e do Auditor (markdown-it sem HTML). */
 .md {
   line-height: 1.6;
   font-size: var(--fs-sm);
@@ -1308,7 +1283,6 @@ input.erro {
 .md ol {
   padding-left: var(--s-5);
 }
-/* O Markdown em linha do agente fora de um .md (a pergunta do diálogo e a linha dela na conversa) também. */
 .md code,
 .dialogo-ext code,
 .sistema code {
@@ -1340,7 +1314,6 @@ input.erro {
   text-align: left;
 }
 
-/* Fatos numa lista de definição: o rótulo e o valor. */
 .fatos {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -1358,8 +1331,6 @@ input.erro {
   gap: 4px;
   align-items: center;
 }
-
-/* Gate do desenho: espera, números, critérios, tickets propostos com o modelo e a decisão (F7 §4.4). */
 
 .numero {
   padding: var(--s-2) var(--s-3);
@@ -1381,12 +1352,6 @@ input.erro {
   color: var(--muted);
   font-size: var(--fs-xs);
 }
-/*
- * A linha escondida (a do ticket em edição, ou a edição dos outros) sai da tela sem sair do cálculo das colunas: com
- * `display: none`, a largura do texto dela deixaria de contar e as colunas das outras linhas se deslocariam.
- */
-
-/* A última linha visível é a do último ticket; a edição dele, escondida, vem depois. */
 
 .btn-reprovar {
   color: var(--danger);
@@ -1403,7 +1368,6 @@ input.erro {
   font-size: var(--fs-md);
 }
 
-/* A evidência na caixa: a marca de aceita, a tabela, os anexos e o JSON. */
 .evidencia {
   display: flex;
   flex-direction: column;
@@ -1436,7 +1400,6 @@ input.erro {
   margin-right: auto;
 }
 
-/* Chat (F7 §4.4): barra de estado, conversa à esquerda com o envio fixo no fim e a coluna da direita. */
 .pagina:has(> .pagina-chat) {
   padding: 0;
   flex: 1;
@@ -1469,7 +1432,6 @@ input.erro {
   gap: var(--s-3);
   align-items: center;
 }
-/* O nome do modelo, onde quer que apareça: numa linha só (sem quebrar no hífen), com reticências se faltar espaço. */
 .modelo {
   font: var(--fs-xs) var(--mono);
   color: var(--muted);
@@ -1477,7 +1439,6 @@ input.erro {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Chat de página inteira: a página não rola; rolam a conversa e a coluna da direita, cada uma no seu espaço. */
 body:has(.pagina-chat) {
   display: flex;
   flex-direction: column;
@@ -1519,7 +1480,6 @@ body:has(.pagina-chat) {
   flex: none;
   padding-bottom: var(--s-4);
 }
-/* Balões: o Auditor à direita, o agente à esquerda, sem rótulo; raciocínio e ferramentas ficam na coluna do agente. */
 .msg {
   display: flex;
   flex-direction: column;
@@ -1539,7 +1499,6 @@ body:has(.pagina-chat) {
 .msg.agente .pensando {
   align-self: stretch;
 }
-/* O Markdown da conversa é o .md, no tamanho do texto da página, como no protótipo do chat. */
 .balao {
   font-size: inherit;
   line-height: 1.65;
@@ -1689,8 +1648,6 @@ body:has(.pagina-chat) {
   flex-direction: column;
   gap: var(--s-4);
 }
-
-/* Envio: fixo no fim da conversa, conforme o estado da sessão. */
 
 .compositor {
   display: flex;
@@ -1848,7 +1805,6 @@ body:has(.pagina-chat) {
   color: var(--muted);
 }
 
-/* Falha (F4 §6.4): o erro em destaque no fim da conversa e o envio que responde e retoma. */
 .erro-bloco {
   padding: var(--s-3) var(--s-4);
   background: var(--danger-bg);
@@ -1867,7 +1823,6 @@ body:has(.pagina-chat) {
   }
 }
 
-/* Histórico (F7 §4.4): filtros com a contagem, as sessões terminadas por dia e a prévia da escolhida ao lado. */
 .pagina-historico .filtros input {
   width: 120px;
   font-family: var(--mono);
@@ -1883,8 +1838,6 @@ body:has(.pagina-chat) {
   gap: var(--s-5);
   align-items: start;
 }
-/* As colunas são da lista inteira (os dias e as linhas em subgrid): o endereço do ticket ocupa o que o mais longo pede
-   e os títulos começam juntos em todas as linhas. */
 .pagina-historico .sessoes {
   display: grid;
   grid-template-columns: 46px max-content minmax(0, 1fr) max-content;
@@ -1993,8 +1946,6 @@ body:has(.pagina-chat) {
   }
 }
 
-/* Métricas (F7 §4.4): filtros, régua de meses, cards do mês em foco contra a média, evolução, etapas, modelos e demandas.
-   As cores das séries estão nos tokens (:root); o texto nunca usa a cor da série. */
 .filtros .resumo {
   font-size: var(--fs-sm);
   color: var(--muted);
@@ -2078,8 +2029,6 @@ body:has(.pagina-chat) {
   font-size: var(--fs-sm);
 }
 
-/* Os 7 cards com o Custo em duas colunas: 2 + 1 + 1 e 1 + 1 + 1 + 1 nas 4 colunas, e 2, 1 + 1, 1 + 1, 1 + 1 nas 2 até
-   1100 px; nenhum fica sozinho numa linha, e cada legenda cabe inteira ao lado do valor. No celular, um por linha. */
 .kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2214,7 +2163,6 @@ svg.barras .rot-media {
   fill: transparent;
   cursor: pointer;
 }
-/* Só a área de toque recebe o ponteiro: a coluna e os textos por cima dela não roubam a dica nem o clique. */
 svg.barras :not(.hit) {
   pointer-events: none;
 }
@@ -2358,7 +2306,6 @@ svg.barras :not(.hit) {
   border-radius: 0 4px 4px 0;
 }
 
-/* O mês corrente no Projeto, nos cards. */
 .kpis-mes {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2398,8 +2345,6 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Por etapa: uma seção por Etapa do catálogo, em grade de 3 colunas; o subgrid alinha cabeçalho, Métricas de Sucesso e
-   Uso entre as seções da mesma linha. */
 .etapas {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2425,8 +2370,6 @@ svg.barras :not(.hit) {
 .metricas-sucesso > .muted {
   font-size: var(--fs-sm);
 }
-/* Cada métrica ocupa 4 linhas do subgrid: rótulo, valor, média e fonte ficam alinhados entre as métricas vizinhas,
-   mesmo quando um rótulo quebra em duas linhas. */
 .metrica-sucesso {
   display: grid;
   grid-row: span 4;
@@ -2470,7 +2413,6 @@ svg.barras :not(.hit) {
 .etapa-metricas .kpi-valor small.sem-custo {
   color: var(--open);
 }
-/* O custo estimado pelo catálogo de preços: informativo, no tom frio, distinto do aviso do custo que falta. */
 .kpis .kpi-valor small.estimado,
 .etapa-metricas .kpi-valor small.estimado,
 .uso-modelo .vals small.estimado {
@@ -2491,8 +2433,6 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Configuração SDLC do projeto: grade de linhas com rótulo de 18 px, controles de 34 px e o erro em posição absoluta
-   sob o controle, com o espaço reservado na célula, de modo que o erro nunca desloque a linha. */
 .link-sdlc {
   margin-bottom: var(--s-4);
 }
@@ -2569,7 +2509,6 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Demandas: o quadro de cartões e o trabalho ativo. */
 .dm-grade {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
@@ -2607,7 +2546,6 @@ svg.barras :not(.hit) {
   margin-top: auto;
 }
 
-/* Demandas: a página da demanda (só leitura). */
 .dm-cabeca h1,
 .dm-texto,
 .dm-rodada {
@@ -2645,7 +2583,6 @@ svg.barras :not(.hit) {
   overflow-wrap: anywhere;
 }
 
-/* Demandas: a página em mesa — a lateral fixa com o contexto, a linha do tempo dos tickets no centro. */
 .dm-cabeca {
   flex-direction: column;
   align-items: flex-start;
@@ -2703,7 +2640,6 @@ svg.barras :not(.hit) {
 .dm-principal > .bloco > .dm-gate {
   margin: 0;
 }
-/* O alvo de um link da lateral não para debaixo da navegação fixa. */
 .dm-mesa [id] {
   scroll-margin-top: 64px;
 }
@@ -2733,7 +2669,6 @@ svg.barras :not(.hit) {
 .dm-bolinha-falha {
   background: var(--danger);
 }
-/* O texto longo recolhido: a descrição some num degradê; o motivo da decisão, em três linhas. */
 .dm-descricao:not(.aberto) {
   max-height: 12em;
   overflow: hidden;
@@ -2752,7 +2687,6 @@ svg.barras :not(.hit) {
   display: none;
 }
 
-/* Demandas: o trilho de estados do cabeçalho; os losangos são os gates do Auditor. */
 .dm-trilho {
   list-style: none;
   display: grid;
@@ -2826,7 +2760,6 @@ svg.barras :not(.hit) {
   font-weight: var(--w-strong);
 }
 
-/* Demandas: a linha do tempo dos tickets; o marco leva a cor do status ou da decisão. */
 .dm-tempo {
   position: relative;
   gap: var(--s-3);
@@ -2920,7 +2853,6 @@ svg.barras :not(.hit) {
   margin: var(--s-1) 0 0;
 }
 
-/* Demandas: as evidências em chips, junto de quem as gerou; o chip abre os dados e os anexos na caixa. */
 .dm-chips {
   display: flex;
   flex-wrap: wrap;
@@ -2987,7 +2919,6 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Demandas: os gates da demanda e do planejamento. */
 .dm-gate {
   display: flex;
   flex-direction: column;
@@ -3029,18 +2960,15 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Demandas: o gate do PR da rodada (nota e motivo). */
 .dm-gate select {
   max-width: 100%;
   align-self: flex-start;
 }
 
-/* Demandas: a confirmação do cancelamento começa fechada (o display do gate vence o atributo hidden). */
 .dm-gate[hidden] {
   display: none;
 }
 
-/* Demandas: o que o Auditor lê na aprovação da demanda. */
 .dm-aprovacao,
 .dm-desenho {
   display: flex;
@@ -3054,7 +2982,6 @@ svg.barras :not(.hit) {
 .dm-desenho {
   gap: var(--s-4);
 }
-/* O texto do agente quebra até no meio de um `código` longo: a 375 px nada empurra a página para o lado. */
 .dm-aprovacao .fatos {
   grid-template-columns: max-content minmax(0, 1fr);
 }
@@ -3062,7 +2989,6 @@ svg.barras :not(.hit) {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-/* Nos arquivos previstos, o caminho quebra nas barras para o motivo não virar uma coluna de uma palavra a 375 px. */
 .dm-desenho .tabela .mono {
   white-space: normal;
   overflow-wrap: break-word;
@@ -3078,7 +3004,6 @@ svg.barras :not(.hit) {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-/* As colunas vazias ficam (auto-fill): um card só não se estica pela largura toda; a 375 px, dois por linha. */
 .numeros {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(200px, 40%), 1fr));
@@ -3127,7 +3052,6 @@ svg.barras :not(.hit) {
   letter-spacing: 0.04em;
 }
 
-/* Demandas: a conversa da sessão de ajustes; sem rolagem horizontal em telas estreitas. */
 .dm-conversa {
   display: flex;
   flex-direction: column;
@@ -3167,7 +3091,6 @@ svg.barras :not(.hit) {
   font-weight: 600;
 }
 
-/* Início: a frase do mês, o que aguarda o Auditor, o que roda e o board agrupado sob as 5 etapas. */
 .btn-pequeno {
   height: 24px;
   padding: 0 var(--s-2);
@@ -3202,7 +3125,13 @@ svg.barras :not(.hit) {
   padding: var(--s-3) var(--s-4);
   border-left: 3px solid var(--open);
 }
-.decisao.falha {
+.decisao.verde {
+  border-left-color: var(--closed);
+}
+.decisao.amarela {
+  border-left-color: var(--open);
+}
+.decisao.vermelha {
   border-left-color: var(--danger);
 }
 .decisao-motivo {
@@ -3214,7 +3143,13 @@ svg.barras :not(.hit) {
   letter-spacing: 0.06em;
   color: var(--open);
 }
-.decisao.falha .decisao-motivo {
+.decisao.verde .decisao-motivo {
+  color: var(--closed);
+}
+.decisao.amarela .decisao-motivo {
+  color: var(--open);
+}
+.decisao.vermelha .decisao-motivo {
   color: var(--danger);
 }
 .decisao-titulo {
@@ -3251,7 +3186,6 @@ svg.barras :not(.hit) {
 }
 .rodando-linha {
   display: grid;
-  /* O tempo cresce além dos 90 px do protótipo só quando precisa ("há menos de 1 min"), sem quebrar. */
   grid-template-columns: 96px 64px minmax(0, 1fr) 200px 220px minmax(90px, max-content);
   align-items: center;
   gap: var(--s-3);
@@ -3282,7 +3216,6 @@ svg.barras :not(.hit) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-/* Abaixo de 1320 px as 11 colunas não cabem: o board rola dentro dele, nunca a página. */
 .board-etapas {
   display: grid;
   grid-template-columns: repeat(11, minmax(158px, 1fr));
@@ -3308,7 +3241,6 @@ svg.barras :not(.hit) {
     padding-inline: 5px;
   }
 }
-/* Cabeça e corpo de cada coluna nas linhas do board: as cabeças têm a altura da mais alta e os corpos se alinham. */
 .board-etapas .coluna {
   display: grid;
   grid-row: span 2;
@@ -3317,7 +3249,6 @@ svg.barras :not(.hit) {
 .board-etapas .coluna > * {
   min-width: 0;
 }
-/* O nome quebra entre as palavras e o número e o selo seguem na linha dele quando cabem; tudo encosta no corpo. */
 .board-etapas .coluna-cabeca {
   display: block;
   align-self: end;
@@ -3326,7 +3257,6 @@ svg.barras :not(.hit) {
 .board-etapas .coluna-cabeca .tag-gate {
   margin-left: 2px;
 }
-/* No cartão estreito nada é cortado: a palavra longa do título quebra e o projeto desce de linha. */
 .board-etapas .cartao-titulo {
   overflow-wrap: anywhere;
 }
@@ -3410,8 +3340,6 @@ svg.barras :not(.hit) {
   }
 }
 
-/* Projeto: a aba Demandas. A barra com a contagem e os filtros, e uma linha por demanda com a linha do tempo das 11
-   estados (as da demanda e, no trecho Implementar, as da rodada), uma sub-linha por rodada na execução e a gaveta. */
 .ferramentas {
   display: flex;
   flex-wrap: wrap;
@@ -3442,7 +3370,6 @@ svg.barras :not(.hit) {
 .ferramentas .direita {
   margin-left: auto;
 }
-/* O .btn-perigo do chat, sem a borda até o hover. */
 .ferramentas .btn-perigo {
   border-color: transparent;
 }
@@ -3464,7 +3391,6 @@ svg.barras :not(.hit) {
 .pista-cabeca {
   --cols: 300px repeat(11, minmax(64px, 1fr)) 210px;
 }
-/* Fixo ao rolar a página; na janela estreita, a montagem o rola junto com a lista. */
 .pista-topo {
   position: sticky;
   top: 48px;
@@ -3603,7 +3529,6 @@ svg.barras :not(.hit) {
 .fechada .caret {
   transform: rotate(-90deg);
 }
-/* A rodada, sob a demanda: o endereço alinhado ao título dela, e a linha do tempo só no trecho Implementar. */
 .pista-rodada {
   min-height: 32px;
 }
@@ -3700,7 +3625,6 @@ svg.barras :not(.hit) {
   text-align: right;
 }
 
-/* A linha do tempo: as 11 colunas da linha; o estado atual com a cor do estado, e o nome do estado para o leitor de tela. */
 .trilho-estados {
   display: contents;
 }
@@ -3740,7 +3664,6 @@ svg.barras :not(.hit) {
   height: 2px;
   background: var(--line);
 }
-/* A linha começa no meio do primeiro marco e acaba no meio do último, também no trecho da rodada. */
 .trilho-estados .passo:first-child .linha::before,
 .trilho-estados .fora + .passo:not(.fora) .linha::before {
   left: 50%;
@@ -3761,7 +3684,6 @@ svg.barras :not(.hit) {
 .trilho-estados .atual .linha::before {
   background: linear-gradient(to right, var(--closed) 50%, var(--line) 50%);
 }
-/* Na linha da demanda em execução, o trecho das rodadas é tracejado: os marcos estão nas rodadas, abaixo. */
 .trilho-estados .rodadas .linha::before {
   background: repeating-linear-gradient(to right, var(--closed) 0 4px, transparent 4px 8px);
 }
@@ -3783,7 +3705,6 @@ svg.barras :not(.hit) {
   background: var(--closed);
   border-color: var(--closed);
 }
-/* A etapa opcional que não houve: um ponto discreto sobre a linha contínua, que não lê como passo pendente. */
 .trilho-estados .pulada .marco {
   width: 6px;
   height: 6px;

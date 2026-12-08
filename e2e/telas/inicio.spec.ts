@@ -55,7 +55,7 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(aguarda.locator(".contador")).toHaveText("3");
   await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("3");
-  await expect(aguarda.locator(".decisao-motivo")).toHaveText(["Gate", "Bloqueado", "Gate"]);
+  await expect(aguarda.locator(".decisao-motivo")).toHaveText([/^Gate · /, /^Bloqueado · /, /^Gate · /]);
   await expect(aguarda.locator(".decisao").first()).toContainText("PR #7 da rodada aguarda decisão");
 
   // Rodando: a sessão do I-206.T3.
@@ -181,7 +181,9 @@ test("o Início lista uma Pendência de cada tipo, inclusive o merge final, e a 
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(aguarda.locator(".contador")).toHaveText("6");
   await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("6");
-  await expect(aguarda.locator(".decisao-motivo")).toHaveText(PENDENCIAS_ESPERADAS.map((p) => titulos[p.tipo]));
+  await expect(aguarda.locator(".decisao-motivo")).toHaveText(
+    PENDENCIAS_ESPERADAS.map((p) => new RegExp(`^${titulos[p.tipo]} · `)),
+  );
   for (const [i, { item }] of PENDENCIAS_ESPERADAS.entries()) {
     await expect(aguarda.locator(".decisao").nth(i)).toContainText(item);
   }

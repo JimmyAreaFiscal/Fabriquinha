@@ -1,14 +1,14 @@
 // Chat (F7 §4.4; F4 §5.4) da sessão de ticket da demanda com o pi falso: o campo Mensagem, os diálogos e as perguntas do
-// agente. A sessão é a do planejamento da I-230, aberta pelo Executar agora (demandas-apoio.ts).
+// agente. A sessão é a de ajustes da I-215, aberta pela reprovação do PR (demandas-apoio.ts).
 import type { Page } from "@playwright/test";
 import { expect, type Fabriquinha, projeto, test } from "../apoio.ts";
-import { abrirOChatDoPlanejamento, semearPlanejamentoComPi } from "../demandas-apoio.ts";
+import { abrirOChatDaSessaoDeAjustes, semearPrDaRodada } from "../demandas-apoio.ts";
 
-/** O chat do planejamento da I-230, que respondeu ao prompt e aguarda o Auditor; devolve a sessão. */
+/** O chat da sessão de ajustes da I-215, que respondeu ao prompt e aguarda o Auditor; devolve a sessão. */
 async function abrirConversa(pagina: Page, fabriquinha: Fabriquinha): Promise<string> {
   projeto(fabriquinha.raiz);
-  semearPlanejamentoComPi(fabriquinha.raiz, "Exportar pedidos em CSV");
-  await abrirOChatDoPlanejamento(pagina, fabriquinha);
+  semearPrDaRodada(fabriquinha.raiz);
+  await abrirOChatDaSessaoDeAjustes(pagina, fabriquinha, "Exportar pedidos em CSV");
   return decodeURIComponent(new URL(pagina.url()).pathname.slice("/sessions/".length));
 }
 
@@ -95,7 +95,7 @@ test("diálogo confirm cancelado; o mesmo diálogo respondido em outra aba avisa
   await expect(segunda).toHaveURL(`${fabriquinha.base}/sessions/${sessao}`);
 });
 
-/** Abre no chat do planejamento o `select` da `perguntar` (única ou múltipla) e devolve o diálogo e a última resposta do agente. */
+/** Abre no chat da sessão de ajustes o `select` da `perguntar` (única ou múltipla) e devolve o diálogo e a última resposta do agente. */
 async function perguntarNoChat(pagina: Page, fabriquinha: Fabriquinha, tipo: "perguntar" | "multipla") {
   await abrirConversa(pagina, fabriquinha);
   await pagina.getByRole("textbox", { name: "Mensagem" }).fill(`pergunte ${tipo}`);

@@ -20,12 +20,17 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
 };
 
 /** Uma Pendência como o servidor a manda; o `motivo` é o texto pronto. */
-const pendencia = (tipo: PendenciaDoInicio["tipo"], item: string, motivo = "motivo"): PendenciaDoInicio => ({
+const pendencia = (
+  tipo: PendenciaDoInicio["tipo"],
+  item: string,
+  motivo = "motivo",
+  fase: PendenciaDoInicio["fase"] = "desenvolvimento",
+): PendenciaDoInicio => ({
   tipo,
   item,
   motivo,
   acao_esperada: ACAO_DO_TIPO[tipo],
-  fase: "desenvolvimento",
+  fase,
   desde: "2026-11-05T10:00:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja",
@@ -104,16 +109,22 @@ test("as marcas: uma por Pendência, do tipo e do item, e a dependência à part
           { demanda_id: "I-300", estado: "planejar" },
         ],
       }),
-      demanda("I-208", { estado: "gate_demanda", pendencias: [pendencia("gate_humano", "I-208")] }),
-      demanda("I-209", { estado: "encerrar_demanda", pendencias: [pendencia("acao_externa", "I-209")] }),
+      demanda("I-208", {
+        estado: "gate_demanda",
+        pendencias: [pendencia("gate_humano", "I-208", "motivo", "planejamento")],
+      }),
+      demanda("I-209", {
+        estado: "encerrar_demanda",
+        pendencias: [pendencia("acao_externa", "I-209", "motivo", "encerramento")],
+      }),
     ],
     trabalho: [],
   });
-  assert.match(html, /pill-falha">aguarda você · bloqueado · I-207\.T1/);
+  assert.match(html, /pill-vermelha">aguarda você · bloqueado · I-207\.T1/);
   assert.match(html, /bloqueada por I-206 · Demanda I-206 · Execução/);
   assert.match(html, /bloqueada por I-300 · Planejamento</);
-  assert.match(html, /pill-aguarda">aguarda você · gate · I-208/);
-  assert.match(html, /pill-aguarda">aguarda você · ação externa · I-209/);
+  assert.match(html, /pill-verde">aguarda você · gate · I-208/);
+  assert.match(html, /pill-vermelha">aguarda você · ação externa · I-209/);
   // A dependência não é "Aguarda você": o cartão da I-206 e o da I-207 só ganham a classe pelo que a I-207 e as outras esperam.
   assert.equal(html.match(/class="cartao dm-cartao aguarda"/g)?.length, 3);
   assert.doesNotMatch(html, /aguarda você · [^<]*I-300/);

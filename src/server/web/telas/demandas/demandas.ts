@@ -1,5 +1,3 @@
-// Quadro de demandas (comparacao-sdlc §9.1) como função pura que devolve HTML: o trabalho global ativo e um cartão por
-// demanda, com as rodadas, o que espera o Auditor e o que bloqueia. O texto que vem do servidor passa por `escapar`.
 import {
   aparenciaDoEstado,
   colunasDoAndamento,
@@ -17,7 +15,7 @@ import {
   pilulaDoEstadoDoTicket,
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
-import { EM_ALERTA, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
 
@@ -38,7 +36,7 @@ function cartao(d: DemandaDoBoard, todas: readonly DemandaDoBoard[]): string {
   const marcas = [
     ...d.pendencias.map(
       (p) =>
-        `<span class="pill ${EM_ALERTA.has(p.tipo) ? "pill-falha" : "pill-aguarda"}">aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca} · ${escapar(p.item)}</span>`,
+        `<span class="pill ${pilulaDaPendencia(p)}">aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca} · ${escapar(p.item)}</span>`,
     ),
     ...d.bloqueios.map((b) => {
       const titulo = todas.find((o) => o.id === b.demanda_id)?.titulo;
@@ -71,8 +69,6 @@ export function quadro({ demandas, trabalho }: BoardDeDemandas): string {
     ${demandas.length > 0 ? `<div class="dm-grade">${demandas.map((d) => cartao(d, demandas)).join("")}</div>` : '<p class="muted vazio">Nenhuma demanda em andamento.</p>'}
   </section>`;
 }
-
-// ——— página da demanda (só leitura) ———
 
 /** O tipo da evidência como a página o mostra; o que não está aqui sai com a chave legível. */
 const TIPO_DA_EVIDENCIA: Record<string, string> = {
@@ -127,7 +123,6 @@ function resumoDaEvidencia({ tipo, dados }: Evidencia): { texto: string; classe:
   const resultado = (ok: boolean, texto: string) => ({ texto, classe: ok ? " dm-chip-ok" : " dm-chip-falha" });
   switch (tipo) {
     case "execucao_testes":
-      // Só a submissão aceita vira evidência: a existência dela já é o resultado.
       return resultado(true, "Testes ✓");
     case "matriz_fitness": {
       const { linhas } = dados as { linhas: { codigoSaida: number }[] };
@@ -135,7 +130,6 @@ function resumoDaEvidencia({ tipo, dados }: Evidencia): { texto: string; classe:
       return resultado(passaram === linhas.length, `Fitness ${String(passaram)}/${String(linhas.length)}`);
     }
     case "relatorio_sonar": {
-      // Com o Sonar fora do ar, os dados vêm vazios: sem contagem de issues para mostrar.
       const { issues } = dados as { issues?: unknown[] };
       if (issues === undefined) return { texto: "SonarQube", classe: "" };
       return resultado(issues.length === 0, `SonarQube · ${String(issues.length)} issues`);
@@ -219,7 +213,6 @@ function ticket(t: Pagina["tickets"][number], p: Pagina): string {
     ? pilula(DECISAO[decidido])
     : `<span class="pill ${pilulaDoEstadoDoTicket(t.estado, t.pi_ativo)}">${rotuloDoEstadoDoTicket(t.estado, t.pi_ativo)}</span>`;
   const chat = t.sessao === undefined ? "" : ` <a class="link" href="${caminhoDaSessao(t.sessao)}">chat →</a>`;
-  // Só o aberto elegível ganha o destaque de "é a vez do Auditor"; o aberto que espera outro ticket fica neutro.
   const marco = decidido ?? (t.estado === "aberto" && t.elegivel ? "elegivel" : t.estado);
   return `<li class="dm-ticket dm-marco-${marco}" id="${escapar(t.ref)}"><div class="dm-no">
     <div class="dm-no-cabeca"><span class="id">${escapar(t.ref)}</span> <strong>${rotuloDaEtapa(t.etapa)}</strong>${t.titulo === undefined ? "" : ` <span>${escapar(t.titulo)}</span>`}<span class="dm-no-estado">${estado}${chat}</span></div>
@@ -366,8 +359,6 @@ const GATES: Partial<Record<EstadoDemanda, { titulo: string; rota: string; aprov
     reprovar: "Reprovar planejamento",
   },
 };
-
-// ——— o que o Auditor lê na aprovação da demanda ———
 
 interface CriterioDeAceite {
   id: string;
