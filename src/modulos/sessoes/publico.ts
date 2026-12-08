@@ -4,6 +4,7 @@
 // distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
 export {
   type ContextoDaSessao,
+  contextoDaExecucao,
   type ConversaDaSessao,
   Execucao,
   type ExecucaoAberta,

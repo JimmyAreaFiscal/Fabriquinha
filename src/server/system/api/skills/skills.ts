@@ -24,6 +24,7 @@ import {
   skillsEmbutidasDaEtapa,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
+import { contextoDaExecucao } from "../../../../modulos/sessoes/publico.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   AtribuicoesDoProjeto,
@@ -86,13 +87,21 @@ async function listarSkillsComCommit(banco: DatabaseSync, raiz: string) {
       await mkdir(join(raiz, "skills"), { recursive: true });
       const temporaria = await mkdtemp(join(raiz, "skills/consulta-"));
       try {
-        const extraida = await extrairSkillDoGit(raiz, skill.origem, join(temporaria, "skill"));
-        return { ...skill, commit: extraida.commit };
+        const extraida = await extrairSkillDoGit(raiz, skill.origem, join(temporaria, "skill")).catch(() => null);
+        return { ...skill, commit: extraida?.commit ?? null };
       } finally {
         await rm(temporaria, { recursive: true, force: true });
       }
     }),
   );
+}
+
+function lerSkillsDaExecucao(banco: DatabaseSync, endereco: string) {
+  const idSemPrefixo = endereco.startsWith("E-") ? endereco.slice(2) : endereco;
+  const idGravado = [endereco, idSemPrefixo].find((id) => contextoDaExecucao(banco, id) !== undefined);
+  if (idGravado === undefined)
+    throw new ErroDeInexistente(`a execução ${endereco} não existe`, "confira o endereço E-<id> da execução");
+  return listarSkillsDaExecucao(banco, idGravado);
 }
 
 export const ROTAS_DAS_SKILLS: Rota[] = [
@@ -244,7 +253,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/execucoes/:id/skills",
-    tratar: ({ banco, params }) => listarSkillsDaExecucao(banco, String(params.id)),
+    tratar: ({ banco, params }) => lerSkillsDaExecucao(banco, String(params.id)),
     resposta: SkillsDaExecucao,
   },
 ];
