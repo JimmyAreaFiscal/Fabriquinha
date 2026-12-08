@@ -1,5 +1,3 @@
-// Os efeitos do gate do planejamento com banco real, git real em repositório temporário e pi falso mínimo (CA-2 a CA-5,
-// CA-8 a CA-13 da I-205): o plano vai ao gate, a aprovação prepara as worktrees e a recusa nada grava.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,7 +81,6 @@ test("CA-9: aprovar cria as worktrees a partir da branch da demanda e prepara ca
   const demandaTopo = rodarGit(c.repo, "rev-parse", "fabriquinha/I-1");
   for (const w of ["demanda", "rodadas/1"]) assert.ok(existsSync(join(dir, w, "preparado")), w);
   assert.equal(rodarGit(c.repo, "merge-base", "fabriquinha/I-1", "fabriquinha/I-1-1"), demandaTopo);
-  // D04: a rodada 2 depende da 1 e nasce da ponta da demanda só quando começar.
   assert.equal(existsSync(join(dir, "rodadas/2")), false);
   assert.equal(rodarGit(c.repo, "branch", "--list", "fabriquinha/I-1-2"), "");
 });
@@ -96,7 +93,7 @@ test("preparação que falha na rodada 1 não impede a aprovação e vai ao log;
   assert.equal(ag.demanda.estado, "em_execucao");
   assert.equal(ag.tickets[0]?.estado, "concluido");
   const log = join(c.raiz, "execucoes", "planejamento-I-1.log");
-  assert.match(readFileSync(log, "utf8"), /preparação falhou em .*rodadas\/1/);
+  assert.match(readFileSync(log, "utf8"), /preparação falhou em .*rodadas[\\/]1/);
 });
 
 test("CA-11: aprovar com o conjunto cheio responde sem erro e o Espaço entra na fila", async () => {
@@ -106,14 +103,14 @@ test("CA-11: aprovar com o conjunto cheio responde sem erro e o Espaço entra na
     ...gestaoQueSoUsa(new AmbienteHostLocal()),
     alocar: (ocupante) => {
       naFila.push(ocupante.dono);
-      return new Promise(() => undefined); // nenhum sandbox é liberado
+      return new Promise(() => undefined);
     },
     ocupantesNaFilaDeEspera: () => naFila,
   });
   try {
     await aprovarGateDoPlanejamentoSemEsperar(banco);
     assert.equal(carregarDemanda(banco, "I-1").demanda.estado, "em_execucao");
-    await new Promise((r) => setImmediate(r)); // a preparação solta chega ao alocar
+    await new Promise((r) => setImmediate(r));
     assert.ok(naFila.length > 0);
   } finally {
     ligarGestaoDeAmbientesNosModulos();
@@ -142,12 +139,11 @@ test("a preparação solta não devolve o Ambiente da rodada cujo ticket a condu
   });
   try {
     await aprovarGateDoPlanejamentoSemEsperar(banco);
-    await rodadaAlocando.promise; // a preparação solta está alocando o Espaço da rodada
-    banco.exec("UPDATE ticket_demanda SET estado = 'em_execucao' WHERE demanda_id = 'I-1' AND rodada_id = 1"); // o Despacho reservou o ticket
+    await rodadaAlocando.promise;
+    banco.exec("UPDATE ticket_demanda SET estado = 'em_execucao' WHERE demanda_id = 'I-1' AND rodada_id = 1");
     alocacaoDaRodada.resolve(undefined);
-    // Não usa esperarPreparacoesDaAprovacao: a do CA-11 fica pendente para sempre. A última devolução da aprovação é a do Espaço da demanda.
     while (limpezas.filter((dono) => dono === "I-1").length < 2) await new Promise((r) => setImmediate(r));
-    assert.ok(limpezas.length > 0 && !limpezas.includes("I-1.R1")); // o Espaço da rodada segue com o Ambiente da condução
+    assert.ok(limpezas.length > 0 && !limpezas.includes("I-1.R1"));
   } finally {
     ligarGestaoDeAmbientesNosModulos();
   }
