@@ -1,10 +1,7 @@
-// Métricas (F7 §4.4) como funções puras: o período em meses, a página `/metrics` (mês em foco contra a média dos
-// meses anteriores do período, com uma seção por Etapa e as Métricas de Sucesso dela), a frase do mês do Início e os
-// cards do mês do Projeto. O DOM e a rede ficam em metricas-montar.ts. A comparação com a média é feita aqui, sobre a
-// lista de meses lida das tabelas da demanda.
 import type { EstadoDemanda, EtapaTicket, TipoMetrica } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CustoDoUso, LinhaDeUso } from "../../../../modulos/sessoes/publico.ts";
 import type {
+  InteracaoDoAuditor,
   MetricasDasDemandas,
   MetricasDoMes,
   ValorDaMetricaDoTipo,
@@ -17,8 +14,6 @@ type MetricasMes = MetricasDoMes;
 type MetricasDaEtapa = MetricasMes["etapas"][number];
 type Nivel = MetricasMes["niveis"][number]["nivel"];
 type MetricasDaDemandaNoPeriodo = MetricasDasDemandas["demandas"][number];
-
-// ——— meses (`AAAA-MM`) ———
 
 const indice = (mes: string): number => {
   const [ano = 0, m = 0] = mes.split("-").map(Number);
@@ -56,8 +51,6 @@ const extenso = (mes: string): string => FORMATO_DO_MES_POR_EXTENSO.format(Date.
 /** @testes função pura da tela, testada sem montar o DOM */
 export const rotuloMes = (mes: string): string => `${extenso(mes).slice(0, 3)}/${mes.slice(2, 4)}`;
 
-// ——— números ———
-
 const numero = (v: number, casas = 0): string =>
   v.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
@@ -81,8 +74,6 @@ export function variacao(atual: number | null, med: number | null): string {
   else if (p < 0) seta = "▼";
   return `<span class="delta" title="contra a média">${seta} ${String(Math.abs(p))}%</span>`;
 }
-
-// ——— o que a página mostra ———
 
 export type Metrica = "custo" | "tokens" | "demandas" | "tickets" | "prs" | "nota" | "alteracoes";
 export type Coluna =
@@ -115,6 +106,7 @@ export interface DadosDasMetricas {
   /** Um por mês de `de` a `ate` (`GET /api/metricas`). */
   meses: readonly MetricasMes[];
   demandas: readonly MetricasDaDemandaNoPeriodo[];
+  interacao: InteracaoDoAuditor;
   /** O Uso somado das `demandas`, com a conformidade e a nota do período, que o servidor entrega para o rodapé da tabela. */
   totalDasDemandas: MetricasDasDemandas["total"];
   /** O mês corrente: o último que os filtros oferecem. */
@@ -230,8 +222,6 @@ function recorte(meses: readonly MetricasMes[], foco: string) {
   return { k: anteriores.length, atual: doPeriodo(meses, foco), anteriores };
 }
 
-// ——— filtros e régua ———
-
 function opcoesDeMes(atual: string, escolhido: string, desabilitado: (mes: string) => boolean): string {
   // ponytail: oferece os últimos 36 meses; ampliar quando houver histórico mais antigo que valha comparar.
   return mesesDe(somarMeses(atual, -35), atual)
@@ -275,8 +265,6 @@ function regua(meses: readonly MetricasMes[], foco: string): string {
   return `<div class="regua" role="group" aria-label="Mês em foco">${botoes.join("")}</div>`;
 }
 
-// ——— cards ———
-
 /**
  * O custo do jeito que o servidor o escreve, com o aviso em destaque: o das sessões sem custo
  * (`≥ US$ 4,20 (1 sessão sem custo)`) num tom, e o do custo só estimado (`US$ 4,20 (estimado em 1 sessão)`) em outro.
@@ -301,8 +289,6 @@ function cards(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
   };
   return `<div class="kpis">${(Object.keys(METRICAS) as Metrica[]).map(card).join("")}</div>`;
 }
-
-// ——— evolução ———
 
 /** O passo "redondo" (1, 2 ou 5 × 10ⁿ) para cerca de 4 linhas de grade até `topo`. */
 function passo(topo: number): number {
@@ -344,7 +330,7 @@ export function evolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas, la
   const ih = H - m.t - m.b;
   const banda = iw / meses.length;
   const topo = def.teto ?? Math.max(...valores.map(Number), med ?? 0);
-  const minimo = def.inteiro ? 1 : 0; // contagem anda de inteiro em inteiro
+  const minimo = def.inteiro ? 1 : 0;
   const p = def.teto ? 1 : Math.max(minimo, passo(topo));
   const linhas = Math.max(1, Math.ceil(topo / p));
   const maximo = p * linhas;
@@ -420,8 +406,6 @@ function blocoDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas): s
     <button type="button" class="ver" data-tabela>${e.tabela ? "ver gráfico" : "ver tabela"}</button></div>
     <div class="area" data-evolucao>${e.tabela ? tabelaDaEvolucao(meses, e) : ""}</div></section>`;
 }
-
-// ——— por etapa ———
 
 /** O que a seção mostra de cada Métrica de Sucesso: o número que se compara com a média e o complemento dele. */
 interface ApresentacaoDaMetrica<Valor> {
@@ -600,8 +584,6 @@ function porEtapa(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
   <div class="etapas">${secoes.join("")}</div>`;
 }
 
-// ——— por nível ———
-
 const NOME_DO_NIVEL: Record<Nivel, string> = {
   execucao: "Execução",
   sessao: "Sessão",
@@ -637,8 +619,6 @@ function porNivel(m: MetricasMes): string {
     <tbody>${linhas.join("")}</tbody></table></div>${aviso}</section>`;
 }
 
-// ——— por modelo ———
-
 function porModelo(m: MetricasMes): string {
   const rotulo = rotuloMes(m.mes);
   const modelos = modelosPorCusto(m.total.modelos);
@@ -652,8 +632,6 @@ function porModelo(m: MetricasMes): string {
     }</section>`;
 }
 
-// ——— por demanda ———
-
 const TEXTO: ReadonlySet<Coluna> = new Set(["titulo", "projeto", "estado"]);
 
 function valorDaColuna(d: MetricasDaDemandaNoPeriodo, c: Coluna): string | number | null {
@@ -664,7 +642,7 @@ function valorDaColuna(d: MetricasDaDemandaNoPeriodo, c: Coluna): string | numbe
       return d.titulo;
     case "projeto":
       return d.projeto;
-    case "estado": // ordena pelo rótulo que a tela mostra, não pelo valor interno
+    case "estado":
       return aparenciaDoEstado(d.estado as EstadoDemanda)[0];
     case "custo":
       return d.custo.conhecido;
@@ -744,6 +722,51 @@ function porDemanda(dados: Pick<DadosDasMetricas, "demandas" | "totalDasDemandas
     ${corpo}</section>`;
 }
 
+const PERCENTUAL_SEM_DADOS = "sem dados";
+
+const taxaDaInteracao = (percentual: number | null, parte: number, total: number): string =>
+  percentual === null ? PERCENTUAL_SEM_DADOS : `${qtd(percentual)}% (${qtd(parte)} de ${qtd(total)})`;
+
+const COLUNAS_DE_MUDANCA_DO_GATE: readonly (readonly [
+  chave: keyof InteracaoDoAuditor["gates"][number]["mudancas"],
+  rotulo: string,
+])[] = [
+  ["reprovacao", "Reprovação"],
+  ["ajuste_na_conversa", "Ajuste na conversa"],
+  ["resposta_fora_da_recomendada", "Resposta fora da recomendada"],
+  ["nota_abaixo_de_5", "Nota abaixo de 5"],
+];
+
+function perguntasPorEtapa({ etapas }: InteracaoDoAuditor): string {
+  const ordem = etapasNaOrdemDoFluxo();
+  const linhas = etapas
+    .toSorted((a, b) => ordem.indexOf(a.etapa) - ordem.indexOf(b.etapa))
+    .map(
+      (linha) =>
+        `<tr><td>${escapar(etapaDoSdlc(linha.etapa).exibicao.nasMetricas.titulo)}</td><td class="num">${taxaDaInteracao(linha.percentual, linha.recomendadas, linha.total)}</td></tr>`,
+    );
+  return `<section class="grafico superficie" aria-label="Perguntas por Etapa"><div class="grafico-cabeca"><h3>Perguntas por Etapa</h3><span class="sub">recomendada aceita: respostas na opção recomendada sobre as respostas a perguntas com recomendação</span></div>
+    <div class="rola"><table class="tabela"><thead><tr><th>Etapa</th><th class="num">Recomendada aceita</th></tr></thead>
+    <tbody>${linhas.join("")}</tbody></table></div></section>`;
+}
+
+function decisoesPorGate({ gates }: InteracaoDoAuditor): string {
+  const cabecalhos = COLUNAS_DE_MUDANCA_DO_GATE.map(([, rotulo]) => `<th class="num">${rotulo}</th>`).join("");
+  const linhas = gates.map((gate) => {
+    const mudancas = COLUNAS_DE_MUDANCA_DO_GATE.map(
+      ([chave]) => `<td class="num">${qtd(gate.mudancas[chave])}</td>`,
+    ).join("");
+    return `<tr><td>${gate.gate}</td><td class="num">${qtd(gate.total)}</td><td class="num">${taxaDaInteracao(gate.aprovadoSemMudanca, gate.semMudanca, gate.total)}</td>${mudancas}</tr>`;
+  });
+  return `<section class="grafico superficie" aria-label="Decisões por Gate"><div class="grafico-cabeca"><h3>Decisões por Gate</h3><span class="sub">aprovado sem mudança: aprovação sem reprovação, ajuste na conversa, resposta fora da recomendada nem nota abaixo de 5</span></div>
+    <div class="rola"><table class="tabela"><thead><tr><th>Gate</th><th class="num">Decisões</th><th class="num">Aprovado sem mudança</th>${cabecalhos}</tr></thead>
+    <tbody>${linhas.join("")}</tbody></table></div></section>`;
+}
+
+function interacaoDoAuditor(interacao: InteracaoDoAuditor): string {
+  return `${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}`;
+}
+
 /** A página `/metrics`. O gráfico de evolução entra depois, em `[data-evolucao]`, com a largura medida na página. */
 export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas): string {
   const { meses } = dados;
@@ -763,10 +786,10 @@ export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas):
   ${porModelo(atual)}
   <div class="titulo-secao"><h2>Por demanda</h2></div>
   ${porDemanda(dados, e)}
+  <div class="titulo-secao"><h2>Interação do Auditor</h2><span class="muted">${rotuloMes(e.de)} a ${rotuloMes(e.ate)} · só números, contados desde a entrega da medição</span></div>
+  ${interacaoDoAuditor(dados.interacao)}
   <div class="dica" data-dica hidden></div>`;
 }
-
-// ——— o mês corrente no Início e no Projeto ———
 
 /** A frase do Início (F7 §4.4): o mês corrente de todos os projetos, com as contagens como nas Métricas e o link para elas. */
 export function fraseDoMes(m: MetricasMes): string {
