@@ -1,5 +1,3 @@
-// O contexto do prompt do ticket: o que o motor junta para a montagem do prompt, que é de cada Etapa, quando lança o
-// agente dela. Só dados, sem I/O.
 import type { AgregadoDemanda, RetornoAoAgente, TicketDemanda } from "../../../processo/publico.ts";
 
 /** Um anexo de evidência da demanda com o caminho do arquivo no disco, que o agente lê direto. */
@@ -11,12 +9,20 @@ export interface AnexoNoDisco {
   ticket_id?: number;
 }
 
+/** Uma skill entregue ao pi nesta execução: o nome e a descrição que o `SKILL.md` declara. */
+interface SkillNoPrompt {
+  nome: string;
+  descricao: string;
+}
+
 export interface ContextoDoPrompt {
   ag: AgregadoDemanda;
   ticket: TicketDemanda;
   projeto: { nome: string; branch_base: string };
   worktree: string;
   saida: string;
+  /** Todas as skills entregues ao pi nesta execução: as da etapa, as do padrão global e as do ajuste do projeto. */
+  skills: readonly SkillNoPrompt[];
   retomada?: RetornoAoAgente;
   /** Os anexos das evidências da demanda: a seção da etapa dá o caminho dos que o agente precisa ler. */
   anexos: readonly AnexoNoDisco[];

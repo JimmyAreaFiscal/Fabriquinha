@@ -107,7 +107,6 @@ async function entregarUmaSkill(
  * (commit para Git; SHA-256 do que foi copiado para as demais) e devolve as pastas. Origem que falha lança
  * ErroDeSkillInacessivel e nada é registrado.
  */
-/** @testes o lançamento do ticket, ticket seguinte da rodada, ainda não a consome */
 export async function entregarSkillsDaExecucao(pedido: PedidoDeEntregaDasSkills): Promise<SkillEntregue[]> {
   const { banco, execucaoId, projeto, etapa } = pedido;
   const nomesDasSkills = skillsAtribuidasNaEtapa(etapa, lerAtribuicaoGravadaDaEtapa(banco, etapa, projeto));

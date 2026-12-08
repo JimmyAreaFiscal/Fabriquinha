@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { HarnessPi } from "../../apoio-testes/sessoes_de_teste.ts";
 import { PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
-import { skillsDaEtapaDemanda } from "../../src/modulos/ciclo_de_vida/conducao/aplicacao/execucao/lancamento_do_ticket.ts";
+import { skillsEmbutidasDaEtapa } from "../../src/modulos/ciclo_de_vida/skills/publico.ts";
 import { MotorDasSessoes } from "../../apoio-testes/sessoes_de_teste.ts";
 
 delete process.env.FABRIQUINHA_PI;
@@ -33,7 +33,7 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
     const args = harness.argumentos({
       raiz: dir,
       sessao: `fumaca-${etapa}`,
-      skills: skillsDaEtapaDemanda(etapa).map((skill) => join(PACOTE, "skills", skill)),
+      skills: skillsEmbutidasDaEtapa(etapa).map((skill) => join(PACOTE, "skills", skill)),
       modelo: undefined,
       confianca: undefined,
       modo: "autonomo",
@@ -56,7 +56,7 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       assert.ok(extensoes.includes(join(PACOTE, "extensions", extensao)), pi.stderr);
     const sistema = readFileSync(prompt, "utf8");
     assert.ok(sistema.includes(`<cwd>\n${dir}\n</cwd>`), sistema);
-    for (const skill of skillsDaEtapaDemanda(etapa)) {
+    for (const skill of skillsEmbutidasDaEtapa(etapa)) {
       assert.ok(sistema.includes(`<name>${skill}</name>`), skill);
       assert.ok(sistema.includes(`<location>${join(PACOTE, "skills", skill, "SKILL.md")}</location>`), skill);
     }

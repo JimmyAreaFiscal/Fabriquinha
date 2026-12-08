@@ -90,8 +90,8 @@ Você submete (`fabriquinha evidencia schema <tipo>` mostra o formato; `fabriqui
 
 A Fabriquinha não produz evidência nesta etapa.
 
-## Skills de artefato
+## Skills
 
-Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
 
-- `artefato-plano`
+- `artefato-plano`: Use ao produzir a evidência `plano` da Fabriquinha.

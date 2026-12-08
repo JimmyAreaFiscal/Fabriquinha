@@ -129,9 +129,9 @@ A Fabriquinha produz:
 - `arquivos_alterados`
 - `matriz_fitness`
 
-## Skills de artefato
+## Skills
 
-Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
 
-- `artefato-explicacao-fitness`
-- `artefato-comprovacao-criterios`
+- `artefato-explicacao-fitness`: Use ao produzir a evidência `explicacao_fitness` da Fabriquinha.
+- `artefato-comprovacao-criterios`: Use ao produzir a evidência `comprovacao_criterios` da Fabriquinha.
