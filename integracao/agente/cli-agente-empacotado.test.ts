@@ -1,6 +1,3 @@
-// O arquivo empacotado do cliente do agente (pacote-pi/bin/fabriquinha, gerado por `npm run empacotar-cli-agente`) roda
-// sozinho: copiado para uma pasta vazia, sem node_modules nem o fonte do core, fala com o serviço só por
-// FABRIQUINHA_API e FABRIQUINHA_TOKEN. `npm run integracao` o empacota antes.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
@@ -19,7 +16,6 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-// O servidor é importado antes do cenário: o `after` dele fecha o servidor e o banco antes de o do cenário apagar a raiz.
 import { servir } from "../../apoio-testes/servidor_web_de_teste.ts";
 import {
   cenarioDaApiDoAgente,
@@ -39,7 +35,6 @@ copyFileSync(join(import.meta.dirname, "../../pacote-pi/bin/fabriquinha"), arqui
 
 function rodarEmpacotado(env: NodeJS.ProcessEnv, args: string[]) {
   return new Promise<{ codigo: number; out: string; err: string }>((resolver) => {
-    // O ambiente é só o que o teste dá: nada do ambiente deste processo vaza para o cliente.
     const filho = execFile(
       process.execPath,
       [arquivoEmpacotado, ...args],
@@ -53,7 +48,7 @@ function rodarEmpacotado(env: NodeJS.ProcessEnv, args: string[]) {
 }
 
 const FOTO_PROJETO_VER =
-  '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","etapas":[],"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n';
+  '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","etapas":[{"etapa":"ajustar_resultado","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"encerrar_rodada","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"low"}},{"etapa":"implementar","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"planejar","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"resolver_conflito","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"revisar_demanda","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}},{"etapa":"revisar_rodada","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}}],"persona_auditor_automatico":1,"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n';
 
 const tokenDoAgente = tokenDoTicket(TICKETS_DA_API_DO_AGENTE.revisao);
 
@@ -77,7 +72,6 @@ test(
   async () => {
     const { raiz, banco } = cenarioDaApiDoAgente();
     const { porta } = await servir(banco);
-    // Arquivo esparso de 450 MiB com cabeçalho MP4: ocupa quase nada em disco e passa de 384 MiB.
     const video = join(raiz, "worktrees", "loja", "I-206", "rodadas", "1", "demo.mp4");
     const arquivo = openSync(video, "w");
     writeSync(arquivo, Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypmp42")]));

@@ -1,6 +1,3 @@
-// Rotas da Configuração (F7 §4.2) chamadas como o servidor as chama, contra um banco de verdade, um clone com
-// remoto de cara GitHub (o acesso desviado para um bare no disco), gh e pi falsos. A guarda e a tradução dos erros
-// em HTTP são do servidor (servidor.test.ts); aqui, o erro traduzido é o que o cliente receberia.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +23,6 @@ import { buscarProjeto, gravarProjeto } from "../../../../../apoio-testes/demand
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 
-// realpath: a conferência do F5 compara o caminho do repositório literalmente, e o tmpdir pode ser um symlink.
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-config-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
@@ -37,7 +33,6 @@ writeFileSync(gitconfig, "[user]\n\tname = Auditor\n\temail = auditor@exemplo.co
 process.env.GIT_CONFIG_GLOBAL = gitconfig;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// gh autenticado na frente do PATH e pi com dois modelos.
 const bin = join(base, "bin");
 mkdirSync(bin);
 writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n");
@@ -104,7 +99,6 @@ async function chamar(metodo: string, caminho: string, corpo?: unknown): Promise
     } catch (erro) {
       return traduzir(erro);
     }
-    // CA-3: o corpo 2xx em JSON passa pelo schema do contrato da rota; sem schema, o teste nomeia a rota.
     if (valor !== undefined) {
       assert.ok(rota.resposta, `${rota.metodo} ${rota.caminho} sem schema de resposta em contrato/`);
       rota.resposta.parse(valor);
@@ -131,9 +125,26 @@ const gravado = (repo: string) => ({
   branch_base: "main",
   hospedagem: "github",
   chave_sonarqube: "loja",
-  etapas: [],
+  etapas: [
+    { etapa: "ajustar_resultado", persona_id: 1 },
+    { etapa: "encerrar_rodada", persona_id: 3 },
+    { etapa: "implementar", persona_id: 1 },
+    { etapa: "planejar", persona_id: 1 },
+    { etapa: "resolver_conflito", persona_id: 1 },
+    { etapa: "revisar_demanda", persona_id: 2 },
+    { etapa: "revisar_rodada", persona_id: 2 },
+  ],
+  persona_auditor_automatico: 1,
   verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
-  configuracoes: {},
+  configuracoes: {
+    ajustar_resultado: { persona_id: 1 },
+    encerrar_rodada: { persona_id: 3 },
+    implementar: { persona_id: 1 },
+    planejar: { persona_id: 1 },
+    resolver_conflito: { persona_id: 1 },
+    revisar_demanda: { persona_id: 2 },
+    revisar_rodada: { persona_id: 2 },
+  },
 });
 
 /** O `gravado` como `buscarProjeto()` o lê do banco, sem a projeção do formulário. */
@@ -233,116 +244,41 @@ test("CA-13: o cadastro não aceita testes, SonarQube, fitness nem as etapas do 
   assert.deepEqual(await chamar("GET", "/api/projetos"), []);
 });
 
-test("modelo e effort por etapa: grava só as etapas escolhidas e as devolve no GET; o modelo novo ou trocado é conferido no pi", async () => {
+test("alocação por etapa: grava persona e sobreposição de effort, sem modelo na etapa", async () => {
   const repo = clone();
-  const opus = { provedor: "anthropic", nome: "claude-opus-5-5" };
-  const qwen = { provedor: "llamacpp", nome: "qwen3-coder-30b" };
-  const escolhidos = {
-    configuracoes: {
-      planejar: { modelo: opus, effort: "high" },
-      implementar: { modelo: qwen },
-      revisar_rodada: { effort: "low" },
-    },
+  const configuracoes = {
+    planejar: { persona_id: 2, effort: "high" },
+    implementar: { persona_id: 3 },
+    revisar_rodada: { persona_id: 1, effort: "low" },
   };
-  assert.deepEqual(await chamar("POST", "/api/projetos", { ...formulario(repo), ...escolhidos }), {
-    ...gravado(repo),
-    ...escolhidos,
-    etapas: [
-      { etapa: "planejar", configuracao_agente: escolhidos.configuracoes.planejar },
-      { etapa: "implementar", configuracao_agente: escolhidos.configuracoes.implementar },
-      { etapa: "revisar_rodada", configuracao_agente: escolhidos.configuracoes.revisar_rodada },
-    ],
-  });
-  const linhas = [
-    {
-      projeto: "loja",
-      etapa: "implementar",
-      modelo_provedor: "llamacpp",
-      modelo_nome: "qwen3-coder-30b",
-      effort: null,
-    },
-    {
-      projeto: "loja",
-      etapa: "planejar",
-      modelo_provedor: "anthropic",
-      modelo_nome: "claude-opus-5-5",
-      effort: "high",
-    },
-    { projeto: "loja", etapa: "revisar_rodada", modelo_provedor: null, modelo_nome: null, effort: "low" },
-  ];
-  assert.deepEqual(etapasGravadas(), linhas);
-  const etapas = [
-    { etapa: "implementar", configuracao_agente: escolhidos.configuracoes.implementar },
-    { etapa: "planejar", configuracao_agente: escolhidos.configuracoes.planejar },
-    { etapa: "revisar_rodada", configuracao_agente: escolhidos.configuracoes.revisar_rodada },
-  ];
-  assert.deepEqual(await chamar("GET", "/api/projetos/loja"), { ...gravado(repo), ...escolhidos, etapas });
-  assert.deepEqual(await chamar("GET", "/api/projetos"), [{ ...gravado(repo), ...escolhidos, etapas }]);
-
-  // O par que o pi não lista dá 422 no campo da etapa; nem o cadastro nem as etapas mudam.
-  assert.deepEqual(
-    await chamar("POST", "/api/projetos/loja", {
-      ...formulario(repo),
-      preparacao: ["npm ci"],
-      instalacao: [],
-      configuracoes: {
-        ...escolhidos.configuracoes,
-        entender_e_desenhar: { modelo: { provedor: "inexistente", nome: "xyz" } },
-      },
-    }),
-    [
-      422,
-      "✖ o modelo inexistente/xyz não existe no pi (escolha um par listado por pi --list-models)\n  → at configuracoes.entender_e_desenhar.modelo",
-    ],
-  );
-  assert.deepEqual(buscarProjeto(banco, "loja")?.verificacoes.preparacao, []);
-  assert.deepEqual(etapasGravadas(), linhas);
-
-  // Com o pi quebrado: o modelo igual ao gravado salva sem chamá-lo, e o trocado é rejeitado.
-  piFalso.roteirizar([{ listaDeModelos: { codigo: 1 } }]);
-  try {
-    assert.deepEqual(
-      await chamar("POST", "/api/projetos/loja", {
-        ...formulario(repo),
-        configuracoes: { planejar: { modelo: opus } },
-      }),
-      {
-        ...gravado(repo),
-        configuracoes: { planejar: { modelo: opus } },
-        etapas: [{ etapa: "planejar", configuracao_agente: { modelo: opus } }],
-      },
-    );
-    assert.deepEqual(etapasGravadas(), [
-      {
-        projeto: "loja",
-        etapa: "planejar",
-        modelo_provedor: "anthropic",
-        modelo_nome: "claude-opus-5-5",
-        effort: null,
-      },
-    ]);
-    const [status, erro] = (await chamar("POST", "/api/projetos/loja", {
-      ...formulario(repo),
-      configuracoes: { planejar: { modelo: qwen } },
-    })) as [number, string];
-    assert.equal(status, 422);
-    assert.match(erro, /o pi falhou ao listar os modelos[^]*→ at configuracoes\.planejar\.modelo$/);
-  } finally {
-    piFalso.roteirizar([modelos]);
-  }
-  // Tudo no padrão do pi: nenhuma linha de etapa fica.
-  await chamar("POST", "/api/projetos/loja", formulario(repo));
-  assert.deepEqual(etapasGravadas(), []);
-  // A etapa sem modelo nem effort escolhido também não deixa linha.
-  await chamar("POST", "/api/projetos/loja", { ...formulario(repo), configuracoes: { planejar: {} } });
-  assert.deepEqual(etapasGravadas(), []);
-  // Linha de etapa sem coluna preenchida (gravada fora do cadastro) não vira configuração no formulário.
-  banco.prepare("INSERT INTO configuracao_etapa_projeto (projeto, etapa) VALUES ('loja', 'planejar')").run();
-  assert.deepEqual(await chamar("GET", "/api/projetos/loja"), {
-    ...gravado(repo),
-    configuracoes: {},
-    etapas: [{ etapa: "planejar" }],
-  });
+  const resposta = (await chamar("POST", "/api/projetos", { ...formulario(repo), configuracoes })) as {
+    configuracoes: Record<string, { persona_id: number; effort?: string }>;
+  };
+  assert.deepEqual(resposta.configuracoes.planejar, configuracoes.planejar);
+  assert.deepEqual(resposta.configuracoes.implementar, configuracoes.implementar);
+  assert.deepEqual(resposta.configuracoes.revisar_rodada, configuracoes.revisar_rodada);
+  assert.deepEqual(etapasGravadas(), [
+    { projeto: "loja", etapa: "ajustar_resultado", persona_id: 1, effort: null },
+    { projeto: "loja", etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { projeto: "loja", etapa: "implementar", persona_id: 3, effort: null },
+    { projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" },
+    { projeto: "loja", etapa: "resolver_conflito", persona_id: 1, effort: null },
+    { projeto: "loja", etapa: "revisar_demanda", persona_id: 2, effort: null },
+    { projeto: "loja", etapa: "revisar_rodada", persona_id: 1, effort: "low" },
+  ]);
+  const [statusEtapa, erroEtapa] = (await chamar("POST", "/api/projetos/loja", {
+    ...formulario(repo),
+    configuracoes: { encerrar_demanda: { persona_id: 1 } },
+  })) as [number, string];
+  assert.equal(statusEtapa, 409);
+  assert.match(erroEtapa, /encerrar_demanda/);
+  const [statusPersona, erroPersona] = (await chamar("POST", "/api/projetos/loja", {
+    ...formulario(repo),
+    configuracoes: { implementar: { persona_id: 999 } },
+  })) as [number, string];
+  assert.equal(statusPersona, 409);
+  assert.match(erroPersona, /999/);
+  assert.equal(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "implementar")?.persona_id, 3);
 });
 
 test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravação substitui só o que é dela", async () => {
@@ -367,7 +303,10 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
     configuracoes: { implementar: { effort: "max" } },
   });
   const lida = montarDemandasDoBanco(banco).projeto("loja");
-  assert.deepEqual(lida.etapas, [{ etapa: "implementar", configuracao_agente: { effort: "max" } }]);
+  assert.deepEqual(
+    lida.etapas.find(({ etapa }) => etapa === "implementar"),
+    { etapa: "implementar", persona_id: 1, effort: "max" },
+  );
   assert.equal(lida.verificacoes.linguagens.length, 1);
 
   const { etapas: _etapas, ...semEtapas } = lida;
@@ -377,17 +316,22 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
   })) as {
     configuracao: { etapas: unknown };
   };
-  assert.deepEqual(salva.configuracao.etapas, [{ etapa: "implementar", configuracao_agente: { effort: "max" } }]);
-  assert.deepEqual(etapasGravadas(), [
-    { projeto: "loja", etapa: "implementar", modelo_provedor: null, modelo_nome: null, effort: "max" },
-  ]);
+  assert.deepEqual(
+    (salva.configuracao.etapas as { etapa: string; persona_id: number; effort?: string }[]).find(
+      ({ etapa }) => etapa === "implementar",
+    ),
+    { etapa: "implementar", persona_id: 1, effort: "max" },
+  );
+  assert.deepEqual(
+    etapasGravadas().find((linha) => linha.etapa === "implementar"),
+    { projeto: "loja", etapa: "implementar", persona_id: 1, effort: "max" },
+  );
 });
 
 test("editar: o nome do caminho vale, o do corpo é ignorado, o cursor da base fica; projeto que não existe dá 404", async () => {
   const repo = clone();
   await chamar("POST", "/api/projetos", formulario(repo));
   const inicial = cursorDaBase(banco, "loja");
-  // A base andou depois do cadastro: só o cadastro fixa o cursor inicial (F6 §4.4); a edição não varre.
   git(repo, "commit", "-q", "--allow-empty", "-m", "depois");
   git(repo, "push", "-q", "origin", "HEAD:refs/heads/main");
   const editado = { ...formulario(repo), nome: "outro", preparacao: ["npm ci"] };

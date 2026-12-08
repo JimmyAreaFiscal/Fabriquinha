@@ -100,7 +100,10 @@ type Verificacoes = Projeto["verificacoes"];
 export function paraProjeto(
   e: Estado,
   nome: string,
-): Omit<Projeto, "etapas" | "link_produto" | "verificacoes"> & {
+): Omit<
+  Projeto,
+  "etapas" | "persona_auditor_automatico" | "effort_auditor_automatico" | "link_produto" | "verificacoes"
+> & {
   verificacoes: Omit<Verificacoes, "preparacao" | "instalacao">;
 } {
   return {

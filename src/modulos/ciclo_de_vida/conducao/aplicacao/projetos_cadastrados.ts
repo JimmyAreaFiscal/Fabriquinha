@@ -1,7 +1,5 @@
-// Os projetos cadastrados, que a Condução e o Despacho recebem como dado (MELHORIAS §11, regra 2): o cadastro e a
-// configuração são de Demandas, e o Ciclo de Vida não importa Demandas. A composição liga aqui a leitura deles; o projeto
-// cadastrado já tem a forma de `ProjetoConduzido`.
 import type { DatabaseSync } from "node:sqlite";
+import { buscarPersona, type Effort } from "../../../sessoes/publico.ts";
 import { ErroDeRegra, encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { ConfiguracaoAgente, EtapaTicket } from "../../etapas/publico.ts";
 import type { ProjetoAVerificar } from "../../verificacoes/publico.ts";
@@ -16,9 +14,19 @@ export interface ProjetoConduzido extends ProjetoAVerificar, ProjetoDoRepositori
 }
 
 /** A leitura dos projetos cadastrados que a composição liga. */
+interface EtapaDoProjetoCadastrado {
+  readonly etapa: EtapaTicket;
+  readonly persona_id: number;
+  readonly effort?: Effort;
+}
+
+export interface ProjetoLidoDoCadastro extends Omit<ProjetoConduzido, "etapas"> {
+  readonly etapas: readonly EtapaDoProjetoCadastrado[];
+}
+
 interface LeituraDosProjetosCadastrados {
   /** O projeto cadastrado, ou `ErroDeInexistente` com a orientação. */
-  projetoExistente(banco: DatabaseSync, nome: string, orientacao?: string): ProjetoConduzido;
+  projetoExistente(banco: DatabaseSync, nome: string, orientacao?: string): ProjetoLidoDoCadastro;
 }
 
 let leituraLigada: LeituraDosProjetosCadastrados | undefined;
@@ -40,10 +48,22 @@ const leituraDosProjetos = (): LeituraDosProjetosCadastrados =>
  * SDLC (ao menos uma linguagem), ou a recusa com a orientação. O projeto de uma demanda sempre existe (chave estrangeira).
  */
 export const projetosCadastrados = () => ({
-  projetoExistente: (banco: DatabaseSync, nome: string, orientacao?: string): ProjetoConduzido =>
-    leituraDosProjetos().projetoExistente(banco, nome, orientacao),
+  projetoExistente: (banco: DatabaseSync, nome: string, orientacao?: string): ProjetoConduzido => {
+    const projeto = leituraDosProjetos().projetoExistente(banco, nome, orientacao);
+    return {
+      ...projeto,
+      etapas: projeto.etapas.map(({ etapa, persona_id, effort }) => {
+        const persona = encontrado(
+          buscarPersona(banco, persona_id),
+          `a persona ${String(persona_id)} não existe`,
+          "recarregue",
+        );
+        return { etapa, configuracao_agente: { modelo: persona.modelo, effort: effort ?? persona.effort } };
+      }),
+    };
+  },
   carregarProjeto(banco: DatabaseSync, nome: string): ProjetoConduzido {
-    const projeto = leituraDosProjetos().projetoExistente(banco, nome);
+    const projeto = projetosCadastrados().projetoExistente(banco, nome);
     if (projeto.verificacoes.linguagens.length === 0)
       throw new ErroDeRegra(`o projeto ${nome} não tem configuração do SDLC`, "configure o projeto");
     return projeto;

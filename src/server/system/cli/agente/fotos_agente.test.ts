@@ -1,7 +1,3 @@
-// Fotos do CLI do agente da demanda, gravadas do código de antes da refatoração da I-282: stdout, stderr e código de
-// saída byte a byte para projeto ver, demanda ver, ticket ver, ticket criar, revisao decidir, evidencia schema e
-// evidencia add. Aqui rodam no cliente empacotado (pacote-pi/bin/fabriquinha) contra a API de verdade, com os mesmos
-// valores esperados; só a execução inexistente vira token desconhecido, que é como o transporte novo a recusa.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -121,7 +117,7 @@ test("foto projeto ver: devolve o projeto da demanda; execução que não existe
   const { env } = await naRodada("revisar_rodada", "revisar_rodada");
   foto(await cli(env, ["projeto", "ver"]), {
     codigo: 0,
-    out: '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","etapas":[],"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n',
+    out: '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","etapas":[{"etapa":"ajustar_resultado","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"encerrar_rodada","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"low"}},{"etapa":"implementar","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"planejar","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"resolver_conflito","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"revisar_demanda","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}},{"etapa":"revisar_rodada","configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}}],"persona_auditor_automatico":1,"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n',
     err: "",
   });
   foto(await cli({ ...env, FABRIQUINHA_TOKEN: "token-x" }, ["projeto", "ver"]), {

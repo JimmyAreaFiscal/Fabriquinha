@@ -1,12 +1,7 @@
-/**
- * O esquema anterior à migração 38 (I-267.R1): os valores antigos de estado, o mapeamento para os novos e a volta de um
- * banco migrado para esse esquema, para o teste que precisa de uma demanda em cada valor antigo antes de migrar.
- */
 import { DatabaseSync } from "node:sqlite";
 import { migrar } from "../../src/shared/armazenamento/banco.ts";
 import { ESQUEMA_V36, MIGRACOES, VERSAO_LINHA_DE_BASE } from "../../src/shared/armazenamento/migracoes/migracoes.ts";
 
-/** O valor antigo → o novo, por tabela (as etapas valem para `ticket_demanda` e `configuracao_etapa_projeto`). */
 export const ESTADO_NOVO_DA_DEMANDA: Readonly<Record<string, string>> = {
   registro: "entender_e_desenhar",
   aprovacao_demanda: "gate_demanda",
@@ -47,11 +42,9 @@ export const ETAPA_NOVA: Readonly<Record<string, string>> = {
   resolver_conflito: "resolver_conflito",
 };
 
-/** Os valores antigos que não são terminais (de onde uma demanda ainda chega a `concluida`), cada um com o novo. */
 export const ESTADOS_DA_DEMANDA_EM_ANDAMENTO = Object.entries(ESTADO_NOVO_DA_DEMANDA).slice(0, 7);
 export const ESTADOS_DA_RODADA_EM_ANDAMENTO = Object.entries(ESTADO_NOVO_DA_RODADA).slice(0, 5);
 
-/** `CASE coluna WHEN 'novo' THEN 'antigo' ... END`: a volta do mapeamento (os terminais e o resto passam como estão). */
 function voltaDoMapeamento(coluna: string, novoDoAntigo: Readonly<Record<string, string>>): string {
   const casos = Object.entries(novoDoAntigo)
     .filter(([antigo, novo]) => antigo !== novo && antigo !== "fechado")
@@ -59,18 +52,11 @@ function voltaDoMapeamento(coluna: string, novoDoAntigo: Readonly<Record<string,
   return `CASE ${coluna} ${casos.join(" ")} ELSE ${coluna} END`;
 }
 
-/** O `CREATE TABLE` de `tabela` no esquema anterior, com o nome trocado para `nome`. */
 function criacaoAnterior(esquemaAnterior: DatabaseSync, tabela: string, nome: string): string {
   const linha = esquemaAnterior.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(tabela);
   return String(linha?.sql).replace(new RegExp(`^CREATE TABLE "?${tabela}"?`), `CREATE TABLE ${nome}`);
 }
 
-/**
- * Devolve o banco migrado (e aberto) ao esquema da versão 37 (sem o estado do Processo da 52, as Tentativas da 40, o gate da decisão da 41, os nomes do Trabalho Agêntico da 42 nem o `pull_request` da 43): devolve a `projeto` os nomes e a coluna do cursor de antes da 39, recria `demanda`, `rodada`, `ticket_demanda`,
- * `configuracao_etapa_projeto` e `sequencia` com as colunas e os valores antigos e volta o `user_version`. O próximo
- * `abrir()` aplica a migração 38 sobre as linhas que o teste montou. O que a 38 perdeu (`enviado_em`, `origem_ticket_id`,
- * a hora da Rodada) volta vazio ou some, e `fechado` não volta: ficou `cancelado`.
- */
 export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
   const esquemaAnterior = new DatabaseSync(":memory:");
   esquemaAnterior.exec(ESQUEMA_V36);
@@ -92,6 +78,24 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
   banco.exec("PRAGMA foreign_keys = OFF");
   banco.exec("BEGIN");
   try {
+    banco.exec(`
+      CREATE TABLE configuracao_etapa_projeto_antiga (
+        projeto TEXT NOT NULL REFERENCES projeto(nome) ON DELETE CASCADE,
+        etapa TEXT NOT NULL,
+        modelo_provedor TEXT,
+        modelo_nome TEXT,
+        effort TEXT,
+        PRIMARY KEY (projeto, etapa)
+      );
+      INSERT INTO configuracao_etapa_projeto_antiga (projeto, etapa, modelo_provedor, modelo_nome, effort)
+        SELECT configuracao.projeto, configuracao.etapa, persona.modelo_provedor, persona.modelo_nome, configuracao.effort
+        FROM configuracao_etapa_projeto configuracao
+        JOIN persona ON persona.id = configuracao.persona_id;
+      DROP TABLE configuracao_etapa_projeto;
+      ALTER TABLE configuracao_etapa_projeto_antiga RENAME TO configuracao_etapa_projeto;
+      ALTER TABLE projeto DROP COLUMN persona_auditor_automatico;
+      ALTER TABLE projeto DROP COLUMN effort_auditor_automatico;
+    `);
     const doProcesso = (coluna: string) =>
       `(SELECT p.${coluna} FROM processo_demanda p WHERE p.demanda_id = demanda.id)`;
     copiar("demanda", {

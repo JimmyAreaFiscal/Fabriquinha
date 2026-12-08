@@ -1,6 +1,8 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-18, 19 e 21 (fronteiras de validação): evidência com dois
-// donos e substituição, plano inválido rejeitado antes de executar e configuração de projeto inválida. O cenário é
-// montado pelos serviços, com banco e git reais numa raiz temporária; nenhum pi chega a ser iniciado.
+/**
+ * Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-18, 19 e 21 (fronteiras de validação): evidência com dois
+ * donos e substituição, plano inválido rejeitado antes de executar e configuração de projeto inválida. O cenário é
+ * montado pelos serviços, com banco e git reais numa raiz temporária; nenhum pi chega a ser iniciado.
+ */
 import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -122,7 +124,6 @@ test("CA-SDLC-21: configuração de projeto inválida é rejeitada na fronteira,
     e2e: [{ caminho_linguagem: ".", comando_build: "b", comando_execucao: "e", codigo_falha }],
     globs: [{ caminho_linguagem: ".", glob }],
   });
-  // Arquivo isca fora do escopo (ao lado do repositório): um glob com `..` poderia alcançá-lo.
   const isca = join(c.dir, "isca.txt");
   writeFileSync(isca, "segredo");
   const iscaAntes = statSync(isca);
@@ -131,12 +132,7 @@ test("CA-SDLC-21: configuração de projeto inválida é rejeitada na fronteira,
     c.banco,
     Projeto.parse({
       ...valida,
-      etapas: [
-        {
-          etapa: "implementar",
-          configuracao_agente: { modelo: { provedor: "anthropic", nome: "m-1" }, effort: "high" },
-        },
-      ],
+      etapas: [{ etapa: "implementar", persona_id: 2, effort: "high" }],
     }),
   );
   const antes = tabelas();
@@ -144,10 +140,9 @@ test("CA-SDLC-21: configuração de projeto inválida é rejeitada na fronteira,
     gravarProjeto(c.banco, Projeto.parse({ ...valida, raiz_git: "repos/loja" }));
   }, ZodError);
   assert.deepEqual(tabelas(), antes, "raiz relativa: nada gravado");
-  // As etapas são do cadastro do projeto, que as grava sozinhas.
   for (const [nome, etapa] of [
-    ["modelo incompleto", { configuracao_agente: { modelo: { provedor: "anthropic" } } }],
-    ["effort inválido", { configuracao_agente: { effort: "altissimo" } }],
+    ["persona inválida", { persona_id: 0 }],
+    ["effort inválido", { persona_id: 1, effort: "altissimo" }],
   ] as const) {
     assert.throws(
       () => {
@@ -185,14 +180,13 @@ test("CA-SDLC-21: configuração de projeto inválida é rejeitada na fronteira,
   assert.equal(readFileSync(isca, "utf8"), "segredo");
   assert.equal(statSync(isca).mtimeMs, iscaAntes.mtimeMs);
 
-  // O par de modelo gravado chega inteiro ao pi.
-  const etapaGravada = buscarProjeto(c.banco, c.projeto)?.etapas[0];
+  const etapaGravada = buscarProjeto(c.banco, c.projeto)?.etapas.find(({ etapa }) => etapa === "implementar");
   const args = harness.argumentos({
     raiz: c.raiz,
     sessao: "s-1",
     skills: [],
-    modelo: etapaGravada?.configuracao_agente?.modelo,
-    effort: etapaGravada?.configuracao_agente?.effort,
+    modelo: { provedor: "anthropic", nome: "m-1" },
+    effort: etapaGravada?.effort,
     confianca: true,
     modo: "autonomo",
   });

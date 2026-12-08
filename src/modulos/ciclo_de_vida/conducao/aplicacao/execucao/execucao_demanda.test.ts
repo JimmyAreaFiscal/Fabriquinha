@@ -1,4 +1,3 @@
-// Execução do ticket da demanda com banco real, git real e um pi falso que fala o protocolo RPC (CA-1 a CA-7, CA-11 a CA-14).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -62,7 +61,7 @@ const execucaoVivaDoToken = (banco: DatabaseSync, token: string): string | undef
     ?.execucoes.find((e) => e.fim == null)?.id;
 
 const em = "2026-01-01T00:00:00.000Z";
-const MODELO_DA_ETAPA = { provedor: "anthropic", nome: "claude-etapa" };
+const MODELO_DA_ETAPA = { provedor: "claude-bridge", nome: "claude-sonnet-5-5" };
 const temporario = mkdtempSync(join(tmpdir(), "fabriquinha-exec-demanda-"));
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
@@ -80,7 +79,7 @@ after(() => {
 });
 
 interface Opcoes {
-  etapas?: { etapa: string; configuracao_agente?: ConfiguracaoAgente }[];
+  etapas?: { etapa: string; persona_id: number; effort?: ConfiguracaoAgente["effort"] }[];
   /** O serviço cria a worktree da demanda (ticket global); senão ela já existe, para os tickets de rodada. */
   semWorktree?: boolean;
   /** Comando de preparação da worktree (padrão `true`). */
@@ -236,7 +235,7 @@ test("CA-1: sessão ligada ao ticket e execução aberta com o grupo de processo
   );
   assert.equal(sessao?.modo, "autonomo");
   assert.equal(e.fim, null);
-  process.kill(-e.grupo_processo, 0); // o grupo existe: lança se não
+  process.kill(-e.grupo_processo, 0);
   await fim;
 });
 
@@ -250,7 +249,7 @@ test("CA-2: retomar o ticket usa a mesma sessão e passa o identificador ao pi",
   }).fim;
   const { sessoes: ss, execucoes } = sessoes(1);
   assert.equal(ss.length, 1);
-  assert.equal(ss[0]?.modo, "autonomo"); // o modo é o da sessão
+  assert.equal(ss[0]?.modo, "autonomo");
   assert.deepEqual(
     execucoes.map((e) => [e.trabalho_id, e.fim !== null]),
     [
@@ -267,25 +266,24 @@ test("CA-2: retomar o ticket usa a mesma sessão e passa o identificador ao pi",
 
 test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", async () => {
   const { banco, sessoes, registro } = await cenario({
-    etapas: [{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA, effort: "low" } }],
+    etapas: [{ etapa: "implementar", persona_id: 1, effort: "low" }],
   });
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
   assert.deepEqual(sessoes(2).execucoes[0]?.configuracao_agente, { modelo: MODELO_DA_ETAPA, effort: "high" });
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
-    ["anthropic", "claude-etapa", "high"],
+    ["claude-bridge", "claude-sonnet-5-5", "high"],
   );
 });
 
 test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo da execução, e a resposta volta ao agente", async (t) => {
-  // O pi falso da triagem sai sozinho e gravaria a cobertura dele no relatório da suíte.
   const cobertura = process.env.NODE_V8_COVERAGE;
   delete process.env.NODE_V8_COVERAGE;
   t.after(() => {
     if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
   });
-  for (const etapas of [[{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA } }], []]) {
+  for (const etapas of [[{ etapa: "implementar", persona_id: 1 }], []]) {
     const { banco, registro, piFalso } = await cenario({ etapas });
     piFalso.roteirizar([
       {
@@ -313,21 +311,24 @@ test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo
       .fim;
     const triagem = registro().find((r) => r.evento === "chamada_unica");
     const argv = triagem?.argv ?? [];
-    assert.equal(
-      argv.includes("--model") ? valorDe(argv, "--model") : undefined,
-      etapas[0] && "anthropic/claude-etapa",
-    );
+    assert.equal(argv.includes("--model") ? valorDe(argv, "--model") : undefined, "claude-bridge/claude-sonnet-5-5");
     assert.match(String(triagem?.argv?.at(-1)), /Ticket I-1\.T2, etapa implementar/);
     assert.deepEqual(registro().find((r) => r.comando?.type === "extension_ui_response")?.comando?.value, "Sim");
   }
 });
 
-test("CA-4: sem modelo nem effort, nada é gravado e o pi roda com o padrão", async () => {
+test("a etapa padrão usa o modelo e o effort da persona alocada", async () => {
   const { banco, sessoes, registro } = await cenario();
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
-  assert.equal(sessoes(1).execucoes[0]?.configuracao_agente, undefined);
+  assert.deepEqual(sessoes(1).execucoes[0]?.configuracao_agente, {
+    modelo: MODELO_DA_ETAPA,
+    effort: "medium",
+  });
   const argv = registro()[0]?.argv ?? [];
-  for (const opcao of ["--provider", "--model", "--thinking"]) assert.equal(argv.includes(opcao), false);
+  assert.deepEqual(
+    [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
+    ["claude-bridge", "claude-sonnet-5-5", "medium"],
+  );
 });
 
 test("CA-5: ticket de rodada roda na worktree da rodada", async () => {
@@ -558,7 +559,6 @@ test("o ouvinte da sessão recebe `estado` depois do fim gravado, no fim normal 
   await fim;
   assert.ok(fimNoUltimoEstado);
   parar();
-  // Órfã: aberta sem condutor, a interrupção avisa depois de encerrar.
   const orfa = await cenario();
   comSessoesDoContexto(orfa.banco, ref(2), (estado) => {
     const s = { ...ref(2), id: "s-aviso", modo: "autonomo" as const, conversa_referencia: "s-aviso" };
@@ -769,7 +769,7 @@ test("CA-12: reinício falha as revisões e o encerrar_rodada em encerramento; o
       ('I-1', 8, 'revisar_rodada', 'em_execucao', '${em}', 1),
       ('I-1', 9, 'encerrar_rodada', 'em_execucao', '${em}', 1),
       ('I-1', 10, 'encerrar_rodada', 'em_execucao', '${em}', 2)`);
-  for (const t of [3, 4]) emExecucao(banco, t); // planejar e revisar_demanda
+  for (const t of [3, 4]) emExecucao(banco, t);
   await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
   assert.deepEqual(
     [3, 4, 8, 9, 10].map((t) => statusDe(banco, t)?.estado),
@@ -795,7 +795,7 @@ test("a varredura da base roda só quando a worktree da demanda busca a base, e 
   const logDaExecucao = (raiz: string) =>
     readFileSync(join(raiz, "execucoes", String(readdirSync(join(raiz, "execucoes"))[0]), "log"), "utf8");
   const nova = await cenario({ semWorktree: true });
-  nova.banco.exec("DROP TABLE varredura_base"); // a varredura falha ao ler o cursor
+  nova.banco.exec("DROP TABLE varredura_base");
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(nova.banco), ref(3), { montarPrompt: promptDaEtapa, limiteMin: 1 })
     .fim;
   assert.match(logDaExecucao(nova.c.raiz), /varrerCommitsHumanos falhou: .*varredura_base/);
@@ -850,7 +850,7 @@ test("I-246 CA-1: aguardarTodos espera o condutor gravar o fim, e o ticket falha
   const fim = conduzirImplementar(banco, 1);
   const grupo = await grupoDoPi(sessoes, 1);
   const espera = motorDoBanco(banco).aguardarTodos(10_000);
-  process.kill(-grupo, "SIGTERM"); // como o cgroup do systemd
+  process.kill(-grupo, "SIGTERM");
   await espera;
   const [execucao] = sessoes(1).execucoes;
   assert.notEqual(execucao?.fim, null);
@@ -891,11 +891,11 @@ test("I-246 CA-4: condutor fora do pi que não acorda nem depois do SIGKILL: agu
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
   });
-  await new Promise((r) => setTimeout(r, 300)); // o condutor está na preparação
+  await new Promise((r) => setTimeout(r, 300));
   const inicio = Date.now();
   await motorDoBanco(banco).aguardarTodos(50, 100);
   assert.ok(Date.now() - inicio < 600);
-  await fim; // acorda com a parada já encerrada
+  await fim;
 });
 
 test("I-246 CA-4: parada durante a preparação: o pi não é lançado e o ticket falha com 'serviço reiniciado'", async () => {
@@ -907,7 +907,7 @@ test("I-246 CA-4: parada durante a preparação: o pi não é lançado e o ticke
   assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
   assert.deepEqual(registro(), []);
-  await motorDoBanco(banco).aguardarTodos(1000); // desfaz a parada para os testes seguintes
+  await motorDoBanco(banco).aguardarTodos(1000);
 });
 
 test("I-246.T15: parada e SIGTERM no comando de testes durante a coleta: falha 'serviço reiniciado', sem devolução nem evidência", async () => {
@@ -918,9 +918,9 @@ test("I-246.T15: parada e SIGTERM no comando de testes durante a coleta: falha '
     .run(`sh -c 'echo $$ > ${arquivoComPidDaColeta}; exec sleep 31'`);
   const fim = conduzirImplementar(banco, 1);
   while (!existsSync(arquivoComPidDaColeta) || readFileSync(arquivoComPidDaColeta, "utf8").trim() === "")
-    await dormir(50); // a coleta está nos testes
+    await dormir(50);
   motorDoBanco(banco).marcarParada();
-  process.kill(Number(readFileSync(arquivoComPidDaColeta, "utf8")), "SIGTERM"); // como o cgroup do systemd, só no comando deste teste
+  process.kill(Number(readFileSync(arquivoComPidDaColeta, "utf8")), "SIGTERM");
   await fim;
   const ticket = carregarDemanda(banco, "I-1").tickets.find((t) => t.ticket_id === 1);
   assert.equal(ticket?.estado, "falhou");
@@ -931,7 +931,7 @@ test("I-246.T15: parada e SIGTERM no comando de testes durante a coleta: falha '
   );
   assert.equal(carregarDemanda(banco, "I-1").evidencias.length, 0);
   assert.equal(sessoes(1).execucoes[0]?.fim == null, false);
-  await motorDoBanco(banco).aguardarTodos(1000); // desfaz a parada para os testes seguintes
+  await motorDoBanco(banco).aguardarTodos(1000);
 });
 
 test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisões anteriores reprovadas da rodada", async () => {
@@ -964,7 +964,7 @@ test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisõ
     ]
       .map((l) => JSON.stringify(l))
       .join("\n"),
-  ); // a sessão s-9 fica sem arquivo
+  );
   const { id, fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(10), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
@@ -980,7 +980,6 @@ test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisõ
 test("I-287: o pi recebe o token do processo e a URL da API; o token vale até o fim e nunca vai a log, prompt, evidência ou saída", async () => {
   const { c, banco, piFalso, sessoes } = await cenario();
   motorDoBanco(banco).urlDaApi = "http://127.0.0.1:9";
-  // Escrita atômica: o laço abaixo só vê o arquivo já completo, nunca o vazio que o `>` cria antes do printenv.
   piFalso.roteirizar([
     {
       ...PASSO_PI,
@@ -1039,7 +1038,6 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
     .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
   const sha = "bb".repeat(32);
   banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', 1, 'manual.txt', ?, 'text/plain', 3)").run(sha);
-  // Um caminho diferente na forma e igual no disco: o pi falso ainda lança na worktree.
   const noAmbiente = (caminhoNoHost: string): string =>
     caminhoNoHost.replace(c.raiz, join(c.raiz, "..", basename(c.raiz)));
   ligarGestaoDeAmbientesNosModulos(
