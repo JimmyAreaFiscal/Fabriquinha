@@ -2691,13 +2691,20 @@ svg.barras :not(.hit) {
 .dm-evidencia-tabela td {
   padding: var(--s-2);
   border: 1px solid var(--line);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   text-align: left;
   vertical-align: top;
 }
 .dm-evidencia-tabela th {
   color: var(--muted);
   font-weight: var(--w-strong);
+  white-space: nowrap;
+}
+.dm-evidencia-tabela .mono {
+  overflow-wrap: anywhere;
+}
+.dm-evidencia-tabela td:has(.mono) {
+  min-width: 16ch;
 }
 .ev-plano {
   display: flex;
