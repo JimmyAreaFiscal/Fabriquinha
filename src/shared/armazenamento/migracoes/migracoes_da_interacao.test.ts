@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
+import { VERSAO_DOS_EVENTOS_DE_INTERACAO } from "./migracoes_da_interacao.ts";
+
+const T = "2026-12-01T10:00:00.000Z";
+
+const inserirEvento = (banco: DatabaseSync, tipo: string, dados: string, projeto = "loja") =>
+  banco
+    .prepare("INSERT INTO eventos_de_interacao (tipo, dados, projeto, demanda, instante) VALUES (?, ?, ?, 'I-1', ?)")
+    .run(tipo, dados, projeto, T);
+
+test("a migração cria a tabela de eventos vazia sem mexer no que o banco já tinha", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_EVENTOS_DE_INTERACAO - 1);
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+    VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja')`);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, VERSAO_DOS_EVENTOS_DE_INTERACAO);
+  assert.deepEqual(banco.prepare("SELECT * FROM eventos_de_interacao").all(), []);
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM projeto").get()?.n, 1);
+  banco.close();
+});
+
+test("a tabela recusa tipo desconhecido, dados que não são JSON ou projeto vazio", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco);
+
+  inserirEvento(banco, "mensagem_livre", "{}");
+  assert.throws(() => inserirEvento(banco, "clique", "{}"), /CHECK/);
+  assert.throws(() => inserirEvento(banco, "mensagem_livre", "não é json"), /CHECK/);
+  assert.throws(() => inserirEvento(banco, "mensagem_livre", "{}", ""), /CHECK/);
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM eventos_de_interacao").get()?.n, 1);
+  banco.close();
+});
