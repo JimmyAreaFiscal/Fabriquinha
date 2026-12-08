@@ -1,5 +1,3 @@
-// O contrato da API das Métricas: o filtro de período e o corpo das duas visões (por mês e por demanda).
-// São só tipos e schemas: quem monta o valor é a consulta, quem o valida na saída é o teste de rota.
 import { z } from "zod";
 import { Mes } from "../../../../shared/nucleo/periodo.ts";
 import { type TipoMetrica, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -138,3 +136,26 @@ export const MetricasDasDemandas = z.object({
   total: SomaDeUso.extend({ conformidade: Numero.nullable(), nota: Numero.nullable() }),
 });
 export type MetricasDasDemandas = z.infer<typeof MetricasDasDemandas>;
+
+const PercentualDeInteracao = Numero.min(0).max(100).nullable();
+const MudancasDaInteracao = z.object({
+  reprovacao: Contagem,
+  ajuste_na_conversa: Contagem,
+  resposta_fora_da_recomendada: Contagem,
+  nota_abaixo_de_5: Contagem,
+});
+export const InteracaoDoAuditor = z.object({
+  etapas: z.array(
+    z.object({ etapa: EtapaTicket, total: Contagem, recomendadas: Contagem, percentual: PercentualDeInteracao }),
+  ),
+  gates: z.array(
+    z.object({
+      gate: z.enum(["gate_demanda", "gate_planejamento", "gate_pr"]),
+      total: Contagem,
+      aprovadoSemMudanca: PercentualDeInteracao,
+      semMudanca: Contagem,
+      mudancas: MudancasDaInteracao,
+    }),
+  ),
+});
+export type InteracaoDoAuditor = z.infer<typeof InteracaoDoAuditor>;

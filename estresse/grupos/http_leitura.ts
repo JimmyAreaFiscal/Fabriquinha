@@ -213,6 +213,7 @@ export async function acoesHttpLeitura(amb: Ambiente): Promise<AcaoHttp[]> {
     acao("/api/skills/:nome/versoes", `/api/skills/${SKILL_DE_CONTEUDO}/versoes`, 303),
     acao("/api/projects/:projeto/skills", "/api/projects/loja/skills", 161),
     acao("/api/execucoes/:id/skills", "/api/execucoes/ed-1/skills", 30),
+    acao("/api/metricas/interacao-do-auditor", "/api/metricas/interacao-do-auditor", 77),
     acao("/api/pastas", `/api/pastas?caminho=${encodeURIComponent(amb.raiz)}`, 17),
   ];
 }

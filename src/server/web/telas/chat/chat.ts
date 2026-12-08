@@ -315,7 +315,8 @@ const DICA = '<span class="dica-tecla">Enter envia · Shift+Enter quebra linha</
 function itens(d: Dialogo): string {
   const descricoes = (d.descricoes ?? []) as (string | undefined)[];
   const lista = ((d.options ?? []) as string[]).map((rotulo, i) => {
-    const texto = `<span class="opcao-rotulo">${String(i + 1)}. ${escapar(rotulo)}</span>`;
+    const seloRecomendada = i === d.recommendedOption ? ' <span class="opcao-recomendada">Recommended</span>' : "";
+    const texto = `<span class="opcao-rotulo">${String(i + 1)}. ${escapar(rotulo)}${seloRecomendada}</span>`;
     const descricao = descricoes[i] ? `<span class="opcao-descricao">${escapar(descricoes[i])}</span>` : "";
     return d.multiSelect
       ? `<label class="opcao"><input type="checkbox" name="opcao" value="${escapar(rotulo)}"><span>${texto}${descricao}</span></label>`

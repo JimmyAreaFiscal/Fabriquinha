@@ -15,12 +15,12 @@ INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
   SELECT id, estado, estado_alterado_em, branch FROM demanda ORDER BY rowid;
 `;
 
-const VERSAO_DO_CATALOGO_DE_SKILLS = 62;
+const VERSAO_DO_CATALOGO_DE_SKILLS = 64;
 
 const ETAPAS_COM_SKILLS = `'planejar','implementar','revisar_rodada','encerrar_rodada','ajustar_resultado','revisar_demanda','encerrar_demanda','resolver_conflito'`;
 
 /**
- * A migração 62, do Ciclo de Vida: o catálogo de skills. `skill` guarda a origem de cada uma (o nome é o `name` do
+ * A migração 64, do Ciclo de Vida: o catálogo de skills. `skill` guarda a origem de cada uma (o nome é o `name` do
  * `SKILL.md` e é único); Git exige URL, ref e caminho e pode ter o commit congelado (tag e commit), pasta exige o
  * caminho, embutida e conteúdo não têm nenhum dos quatro. `versao_skill_conteudo` guarda cada versão salva do
  * `SKILL.md`; `skill_padrao_etapa` e `skill_ajuste_projeto` atribuem skills às etapas, e `skill_execucao` registra a

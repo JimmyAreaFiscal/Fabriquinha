@@ -13,6 +13,7 @@ export {
   ConfiguracaoAgente,
   Endereco,
   EtapaTicket,
+  etapaDonaDoGate,
   ExibicaoDaEtapa,
   NomeGate,
   type PapelDaEtapa,
@@ -33,6 +34,7 @@ export {
   TipoDemanda,
   type TipoPendencia,
   type TrabalhoVivo,
+  MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";
