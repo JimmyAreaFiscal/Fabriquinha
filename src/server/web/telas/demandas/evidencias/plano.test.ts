@@ -109,9 +109,19 @@ test("a cobertura tem uma coluna por rodada, ● onde o critério está e destac
   assert.match(matriz, /CA-2[\s\S]*?●[\s\S]*?●[\s\S]*?<span class="pill pill-neutro">2 rodadas<\/span>/);
   assert.match(
     matriz,
-    /<tr class="ev-sem-rodada"><th scope="row"><span class="ev-id mono">CA-3<\/span>[\s\S]*?<span class="pill pill-falha">sem rodada<\/span>/,
+    /<tr class="ev-sem-rodada"><th scope="row"><div class="ev-criterio-matriz"><span class="ev-id mono">CA-3<\/span>[\s\S]*?<span class="pill pill-falha">sem rodada<\/span>/,
   );
   assert.match(html, /<div class="ev-resumo">[\s\S]*<span class="pill pill-falha">CA-3 sem rodada<\/span>/);
+});
+
+test("na matriz o enunciado vai separado do código e com o texto completo no title", () => {
+  const html = renderizadorDoPlano({ ...plano, criterios: ["CA-1", "CA-9"] }, contexto);
+  const matriz = html.split('data-painel="cobertura" hidden>')[1]?.split("</section>")[0] ?? "";
+  assert.match(
+    matriz,
+    /<span class="ev-id mono">CA-1<\/span><span class="ev-enunciado md" title="Dado um plano, quando abre, então mostra">/,
+  );
+  assert.match(matriz, /<span class="ev-id mono">CA-9<\/span><span class="muted">critério ausente na demanda<\/span>/);
 });
 
 test("o resumo conta rodadas, tickets, arquivos e critérios", () => {

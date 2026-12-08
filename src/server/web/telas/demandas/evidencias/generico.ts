@@ -9,7 +9,10 @@ const listaDeObjetosComMesmasChaves = (valores: readonly unknown[]): boolean =>
     return JSON.stringify(Object.keys(valor as Record<string, unknown>)) === JSON.stringify(chaves);
   });
 
-const texto = (valor: string): string => `<span class="dm-evidencia-texto md">${markdownEmLinha(valor)}</span>`;
+const rotuloCurto = (valor: string): boolean => valor.length <= 24 && !/\s/.test(valor);
+
+const texto = (valor: string): string =>
+  `<span class="dm-evidencia-texto${rotuloCurto(valor) ? " dm-evidencia-curto" : ""} md">${markdownEmLinha(valor)}</span>`;
 
 const valorEstruturado = (valor: unknown): string => {
   if (valor === null || typeof valor !== "object") {

@@ -2650,25 +2650,30 @@ svg.barras :not(.hit) {
   overflow-wrap: anywhere;
 }
 .dm-evidencia-objeto {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-3);
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   margin: 0;
 }
 .dm-evidencia-objeto > div {
-  display: grid;
-  grid-template-columns: minmax(100px, 1fr) minmax(0, 3fr);
-  gap: var(--s-3);
-  padding-bottom: var(--s-3);
+  display: contents;
+}
+.dm-evidencia-objeto dt,
+.dm-evidencia-objeto dd {
+  padding: var(--s-2) 0;
   border-bottom: 1px solid var(--line);
 }
 .dm-evidencia-objeto dt {
+  padding-right: var(--s-3);
   color: var(--muted);
   font-weight: var(--w-strong);
 }
 .dm-evidencia-objeto dd {
   min-width: 0;
   margin: 0;
+}
+.dm-evidencia-curto,
+.ev-id {
+  white-space: nowrap;
 }
 .dm-evidencia-lista {
   margin: 0;
@@ -2718,6 +2723,7 @@ svg.barras :not(.hit) {
   border-bottom: 1px solid var(--line);
 }
 .ev-aba {
+  font: inherit;
   padding: var(--s-2) var(--s-3);
   color: var(--muted);
   background: none;
@@ -2786,6 +2792,11 @@ svg.barras :not(.hit) {
 .ev-arvore .mono {
   white-space: normal;
 }
+.ev-arvore li,
+.ev-arvore summary,
+.ev-arvore .mono {
+  line-height: 1.5rem;
+}
 .ev-contagem {
   margin-left: var(--s-2);
   color: var(--muted);
@@ -2810,6 +2821,45 @@ svg.barras :not(.hit) {
 }
 .ev-matriz .ev-marca {
   text-align: center;
+  white-space: nowrap;
+}
+.ev-criterio-matriz {
+  display: flex;
+  gap: var(--s-2);
+}
+.ev-enunciado {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ev-conteudo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ev-secao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.ev-secao h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: var(--w-strong);
+}
+.ev-conteudo .dm-evidencia-lista {
+  margin: 0;
+}
+.ev-conteudo .mono {
+  white-space: normal;
+}
+.ev-conteudo .ev-id {
+  white-space: nowrap;
 }
 .ev-sem-rodada {
   color: var(--danger);
