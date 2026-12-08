@@ -1,6 +1,3 @@
-// As migrações de Demandas sobre bancos com dados: a 51 (banco na versão 50) deriva a situação de cada pedido do estado e
-// do envio gravados, e a 53 (banco na versão 52) deixa a linha da `demanda` só com o pedido; nenhuma linha se perde e
-// nenhum valor muda.
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -111,10 +108,10 @@ test("a 53 deixa a linha da demanda só com o pedido: guarda todas as linhas e v
   banco.close();
 });
 
-test("a migração 63 substitui modelo de etapa pela persona padrão e preserva o effort", () => {
+test("a migração 65 substitui modelo de etapa pela persona padrão e preserva o effort", () => {
   const banco = new DatabaseSync(":memory:");
   banco.exec("PRAGMA foreign_keys = ON");
-  migrarBancoDaFabriquinha(banco, 62);
+  migrarBancoDaFabriquinha(banco, 64);
   cadastrarProjetoLoja(banco);
   banco
     .prepare(
@@ -127,7 +124,7 @@ test("a migração 63 substitui modelo de etapa pela persona padrão e preserva 
     )
     .run("revisar_demanda", "anthropic", "claude-opus-5-5", "medium");
 
-  migrarBancoDaFabriquinha(banco, 63);
+  migrarBancoDaFabriquinha(banco, 65);
 
   assert.deepEqual(
     banco
@@ -153,11 +150,11 @@ test("a migração 63 substitui modelo de etapa pela persona padrão e preserva 
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59 e a 63 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59 e a 65 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59, 63],
+    [51, 53, 58, 59, 65],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;

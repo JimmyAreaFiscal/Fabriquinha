@@ -28,7 +28,7 @@ ALTER TABLE uso_modelo_execucao ADD COLUMN preco_id INTEGER REFERENCES preco_do_
 
 /** A versão do banco que entrega as personas e as três personas padrão. */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DAS_PERSONAS = 62;
+export const VERSAO_DAS_PERSONAS = 64;
 
 const MIGRACAO_DAS_PERSONAS = `
 CREATE TABLE persona (

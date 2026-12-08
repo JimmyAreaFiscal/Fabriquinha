@@ -241,3 +241,12 @@ test("GET /api/metricas e /api/metricas/demandas: o Uso declarado soma ao medido
   assert.equal(demandas[0]?.textoDoCusto, texto);
   assert.equal(total.textoDoCusto, texto);
 });
+
+test("GET /api/metricas/interacao-do-auditor retorna taxas vazias como sem dados", async () => {
+  const resultado = (await chamar("/api/metricas/interacao-do-auditor")) as {
+    etapas: { percentual: number | null }[];
+    gates: { aprovadoSemMudanca: number | null }[];
+  };
+  assert.ok(resultado.etapas.every((etapa) => etapa.percentual === null));
+  assert.ok(resultado.gates.every((gate) => gate.aprovadoSemMudanca === null));
+});

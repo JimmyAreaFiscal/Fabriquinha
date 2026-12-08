@@ -77,7 +77,7 @@ DELETE FROM comando_preparacao_projeto WHERE trim(comando) = 'npm ci';
 
 /** A versão do banco que entrega a alocação das personas por projeto; vem depois da que cria as personas (62). */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-const VERSAO_DA_ALOCACAO_DE_PERSONAS = 63;
+const VERSAO_DA_ALOCACAO_DE_PERSONAS = 65;
 
 /**
  * A migração da alocação de personas, de Demandas: cada projeto fica alocado às personas padrão (Desenvolvimento em
