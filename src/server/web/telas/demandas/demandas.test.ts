@@ -897,9 +897,25 @@ test("o gate do PR traz o botão que abre o PR no GitHub ou no Azure DevOps, só
   assert.match(gate(comPR("https://dev.azure.com/o/p/_git/r/pullrequest/7")), />Abrir PR #7 no Azure DevOps ↗</);
   assert.match(
     gate(comPR("https://github.com/o/r/pull/7")),
-    /<a class="btn"[^>]* data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;rodada&#34;:&#34;I-206\.R1&#34;,&#34;classe&#34;:&#34;pr&#34;\}">Abrir PR/,
+    /<a class="btn"[^>]* data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;ticket&#34;:&#34;I-206\.T2&#34;,&#34;classe&#34;:&#34;pr&#34;\}">Abrir PR/,
   );
   assert.doesNotMatch(gate(comPR("javascript:alert(1)")), /Abrir PR/);
+  const semTicketDoPR = pagina({
+    ...dadosDaPagina(),
+    rodadas: [
+      {
+        ref: "I-206.R1",
+        titulo: "r",
+        estado: "gate_pr",
+        pr: { id: "7", url: "https://github.com/o/r/pull/7" },
+        ticket_atual_por_etapa: {},
+      },
+    ],
+  });
+  assert.match(
+    gate(semTicketDoPR),
+    /data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;rodada&#34;:&#34;I-206\.R1&#34;,/,
+  );
 });
 
 test("o gate do PR traz os artefatos da rodada, a última evidência de cada tipo, com os prints e o HTML", () => {

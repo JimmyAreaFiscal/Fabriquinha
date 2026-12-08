@@ -256,12 +256,16 @@ const listaDeTickets = (tickets: readonly Pagina["tickets"][number][], p: Pagina
 
 /**
  * O botão que abre o PR na hospedagem, para o Auditor ler o diff antes de decidir; só com endereço http(s). Leva o
- * `data-artefato` do tipo `pr`, que a página usa para gravar a abertura.
+ * `data-artefato` do tipo `pr`, que a página usa para gravar a abertura. O `pr_aberto` é do ticket que encerrou a rodada,
+ * e é por ele que a abertura é contada; sem esse ticket, vale a rodada.
  */
-function botaoAbrirPR(pr: { id: string; url: string } | undefined, rodada: string): string {
+function botaoAbrirPR(
+  pr: { id: string; url: string } | undefined,
+  dono: Pick<ArtefatoMedido, "ticket" | "rodada">,
+): string {
   if (!pr || !/^https?:\/\//.test(pr.url)) return "";
   const hospedagem = new URL(pr.url).hostname.endsWith("github.com") ? "GitHub" : "Azure DevOps";
-  const artefato = atributoDoArtefato({ tipoDeArtefato: "pr", rodada, classe: "pr" });
+  const artefato = atributoDoArtefato({ tipoDeArtefato: "pr", ...dono, classe: "pr" });
   return `<p class="dm-botoes"><a class="btn" href="${escapar(pr.url)}" target="_blank" rel="noopener" ${artefato}>Abrir PR #${escapar(pr.id)} no ${hospedagem} ↗</a></p>`;
 }
 
@@ -276,14 +280,19 @@ function artefatosDoGate(evidencias: readonly Evidencia[]): string {
 }
 
 /** O gate do PR da rodada (CA-20 a CA-23): aprovar com nota 1–5, ou reprovar com motivo e sem nota (D03). */
-function gatePR(ref: string, pr: { id: string; url: string } | undefined, artefatos: string): string {
+function gatePR(
+  ref: string,
+  pr: { id: string; url: string } | undefined,
+  artefatos: string,
+  ticketDoPR: string | undefined,
+): string {
   const base = `/api/demandas/rodadas/${escapar(ref)}/pr`;
   const motivo = `motivo-${escapar(ref)}`;
   const nota = `nota-${escapar(ref)}`;
   const notas = [1, 2, 3, 4, 5].map((n) => `<option value="${String(n)}">${String(n)}</option>`).join("");
   const aprovar = blocoDeAcao(
     "Aprovação do PR",
-    `${artefatos}${botaoAbrirPR(pr, ref)}<label for="${nota}">Nota (obrigatória para aprovar o PR)</label><select id="${nota}" aria-describedby="${nota}-erro"><option value="">Escolha a nota</option>${notas}</select><span class="msg-erro" id="${nota}-erro" role="alert" hidden></span>
+    `${artefatos}${botaoAbrirPR(pr, ticketDoPR === undefined ? { rodada: ref } : { ticket: ticketDoPR })}<label for="${nota}">Nota (obrigatória para aprovar o PR)</label><select id="${nota}" aria-describedby="${nota}-erro"><option value="">Escolha a nota</option>${notas}</select><span class="msg-erro" id="${nota}-erro" role="alert" hidden></span>
     <div class="dm-botoes"><button type="button" class="btn btn-grande btn-primario" data-gate="aprovado" data-caminho="${base}" data-nota="${nota}">Aprovar PR</button></div>`,
     false,
     ` id="pr-${escapar(ref)}"`,
@@ -329,7 +338,7 @@ function rodadaDaPagina(r: Pagina["rodadas"][number], p: Pagina): string {
     ${chipsDasEvidencias(p.evidencias.filter((e) => e.rodada === r.ref && e.ticket === undefined))}
     ${meus.length > 0 ? listaDeTickets(meus, p) : '<p class="muted vazio">Sem tickets.</p>'}
     ${r.estado === etapaDosAjustes ? sessaoDeAjustes(r.ref, ticketAtual(etapaDosAjustes)?.sessao) : ""}
-    ${r.estado === "gate_pr" ? gatePR(r.ref, pr, artefatosDoGate(p.evidencias.filter((e) => e.rodada === r.ref || meus.some((t) => t.ref === e.ticket)))) : ""}
+    ${r.estado === "gate_pr" ? gatePR(r.ref, pr, artefatosDoGate(p.evidencias.filter((e) => e.rodada === r.ref || meus.some((t) => t.ref === e.ticket))), encerra?.ref) : ""}
   </section>`;
 }
 
