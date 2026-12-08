@@ -6,4 +6,8 @@ export {
   type EventoDeRespostaAPergunta,
   type TipoDeResposta,
 } from "./nucleo/interacao_do_auditor.ts";
-export { gravarEventoDeInteracao, lerEventosDeInteracao } from "./armazenamento/eventos_de_interacao.ts";
+export {
+  gravarEventoDeInteracao,
+  inicioDaMedicao,
+  lerEventosDeInteracao,
+} from "./armazenamento/eventos_de_interacao.ts";

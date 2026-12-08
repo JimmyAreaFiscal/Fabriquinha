@@ -33,6 +33,10 @@ export function gravarEventoDeInteracao(banco: DatabaseSync, evento: EventoDeInt
  * Os eventos do período e do projeto, do mais antigo ao mais novo.
  * @testes os consumidores entram nos tickets seguintes
  */
+export function inicioDaMedicao(banco: DatabaseSync): string {
+  return String(instrucaoPreparada(banco, "SELECT instante FROM inicio_da_medicao WHERE id = 1").get()?.instante);
+}
+
 export function lerEventosDeInteracao(
   banco: DatabaseSync,
   { de, ate, projeto }: FiltroDeEventosDeInteracao,

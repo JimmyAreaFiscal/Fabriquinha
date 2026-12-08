@@ -17,6 +17,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   preco_do_modelo: "sessoes/modelos",
 
   eventos_de_interacao: "interacao/auditor",
+  inicio_da_medicao: "interacao/auditor",
 
   commit_ticket_demanda: "repositorio/commits",
   arquivo_commit_demanda: "repositorio/commits",

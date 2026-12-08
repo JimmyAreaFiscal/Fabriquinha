@@ -5,6 +5,7 @@ export {
   type EventoDeMensagemLivre,
   type EventoDeRespostaAPergunta,
   gravarEventoDeInteracao,
+  inicioDaMedicao,
   lerEventosDeInteracao,
   type TipoDeResposta,
 } from "./auditor/publico.ts";
