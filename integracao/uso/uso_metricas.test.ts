@@ -1,7 +1,3 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-20 e 24 (uso e métricas): sessão retomada com dois modelos e custo
-// desconhecido, e o relatório da demanda com rodadas, revisões e custos externos. O cenário é montado pelos serviços e
-// pelo agendador, com banco e git reais numa raiz temporária e o pi falso; o uso por modelo, que o pi falso aqui não emite (`uso: null`), entra
-// pelo repositório de sessões, o mesmo que o serviço grava.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -75,7 +71,6 @@ test("CA-SDLC-20: sessão retomada com dois modelos reutiliza a conversa, soma c
   pi.roteirizar([{ agente, uso: null }]);
   await ciclo(c, despacho());
 
-  // A primeira tentativa foi do agendador; a retomada é uma execução nova na mesma sessão.
   const { sessoes, execucoes } = carregarSessoesDoContexto(c.banco, ref);
   assert.equal(sessoes.length, 1);
   const [sessao] = sessoes;
@@ -96,7 +91,7 @@ test("CA-SDLC-20: sessão retomada com dois modelos reutiliza a conversa, soma c
     ["a", 20, 2],
     ["b", 30],
     ["a", 20, 2],
-  ]); // o último repete o registro: não soma de novo
+  ]);
 
   const depois = carregarSessoesDoContexto(c.banco, ref);
   assert.deepEqual(depois.sessoes, [sessao], "uma só sessão, com a mesma conversa");
@@ -121,7 +116,6 @@ test("CA-SDLC-20: sessão retomada com dois modelos reutiliza a conversa, soma c
   );
   assert.deepEqual(demandaTotal.custo, { conhecido: 3, trabalhosSemCusto: 1, trabalhosComCustoEstimado: 0 });
 
-  // A página Métricas lê o mesmo: as mesmas execuções (a retomada não duplica o uso) e o custo desconhecido sinalizado.
   const meses = metricasDosMeses(origemDe(c.banco), {
     de: mesDoInstante(primeira.inicio),
     ate: mesDoInstante(new Date().toISOString()),
@@ -146,7 +140,6 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
   pi.roteirizar([{ agente, uso: null }]);
   await ciclo(c, despacho());
 
-  // Rodada 1: revisão reprovada (devolução com correção); rodada 2: aprovada.
   const correcao = {
     demanda_id: id,
     ticket_id: 1,
@@ -167,11 +160,9 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
     ["b", 5, 4],
   ]);
 
-  // Custo externo da demanda (IA que a registrou): uma sessão com custo conhecido e outra sem.
   declararUso(c, id, "ext-1", 6.5);
   declararUso(c, id, "ext-2");
 
-  // Demanda vizinha de controle, com custo enorme: não pode aparecer no relatório da primeira.
   const vizinha = await demandaEmExecucao(c, [{ tickets: 1 }]);
   const refVizinha = ticketDe(c, vizinha, 1);
   comSessoesDoContexto(c.banco, refVizinha, (estado) => ({
@@ -205,8 +196,7 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
     ],
   );
   assert.deepEqual(total.custo, { conhecido: 11.5, trabalhosSemCusto: 2, trabalhosComCustoEstimado: 0 });
-  // A única falha é o planejamento interrompido da própria demanda; a execução falha da vizinha não entra.
-  assert.deepEqual([total.falhas, usoDaEtapa("planejar").falhas], [1, 1]);
+  assert.deepEqual([total.falhas, usoDaEtapa("planejar").falhas], [0, 0]);
   assert.deepEqual(
     total.modelos.map((x) => [x.modelo, x.tokens_entrada]),
     [
@@ -215,7 +205,6 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
       ["x/m", 2],
     ],
   );
-  // O Uso declarado entra no total da demanda, mas só na Etapa de quem o declara; `custoExterno` continua à parte.
   assert.deepEqual(usoDaEtapa("entender_e_desenhar").custoExterno, {
     conhecido: 6.5,
     trabalhosSemCusto: 1,
@@ -224,7 +213,6 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
   });
   assert.equal(usoDaEtapa("implementar").custoExterno.sessoes, 0);
 
-  // Uso declarado depois: é da demanda, então soma no total externo e não no custo interno de nenhuma outra Etapa.
   declararUso(c, id, "ext-r2", 7);
   assert.deepEqual(
     usoDaEtapa("implementar").custo,
@@ -239,7 +227,6 @@ test("CA-SDLC-24: relatório da demanda com rodadas, revisão reprovada e custo 
   });
   assert.equal(atual(c, id, "implementar", 1).titulo, "Corrigir");
 
-  // Métrica só lê: nenhuma estado, status ou decisão mudou, apesar do custo da vizinha.
   const depois = demanda(c, id);
   assert.deepEqual(
     [depois.demanda.estado, depois.rodadas.map((r) => r.estado), depois.tickets.map((x) => x.estado), depois.decisoes],

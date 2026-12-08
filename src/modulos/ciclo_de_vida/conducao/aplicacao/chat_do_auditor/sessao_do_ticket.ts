@@ -1,7 +1,3 @@
-// A sessão do ticket como o Auditor a vê no chat (comparacao-sdlc-implementacao.md §9.1): o estado dela e desde quando,
-// que juntam a situação técnica informada por Sessões (o diálogo aberto, o pi ocupado ou ocioso, a última execução) à do
-// desenvolvimento (a demanda e o ticket), e a Pendência que a segura parada. O chat, o Histórico e a mensagem do Auditor
-// leem o estado daqui; a visão do chat é montada pela consulta do servidor.
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import type { Instante } from "../../../../../shared/nucleo/primitivos.ts";
@@ -83,9 +79,10 @@ export function estadoEDesdeDaSessao(c: SessaoDoTicket, viva: Situacao | undefin
   if (dialogo) return ["aguardando_humano", dialogo.em];
   const ultima = execucaoDaSessao(c);
   if (ultima.fim == null && viva?.ocupado !== false) return ["rodando", viva?.desde ?? ultima.inicio];
-  // Sem fim, só o pi ocioso chega aqui, e ele tem `desde`.
   const parada = viva?.desde ?? String(ultima.fim);
-  if (CICLO_DA_DEMANDA.ehTerminal(ag.demanda.estado)) return ["terminada", parada];
+  if (CICLO_DA_DEMANDA.ehTerminal(ag.demanda.estado) || ag.demanda.estado === "gate_planejamento") {
+    return ["terminada", parada];
+  }
   if (ticket.estado === "falhou") return ["aguardando_humano", parada];
   if (ticket.estado === "concluido") return ["terminada", parada];
   if (sessao.modo === "autonomo") return ["rodando", parada];
@@ -93,8 +90,8 @@ export function estadoEDesdeDaSessao(c: SessaoDoTicket, viva: Situacao | undefin
 }
 
 /**
- * A sessão parada no diálogo (com a pergunta) ou na conversa, que `pendenciasDoProcesso` pede. A do ticket que falhou e a
- * do gate do plano não são: a Pendência delas é o ticket bloqueado e o gate.
+ * A sessão parada no diálogo (com a pergunta) ou na conversa, que `pendenciasDoProcesso` pede. A do ticket que falhou não
+ * é: a Pendência dela é o ticket bloqueado.
  */
 export function trabalhoVivoDaSessao(
   { ag, ticket }: SessaoDoTicket,
@@ -102,7 +99,7 @@ export function trabalhoVivoDaSessao(
   [estado, desde]: [EstadoDaSessao, Instante],
 ): TrabalhoVivo | undefined {
   const [dialogo] = viva?.dialogos ?? [];
-  const esperaOGate = ticket.estado === "falhou" || ag.demanda.estado === "gate_planejamento";
+  const esperaOGate = ticket.estado === "falhou";
   if (estado !== "aguardando_humano" || (!dialogo && esperaOGate)) return undefined;
   return {
     ticket: Endereco.doTicket(ag.demanda.id, ticket.ticket_id),
@@ -111,7 +108,7 @@ export function trabalhoVivoDaSessao(
   };
 }
 
-/** A Pendência que segura a sessão parada: a do ticket dela (diálogo, conversa ou bloqueio) ou, no plano, o gate. */
+/** A Pendência que segura a sessão parada: a do ticket dela (diálogo, conversa ou bloqueio). */
 export function pendenciaDaSessao(
   c: SessaoDoTicket,
   viva: Situacao | undefined,
@@ -120,9 +117,7 @@ export function pendenciaDaSessao(
 ): PendenciaDoChat | undefined {
   if (estadoEDesde[0] !== "aguardando_humano") return undefined;
   const vivo = trabalhoVivoDaSessao(c, viva, estadoEDesde);
-  // O despacho parado não segura sessão nenhuma: só as Pendências do Processo.
   const pendencias = pendenciasDoProcesso(c.ag, vivo ? [vivo] : [], c.ag.pull_requests, relogio.agora());
-  const daSessao =
-    pendencias.find((p) => p.item.ticket_id === c.ticket.ticket_id) ?? pendencias.find((p) => p.tipo === "gate_humano");
+  const daSessao = pendencias.find((p) => p.item.ticket_id === c.ticket.ticket_id);
   return pendenciaDoChat(encontrado(daSessao, `a sessão ${c.sessao.id} espera sem Pendência`, "confira o banco"));
 }

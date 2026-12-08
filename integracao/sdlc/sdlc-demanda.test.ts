@@ -1,13 +1,6 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-01 a 03 (a demanda): registro e envio externos, decisão do
-// Auditor e dependências. O cenário é montado pelos serviços e pelo agendador, com banco e git reais numa raiz
-// temporária e o pi falso; nada passa pela web.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  despachoDasEtapas,
-  interromperExecucaoDemanda,
-  cicloDoDespacho,
-} from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
+import { despachoDasEtapas, cicloDoDespacho } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { ErroDeEscopo } from "../../src/shared/nucleo/erros.ts";
 import * as gestao from "../../src/modulos/ciclo_de_vida/processo/aplicacao/gestao_do_processo.ts";
 import {
@@ -39,8 +32,8 @@ import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de
 
 const pi = instalarPiFalso(base);
 
-/** O planejamento é uma sessão interativa: dispara o ciclo, espera o pi receber o prompt e interrompe a execução. */
-async function planejamentoIniciaEInterrompe(c: Cenario, id: string): Promise<void> {
+/** O planejamento é uma sessão autônoma: dispara o ciclo e espera o pi receber o prompt e terminar sozinho. */
+async function planejamentoIniciaETermina(c: Cenario, id: string): Promise<void> {
   const fins = cicloDoDespacho(
     modulosDoCicloDeTeste(c.banco),
     c.config,
@@ -50,7 +43,6 @@ async function planejamentoIniciaEInterrompe(c: Cenario, id: string): Promise<vo
   assert.equal(fins.length, 1, "o ciclo deveria iniciar só o planejamento");
   await esperar(() => pi.prompts().length === 1, `o pi receber o prompt do planejamento de ${id}`);
   const ref = { demanda_id: id, ticket_id: 2 };
-  interromperExecucaoDemanda(modulosDoCicloDeTeste(c.banco), ref);
   await Promise.all(fins);
   assert.equal(carregarSessoesDoContexto(c.banco, ref).execucoes.length, 1);
 }
@@ -68,7 +60,6 @@ test("CA-SDLC-01: envio externo incompleto não congela nem abre o gate; o compl
     );
   submeter("criterios_aceite", { criterios: [{ id: "CA-1", dado: "d", quando: "q", entao: "e" }] });
 
-  // Incompleto: lista as pendências, a definição segue editável e não há gate para o Auditor decidir.
   assert.throws(
     () => enviarAoDesenvolvimento(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), id, AUTOR),
     (e: Error) => e.message.includes("desenho_solucao"),
@@ -88,7 +79,6 @@ test("CA-SDLC-01: envio externo incompleto não congela nem abre o gate; o compl
     ErroDeEscopo,
   );
 
-  // Completo: congela a definição e registra a origem (ferramenta e sessão).
   submeterObrigatorias(c, id);
   const enviada = enviarAoDesenvolvimento(
     cicloDeVidaNoContexto(c.banco, CTX),
@@ -111,7 +101,6 @@ test("CA-SDLC-02: aprovar disponibiliza o planejamento; reprovar cancela o percu
   const c = criarCenario(t);
   pi.roteirizar();
 
-  // Reprovação: cancelada, motivo gravado, nenhum ticket novo e nada a despachar.
   const reprovada = demandaEnviada(c);
   const { demanda: r } = decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), reprovada, {
     resultado: "reprovado",
@@ -130,7 +119,6 @@ test("CA-SDLC-02: aprovar disponibiliza o planejamento; reprovar cancela o percu
   );
   assert.equal(pi.prompts().length, 0);
 
-  // Aprovação: planejamento com o `planejar` aberto, que o agendador inicia.
   const aprovada = demandaEnviada(c);
   const { demanda: a } = decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), aprovada, {
     resultado: "aprovado",
@@ -144,7 +132,7 @@ test("CA-SDLC-02: aprovar disponibiliza o planejamento; reprovar cancela o percu
       ["planejar", "aberto"],
     ],
   );
-  await planejamentoIniciaEInterrompe(c, aprovada);
+  await planejamentoIniciaETermina(c, aprovada);
 });
 
 test("CA-SDLC-03: dependência pendente (inclusive de outro projeto) segura o planejamento; ciclo e autorreferência são rejeitados", async (t) => {
@@ -152,7 +140,6 @@ test("CA-SDLC-03: dependência pendente (inclusive de outro projeto) segura o pl
   pi.roteirizar();
   adicionarProjeto(c, "outro");
 
-  // A, de outro projeto, ainda espera a decisão; B (deste projeto) já foi aprovada, mas depende de A.
   const a = demandaEnviada(c, undefined, "outro");
   const b = await demandaAprovada(c, [a]);
   assert.equal(
@@ -169,12 +156,10 @@ test("CA-SDLC-03: dependência pendente (inclusive de outro projeto) segura o pl
     ],
   );
 
-  // Controle: com A concluída (o percurso até lá é de outros casos), o mesmo ciclo inicia o planejamento de B.
   c.banco.prepare("UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = ?").run(a);
   c.banco.prepare("UPDATE demanda SET situacao = 'concluido' WHERE id = ?").run(a);
-  await planejamentoIniciaEInterrompe(c, b);
+  await planejamentoIniciaETermina(c, b);
 
-  // Autorreferência e ciclo: rejeitados, sem aresta nova.
   const x = registrarExterna(c);
   const y = registrarExterna(c, [x]);
   const arestas = () => c.banco.prepare("SELECT count(*) AS n FROM dependencia_demanda").get()?.n;

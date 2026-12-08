@@ -1,5 +1,3 @@
-// Apoio comum aos testes que levam uma demanda à execução (CA-SDLC-07 em diante): pi falso com portão, despacho com as
-// verificações injetadas e a demanda com o plano aprovado. Cada arquivo de teste roda no seu processo, então o pi falso é por arquivo.
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +12,6 @@ import {
   ConducaoDePlanejar,
   cicloDoDespacho,
   type DepsDespacho,
-  interromperExecucaoDemanda,
 } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { verificacaoDeTeste } from "../apoio-testes/verificacoes_de_teste.ts";
 import { relogioDoSistema } from "../src/shared/nucleo/relogio.ts";
@@ -65,7 +62,6 @@ ${esperarOPortao}
 const modulosDoArquivoDeTeste = gravarModulosDoAgente(base);
 export const { portao, agente, agenteMudo } = modulosDoArquivoDeTeste;
 
-// Onde o pi falso e o portão valem agora: a pasta do arquivo de teste ou, depois de `levarPiFalsoParaOContainer`, o container.
 let piEPortaoEmUso = { pi, ...modulosDoArquivoDeTeste };
 
 /**
@@ -105,29 +101,20 @@ export interface RodadaPlano {
   tickets: number;
 }
 
-const PASSO_DO_PLANEJAMENTO: PassoPi = { uso: null };
+const PASSO_DO_PLANEJAMENTO: PassoPi = { uso: null, eventos: [{ pausaMs: 500 }] };
 
 /**
- * Demanda aprovada que o `planejar` planejou: o plano está submetido e a demanda espera o Auditor em `gate_planejamento`.
- * O pi do planejamento é interrompido pelo teste; com `passoDoPi.sai`, ele sai sozinho ao receber o prompt (o pi no
- * container não é interrompido por sinal do serviço) e a execução termina sem decidir nada, como a interrompida.
+ * Demanda aprovada que o `planejar` planejou: o plano é submetido enquanto o pi autônomo ainda roda, como o agente o faz
+ * pelo CLI, e a demanda espera o Auditor em `gate_planejamento`; o pi termina sozinho e o ticket segue em execução até o gate.
  */
-export async function planejarDemanda(
-  c: Cenario,
-  id: string,
-  rodadas: RodadaPlano[],
-  passoDoPi: PassoPi = PASSO_DO_PLANEJAMENTO,
-): Promise<void> {
-  piEPortaoEmUso.pi.roteirizar([passoDoPi]);
-  // Só o planejamento desta demanda: um ciclo do agendador despacharia o trabalho das outras.
+export async function planejarDemanda(c: Cenario, id: string, rodadas: RodadaPlano[]): Promise<void> {
+  piEPortaoEmUso.pi.roteirizar([PASSO_DO_PLANEJAMENTO]);
   const fim = new ConducaoDePlanejar({
     ...modulosDoCicloDeTeste(c.banco),
     relogio: relogioDoSistema,
     registro: anotar,
   }).conduzir(reservadoPeloDespacho(c.banco, Endereco.doTicket(id, 2)));
   await esperar(() => piEPortaoEmUso.pi.prompts().length >= 1, "o pi receber o prompt do planejamento");
-  if (!passoDoPi.sai) interromperExecucaoDemanda(modulosDoCicloDeTeste(c.banco), { demanda_id: id, ticket_id: 2 });
-  await fim;
   let ticket_id = 0;
   const tickets = rodadas.flatMap((r, i) =>
     Array.from({ length: r.tickets }, (_, j) => ({
@@ -156,17 +143,14 @@ export async function planejarDemanda(
     },
     { tipo: "agente", trabalho_id: "execucao-1" },
   );
+  await fim;
   assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
 }
 
 /** Demanda aprovada, planejada e com o plano aprovado (as worktrees prontas): em `em_execucao`, com os tickets abertos. */
-export async function demandaEmExecucao(
-  c: Cenario,
-  rodadas: RodadaPlano[],
-  passoDoPiDoPlanejamento?: PassoPi,
-): Promise<string> {
+export async function demandaEmExecucao(c: Cenario, rodadas: RodadaPlano[]): Promise<string> {
   const id = await demandaAprovada(c);
-  await planejarDemanda(c, id, rodadas, passoDoPiDoPlanejamento);
+  await planejarDemanda(c, id, rodadas);
   await decidirGate(
     modulosDoCicloDeTeste(c.banco),
     "gate_planejamento",

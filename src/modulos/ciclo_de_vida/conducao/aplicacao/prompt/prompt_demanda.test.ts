@@ -190,12 +190,12 @@ test("CA-3, CA-4: critério que nenhuma rodada cita aparece na revisão da deman
   assert.ok(citados.includes("**CA-1**") && !citados.includes("**CA-2**"));
 });
 
-test("planejar é interativa e permite perguntar ao Auditor (CA-11)", () => {
-  assert.match(montar("planejar"), /interativa.*perguntar a ele antes de tomá-las/s);
-  assert.match(
-    montar("planejar"),
-    /Não pergunte se pode submeter: o gate de aprovação do plano é onde o Auditor decide/,
-  );
+test("planejar é autônomo, não pergunta ao Auditor e manda registrar as decisões no plano (CA-3)", () => {
+  const prompt = montar("planejar");
+  assert.match(prompt, /autônoma/);
+  assert.match(prompt, /decisoes/);
+  assert.match(prompt, /alternativas_descartadas/);
+  assert.doesNotMatch(prompt, /Espere a resposta/);
 });
 
 test("devolução e reabertura trazem o motivo (CA-7)", () => {
@@ -232,7 +232,6 @@ test("ticket 3 da I-206 na rodada 2 só usa os endereços públicos (CA-10)", ()
     const md = readFileSync(new URL(`../../../etapas/nucleo/${etapa}/${etapa}.md`, import.meta.url), "utf8");
     for (const texto of [montar(etapa), md]) {
       assert.doesNotMatch(texto, /\bT-\d|(?<![.\w])R\d/);
-      // `[i]ssue` casa o comando legado sem que o `grep` de nomes legados (CA-2) ache a palavra aqui.
       assert.doesNotMatch(texto, /fabriquinha (ticket|[i]ssue|necessidade|rodada)/);
     }
     assert.ok(montar(etapa).includes("I-206.T3"));
@@ -369,7 +368,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
   assert.match(revisar, /- \*\*camadas\*\* \(camadas\): `npm run fitness` saiu com código 1; log `camadas\.log`/);
   assert.match(revisar, /- \*\*ciclos\*\* \(camadas\): `npm run fitness` estourou o tempo; log `ciclos\.log`/);
   assert.ok(revisar.includes("- `camadas.log`: `/raiz/arquivos/camadas.log`") && !revisar.includes("outro.log"));
-  // I-322 CA-2: o revisar_demanda lê a matriz do próprio ticket, sem o diff da rodada.
   const revisarDemanda = montarCom(comEvidencias, "revisar_demanda");
   assert.match(
     revisarDemanda,
@@ -387,7 +385,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
     /casou:\n\n\(nenhum\)\n\nCaminhos do plano que a rodada não tocou:\n\n\(nenhum\)/,
   );
 
-  // A última revisão concluída da rodada (T5) não tem arquivos_alterados: não sobra nada a explicar.
   assert.match(
     montarCom(comEvidencias, "encerrar_rodada"),
     /## Arquivos não previstos[\s\S]*mensagem do PR:\n\n\(nenhum\)/,
@@ -396,7 +393,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
   assert.match(montarCom(soT4, "encerrar_rodada"), /mensagem do PR:\n\n- `src\/b\.ts`\n/);
   assert.match(montar("encerrar_rodada"), /mensagem do PR:\n\n\(nenhum\)/);
 
-  // O impacto vem do relatório da própria demanda: só o que não é baixo exige reversão.
   const comImpacto = (impacto: string) =>
     ({ ...ag, evidencias: [evidencia("relatorio_impactos_arquitetura", { impacto })] }) as unknown as AgregadoDemanda;
   assert.match(
@@ -502,7 +498,6 @@ test("as revisões recebem o que a Fabriquinha já verificou no último commit d
     bytes: 1,
     sha256: "0",
   });
-  // O T4 da rodada 2 não tem commit: o último commitado é o T2. A rodada 5 tem o T6, sem evidência.
   const commitsDosTickets = new Map([
     [1, "a".repeat(40)],
     [2, "b".repeat(40)],

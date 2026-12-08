@@ -1,5 +1,3 @@
-// Serviço Execução da demanda (comparacao-sdlc-implementacao.md §§4.1, 4.2, 6 e 7.3): junta sessão, execução, worktree,
-// prompt e pi para um ticket da demanda. Conduz a execução; o ticket só muda pela condução da etapa (`etapas/`).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -38,7 +36,7 @@ import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
-import { devolverAmbienteSeOTicketEsperaOHumano, encerrarPiQueAssentaNoGateDoPlano } from "../devolucao_do_ambiente.ts";
+import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -118,13 +116,10 @@ async function prepararOAgente(
 ): Promise<PreparoDoLancamento> {
   const raiz = raizDo(c.banco);
   const { projeto, opcoes } = c;
-  // `gh` e `az` olham diretórios vazios: o agente não acha credencial de hospedagem.
   for (const sub of ["saida", "vazio"]) mkdirSync(join(dir, sub), { recursive: true });
   anotar(log, `E-${execucao.id} iniciada: ${c.ref.demanda_id}.T${String(c.ref.ticket_id)}, sessão ${sessao.id}`);
   const espaco = espacoDoTicket(c.ag, c.ticket, projeto, raiz);
-  // O agente enxerga o Espaço pelo Ambiente (o container, depois de alocado): no host local os caminhos são os do host.
   const { pasta: worktree, ambiente } = await espacoPreparadoDoTicket(c, espaco, log);
-  // O container só enxerga a pasta do processo e a da sessão que o core pôs nas pastas montadas dele.
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const prompt =
@@ -136,12 +131,11 @@ async function prepararOAgente(
       worktree: caminhoNoAmbiente(worktree),
       saida: caminhoNoAmbiente(join(dir, "saida")),
       retomada: opcoes.retomada,
-      // A revisão da rodada confere as perguntas que as revisões reprovadas antes dela fizeram.
       ...(oAgenteDecideOGate(c.ticket.etapa) &&
         CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
-      commitsDosTickets: commitsDosTickets(c), // só as revisões leem
+      commitsDosTickets: commitsDosTickets(c),
       anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
         ...a,
         caminho: caminhoNoAmbiente(caminhoArquivo(c.banco, a.sha256)),
@@ -244,7 +238,6 @@ export function iniciarExecucaoDemanda(
       await devolverAmbienteSeOTicketEsperaOHumano(modulos, ref);
     },
   });
-  if (opcoes.modo === "interativo") encerrarPiQueAssentaNoGateDoPlano(modulos, lancada);
   return { id: lancada.execucao.id, fim: lancada.fim.then(daTentativa) };
 }
 
