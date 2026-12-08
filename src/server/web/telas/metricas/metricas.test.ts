@@ -181,11 +181,11 @@ const DADOS: DadosDasMetricas = {
   projetos: ["loja", "site <x>"],
   meses: MESES,
   demandas: [],
+  interacao: { etapas: [], gates: [] },
   totalDasDemandas: { ...consumo(0), conformidade: null, nota: null },
   atual: "2026-10",
 };
 
-// O mês sai no fuso do navegador; aqui, um fuso fixo.
 process.env.TZ = "America/Sao_Paulo";
 
 test("meses: somar, contar, o do instante, o rótulo e o período padrão", () => {
@@ -195,7 +195,6 @@ test("meses: somar, contar, o do instante, o rótulo e o período padrão", () =
   assert.equal(mesDe(Date.parse("2026-01-31T23:59:00-03:00")), "2026-01");
   assert.equal(rotuloMes("2026-03"), "mar/26");
   assert.deepEqual(periodoPadrao("2026-10"), { de: "2025-11", ate: "2026-10", foco: "2026-10" });
-  // O foco fica enquanto o período o contém; fora dele, vai para o último mês.
   assert.equal(focoNoPeriodo({ de: "2025-11", ate: "2026-10", foco: "2026-07" }), "2026-07");
   assert.equal(focoNoPeriodo({ de: "2025-11", ate: "2026-04", foco: "2026-07" }), "2026-04");
   assert.equal(focoNoPeriodo({ de: "2026-08", ate: "2026-10", foco: "2026-07" }), "2026-10");
@@ -260,7 +259,6 @@ test("cards: valor, média dos anteriores e variação; mês sem nota mostra —
       "PRs mergeados 2 de 3 abertos média 2 = 0% Nota humana média 5,0 de 5 · 2 notas média 4,0 ▲ 25% " +
       "Alterações posteriores (linhas) 2 de 100 adicionadas média 2 = 0%",
   );
-  // Foco em set/26: a média é só de ago/26, e o mês sem nota mostra —.
   assert.match(
     cards({ ...ESTADO, foco: "2026-09" }),
     /Custo US\$ 20,00 média US\$ 10,00 ▲ 100%.*Nota humana média — de 5 · 0 notas média 4,0 Alterações posteriores/,
@@ -272,13 +270,11 @@ test("cards: valor, média dos anteriores e variação; mês sem nota mostra —
   );
   assert.match(texto(semNotas), /Nota humana média 3,0 de 5 · 2 notas média — Alterações posteriores/);
   assert.match(paginaDeMetricas(DADOS, { ...ESTADO, metrica: "nota" }), /data-metrica="nota" aria-pressed="true"/);
-  // Média de contagens com uma casa.
   const meia = paginaDeMetricas(
     { ...DADOS, meses: [mes("2026-08", 1, 1), mes("2026-09", 1, 2), mes("2026-10", 1, 2)] },
     ESTADO,
   );
   assert.match(texto(meia), /Demandas concluídas 2 de 3 registradas média 1,5 ▲ 33%/);
-  // As legendas "de N" com o separador de milhar, como os outros números.
   const milhares = paginaDeMetricas(
     {
       ...DADOS,
@@ -310,21 +306,16 @@ test("evolução: colunas no tom de cada mês, linha da média até o foco, valo
   assert.match(svg, /class="rot-media"[^>]*>média US\$ 15,00</);
   assert.match(svg, /class="valor"[^>]*text-anchor="middle">US\$ 60,00</);
   assert.match(svg, />\$60</);
-  // Foco no meio: o mês depois dele fica apagado.
   assert.match(evolucao(MESES, { ...ESTADO, foco: "2026-09" }, 800), /fill="var\(--resto\)"/);
-  // Primeiro mês: sem média.
   assert.doesNotMatch(evolucao(MESES, { ...ESTADO, foco: "2026-08" }, 800), /rot-media/);
-  // Estreito: rótulo de mês alternado, sempre com o do foco; a largura mínima é 300.
   const estreito = evolucao(MESES, { ...ESTADO, foco: "2026-09" }, 100);
   assert.match(estreito, /viewBox="0 0 300 210"/);
   assert.match(estreito, /class="valor">set\/26</);
   assert.doesNotMatch(evolucao(MESES, ESTADO, 300), />set\/26</);
-  // Nota: teto 5, e o mês em foco sem nota fica sem coluna e sem valor.
   const nota = evolucao(MESES, { ...ESTADO, metrica: "nota", foco: "2026-09" }, 800);
   assert.match(nota, />5</);
   assert.equal((nota.match(/<path/g) ?? []).length, 2);
   assert.doesNotMatch(nota, /class="valor"[^>]*text-anchor="middle">/);
-  // Contagem: o passo não fica abaixo de 1; tudo zerado ainda desenha uma linha de grade.
   assert.match(evolucao(MESES, { ...ESTADO, metrica: "demandas" }, 800), />3</);
   const zerado = evolucao([mes("2026-10", 0)], { ...ESTADO, metrica: "tokens", de: "2026-10" }, 800);
   assert.match(zerado, /text-anchor="end">1</);
@@ -415,7 +406,6 @@ test("por etapa: uma seção para cada uma das nove Etapas, com o título, o mod
       "Gerenciado (interativo) · por Rodada",
     ],
   );
-  // A Etapa que só tem Uso diz isso, e a fonte de cada Métrica vem do servidor.
   assert.equal((secoes[6]?.html.match(/Só Uso: o catálogo não declara outra Métrica\./g) ?? []).length, 1);
   assert.match(secoes[1]?.texto ?? "", /Plano × arquivos alterados/);
   assert.match(secoes[4]?.texto ?? "", /Gate do PR/);
@@ -485,7 +475,6 @@ test("por etapa: o valor de cada Métrica de Sucesso contra a média dos meses a
     /Exigências de alteração 1 reprovação média 3 ▼ 67% .* Bugs nos arquivos revisados 0 linhas alteradas por humanos média 4 ▼ 100%/,
   );
   assert.match(secoes[4]?.texto ?? "", /Nota humana 4,5 de 5 · 2 notas média 4,0 ▲ 13% Gate do PR/);
-  // Sem nota e sem conformidade o valor é —; sem meses anteriores, a média não existe; média só dos meses com valor.
   const vazio = pagina({}, []);
   assert.match(vazio[4]?.texto ?? "", /Nota humana — de 5 · 0 notas sem meses anteriores/);
   assert.match(vazio[1]?.texto ?? "", /Conformidade do PR com o plano — Jaccard médio · 0 PRs sem meses anteriores/);
@@ -540,7 +529,6 @@ test("por etapa: o Uso de cada Etapa com o custo, a média, a fonte e os modelos
   });
   const secoes = secoesDaPagina(paginaDeMetricas({ ...DADOS, meses: [anterior, atual] }, { ...ESTADO, de: "2026-09" }));
   const [entender, planejar, implementar] = [secoes[0], secoes[1], secoes[2]];
-  // O custo com o aviso em destaque, a média dos meses anteriores e a variação.
   assert.match(
     entender?.html ?? "",
     /<span class="kpi-valor">≥ US\$ 4,20 <small class="sem-custo">\(2 sessões sem custo\)<\/small><\/span>/,
@@ -558,17 +546,14 @@ test("por etapa: o Uso de cada Etapa com o custo, a média, a fonte e os modelos
     /Uso US\$ 0,00 média US\$ 4,00 ▼ 100% 0 tokens · 0 execuções · 0 falhas Nenhum modelo usado em out\/26\./,
   );
   assert.match(secoes[6]?.texto ?? "", /0 tokens · 3 execuções · 0 falhas · 42 s por execução/);
-  // Os modelos: o nome, o provedor, o custo e os tokens, do mais caro ao mais barato; sem custo informado, "sem custo".
   assert.match(
     implementar?.texto ?? "",
     /claude-sonnet-5-5 claude-bridge US\$ 15,00 2,0 M gpt-6\.1-sol openai-codex US\$ 0,00 1,0 M/,
   );
   assert.match(entender?.texto ?? "", /claude-opus-5-5 claude-bridge US\$ 4,20 6,0 M local sem custo 50/);
-  // A largura de cada trilha é relativa ao maior modelo de todas as Etapas do mês (6,0 M tokens).
   assert.match(entender?.html ?? "", /<div class="trilha" style="width:100.0%">/);
   assert.match(implementar?.html ?? "", /<div class="trilha" style="width:33.3%">/);
   assert.match(implementar?.html ?? "", /<div class="trilha" style="width:16.7%">/);
-  // Sem execução e sem sessão declarada, a Etapa vazia não tem média nem aviso.
   assert.match(secoes[7]?.texto ?? "", /Uso US\$ 0,00 média US\$ 0,00 0 tokens/);
 });
 
@@ -703,14 +688,12 @@ test("custo estimado pelo catálogo: o aviso em destaque próprio, a marca no mo
     },
     { ...ESTADO, de: "2026-10" },
   );
-  // O aviso do estimado não é o das sessões sem custo: tem a classe própria, no card e na Etapa.
   assert.match(html, /<span class="kpi-valor">US\$ 3,00 <small class="estimado">\(estimado em 1 sessão\)<\/small>/);
   assert.match(
     secoesDaPagina(html)[2]?.html ?? "",
     /<span class="kpi-valor">US\$ 3,00 <small class="estimado">\(estimado em 1 sessão\)<\/small><\/span>/,
   );
   assert.doesNotMatch(html, /class="sem-custo"/);
-  // No modelo, a marca "estimado" ao lado do valor.
   assert.match(html, /<b>US\$ 3,00 <small class="estimado">estimado<\/small><\/b>/);
   const porModelo = /<h3>out\/26<\/h3><span class="sub">tokens por tipo[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
   assert.match(
@@ -837,7 +820,6 @@ test("Início: a frase do mês corrente de todos os projetos, com o link para as
     "Outubro de 2026, todos os projetos: US$ 1.302,24 · 2.304,5 M tokens · demandas 103 registradas, 102 concluídas · tickets 104 criados, 102 concluídos · PRs 103 abertos, 102 mergeados Métricas →",
   );
   assert.match(fraseDoMes(m), /<a href="\/metrics">Métricas →<\/a><\/p>$/);
-  // Os números com o separador de milhar, como nas Métricas.
   const grande = mes("2026-10", 1, 0, null, {
     demandas: { registradas: 2_470, concluidas: 1_050 },
     tickets: { criados: 1_428, concluidos: 1_255 },
@@ -866,12 +848,63 @@ test("milhares: as contagens das tabelas e dos cards do Projeto com o separador 
       { ...ESTADO, de: "2026-10" },
     ),
   );
-  // Por nível: grupos e execuções.
   assert.match(html, /Execução 12\.345 24\.929 /);
-  // Por demanda: a linha e o total.
   assert.match(html, /I-1 Demanda I-1 .* 24\.929 1\.234 5\.678 .* 1 demanda .* 24\.929 1\.234 5\.678 /);
   assert.match(
     texto(cardsDoMes(m)),
     /Demandas 24\.930 \/ 24\.929 .* Tickets 24\.931 \/ 24\.929 .* PRs 24\.930 \/ 24\.929 .* Alterações posteriores 24\.929 \/ 289\.424 /,
   );
+});
+
+const SEM_MUDANCAS = { reprovacao: 0, ajuste_na_conversa: 0, resposta_fora_da_recomendada: 0, nota_abaixo_de_5: 0 };
+
+const secaoDaInteracao = (interacao: DadosDasMetricas["interacao"]) =>
+  texto(paginaDeMetricas({ ...DADOS, interacao }, ESTADO).split("<h2>Interação do Auditor</h2>")[1] ?? "");
+
+test("Interação do Auditor: a taxa e a contagem por Etapa e por Gate, só números", () => {
+  const secao = secaoDaInteracao({
+    etapas: [
+      { etapa: "implementar", total: 3, recomendadas: 1, percentual: (100 * 1) / 3 },
+      { etapa: "planejar", total: 4, recomendadas: 3, percentual: 75 },
+    ],
+    gates: [
+      {
+        gate: "gate_demanda",
+        total: 1,
+        aprovadoSemMudanca: 0,
+        semMudanca: 0,
+        mudancas: { ...SEM_MUDANCAS, reprovacao: 1 },
+      },
+      {
+        gate: "gate_planejamento",
+        total: 2,
+        aprovadoSemMudanca: 50,
+        semMudanca: 1,
+        mudancas: { ...SEM_MUDANCAS, ajuste_na_conversa: 1 },
+      },
+      {
+        gate: "gate_pr",
+        total: 1,
+        aprovadoSemMudanca: 0,
+        semMudanca: 0,
+        mudancas: { ...SEM_MUDANCAS, nota_abaixo_de_5: 1 },
+      },
+    ],
+  });
+  assert.match(secao, /Etapa Recomendada aceita Planejar 75% \(3 de 4\) Implementar 33,3% \(1 de 3\)/);
+  assert.match(
+    secao,
+    /Gate Decisões Aprovado sem mudança Reprovação Ajuste na conversa Resposta fora da recomendada Nota abaixo de 5 gate_demanda 1 0% \(0 de 1\) 1 0 0 0 gate_planejamento 2 50% \(1 de 2\) 0 1 0 0 gate_pr 1 0% \(0 de 1\) 0 0 0 1/,
+  );
+  assert.doesNotMatch(secao, /sem dados|limiar|sugest/i);
+});
+
+test("Interação do Auditor: sem eventos, cada taxa mostra sem dados, e não 0%", () => {
+  const secao = secaoDaInteracao({
+    etapas: [{ etapa: "planejar", total: 0, recomendadas: 0, percentual: null }],
+    gates: [{ gate: "gate_pr", total: 0, aprovadoSemMudanca: null, semMudanca: 0, mudancas: SEM_MUDANCAS }],
+  });
+  assert.match(secao, /Planejar sem dados/);
+  assert.match(secao, /gate_pr 0 sem dados 0 0 0 0/);
+  assert.doesNotMatch(secao, /\d%/);
 });

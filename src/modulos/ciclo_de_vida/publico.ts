@@ -1,7 +1,3 @@
-// A fachada do Ciclo de Vida (PROPOSTA §4.2): a montagem, a interface `CicloDeVida` (as ações do Auditor e as leituras
-// das telas), a `CicloDeVidaDoAgente` (os casos de uso do agente, no escopo do token) e os tipos de entrada e saída delas.
-// Os schemas do vocabulário (`EtapaTicket`, `EstadoDemanda`...) saem como tipos de saída, porque os contratos da API os
-// conferem em tempo de execução. Despacho, condução, verificações, recuperação e retomada ficam internos.
 export { dadosNoFormato } from "./evidencias/publico.ts";
 export {
   type Andamento,
@@ -18,6 +14,7 @@ export {
   ConfiguracaoAgente,
   Endereco,
   EtapaTicket,
+  etapaDonaDoGate,
   ExibicaoDaEtapa,
   NomeGate,
   type PapelDaEtapa,
@@ -38,6 +35,7 @@ export {
   TipoDemanda,
   type TipoPendencia,
   type TrabalhoVivo,
+  MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";

@@ -1,6 +1,3 @@
-// Rotas do chat (F7 §4.2) contra o serviço de verdade, numa raiz temporária e numa porta livre, com git real e o pi
-// falso único: a sessão de ticket da demanda com o SSE, as mensagens, os diálogos, o aborto e o histórico; a sessão
-// que não é de uma demanda dá 404.
 import {
   Endereco,
   montarPromptDemanda,
@@ -18,6 +15,7 @@ import { after, before, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { iniciarServico, type Servico } from "../../montagem.ts";
 import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
+import { lerEventosDeInteracao } from "../../../../modulos/interacao/publico.ts";
 import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,
@@ -221,7 +219,6 @@ test("sessão de ticket da demanda: o chat, o SSE e o histórico saem do serviç
     /^# Histórico da sessão I-310.T1 \(planejar\)[\s\S]*## Auditor\n\nplaneje[\s\S]*## Agente\n\nQual a prioridade\?/,
   );
 
-  // CA-9, CA-12: texto vazio rejeitado no schema; steer na conversa, diálogo e aborto sem pi são rejeitados.
   const vazio = await postar("/api/sessoes/sd-310/mensagens", { texto: "   ", modo: "prompt" });
   assert.equal(vazio.status, 422);
   assert.equal((await postar("/api/sessoes/sd-310/mensagens", { texto: "x", modo: "steer" })).status, 409);
@@ -249,7 +246,7 @@ test("CA-3: a sessão que não é de uma demanda não existe em nenhuma rota do 
   }
 });
 
-test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a mensagem e abortar", async () => {
+test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a mensagem e abortar", async (t) => {
   montarDemandasDoBanco(servico.banco).configurarSdlc({
     nome: "loja",
     branch_base: "main",
@@ -270,7 +267,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   gravarAgregadoPronto(
     servico.banco,
     montarAgregadoDemanda("I-311", "planejar", {
-      demanda: { ...montarAgregadoDemanda("I-311", "planejar").demanda, descricao: "pergunte perguntar" },
+      demanda: { ...montarAgregadoDemanda("I-311", "planejar").demanda, descricao: "pergunte multipla" },
       tickets: [
         {
           ...ref,
@@ -291,13 +288,29 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   const sessao = String(carregarSessoesDoContexto(servico.banco, ref).sessoes[0]?.id);
   const dialogos = () => motorDoBanco(servico.banco).situacao(sessao)?.dialogos ?? [];
   await ate(() => dialogos().length === 1, "o diálogo");
-  const resposta = await postar(`/api/sessoes/${sessao}/dialogos/${String(dialogos()[0]?.id)}`, { valor: "alta" });
+  const resposta = await postar(`/api/sessoes/${sessao}/dialogos/${String(dialogos()[0]?.id)}`, {
+    valor: JSON.stringify(["Maior desconto primeiro"]),
+  });
   assert.equal(resposta.status, 204);
+  assert.deepEqual(
+    lerEventosDeInteracao(servico.banco, { de: "2020-01-01T00:00:00.000Z", ate: "2030-01-01T00:00:00.000Z" })
+      .filter((evento) => evento.tipo === "resposta_a_pergunta")
+      .map(({ pergunta, recomendada, tipoDeResposta }) => ({ pergunta, recomendada, tipoDeResposta })),
+    [{ pergunta: "Qual ordem os cupons devem ter?", recomendada: null, tipoDeResposta: "sem_recomendacao" }],
+  );
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
 
-  // Quem assina no meio da mensagem recebe, logo depois do retrato, o começo dela e os pedaços já escritos (F4 §5.4).
   const sse = await assinar(sessao);
   assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
+  assert.deepEqual(
+    lerEventosDeInteracao(servico.banco, { de: "2020-01-01T00:00:00.000Z", ate: "2030-01-01T00:00:00.000Z" }).map(
+      ({ tipo, sessao: id, etapa }) => ({ tipo, sessao: id, etapa }),
+    ),
+    [
+      { tipo: "resposta_a_pergunta", sessao, etapa: "planejar" },
+      { tipo: "mensagem_livre", sessao, etapa: "planejar" },
+    ],
+  );
   await ate(() => sse.eventos.some((e) => JSON.stringify(e).includes('"delta":"esperam a "')), "o texto em fluxo");
   sse.fechar();
   const tarde = await assinar(sessao);
@@ -314,13 +327,24 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso depois do aborto");
 
+  servico.banco.exec("DROP TABLE eventos_de_interacao");
+  t.mock.method(console, "error", () => undefined);
   assert.equal(
-    (await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "pergunte perguntar", modo: "prompt" })).status,
+    (await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "pergunte multipla", modo: "prompt" })).status,
     204,
   );
-  await ate(() => dialogos().length === 1, "o diálogo da mensagem");
-  assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
-  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o aborto");
+  await ate(() => dialogos().length === 1, "o diálogo após falha de medição");
+  const dialogoAposFalhaDeMedicao = dialogos()[0];
+  assert.ok(dialogoAposFalhaDeMedicao);
+  dialogoAposFalhaDeMedicao.options = undefined;
+  dialogoAposFalhaDeMedicao.recommendedOption = 0;
+  dialogoAposFalhaDeMedicao.title = undefined;
+  assert.equal(
+    (await postar(`/api/sessoes/${sessao}/dialogos/${String(dialogos()[0]?.id)}`, { valor: "resposta inválida" }))
+      .status,
+    204,
+  );
+  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso após falha de medição");
   interromperExecucaoDemanda(modulosDoCicloDeTeste(servico.banco), ref);
   await fim;
 });
