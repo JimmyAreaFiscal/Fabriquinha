@@ -503,7 +503,7 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
   const ticket = trecho(html, 'id="I-206.T1"');
   assert.match(
     ticket,
-    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><pre class="dm-dados">\{\n {2}&#34;a&#34;: &#34;&#60;b&#62;&#34;\n\}<\/pre><\/template>/,
+    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><div class="dm-dados"><div class="dm-evidencia-generica"><dl class="dm-evidencia-objeto"><div><dt>a<\/dt><dd><span class="dm-evidencia-texto md">&lt;b&gt;<\/span><\/dd><\/div><\/dl><\/div><\/div><\/template>/,
   );
   // A imagem ganha chip próprio, que abre na caixa; o log fica só na caixa da evidência.
   assert.match(
@@ -514,7 +514,7 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
   // A da rodada fica no cabeçalho dela; sem anexos, a caixa traz só os dados.
   assert.match(
     trecho(html, 'id="I-206.R1"'),
-    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><pre class="dm-dados">\{\}<\/pre><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
+    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><div class="dm-dados"><div class="dm-evidencia-generica"><p class="muted dm-evidencia-vazio">Sem dados\.<\/p><\/div><\/div><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
   );
   const daDemanda = trecho(html, 'aria-labelledby="titulo-evidencias"');
   assert.match(daDemanda, /Evidências da demanda/);
@@ -919,7 +919,7 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       { ref: "I-206.T4", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, no_formato: false, anexos: [] },
       {
         tipo: "comprovacao_criterios",
         em: EM,
@@ -974,8 +974,8 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
       { ref: "I-206.T3", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, anexos: [] },
-      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, no_formato: false, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, no_formato: false, anexos: [] },
       { tipo: "comportamento", em: EM, ticket: "I-206.T1", dados: {}, anexos: [] },
     ],
   });

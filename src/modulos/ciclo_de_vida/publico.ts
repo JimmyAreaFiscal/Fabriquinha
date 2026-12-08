@@ -2,6 +2,7 @@
 // das telas), a `CicloDeVidaDoAgente` (os casos de uso do agente, no escopo do token) e os tipos de entrada e saída delas.
 // Os schemas do vocabulário (`EtapaTicket`, `EstadoDemanda`...) saem como tipos de saída, porque os contratos da API os
 // conferem em tempo de execução. Despacho, condução, verificações, recuperação e retomada ficam internos.
+export { dadosNoFormato } from "./evidencias/publico.ts";
 export {
   type Andamento,
   type CascataDoCancelamento,
