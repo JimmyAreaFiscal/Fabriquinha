@@ -1,5 +1,3 @@
-// Serviço Execução da demanda (comparacao-sdlc-implementacao.md §§4.1, 4.2, 6 e 7.3): junta sessão, execução, worktree,
-// prompt e pi para um ticket da demanda. Conduz a execução; o ticket só muda pela condução da etapa (`etapas/`).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -34,6 +32,7 @@ import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
+import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
 import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
@@ -118,13 +117,18 @@ async function prepararOAgente(
 ): Promise<PreparoDoLancamento> {
   const raiz = raizDo(c.banco);
   const { projeto, opcoes } = c;
-  // `gh` e `az` olham diretórios vazios: o agente não acha credencial de hospedagem.
   for (const sub of ["saida", "vazio"]) mkdirSync(join(dir, sub), { recursive: true });
   anotar(log, `E-${execucao.id} iniciada: ${c.ref.demanda_id}.T${String(c.ref.ticket_id)}, sessão ${sessao.id}`);
+  const skillsEntregues = await entregarSkillsDaExecucao({
+    banco: c.banco,
+    raizDoCacheDoGit: raiz,
+    execucaoId: execucao.id,
+    pastaDaExecucao: dir,
+    projeto: projeto.nome,
+    etapa: c.ticket.etapa,
+  });
   const espaco = espacoDoTicket(c.ag, c.ticket, projeto, raiz);
-  // O agente enxerga o Espaço pelo Ambiente (o container, depois de alocado): no host local os caminhos são os do host.
   const { pasta: worktree, ambiente } = await espacoPreparadoDoTicket(c, espaco, log);
-  // O container só enxerga a pasta do processo e a da sessão que o core pôs nas pastas montadas dele.
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const prompt =
@@ -135,13 +139,13 @@ async function prepararOAgente(
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
       worktree: caminhoNoAmbiente(worktree),
       saida: caminhoNoAmbiente(join(dir, "saida")),
+      skills: skillsEntregues.map(({ nome, descricao }) => ({ nome, descricao })),
       retomada: opcoes.retomada,
-      // A revisão da rodada confere as perguntas que as revisões reprovadas antes dela fizeram.
       ...(oAgenteDecideOGate(c.ticket.etapa) &&
         CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
-      commitsDosTickets: commitsDosTickets(c), // só as revisões leem
+      commitsDosTickets: commitsDosTickets(c),
       anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
         ...a,
         caminho: caminhoNoAmbiente(caminhoArquivo(c.banco, a.sha256)),
@@ -154,6 +158,7 @@ async function prepararOAgente(
       dir,
       repositorio: projeto.raiz_git,
       modo: sessao.modo,
+      skills: skillsEntregues.map(({ caminho }) => caminhoNoAmbiente(caminho)),
       ticket: c.ticket,
       etapasDoProjeto: projeto.etapas,
     }),

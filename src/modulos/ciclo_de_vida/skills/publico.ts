@@ -1,3 +1,4 @@
+export { entregarSkillsDaExecucao } from "./aplicacao/entrega_das_skills.ts";
 export {
   acrescentarAoPadraoGlobalDaEtapa,
   ajustarSkillDaEtapaNoProjeto,

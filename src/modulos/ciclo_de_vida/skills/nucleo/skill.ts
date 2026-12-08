@@ -1,4 +1,4 @@
-import { ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
+import { ErroDeOrigemDeSkillInacessivel, ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 
 /** De onde a skill vem: `embutida` é a do `pacote-pi/skills`; as demais são instaladas no catálogo. */
 type OrigemDaSkill =
@@ -48,7 +48,7 @@ export function descreverOrigemDaSkill(origem: OrigemDaSkill): string {
 
 /** A origem da skill não pôde ser lida (Git ou pasta inacessível, `SKILL.md` inválido): a execução falha como infraestrutura, sem lançar o pi. */
 /** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export class ErroDeSkillInacessivel extends Error {
+export class ErroDeSkillInacessivel extends ErroDeOrigemDeSkillInacessivel {
   override name = "ErroDeSkillInacessivel";
   readonly nomeDaSkill: string;
   readonly origem: OrigemDaSkill;

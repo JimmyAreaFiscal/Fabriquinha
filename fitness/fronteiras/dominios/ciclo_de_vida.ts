@@ -33,7 +33,7 @@ export const REGRAS_DO_CICLO_DE_VIDA: RegrasDoDominio = {
     processo: ["etapas", "planejamento", "evidencias"],
     evidencias: ["etapas", "planejamento"],
     verificacoes: ["etapas"],
-    conducao: ["processo", "evidencias", "verificacoes", "etapas", "planejamento", "metricas_de_qualidade"],
+    conducao: ["processo", "evidencias", "verificacoes", "etapas", "planejamento", "metricas_de_qualidade", "skills"],
     despacho: ["processo", "planejamento", "conducao", "etapas"],
     metricas_de_qualidade: ["etapas", "planejamento", "processo", "evidencias", "verificacoes"],
     coordenacao: [
