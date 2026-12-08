@@ -15,8 +15,8 @@ export interface RespostaDaConsulta {
 }
 
 /**
- * O agente do ticket de uma demanda, ou o da sessão de ajustes: o adapter monta a linha de comando, filtra as skills que
- * o pacote dele tem e resolve a confiança do Auditor no `repositorio`.
+ * O agente do ticket de uma demanda, ou o da sessão de ajustes: o adapter monta a linha de comando, com só as skills
+ * entregues, e resolve a confiança do Auditor no `repositorio`.
  */
 export interface LancamentoDoTicket {
   tipo: "ticket";
@@ -24,7 +24,7 @@ export interface LancamentoDoTicket {
   sessao: string;
   /** A pasta do processo (`saida/`, `vazio/`), sob a raiz. */
   dir: string;
-  /** As skills de artefato da etapa (P1 §5.1), as do catálogo. */
+  /** Os caminhos das pastas das skills entregues ao pi, uma por `--skill`. */
   skills: readonly string[];
   modelo: Modelo | undefined;
   effort?: Effort;
