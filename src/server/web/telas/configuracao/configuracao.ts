@@ -1,8 +1,10 @@
-// Configuração (F7 §4.4) como funções puras: o menu lateral, o agendador e o formulário de projeto, com os erros do
-// `zod` ao lado de cada campo. O DOM e a rede ficam em configuracao-montar.ts.
+/**
+ * Configuração (F7 §4.4) como funções puras: o menu lateral, o agendador e o formulário de projeto, com os erros do
+ * `zod` ao lado de cada campo. O DOM e a rede ficam em configuracao-montar.ts.
+ */
 import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import type { Hospedagem } from "../../../../modulos/repositorio/publico.ts";
-import type { Effort, Modelo } from "../../../../modulos/sessoes/publico.ts";
+import type { Effort } from "../../../../modulos/sessoes/publico.ts";
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { ListaDePastas } from "../../../system/api/contrato/pastas.ts";
 import type {
@@ -10,11 +12,11 @@ import type {
   EstadoDoAmbiente,
   ProjetoCadastrado,
 } from "../../../system/api/contrato/configuracao.ts";
-import { escapar, hora, nomeDoModelo } from "../../apresentacao/render.ts";
+import { escapar, hora } from "../../apresentacao/render.ts";
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
 import type { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 
-/** O modelo e o effort de cada etapa do ticket; a etapa ausente usa o padrão do pi. */
+/** A persona e o effort de cada etapa; a etapa ausente usa a persona padrão e o effort da persona. */
 type ConfiguracoesPorEtapa = Pick<ProjetoCadastrado, "configuracoes">;
 
 /** `GET /api/projetos`: os projetos cadastrados. */
@@ -78,7 +80,7 @@ export function errosDoZod(texto: string): Erros {
   return erros;
 }
 
-/** As mensagens do campo `caminho`, inclusive as de dentro dele (`configuracoes.planejar.modelo` no seletor da etapa). */
+/** As mensagens do campo `caminho`, inclusive as de dentro dele (`configuracoes.planejar.effort` no seletor da etapa). */
 const mensagensDe = (erros: Erros, caminho: string): string[] =>
   [...erros].flatMap(([c, ms]) => (c === caminho || c.startsWith(`${caminho}.`) ? ms : []));
 
@@ -99,7 +101,7 @@ export function marca(erros: Erros, caminho: string, prefixo?: string): { classe
 
 const HOSPEDAGEM: Record<Hospedagem, string> = { github: "GitHub", "azure-devops": "Azure DevOps" };
 
-// O cliente não importa valores dos `nucleo/` de src (os .ts vão ao navegador só sem os tipos): os níveis saem das chaves.
+/** O cliente não importa valores dos `nucleo/` de src (os .ts vão ao navegador só sem os tipos): os níveis saem das chaves. */
 const EFFORTS = Object.keys({
   off: 0,
   minimal: 0,
@@ -171,7 +173,7 @@ const LIMITES_DO_CONJUNTO = [
   ["ociosidade_para_eliminar_min", "Eliminar container livre após", 5, "1", "min"],
 ] as const;
 
-// O mínimo e a ociosidade só valem no variável: o fixo mantém os containers que criou.
+/** O mínimo e a ociosidade só valem no variável: o fixo mantém os containers que criou. */
 const CAMPOS_SO_DO_VARIAVEL: ReadonlySet<string> = new Set(["minimo_do_conjunto", "ociosidade_para_eliminar_min"]);
 
 type CampoNumericoDoAmbiente = (typeof LIMITES_DO_CONTAINER | typeof LIMITES_DO_CONJUNTO)[number];
@@ -260,16 +262,12 @@ export const confirmacaoDeEliminar = (id: string): string =>
 
 interface OpcoesDoProjeto {
   novo: boolean;
-  /** Os modelos que o pi lista (`GET /api/modelos`), para o seletor de cada etapa. */
-  modelosDoPi: readonly Modelo[];
   erros: Erros;
   /** O Ambiente está em container e o projeto salvo não tem arquivo de dependências: o trabalho dele roda no host. */
   rodaNoHost?: boolean;
   /** A mensagem do servidor que não é de um campo (502 do F5, 409), no rodapé. */
   falha?: string;
 }
-
-const par = (m: Modelo): string => `${m.provedor}/${m.nome}`;
 
 /** Um campo de texto com rótulo, ajuda e o erro do caminho. */
 function texto(
@@ -323,36 +321,22 @@ function lista(
   return `<div class="campo${m.classe}" data-lista="${campo}">${rotulo} <span class="ajuda">${ajuda}</span><div class="lista">${linhas.join("")}${m.msg}<button type="button" class="link" data-adicionar="${campo}">${botaoDeAdicionar}</button></div></div>`;
 }
 
-/** O seletor de modelo do `caminho`: "padrão do pi" primeiro e, se o pi deixou de listar o gravado, ele continua nas opções. */
-function seletorDeModelo(
-  erros: Erros,
-  caminho: string,
-  escolhido: Modelo | null | undefined,
-  disponiveis: readonly Modelo[],
-): string {
-  // O modelo gravado que o pi deixou de listar continua no seletor: salvar sem mexer não o apaga sem aviso.
-  const opcoes =
-    escolhido && !disponiveis.some((m) => par(m) === par(escolhido)) ? [...disponiveis, escolhido] : disponiveis;
-  const m = marca(erros, caminho);
-  const options = opcoes.map((o) => {
-    const selecionado = escolhido && par(o) === par(escolhido) ? " selected" : "";
-    return `<option value="${escapar(par(o))}"${selecionado}>${escapar(nomeDoModelo(o))}</option>`;
-  });
-  return `<div class="celula${m.classe}"><select id="${idDe(caminho)}" name="${caminho}"${escolhido ? "" : ' class="padrao"'}${m.aria}><option value="">padrão do pi</option>${options.join("")}</select>${m.msg}</div>`;
-}
-
-/** Uma linha por etapa: o rótulo, o seletor de modelo e o de effort; vazio usa o padrão do pi. */
-function modelosEEffortsPorEtapa(erros: Erros, p: ConfiguracoesPorEtapa, modelosDoPi: readonly Modelo[]): string {
+/** Uma linha por etapa: o rótulo, o effort e a persona alocada, que segue como está; vazio usa o effort da persona. */
+function effortsPorEtapa(erros: Erros, p: ConfiguracoesPorEtapa): string {
   const linhas = etapasDoFormulario().map(([etapa, rotulo]) => {
     const effortEscolhido = p.configuracoes[etapa]?.effort;
-    const caminhoDoModelo = `configuracoes.${etapa}.modelo`;
+    const caminhoDaPersona = `configuracoes.${etapa}.persona_id`;
+    const personaAlocada = p.configuracoes[etapa]?.persona_id;
+    const persona = personaAlocada
+      ? `<input type="hidden" name="${caminhoDaPersona}" value="${String(personaAlocada)}">`
+      : "";
     const caminhoDoEffort = `configuracoes.${etapa}.effort`;
     const m = marca(erros, caminhoDoEffort);
     const options = EFFORTS.map((e) => `<option value="${e}"${e === effortEscolhido ? " selected" : ""}>${e}</option>`);
-    const effort = `<div class="celula celula-effort${m.classe}"><select id="${idDe(caminhoDoEffort)}" name="${caminhoDoEffort}" aria-label="Effort de ${rotulo}"${effortEscolhido ? "" : ' class="padrao"'}${m.aria}><option value="">padrão do pi</option>${options.join("")}</select>${m.msg}</div>`;
-    return `<label for="${idDe(caminhoDoModelo)}">${rotulo}</label>${seletorDeModelo(erros, caminhoDoModelo, p.configuracoes[etapa]?.modelo, modelosDoPi)}${effort}`;
+    const effort = `<div class="celula celula-effort${m.classe}"><select id="${idDe(caminhoDoEffort)}" name="${caminhoDoEffort}" aria-label="Effort de ${rotulo}"${effortEscolhido ? "" : ' class="padrao"'}${m.aria}><option value="">efetivo da persona</option>${options.join("")}</select>${m.msg}</div>`;
+    return `<label for="${idDe(caminhoDoEffort)}">${rotulo}</label>${persona}${effort}`;
   });
-  return `<div class="grupo"><h3>Modelo e effort por etapa <span class="nota">· o effort é o raciocínio da IA (pi --thinking); vazio usa o padrão do pi; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Modelo</span><span class="modelos-cab" aria-hidden="true">Effort</span>${linhas.join("")}</div></div>`;
+  return `<div class="grupo"><h3>Effort por etapa <span class="nota">· o effort é o raciocínio da IA (pi --thinking); vazio usa o da persona alocada; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Effort</span>${linhas.join("")}</div></div>`;
 }
 
 const plural = (n: number, um: string, varios: string): string => `${String(n)} ${n === 1 ? um : varios}`;
@@ -361,10 +345,7 @@ const plural = (n: number, um: string, varios: string): string => `${String(n)} 
 const BOTAO_ESCOLHER_PASTA = '<button type="button" class="btn" data-abrir-pastas>Escolher pasta…</button>';
 
 /** Projeto (F7 §4.4) nos três grupos, com o rodapé que diz o que é conferido ao salvar e quantos campos têm erro. */
-export function formularioDeProjeto(
-  p: Rascunho,
-  { novo, modelosDoPi, erros, rodaNoHost, falha }: OpcoesDoProjeto,
-): string {
+export function formularioDeProjeto(p: Rascunho, { novo, erros, rodaNoHost, falha }: OpcoesDoProjeto): string {
   const titulo = novo
     ? "Novo projeto"
     : `${escapar(p.nome)}<button type="button" class="btn btn-perigo remover-projeto" data-remover-projeto aria-label="Remover o projeto ${escapar(p.nome)}">Remover</button>`;
@@ -379,14 +360,12 @@ export function formularioDeProjeto(
     erros.size > 0
       ? '<span class="msg-erro">' + plural(erros.size, "campo com erro", "campos com erro") + "</span>"
       : "";
-  // A falha do F5 (502) ou a recusa do C19 (409) entra numa linha própria; a nota e a contagem ficam (F7 §4.4).
   const rodape =
     (falha ? `<span class="msg-erro falha" role="alert">${escapar(falha)}</span>` : "") +
-    `<span class="ajuda">Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto e os modelos.</span>${contagem}`;
+    `<span class="ajuda">Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.</span>${contagem}`;
   const avisoDoHost = rodaNoHost
     ? '<p class="msg-erro" role="status" data-aviso-host>O Ambiente está em container, mas este projeto não tem arquivo de dependências: o trabalho dele roda no host.</p>'
     : "";
-  // Fora do h2: o título acessível do formulário continua o nome do projeto.
   const sdlc = novo
     ? ""
     : `<p class="link-sdlc"><a class="link" href="/projects/${encodeURIComponent(p.nome)}/sdlc">Configuração SDLC do projeto</a></p>`;
@@ -395,7 +374,7 @@ export function formularioDeProjeto(
 <div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${htmlDoCampoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
 <div class="grupo"><h3>Instalação</h3><div class="grade">${lista(erros, "instalacao", "Instalação das dependências", "opcional; roda uma vez por conjunto de dependências", p.instalacao)}</div></div>
 <div class="grupo"><h3>Preparação</h3><div class="grade">${lista(erros, "preparacao", "Preparação da worktree", "opcional; roda ao criar a worktree", p.preparacao)}</div></div>
-${modelosEEffortsPorEtapa(erros, p, modelosDoPi)}
+${effortsPorEtapa(erros, p)}
 <div class="rodape-form">${rodape}<button type="button" class="btn" data-cancelar>Cancelar</button><button type="submit" class="btn btn-primario">${novo ? "Cadastrar projeto" : "Salvar projeto"}</button></div></form>`;
 }
 

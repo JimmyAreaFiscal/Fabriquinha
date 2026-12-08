@@ -27,10 +27,19 @@ const erros = (entrada: unknown) =>
   Projeto.safeParse(entrada).error?.issues.map((ocorrencia) => `${ocorrencia.path.join(".")}: ${ocorrencia.message}`) ??
   [];
 
-test("Projeto mínimo válido ganha etapas e verificações vazias", () => {
+test("Projeto mínimo válido ganha personas padrão e verificações vazias", () => {
   assert.deepEqual(Projeto.parse(cadastro), {
     ...cadastro,
-    etapas: [],
+    etapas: [
+      { etapa: "ajustar_resultado", persona_id: 1 },
+      { etapa: "encerrar_rodada", persona_id: 3 },
+      { etapa: "implementar", persona_id: 1 },
+      { etapa: "planejar", persona_id: 1 },
+      { etapa: "resolver_conflito", persona_id: 1 },
+      { etapa: "revisar_demanda", persona_id: 2 },
+      { etapa: "revisar_rodada", persona_id: 2 },
+    ],
+    persona_auditor_automatico: 1,
     verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
   });
   assert.deepEqual(Projeto.parse({ ...cadastro, verificacoes: {} }).verificacoes, {
@@ -59,7 +68,6 @@ test("Projeto aceita preparação; os campos do fluxo legado são rejeitados", (
   assert.equal(completo.hospedagem, "azure-devops");
   for (const campoLegado of ["testes", "fitness", "modelos", "efforts"])
     assert.equal(Projeto.safeParse({ ...cadastro, [campoLegado]: [] }).success, false, campoLegado);
-  // O link do produto era da Simulação, que saiu (ticket 02).
   assert.equal(Projeto.safeParse({ ...cadastro, link_produto: "https://produto.exemplo.com" }).success, false);
 });
 
@@ -103,9 +111,16 @@ test("CA-3 e CA-4: preparação preserva a ordem informada; etapas e chaves repe
   assert.deepEqual(ComandosDePreparacao.parse(undefined), []);
   assert.ok(!aceitaVerificacoes({ preparacao: [" "] }));
   assert.ok(!aceitaVerificacoes({ preparacao: [{ ordem: 1, comando: "a" }] }));
-  assert.deepEqual(erros({ ...cadastro, etapas: [{ etapa: "planejar" }, { etapa: "planejar" }] }), [
-    "etapas: etapa repetida",
-  ]);
+  assert.deepEqual(
+    erros({
+      ...cadastro,
+      etapas: [
+        { etapa: "planejar", persona_id: 1 },
+        { etapa: "planejar", persona_id: 2 },
+      ],
+    }),
+    ["etapas: etapa repetida"],
+  );
   for (const [campo, repetidas] of Object.entries({
     fitness: [...verificacoes.fitness, ...verificacoes.fitness],
     linguagens: [...verificacoes.linguagens, ...verificacoes.linguagens],
@@ -116,16 +131,40 @@ test("CA-3 e CA-4: preparação preserva a ordem informada; etapas e chaves repe
   }
 });
 
-test("CA-5 e CA-6: modelo em par e effort do enum", () => {
-  const aceitaAgente = (configuracao_agente: object) =>
-    Projeto.safeParse({ ...cadastro, etapas: [{ etapa: "implementar", configuracao_agente }] }).success;
-  assert.ok(aceitaAgente({}));
-  assert.ok(aceitaAgente({ modelo: { provedor: "qualquer", nome: "desconhecido" } }));
-  assert.ok(aceitaAgente({ effort: "max" }));
-  assert.ok(!aceitaAgente({ modelo: { provedor: "openai" } }));
-  assert.ok(!aceitaAgente({ modelo: { nome: "gpt" } }));
-  assert.ok(!aceitaAgente({ effort: "altissimo" }));
-  assert.ok(aceitaAgente({ effort: "low" }));
+test("a alocação exige persona válida e effort do enum, sem modelo legado nem etapa sem agente", () => {
+  const aceitaAlocacao = (alocacao: object) =>
+    Projeto.safeParse({ ...cadastro, etapas: [{ etapa: "implementar", ...alocacao }] }).success;
+  assert.ok(aceitaAlocacao({ persona_id: 42 }));
+  assert.ok(aceitaAlocacao({ persona_id: 2, effort: "max" }));
+  assert.ok(aceitaAlocacao({ persona_id: 2, effort: "low" }));
+  for (const persona_id of [undefined, 0, -1, 1.5, "1"]) assert.equal(aceitaAlocacao({ persona_id }), false);
+  assert.equal(aceitaAlocacao({ persona_id: 1, effort: "altissimo" }), false);
+  assert.equal(aceitaAlocacao({ persona_id: 1, configuracao_agente: {} }), false);
+  assert.equal(aceitaAlocacao({ persona_id: 1, modelo: { provedor: "p", nome: "m" } }), false);
+  for (const etapa of ["entender_e_desenhar", "encerrar_demanda"])
+    assert.equal(aceitaAlocacao({ persona_id: 1, etapa }), false);
+});
+
+test("a alocação completa as etapas ausentes e mantém persona e effort do Auditor automático", () => {
+  const projeto = Projeto.parse({
+    ...cadastro,
+    etapas: [{ etapa: "planejar", persona_id: 42, effort: "off" }],
+    persona_auditor_automatico: 43,
+    effort_auditor_automatico: "high",
+  });
+  assert.equal(projeto.etapas.length, 7);
+  assert.deepEqual(
+    projeto.etapas.find(({ etapa }) => etapa === "planejar"),
+    {
+      etapa: "planejar",
+      persona_id: 42,
+      effort: "off",
+    },
+  );
+  assert.equal(projeto.persona_auditor_automatico, 43);
+  assert.equal(projeto.effort_auditor_automatico, "high");
+  assert.equal(Projeto.safeParse({ ...cadastro, persona_auditor_automatico: 0 }).success, false);
+  assert.equal(Projeto.safeParse({ ...cadastro, effort_auditor_automatico: "inválido" }).success, false);
 });
 
 test("CA-7: ProjetoConfigurado exige fitness e linguagens; Projeto não exige mínimos", () => {

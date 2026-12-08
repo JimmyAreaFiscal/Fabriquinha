@@ -1,9 +1,11 @@
-// O banco da Fabriquinha com as migrações dos domínios (MELHORIAS §5.1.6): o histórico congelado do shared e, depois dele,
-// as que cada domínio registra. Todo processo que abre o banco (serviço, CLI, testes) passa por aqui: quem abrisse sem as
-// migrações dos domínios acharia o banco numa versão mais nova que a que conhece. Por isso é aqui também que a composição
-// monta o Ciclo de Vida com o que ele lê de Demandas como dado: os projetos cadastrados, o conteúdo dos pedidos, as
-// predecessoras pendentes (MELHORIAS §11, regra 2) e o fluxo da conclusão do desenvolvimento, que conclui o pedido em
-// Demandas junto do encerramento do processo.
+/**
+ * O banco da Fabriquinha com as migrações dos domínios (MELHORIAS §5.1.6): o histórico congelado do shared e, depois dele,
+ * as que cada domínio registra. Todo processo que abre o banco (serviço, CLI, testes) passa por aqui: quem abrisse sem as
+ * migrações dos domínios acharia o banco numa versão mais nova que a que conhece. Por isso é aqui também que a composição
+ * monta o Ciclo de Vida com o que ele lê de Demandas como dado: os projetos cadastrados, o conteúdo dos pedidos, as
+ * predecessoras pendentes (MELHORIAS §11, regra 2) e o fluxo da conclusão do desenvolvimento, que conclui o pedido em
+ * Demandas junto do encerramento do processo.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { abrir, enfileirarDepoisDoHistorico, migrar } from "../../shared/armazenamento/banco.ts";
 import { VERSAO_LINHA_DE_BASE } from "../../shared/armazenamento/migracoes/migracoes.ts";
@@ -13,7 +15,7 @@ import { MIGRACOES_DE_DEMANDAS } from "../../shared/armazenamento/migracoes/migr
 import { MIGRACOES_DE_SESSOES } from "../../shared/armazenamento/migracoes/migracoes_de_sessoes.ts";
 import { MIGRACOES_DO_CICLO_DE_VIDA } from "../../shared/armazenamento/migracoes/migracoes_do_ciclo_de_vida.ts";
 import { ErroDeRegra } from "../../shared/nucleo/erros.ts";
-import { type Modelo, montarSessoesDeAgente } from "../../modulos/sessoes/publico.ts";
+import { buscarPersona, type Modelo } from "../../modulos/sessoes/publico.ts";
 import {
   type CicloDeVida,
   type DemandasDoCicloDeVida,
@@ -37,14 +39,14 @@ export async function conferirModeloNaLista(modelos: Promise<Modelo[]>, { proved
 }
 
 /**
- * A gestão de Demandas sobre o `banco`, com a conferência do modelo pelos modelos de Sessões (lidos na hora da conferência).
+ * A gestão de Demandas sobre o `banco`, com a conferência da persona alocada pelo cadastro de personas de Sessões.
  * ponytail: a gestão só guarda o banco, a conferência e o Repositório sem a varredura, então montá-la a cada leitura ligada ao Ciclo de Vida não custa;
  * montar uma por banco quando a gestão guardar estado.
  */
 export const montarDemandasDoBanco = (banco: DatabaseSync): GestaoDeDemandas =>
   montarGestaoDeDemandas({
     banco,
-    conferirModeloNoHarness: (modelo) => conferirModeloNaLista(montarSessoesDeAgente({ banco }).modelos(), modelo),
+    conferirPersonaExistente: (id) => buscarPersona(banco, id) !== undefined,
     repositorio: montarRepositorio({ banco }),
   });
 

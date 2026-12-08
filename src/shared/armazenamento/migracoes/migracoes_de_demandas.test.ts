@@ -111,11 +111,53 @@ test("a 53 deixa a linha da demanda só com o pedido: guarda todas as linhas e v
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58 e a 59 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("a migração 63 substitui modelo de etapa pela persona padrão e preserva o effort", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 62);
+  cadastrarProjetoLoja(banco);
+  banco
+    .prepare(
+      "INSERT INTO configuracao_etapa_projeto (projeto, etapa, modelo_provedor, modelo_nome, effort) VALUES ('loja', ?, ?, ?, ?)",
+    )
+    .run("implementar", "openai-codex", "gpt-6.2-sol", "high");
+  banco
+    .prepare(
+      "INSERT INTO configuracao_etapa_projeto (projeto, etapa, modelo_provedor, modelo_nome, effort) VALUES ('loja', ?, ?, ?, ?)",
+    )
+    .run("revisar_demanda", "anthropic", "claude-opus-5-5", "medium");
+
+  migrarBancoDaFabriquinha(banco, 63);
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = 'loja' ORDER BY etapa")
+      .all()
+      .map((linha) => ({ ...linha })),
+    [
+      { etapa: "ajustar_resultado", persona_id: 1, effort: null },
+      { etapa: "encerrar_rodada", persona_id: 3, effort: null },
+      { etapa: "implementar", persona_id: 1, effort: "high" },
+      { etapa: "planejar", persona_id: 1, effort: null },
+      { etapa: "resolver_conflito", persona_id: 1, effort: null },
+      { etapa: "revisar_demanda", persona_id: 2, effort: "medium" },
+      { etapa: "revisar_rodada", persona_id: 2, effort: null },
+    ],
+  );
+  assert.equal(
+    banco.prepare("SELECT persona_auditor_automatico FROM projeto WHERE nome = 'loja'").get()
+      ?.persona_auditor_automatico,
+    1,
+  );
+  assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
+  banco.close();
+});
+
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59 e a 63 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59],
+    [51, 53, 58, 59, 63],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;
