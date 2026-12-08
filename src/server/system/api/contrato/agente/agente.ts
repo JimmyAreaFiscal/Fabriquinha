@@ -9,7 +9,13 @@ const Veredito = z.enum(["atende", "nao_atende"]);
  * `GET /api/agente/projeto`: o projeto da demanda do agente.
  */
 export const RespostaProjetoVer = Projeto.omit({ etapas: true }).extend({
-  etapas: z.array(z.strictObject({ etapa: EtapaTicket, configuracao_agente: ConfiguracaoAgente.optional() })),
+  etapas: z.array(
+    z.strictObject({
+      etapa: EtapaTicket,
+      persona_id: z.number().int().positive().optional(),
+      configuracao_agente: ConfiguracaoAgente.optional(),
+    }),
+  ),
 });
 export type RespostaProjetoVer = z.infer<typeof RespostaProjetoVer>;
 

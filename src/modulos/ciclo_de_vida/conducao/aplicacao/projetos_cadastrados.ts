@@ -8,7 +8,11 @@ import type { ProjetoDoRepositorio } from "../../../repositorio/publico.ts";
 /** O que a Condução lê do projeto: o repositório, as verificações, a configuração de cada Etapa e os arquivos de dependências do Ambiente. */
 export interface ProjetoConduzido extends ProjetoAVerificar, ProjetoDoRepositorio {
   readonly chave_sonarqube: string;
-  readonly etapas: readonly { readonly etapa: EtapaTicket; readonly configuracao_agente?: ConfiguracaoAgente }[];
+  readonly etapas: readonly {
+    readonly etapa: EtapaTicket;
+    readonly persona_id?: number;
+    readonly configuracao_agente?: ConfiguracaoAgente;
+  }[];
   readonly arquivos_de_dependencias?: readonly string[];
   readonly verificacoes: ProjetoAVerificar["verificacoes"] & ProjetoDoRepositorio["verificacoes"];
 }
@@ -58,7 +62,11 @@ export const projetosCadastrados = () => ({
           `a persona ${String(persona_id)} não existe`,
           "recarregue",
         );
-        return { etapa, configuracao_agente: { modelo: persona.modelo, effort: effort ?? persona.effort } };
+        return {
+          etapa,
+          persona_id,
+          configuracao_agente: { modelo: persona.modelo, effort: effort ?? persona.effort },
+        };
       }),
     };
   },
