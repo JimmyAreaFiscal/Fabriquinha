@@ -33,7 +33,6 @@ const personaExistente = (banco: DatabaseSync, id: number): Persona => {
 };
 
 /** Valida a `entrada`, recusa o nome já usado e cadastra a persona nova. */
-/** @testes o consumo de produção chega com a API de personas */
 export function criarPersona(banco: DatabaseSync, entrada: unknown): Persona {
   const nova = NovaPersona.parse(entrada);
   return escrever(banco, () => {
@@ -46,7 +45,6 @@ export function criarPersona(banco: DatabaseSync, entrada: unknown): Persona {
  * Troca os campos enviados na `entrada` e registra no histórico, em `instante`, os que realmente mudaram. A persona
  * segue com o mesmo id e o mesmo nome.
  */
-/** @testes o consumo de produção chega com a API de personas */
 export function alterarPersona(banco: DatabaseSync, id: number, entrada: unknown, instante: string): Persona {
   const alteracao = AlteracaoDaPersona.parse(entrada);
   return escrever(banco, () => {
@@ -58,7 +56,6 @@ export function alterarPersona(banco: DatabaseSync, id: number, entrada: unknown
 }
 
 /** A persona `id` com o histórico dela, ou `ErroDeInexistente`. */
-/** @testes o consumo de produção chega com a API de personas */
 export const lerPersona = (banco: DatabaseSync, id: number): PersonaComHistorico => ({
   ...personaExistente(banco, id),
   historico: lerHistoricoDaPersona(banco, id),
