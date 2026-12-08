@@ -27,7 +27,7 @@ import { emMarkdown } from "./markdown_da_conversa.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import { gravarAgregadoPronto } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { criarRepositorioDeTeste } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import { abrirChatDemanda, exportarHistoricoDemanda } from "./consulta_chat.ts";
+import { abrirChatDemanda, exportarHistoricoDemanda, lerSessaoParaMedicao } from "./consulta_chat.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
@@ -576,6 +576,35 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
   await ate(() => motorDoBanco(banco).situacao(sessao)?.ocupado === false);
   interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref);
   await ate(() => carregarSessoesDoContexto(banco, ref).execucoes.at(-1)?.fim != null);
+});
+
+test("I-355.T3 e CA-6: a leitura para a medição traz o diálogo pendente sem ler a conversa", async (t) => {
+  const { banco } = cenario();
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-304", "planejar", "pergunte perguntar", [ticket("I-304", 1, "planejar", "em_execucao")]),
+  );
+  const ref = { demanda_id: "I-304", ticket_id: 1 };
+  const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref, {
+    montarPrompt: montarPromptDemanda,
+    limiteMin: 5,
+    modo: "interativo",
+    fechar: () => Promise.resolve(),
+  });
+  const sessao = String(carregarSessoesDoContexto(banco, ref).sessoes[0]?.id);
+  await ate(() => motorDoBanco(banco).situacao(sessao)?.dialogos.length === 1);
+
+  const leituraDaConversa = t.mock.method(motorDoBanco(banco).harness, "arquivoDaSessao");
+  const lida = lerSessaoParaMedicao(banco, montarCicloDeVidaDoBanco(banco), sessao);
+  assert.deepEqual(
+    [lida?.etapa, lida?.projeto, lida?.demanda, lida?.dialogos.map((d) => d.id)],
+    ["planejar", "loja", "I-304", [motorDoBanco(banco).situacao(sessao)?.dialogos[0]?.id]],
+  );
+  assert.equal(leituraDaConversa.mock.callCount(), 0);
+  assert.equal(lerSessaoParaMedicao(banco, montarCicloDeVidaDoBanco(banco), "s-inexistente"), undefined);
+
+  interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref);
+  await fim;
 });
 
 test("sessão autônoma trabalhando recebe steer e follow_up sem abrir outra execução", async () => {
