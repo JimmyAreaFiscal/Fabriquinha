@@ -1,4 +1,3 @@
-// Regras de fronteira do domínio Ciclo de Vida (MELHORIAS §11); o motor (../motor.ts) explica os campos.
 import type { RegrasDoDominio } from "../motor.ts";
 
 /** O catálogo de Etapas, que o motor lê na carga do módulo: fora de qualquer ciclo de import de valor. */
@@ -30,18 +29,13 @@ export const REGRAS_DO_CICLO_DE_VIDA: RegrasDoDominio = {
   subdominios: {
     etapas: [],
     planejamento: ["etapas"],
-    // O agregado da demanda carrega as Evidências, e as transições as conferem antes de avançar.
+    skills: ["etapas"],
     processo: ["etapas", "planejamento", "evidencias"],
-    // O formato do `plano` e a escolha do último ticket concluído de uma Etapa são do Planejamento.
     evidencias: ["etapas", "planejamento"],
     verificacoes: ["etapas"],
-    // As conduções leem o plano e o ticket atual de cada Etapa, e a recuperação acha os tickets presos, no Planejamento.
-    // A documentação do PR da rodada e o encerramento leem a produtividade da rodada nas Métricas de Qualidade.
     conducao: ["processo", "evidencias", "verificacoes", "etapas", "planejamento", "metricas_de_qualidade"],
-    // O vocabulário do SDLC e o catálogo (o executor e o papel de cada Etapa) são de Etapas.
     despacho: ["processo", "planejamento", "conducao", "etapas"],
     metricas_de_qualidade: ["etapas", "planejamento", "processo", "evidencias", "verificacoes"],
-    // A montagem do Ciclo de Vida combina os outros subdomínios na interface `CicloDeVida`.
     coordenacao: [
       "etapas",
       "planejamento",
@@ -53,7 +47,6 @@ export const REGRAS_DO_CICLO_DE_VIDA: RegrasDoDominio = {
       "metricas_de_qualidade",
     ],
   },
-  // O sonar-scanner fala com o host.
   processoDoHost: {
     pastasLiberadas: [],
     importamChildProcess: [],

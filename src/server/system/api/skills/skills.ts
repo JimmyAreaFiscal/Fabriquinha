@@ -1,0 +1,250 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import {
+  acrescentarAoPadraoGlobalDaEtapa,
+  ajustarSkillDaEtapaNoProjeto,
+  criarSkillDeConteudo,
+  desfazerAjusteDaSkillNoProjeto,
+  EtapaTicket,
+  exigirSkillRetiravelDaEtapa,
+  extrairSkillDoGit,
+  instalarSkillDaPasta,
+  instalarSkillDoGit,
+  lerAtribuicaoGravadaDaEtapa,
+  lerSkillDaPasta,
+  lerSkillInstalada,
+  lerSkillsEmbutidas,
+  listarCatalogo,
+  listarSkillsDaExecucao,
+  listarVersoesDoConteudo,
+  retirarDoPadraoGlobalDaEtapa,
+  salvarConteudoDaSkill,
+  skillsAtribuidasNaEtapa,
+  skillsEmbutidasDaEtapa,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { escrever } from "../../../../shared/armazenamento/banco.ts";
+import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import {
+  AtribuicoesDoProjeto,
+  AtribuicoesGlobais,
+  CatalogoDeSkills,
+  ConteudoDaSkill,
+  InstalacaoDeSkill,
+  SkillDoCatalogo,
+  SkillsDaExecucao,
+  SkillsDoProjeto,
+  VersaoDoConteudo,
+  VersoesDoConteudo,
+} from "../contrato/skills.ts";
+import type { Rota } from "../rotas.ts";
+
+function lerAtribuicoesGlobais(banco: DatabaseSync) {
+  return {
+    etapas: Object.fromEntries(
+      EtapaTicket.options.map((etapa) => [
+        etapa,
+        skillsAtribuidasNaEtapa(etapa, lerAtribuicaoGravadaDaEtapa(banco, etapa, "")),
+      ]),
+    ),
+  };
+}
+
+function lerSkillsDoProjeto(banco: DatabaseSync, projeto: string) {
+  return {
+    etapas: Object.fromEntries(
+      EtapaTicket.options.map((etapa) => {
+        const atribuicao = lerAtribuicaoGravadaDaEtapa(banco, etapa, projeto);
+        return [
+          etapa,
+          {
+            herdadas: [...new Set([...skillsEmbutidasDaEtapa(etapa), ...atribuicao.padraoGlobal])],
+            acrescentar: atribuicao.acrescimosDoProjeto,
+            retirar: atribuicao.retiradasDoProjeto,
+            efetivas: skillsAtribuidasNaEtapa(etapa, atribuicao),
+          },
+        ];
+      }),
+    ),
+  };
+}
+
+function exigirSkillNoCatalogo(nomesDoCatalogo: Set<string>, nome: string): void {
+  if (!nomesDoCatalogo.has(nome)) throw new ErroDeInexistente(`skill ${nome} não está no catálogo`);
+}
+
+async function listarSkillsComCommit(banco: DatabaseSync, raiz: string) {
+  const skills = listarCatalogo(banco, await lerSkillsEmbutidas());
+  return Promise.all(
+    skills.map(async (skill) => {
+      if (skill.origem.tipo === "pasta") {
+        const lida = await lerSkillDaPasta(skill.origem.caminho).catch(() => null);
+        return { ...skill, sha256: lida?.sha256 ?? null, commit: null };
+      }
+      if (skill.origem.tipo !== "git") return { ...skill, commit: null };
+      if (skill.commitCongelado !== null) return { ...skill, commit: skill.commitCongelado };
+      await mkdir(join(raiz, "skills"), { recursive: true });
+      const temporaria = await mkdtemp(join(raiz, "skills/consulta-"));
+      try {
+        const extraida = await extrairSkillDoGit(raiz, skill.origem, join(temporaria, "skill"));
+        return { ...skill, commit: extraida.commit };
+      } finally {
+        await rm(temporaria, { recursive: true, force: true });
+      }
+    }),
+  );
+}
+
+export const ROTAS_DAS_SKILLS: Rota[] = [
+  {
+    metodo: "GET",
+    caminho: "/api/skills",
+    tratar: async ({ banco, ambientes }) => listarSkillsComCommit(banco, ambientes.raiz),
+    resposta: CatalogoDeSkills,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/skills",
+    tratar: async ({ banco, ambientes, corpo }) => {
+      const { origem } = InstalacaoDeSkill.parse(corpo);
+      const embutidas = await lerSkillsEmbutidas();
+      let nome: string;
+      let commit: string | null = null;
+      let sha256DaPasta: string | null = null;
+      if (origem.tipo === "conteudo") {
+        nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas).nome;
+      } else if (origem.tipo === "pasta") {
+        const lida = await lerSkillDaPasta(origem.caminho);
+        nome = lida.nome;
+        sha256DaPasta = lida.sha256;
+        instalarSkillDaPasta(banco, { nome, origem }, embutidas);
+      } else {
+        const pastaDeSkills = join(ambientes.raiz, "skills");
+        await mkdir(pastaDeSkills, { recursive: true });
+        const temporaria = await mkdtemp(join(pastaDeSkills, "instalacao-"));
+        try {
+          const extraida = await extrairSkillDoGit(ambientes.raiz, origem, join(temporaria, "skill"));
+          nome = extraida.nome;
+          commit = extraida.commit;
+          instalarSkillDoGit(
+            banco,
+            {
+              nome,
+              origem,
+              commitCongelado: extraida.refCongelada ? extraida.commit : null,
+            },
+            embutidas,
+          );
+        } finally {
+          await rm(temporaria, { recursive: true, force: true });
+        }
+      }
+      const instalada = lerSkillInstalada(banco, nome);
+      return instalada && { ...instalada, sha256: sha256DaPasta ?? instalada.sha256, commit };
+    },
+    resposta: SkillDoCatalogo,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/skills/atribuicoes",
+    tratar: ({ banco }) => lerAtribuicoesGlobais(banco),
+    resposta: AtribuicoesGlobais,
+  },
+  {
+    metodo: "PUT",
+    caminho: "/api/skills/atribuicoes",
+    tratar: async ({ banco, corpo }) => {
+      const { etapas } = AtribuicoesGlobais.parse(corpo);
+      const catalogo = listarCatalogo(banco, await lerSkillsEmbutidas());
+      const nomesDoCatalogo = new Set(catalogo.map(({ nome }) => nome));
+      escrever(banco, () => {
+        for (const [nomeDaEtapa, nomes] of Object.entries(etapas)) {
+          const etapa = EtapaTicket.parse(nomeDaEtapa);
+          for (const nome of nomes) exigirSkillNoCatalogo(nomesDoCatalogo, nome);
+          const embutidas = skillsEmbutidasDaEtapa(etapa);
+          for (const nome of embutidas) {
+            if (!nomes.includes(nome)) exigirSkillRetiravelDaEtapa(etapa, nome);
+          }
+          const gravada = lerAtribuicaoGravadaDaEtapa(banco, etapa, "");
+          for (const nome of gravada.padraoGlobal) retirarDoPadraoGlobalDaEtapa(banco, etapa, nome);
+          for (const nome of nomes) {
+            if (!embutidas.includes(nome)) acrescentarAoPadraoGlobalDaEtapa(banco, etapa, nome);
+          }
+        }
+      });
+      return lerAtribuicoesGlobais(banco);
+    },
+    resposta: AtribuicoesGlobais,
+  },
+  {
+    metodo: "PUT",
+    caminho: "/api/skills/:nome",
+    tratar: ({ banco, params, corpo }) => {
+      const { conteudo } = ConteudoDaSkill.parse(corpo);
+      return salvarConteudoDaSkill(banco, String(params.nome), conteudo);
+    },
+    resposta: VersaoDoConteudo,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/skills/:nome/versoes",
+    tratar: async ({ banco, params }) => {
+      const nome = String(params.nome);
+      const instaladas = listarCatalogo(banco, await lerSkillsEmbutidas());
+      exigirSkillNoCatalogo(new Set(instaladas.map((skill) => skill.nome)), nome);
+      return listarVersoesDoConteudo(banco, nome);
+    },
+    resposta: VersoesDoConteudo,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/projects/:projeto/skills",
+    tratar: ({ banco, demandas, params }) => {
+      const projeto = String(params.projeto);
+      demandas.projeto(projeto);
+      return lerSkillsDoProjeto(banco, projeto);
+    },
+    resposta: SkillsDoProjeto,
+  },
+  {
+    metodo: "PUT",
+    caminho: "/api/projects/:projeto/skills",
+    tratar: async ({ banco, demandas, params, corpo }) => {
+      const projeto = String(params.projeto);
+      demandas.projeto(projeto);
+      const { etapas } = AtribuicoesDoProjeto.parse(corpo);
+      const catalogo = listarCatalogo(banco, await lerSkillsEmbutidas());
+      const nomesDoCatalogo = new Set(catalogo.map(({ nome }) => nome));
+      escrever(banco, () => {
+        for (const [nomeDaEtapa, ajuste] of Object.entries(etapas)) {
+          const etapa = EtapaTicket.parse(nomeDaEtapa);
+          for (const nome of [...ajuste.acrescentar, ...ajuste.retirar]) exigirSkillNoCatalogo(nomesDoCatalogo, nome);
+          for (const nome of ajuste.retirar) {
+            exigirSkillRetiravelDaEtapa(etapa, nome);
+            if (ajuste.acrescentar.includes(nome))
+              throw new ErroDeRegra(`skill ${nome} não pode ser acrescentada e retirada juntas`);
+          }
+          const gravada = lerAtribuicaoGravadaDaEtapa(banco, etapa, projeto);
+          for (const nome of [...gravada.acrescimosDoProjeto, ...gravada.retiradasDoProjeto]) {
+            desfazerAjusteDaSkillNoProjeto(banco, { projeto, etapa, nome });
+          }
+          for (const nome of ajuste.acrescentar) {
+            if (!skillsEmbutidasDaEtapa(etapa).includes(nome)) {
+              ajustarSkillDaEtapaNoProjeto(banco, { projeto, etapa, nome, acao: "acrescenta" });
+            }
+          }
+          for (const nome of ajuste.retirar)
+            ajustarSkillDaEtapaNoProjeto(banco, { projeto, etapa, nome, acao: "retira" });
+        }
+      });
+      return lerSkillsDoProjeto(banco, projeto);
+    },
+    resposta: SkillsDoProjeto,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/execucoes/:id/skills",
+    tratar: ({ banco, params }) => listarSkillsDaExecucao(banco, String(params.id)),
+    resposta: SkillsDaExecucao,
+  },
+];
