@@ -8,7 +8,6 @@ import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_tes
 
 /** A linha de `configuracao_etapa_projeto` da etapa `planejar` e a mesma etapa como o cadastro do projeto a entrega. */
 const PLANEJAR = { etapa: "planejar", persona_id: 2, effort: "high" };
-const PLANEJAR_DO_CADASTRO = PLANEJAR;
 
 /**
  * A configuração SDLC do projeto `loja`, com todos os grupos e duas linguagens; a segunda não tem E2E. A etapa
@@ -24,7 +23,7 @@ function configurar(raiz: string): void {
       chave_sonarqube: "loja",
       raiz_git: realpathSync(join(raiz, "loja")),
       hospedagem: "github",
-      etapas: [PLANEJAR_DO_CADASTRO],
+      etapas: [PLANEJAR],
       verificacoes: {
         fitness: [{ nome: "cobertura", comando: "npm run cobertura", descricao: "Rotas novas com cobertura mínima." }],
         linguagens: [
