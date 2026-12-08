@@ -729,3 +729,300 @@ export function semearEvidenciasSemVisualizacaoPropria(raiz: string): void {
   ]);
   banco.close();
 }
+
+const SHA_BASE = "a".repeat(40);
+const SHA_HEAD = "b".repeat(40);
+const CAMINHO_LONGO =
+  "src/modulos/ciclo_de_vida/subdominio_1/aplicacao/casos_de_uso/gerenciamento_de_cupons/um_nome_de_arquivo_bem_longo_para_provar_a_quebra.ts";
+
+const comandoRodado = (comando: string, codigoSaida: number) => ({
+  comando,
+  codigoSaida,
+  estourou: false,
+  duracaoMs: 1500,
+  log: `logs/${comando.replaceAll(" ", "-")}.txt`,
+});
+
+const consumoDaRodada = {
+  execucoes: 2,
+  tokensEntrada: 12000,
+  tokensSaida: 3400,
+  tokensCacheLeitura: 8000,
+  tokensCacheEscrita: 1000,
+  custo: 0.42,
+  custoIncompleto: false,
+};
+
+interface EvidenciaDeTipoComVisualizacao {
+  tipo: string;
+  nome: string;
+  dados: object;
+  pilulaDoResumo?: { classe: "pill-ok" | "pill-falha"; texto: string };
+}
+
+/**
+ * Uma evidência de cada um dos outros tipos do CA-7 que o banco aceita (a `revisao_integral` não está no CHECK da
+ * tabela de evidências), com `nome` como a página o mostra no chip e na caixa.
+ */
+export const EVIDENCIAS_DOS_OUTROS_20_TIPOS: readonly EvidenciaDeTipoComVisualizacao[] = [
+  {
+    tipo: "criterios_aceite",
+    nome: "Critérios de aceite",
+    dados: {
+      criterios: [
+        { id: "CA-1", dado: "um cupom válido", quando: "o cliente o aplica", entao: "o desconto aparece no total" },
+        { id: "CA-2", dado: "um cupom vencido", quando: "o cliente o aplica", entao: "a tela recusa o cupom" },
+      ],
+    },
+  },
+  {
+    tipo: "desenho_solucao",
+    nome: "Desenho da solução",
+    dados: {
+      resumo: "Guarda o cupom na **sessão** e recalcula o total a cada alteração do carrinho.",
+      arquivosPrevistos: [
+        { caminho: CAMINHO_LONGO, acao: "alterar", motivo: "Passa a ler o cupom da sessão." },
+        { caminho: "src/carrinho/validade/regra.ts", acao: "criar", motivo: "Isola a regra de validade." },
+      ],
+      foraDeEscopo: ["Cupons acumulados."],
+    },
+  },
+  {
+    tipo: "comprovacao_criterios",
+    nome: "Comprovação dos critérios",
+    pilulaDoResumo: { classe: "pill-ok", texto: "aprovado" },
+    dados: {
+      criterios: [
+        {
+          id: "CA-1",
+          atendido: true,
+          comoVerificado: "Abri o carrinho e conferi o total.",
+          arquivos: ["carrinho.png"],
+        },
+        {
+          id: "CA-2",
+          atendido: true,
+          comoVerificado: "Tentei o cupom vencido.",
+          arquivos: ["vencido.png", "erro.webm"],
+        },
+      ],
+    },
+  },
+  {
+    tipo: "arquivos_alterados",
+    nome: "Arquivos alterados",
+    dados: {
+      base: SHA_BASE,
+      head: SHA_HEAD,
+      arquivos: [
+        { caminho: CAMINHO_LONGO, status: "M", adicionadas: 12, removidas: 3, previsto: "src/modulos/**" },
+        { caminho: "src/carrinho/novo.ts", status: "A", adicionadas: 30, removidas: 0, previsto: null },
+      ],
+      previstosNaoTocados: ["src/carrinho/validade/regra.ts"],
+    },
+  },
+  {
+    tipo: "execucao_testes",
+    nome: "Testes",
+    pilulaDoResumo: { classe: "pill-ok", texto: "passou" },
+    dados: { comandos: [comandoRodado("npm test", 0), comandoRodado("npm run tipos", 0)] },
+  },
+  {
+    tipo: "matriz_fitness",
+    nome: "Fitness",
+    pilulaDoResumo: { classe: "pill-falha", texto: "falhou" },
+    dados: {
+      linhas: [
+        {
+          nome: "fronteiras",
+          descricao: "Os módulos só se falam pela fachada.",
+          ...comandoRodado("npm run fronteiras", 0),
+        },
+        { nome: "ciclos", descricao: "Nenhum ciclo entre módulos.", ...comandoRodado("npm run ciclos", 1) },
+      ],
+    },
+  },
+  {
+    tipo: "relatorio_sonar",
+    nome: "SonarQube",
+    pilulaDoResumo: { classe: "pill-falha", texto: "reprovado" },
+    dados: {
+      chave_sonarqube: "loja",
+      ceTaskId: "AX-123",
+      arquivosAnalisados: [CAMINHO_LONGO],
+      issues: [
+        {
+          arquivo: CAMINHO_LONGO,
+          linha: 12,
+          regra: "typescript:S1234",
+          severidade: "MAJOR",
+          mensagem: "Reduza a complexidade cognitiva desta função.",
+        },
+      ],
+    },
+  },
+  {
+    tipo: "pr_aberto",
+    nome: "PR aberto",
+    dados: {
+      hospedagem: "github",
+      id: "7",
+      url: "https://github.com/loja/loja/pull/7",
+      branch: "fabriquinha/I-223-1",
+      base: "main",
+      head: SHA_HEAD,
+      corpoCompleto: "## Resumo\n\nGuarda o cupom na sessão.\n\n- um item\n- outro item",
+      condensado: false,
+    },
+  },
+  {
+    tipo: "explicacao_fitness",
+    nome: "Explicação das fitness",
+    dados: {
+      explicacoes: [
+        { nome: "fronteiras", explicacao: "A mudança só usa a fachada do módulo de carrinho." },
+        { nome: "ciclos", explicacao: "O novo arquivo não importa ninguém que o importe." },
+      ],
+    },
+  },
+  {
+    tipo: "relatorio_impactos_arquitetura",
+    nome: "Impactos na arquitetura",
+    dados: {
+      impacto: "medio",
+      novasDependencias: [{ nome: "zod", motivo: "Valida o cupom na entrada." }],
+      novosAcoplamentos: [{ de: "src/carrinho", para: "src/cupons", motivo: "O carrinho consulta a validade." }],
+      riscos: [{ descricao: "A sessão cresce com o cupom.", mitigacao: "Guarda só o código do cupom." }],
+    },
+  },
+  {
+    tipo: "prototipo",
+    nome: "Protótipo",
+    dados: {
+      descricao: "Tela do carrinho com o campo de cupom.",
+      comoExecutar: "Rode `npm run dev` e abra o carrinho.",
+    },
+  },
+  {
+    tipo: "relatorio_complexidade",
+    nome: "Complexidade",
+    dados: {
+      variaveis: [{ simbolo: "n", significado: "itens no carrinho" }],
+      fluxos: [
+        {
+          nome: "recalcular-total",
+          gatilho: "o cliente altera o carrinho",
+          situacao: "alterado",
+          antes: { tempo: "O(n)", espaco: "O(1)" },
+          depois: { tempo: "O(n log n)", espaco: "O(n)" },
+        },
+        {
+          nome: "aplicar-cupom",
+          gatilho: "o cliente informa o cupom",
+          situacao: "novo",
+          depois: { tempo: "O(1)", espaco: "O(1)" },
+        },
+      ],
+    },
+  },
+  {
+    tipo: "mensagem_pr",
+    nome: "Mensagem do PR",
+    dados: {
+      titulo: "Guardar o cupom na sessão do carrinho",
+      oQueMudou: "O carrinho passa a guardar o cupom e a recalcular o total.",
+      decisoesNaoObvias: ["O cupom vive na sessão e não no banco."],
+      naoFeito: ["Cupons acumulados."],
+      naoPrevistos: [{ caminho: "src/carrinho/novo.ts", motivo: "Isolou a leitura do cupom." }],
+      comoRevisar: ["Leia o desenho.", "Confira o novo arquivo."],
+      naoVerificado: ["Carga com muitos itens."],
+      reversao: "Reverta o commit; a sessão ignora o cupom guardado.",
+    },
+  },
+  {
+    tipo: "aula_codigo",
+    nome: "Aula do código",
+    dados: {
+      trechos: [
+        {
+          arquivo: CAMINHO_LONGO,
+          inicio: 10,
+          fim: 30,
+          oQueFaz: "Lê o cupom da sessão.",
+          porQue: "O total depende do cupom aplicado.",
+          decisaoDoDesenho: "O cupom vive na sessão.",
+          alternativaDescartada: "Guardar o cupom no banco.",
+        },
+      ],
+    },
+  },
+  {
+    tipo: "video_demonstracao",
+    nome: "Vídeo de demonstração",
+    dados: { roteiro: "1. Abra o carrinho.\n2. Aplique o cupom.\n3. Veja o total." },
+  },
+  {
+    tipo: "relatorio_produtividade",
+    nome: "Produtividade",
+    dados: {
+      tickets: [{ ticket: "I-223.T1", etapa: "implementar", ...consumoDaRodada }],
+      total: consumoDaRodada,
+    },
+  },
+  {
+    tipo: "testes_estresse",
+    nome: "Testes de estresse",
+    pilulaDoResumo: { classe: "pill-ok", texto: "aprovado" },
+    dados: {
+      aplicavel: true,
+      cenarios: [
+        {
+          nome: "carrinho-grande",
+          objetivo: "Aplicar o cupom com mil itens.",
+          comando: "npm run estresse",
+          resultado: "passou",
+          observado: "O total saiu em menos de um segundo.",
+        },
+      ],
+    },
+  },
+  {
+    tipo: "analise_seguranca",
+    nome: "Análise de segurança",
+    pilulaDoResumo: { classe: "pill-falha", texto: "reprovado" },
+    dados: {
+      aplicavel: true,
+      ameacas: [{ descricao: "Cupom forjado no cliente.", mitigacao: "O servidor valida o cupom." }],
+      achados: [
+        {
+          descricao: "O código do cupom entra na consulta sem validação.",
+          severidade: "alta",
+          arquivo: CAMINHO_LONGO,
+          recomendacao: "Valide o formato do código antes da consulta.",
+        },
+      ],
+    },
+  },
+  {
+    tipo: "comportamento",
+    nome: "Comportamento",
+    dados: {
+      descricao: "O cupom some quando o cliente recarrega a página.",
+      comoReproduzir: ["Aplique um cupom.", "Recarregue a página."],
+    },
+  },
+];
+
+/** I-223 no gate do planejamento, com uma evidência de cada tipo de `EVIDENCIAS_DOS_OUTROS_20_TIPOS`, sem anexos. */
+export function semearUmaEvidenciaDeCadaTipo(raiz: string): void {
+  const id = "I-223";
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demandaNoGateDoPlanejamento(
+      id,
+      EVIDENCIAS_DOS_OUTROS_20_TIPOS.map(({ tipo, dados }) => evidenciaDoPlanejador(id, tipo, dados)),
+    ),
+  );
+  banco.close();
+}

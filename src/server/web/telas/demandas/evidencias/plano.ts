@@ -148,6 +148,12 @@ export const renderizadorDoPlano = (dados: unknown, contexto: ContextoDoPlano): 
       ? '<span class="muted">critério ausente na demanda</span>'
       : `<span class="md">${markdownEmLinha(enunciado)}</span>`;
   };
+  const htmlDoEnunciadoDaMatriz = (criterio: string): string => {
+    const enunciado = enunciadoPorCriterio.get(criterio);
+    return enunciado === undefined
+      ? '<span class="muted">critério ausente na demanda</span>'
+      : `<span class="ev-enunciado md" title="${escapar(enunciado)}">${markdownEmLinha(enunciado)}</span>`;
+  };
   const rodadasDoCriterio = (criterio: string): RodadaDoPlano[] =>
     rodadas.filter((rodada) => rodada.criterios.includes(criterio));
   const criteriosSemRodada = plano.criterios.filter((criterio) => rodadasDoCriterio(criterio).length === 0);
@@ -182,7 +188,7 @@ export const renderizadorDoPlano = (dados: unknown, contexto: ContextoDoPlano): 
           ? `<span class="pill pill-neutro">${String(dasRodadas.length)} rodadas</span>`
           : "";
     const marcas = rodadas.map((rodada) => `<td class="ev-marca">${dasRodadas.includes(rodada) ? "●" : ""}</td>`);
-    return `<tr${dasRodadas.length === 0 ? ' class="ev-sem-rodada"' : ""}><th scope="row"><span class="ev-id mono">${escapar(criterio)}</span>${htmlDoEnunciado(criterio)}</th>${marcas.join("")}<td>${situacao}</td></tr>`;
+    return `<tr${dasRodadas.length === 0 ? ' class="ev-sem-rodada"' : ""}><th scope="row"><div class="ev-criterio-matriz"><span class="ev-id mono">${escapar(criterio)}</span>${htmlDoEnunciadoDaMatriz(criterio)}</div></th>${marcas.join("")}<td>${situacao}</td></tr>`;
   };
 
   const resumo = [

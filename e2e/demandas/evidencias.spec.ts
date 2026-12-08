@@ -1,9 +1,11 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { projeto, expect, test } from "../apoio.ts";
 import {
+  EVIDENCIAS_DOS_OUTROS_20_TIPOS,
   semearEvidenciasSemVisualizacaoPropria,
   semearPlanoDeTresRodadas,
   semearPlanoGrande,
+  semearUmaEvidenciaDeCadaTipo,
 } from "../demandas-apoio.ts";
 
 const CAIXA = "dialog[open]";
@@ -18,6 +20,13 @@ async function abrirEvidenciaNaCaixa(pagina: Page, base: string, demanda: string
 
 const abrirOPlano = (pagina: Page, base: string, demanda: string): Promise<Locator> =>
   abrirEvidenciaNaCaixa(pagina, base, demanda, "Plano");
+
+async function abrirChipDaEvidenciaDaDemanda(pagina: Page, nome: string): Promise<Locator> {
+  await pagina.locator(`[data-evidencia="${nome} · demanda"]`).click();
+  const caixa = pagina.locator(CAIXA);
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText(`${nome} · demanda`);
+  return caixa;
+}
 
 test("CA-1 a CA-3: o plano abre em Rodadas, na ordem de execução, com os critérios da demanda", async ({
   pagina,
@@ -130,6 +139,31 @@ test("CA-6: a aba Cobertura mostra a matriz de critérios por rodada, com o que 
   await expect(linha("CA-9")).toContainText("critério ausente na demanda");
 });
 
+test("CA-7: cada um dos outros 20 tipos abre numa visualização própria, com o resultado em pílula e sem JSON", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  test.setTimeout(120_000);
+  projeto(fabriquinha.raiz);
+  semearUmaEvidenciaDeCadaTipo(fabriquinha.raiz);
+  expect(EVIDENCIAS_DOS_OUTROS_20_TIPOS).toHaveLength(19);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-223`);
+
+  for (const { nome, pilulaDoResumo } of EVIDENCIAS_DOS_OUTROS_20_TIPOS) {
+    const caixa = await abrirChipDaEvidenciaDaDemanda(pagina, nome);
+    const dados = caixa.locator(".dm-dados");
+    await expect(dados, nome).not.toBeEmpty();
+    await expect(caixa.locator("pre"), `${nome}: JSON cru na caixa`).toHaveCount(0);
+    await expect(dados, `${nome}: chaves ou aspas de JSON`).not.toContainText(/[{}"]/);
+    await expect(dados.locator(".ev-conteudo"), nome).toBeVisible();
+    await expect(dados.locator(".dm-evidencia-generica"), `${nome}: caiu no genérico`).toHaveCount(0);
+    if (pilulaDoResumo)
+      await expect(dados.locator(`.ev-resumo .${pilulaDoResumo.classe}`), nome).toHaveText(pilulaDoResumo.texto);
+    await pagina.keyboard.press("Escape");
+    await expect(pagina.locator(CAIXA)).toHaveCount(0);
+  }
+});
+
 test("CA-8: o plano antigo e o tipo sem visualização própria abrem na visualização genérica, sem JSON", async ({
   pagina,
   fabriquinha,
@@ -196,6 +230,7 @@ interface MedidasDaCaixa {
   alturaDoCorpo: [number, number];
   rolagemVertical: string;
   larguraDaMatriz: [number, number] | null;
+  celulasComPalavraQuebrada: string[];
 }
 
 async function medirACaixa(pagina: Page): Promise<MedidasDaCaixa> {
@@ -204,7 +239,30 @@ async function medirACaixa(pagina: Page): Promise<MedidasDaCaixa> {
     const dados = corpo?.querySelector<HTMLElement>(".dm-dados");
     const matriz = corpo?.querySelector<HTMLElement>(".ev-matriz:not([hidden])");
     if (!corpo || !dados) throw new Error("a caixa da evidência não abriu");
+    const contexto = document.createElement("canvas").getContext("2d");
+    const larguraDaPalavraMaisLonga = (celula: HTMLElement): number => {
+      let maior = 0;
+      const percurso = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
+      for (let no = percurso.nextNode(); no; no = percurso.nextNode()) {
+        if (!no.parentElement) continue;
+        if (contexto) contexto.font = getComputedStyle(no.parentElement).font;
+        for (const palavra of (no.textContent ?? "").split(/[\s-]+/).filter(Boolean))
+          maior = Math.max(maior, contexto?.measureText(palavra).width ?? 0);
+      }
+      return maior;
+    };
+    const celulasComPalavraQuebrada = [
+      ...corpo.querySelectorAll<HTMLElement>(".dm-evidencia-tabela th, .dm-evidencia-tabela td"),
+    ]
+      .filter((celula) => celula.offsetParent !== null && !celula.querySelector(".mono"))
+      .filter((celula) => {
+        const estilo = getComputedStyle(celula);
+        const utilizavel = celula.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+        return larguraDaPalavraMaisLonga(celula) > utilizavel + 1;
+      })
+      .map((celula) => celula.innerText);
     return {
+      celulasComPalavraQuebrada,
       larguraDoCorpo: [corpo.scrollWidth, corpo.clientWidth],
       larguraDosDados: [dados.scrollWidth, dados.clientWidth],
       alturaDoCorpo: [corpo.scrollHeight, corpo.clientHeight],
@@ -230,6 +288,7 @@ async function conferirEFotografar(
   expect(["auto", "scroll"]).toContain(medidas.rolagemVertical);
   if (conteudoLongo)
     expect(medidas.alturaDoCorpo[0], `${nome}: o conteúdo cabe sem rolar`).toBeGreaterThan(medidas.alturaDoCorpo[1]);
+  expect(medidas.celulasComPalavraQuebrada, `${nome}: células em que uma palavra quebra no meio`).toEqual([]);
   if (medidas.larguraDaMatriz) {
     const [conteudo, visivel] = medidas.larguraDaMatriz;
     if (matrizLarga) expect(conteudo, `${nome}: a matriz larga rola dentro do quadro`).toBeGreaterThan(visivel);
@@ -280,5 +339,31 @@ test("CA-10: a caixa do plano grande, do plano antigo e do tipo genérico rola d
       matrizLarga: false,
     });
     await pagina.keyboard.press("Escape");
+  }
+});
+
+test("CA-10: a caixa de cada um dos outros 20 tipos rola dentro da caixa a 1440 e a 375, sem passar da largura", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  test.setTimeout(180_000);
+  projeto(fabriquinha.raiz);
+  semearUmaEvidenciaDeCadaTipo(fabriquinha.raiz);
+
+  for (const [largura, altura] of [
+    [1440, 900],
+    [375, 812],
+  ] as const) {
+    await pagina.setViewportSize({ width: largura, height: altura });
+    await pagina.goto(`${fabriquinha.base}/demandas/I-223`);
+    for (const { tipo, nome } of EVIDENCIAS_DOS_OUTROS_20_TIPOS) {
+      await abrirChipDaEvidenciaDaDemanda(pagina, nome);
+      await conferirEFotografar(pagina, info, `${tipo}-${String(largura)}`, {
+        conteudoLongo: false,
+        matrizLarga: false,
+      });
+      await pagina.keyboard.press("Escape");
+      await expect(pagina.locator(CAIXA)).toHaveCount(0);
+    }
   }
 });
