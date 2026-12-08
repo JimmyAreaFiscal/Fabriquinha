@@ -88,7 +88,7 @@ const dentro = (raiz: string, alvo: string) => relative(raiz, alvo).split(sep)[0
 /** A origem sem links: o caminho do descritor vem resolvido, e `abrigarProcesso` deixa a saída como link para a pasta do Ambiente. */
 function origemReal(raiz: string): string {
   try {
-    return realpathSync(raiz);
+    return realpathSync.native(raiz);
   } catch {
     return raiz; // a origem ainda não existe (por exemplo, sem diretório de saída): vale o nome dado
   }

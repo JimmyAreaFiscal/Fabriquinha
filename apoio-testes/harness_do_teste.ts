@@ -30,6 +30,9 @@ if (process.env.PI_CODING_AGENT_DIR === undefined) {
 const homeDosTestes = mkdtempSync(join(tmpdir(), "fabriquinha-home-"));
 process.env.HOME = homeDosTestes;
 process.env.USERPROFILE = homeDosTestes;
+process.env.GIT_CONFIG_COUNT = "1";
+process.env.GIT_CONFIG_KEY_0 = "core.autocrlf";
+process.env.GIT_CONFIG_VALUE_0 = "false";
 process.on("exit", () => {
   rmSync(homeDosTestes, { recursive: true, force: true });
 });

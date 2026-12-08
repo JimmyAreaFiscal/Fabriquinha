@@ -299,7 +299,7 @@ process.exit(7);`;
 });
 
 test("conflitos com espaços, acentos e newline retornam nomes exatos e abort conservador", async () => {
-  const arquivos = ["ação.txt", "com espaço.txt", "linha\nnova.txt"];
+  const arquivos = ["ação.txt", "com espaço.txt", ...(process.platform === "win32" ? [] : ["linha\nnova.txt"])];
   const c = await divergente(arquivos);
   const antes = git(c.rodada, "rev-parse", "HEAD");
   assert.deepEqual(await atualizar(c), { status: "conflito", arquivos });

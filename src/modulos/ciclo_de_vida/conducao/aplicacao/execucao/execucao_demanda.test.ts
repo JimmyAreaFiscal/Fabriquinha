@@ -10,7 +10,11 @@ import { pathToFileURL } from "node:url";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { comandoQueDormeSegundos, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarPiFalso, type PassoPi } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
+import {
+  instalarPiFalso,
+  PULAR_CONSULTA_DO_PI_NO_WINDOWS,
+  type PassoPi,
+} from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { setTimeout as dormir } from "node:timers/promises";
 import {
   type AgregadoDemanda,
@@ -296,48 +300,52 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
   );
 });
 
-test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo da execução, e a resposta volta ao agente", async (t) => {
-  const cobertura = process.env.NODE_V8_COVERAGE;
-  delete process.env.NODE_V8_COVERAGE;
-  t.after(() => {
-    if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
-  });
-  for (const etapas of [[{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA } }], []]) {
-    const { banco, registro, piFalso } = await cenario({ etapas });
-    piFalso.roteirizar([
-      {
-        ...PASSO_PI,
-        termina: "nunca",
-        eventos: [
-          {
-            type: "tool_execution_start",
-            toolCallId: "p1",
-            toolName: "perguntar",
-            args: { question: "Corrijo o Sonar?", options: [{ label: "Sim" }, { label: "Não" }] },
-          },
-          {
-            type: "extension_ui_request",
-            id: "d1",
-            method: "select",
-            title: "Corrijo o Sonar?",
-            options: ["Sim", "Não"],
-          },
-        ],
-      },
-      { chamadaUnica: { saida: { decisao: "responder", resposta: "Sim", justificativa: "Sonar se corrige" } } },
-    ]);
-    await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 })
-      .fim;
-    const triagem = registro().find((r) => r.evento === "chamada_unica");
-    const argv = triagem?.argv ?? [];
-    assert.equal(
-      argv.includes("--model") ? valorDe(argv, "--model") : undefined,
-      etapas[0] && "anthropic/claude-etapa",
-    );
-    assert.match(String(triagem?.argv?.at(-1)), /Ticket I-1\.T2, etapa implementar/);
-    assert.deepEqual(registro().find((r) => r.comando?.type === "extension_ui_response")?.comando?.value, "Sim");
-  }
-});
+test(
+  "a pergunta do agente autônomo passa pelo Auditor automático com o modelo da execução, e a resposta volta ao agente",
+  { skip: PULAR_CONSULTA_DO_PI_NO_WINDOWS },
+  async (t) => {
+    const cobertura = process.env.NODE_V8_COVERAGE;
+    delete process.env.NODE_V8_COVERAGE;
+    t.after(() => {
+      if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
+    });
+    for (const etapas of [[{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA } }], []]) {
+      const { banco, registro, piFalso } = await cenario({ etapas });
+      piFalso.roteirizar([
+        {
+          ...PASSO_PI,
+          termina: "nunca",
+          eventos: [
+            {
+              type: "tool_execution_start",
+              toolCallId: "p1",
+              toolName: "perguntar",
+              args: { question: "Corrijo o Sonar?", options: [{ label: "Sim" }, { label: "Não" }] },
+            },
+            {
+              type: "extension_ui_request",
+              id: "d1",
+              method: "select",
+              title: "Corrijo o Sonar?",
+              options: ["Sim", "Não"],
+            },
+          ],
+        },
+        { chamadaUnica: { saida: { decisao: "responder", resposta: "Sim", justificativa: "Sonar se corrige" } } },
+      ]);
+      await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 })
+        .fim;
+      const triagem = registro().find((r) => r.evento === "chamada_unica");
+      const argv = triagem?.argv ?? [];
+      assert.equal(
+        argv.includes("--model") ? valorDe(argv, "--model") : undefined,
+        etapas[0] && "anthropic/claude-etapa",
+      );
+      assert.match(String(triagem?.argv?.at(-1)), /Ticket I-1\.T2, etapa implementar/);
+      assert.deepEqual(registro().find((r) => r.comando?.type === "extension_ui_response")?.comando?.value, "Sim");
+    }
+  },
+);
 
 test("CA-4: sem modelo nem effort, nada é gravado e o pi roda com o padrão", async () => {
   const { banco, sessoes, registro } = await cenario();

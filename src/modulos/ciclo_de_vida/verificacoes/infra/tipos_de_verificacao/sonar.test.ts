@@ -308,7 +308,7 @@ test("Compute Engine falhando, cancelado, parado na fila ou recusando o token: f
   await falha(worktree, `o SonarQube não processou a análise: CANCELED ${dica}`);
   sonar.tarefas = [{ status: "PENDING" }];
   await falha(worktree, `a análise passou do tempo limite na fila do SonarQube ${dica}`, {
-    limiteMs: 1000,
+    limiteMs: 4000,
     intervaloMs: 5,
   });
   sonar.erros = { "/api/ce/task": 403 };

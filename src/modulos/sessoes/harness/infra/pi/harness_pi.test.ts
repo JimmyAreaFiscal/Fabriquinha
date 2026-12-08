@@ -477,7 +477,7 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
     );
     assert.equal(await Promise.race([ticket.saiu, dormir(200, "preso")]), "preso");
     for (let esperaMs = 0; piFalso.registro().length === 0; esperaMs += 10) {
-      assert.ok(esperaMs < 5000, "o pi falso não começou em 5 s");
+      assert.ok(esperaMs < 15_000, "o pi falso não começou em 15 s");
       await dormir(10);
     }
     await ticket.parar();

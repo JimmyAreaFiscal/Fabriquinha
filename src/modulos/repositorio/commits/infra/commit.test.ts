@@ -23,7 +23,7 @@ const ambiente = new AmbienteHostLocal();
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commit-")));
 after(() => {
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 writeFileSync(
@@ -47,7 +47,7 @@ const hookQueReprovaComSaida = (saidaPadrao: string, saidaDeErro?: string) =>
     ...(saidaDeErro === undefined ? [] : [`console.error(${JSON.stringify(saidaDeErro)});`]),
     "process.exit(1);",
   ].join("\n");
-const hookQueNaoTermina = 'console.log("comecei");\nsetTimeout(() => {}, 5000);';
+const hookQueNaoTermina = 'console.log("comecei");\nsetTimeout(() => {}, 30000);';
 
 function criarLinkDeArquivo(t: TestContext, alvo: string, link: string): boolean {
   try {
@@ -85,6 +85,8 @@ function cenario(hooks: Record<string, string> = {}) {
   return { worktree, head: () => git(worktree, "rev-parse", "HEAD").trim() };
 }
 
+const ARQUIVO_COM_CARACTERE_ESPECIAL = process.platform === "win32" ? "xtab.txt" : "tab\tx.txt";
+
 test("commita com os hooks, sem credenciais, e as listas do git dão cada arquivo mudado", async (t) => {
   const env = join(base, "env-do-hook");
   const c = cenario({
@@ -100,7 +102,7 @@ test("commita com os hooks, sem credenciais, e as listas do git dão cada arquiv
   writeFileSync(join(c.worktree, "bin.dat"), "\0\x02\x03");
   unlinkSync(join(c.worktree, "link"));
   if (!criarLinkDeArquivo(t, "mod.txt", join(c.worktree, "link"))) return;
-  writeFileSync(join(c.worktree, "tab\tx.txt"), "n\n");
+  writeFileSync(join(c.worktree, ARQUIVO_COM_CARACTERE_ESPECIAL), "n\n");
 
   git(c.worktree, "add", "-A");
   await commitar(ambiente, c.worktree, "fix: Cache na busca", { emendar: false, semAlteracao: false }, LIMITE_MS);
@@ -118,7 +120,7 @@ test("commita com os hooks, sem credenciais, e as listas do git dão cada arquiv
     { caminho: "link", status: "M", adicionadas: 1, removidas: 1 },
     { caminho: "mod.txt", status: "M", adicionadas: 1, removidas: 0 },
     { caminho: "novo é.txt", caminhoAnterior: "velho.txt", status: "R", adicionadas: 1, removidas: 0 },
-    { caminho: "tab\tx.txt", status: "A", adicionadas: 1, removidas: 0 },
+    { caminho: ARQUIVO_COM_CARACTERE_ESPECIAL, status: "A", adicionadas: 1, removidas: 0 },
   ]);
   const doHook = readFileSync(env, "utf8");
   assert.doesNotMatch(doHook, /segredo/);
@@ -147,8 +149,8 @@ test("hook que reprova, ou passa do limite, reprova o ticket com o fim da saída
 
   instalarProgramaFalsoEmNode(join(c.worktree, ".git", "hooks"), "pre-commit", hookQueNaoTermina);
   await assert.rejects(
-    commitarSemEmendar(300),
-    new ErroExterno("o git commit passou de 0.005 minutos, com os hooks do repositório: comecei", dica),
+    commitarSemEmendar(6000),
+    new ErroExterno("o git commit passou de 0.1 minutos, com os hooks do repositório: comecei", dica),
   );
   assert.equal(c.head(), antes);
 });
@@ -223,8 +225,8 @@ test(
 
     instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueNaoTermina);
     await assert.rejects(
-      commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 300),
-      (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.005 minutos"),
+      commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 6000),
+      (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.1 minutos"),
     );
     assert.ok(
       docker

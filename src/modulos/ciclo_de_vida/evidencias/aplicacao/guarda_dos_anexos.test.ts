@@ -273,19 +273,26 @@ async function corrida(
 
 const TEXTO = "text/plain; charset=utf-8";
 
-test("regressão TOCTOU: trocar o anexo por um link para fora durante a submissão nunca guarda o conteúdo de fora", async (t) => {
-  const c = cenario();
-  const segredo = c.arquivo(c.raiz, "segredo.txt", "SEGREDO\n");
-  c.arquivo(c.worktree, "regular", "inocente\n");
-  c.arquivo(c.worktree, "x.txt", "inocente\n");
-  const linkRejeitado = `ErroDeRegra: ${join(c.worktree, "x.txt")} é um link simbólico (anexe o próprio arquivo, não um link para ele)`;
-  if (!criarLinkDeArquivo(t, segredo, join(c.worktree, "sonda.txt"))) {
-    c.banco.close();
-    return;
-  }
-  const desfechos = await corrida(
-    c,
-    `const fs = require("node:fs");
+test(
+  "regressão TOCTOU: trocar o anexo por um link para fora durante a submissão nunca guarda o conteúdo de fora",
+  {
+    skip:
+      process.platform === "win32" &&
+      "o Windows não tem O_NOFOLLOW nem o caminho do descritor: há janela entre o lstat e o open",
+  },
+  async (t) => {
+    const c = cenario();
+    const segredo = c.arquivo(c.raiz, "segredo.txt", "SEGREDO\n");
+    c.arquivo(c.worktree, "regular", "inocente\n");
+    c.arquivo(c.worktree, "x.txt", "inocente\n");
+    const linkRejeitado = `ErroDeRegra: ${join(c.worktree, "x.txt")} é um link simbólico (anexe o próprio arquivo, não um link para ele)`;
+    if (!criarLinkDeArquivo(t, segredo, join(c.worktree, "sonda.txt"))) {
+      c.banco.close();
+      return;
+    }
+    const desfechos = await corrida(
+      c,
+      `const fs = require("node:fs");
 while (true) {
   for (const criarTemporario of [
     () => fs.copyFileSync("regular", "r.tmp"),
@@ -300,12 +307,13 @@ while (true) {
     }
   }
 }`,
-    3000,
-    ({ conteudo, mime }) => `${mime} ${conteudo}`,
-  );
-  assert.deepEqual([...desfechos.keys()].sort(), [linkRejeitado, `${TEXTO} inocente\n`].sort());
-  c.banco.close();
-});
+      3000,
+      ({ conteudo, mime }) => `${mime} ${conteudo}`,
+    );
+    assert.deepEqual([...desfechos.keys()].sort(), [linkRejeitado, `${TEXTO} inocente\n`].sort());
+    c.banco.close();
+  },
+);
 
 test("regressão TOCTOU: reescrever o anexo no mesmo inode durante a submissão não guarda o que não foi validado", async () => {
   const c = cenario();

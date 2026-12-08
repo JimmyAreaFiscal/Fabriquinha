@@ -146,6 +146,10 @@ const lerRegistro = (caminho: string): EntradaDoRegistro[] =>
 
 let lancadorNoWindows: string | undefined;
 
+/** O `skip` do teste que depende do `pi -p` com prompt de várias linhas, que o `cmd.exe` do `pi.cmd` não aceita como argumento. */
+export const PULAR_CONSULTA_DO_PI_NO_WINDOWS =
+  process.platform === "win32" && "o prompt de várias linhas não passa pelo pi.cmd no Windows";
+
 /** O executável do pi falso: o arquivo (shebang) no POSIX; no Windows, que não executa `.ts`, um `.cmd` que o roda com o node. */
 export function lancadorDoPiFalso(): string {
   if (process.platform !== "win32") return import.meta.filename;

@@ -10,6 +10,7 @@ import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { exigirGit, naFilaDoProjeto } from "../../git/publico.ts";
 import { descartarAlteracoes, preparar, removerWorktrees } from "./worktree.ts";
 import { AmbienteComDependencias, AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
 import {
   comandoQueCriaPasta,
@@ -111,79 +112,103 @@ function dependenciasDaImagem(worktree: string, lockfileDaWorktree: string) {
   return new AmbienteComDependencias(dependencias);
 }
 
-test("com as dependências no Ambiente e o mesmo lockfile a instalação é pulada, a preparação roda e a worktree enxerga node_modules", async () => {
-  const c = cenario();
-  const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
-  await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
-  assert.doesNotMatch(c.lerLog(), /instalou/);
-  assert.match(c.lerLog(), /preparou\n$/);
-  assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
-  assert.equal(git(c.worktree, "status", "--short"), "");
-  await descartarAlteracoes(ambiente, c.worktree, c.log);
-  assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
-});
+test(
+  "com as dependências no Ambiente e o mesmo lockfile a instalação é pulada, a preparação roda e a worktree enxerga node_modules",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
+    await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
+    assert.doesNotMatch(c.lerLog(), /instalou/);
+    assert.match(c.lerLog(), /preparou\n$/);
+    assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
+    assert.equal(git(c.worktree, "status", "--short"), "");
+    await descartarAlteracoes(ambiente, c.worktree, c.log);
+    assert.equal(readFileSync(join(c.worktree, "node_modules", "pacote.txt"), "utf8"), "ok");
+  },
+);
 
-test("com .gitignore `node_modules/` o symlink continua fora do status e do git add -A, sem duplicar o exclude", async () => {
-  const c = cenario();
-  commitar(c.worktree, ".gitignore", "node_modules/\n");
-  const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
-  await preparar(comDependencias, c.worktree, { instalacao: [], preparacao: [] }, c.log);
-  await preparar(comDependencias, c.worktree, { instalacao: [], preparacao: [] }, c.log);
-  assert.equal(git(c.worktree, "status", "--porcelain", "--untracked-files=all"), "");
-  git(c.worktree, "add", "-A");
-  assert.equal(git(c.worktree, "ls-files", "node_modules"), "");
-  const exclude = readFileSync(join(git(c.worktree, "rev-parse", "--git-common-dir"), "info", "exclude"), "utf8");
-  assert.equal(exclude.split("\n").filter((linha) => linha === "/node_modules").length, 1);
-});
+test(
+  "com .gitignore `node_modules/` o symlink continua fora do status e do git add -A, sem duplicar o exclude",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    commitar(c.worktree, ".gitignore", "node_modules/\n");
+    const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
+    await preparar(comDependencias, c.worktree, { instalacao: [], preparacao: [] }, c.log);
+    await preparar(comDependencias, c.worktree, { instalacao: [], preparacao: [] }, c.log);
+    assert.equal(git(c.worktree, "status", "--porcelain", "--untracked-files=all"), "");
+    git(c.worktree, "add", "-A");
+    assert.equal(git(c.worktree, "ls-files", "node_modules"), "");
+    const exclude = readFileSync(join(git(c.worktree, "rev-parse", "--git-common-dir"), "info", "exclude"), "utf8");
+    assert.equal(exclude.split("\n").filter((linha) => linha === "/node_modules").length, 1);
+  },
+);
 
-test("com as dependências no Ambiente e lockfile diferente a instalação roda na worktree e nada é ligado à imagem", async () => {
-  const c = cenario();
-  const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-demanda");
-  await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
-  assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
-  assert.equal(existsSync(join(c.worktree, "node_modules")), false);
-});
+test(
+  "com as dependências no Ambiente e lockfile diferente a instalação roda na worktree e nada é ligado à imagem",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-demanda");
+    await preparar(comDependencias, c.worktree, { instalacao: [INSTALOU], preparacao: [PREPAROU] }, c.log);
+    assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
+    assert.equal(existsSync(join(c.worktree, "node_modules")), false);
+  },
+);
 
-test("o symlink de uma preparação anterior é trocado pela instalação local quando o lockfile muda", async () => {
-  const c = cenario();
-  const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
-  const instalacaoLocal = `${comandoQueCriaPasta("node_modules")}; ${comandoQueEscreveArquivo("node_modules/local.txt", "")}`;
-  const verificacoes = { instalacao: [instalacaoLocal], preparacao: [] };
-  await preparar(comDependencias, c.worktree, verificacoes, c.log);
-  assert.equal(existsSync(join(c.worktree, "node_modules", "pacote.txt")), true);
-  assert.equal(existsSync(join(c.worktree, "node_modules", "local.txt")), false);
+test(
+  "o symlink de uma preparação anterior é trocado pela instalação local quando o lockfile muda",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
+    const instalacaoLocal = `${comandoQueCriaPasta("node_modules")}; ${comandoQueEscreveArquivo("node_modules/local.txt", "")}`;
+    const verificacoes = { instalacao: [instalacaoLocal], preparacao: [] };
+    await preparar(comDependencias, c.worktree, verificacoes, c.log);
+    assert.equal(existsSync(join(c.worktree, "node_modules", "pacote.txt")), true);
+    assert.equal(existsSync(join(c.worktree, "node_modules", "local.txt")), false);
 
-  commitar(c.worktree, "package-lock.json", "lock-novo");
-  await preparar(comDependencias, c.worktree, verificacoes, c.log);
-  assert.equal(existsSync(join(c.worktree, "node_modules", "local.txt")), true);
-  assert.equal(existsSync(join(c.worktree, "node_modules", "pacote.txt")), false);
-});
+    commitar(c.worktree, "package-lock.json", "lock-novo");
+    await preparar(comDependencias, c.worktree, verificacoes, c.log);
+    assert.equal(existsSync(join(c.worktree, "node_modules", "local.txt")), true);
+    assert.equal(existsSync(join(c.worktree, "node_modules", "pacote.txt")), false);
+  },
+);
 
-test("com as dependências no Ambiente, imagem sem /dependencias/node_modules não liga nada e não falha", async () => {
-  const c = cenario();
-  const semNodeModules = join(base, `sem-node-modules${String(n)}`);
-  mkdirSync(semNodeModules);
-  await preparar(new AmbienteComDependencias(semNodeModules), c.worktree, { instalacao: [], preparacao: [] }, c.log);
-  assert.equal(existsSync(join(c.worktree, "node_modules")), false);
-});
+test(
+  "com as dependências no Ambiente, imagem sem /dependencias/node_modules não liga nada e não falha",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    const semNodeModules = join(base, `sem-node-modules${String(n)}`);
+    mkdirSync(semNodeModules);
+    await preparar(new AmbienteComDependencias(semNodeModules), c.worktree, { instalacao: [], preparacao: [] }, c.log);
+    assert.equal(existsSync(join(c.worktree, "node_modules")), false);
+  },
+);
 
-test("com as dependências Python no Ambiente, o requirements.txt igual pula a instalação e o que muda na branch a roda", async () => {
-  const c = cenario();
-  const dependenciasPython = join(base, `dependencias-python${String(n)}`);
-  mkdirSync(dependenciasPython);
-  writeFileSync(join(dependenciasPython, "requirements.txt"), "pacote==1.0\n");
-  const comDependenciasPython = new AmbienteComDependencias(dependenciasPython);
-  const verificacoes = { instalacao: [INSTALOU], preparacao: [PREPAROU] };
-  commitar(c.worktree, "requirements.txt", "pacote==1.0\n");
+test(
+  "com as dependências Python no Ambiente, o requirements.txt igual pula a instalação e o que muda na branch a roda",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const c = cenario();
+    const dependenciasPython = join(base, `dependencias-python${String(n)}`);
+    mkdirSync(dependenciasPython);
+    writeFileSync(join(dependenciasPython, "requirements.txt"), "pacote==1.0\n");
+    const comDependenciasPython = new AmbienteComDependencias(dependenciasPython);
+    const verificacoes = { instalacao: [INSTALOU], preparacao: [PREPAROU] };
+    commitar(c.worktree, "requirements.txt", "pacote==1.0\n");
 
-  await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
-  assert.doesNotMatch(c.lerLog(), /instalou/);
-  assert.match(c.lerLog(), /preparou\n$/);
+    await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
+    assert.doesNotMatch(c.lerLog(), /instalou/);
+    assert.match(c.lerLog(), /preparou\n$/);
 
-  commitar(c.worktree, "requirements.txt", "pacote==1.0\noutro==2.0\n");
-  await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
-  assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
-});
+    commitar(c.worktree, "requirements.txt", "pacote==1.0\noutro==2.0\n");
+    await preparar(comDependenciasPython, c.worktree, verificacoes, c.log);
+    assert.match(c.lerLog(), LOG_DE_INSTALAR_E_PREPARAR);
+  },
+);
 
 test("erro de sintaxe na preparação vai para o log", async () => {
   const c = cenario();

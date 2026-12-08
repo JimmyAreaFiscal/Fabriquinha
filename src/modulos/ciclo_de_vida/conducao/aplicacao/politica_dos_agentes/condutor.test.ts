@@ -42,7 +42,7 @@ import { recuperarAposReinicio } from "../../../../../../apoio-testes/ciclo_de_v
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-condutor-"));
 after(() => {
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 /** O motor das Sessões, com o pi rodando no host local, e a política do ticket sobre o fim de cada execução. */

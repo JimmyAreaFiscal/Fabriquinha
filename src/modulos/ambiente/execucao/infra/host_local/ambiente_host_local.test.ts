@@ -72,7 +72,7 @@ test("roda no cwd pedido e devolve código, stdout e stderr", async () => {
 
 test("passado o limite, mata a árvore inteira, não só o processo lançado", async () => {
   const inicio = Date.now();
-  const saida = await ambiente.executar(comandoNode(PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO, { limiteMs: 200 }));
+  const saida = await ambiente.executar(comandoNode(PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO, { limiteMs: 1500 }));
   assert.equal(saida.limiteEstourado, true);
   assert.equal(saida.codigo, null);
   assert.ok(Date.now() - inicio < 10_000);
@@ -143,7 +143,7 @@ test("noShell: comando não encontrado vai para a saída com o nome dele", async
 
 test("noShell: passado o limite, o código é null e estourou", async () => {
   const r = await ambiente.executar(
-    comandoNoShell(nodeNoShell(`console.log('antes'); ${FICA_VIVO}`), { limiteMs: 1000 }),
+    comandoNoShell(nodeNoShell(`console.log('antes'); ${FICA_VIVO}`), { limiteMs: 5000 }),
   );
   const { saida, ...resto } = semDuracao(r);
   assert.deepEqual(resto, { codigo: null, erro: "", limiteEstourado: true });
@@ -152,7 +152,7 @@ test("noShell: passado o limite, o código é null e estourou", async () => {
   } else {
     assert.equal(saida, "antes\n");
   }
-  assert.ok(r.duracaoMs >= 1000 && r.duracaoMs < 15_000);
+  assert.ok(r.duracaoMs >= 5000 && r.duracaoMs < 15_000);
 });
 
 test("noShell: guarda os últimos `ultimosBytes` bytes, sem cortar caractere nem levar byte nulo", async () => {

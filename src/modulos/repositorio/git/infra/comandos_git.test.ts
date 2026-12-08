@@ -7,6 +7,9 @@ import type { Ambiente, ComandoNoAmbiente, SaidaDoComando } from "../../../ambie
 import { exigirGitNoAmbiente, gitNoAmbiente } from "./comandos_git.ts";
 import { preparar } from "../../espaco_de_trabalho/infra/worktree.ts";
 
+const valorDoPath = (env: NodeJS.ProcessEnv): string | undefined =>
+  Object.entries(env).find(([chave]) => chave.toUpperCase() === "PATH")?.[1];
+
 /** Um Ambiente que registra o comando recebido e responde com a saída dada, para ver o que o git pede ao Ambiente. */
 function ambienteQueResponde(saida: Partial<SaidaDoComando>) {
   const comandos: ComandoNoAmbiente[] = [];
@@ -47,7 +50,7 @@ test("o git do Espaço pede ao Ambiente: caminho convertido, sem terminal para s
   );
   assert.equal(env.GIT_TERMINAL_PROMPT, "0");
   assert.equal(env.LC_ALL, "C");
-  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(valorDoPath(env), process.env.PATH);
 });
 
 test("git que passa do limite diz por quê no stderr, e exigir vira ErroDeRegra com esse motivo", async () => {
@@ -80,5 +83,5 @@ test("a Preparação roda no shell do Ambiente com o env completo do serviço e 
       ultimosBytes: 5 * 1024 * 1024,
     },
   );
-  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(valorDoPath(env), process.env.PATH);
 });
