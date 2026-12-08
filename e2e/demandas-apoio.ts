@@ -1,5 +1,3 @@
-// Apoio dos testes do quadro de demandas: semeia as demandas no banco da instância, sobre o `projeto()` de apoio.ts, e
-// abre o chat do planejamento com o pi falso.
 import {
   Endereco,
   type AgregadoDemanda,
@@ -331,7 +329,6 @@ export function semearPlanejamento(raiz: string): void {
 
 /** I-215 com a R1 aguardando o PR 9 (aberto); o ticket `encerrar_rodada` em execução é o que a decisão conclui. */
 export function semearPrDaRodada(raiz: string): void {
-  // A reprovação grava o marco na worktree da demanda, que precisa existir.
   execFileSync(
     "git",
     ["worktree", "add", "-q", "-b", "fabriquinha/I-215", join(raiz, "worktrees/loja/I-215/demanda"), "main"],
@@ -339,19 +336,16 @@ export function semearPrDaRodada(raiz: string): void {
       cwd: join(raiz, "loja"),
     },
   );
-  // O pi falso da sessão de ajustes só sobe em branch da Fabriquinha.
   execFileSync(
     "git",
     ["config", "branch.fabriquinha/I-215.fabriquinha", `demanda:${join(raiz, "worktrees/loja/I-215/demanda")}`],
     { cwd: join(raiz, "loja") },
   );
-  // A aprovação integra: o gh falso já vê o PR 9 mergeado, e a branch da demanda está no remoto para o fast-forward.
   execFileSync("git", ["push", "-q", "origin", "fabriquinha/I-215"], { cwd: join(raiz, "loja") });
   writeFileSync(
     join(raiz, "gh-pr.json"),
     JSON.stringify({ state: "MERGED", url: "https://exemplo.com/pr/9", mergedAt: em, mergeCommit: { oid: "abc" } }),
   );
-  // Concluir a sessão restaura a branch da rodada no head do PR, que precisa ser um commit de verdade.
   const head = execFileSync("git", ["rev-parse", "main"], { cwd: join(raiz, "loja"), encoding: "utf8" }).trim();
   const banco = abrirBancoDaFabriquinha(raiz);
   configurarProjeto(banco, raiz);
@@ -380,7 +374,6 @@ export function semearPrDaRodada(raiz: string): void {
 
 /** I-216 com o T1 e o T2 abertos na R1 em desenvolvimento: só o T1 é elegível para o Executar agora. */
 export function semearTicketAberto(raiz: string): void {
-  // A execução parte da worktree da demanda, que precisa existir e ser da Fabriquinha.
   const caminho = join(raiz, "worktrees/loja/I-216/demanda");
   const repo = join(raiz, "loja");
   execFileSync("git", ["worktree", "add", "-q", "-b", "fabriquinha/I-216", caminho, "main"], { cwd: repo });
@@ -456,7 +449,6 @@ export function registrarCorrecaoDaSessao(raiz: string, demanda_id: string, roda
 
 /** A I-230 em planejamento, com o ticket `planejar` aberto e a `descricao` que dirige o pi falso. */
 export function semearPlanejamentoComPi(raiz: string, descricao: string): void {
-  // A execução parte da worktree da demanda, que precisa existir e ser da Fabriquinha.
   const caminho = join(raiz, "worktrees/loja/I-230/demanda");
   const repo = join(raiz, "loja");
   execFileSync("git", ["worktree", "add", "-q", "-b", "fabriquinha/I-230", caminho, "main"], { cwd: repo });
@@ -526,14 +518,214 @@ export function semearPlanejamentoComPi(raiz: string, descricao: string): void {
 export async function abrirOChatDoPlanejamento(pagina: Page, { base }: Fabriquinha): Promise<void> {
   await pagina.goto(`${base}/demandas/I-230`);
   const ticket = pagina.locator(".dm-ticket", { hasText: "I-230.T1" });
-  // CA-17: sem sessão, sem link para o chat.
   await expect(ticket.getByRole("link", { name: "chat →" })).toHaveCount(0);
   await pagina.getByRole("button", { name: "Executar agora" }).click();
-  // CA-16: com a sessão, o ticket leva ao chat dela.
   await expect(async () => {
     await pagina.reload();
     await expect(ticket.getByRole("link", { name: "chat →" })).toBeVisible();
   }).toPass();
   await ticket.getByRole("link", { name: "chat →" }).click();
   await expect(pagina).toHaveTitle("Chat · Fabriquinha");
+}
+
+const evidenciaDoPlanejador = (demanda_id: string, tipo: string, dados: object, ticket_id?: number) => ({
+  demanda_id,
+  ...(ticket_id === undefined ? {} : { ticket_id }),
+  tipo,
+  dados,
+  autor: { tipo: "fabriquinha" },
+  em,
+});
+
+const criteriosDaDemandaDoPlano = (demanda_id: string, ids: number[]) =>
+  evidenciaDoPlanejador(demanda_id, "criterios_aceite", {
+    criterios: ids.map((n) => ({
+      id: `CA-${String(n)}`,
+      dado: `um cupom do tipo ${String(n)}`,
+      quando: "o cliente recarrega a página",
+      entao: `o cupom ${String(n)} continua aplicado`,
+    })),
+  });
+
+const demandaNoGateDoPlanejamento = (id: string, evidencias: object[]): AgregadoDemanda =>
+  demanda(id, "gate_planejamento", {
+    tickets: [{ ...ticket(id, 1, "planejar", 1, "em_execucao"), rodada_id: undefined }],
+    evidencias,
+  });
+
+const rodadaDoPlano = (id: string, rodada_id: number, resto: object) => ({
+  demanda_id: id,
+  rodada_id,
+  titulo: `Rodada ${String(rodada_id)}`,
+  e2e: false,
+  criterios: [],
+  arquivos_previstos: [],
+  depende: [],
+  ...resto,
+});
+
+const ticketDoPlano = (id: string, ticket_id: number, rodada_id: number, resto: object) => ({
+  demanda_id: id,
+  ticket_id,
+  rodada_id,
+  titulo: `Ticket ${String(ticket_id)}`,
+  descricao: `Faz o ticket ${String(ticket_id)} da rodada ${String(rodada_id)}.`,
+  arquivos_previstos: [],
+  depende: [],
+  ...resto,
+});
+
+/**
+ * I-220 no gate do planejamento, com o plano de três rodadas (R2 e R3 dependem da R1, a R3 é E2E, o T2 depende do T1),
+ * os critérios CA-1 a CA-3 da demanda e um plano que cita o CA-9, ausente da demanda, e deixa o CA-3 sem rodada.
+ */
+export function semearPlanoDeTresRodadas(raiz: string): void {
+  const id = "I-220";
+  const depende = (rodada_id: number) => [{ demanda_id: id, rodada_id }];
+  const plano = {
+    demanda_id: id,
+    criterios: ["CA-1", "CA-2", "CA-3", "CA-9"],
+    arquivos_previstos: [
+      "src/web/**",
+      "src/carrinho/cupom.ts",
+      "src/carrinho/validade/regra.ts",
+      "src/server/rotas.ts",
+      "e2e/cupom.spec.ts",
+      "docs/guia/cupom/leia.md",
+    ],
+    rodadas: [
+      rodadaDoPlano(id, 3, {
+        titulo: "Fechar o cupom ponta a ponta",
+        e2e: true,
+        criterios: ["CA-9"],
+        depende: depende(1),
+        arquivos_previstos: ["e2e/cupom.spec.ts", "docs/guia/cupom/leia.md"],
+      }),
+      rodadaDoPlano(id, 1, {
+        titulo: "Guardar o cupom na sessão",
+        criterios: ["CA-1", "CA-2"],
+        arquivos_previstos: ["src/carrinho/cupom.ts", "src/carrinho/validade/regra.ts"],
+      }),
+      rodadaDoPlano(id, 2, {
+        titulo: "Mostrar o cupom na tela",
+        criterios: ["CA-2"],
+        depende: depende(1),
+        arquivos_previstos: ["src/web/**", "src/server/rotas.ts"],
+      }),
+    ],
+    tickets: [
+      ticketDoPlano(id, 2, 1, {
+        titulo: "Validar a validade",
+        descricao: "Recusa o cupom **vencido**.",
+        arquivos_previstos: ["src/carrinho/validade/regra.ts"],
+        depende: [{ demanda_id: id, ticket_id: 1 }],
+      }),
+      ticketDoPlano(id, 1, 1, { titulo: "Ler o cupom", arquivos_previstos: ["src/carrinho/cupom.ts"] }),
+      ticketDoPlano(id, 3, 2, { titulo: "Exibir o cupom", arquivos_previstos: ["src/web/**"] }),
+      ticketDoPlano(id, 4, 3, { titulo: "Provar o fluxo" }),
+    ],
+  };
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demandaNoGateDoPlanejamento(id, [
+      criteriosDaDemandaDoPlano(id, [1, 2, 3]),
+      evidenciaDoPlanejador(id, "plano", plano, 1),
+    ]),
+  );
+  banco.close();
+}
+
+const CAMINHOS_DO_PLANO_GRANDE = Array.from(
+  { length: 178 },
+  (_, n) =>
+    `src/modulos/ciclo_de_vida/subdominio_${String(n % 9)}/aplicacao/casos_de_uso/gerenciamento_de_cupons/um_nome_de_arquivo_bem_longo_para_provar_a_quebra_${String(n)}.ts`,
+);
+
+/** I-221 no gate do planejamento, com o plano de 13 rodadas, 24 tickets e 178 arquivos previstos de caminho longo. */
+export function semearPlanoGrande(raiz: string): void {
+  const id = "I-221";
+  const rodadas = Array.from({ length: 13 }, (_, n) => n + 1);
+  const arquivosDaRodada = (rodada_id: number) => CAMINHOS_DO_PLANO_GRANDE.filter((_, n) => n % 13 === rodada_id - 1);
+  let proximoTicket = 1;
+  const tickets = rodadas.flatMap((rodada_id) => {
+    const arquivos = arquivosDaRodada(rodada_id);
+    const primeiro = proximoTicket++;
+    const doPrimeiro = ticketDoPlano(id, primeiro, rodada_id, {
+      titulo: `Primeiro passo da rodada ${String(rodada_id)} com um título comprido que precisa quebrar a linha`,
+      arquivos_previstos: arquivos.slice(0, 3),
+    });
+    if (rodada_id > 11) return [doPrimeiro];
+    const segundo = proximoTicket++;
+    return [
+      doPrimeiro,
+      ticketDoPlano(id, segundo, rodada_id, {
+        titulo: `Segundo passo da rodada ${String(rodada_id)}`,
+        arquivos_previstos: arquivos.slice(3, 6),
+        depende: [{ demanda_id: id, ticket_id: primeiro }],
+      }),
+    ];
+  });
+  const plano = {
+    demanda_id: id,
+    criterios: ["CA-1", "CA-2", "CA-3", "CA-4"],
+    arquivos_previstos: CAMINHOS_DO_PLANO_GRANDE,
+    rodadas: rodadas.map((rodada_id) =>
+      rodadaDoPlano(id, rodada_id, {
+        titulo: `Rodada ${String(rodada_id)}: ajustar o fluxo completo de validação dos cupons e das regras de acúmulo`,
+        e2e: rodada_id === 13,
+        criterios: [`CA-${String((rodada_id % 4) + 1)}`],
+        depende: rodada_id === 1 ? [] : [{ demanda_id: id, rodada_id: rodada_id - 1 }],
+        arquivos_previstos: arquivosDaRodada(rodada_id),
+      }),
+    ),
+    tickets,
+  };
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demandaNoGateDoPlanejamento(id, [
+      criteriosDaDemandaDoPlano(id, [1, 2, 3, 4]),
+      evidenciaDoPlanejador(id, "plano", plano, 1),
+    ]),
+  );
+  banco.close();
+}
+
+/**
+ * I-222 no gate do planejamento, com o plano antigo (sem `demanda_id` nas rodadas, que não confere com o formato atual) e
+ * a demonstração da limpeza, tipo fora da lista de visualizações, com um anexo de texto, um de imagem e um HTML.
+ */
+export function semearEvidenciasSemVisualizacaoPropria(raiz: string): void {
+  const id = "I-222";
+  const planoAntigo = {
+    criterios: ["CA-1"],
+    rodadas: [{ rodada_id: 1, titulo: "Rodada antiga", e2e: false, criterios: ["CA-1"], depende: [] }],
+    tickets: [{ ticket_id: 1, rodada_id: 1, titulo: "Ticket antigo", descricao: "Feito no formato antigo." }],
+  };
+  const limpeza = {
+    removidas: [
+      { tipo: "worktree", alvo: "worktrees/loja/I-222/demanda" },
+      { tipo: "branch_local", alvo: "fabriquinha/I-222" },
+    ],
+    sobras: [],
+  };
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demandaNoGateDoPlanejamento(id, [
+      evidenciaDoPlanejador(id, "plano", planoAntigo, 1),
+      evidenciaDoPlanejador(id, "demonstracao_limpeza", limpeza),
+    ]),
+  );
+  const dono = { demanda_id: id, tipo: "demonstracao_limpeza" };
+  const texto = guardarBytes(banco, Buffer.from("notas da limpeza"));
+  const imagem = guardarBytes(banco, PNG);
+  const html = guardarBytes(banco, Buffer.from("<h1>Resumo da limpeza</h1>"));
+  gravarAnexos(banco, dono, [
+    { caminho: "notas.txt", mime: "text/plain; charset=utf-8", ...texto },
+    { caminho: "print.png", mime: "image/png", ...imagem },
+    { caminho: "resumo.html", mime: "text/html; charset=utf-8", ...html },
+  ]);
+  banco.close();
 }

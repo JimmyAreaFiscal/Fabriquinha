@@ -2783,6 +2783,9 @@ svg.barras :not(.hit) {
   margin-left: var(--s-4);
   padding-top: var(--s-1);
 }
+.ev-arvore .mono {
+  white-space: normal;
+}
 .ev-contagem {
   margin-left: var(--s-2);
   color: var(--muted);

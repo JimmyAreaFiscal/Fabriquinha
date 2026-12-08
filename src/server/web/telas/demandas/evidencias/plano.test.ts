@@ -140,6 +140,19 @@ test("um plano sem arquivos e com ciclo ainda mostra tudo", () => {
   assert.match(html, /<span class="ev-resumo-item">2 rodadas<\/span>/);
 });
 
+test("o plano que o schema aceita sem os campos de valor padrão ainda é mostrado", () => {
+  const semPadroes = {
+    demanda_id: "I-1",
+    criterios: ["CA-1"],
+    rodadas: [{ demanda_id: "I-1", rodada_id: 1, titulo: "Rodada 1", e2e: false }],
+    tickets: [{ demanda_id: "I-1", ticket_id: 1, rodada_id: 1, titulo: "Ticket 1", descricao: "d" }],
+  };
+  const html = renderizadorDoPlano(semPadroes, { criterios: [] });
+  assert.match(html, /<span class="ev-resumo-item">0 arquivos<\/span>/);
+  assert.match(html, /Nenhum arquivo previsto\./);
+  assert.match(html, /<span class="ev-id mono">T1<\/span>/);
+});
+
 test("o despacho usa o renderizador do plano quando os dados conferem", () => {
   assert.match(despachoDaEvidencia("plano", plano, true, contexto), /class="ev-plano"/);
   assert.doesNotMatch(despachoDaEvidencia("plano", { antigo: true }, false, contexto), /ev-plano/);

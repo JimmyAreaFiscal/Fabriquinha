@@ -115,8 +115,25 @@ const htmlDaDependencia = (prefixo: string, ids: readonly number[]): string =>
     ? ""
     : `<span class="pill pill-neutro">depende de ${ids.map((id) => `${prefixo}${String(id)}`).join(", ")}</span>`;
 
+interface PlanoSemPadroes {
+  criterios: string[];
+  arquivos_previstos?: string[];
+  rodadas: (Omit<RodadaDoPlano, "criterios" | "arquivos_previstos" | "depende"> & Partial<RodadaDoPlano>)[];
+  tickets: (Omit<TicketDoPlano, "arquivos_previstos" | "depende"> & Partial<TicketDoPlano>)[];
+}
+
+const comPadroesDoSchema = (dados: unknown): DadosDoPlano => {
+  const bruto = dados as PlanoSemPadroes;
+  return {
+    arquivos_previstos: [],
+    ...bruto,
+    rodadas: bruto.rodadas.map((rodada) => ({ criterios: [], depende: [], arquivos_previstos: [], ...rodada })),
+    tickets: bruto.tickets.map((ticket) => ({ depende: [], arquivos_previstos: [], ...ticket })),
+  };
+};
+
 export const renderizadorDoPlano = (dados: unknown, contexto: ContextoDoPlano): string => {
-  const plano = dados as DadosDoPlano;
+  const plano = comPadroesDoSchema(dados);
   const rodadas = ordenarPorDependencia(
     plano.rodadas,
     (rodada) => rodada.rodada_id,
