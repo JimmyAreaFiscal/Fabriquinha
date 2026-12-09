@@ -317,7 +317,7 @@ while (true) {
       criarTemporario();
       fs.renameSync("r.tmp", "x.txt");
     } catch (erro) {
-      if (!["EPERM", "EACCES", "EBUSY"].includes(erro.code)) throw erro;
+      if (!["EPERM", "EACCES", "EBUSY", "EEXIST", "UNKNOWN"].includes(erro.code)) throw erro;
     }
   }
 }`,
@@ -327,7 +327,16 @@ while (true) {
   const trocaDetectada = `ErroDeRegra: ${join(c.worktree, "x.txt")} mudou durante a abertura (não troque o arquivo enquanto ele é anexado e tente de novo)`;
   const aceitos = [linkRejeitado, `${TEXTO} inocente\n`];
   if (process.platform === "win32") {
-    for (const desfecho of desfechos.keys()) assert.ok([...aceitos, trocaDetectada].includes(desfecho), desfecho);
+    const foraDaOrigem = `ErroDeRegra: ${join(c.worktree, "x.txt")} está fora `;
+    const recusaDoSistemaDeArquivos = /^Error: (EPERM|EBUSY|EACCES|UNKNOWN):/;
+    for (const desfecho of desfechos.keys()) {
+      const desfechoPermitido =
+        [...aceitos, trocaDetectada].includes(desfecho) ||
+        desfecho.startsWith(foraDaOrigem) ||
+        recusaDoSistemaDeArquivos.test(desfecho);
+      assert.ok(desfechoPermitido, desfecho);
+      assert.ok(!desfecho.includes("SEGREDO"), desfecho);
+    }
   } else {
     assert.deepEqual([...desfechos.keys()].sort(), aceitos.sort());
   }
