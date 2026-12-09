@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { ComandoRodado } from "../../../evidencias/publico.ts";
 import { Projeto } from "../../../../demandas/publico.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
   comandoQueEscreveDiretorioAtual,
@@ -13,6 +15,7 @@ import {
   comandoQueDormeSegundos,
   comandoQueSaiComCodigo,
 } from "../../../../comandos_de_shell_para_teste.ts";
+import { classificarSaidaDeComando } from "../../nucleo/verificacao.ts";
 import { type EntradaDeTestes, VerificacaoDeTestes } from "./testes.ts";
 
 const ambiente = new AmbienteHostLocal();
@@ -27,7 +30,11 @@ const comandoQueSeMata = comandoQueExecutaScriptEmNode(scriptQueSeMata);
 const SAIDA_ZERO = comandoQueSaiComCodigo(0);
 const SAIDA_UM = comandoQueSaiComCodigo(1);
 const COMANDO_AUSENTE = "comando-que-nao-existe-na-fabriquinha";
-const comandoQueNaoAcha = `${comandoQueEscreveTextoNaSaida(`${COMANDO_AUSENTE}: not found`)}; ${comandoQueSaiComCodigo(127)}`;
+const comandoQueNaoAchaFabricado = `${comandoQueEscreveTextoNaSaida(`${COMANDO_AUSENTE}: not found`)}; ${comandoQueSaiComCodigo(127)}`;
+function codigoQueOShellDaPlataformaDevolveAoNaoAcharOComando(): number | null {
+  const { programa, argumentos } = plataformaDoSistema().comandoDoShell(COMANDO_AUSENTE);
+  return spawnSync(programa, [...argumentos], { stdio: "ignore", windowsHide: true }).status;
+}
 const caminhoReal = (texto: string) => realpathSync(texto.trim());
 
 const projeto = (parcial: Record<string, unknown> = {}) =>
@@ -76,9 +83,28 @@ test("CA-2: saída diferente de 0 é reprovação técnica", async () => {
   assert.deepEqual(v.falhas, [{ classe: "tecnica", motivo: `${SAIDA_UM} saiu com código 1`, comando: SAIDA_UM }]);
 });
 
-test("CA-3: comando que o shell não acha (saída 127) é infraestrutura, com o comando e a mensagem do shell", async () => {
+test("CA-3: comando que o shell não acha é classificado pelo código real do shell, com o comando e a mensagem dele", async () => {
+  const codigoReal = codigoQueOShellDaPlataformaDevolveAoNaoAcharOComando();
+  assert.notEqual(codigoReal, 0);
+  if (plataformaDoSistema().processoLideraGrupoProprio) assert.equal(codigoReal, 127);
   const v = await verificarTestes(
-    entrada({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: comandoQueNaoAcha }] }),
+    entrada({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: COMANDO_AUSENTE }] }),
+  );
+  assert.match(v.logs[0]?.texto ?? "", new RegExp(COMANDO_AUSENTE));
+  if (classificarSaidaDeComando({ codigo: codigoReal, estourou: false }) === "falha_infraestrutura") {
+    assert.equal(v.passou, undefined);
+    assert.equal(v.falhas[0]?.classe, "infraestrutura");
+    assert.equal(v.falhas[0].causa, "comando_ausente");
+    assert.match(v.falhas[0].motivo, new RegExp(`${COMANDO_AUSENTE}: .*(not found|not recognized)`, "i"));
+  } else {
+    assert.equal(v.passou, false);
+    assert.equal(v.falhas[0]?.classe, "tecnica");
+  }
+});
+
+test("CA-3: saída 127 do shell é infraestrutura, com o comando e a mensagem do shell", async () => {
+  const v = await verificarTestes(
+    entrada({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: comandoQueNaoAchaFabricado }] }),
   );
   assert.equal(v.passou, undefined);
   assert.equal(v.falhas[0]?.classe, "infraestrutura");
@@ -131,8 +157,21 @@ test("CA-6: build do E2E com saída diferente de 0 reprova e a execução não r
   assert.equal(v.logs.length, 2);
 });
 
-test("CA-3: build do E2E inexistente é infraestrutura", async () => {
-  const v = await verificarTestes(entrada(comE2E(comandoQueNaoAcha, SAIDA_ZERO), rodada));
+test("CA-3: build do E2E com comando que o shell não acha segue o código real do shell", async () => {
+  const codigoReal = codigoQueOShellDaPlataformaDevolveAoNaoAcharOComando();
+  const v = await verificarTestes(entrada(comE2E(COMANDO_AUSENTE, SAIDA_ZERO), rodada));
+  assert.ok(v.logs.some((log) => log.texto.includes(COMANDO_AUSENTE)));
+  if (classificarSaidaDeComando({ codigo: codigoReal, estourou: false }) === "falha_infraestrutura") {
+    assert.equal(v.passou, undefined);
+    assert.equal(v.falhas[0]?.classe, "infraestrutura");
+  } else {
+    assert.equal(v.passou, false);
+    assert.equal(v.falhas[0]?.classe, "tecnica");
+  }
+});
+
+test("CA-3: build do E2E com saída 127 é infraestrutura", async () => {
+  const v = await verificarTestes(entrada(comE2E(comandoQueNaoAchaFabricado, SAIDA_ZERO), rodada));
   assert.equal(v.passou, undefined);
   assert.equal(v.falhas[0]?.classe, "infraestrutura");
 });
