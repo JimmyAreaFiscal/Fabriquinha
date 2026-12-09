@@ -573,6 +573,7 @@ const RODADA = { demanda_id: "I-1", titulo: "Rodada", e2e: false, criterios: ["C
 const PLANO = {
   demanda_id: "I-1",
   criterios: ["CA-1"],
+  decisoes: [],
   rodadas: [
     { ...RODADA, rodada_id: 1 },
     { ...RODADA, rodada_id: 2, depende: [{ demanda_id: "I-1", rodada_id: 1 }] },

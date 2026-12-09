@@ -13,11 +13,9 @@ import {
 } from "./catalogo.ts";
 import { catalogoDaEtapa } from "./definicao/evidencia_exigida.ts";
 
-// A tabela Etapa × Executor × Escopo do CONCEITOS.md §2: Não Gerenciado = externo, Fabriquinha = fabriquinha,
-// Gerenciado = agente_autonomo, Gerenciado (interativo) = agente_interativo.
 const TABELA_DO_CONCEITOS = {
   entender_e_desenhar: ["externo", "demanda"],
-  planejar: ["agente_interativo", "demanda"],
+  planejar: ["agente_autonomo", "demanda"],
   implementar: ["agente_autonomo", "rodada"],
   revisar_rodada: ["agente_autonomo", "rodada"],
   encerrar_rodada: ["agente_autonomo", "rodada"],
@@ -29,7 +27,6 @@ const TABELA_DO_CONCEITOS = {
 
 test("o catálogo tem as 9 etapas e o executor e o escopo de cada uma batem com o CONCEITOS.md §2", () => {
   assert.deepEqual(Object.keys(CATALOGO_DE_ETAPAS).sort(), Object.keys(TABELA_DO_CONCEITOS).sort());
-  // O enum sai das chaves do catálogo, na ordem; os nomes vão ao banco e ao contrato, então ficam congelados aqui.
   assert.deepEqual(EtapaTicket.options, [
     "entender_e_desenhar",
     "planejar",
@@ -91,14 +88,13 @@ test("cada papel do motor é de uma Etapa só, e as revisões são as Etapas cuj
   assert.deepEqual(EtapaTicket.options.filter(oAgenteDecideOGate), ["revisar_rodada", "revisar_demanda"]);
   assert.deepEqual(
     EtapaTicket.options.filter((etapa) => CATALOGO_DE_ETAPAS[etapa].devolveAoAgente),
-    ["implementar", "resolver_conflito"],
+    ["planejar", "implementar", "resolver_conflito"],
   );
 });
 
 test("o enum NomeGate tem os Gates que as Etapas declaram, um por Etapa, com os nomes de sempre", () => {
   const gates = Object.values(CATALOGO_DE_ETAPAS).flatMap((d) => (d.gate ? [d.gate.nome] : []));
   assert.deepEqual(NomeGate.options, gates);
-  // Os nomes vão às Decisões gravadas e ao contrato, então ficam congelados aqui.
   assert.deepEqual([...NomeGate.options].sort(), [
     "gate_demanda",
     "gate_planejamento",

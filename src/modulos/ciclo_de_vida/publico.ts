@@ -35,6 +35,7 @@ export {
   RodadaDemanda,
   TicketDemanda,
   TipoDemanda,
+  type FasePendencia,
   type TipoPendencia,
   type TrabalhoVivo,
 } from "./processo/publico.ts";

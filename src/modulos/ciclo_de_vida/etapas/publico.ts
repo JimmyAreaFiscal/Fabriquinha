@@ -1,5 +1,3 @@
-// A API de Etapas (MELHORIAS §11): o catálogo do que cada Etapa declara (objetivo, executor, capacidades, prompt, gates,
-// evidências e verificações), o modo de trabalhar de cada uma e o vocabulário do SDLC que todo o Ciclo de Vida fala.
 export {
   CATALOGO_DE_ETAPAS,
   type DeclaracoesDasEtapas,
@@ -17,6 +15,7 @@ export {
   type DefinicaoDaEtapa,
   evidenciaExigida,
   type EvidenciaExigida,
+  type FaseDaEtapa,
   evidenciasDeVerificacao,
   EXTENSOES_DO_AGENTE,
   type PapelDaEtapa,

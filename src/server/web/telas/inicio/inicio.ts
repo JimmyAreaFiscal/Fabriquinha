@@ -1,6 +1,3 @@
-// Início (F7 §4.4; comparacao-sdlc §9.1) como funções puras: a frase do mês, o que aguarda o Auditor, o que roda e o
-// board das demandas em andamento, com as colunas por estado da demanda e, na execução, por estado da rodada. O DOM e a
-// rede ficam em inicio-montar.ts.
 import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
 import type { PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
@@ -37,8 +34,32 @@ export const ROTULO_DO_TIPO_DE_PENDENCIA: Record<TipoPendencia, { titulo: string
   despacho_parado: { titulo: "Despacho parado", marca: "despacho parado", acao: "Executar" },
 };
 
-/** O que aparece em vermelho: o item bloqueado e a revisão integral parada. */
-export const EM_ALERTA: ReadonlySet<TipoPendencia> = new Set(["item_bloqueado", "revisao_parada"]);
+/** A fase da Pendência, no rótulo do cartão. */
+const ROTULO_DA_FASE_DA_PENDENCIA: Record<PendenciaDoInicio["fase"], string> = {
+  demanda: "Demanda",
+  planejamento: "Planejamento",
+  desenvolvimento: "Desenvolvimento",
+  encerramento: "Encerramento",
+};
+
+type CorDaPendencia = "verde" | "amarela" | "vermelha";
+
+const TIPOS_DE_ERRO: ReadonlySet<TipoPendencia> = new Set(["item_bloqueado", "revisao_parada", "despacho_parado"]);
+
+const COR_DA_FASE: Record<PendenciaDoInicio["fase"], CorDaPendencia> = {
+  demanda: "verde",
+  planejamento: "verde",
+  desenvolvimento: "amarela",
+  encerramento: "vermelha",
+};
+
+/** A cor da Pendência em toda tela: vermelho para erro e encerramento da demanda; senão, a da fase em que ela está. */
+/** @testes o teste confere a cor de cada tipo e fase; a produção a usa pelo cartão e por `pilulaDaPendencia` */
+export const corDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): CorDaPendencia =>
+  TIPOS_DE_ERRO.has(p.tipo) ? "vermelha" : COR_DA_FASE[p.fase];
+
+/** A classe da marca "aguarda você · …" da Pendência, com a cor dela. */
+export const pilulaDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): string => `pill-${corDaPendencia(p)}`;
 
 /** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os sete tipos. */
 const ROTULO_DO_MOTIVO_DE_RECUSA: {
@@ -80,11 +101,11 @@ const comEnderecosInteiros = (texto: string): string =>
 /** Cartão de uma Pendência; o cartão inteiro abre o chat da sessão ou a página da demanda, onde se resolve. */
 function cartaoDaPendencia(p: PendenciaDoInicio, agora: number): string {
   const rotulo = ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo];
-  const emAlerta = EM_ALERTA.has(p.tipo);
+  const cor = corDaPendencia(p);
   const destino = p.sessao === undefined ? caminhoDaDemanda(p.demanda) : caminhoDaSessao(p.sessao);
   const ticket = p.item.includes(".T") ? `<span class="mono">${escapar(p.item)}</span> · ` : "";
-  return `<a class="decisao superficie${emAlerta ? " falha" : ""}" href="${destino}">
-    <span class="decisao-motivo">${rotulo.titulo}</span><span class="btn${emAlerta ? "" : " btn-primario"} btn-pequeno">${rotulo.acao} →</span>
+  return `<a class="decisao superficie ${cor}" href="${destino}">
+    <span class="decisao-motivo">${rotulo.titulo} · ${ROTULO_DA_FASE_DA_PENDENCIA[p.fase]}</span><span class="btn${cor === "vermelha" ? "" : " btn-primario"} btn-pequeno">${rotulo.acao} →</span>
     <span class="decisao-titulo"><span class="id">${escapar(enderecoDe(p))}</span> ${escapar(p.titulo)}</span>
     <p class="decisao-texto">${escapar(p.motivo)}</p>
     <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span><span>${ticket}${ha(p.desde, agora)}</span></div>
@@ -105,7 +126,7 @@ function linhaDaSessaoRodando(s: SessaoRodando, agora: number): string {
 
 /** Linha de um item parado: o ticket e o motivo de o Despacho não o ter despachado; abre a página da demanda. */
 function linhaDoItemParado({ item, motivo }: RecusaDoDespacho): string {
-  const demanda = item.replace(/\..*/, ""); // o item é um ticket (`I-1.T2`) ou, na fila de sandbox, o Espaço (`I-1.R1`)
+  const demanda = item.replace(/\..*/, "");
   return `<a class="rodando-linha" href="${caminhoDaDemanda(demanda)}">
     <span class="pill pill-neutro">parado</span>
     <span class="id">${escapar(demanda)}</span>
@@ -117,15 +138,11 @@ function linhaDoItemParado({ item, motivo }: RecusaDoDespacho): string {
 function marcasDoCartao(c: CartaoDoBoard, dados: DadosDoInicio, agora: number) {
   const marcas = new Map<string, [classe: string, pill: string]>();
   for (const s of dados.rodando.filter((x) => enderecoDe(x) === c.ref)) {
-    // No cartão estreito a marca quebra entre as palavras; da duração do `ha()`, só "menos de" se separa do "1 min".
     const duracao = ha(s.desde, agora).replace("há ", "").replace("menos\u00a0de\u00a0", "menos de ");
     marcas.set(`em execução · ${duracao}`, ["rodando", "pill-rodando"]);
   }
   for (const e of dados.aguarda.filter((x) => enderecoDe(x) === c.ref)) {
-    marcas.set(`aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[e.tipo].marca}`, [
-      "aguarda",
-      EM_ALERTA.has(e.tipo) ? "pill-falha" : "pill-aguarda",
-    ]);
+    marcas.set(`aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[e.tipo].marca}`, ["aguarda", pilulaDaPendencia(e)]);
   }
   if (c.bloqueios.length > 0) {
     const predecessoras = c.bloqueios.map((id) => `<span class="mono">${escapar(id)}</span>`).join(", ");

@@ -1,4 +1,3 @@
-// A consulta do Início: o mês, o que aguarda o Auditor, o que roda e o board das demandas em andamento, sobre um banco real.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
@@ -56,6 +55,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-301",
       motivo: "Aprovação da demanda aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "demanda",
       desde: inicioDosTempos,
       ...comum("I-301"),
     },
@@ -64,6 +64,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-302",
       motivo: "Aprovação do planejamento aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "planejamento",
       desde: inicioDosTempos,
       ...comum("I-302"),
     },
@@ -72,6 +73,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-303.R2",
       motivo: "PR #7 da rodada aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "desenvolvimento",
       desde: inicioDosTempos,
       ...comum("I-303"),
       rodada: "I-303.R2",
@@ -81,6 +83,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-303.R5",
       motivo: "PR da rodada aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "desenvolvimento",
       desde: inicioDosTempos,
       ...comum("I-303"),
       rodada: "I-303.R5",
@@ -90,6 +93,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-303.T6",
       motivo: "Tentativas esgotadas: testes falharam",
       acao_esperada: "reabrir_com_instrucao",
+      fase: "desenvolvimento",
       desde: em(6),
       ...comum("I-303"),
       rodada: "I-303.R4",
@@ -99,6 +103,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-304.T8",
       motivo: "Tentativas esgotadas",
       acao_esperada: "reabrir_com_instrucao",
+      fase: "encerramento",
       desde: em(8),
       ...comum("I-304"),
     },
@@ -108,6 +113,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       motivo:
         "A revisão integral foi rejeitada: o ticket 9 está cancelado (conclua todo o trabalho pendente antes da revisão integral)",
       acao_esperada: "reabrir_com_instrucao",
+      fase: "encerramento",
       desde: em(9),
       ...comum("I-307"),
     },
@@ -116,6 +122,7 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-309",
       motivo: "A revisão integral não começou; veja o log do serviço (journalctl --user -u fabriquinha)",
       acao_esperada: "reabrir_com_instrucao",
+      fase: "encerramento",
       desde: em(10),
       ...comum("I-309"),
     },
@@ -124,16 +131,17 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       item: "I-300.T1",
       motivo: "A conversa da sessão aguarda o Auditor",
       acao_esperada: "responder",
+      fase: "demanda",
       desde: em(40),
       ...comum("I-300"),
       sessao: "s-conversa",
     },
-    // A sessão de ajustes da R3 tem a conversa viva, e ela é a Pendência da rodada.
     {
       tipo: "dialogo_do_agente",
       item: "I-303.T3",
       motivo: "A conversa da sessão aguarda o Auditor",
       acao_esperada: "responder",
+      fase: "desenvolvimento",
       desde: em(41),
       ...comum("I-303"),
       rodada: "I-303.R3",
@@ -230,14 +238,12 @@ test("aguarda: a revisão parada vem da regra pura, com o agora do teste e sem a
       relogioFixo(agora),
       () => undefined,
     ).aguarda.filter((p) => p.demanda === "I-308");
-  // A I-308 concluiu a última rodada agora: dentro da tolerância de 2 min, nada aguarda.
   assert.deepEqual(aguarda(new Date().toISOString()), []);
   const daqui3Minutos = new Date(Date.now() + 3 * 60_000).toISOString();
   assert.deepEqual(
     aguarda(daqui3Minutos).map((p) => [p.tipo, p.motivo]),
     [["revisao_parada", "A revisão integral não começou; veja o log do serviço (journalctl --user -u fabriquinha)"]],
   );
-  // Sem sonda: a consulta nem conhece a transição que abre a revisão integral (só o agendador a abre).
   assert.doesNotMatch(readFileSync(new URL("./consulta_inicio.ts", import.meta.url), "utf8"), /iniciarRevisaoDemanda/);
   assert.equal(
     (banco.prepare("SELECT estado FROM processo_demanda WHERE demanda_id = 'I-308'").get() as { estado: string })
@@ -304,18 +310,15 @@ test("board: um cartão por demanda fora da execução e um por rodada aberta ne
       ["gate_planejamento", "I-302", undefined, undefined, undefined, 0, []],
       ["gate_pr", "I-303.R2", undefined, undefined, undefined, 0, []],
       ["ajustar_resultado", "I-303.R3", "I-303.T3", "em_execucao", "interativo", 0, []],
-      // O em execução e o falho antes do aberto, na ordem dos tickets.
       ["implementar", "I-303.R4", "I-303.T5", "em_execucao", "autonomo", 3, []],
       ["gate_pr", "I-303.R5", undefined, undefined, undefined, 0, []],
       ["encerrar_demanda", "I-304", "I-304.T8", "falhou", undefined, 0, []],
       ["revisar_demanda", "I-305", undefined, undefined, undefined, 0, ["I-303"]],
-      // Em execução sem rodada aberta: a demanda inteira no Desenvolvimento, até a revisão abrir.
       ["implementar", "I-307", undefined, undefined, undefined, 0, []],
       ["implementar", "I-308", undefined, undefined, undefined, 0, []],
       ["implementar", "I-309", undefined, undefined, undefined, 0, []],
     ],
   );
-  // Só o ticket com o pi no ar (execução aberta e grupo gravado) marca `pi_ativo`.
   assert.deepEqual(
     dados.board.filter((c) => c.ticket?.pi_ativo).map((c) => c.ticket?.ref),
     ["I-303.T5"],

@@ -1,7 +1,3 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-04 a 06 (o planejamento): reprovação e retomada da mesma sessão,
-// falha ao preparar a aprovação e demandas com os mesmos números de rodada e ticket; e a aprovação que reusa as
-// dependências do Ambiente pronto (I-313 CA-4). O cenário é montado pelos serviços
-// e pelo agendador, com banco e git reais numa raiz temporária e o pi falso; nada passa pela web.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
@@ -15,13 +11,12 @@ import {
   decidirGate,
   esperarPreparacoesDaAprovacao,
   despachoDasEtapas,
-  interromperExecucaoDemanda,
   cicloDoDespacho,
   executarAgora,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { Projeto } from "../../src/modulos/demandas/publico.ts";
 import { base, type Cenario, criarCenario, demanda, demandaAprovada, esperar, proporPlanoDoAgente } from "../apoio.ts";
-import { instalarPiFalso } from "../../apoio-testes/falsos/pi_falso.ts";
+import { instalarPiFalso, type PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import {
@@ -55,6 +50,7 @@ const agente = (execucao: number): Ator => ({ tipo: "agente", trabalho_id: `exec
 const plano = (id: string, titulo: string, rodadas = 1) => ({
   demanda_id: id,
   criterios: ["CA-1"],
+  decisoes: [],
   rodadas: Array.from({ length: rodadas }, (_, i) => ({
     demanda_id: id,
     rodada_id: i + 1,
@@ -72,12 +68,14 @@ const plano = (id: string, titulo: string, rodadas = 1) => ({
   })),
 });
 
+const PI_DO_PLANEJAMENTO: PassoPi = { eventos: [{ pausaMs: 300 }] };
+
 /**
- * Um ciclo do agendador inicia (ou retoma) o planejamento de cada demanda de `ids`; a sessão interativa fica de pé até
- * a interrupção, e o `planejar` segue em execução esperando o plano. Devolve o número da execução de cada uma.
+ * Um ciclo do agendador inicia (ou retoma) o planejamento autônomo de cada demanda de `ids`; com `planoDe`, o plano é
+ * submetido enquanto o pi roda, como o agente o faz, e o pi termina sozinho. Devolve o número da execução de cada uma.
  */
-async function ciclaPlanejamentos(c: Cenario, ids: string[]): Promise<number[]> {
-  const antes = pi.prompts().length;
+async function ciclaPlanejamentos(c: Cenario, ids: string[], planoDe?: (id: string) => object): Promise<number[]> {
+  pi.roteirizar([PI_DO_PLANEJAMENTO]);
   const fins = cicloDoDespacho(
     modulosDoCicloDeTeste(c.banco),
     c.config,
@@ -85,9 +83,8 @@ async function ciclaPlanejamentos(c: Cenario, ids: string[]): Promise<number[]> 
     liberacaoDasDemandas(c.banco),
   );
   assert.equal(fins.length, ids.length, "o ciclo deveria iniciar só o planejamento de cada demanda");
-  await esperar(() => pi.prompts().length === antes + ids.length, "o pi receber o prompt de cada planejamento");
-  for (const id of ids)
-    interromperExecucaoDemanda(modulosDoCicloDeTeste(c.banco), { demanda_id: id, ticket_id: PLANEJAR });
+  await esperar(() => pi.prompts().length === ids.length, "o pi receber o prompt de cada planejamento");
+  if (planoDe) for (const id of ids) proporPlanoDoAgente(c.banco, id, planoDe(id), agente(1));
   await Promise.all(fins);
   return ids.map((id) => carregarSessoesDoContexto(c.banco, { demanda_id: id, ticket_id: PLANEJAR }).execucoes.length);
 }
@@ -107,12 +104,10 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
   pi.roteirizar();
   const id = await demandaAprovada(c);
   const ref = { demanda_id: id, ticket_id: PLANEJAR };
-  await ciclaPlanejamentos(c, [id]);
+  await ciclaPlanejamentos(c, [id], () => plano(id, "v1"));
   const [sessao] = carregarSessoesDoContexto(c.banco, ref).sessoes;
   assert.equal(carregarSessoesDoContexto(c.banco, ref).sessoes.length, 1);
 
-  // O plano vai ao gate: o agendador não despacha nada e nenhuma rodada nasce.
-  proporPlanoDoAgente(c.banco, id, plano(id, "v1"), agente(1));
   assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
   assert.equal(
     cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, despachoDasEtapas(), liberacaoDasDemandas(c.banco))
@@ -121,7 +116,6 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
   );
   semDesenvolvimento(c, id);
 
-  // Reprovado: volta a `planejar` com o motivo, o `planejar` segue em execução e o agendador o retoma.
   await decidirPlanejamento(c.banco, id, { resultado: "reprovado", motivo: "faltam critérios na rodada 1" });
   assert.equal(demanda(c, id).demanda.estado, "planejar");
   assert.deepEqual(
@@ -131,9 +125,8 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
     [["reprovado", "faltam critérios na rodada 1"]],
   );
   semDesenvolvimento(c, id);
-  assert.deepEqual(await ciclaPlanejamentos(c, [id]), [2]);
+  assert.deepEqual(await ciclaPlanejamentos(c, [id], () => plano(id, "v2")), [2]);
 
-  // Mesma sessão (e conversa) retomada com o motivo; o ticket de planejamento é o mesmo, sem outro `planejar`.
   const estado = carregarSessoesDoContexto(c.banco, ref);
   assert.deepEqual(estado.sessoes, [sessao]);
   assert.deepEqual(
@@ -144,8 +137,6 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
   assert.equal(demanda(c, id).tickets.filter((x) => x.etapa === "planejar").length, 1);
   semDesenvolvimento(c, id);
 
-  // Reenviado e aprovado: só agora o desenvolvimento existe.
-  proporPlanoDoAgente(c.banco, id, plano(id, "v2"), agente(2));
   await decidirPlanejamento(c.banco, id, { resultado: "aprovado" });
   const ag = demanda(c, id);
   assert.equal(ag.demanda.estado, "em_execucao");
@@ -164,7 +155,6 @@ test("CA-SDLC-05: falha ao preparar a worktree de uma rodada na aprovação do p
   const c = criarCenario(t);
   pi.roteirizar();
   const id = await demandaAprovada(c);
-  // A preparação só falha na worktree da rodada 2, depois da demanda e da rodada 1.
   const quebra = join(c.raiz, "quebra");
   const { banco, projeto } = c;
   const projetoDoCenario = montarDemandasDoBanco(banco).projeto(projeto);
@@ -178,8 +168,7 @@ test("CA-SDLC-05: falha ao preparar a worktree de uma rodada na aprovação do p
       },
     }),
   );
-  await ciclaPlanejamentos(c, [id]);
-  proporPlanoDoAgente(banco, id, plano(id, "r", 2), agente(1));
+  await ciclaPlanejamentos(c, [id], () => plano(id, "r", 2));
   writeFileSync(quebra, "");
 
   await decidirPlanejamento(banco, id, { resultado: "aprovado", nota: 4 });
@@ -201,18 +190,17 @@ test("CA-SDLC-06: duas demandas com rodada_id 1 e ticket_id 1 não cruzam leitur
   pi.roteirizar();
   const a = await demandaAprovada(c);
   const b = await demandaAprovada(c);
-  assert.deepEqual(await ciclaPlanejamentos(c, [a, b]), [1, 1]);
+  const tituloDoPlano = new Map([
+    [a, "A-v1"],
+    [b, "B"],
+  ]);
+  assert.deepEqual(await ciclaPlanejamentos(c, [a, b], (id) => plano(id, tituloDoPlano.get(id) ?? "")), [1, 1]);
 
-  // A é reprovada uma vez e reenviada (decisão só dela); B, no gate, não é tocada pelo ciclo que retoma A.
-  proporPlanoDoAgente(c.banco, a, plano(a, "A-v1"), agente(1));
-  proporPlanoDoAgente(c.banco, b, plano(b, "B"), agente(2));
   await decidirPlanejamento(c.banco, a, { resultado: "reprovado", motivo: "refaça" });
-  assert.deepEqual(await ciclaPlanejamentos(c, [a]), [2]);
-  proporPlanoDoAgente(c.banco, a, plano(a, "A"), agente(3));
+  assert.deepEqual(await ciclaPlanejamentos(c, [a], () => plano(a, "A")), [2]);
   await decidirPlanejamento(c.banco, b, { resultado: "aprovado" });
   await decidirPlanejamento(c.banco, a, { resultado: "aprovado" });
 
-  // Leitura: o mesmo (rodada 1, ticket 1) em cada demanda, com o conteúdo da própria.
   const dono = (id: string) => {
     const ag = demanda(c, id);
     for (const x of [...ag.rodadas, ...ag.tickets, ...ag.decisoes, ...ag.evidencias]) assert.equal(x.demanda_id, id);
@@ -230,21 +218,18 @@ test("CA-SDLC-06: duas demandas com rodada_id 1 e ticket_id 1 não cruzam leitur
     assert.equal(ag.tickets[0]?.ticket_id, 1);
     assert.equal(ag.tickets.find((x) => x.etapa === "implementar")?.titulo, `${titulo.slice(0, -2)} t1`);
   }
-  // Decisão: a reprovação do planejamento de A não aparece em B; cada uma numera as suas a partir de 1.
   const reprovacoes = (id: string) => dono(id).decisoes.filter((d) => d.resultado === "reprovado").length;
   assert.deepEqual([reprovacoes(a), reprovacoes(b)], [1, 0]);
   assert.deepEqual(
     [a, b].map((id) => Math.min(...dono(id).decisoes.map((d) => d.decisao_id))),
     [1, 1],
   );
-  // Evidência: cada plano é da própria demanda e do próprio `planejar`.
   const planos = (id: string) =>
     dono(id)
       .evidencias.filter((e) => e.tipo === "plano")
       .map((e) => (e.dados as { rodadas: { titulo: string }[] }).rodadas[0]?.titulo);
   assert.deepEqual([planos(a), planos(b)], [["A 1"], ["B 1"]]);
 
-  // Escrita: falhar o implementar de A (rodada 1) não toca em nada de B.
   const antesB = demanda(c, b);
   const tA = dono(a).tickets.find((x) => x.etapa === "implementar");
   pi.roteirizar([{ sai: { codigo: 1, stderr: "falha do pi falso" } }]);
@@ -259,7 +244,6 @@ test("CA-SDLC-06: duas demandas com rodada_id 1 e ticket_id 1 não cruzam leitur
   assert.deepEqual(demanda(c, b), antesB);
   assert.equal(dono(b).tickets.find((x) => x.etapa === "implementar")?.estado, "aberto");
 
-  // FKs: referência a demanda, rodada ou ticket que a demanda não tem é rejeitada pelo banco.
   const agora = "2026-01-01T00:00:00.000Z";
   const recusa = (sql: string, ...args: (string | number)[]) => {
     assert.throws(() => c.banco.prepare(sql).run(...args), /FOREIGN KEY/);
@@ -309,7 +293,6 @@ test("I-313 CA-4: aprovar o planejamento de duas rodadas com o Ambiente pronto n
   const c = criarCenario(t);
   pi.roteirizar();
   const { banco, projeto, repo } = c;
-  // A branch base com o package.json e o lockfile que a imagem do Ambiente já instalou em `/dependencias`.
   const dependenciasDaImagem = join(c.raiz, "dependencias");
   mkdirSync(join(dependenciasDaImagem, "node_modules"), { recursive: true });
   const arquivosDeDependenciasDaBase = { "package.json": "{}", "package-lock.json": "lock-da-base" };
@@ -333,8 +316,7 @@ test("I-313 CA-4: aprovar o planejamento de duas rodadas com o Ambiente pronto n
     }),
   );
   const id = await demandaAprovada(c);
-  await ciclaPlanejamentos(c, [id]);
-  proporPlanoDoAgente(banco, id, plano(id, "r", 2), agente(1));
+  await ciclaPlanejamentos(c, [id], () => plano(id, "r", 2));
 
   const inicio = performance.now();
   await decidirPlanejamento(banco, id, { resultado: "aprovado", nota: 4 });
