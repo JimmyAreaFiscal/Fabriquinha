@@ -53,7 +53,7 @@ test("comandoQueEscreveDiretorioAtual: escreve o diretório em que o shell roda"
   assert.equal(comandoQueEscreveDiretorioAtual(windows), "(Get-Location).Path");
   const { programa, argumentos } = plataformaDoSistema().comandoDoShell(comandoQueEscreveDiretorioAtual());
   const resultado = spawnSync(programa, [...argumentos], { cwd: raiz, encoding: "utf8", windowsHide: true });
-  assert.equal(realpathSync(resultado.stdout.trim()), realpathSync(raiz));
+  assert.equal(realpathSync.native(resultado.stdout.trim()), realpathSync.native(raiz));
 });
 
 test("comandoQueImprimeVariavelDeAmbiente: recusa nome que não é de variável", () => {

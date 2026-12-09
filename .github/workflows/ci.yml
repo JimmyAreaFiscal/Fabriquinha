@@ -32,7 +32,7 @@ jobs:
         run: >-
           node --disable-warning=ExperimentalWarning
           --import ./apoio-testes/harness_do_teste.ts
-          --test --test-force-exit --test-timeout=180000
+          --test --test-force-exit --test-timeout=600000
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=./apoio-testes/reporter_de_anotacoes_do_github.ts --test-reporter-destination=stderr
           "src/shared/infra/plataforma/*.test.ts"

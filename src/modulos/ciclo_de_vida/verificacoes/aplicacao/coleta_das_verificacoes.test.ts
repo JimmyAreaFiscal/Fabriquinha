@@ -65,7 +65,7 @@ await once(servidor, "listening");
 
 after(() => {
   servidor.close();
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
 });
 beforeEach(() => {
   status = "UP";
