@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import "../src/server/system/banco_da_fabriquinha.ts";
 import { ligarGestaoDeAmbientesNosModulos } from "./falsos/ambiente_falso.ts";
+import { lancadorDoPiFalso } from "./falsos/pi_falso.ts";
 
 // As telas formatam datas no fuso local, e os testes esperam o de São Paulo; sem isto, a máquina em UTC os reprova.
 process.env.TZ ??= "America/Sao_Paulo";
@@ -28,6 +29,10 @@ if (process.env.PI_CODING_AGENT_DIR === undefined) {
 // home vazio; quem precisa de credencial grava a sua.
 const homeDosTestes = mkdtempSync(join(tmpdir(), "fabriquinha-home-"));
 process.env.HOME = homeDosTestes;
+process.env.USERPROFILE = homeDosTestes;
+process.env.GIT_CONFIG_COUNT = "1";
+process.env.GIT_CONFIG_KEY_0 = "core.autocrlf";
+process.env.GIT_CONFIG_VALUE_0 = "false";
 process.on("exit", () => {
   rmSync(homeDosTestes, { recursive: true, force: true });
 });
@@ -38,7 +43,7 @@ process.env.TZ ??= "America/Sao_Paulo";
 
 // Nenhum teste roda o pi de verdade: sem `FABRIQUINHA_PI`, vale o pi falso sem roteiro, de quem o serviço que sobe lê o
 // catálogo de preços. Quem precisa de outro roteiro instala o seu (`instalarPiFalso`).
-process.env.FABRIQUINHA_PI ??= join(import.meta.dirname, "falsos", "pi_falso.ts");
+process.env.FABRIQUINHA_PI ??= lancadorDoPiFalso();
 
 // Sem a composição, o trabalho roda no host local; quem precisa de outro Ambiente liga a sua gestão.
 ligarGestaoDeAmbientesNosModulos();

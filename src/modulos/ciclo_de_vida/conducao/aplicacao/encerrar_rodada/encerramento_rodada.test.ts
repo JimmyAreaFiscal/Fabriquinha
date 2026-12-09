@@ -20,6 +20,7 @@ import { anexosDaDemanda, schemaDoTipo } from "../../../evidencias/publico.ts";
 import { conferirEncerramentoRodada } from "./encerramento_rodada.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { PULAR_CONSULTA_DO_PI_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 
 const conferir = (banco: DatabaseSync, ref: typeof REF) =>
   conferirEncerramentoRodada(modulosDoCicloDeTeste(banco), relogioFixo("2026-01-01T00:00:00.000Z"), ref);
@@ -311,27 +312,31 @@ test("pré-condições: rodada fora de encerramento, rodada ou ticket inexistent
   assert.deepEqual(hospedagem.chamadas(), []);
 });
 
-test("corpo além do limite da hospedagem: o pi padrão resume a demanda e o custo, e as seções do mensagem_pr ficam inteiras", async () => {
-  const { c, banco, evidencia, piFalso } = await cenario({ descricao: `longa${"x".repeat(75)} `.repeat(900) });
-  piFalso.roteirizar([{ chamadaUnica: { saida: "Resumo da I-206." } }]);
+test(
+  "corpo além do limite da hospedagem: o pi padrão resume a demanda e o custo, e as seções do mensagem_pr ficam inteiras",
+  { skip: PULAR_CONSULTA_DO_PI_NO_WINDOWS },
+  async () => {
+    const { c, banco, evidencia, piFalso } = await cenario({ descricao: `longa${"x".repeat(75)} `.repeat(900) });
+    piFalso.roteirizar([{ chamadaUnica: { saida: "Resumo da I-206." } }]);
 
-  await conferir(banco, REF);
+    await conferir(banco, REF);
 
-  const corpo = hospedagem.prs()[0]?.corpo ?? "";
-  assert.ok(corpo.length <= 65_536);
-  assert.ok(corpo.startsWith(`${MARCA}\n\n## Contexto (resumido)\n\nResumo da I-206.\n\n## O que mudou`));
-  assert.match(corpo, /## Como revisar\n\n1\. Leia o diff\./);
-  assert.doesNotMatch(corpo, /longa/);
-  const resumo = piFalso
-    .registro()
-    .filter((entrada) => entrada.evento === "chamada_unica")
-    .map((entrada) => entrada.argv?.at(-1))
-    .find((prompt) => prompt?.startsWith("Resuma"));
-  assert.match(String(resumo), /## Por quê[\s\S]*longa[\s\S]*## Autoria e custo/);
-  assert.doesNotMatch(String(resumo), /## Como revisar/);
-  assert.equal((evidencia("pr_aberto")?.dados as { condensado: boolean }).condensado, true);
-  assert.doesNotMatch(readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.R2.log"), "utf8"), /não resumiu/);
-});
+    const corpo = hospedagem.prs()[0]?.corpo ?? "";
+    assert.ok(corpo.length <= 65_536);
+    assert.ok(corpo.startsWith(`${MARCA}\n\n## Contexto (resumido)\n\nResumo da I-206.\n\n## O que mudou`));
+    assert.match(corpo, /## Como revisar\n\n1\. Leia o diff\./);
+    assert.doesNotMatch(corpo, /longa/);
+    const resumo = piFalso
+      .registro()
+      .filter((entrada) => entrada.evento === "chamada_unica")
+      .map((entrada) => entrada.argv?.at(-1))
+      .find((prompt) => prompt?.startsWith("Resuma"));
+    assert.match(String(resumo), /## Por quê[\s\S]*longa[\s\S]*## Autoria e custo/);
+    assert.doesNotMatch(String(resumo), /## Como revisar/);
+    assert.equal((evidencia("pr_aberto")?.dados as { condensado: boolean }).condensado, true);
+    assert.doesNotMatch(readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.R2.log"), "utf8"), /não resumiu/);
+  },
+);
 
 test("corpo além do limite e o pi sem resumo: o PR vai sem o contexto, e o log diz por quê", async () => {
   const { c, banco } = await cenario({ descricao: `longa${"x".repeat(75)} `.repeat(900) });

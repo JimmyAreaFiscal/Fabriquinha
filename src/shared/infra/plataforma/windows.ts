@@ -1,5 +1,14 @@
 import { spawnSync, type SpawnSyncOptions, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import {
+  type BigIntStats,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  openSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { userInfo } from "node:os";
 import { win32 } from "node:path";
 import { ErroDeRegra } from "../../nucleo/erros.ts";
@@ -151,7 +160,35 @@ export function criarWindows({
         );
       }
     },
+    sincronizarDiretorio: () => undefined,
+    abrirArquivoSemSeguirLink(caminho) {
+      if (lstatSync(caminho).isSymbolicLink()) {
+        throw Object.assign(new Error(`ELOOP: link simbólico, open '${caminho}'`), { code: "ELOOP" });
+      }
+      return openSync(caminho, "r");
+    },
+    caminhoDoArquivoAberto(descritor, caminho) {
+      const aberto = fstatSync(descritor, { bigint: true });
+      const caminhoReal = caminhoRealDoMesmoArquivo(caminho, aberto);
+      if (caminhoReal === undefined) throw arquivoTrocadoDuranteAAbertura(caminho);
+      return caminhoReal;
+    },
+    criarArquivoEspecialSemEscritor: (caminho) => win32.join(win32.dirname(caminho), "NUL"),
   };
 }
+
+/** O Node não dá o caminho de um descritor no Windows: o nome só vale se ainda apontar para o mesmo arquivo (volume e índice) que o descritor abriu. */
+function caminhoRealDoMesmoArquivo(caminho: string, aberto: BigIntStats): string | undefined {
+  try {
+    const caminhoReal = realpathSync.native(caminho);
+    const nomeAgora = statSync(caminhoReal, { bigint: true });
+    return nomeAgora.dev === aberto.dev && nomeAgora.ino === aberto.ino ? caminhoReal : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const arquivoTrocadoDuranteAAbertura = (caminho: string): ErroDeRegra =>
+  new ErroDeRegra(`${caminho} mudou durante a abertura`, "não troque o arquivo enquanto ele é anexado e tente de novo");
 
 export const windows = criarWindows();

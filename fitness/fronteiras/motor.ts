@@ -108,6 +108,7 @@ function lugarDoArquivo(caminhoRelativoASrc: string, arquitetura: Arquitetura): 
       ...semPapel,
     };
   if (grupo !== "modulos" || primeiro === undefined) return { ...naMatriz(""), ...semPapel };
+  if (resto.length === 0) return semPapel;
   const regras = arquitetura.dominios[primeiro];
   if (regras && ehDominioDeModulos(primeiro)) return lugarNoDominio(primeiro, regras, resto);
   return { ...semPapel, foraDaOrganizacao: `domínio ${primeiro} não declarado em fitness/fronteiras/dominios/` };
@@ -446,7 +447,7 @@ export function acharToquesForaDoDono(
     .filter((arquivo) => !pastasIgnoradas.some((pasta) => arquivo.startsWith(pasta)))
     .flatMap((arquivo) =>
       [...acharTabelasTocadas(lerFonte(src, arquivo), tabelas)]
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
         .map((tabela) => ({ arquivo, tabela, dono: donoDeCadaTabela[tabela] ?? "" }))
         .filter(({ dono }) => !arquivo.startsWith(pastaDoArmazenamentoDoDono(dono))),
     );

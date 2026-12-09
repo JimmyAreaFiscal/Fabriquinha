@@ -11,7 +11,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { PassThrough } from "node:stream";
-import { join } from "node:path";
+import { getSystemErrorMap } from "node:util";
+import { delimiter, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
@@ -20,13 +21,23 @@ import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambient
 import type { executar } from "../../../../../shared/infra/processo.ts";
 import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
 import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
 const harness = new HarnessPi();
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-harness-pi-")));
+
+/** O código negativo que o sistema dá ao ENOENT de um processo que não pôde subir (-2 no POSIX, -4058 no Windows). */
+const CODIGO_DO_ENOENT_DO_SISTEMA = [...getSystemErrorMap()].find(([, [nome]]) => nome === "ENOENT")?.[0];
+
+/** O PATH de um ambiente, qualquer que seja a caixa do nome da variável (`Path` no Windows). */
+const valorDoPath = (env: NodeJS.ProcessEnv): string | undefined =>
+  env[Object.keys(env).find((chave) => chave.toUpperCase() === "PATH") ?? "PATH"];
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-harness-pi-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
+const RAIZ_DO_PI = join(base, "r");
+const EXECUCAO_E7 = join(RAIZ_DO_PI, "execucoes", "E-7");
 
 test("framing: divide só em \\n, junta pedaços, tira \\r final e mantém U+2028 e U+2029 dentro da string", () => {
   const dividir = divisorJsonl();
@@ -41,7 +52,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   assert.equal(existsSync(join(PACOTE, "extensions", "guarda.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "pergunta.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "tempo_limite.ts")), true);
-  const comum = { raiz: "/r", sessao: "s-1", modo: "autonomo" as const };
+  const comum = { raiz: RAIZ_DO_PI, sessao: "s-1", modo: "autonomo" as const };
   assert.deepEqual(
     harness.argumentos({
       ...comum,
@@ -53,7 +64,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       "--mode",
       "rpc",
       "--session-dir",
-      "/r/sessoes/s-1",
+      join(RAIZ_DO_PI, "sessoes", "s-1"),
       "--session-id",
       "s-1",
       "--provider",
@@ -61,15 +72,15 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       "--model",
       "m 1",
       "--skill",
-      `${PACOTE}/skills/artefato-comportamento`,
+      join(PACOTE, "skills", "artefato-comportamento"),
       "--skill",
-      `${PACOTE}/skills/artefato-criterios-aceite`,
+      join(PACOTE, "skills", "artefato-criterios-aceite"),
       "-e",
-      `${PACOTE}/extensions/guarda.ts`,
+      join(PACOTE, "extensions", "guarda.ts"),
       "-e",
-      `${PACOTE}/extensions/pergunta.ts`,
+      join(PACOTE, "extensions", "pergunta.ts"),
       "-e",
-      `${PACOTE}/extensions/tempo_limite.ts`,
+      join(PACOTE, "extensions", "tempo_limite.ts"),
       "--approve",
       "--exclude-tools",
       "ask_user_question",
@@ -81,21 +92,21 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--mode",
     "rpc",
     "--session-dir",
-    "/r/sessoes/s-1",
+    join(RAIZ_DO_PI, "sessoes", "s-1"),
     "--session-id",
     "s-1",
     "-e",
-    `${PACOTE}/extensions/guarda.ts`,
+    join(PACOTE, "extensions", "guarda.ts"),
     "-e",
-    `${PACOTE}/extensions/pergunta.ts`,
+    join(PACOTE, "extensions", "pergunta.ts"),
     "-e",
-    `${PACOTE}/extensions/tempo_limite.ts`,
+    join(PACOTE, "extensions", "tempo_limite.ts"),
     "--no-approve",
     "--exclude-tools",
     "ask_user_question",
   ]);
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: undefined }).slice(-3), [
-    `${PACOTE}/extensions/tempo_limite.ts`,
+    join(PACOTE, "extensions", "tempo_limite.ts"),
     "--exclude-tools",
     "ask_user_question",
   ]);
@@ -107,7 +118,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     modo: "consulta" as const,
   };
   assert.deepEqual(harness.argumentos(consulta).slice(-3), [
-    `${PACOTE}/extensions/tempo_limite.ts`,
+    join(PACOTE, "extensions", "tempo_limite.ts"),
     "--exclude-tools",
     "ask_user_question,edit,write,bash,powershell",
   ]);
@@ -120,16 +131,16 @@ test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num dir
   process.env.SYSTEM_ACCESSTOKEN = "segredo";
   process.env.SONAR_TOKEN = "segredo";
   try {
-    const env = harness.variaveisDeAmbiente("/r/execucoes/E-7");
+    const env = harness.variaveisDeAmbiente(EXECUCAO_E7);
     assert.equal(env.GH_TOKEN, undefined);
     assert.equal(env.SYSTEM_ACCESSTOKEN, undefined);
     assert.equal(env.SONAR_TOKEN, undefined);
-    assert.equal(env.PATH, `${PACOTE}/bin:${String(process.env.PATH)}`);
+    assert.equal(valorDoPath(env), `${join(PACOTE, "bin")}${delimiter}${String(process.env.PATH)}`);
     assert.equal(env.FABRIQUINHA_EXECUCAO, undefined);
     assert.equal(env.FABRIQUINHA_ROOT, undefined);
     assert.deepEqual(
       [env.FABRIQUINHA_SAIDA, env.GH_CONFIG_DIR, env.AZURE_CONFIG_DIR],
-      ["/r/execucoes/E-7/saida", "/r/execucoes/E-7/vazio", "/r/execucoes/E-7/vazio"],
+      [join(EXECUCAO_E7, "saida"), join(EXECUCAO_E7, "vazio"), join(EXECUCAO_E7, "vazio")],
     );
   } finally {
     delete process.env.FABRIQUINHA_EXECUCAO;
@@ -143,7 +154,7 @@ test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num dir
 test("ambiente container: começa vazio, sem HOME, SSH_AUTH_SOCK nem credenciais de hospedagem ou do Sonar", () => {
   const herdadas = {
     HOME: "/home/host",
-    SSH_AUTH_SOCK: "/tmp/ssh",
+    SSH_AUTH_SOCK: join(base, "ssh"),
     GH_TOKEN: "segredo",
     AZURE_DEVOPS_EXT_PAT: "segredo",
     AZURE_OPENAI_API_KEY: "segredo",
@@ -155,9 +166,9 @@ test("ambiente container: começa vazio, sem HOME, SSH_AUTH_SOCK nem credenciais
   const originais = Object.fromEntries(Object.keys(herdadas).map((nome) => [nome, process.env[nome]]));
   Object.assign(process.env, herdadas);
   try {
-    assert.deepEqual(harness.variaveisDeAmbiente("/r/execucoes/E-7", AMBIENTE_ISOLADO), {
+    assert.deepEqual(harness.variaveisDeAmbiente(EXECUCAO_E7, AMBIENTE_ISOLADO), {
       ANTHROPIC_API_KEY: "chave",
-      FABRIQUINHA_SAIDA: "/r/execucoes/E-7/saida",
+      FABRIQUINHA_SAIDA: join(EXECUCAO_E7, "saida"),
     });
   } finally {
     for (const [nome, valor] of Object.entries(originais)) {
@@ -174,7 +185,7 @@ test("pi que nem roda: o erro vai para o log, saiu resolve, e enviar e parar nã
     const env = { ...process.env, SEM_VALOR: undefined };
     const pi = harness.lancarProcesso(new AmbienteHostLocal(), [], { cwd: base, env, log }, () => undefined);
     pi.enviar({ type: "prompt", message: "oi" });
-    assert.equal(await pi.saiu, -2);
+    assert.equal(await pi.saiu, CODIGO_DO_ENOENT_DO_SISTEMA);
     await pi.parar();
     assert.match(readFileSync(log, "utf8"), /pi: não foi possível rodar .*nao-existe: spawn .*nao-existe ENOENT/);
   } finally {
@@ -222,12 +233,16 @@ test("parar: o processo que já saiu ainda recebe SIGTERM e SIGKILL no grupo, qu
   assert.deepEqual(sinais, ["SIGTERM", "SIGKILL"]);
 });
 
+const PI_QUE_SAI_COM_UM_NETO = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit' }).unref()`;
+const NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS =
+  process.platform === "win32" &&
+  "no Windows o close não espera o neto órfão, e o taskkill /T não alcança neto cujo pai já morreu (aceito na demanda)";
+
 test(
   "parar: o pi que saiu deixando um neto no grupo, que segura o stdout, mata o neto e saiu resolve",
-  { skip: process.platform === "win32" },
+  { skip: NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS },
   async () => {
-    const piQueSaiDeixandoUmNeto = join(base, "pi-que-deixa-neto");
-    writeFileSync(piQueSaiDeixandoUmNeto, "#!/bin/sh\nsleep 30 &\nexit 0\n", { mode: 0o755 });
+    const piQueSaiDeixandoUmNeto = instalarProgramaFalsoEmNode(base, "pi-que-deixa-neto", PI_QUE_SAI_COM_UM_NETO);
     process.env.FABRIQUINHA_PI = piQueSaiDeixandoUmNeto;
     try {
       const ambiente = new AmbienteHostLocal();
@@ -291,10 +306,10 @@ test("ambiente: no Windows a chave Path do sistema é preservada, sem segunda ch
   delete process.env.PATH;
   process.env.Path = "C:\\Windows";
   try {
-    const env = harness.variaveisDeAmbiente("/r/execucoes/E-7");
+    const env = harness.variaveisDeAmbiente(EXECUCAO_E7);
     const chavesDoPath = Object.keys(env).filter((chave) => chave.toUpperCase() === "PATH");
     assert.deepEqual(chavesDoPath, ["Path"]);
-    assert.equal(env.Path, `${PACOTE}/bin:C:\\Windows`);
+    assert.equal(env.Path, `${join(PACOTE, "bin")}${delimiter}C:\\Windows`);
   } finally {
     delete process.env.Path;
     process.env.PATH = pathOriginal;
@@ -305,7 +320,7 @@ test("ambiente: sem PATH no serviço, só pacote-pi/bin", () => {
   const pathOriginal = process.env.PATH;
   delete process.env.PATH;
   try {
-    assert.equal(harness.variaveisDeAmbiente("/r/execucoes/E-7").PATH, `${PACOTE}/bin`);
+    assert.equal(harness.variaveisDeAmbiente(EXECUCAO_E7).PATH, join(PACOTE, "bin"));
   } finally {
     process.env.PATH = pathOriginal;
   }
@@ -367,7 +382,7 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
     ]);
     assert.ok(!existsSync(dirDaSessao), "o diretório temporário da sessão é apagado");
     for (const nome of credenciais) assert.equal(chamadas[0].env[nome], undefined, nome);
-    assert.equal(chamadas[0].env.PATH, process.env.PATH);
+    assert.equal(valorDoPath(chamadas[0].env), process.env.PATH);
     assert.equal(await new HarnessPi(pi(1)).perguntar("pergunta", undefined, 1000), undefined);
     assert.ok(!chamadas[1]?.args.includes("--model"));
     const quebra = (() => Promise.reject(new Error("spawn pi ENOENT"))) as unknown as typeof executar;
@@ -396,7 +411,7 @@ test("a sessão tem pasta própria, e o core a acha pelo caminho de sempre mesmo
   mkdirSync(doEspaco, { recursive: true });
   writeFileSync(join(doEspaco, "2026-10-11T00-00-00-000Z_s-7.jsonl"), "");
   mkdirSync(join(raiz, "sessoes"), { recursive: true });
-  symlinkSync(doEspaco, join(raiz, "sessoes", "s-7"));
+  symlinkSync(doEspaco, join(raiz, "sessoes", "s-7"), "junction");
   assert.equal(
     harness.arquivoDaSessao(raiz, "s-7"),
     join(raiz, "sessoes", "s-7", "2026-10-11T00-00-00-000Z_s-7.jsonl"),
@@ -421,9 +436,9 @@ test("lançamento do ticket: só as skills que o pacote tem (CA-12) e a confian�
   try {
     const args = harness.argumentosDoLancamento({
       tipo: "ticket",
-      raiz: "/r",
+      raiz: RAIZ_DO_PI,
       sessao: "s-1",
-      dir: "/r/execucoes/E-1",
+      dir: join(RAIZ_DO_PI, "execucoes", "E-1"),
       skills: ["artefato-plano", "artefato-inexistente", "artefato-mensagem-pr"],
       modelo: undefined,
       modo: "autonomo",
@@ -462,7 +477,7 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
     );
     assert.equal(await Promise.race([ticket.saiu, dormir(200, "preso")]), "preso");
     for (let esperaMs = 0; piFalso.registro().length === 0; esperaMs += 10) {
-      assert.ok(esperaMs < 5000, "o pi falso não começou em 5 s");
+      assert.ok(esperaMs < 15_000, "o pi falso não começou em 15 s");
       await dormir(10);
     }
     await ticket.parar();

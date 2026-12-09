@@ -69,7 +69,7 @@ function submeterVerificacao(
   verificacao: RegistroDaVerificacao,
 ): Recusa | undefined {
   const { tipo, dados, logs } = verificacao;
-  const saida = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
+  const saida = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
   try {
     // O Sonar devolve `logs: []`; o relatório (`dados`) vira o anexo, para a evidência nunca ficar sem log.
     const anexos = (logs.length ? logs : [{ nome: `${tipo}.log`, texto: JSON.stringify(dados, null, 2) }]).map(

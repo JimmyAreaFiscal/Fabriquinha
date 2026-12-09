@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { type TestContext, test } from "node:test";
+import { type TestContext, test as testeDoNode } from "node:test";
 import { Endereco } from "../../etapas/publico.ts";
 import { carregarDemanda } from "../../processo/publico.ts";
 import { espacoDoTicket } from "../../../repositorio/publico.ts";
@@ -13,7 +13,7 @@ import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_d
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
   AmbienteFalso,
@@ -36,6 +36,10 @@ import { commitarArquivo, rodarGit } from "../../../../../apoio-testes/repositor
 import { limitarTempoDoPi } from "../../../../../apoio-testes/falsos/limite_do_pi.ts";
 import { devolverAmbienteDoEspaco, devolverAmbienteSeOTicketEsperaOHumano } from "./devolucao_do_ambiente.ts";
 import { projetosCadastrados } from "./projetos_cadastrados.ts";
+
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
 
 /** A demanda I-1 com imagem do Ambiente no projeto e o conjunto fixo de `capacidade` containers ligado aos módulos. */
 async function cenarioComConjunto(

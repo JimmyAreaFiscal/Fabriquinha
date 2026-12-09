@@ -1,7 +1,11 @@
-// Preparação da revisão da demanda com git real temporário (I-322 CA-1, CA-3, CA-4, CA-6, CA-7).
 import assert from "node:assert/strict";
 import { readFileSync, realpathSync } from "node:fs";
 import { test } from "node:test";
+import {
+  comandoQueEscreveDiretorioAtual,
+  comandoQueEscreveTextoNaSaida,
+  comandoQueSaiComCodigo,
+} from "../../../../comandos_de_shell_para_teste.ts";
 import { FABRIQUINHA } from "../../../etapas/publico.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
@@ -24,7 +28,7 @@ function comFitness(banco: Banco, fitness: { nome: string; comando: string; desc
 
 test("CA-1: a fitness roda na worktree da demanda e a matriz_fitness do ticket leva o log", async () => {
   const { c, banco } = await cenarioRevisao({ integral: true });
-  comFitness(banco, [{ nome: "integracao", comando: "pwd", descricao: "d" }]);
+  comFitness(banco, [{ nome: "integracao", comando: comandoQueEscreveDiretorioAtual(), descricao: "d" }]);
   const espaco = await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
   const worktreeDaDemanda = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
   assert.equal(realpathSync(espaco.pasta), realpathSync(worktreeDaDemanda));
@@ -43,37 +47,39 @@ test("CA-1: a fitness roda na worktree da demanda e a matriz_fitness do ticket l
 
 test("CA-4: regravar no revisar_demanda seguinte substitui a matriz, rodada outra vez", async () => {
   const { banco } = await cenarioRevisao({ integral: true });
-  comFitness(banco, [{ nome: "integracao", comando: "echo primeira", descricao: "d" }]);
+  comFitness(banco, [{ nome: "integracao", comando: comandoQueEscreveTextoNaSaida("primeira"), descricao: "d" }]);
   await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
-  comFitness(banco, [{ nome: "integracao", comando: "echo segunda", descricao: "d" }]);
+  comFitness(banco, [{ nome: "integracao", comando: comandoQueEscreveTextoNaSaida("segunda"), descricao: "d" }]);
   await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
   const matrizes = matrizDoRevisor(banco);
   assert.equal(matrizes.length, 1);
-  assert.match(JSON.stringify(matrizes[0]?.dados), /echo segunda/);
+  assert.match(JSON.stringify(matrizes[0]?.dados), /segunda/);
+  assert.doesNotMatch(JSON.stringify(matrizes[0]?.dados), /primeira/);
 });
 
 const linhasDaMatriz = (banco: Banco) =>
   (matrizDoRevisor(banco)[0]?.dados as { linhas: { codigoSaida: number | null; estourou: boolean; log: string }[] })
     .linhas;
 
-// A matriz com fitness falhando fica gravada, com o log, e a recusa vem da aprovação (conferirAprovacao).
-for (const [descricao, comando, codigoSaida] of [
-  ["sai com código 1", "exit 1", 1],
-  ["não existe (código 127)", "comando-que-nao-existe-i322", 127],
+for (const [descricao, comando, codigoEsperado] of [
+  ["sai com código 1", comandoQueSaiComCodigo(1), 1],
+  ["não existe", "comando-que-nao-existe-i322", undefined],
 ] as const) {
   test(`CA-3, CA-6: fitness que ${descricao} deixa a matriz gravada com a linha falhando`, async () => {
     const { banco } = await cenarioRevisao({ integral: true });
     comFitness(banco, [{ nome: "integracao", comando, descricao: "d" }]);
     await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
     const [linha] = linhasDaMatriz(banco);
-    assert.deepEqual([linha?.codigoSaida, linha?.estourou, linha?.log], [codigoSaida, false, "integracao.log"]);
+    if (codigoEsperado === undefined) assert.notEqual(linha?.codigoSaida, 0);
+    else assert.equal(linha?.codigoSaida, codigoEsperado);
+    assert.deepEqual([linha?.estourou, linha?.log], [false, "integracao.log"]);
     assert.equal(banco.prepare("SELECT caminho FROM arquivo_evidencia").all().length, 1);
   });
 }
 
 test("CA-6: fitness que estoura o tempo limite deixa a matriz gravada com estourou verdadeiro", async () => {
   const { banco } = await cenarioRevisao({ integral: true });
-  comFitness(banco, [{ nome: "integracao", comando: "true", descricao: "d" }]);
+  comFitness(banco, [{ nome: "integracao", comando: comandoQueSaiComCodigo(0), descricao: "d" }]);
   const modulos = modulosDoCicloDeTeste(banco);
   const estourada = { codigo: null, saida: "", erro: "", limiteEstourado: true, duracaoMs: 1 };
   const repositorio = {

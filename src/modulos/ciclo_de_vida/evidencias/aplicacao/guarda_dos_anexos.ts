@@ -1,10 +1,11 @@
 // A guarda dos anexos de uma evidência (F3 §5, passos 4 e 6): origem, classe e limite de cada arquivo, e a guarda.
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readlinkSync, readSync, realpathSync } from "node:fs";
+import { closeSync, fstatSync, readSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { guardarArquivos } from "../../../../shared/armazenamento/arquivos.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { type Classe, LIMITE, MIME_HTML, MIME_TEXTO, type RegraArquivos } from "../nucleo/schemas.ts";
 
 /** Um anexo guardado por conteúdo (F2 §5.1); `nome` é o nome original, que o `dados` referencia. */
@@ -87,7 +88,7 @@ const dentro = (raiz: string, alvo: string) => relative(raiz, alvo).split(sep)[0
 /** A origem sem links: o caminho do descritor vem resolvido, e `abrigarProcesso` deixa a saída como link para a pasta do Ambiente. */
 function origemReal(raiz: string): string {
   try {
-    return realpathSync(raiz);
+    return realpathSync.native(raiz);
   } catch {
     return raiz; // a origem ainda não existe (por exemplo, sem diretório de saída): vale o nome dado
   }
@@ -97,7 +98,7 @@ function origemReal(raiz: string): string {
  * Abre o anexo sem seguir link no último componente e confere a origem pelo caminho do próprio descritor
  * (F3 §3.2): link de pasta no meio do caminho é resolvido, e trocar o arquivo depois da abertura não muda o que se
  * lê. `O_NONBLOCK` evita esperar por um FIFO, que o `fstat` recusa em seguida.
- * ponytail: `/proc/self/fd` é do Linux; em outro sistema, `fcntl(F_GETPATH)` faria o mesmo.
+ * ponytail: `/proc/self/fd` é do Linux; no Windows a Plataforma só aceita o nome se ele ainda for o mesmo arquivo do descritor.
  * ponytail: hard link passa. `ln /fora/segredo <worktree>/duro.txt` é aceito, porque o inode também está na
  * worktree; só um agente hostil, que já tem shell, faria isso. Se precisar, recusar `nlink > 1` ou rodar o agente
  * com outro usuário (F1 §8).
@@ -107,7 +108,7 @@ function origemReal(raiz: string): string {
 function abrir(caminho: string, origens: Origens, abrirEm: string = caminho): number {
   let fd: number;
   try {
-    fd = openSync(abrirEm, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    fd = plataformaDoSistema().abrirArquivoSemSeguirLink(abrirEm);
   } catch (error_) {
     const { code } = error_ as NodeJS.ErrnoException;
     if (code === "ELOOP") {
@@ -122,7 +123,7 @@ function abrir(caminho: string, origens: Origens, abrirEm: string = caminho): nu
     // O kernel dá o caminho do inode aberto, sem link algum. `realpath` aqui reabriria pelo nome e voltaria a
     // corrida. Se o arquivo foi trocado depois da abertura, vem com " (deleted)": é o último lugar dele, e o
     // conteúdo é o que estava lá.
-    const alvo = readlinkSync(`/proc/self/fd/${String(fd)}`);
+    const alvo = plataformaDoSistema().caminhoDoArquivoAberto(fd, abrirEm);
     if (![origens.worktree, origens.saida].some((raiz) => dentro(origemReal(raiz), alvo))) {
       throw new ErroDeRegra(`${caminho} está fora ${origens.fora}`, `copie-o para ${origens.copie}`);
     }

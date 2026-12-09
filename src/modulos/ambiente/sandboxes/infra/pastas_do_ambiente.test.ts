@@ -7,7 +7,6 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +28,7 @@ test("abrigar: a pasta de verdade do core vai para o container e o caminho do co
   const dentro = join(pastasDoAmbiente(raiz, "amb-a").execucoes, "E-1");
   assert.equal(readlinkSync(join(raiz, "execucoes", "E-1")), dentro);
   assert.equal(readFileSync(join(raiz, "execucoes", "E-1", "log"), "utf8"), "linha\n");
-  abrigarNoAmbiente(raiz, "amb-a", "execucoes", "E-1"); // já está lá: não muda nada
+  abrigarNoAmbiente(raiz, "amb-a", "execucoes", "E-1");
   assert.equal(readlinkSync(join(raiz, "execucoes", "E-1")), dentro);
 });
 
@@ -40,8 +39,10 @@ test("abrigar: pasta que não existe nasce vazia no container", () => {
 });
 
 test("abrigar: link que sobrou sem a pasta (alvo apagado) vira pasta vazia no container novo", () => {
-  mkdirSync(join(raiz, "sessoes"), { recursive: true });
-  symlinkSync(join(raiz, "sumiu"), join(raiz, "sessoes", "s-2"));
+  abrigarNoAmbiente(raiz, "amb-antigo", "sessoes", "s-2");
+  rmSync(join(pastasDoAmbiente(raiz, "amb-antigo").sessoes, "s-2"), { recursive: true });
+  assert.ok(ehLink(join(raiz, "sessoes", "s-2")));
+  assert.ok(!existsSync(join(raiz, "sessoes", "s-2")));
   abrigarNoAmbiente(raiz, "amb-b", "sessoes", "s-2");
   assert.equal(readlinkSync(join(raiz, "sessoes", "s-2")), join(pastasDoAmbiente(raiz, "amb-b").sessoes, "s-2"));
   assert.ok(existsSync(join(raiz, "sessoes", "s-2")));
@@ -61,7 +62,6 @@ test("recolher: o container só fica com o que é do Espaço atual; o que era do
   assert.equal(readlinkSync(join(raiz, "sessoes", "s-1")), join(arquivo, "sessoes", "s-1"));
   assert.equal(readFileSync(join(raiz, "sessoes", "s-1", "2026_s-1.jsonl"), "utf8"), "sessão\n");
   assert.equal(readFileSync(join(raiz, "execucoes", "E-1", "log"), "utf8"), "linha\n");
-  // O Espaço seguinte, no mesmo container, não enxerga as pastas do anterior.
   abrigarNoAmbiente(raiz, "amb-a", "sessoes", "s-9");
   assert.deepEqual(
     existsSync(join(pastasDoAmbiente(raiz, "amb-a").sessoes, "s-1")) ||

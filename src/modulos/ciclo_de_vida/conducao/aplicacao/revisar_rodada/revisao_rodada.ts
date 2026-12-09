@@ -40,7 +40,7 @@ export async function gravarMatrizFitnessDoTicket(
   }));
 
   // Os logs só existem em memória; a pasta temporária é a única origem de onde `submeterEvidencia` os aceita.
-  const pastaDosLogs = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-logs-")));
+  const pastaDosLogs = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-logs-")));
   try {
     const caminhosDosLogs = fitness.logs.map(({ nome, texto }) => {
       const caminho = join(pastaDosLogs, nome);
