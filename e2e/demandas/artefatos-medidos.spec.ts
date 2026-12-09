@@ -253,6 +253,27 @@ test("CA-7: o texto abre no visualizador e rolar até o fim o marca", async ({ p
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("comprovacao_criterios", "texto"));
 });
 
+test("CA-6 e CA-10: abrir os dados do vídeo e o visualizador sem tocar não conta como visto até o fim nas Métricas", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearArtefatos(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
+
+  const aba = await abrirAbaDoAnexo(pagina, "Vídeo de demonstração · demanda", "demo.wav");
+  await expect(aba.locator("video")).toBeVisible();
+  await expect
+    .poll(() => eventosGravados(fabriquinha.raiz))
+    .toEqual(
+      expect.arrayContaining([abertura("video_demonstracao", "dados"), abertura("video_demonstracao", "video")]),
+    );
+  await aba.close();
+
+  await pagina.goto(`${fabriquinha.base}/metrics`);
+  await expect(linhaDaTabela(pagina, /^video_demonstracao/)).toHaveText(/100% \(1 de 1\)\s*0% \(0 de 1\)/);
+});
+
 test("CA-9: abrir o PR grava a abertura do tipo pr, e as Métricas mostram a leitura como não medida", async ({
   pagina,
   fabriquinha,

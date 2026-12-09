@@ -333,3 +333,67 @@ test("artefatos: taxa de abertura e de leitura até o fim por tipo, com o PR só
     { tipo: "pr_aberto", gerados: 1, abertos: 0, lidosAteOFim: 0, taxaDeAbertura: 0, taxaDeLeituraAteOFim: null },
   ]);
 });
+
+test("artefatos: evidência com anexo só é lida até o fim pelo fim do anexo, não pelo dos dados", () => {
+  const inicio = inicioDaMedicao(banco);
+  const instante = new Date(Date.parse(inicio) + 1000).toISOString();
+  const mes = mesDe(instante);
+  registrarProjeto(banco, {
+    nome: "oficina",
+    raiz_git: "/repos/oficina",
+    branch_base: "main",
+    hospedagem: "github",
+    chave_sonarqube: "oficina",
+  });
+  const casos = [
+    { demanda: "I-71", tipo: "video_demonstracao", classe: "video" },
+    { demanda: "I-72", tipo: "mensagem_pr", classe: "texto" },
+    { demanda: "I-73", tipo: "desenho_solucao", classe: "html" },
+  ] as const;
+  for (const { demanda, tipo, classe } of casos) {
+    banco.exec(`INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)
+      VALUES ('${demanda}', 'oficina', 'Título', 'problema', 'd', 'em_execucao', '${instante}', 'f', 's', 1, 'b-${demanda}');
+      INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('ev-${demanda}', '${demanda}', '${tipo}', '{}', '${instante}');
+      INSERT INTO arquivo_evidencia VALUES ('ev-${demanda}', 1, 'anexo', '${"a".repeat(64)}', 'text/plain', 1);`);
+    const evento = (
+      tipoDoEvento: "abertura_de_artefato" | "fim_de_artefato",
+      classeDoEvento: "dados" | typeof classe,
+    ) =>
+      gravarEventoDeInteracao(banco, {
+        tipo: tipoDoEvento,
+        projeto: "oficina",
+        demanda,
+        instante,
+        tipoDeArtefato: tipo,
+        classe: classeDoEvento,
+        ...(classeDoEvento === "dados" ? {} : { anexo: "a".repeat(64) }),
+      });
+    evento("abertura_de_artefato", "dados");
+    evento("fim_de_artefato", "dados");
+    evento("abertura_de_artefato", classe);
+  }
+  const cicloDeVida = {
+    andamentos: () =>
+      casos.map(({ demanda }) => ({ demanda: { id: demanda, projeto: "oficina" }, tickets: [], decisoes: [] })),
+  } as unknown as CicloDeVida;
+  const consultar = () =>
+    consultarInteracaoDoAuditor(
+      banco,
+      cicloDeVida,
+      { projeto: "oficina", de: mes, ate: mes },
+      { agora: () => instante },
+    );
+  const leituras = () => Object.fromEntries(consultar().artefatos.map((a) => [a.tipo, a.taxaDeLeituraAteOFim]));
+  assert.deepEqual(leituras(), { desenho_solucao: 0, mensagem_pr: 0, video_demonstracao: 0 });
+  for (const { demanda, tipo, classe } of casos)
+    gravarEventoDeInteracao(banco, {
+      tipo: "fim_de_artefato",
+      projeto: "oficina",
+      demanda,
+      instante,
+      tipoDeArtefato: tipo,
+      classe,
+      anexo: "a".repeat(64),
+    });
+  assert.deepEqual(leituras(), { desenho_solucao: 100, mensagem_pr: 100, video_demonstracao: 100 });
+});
