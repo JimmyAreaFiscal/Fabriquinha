@@ -1,5 +1,4 @@
-// O que o cliente faz no DOM e na rede, fora das funções puras: chamar a API, avisar e abrir a caixa. Não roda em
-// Node; os testes de ponta a ponta (e2e/) o exercitam no navegador.
+import { MARCA_DO_FIM_DA_ROLAGEM } from "./compartilhado/medicao.ts";
 
 /** O elemento do `index.html`, do tipo pedido; faltar é defeito do próprio cliente. */
 export function elemento<T extends Element>(seletor: string, tipo: new () => T): T {
@@ -66,10 +65,61 @@ interface ConteudoDaCaixa {
   baixar?: string;
   /** Caixa estreita e da altura do conteúdo, para um formulário curto. */
   estreita?: boolean;
+  /** Chamado uma vez quando o conteúdo rolou até o fim ou coube na caixa sem rolar. */
+  aoChegarAoFim?: () => void;
+}
+
+let vigiaDoFimDaCaixa: AbortController | undefined;
+
+/**
+ * Avisa uma vez quando o conteúdo da caixa chegou ao fim. O iframe rola por conta própria: quem avisa é o script que o
+ * servidor injeta no HTML medido, por `postMessage`. Nos demais conteúdos, a rolagem do corpo da caixa ou o conteúdo
+ * que já cabe nela.
+ */
+function vigiarFimDaCaixa(caixa: HTMLDialogElement, corpo: HTMLElement, aoChegarAoFim: () => void): void {
+  const vigia = new AbortController();
+  vigiaDoFimDaCaixa = vigia;
+  const { signal } = vigia;
+  const chegouAoFim = (): void => {
+    vigia.abort();
+    aoChegarAoFim();
+  };
+  caixa.addEventListener(
+    "close",
+    () => {
+      vigia.abort();
+    },
+    { signal, once: true },
+  );
+  const iframe = corpo.querySelector("iframe");
+  if (iframe) {
+    addEventListener(
+      "message",
+      (aviso) => {
+        if (aviso.source === iframe.contentWindow && aviso.data === MARCA_DO_FIM_DA_ROLAGEM) chegouAoFim();
+      },
+      { signal },
+    );
+    return;
+  }
+  const conferirFim = (): void => {
+    if (corpo.scrollTop + corpo.clientHeight >= corpo.scrollHeight - 1) chegouAoFim();
+  };
+  corpo.addEventListener("scroll", conferirFim, { signal });
+  corpo.addEventListener("load", conferirFim, { signal, capture: true });
+  conferirFim();
 }
 
 /** Abre a caixa (F7 §4.4) sobre a página; fecha com Esc, com o ✕ ou clicando fora. */
-export function abrirCaixa({ titulo, meta, corpo, aba, baixar, estreita = false }: ConteudoDaCaixa): void {
+export function abrirCaixa({
+  titulo,
+  meta,
+  corpo,
+  aba,
+  baixar,
+  estreita = false,
+  aoChegarAoFim,
+}: ConteudoDaCaixa): void {
   elemento("[data-caixa-titulo]", HTMLElement).textContent = titulo;
   elemento("[data-caixa-meta]", HTMLElement).textContent = meta ?? "";
   for (const [seletor, href] of [
@@ -80,10 +130,14 @@ export function abrirCaixa({ titulo, meta, corpo, aba, baixar, estreita = false 
     link.hidden = href === undefined;
     link.href = href ?? "";
   }
-  elemento("[data-caixa-corpo]", HTMLElement).innerHTML = corpo;
+  vigiaDoFimDaCaixa?.abort();
+  const corpoDaCaixa = elemento("[data-caixa-corpo]", HTMLElement);
+  corpoDaCaixa.innerHTML = corpo;
+  corpoDaCaixa.scrollTop = 0;
   const caixa = elemento("[data-caixa]", HTMLDialogElement);
   caixa.classList.toggle("estreita", estreita);
   caixa.showModal();
+  if (aoChegarAoFim) vigiarFimDaCaixa(caixa, corpoDaCaixa, aoChegarAoFim);
 }
 
 /** Vai para outra página da Fabriquinha sem recarregar, como um clique num link: o app.ts redesenha no `popstate`. */

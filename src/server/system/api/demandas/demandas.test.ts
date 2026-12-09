@@ -430,6 +430,22 @@ test("CA-9: o link do anexo devolve o mesmo conteúdo, com os cabeçalhos de seg
   assert.equal(baixado.headers["content-disposition"], "attachment; filename*=UTF-8''dois.html");
 });
 
+test("com `medir`, o HTML leva o script do fim da rolagem; o texto, o download e o arquivo guardado ficam como estão", async () => {
+  const { pedir, conteudos } = await cenarioDemandas();
+  const { evidencias } = (await pedir("/api/demandas/I-206")).json<Pagina>();
+  const [um, dois] = comportamento(evidencias).anexos;
+  const medido = await pedir(`${String(dois?.link)}&medir`);
+  assert.equal(medido.status, 200);
+  assert.equal(medido.headers["content-type"], "text/html");
+  assert.equal(medido.headers["content-security-policy"], "sandbox allow-scripts");
+  const texto = medido.corpo.toString();
+  assert.ok(texto.startsWith(String(conteudos[1])));
+  assert.match(texto.slice(String(conteudos[1]).length), /^<script>.*postMessage\("fabriquinha:fim-da-rolagem"/);
+  assert.equal((await pedir(String(dois?.link))).corpo.toString(), conteudos[1]);
+  assert.equal((await pedir(`${String(dois?.link)}&medir&baixar`)).corpo.toString(), conteudos[1]);
+  assert.equal((await pedir(`${String(um?.link)}&medir`)).corpo.toString(), conteudos[0]);
+});
+
 test("o anexo de dono errado ou sem o tipo é reprovado", async () => {
   const { pedir } = await cenarioDemandas();
   const { evidencias } = (await pedir("/api/demandas/I-206")).json<Pagina>();

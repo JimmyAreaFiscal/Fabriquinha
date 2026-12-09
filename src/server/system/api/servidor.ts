@@ -1,5 +1,7 @@
-// Servidor web do F7 §4.1: o token de cada subida em `<raiz>/web.url`, a entrada pelo link, a guarda de toda
-// requisição, os estáticos do cliente, o `index.html` das páginas e o despacho das rotas da API (o contrato em rotas.ts, as de cada tela em rotas/).
+/**
+ * Servidor web do F7 §4.1: o token de cada subida em `<raiz>/web.url`, a entrada pelo link, a guarda de toda
+ * requisição, os estáticos do cliente, o `index.html` das páginas e o despacho das rotas da API (o contrato em rotas.ts, as de cada tela em rotas/).
+ */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
@@ -31,6 +33,7 @@ import { ROTAS_DAS_DEMANDAS } from "./demandas/demandas.ts";
 import { ROTAS_DAS_ACOES_DE_DEMANDA } from "./demandas/demandas_acoes.ts";
 import { ROTAS_DO_HISTORICO } from "./sessoes/historico.ts";
 import { ROTAS_DO_INICIO } from "./inicio/inicio.ts";
+import { ROTAS_DA_INTERACAO } from "./interacao/eventos.ts";
 import { ROTAS_DAS_PASTAS } from "./pastas/pastas.ts";
 import { ROTAS_DAS_METRICAS } from "./metricas/metricas.ts";
 import { ROTAS_DO_PROJETO } from "./projeto/projeto.ts";
@@ -48,6 +51,7 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_DEMANDAS,
   ...ROTAS_DAS_ACOES_DE_DEMANDA,
   ...ROTAS_DO_CHAT,
+  ...ROTAS_DA_INTERACAO,
   ...ROTAS_DO_PROJETO,
   ...ROTAS_DAS_METRICAS,
   ...ROTAS_DAS_PASTAS,
@@ -59,7 +63,6 @@ const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidencia
 const CLIENTE = join(import.meta.dirname, "../../web");
 const COOKIE = "fabriquinha";
 const LIMITE_DO_JSON = { bytes: 64 * 1024, texto: "64 KiB" };
-// Os `dados` da evidência do agente; o anexo vai em pedido próprio, em fluxo (rotas.ts, `corpoEmFluxo`).
 const LIMITE_DO_JSON_DO_AGENTE = { bytes: 5 * 1024 * 1024, texto: "5 MiB" };
 
 /** Os tipos servidos em `/static/*`. O cliente é TypeScript: o navegador recebe o JavaScript sem os tipos. */
@@ -188,8 +191,6 @@ export function servirWeb({
   const token = Buffer.from(randomBytes(32).toString("base64url"));
   const origem = `127.0.0.1:${String(porta)}`;
   const arquivo = join(raiz, "web.url");
-  // Escrito ao lado e renomeado: quem lê nunca vê o arquivo vazio ou pela metade. O temporário é recriado: o modo só
-  // vale na criação.
   const temporario = `${arquivo}.novo`;
   rmSync(temporario, { force: true });
   writeFileSync(temporario, `http://${origem}/entrar?token=${token.toString()}`, { mode: 0o600 });
@@ -203,7 +204,6 @@ export function servirWeb({
 
   /** A guarda do F7 §4.1, na ordem da tabela: `Host`, cookie nas rotas de dado, `Sec-Fetch-Site` na mutação. */
   function guardar(pedido: IncomingMessage, caminho: string, mutacao: boolean): void {
-    // O agente não é um navegador: a guarda dele é o token do processo (`autenticarAgente`), em qualquer `Host`.
     if (caminho.startsWith(PREFIXO_DA_API_DO_AGENTE)) return;
     if (pedido.headers.host !== origem) throw new ErroHttp(403, `só ${origem} é atendido`);
     const dado = caminho.startsWith("/api/") || caminho.startsWith("/arquivos/");
@@ -265,7 +265,6 @@ export function servirWeb({
 
   async function atender(pedido: IncomingMessage, resposta: ServerResponse): Promise<void> {
     resposta.setHeader("X-Content-Type-Options", "nosniff");
-    // No servidor, `url` sempre vem: o tipo opcional é do cliente.
     const url = new URL(String(pedido.url), `http://${origem}`);
     const caminho = url.pathname;
     const mutacao = pedido.method !== "GET" && pedido.method !== "HEAD";
@@ -281,7 +280,6 @@ export function servirWeb({
     if (pedido.method !== "GET") throw new ErroHttp(404, `${String(pedido.method)} ${caminho} não existe`);
     if (caminho === "/entrar") entrar(url, resposta);
     else if (caminho.startsWith("/static/")) await estatico(caminho, resposta);
-    // Toda outra página: o cliente escolhe a tela pelo caminho (F7 §4.4).
     else enviar(resposta, 200, "text/html; charset=utf-8", readFileSync(join(CLIENTE, "index.html")));
   }
 
@@ -289,7 +287,6 @@ export function servirWeb({
     atender(pedido, resposta).catch((error_: unknown) => {
       const [status, mensagem] = traduzir(error_);
       if (status === 500) registrarErro(error_);
-      // A rota que já começou a responder (SSE, download) e falhou no meio só pode cortar a conexão.
       if (resposta.headersSent) resposta.destroy();
       else if (String(pedido.url).startsWith(PREFIXO_DA_API_DO_AGENTE))
         json(resposta, status, erroDaApiDoAgente(mensagem));
