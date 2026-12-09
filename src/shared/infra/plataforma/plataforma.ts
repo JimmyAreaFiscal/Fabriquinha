@@ -48,7 +48,7 @@ export interface Plataforma {
    * erro com `code` `ELOOP`, como o `open(2)` com `O_NOFOLLOW`.
    */
   abrirArquivoSemSeguirLink(caminho: string): number;
-  /** O caminho real do arquivo que `descritor` abriu: no Linux, o do próprio inode (`/proc/self/fd`); no Windows, o de `caminho`. */
+  /** O caminho real do arquivo que `descritor` abriu: no Linux, o do próprio inode (`/proc/self/fd`); no Windows, o de `caminho`, se ele ainda for o mesmo arquivo do descritor (senão `ErroDeRegra`). */
   caminhoDoArquivoAberto(descritor: number, caminho: string): string;
 }
 

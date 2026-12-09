@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { closeSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -247,6 +256,40 @@ test("abrirArquivoSemSeguirLink e caminhoDoArquivoAberto: abrem o arquivo e dão
   const descritor = windows.abrirArquivoSemSeguirLink(arquivo);
   try {
     assert.equal(windows.caminhoDoArquivoAberto(descritor, arquivo), realpathSync.native(arquivo));
+  } finally {
+    closeSync(descritor);
+  }
+});
+
+test("caminhoDoArquivoAberto: trocar a junção da pasta depois da abertura não deixa o arquivo de fora passar por de dentro", () => {
+  const base = mkdtempSync(join(raiz, "troca-"));
+  const externa = join(base, "externa");
+  const pasta = join(base, "worktree", "pasta");
+  mkdirSync(externa);
+  mkdirSync(join(base, "worktree"));
+  writeFileSync(join(externa, "x.txt"), "SEGREDO EXTERNO");
+  symlinkSync(externa, pasta, "junction");
+  const descritor = windows.abrirArquivoSemSeguirLink(join(pasta, "x.txt"));
+  try {
+    rmSync(pasta, { recursive: true });
+    mkdirSync(pasta);
+    writeFileSync(join(pasta, "x.txt"), "inocente");
+    assert.throws(
+      () => windows.caminhoDoArquivoAberto(descritor, join(pasta, "x.txt")),
+      (erro) => erro instanceof ErroDeRegra && erro.message.includes("mudou durante a abertura"),
+    );
+  } finally {
+    closeSync(descritor);
+  }
+});
+
+test("caminhoDoArquivoAberto: arquivo removido depois da abertura vira ErroDeRegra", () => {
+  const arquivo = join(raiz, "some.txt");
+  writeFileSync(arquivo, "oi");
+  const descritor = windows.abrirArquivoSemSeguirLink(arquivo);
+  try {
+    rmSync(arquivo);
+    assert.throws(() => windows.caminhoDoArquivoAberto(descritor, arquivo), ErroDeRegra);
   } finally {
     closeSync(descritor);
   }

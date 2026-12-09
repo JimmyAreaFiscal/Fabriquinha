@@ -98,7 +98,7 @@ function origemReal(raiz: string): string {
  * Abre o anexo sem seguir link no último componente e confere a origem pelo caminho do próprio descritor
  * (F3 §3.2): link de pasta no meio do caminho é resolvido, e trocar o arquivo depois da abertura não muda o que se
  * lê. `O_NONBLOCK` evita esperar por um FIFO, que o `fstat` recusa em seguida.
- * ponytail: `/proc/self/fd` é do Linux; em outro sistema, `fcntl(F_GETPATH)` faria o mesmo.
+ * ponytail: `/proc/self/fd` é do Linux; no Windows a Plataforma só aceita o nome se ele ainda for o mesmo arquivo do descritor.
  * ponytail: hard link passa. `ln /fora/segredo <worktree>/duro.txt` é aceito, porque o inode também está na
  * worktree; só um agente hostil, que já tem shell, faria isso. Se precisar, recusar `nlink > 1` ou rodar o agente
  * com outro usuário (F1 §8).
