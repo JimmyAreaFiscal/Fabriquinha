@@ -55,7 +55,7 @@ test("CA-1, CA-2: a matriz do ticket é gravada antes do pi e o prompt dele a tr
   const prompt = piFalso.prompts()[0]?.prompt ?? "";
   assert.match(
     prompt,
-    /## Matriz de fitness functions\n[\s\S]*- \*\*f\*\* \(d\): `true` saiu com código 0; log `f\.log`/,
+    /## Matriz de fitness functions\n[\s\S]*- \*\*f\*\* \(d\): `exit 0` saiu com código 0; log `f\.log`/,
   );
   assert.match(prompt, /- `f\.log`: `/);
 });

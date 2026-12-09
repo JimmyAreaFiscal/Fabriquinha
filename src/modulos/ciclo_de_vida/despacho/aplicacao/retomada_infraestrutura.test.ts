@@ -1,5 +1,5 @@
-// Política de retomada contra banco real: só as causas tipadas decidem, nunca o texto do motivo.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -21,6 +21,8 @@ import { retomarFalhasDeInfraestrutura } from "./retomada_infraestrutura.ts";
 import type { Modelo } from "../../../sessoes/publico.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
+
 const falhouEm = "2026-01-01T00:00:00.000Z";
 const minutosDepois = (minutos: number) => relogioFixo(new Date(Date.parse(falhouEm) + minutos * 60_000).toISOString());
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -41,12 +43,12 @@ interface TicketDoCenario {
 }
 
 function cenario(tickets: TicketDoCenario[]) {
-  const { banco } = abrirBancoTemporario();
+  const { banco, raiz } = abrirBancoTemporario();
   registrarProjeto(banco, {
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "k",
-    raiz_git: "/nao/existe",
+    raiz_git: join(raiz, "repositorio-inexistente"),
     hospedagem: "github",
     etapas: [
       {
@@ -55,8 +57,8 @@ function cenario(tickets: TicketDoCenario[]) {
       },
     ],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   gravarAgregadoPronto(

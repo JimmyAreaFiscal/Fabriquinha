@@ -45,7 +45,7 @@ const desenho = {
   resumo: "r",
   arquivosPrevistos: [{ caminho: "src/a.ts", acao: "criar", motivo: "porque" }],
 };
-const raizDosAnexos = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-gestao-demandas-")));
+const raizDosAnexos = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-gestao-demandas-")));
 after(() => {
   rmSync(raizDosAnexos, { recursive: true, force: true });
 });

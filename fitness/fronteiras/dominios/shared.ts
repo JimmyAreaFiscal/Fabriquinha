@@ -12,6 +12,7 @@ export const ARQUIVO_DO_RELOGIO = "shared/nucleo/relogio.ts";
 /** O executor de comandos no host. */
 export const ARQUIVO_DO_PROCESSO = "shared/infra/processo.ts";
 const ARQUIVO_DO_WINDOWS = "shared/infra/plataforma/windows.ts";
+const ARQUIVO_DO_POSIX = "shared/infra/plataforma/posix.ts";
 /** As migrações congeladas: guardam o esquema do passado de todas as tabelas, fora da posse e da catraca de nomes de Etapa. */
 export const PASTA_DO_HISTORICO_DO_ESQUEMA = "shared/armazenamento/migracoes/";
 /**
@@ -25,7 +26,7 @@ export const REGRAS_DO_SHARED: RegrasDoDominio = {
   subdominios: {},
   processoDoHost: {
     pastasLiberadas: [],
-    importamChildProcess: [ARQUIVO_DO_PROCESSO, ARQUIVO_DO_WINDOWS],
+    importamChildProcess: [ARQUIVO_DO_PROCESSO, ARQUIVO_DO_POSIX, ARQUIVO_DO_WINDOWS],
     chamadoresDiretos: [],
   },
 };

@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync,
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test as testeDoNode, type TestContext } from "node:test";
 import { setImmediate, setTimeout } from "node:timers/promises";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import {
   inserirAmbienteAlocado,
   lerNomeDaInstancia,
@@ -25,8 +25,11 @@ import { montarGestaoDeAmbientes } from "./gestao_de_ambientes.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
+
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-conjunto-"));
-// O container recebe o `auth.json` do pi do Auditor: o do teste, e não o da máquina.
 const dirDoPiDoAuditorDoTeste = join(base, "pi-do-auditor");
 mkdirSync(dirDoPiDoAuditorDoTeste);
 writeFileSync(join(dirDoPiDoAuditorDoTeste, "auth.json"), "{}");
@@ -38,7 +41,6 @@ after(() => {
 writeFileSync(join(base, "package.json"), "{}");
 writeFileSync(join(base, "package-lock.json"), "{}");
 writeFileSync(join(base, "requirements.txt"), "requests\n");
-// A imagem lê as dependências de origin/main: o clone de teste as commita e as publica nessa ref.
 rodarGit(base, "init", "-q", "-b", "main");
 rodarGit(base, "add", "package.json", "package-lock.json", "requirements.txt");
 rodarGit(base, "commit", "-q", "-m", "dependências");
@@ -103,7 +105,6 @@ async function cenario({
   /** As chamadas ao docker depois da montagem, que no `container` confere o conjunto com ele. */
   const chamadasDaMontagem = docker.registro().length;
   const chamadasDepoisDaMontagem = () => docker.registro().slice(chamadasDaMontagem);
-  // O `run --rm` é o container passageiro das regras de rede, não um Ambiente.
   const criacoes = () =>
     docker.registro().filter(([comando, opcao]) => (comando === "run" && opcao !== "--rm") || comando === "create");
   const alocar = async (ocupante = espacoA, doProjeto = projeto) =>
@@ -356,11 +357,10 @@ test("de minuto em minuto, a gestão elimina o livre e o sujo parados além do l
   docker.falharComando("exec", "container travado");
   await gestao.limpar(sujo.id);
 
-  // A batida reserva os ociosos na hora, sem esperar o docker; o `parar` espera a eliminação que ela disparou.
   aos(29);
   t.mock.timers.tick(60_000);
   assert.equal(listarAmbientes(banco).length, 3, "antes do limite, nada sai");
-  await setImmediate(); // a eliminação da batida anterior termina
+  await setImmediate();
   aos(31);
   t.mock.timers.tick(60_000);
   await gestao.parar();
@@ -386,7 +386,7 @@ test("a eliminação dos ociosos só roda no container, uma por vez, e a falha v
   configuracao.atual = { ...configuracao.atual, tipo: "container" };
   docker.falharComando("rm", "docker travado");
   t.mock.timers.tick(60_000);
-  t.mock.timers.tick(60_000); // a segunda batida acha a primeira eliminação em andamento e não dispara outra
+  t.mock.timers.tick(60_000);
   await gestao.parar();
   rmSync(join(pastaDoDocker, "falhas", "rm"));
   assert.equal(docker.registro().filter(([comando]) => comando === "rm").length, 1);
@@ -491,7 +491,7 @@ test("na subida elimina o órfão da própria instância, dá baixa no que o doc
   const antigo = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "antigo" } });
   const sonar = docker.semearContainer({ imagem: "sonarqube" });
   const doUsuario = docker.semearContainer({ imagem: "postgres", rotulos: { dono: "usuario" } });
-  rmSync(join(pastaDoDocker, "containers", perdido.container_id)); // o container some por fora da Fabriquinha
+  rmSync(join(pastaDoDocker, "containers", perdido.container_id));
   const chamadasAntes = docker.registro().length;
 
   await subirDeNovo(banco);
@@ -544,7 +544,7 @@ test("com o docker fora do ar na subida, a gestão sobe sem alocar; quando ele r
   assert.equal(gestao.conjuntoConferidoComODocker(), false);
   assert.ok(gestao.ambienteDo("I-1") instanceof AmbienteContainer);
 
-  t.mock.timers.tick(60_000); // a manutenção periódica tenta e o docker continua fora
+  t.mock.timers.tick(60_000);
   await esperarAManutencaoDoConjunto(() => erros.length === 2);
   assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");
 
@@ -637,7 +637,6 @@ test("alocar devolve o Ambiente do container, que roda com a API do host e o pi 
     saida.saida.trim(),
     `http://host.docker.internal:4999 ${join(homeDoContainer, ".pi", "agent")} ${homeDoContainer}`,
   );
-  // O pi do container é a cópia do pi do Auditor, feita na criação.
   assert.equal(readFileSync(join(homeDoContainer, ".pi", "agent", "auth.json"), "utf8"), "{}");
   assert.equal(comoContainer(gestao.ambienteDo("I-1")).container_id, ambiente.container_id);
   assert.ok(gestao.ambienteDo("I-1.R2") instanceof AmbienteHostLocal);

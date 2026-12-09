@@ -6,10 +6,16 @@ import { after, test } from "node:test";
 import { ComandoRodado } from "../../../evidencias/publico.ts";
 import { Projeto } from "../../../../demandas/publico.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import {
+  comandoQueEscreveDiretorioAtual,
+  comandoQueEscreveTextoNaSaida,
+  comandoQueImprimeVariavelDeAmbiente,
+  comandoQueSaiComCodigo,
+} from "../../../../comandos_de_shell_para_teste.ts";
 import { VerificacaoDeFitness } from "./fitness.ts";
 
 const ambiente = new AmbienteHostLocal();
-const worktree = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-fitness-")));
+const worktree = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-fitness-")));
 after(() => {
   rmSync(worktree, { recursive: true, force: true });
 });
@@ -20,7 +26,7 @@ const verificacao = (fitness: { nome: string; comando: string }[]) =>
       nome: "loja",
       branch_base: "main",
       chave_sonarqube: "loja",
-      raiz_git: "/repos/loja",
+      raiz_git: join(worktree, "repositorio-inexistente"),
       hospedagem: "github",
       verificacoes: { fitness: fitness.map((f) => ({ ...f, descricao: "d" })), linguagens: [] },
     }),
@@ -28,13 +34,13 @@ const verificacao = (fitness: { nome: string; comando: string }[]) =>
 
 test("fitness aprova com saída 0 e roda cada comando na worktree", async () => {
   const ok = await verificacao([
-    { nome: "a", comando: "pwd" },
-    { nome: "b", comando: "true" },
+    { nome: "a", comando: comandoQueEscreveDiretorioAtual() },
+    { nome: "b", comando: comandoQueSaiComCodigo(0) },
   ]).coletar({ ambiente, worktree });
 
   assert.equal(ok.tipo, "matriz_fitness");
   assert.equal(ok.passou, true);
-  assert.equal(ok.logs[0]?.texto.trim(), worktree);
+  assert.equal(realpathSync(ok.logs[0]?.texto.trim() ?? ""), worktree);
   const { linhas } = ok.dados as { linhas: unknown[] };
   assert.equal(linhas.length, 2);
   assert.deepEqual(
@@ -44,25 +50,30 @@ test("fitness aprova com saída 0 e roda cada comando na worktree", async () => 
 });
 
 test("fitness com saída 1 reprova tecnicamente", async () => {
-  const ruim = await verificacao([{ nome: "a", comando: "exit 1" }]).coletar({ ambiente, worktree });
+  const ruim = await verificacao([{ nome: "a", comando: comandoQueSaiComCodigo(1) }]).coletar({ ambiente, worktree });
 
   assert.equal(ruim.passou, false);
   assert.equal(ruim.falhas[0]?.classe, "tecnica");
 });
 
 test("executar: fitness reprovada devolve reprovacao com o motivo e o log; o tipo é fitness", async () => {
-  const fitness = verificacao([{ nome: "a", comando: "echo quebrou; exit 1" }]);
+  const comando = `${comandoQueEscreveTextoNaSaida("quebrou")}; ${comandoQueSaiComCodigo(1)}`;
+  const fitness = verificacao([{ nome: "a", comando }]);
 
   assert.equal(fitness.tipo, "fitness");
-  assert.deepEqual(await fitness.executar({ ambiente, worktree }), {
-    tipo: "reprovacao",
-    motivo: "echo quebrou; exit 1 saiu com código 1",
-    log: "quebrou\n",
-  });
+  const resultado = await fitness.executar({ ambiente, worktree });
+  assert.equal(resultado.tipo, "reprovacao");
+  assert.deepEqual(
+    { ...resultado, log: resultado.log.trim() },
+    { tipo: "reprovacao", motivo: `${comando} saiu com código 1`, log: "quebrou" },
+  );
 });
 
 test("o ambiente dos comandos não leva credenciais", async () => {
   process.env.SONAR_TOKEN = "segredo";
-  const v = await verificacao([{ nome: "a", comando: 'echo "[$SONAR_TOKEN]"' }]).coletar({ ambiente, worktree });
-  assert.equal(v.logs[0]?.texto.trim(), "[]");
+  const v = await verificacao([{ nome: "a", comando: comandoQueImprimeVariavelDeAmbiente("SONAR_TOKEN") }]).coletar({
+    ambiente,
+    worktree,
+  });
+  assert.equal(v.logs[0]?.texto.trim(), "");
 });

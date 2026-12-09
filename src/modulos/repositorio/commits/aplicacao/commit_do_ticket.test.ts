@@ -13,7 +13,7 @@ import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_f
 import { acharCommitComMarca, commitarTicket, type PedidoDeCommit } from "./commit_do_ticket.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commit-demanda-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commit-demanda-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -96,7 +96,6 @@ test("um commit com a marca, arquivos e linhas iguais ao git show --stat, e repe
   const subcomandos = ambiente.argumentosRecebidos.map((a) => a.slice(4).find((x) => !x.startsWith("-")));
   for (const subcomando of ["add", "diff", "rev-parse", "show", "log"]) assert.ok(subcomandos.includes(subcomando));
 
-  // queda antes da gravação: o commit existe, o registro não
   banco.exec("DELETE FROM arquivo_commit_demanda; DELETE FROM commit_ticket_demanda");
   const de_novo = await commitarTicket(
     banco,

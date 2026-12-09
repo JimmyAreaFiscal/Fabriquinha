@@ -1,5 +1,3 @@
-// Coleta das verificações de um ticket da demanda (execucao_testes, matriz_fitness, relatorio_sonar), sem banco: devolve
-// o resultado para quem chama gravar as evidências e decidir. Não grava, não conclui, não devolve, não falha, não commita.
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { ProjetoAVerificar } from "../nucleo/projeto_a_verificar.ts";
 import { VerificacaoDeFitness } from "../infra/tipos_de_verificacao/fitness.ts";
@@ -24,7 +22,8 @@ interface EntradaVerificacoes {
 
 /**
  * Roda as três verificações, sempre, e as devolve na ordem do catálogo. O Sonar lê o lcov dos testes das linguagens:
- * começa assim que eles terminam e roda junto com o E2E e as fitness functions, que seguem em série como antes.
+ * começa assim que eles terminam e roda junto com o E2E e as fitness functions, que seguem em série como antes. Se uma
+ * falhar, espera a outra terminar antes de subir o erro, para não deixar comando rodando na worktree.
  */
 export async function coletarVerificacoes(entrada: EntradaVerificacoes): Promise<RegistroDaVerificacao[]> {
   const { etapa, ambiente, projeto, e2e, worktree, opcoes } = entrada;
@@ -32,7 +31,6 @@ export async function coletarVerificacoes(entrada: EntradaVerificacoes): Promise
   const contexto = { ambiente, worktree, limiteMs: opcoes?.limiteMs };
   let sonarEmAndamento: Promise<RegistroDaVerificacao> | undefined;
   const iniciarSonar = () => (sonarEmAndamento ??= sonar.coletar(contexto));
-  // Os hooks ficam com o fechamento.
   const { testes, fitness, sonar } = montarVerificacoesDaEtapa(etapa, {
     testes: () =>
       new VerificacaoDeTestes({
@@ -40,14 +38,17 @@ export async function coletarVerificacoes(entrada: EntradaVerificacoes): Promise
         e2e,
         arquivos,
         aoTerminarAsLinguagens: () => {
-          // A falha sobe quando o Sonar é esperado, abaixo; o allSettled só a trata se o E2E lançar antes dessa espera.
           void Promise.allSettled([iniciarSonar()]);
         },
       }),
     fitness: () => new VerificacaoDeFitness(projeto),
     sonar: () => new VerificacaoSonar(projeto.chave_sonarqube, arquivos, opcoes),
   });
-  // Os testes vêm primeiro; o resto roda junto.
   const registroDosTestes = await testes.coletar(contexto);
-  return [registroDosTestes, ...(await Promise.all([fitness.coletar(contexto), iniciarSonar()]))];
+  const registros: RegistroDaVerificacao[] = [registroDosTestes];
+  for (const resultado of await Promise.allSettled([fitness.coletar(contexto), iniciarSonar()])) {
+    if (resultado.status === "rejected") throw resultado.reason;
+    registros.push(resultado.value);
+  }
+  return registros;
 }

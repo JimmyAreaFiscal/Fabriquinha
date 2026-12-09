@@ -201,7 +201,7 @@ test("em lote: os commits das demandas com as linhas adicionadas e as que uma pe
   gravarCommitDemanda(b, "D", 1, commit("a", [arq("x.ts", "M"), arq("y.ts", "R", { caminhoAnterior: "w.ts" })]));
   gravarCommitDemanda(b, "E", 1, { ...commit("b", [arq("z.ts", "A", { adicionadas: null })]), em: "2026-02-01" });
   gravarCommitHumanoPosterior(b, sha("c"), "Ana", em("D", [[1, 3]]));
-  gravarCommitsPosterioresDoTicket(b, "D", 2, sha("d"), em("D", [[1, 7]])); // de ticket, não de pessoa: não conta
+  gravarCommitsPosterioresDoTicket(b, "D", 2, sha("d"), em("D", [[1, 7]]));
   const { alteracoes, commits } = metricasDosCommits(b, { demandas: ["D", "E"], periodo: {} });
   assert.deepEqual(alteracoes, [
     {

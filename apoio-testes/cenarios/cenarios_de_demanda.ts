@@ -19,6 +19,7 @@ import { instalarPiFalso } from "../falsos/pi_falso.ts";
 import { criarRepositorioDeTeste } from "../repositorio_de_teste.ts";
 import { AmbienteHostLocal } from "../falsos/ambiente_falso.ts";
 import { gravarPedidoNovo, gravarProjeto } from "../demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -369,9 +370,9 @@ export async function cenarioRevisao({ integral = false } = {}) {
       hospedagem: "github",
       etapas: [],
       verificacoes: {
-        preparacao: ["true"],
-        fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+        preparacao: [comandoQueSaiComCodigo(0)],
+        fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
       },
     }),
   );

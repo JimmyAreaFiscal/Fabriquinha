@@ -1,8 +1,6 @@
-// A reserva é atômica e impede o despacho duplicado (MELHORIAS §5.2, regra 6): duas threads, cada uma com a sua conexão
-// ao mesmo banco, reservam o mesmo ticket no mesmo instante, e só uma vence.
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -13,6 +11,8 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { carregarDemanda } from "../../processo/publico.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
+
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -37,7 +37,14 @@ const { workerData, parentPort } = require("node:worker_threads");
 })();
 `;
 
-const moduloDe = (caminho: string): string => pathToFileURL(new URL(caminho, import.meta.url).pathname).href;
+const moduloDe = (caminho: string): string => new URL(caminho, import.meta.url).href;
+
+test("a URL do módulo preserva espaços e acentos sem codificar duas vezes", () => {
+  assert.equal(
+    moduloDe("./módulo com espaço.ts"),
+    new URL("./m%C3%B3dulo%20com%20espa%C3%A7o.ts", import.meta.url).href,
+  );
+});
 
 test("duas reservas simultâneas do mesmo ticket: só uma vence, e a outra o encontra já em execução", async () => {
   const { raiz, banco } = abrirBancoTemporario();
@@ -45,12 +52,12 @@ test("duas reservas simultâneas do mesmo ticket: só uma vence, e a outra o enc
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "k",
-    raiz_git: "/nao/existe",
+    raiz_git: join(raiz, "repositorio-inexistente"),
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   gravarAgregadoPronto(
@@ -80,9 +87,7 @@ test("duas reservas simultâneas do mesmo ticket: só uma vence, e a outra o enc
         });
       }),
   );
-  await Promise.all(
-    threads.map((thread) => new Promise((pronta) => thread.once("message", pronta))), // as duas conexões abertas
-  );
+  await Promise.all(threads.map((thread) => new Promise((pronta) => thread.once("message", pronta))));
   Atomics.store(largada, 0, 1);
   Atomics.notify(largada, 0);
   const desfechos = (await Promise.all(respostas)).map((mensagens) => mensagens.at(-1));

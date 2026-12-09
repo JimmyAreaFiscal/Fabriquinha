@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import { limparDemanda, pendenciasDeLimpeza, sobrasDaDemanda } from "./limpeza_demanda.ts";
 import { criarRepositorioDeTeste, rodarGit as git } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { caminhoDaWorktreeRodada, garantirWorktreeDemanda, garantirWorktreeRodada } from "./worktree-demanda.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -88,53 +89,49 @@ test("remota já ausente conta como feita; item desconhecido ou erro do git fica
 });
 
 const worktreesListadas = (repo: string) => git(repo, "worktree", "list", "--porcelain");
+const comoListadaNoGit = (caminho: string) => caminho.replaceAll("\\", "/");
 
-function travarArquivoNaWorktree(worktree: string): { arquivo: string; soltar: () => void } {
+function travarArquivoNaWorktree(t: TestContext, worktree: string): { arquivo: string; soltar: () => void } {
   const pasta = join(worktree, "travada");
   mkdirSync(pasta);
-  writeFileSync(join(pasta, "preso.txt"), "x");
-  chmodSync(pasta, 0o500);
-  return {
-    arquivo: join(pasta, "preso.txt"),
-    soltar: () => {
-      chmodSync(pasta, 0o700);
-    },
-  };
+  const arquivo = join(pasta, "preso.txt");
+  writeFileSync(arquivo, "x");
+  return { arquivo, ...travarArquivoNaRemocao(t, arquivo) };
 }
 
-test("arquivo travado que solta em até 3 s: a limpeza repete e a worktree some (CA-1)", async () => {
+test("arquivo travado que solta em até 3 s: a limpeza repete e a worktree some (CA-1)", async (t) => {
   const c = await cenario();
-  const trava = travarArquivoNaWorktree(c.rodada);
+  const trava = travarArquivoNaWorktree(t, c.rodada);
   const timer = setTimeout(trava.soltar, 1500);
   try {
     const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${c.rodada}`]);
     assert.deepEqual(r, { removidos: [`worktree:${c.rodada}`], pendentes: [], motivos: [] });
     assert.equal(existsSync(c.rodada), false);
-    assert.ok(!worktreesListadas(c.repo).includes(c.rodada));
+    assert.ok(!worktreesListadas(c.repo).includes(comoListadaNoGit(c.rodada)));
   } finally {
     clearTimeout(timer);
     if (existsSync(trava.arquivo)) trava.soltar();
   }
 });
 
-test("arquivo travado que não solta: falha com o caminho e a orientação, e a worktree continua listada (CA-2)", async () => {
+test("arquivo travado que não solta: falha com o caminho e a orientação, e a worktree continua listada (CA-2)", async (t) => {
   const c = await cenario();
-  const trava = travarArquivoNaWorktree(c.rodada);
+  const trava = travarArquivoNaWorktree(t, c.rodada);
   try {
     const r = await limparDemanda(ambiente, c.raiz, c.projeto, [`worktree:${c.rodada}`]);
     assert.deepEqual(r.pendentes, [`worktree:${c.rodada}`]);
     assert.ok(r.motivos.join().includes(trava.arquivo));
     assert.match(r.motivos.join(), /feche o programa que usa esse caminho e tente de novo/);
     assert.ok(existsSync(c.rodada));
-    assert.ok(worktreesListadas(c.repo).includes(c.rodada));
+    assert.ok(worktreesListadas(c.repo).includes(comoListadaNoGit(c.rodada)));
   } finally {
     trava.soltar();
   }
 });
 
-test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a poda da demanda não a tira (I-331.T13)", async () => {
+test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a poda da demanda não a tira (I-331.T13)", async (t) => {
   const c = await cenario();
-  const trava = travarArquivoNaWorktree(c.rodada);
+  const trava = travarArquivoNaWorktree(t, c.rodada);
   try {
     const pendentes = await pendenciasDeLimpeza(ambiente, c.raiz, c.projeto, ag);
     const r = await limparDemanda(ambiente, c.raiz, c.projeto, pendentes);
@@ -143,7 +140,7 @@ test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a po
     assert.ok(!r.pendentes.includes(`worktree:${c.demanda}`));
     assert.equal(existsSync(c.demanda), false);
     const listadas = worktreesListadas(c.repo);
-    assert.ok(listadas.includes(c.rodada));
+    assert.ok(listadas.includes(comoListadaNoGit(c.rodada)));
     assert.ok(!listadas.includes("prunable"));
   } finally {
     trava.soltar();
