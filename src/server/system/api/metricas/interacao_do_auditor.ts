@@ -83,9 +83,10 @@ function artefatosGeradosPorTipo(
   banco: DatabaseSync,
   demandas: readonly string[],
   { de, ate }: { de: string; ate: string },
-): Map<string, Set<string>> {
+): { geradosPorTipo: Map<string, Set<string>>; comAnexo: Set<string> } {
   const geradosPorTipo = new Map<string, Set<string>>();
-  if (demandas.length === 0) return geradosPorTipo;
+  const comAnexo = new Set<string>();
+  if (demandas.length === 0) return { geradosPorTipo, comAnexo };
   for (const tipo of TipoEvidencia.options) {
     for (const evidencia of evidenciasDoTipoDasDemandas(banco, { demandas, tipo })) {
       if (evidencia.em < de || evidencia.em >= ate) continue;
@@ -93,12 +94,14 @@ function artefatosGeradosPorTipo(
       const nomes = tipo === "pr_aberto" ? [tipo, TIPO_DE_ARTEFATO_PR] : [tipo];
       for (const nome of nomes) {
         const chaves = geradosPorTipo.get(nome) ?? new Set<string>();
-        chaves.add(chaveDoArtefato(evidencia.demanda_id, nome, dono));
+        const chave = chaveDoArtefato(evidencia.demanda_id, nome, dono);
+        chaves.add(chave);
+        if (evidencia.comAnexo) comAnexo.add(chave);
         geradosPorTipo.set(nome, chaves);
       }
     }
   }
-  return geradosPorTipo;
+  return { geradosPorTipo, comAnexo };
 }
 
 function consultarArtefatos(
@@ -106,12 +109,13 @@ function consultarArtefatos(
   demandas: readonly string[],
   recorte: { de: string; ate: string; projeto?: string },
 ) {
-  const geradosPorTipo = artefatosGeradosPorTipo(banco, demandas, recorte);
+  const { geradosPorTipo, comAnexo } = artefatosGeradosPorTipo(banco, demandas, recorte);
   const abertos = new Set<string>();
   const lidos = new Set<string>();
   for (const evento of lerEventosDeArtefato(banco, { ...recorte, ate: "9999-12-31T00:00:00.000Z" })) {
     const chave = chaveDoArtefato(evento.demanda, evento.tipoDeArtefato, evento.ticket ?? evento.rodada ?? "");
-    (evento.tipo === "abertura_de_artefato" ? abertos : lidos).add(chave);
+    if (evento.tipo === "abertura_de_artefato") abertos.add(chave);
+    else if (evento.classe !== "dados" || !comAnexo.has(chave)) lidos.add(chave);
   }
   return [...geradosPorTipo]
     .map(([tipo, gerados]) => {
