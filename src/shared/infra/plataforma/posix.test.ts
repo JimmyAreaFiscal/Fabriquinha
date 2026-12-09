@@ -123,3 +123,9 @@ test(
     assert.throws(() => linux.abrirArquivoSemSeguirLink(link), { code: "ELOOP" });
   },
 );
+
+test("criarArquivoEspecialSemEscritor: cria o FIFO em caminho e devolve esse caminho", { skip: SEM_PROC }, () => {
+  const caminho = join(raiz, "fifo");
+  assert.equal(linux.criarArquivoEspecialSemEscritor(caminho), caminho);
+  assert.equal(statSync(caminho).isFIFO(), true);
+});

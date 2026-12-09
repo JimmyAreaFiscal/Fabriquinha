@@ -307,3 +307,7 @@ test(
     assert.throws(() => windows.abrirArquivoSemSeguirLink(join(raiz, "ausente")), { code: "ENOENT" });
   },
 );
+
+test("criarArquivoEspecialSemEscritor: aponta para o dispositivo NUL da pasta, sem criar arquivo", () => {
+  assert.equal(windows.criarArquivoEspecialSemEscritor("C:\\worktree\\fifo"), "C:\\worktree\\NUL");
+});

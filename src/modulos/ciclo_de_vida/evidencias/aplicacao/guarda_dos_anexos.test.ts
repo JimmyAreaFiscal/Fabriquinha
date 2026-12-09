@@ -20,6 +20,7 @@ import { test, type TestContext } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { schemaDoTipo } from "../nucleo/formatos.ts";
 import type { TipoEvidencia } from "../../etapas/publico.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
@@ -28,6 +29,13 @@ import { type AnexoEnviado, guardarAnexos, guardarAnexosEnviados } from "./guard
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
 const MiB = 1024 * 1024;
+
+const ATRASO_DO_ESCRITOR_MS = 3000;
+const LIMITE_DA_RECUSA_MS = 2000;
+const ESCRITOR_TARDIO = `const fs = require("node:fs");
+setTimeout(() => {
+  try { fs.closeSync(fs.openSync(process.argv[1], fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); } catch {}
+}, ${String(ATRASO_DO_ESCRITOR_MS)});`;
 
 const WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]);
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom")]);
@@ -153,6 +161,19 @@ test("origem: só da worktree ou da saída, pelo caminho real do descritor; link
     () => submeter(c, "comportamento", [diretorio]),
     ErroDeRegra,
     `${diretorio} não é um arquivo regular (anexe um arquivo comum)`,
+  );
+
+  const especial = plataformaDoSistema().criarArquivoEspecialSemEscritor(join(c.worktree, "fifo"));
+  const escritorTardio = spawn(process.execPath, ["-e", ESCRITOR_TARDIO, especial], { stdio: "ignore" });
+  const inicio = performance.now();
+  try {
+    await assert.rejects(() => submeter(c, "comportamento", [especial]), ErroDeRegra);
+  } finally {
+    escritorTardio.kill();
+  }
+  assert.ok(
+    performance.now() - inicio < LIMITE_DA_RECUSA_MS,
+    "a abertura do arquivo especial esperou por um escritor em vez de recusar de imediato",
   );
 
   const grande = c.arquivo(c.worktree, "grande.bin", "", 500 * 1024 * 1024 + 1);

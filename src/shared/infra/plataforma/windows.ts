@@ -173,6 +173,7 @@ export function criarWindows({
       if (caminhoReal === undefined) throw arquivoTrocadoDuranteAAbertura(caminho);
       return caminhoReal;
     },
+    criarArquivoEspecialSemEscritor: (caminho) => win32.join(win32.dirname(caminho), "NUL"),
   };
 }
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chmodSync, closeSync, constants, fsyncSync, openSync, readlinkSync, statSync } from "node:fs";
 import type { Plataforma } from "./plataforma.ts";
 
@@ -34,5 +35,9 @@ export function criarPosix(sistema: keyof typeof PROGRAMA_QUE_ABRE_URL): Platafo
     abrirArquivoSemSeguirLink: (caminho) =>
       openSync(caminho, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
     caminhoDoArquivoAberto: (descritor) => readlinkSync(`/proc/self/fd/${String(descritor)}`),
+    criarArquivoEspecialSemEscritor(caminho) {
+      execFileSync("/usr/bin/mkfifo", [caminho]);
+      return caminho;
+    },
   };
 }
