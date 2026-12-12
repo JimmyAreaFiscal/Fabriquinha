@@ -14,7 +14,12 @@ import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { montarSessoesDeAgente, type Situacao } from "../../../../../modulos/sessoes/publico.ts";
 import type { PendenciaDoInicio } from "../../contrato/demanda.ts";
 import { type SessaoDeDemanda, sessoesDasDemandas } from "../../sessoes/historico_demanda.ts";
-import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "./predecessoras.ts";
+import {
+  bloqueiosDaDemanda,
+  predecessorasDasDemandas,
+  predecessorasDe,
+  predecessorasPorIntegrar,
+} from "./predecessoras.ts";
 
 /** O processo vivo da sessão, que só existe com o pi rodando; os testes o trocam. */
 export type SituacaoDaSessao = (sessao: string) => Situacao | undefined;
@@ -100,6 +105,7 @@ export function pendenciasDasDemandas(
     vivos,
     agora,
     predecessorasSatisfeitas: (id) => bloqueiosDaDemanda(catalogo, predecessorasDe(predecessoras, id)).length === 0,
+    porIntegrar: (id) => predecessorasPorIntegrar(catalogo, predecessorasDe(predecessoras, id)),
   });
   const demandasComPendencia = [...new Set(pendenciasDoCiclo.map((p) => p.item.demanda_id))];
   const destravaPorDemanda = new Map(

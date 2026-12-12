@@ -48,7 +48,12 @@ import {
 } from "../../../skills/publico.ts";
 import { ConducaoDeImplementar } from "../implementar/conducao_de_implementar.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
-import { gravarCommitDemanda, garantirWorktreeDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import {
+  commitarArquivo,
+  gravarCommitDemanda,
+  garantirWorktreeDemanda,
+  rodarGit,
+} from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
@@ -394,6 +399,87 @@ test("CA-6: ticket global roda na worktree da demanda", async () => {
       .map((r) => r.cwd),
     Array(4).fill(join(c.raiz, "worktrees", "loja", "I-1", "demanda")),
   );
+});
+
+/** A I-2 em planejamento, dependente da I-1, cuja branch já tem um commit além da base; a worktree da I-2 ainda não existe. */
+async function cenarioDeDependente(...outrasPredecessoras: string[]) {
+  const cen = await cenario();
+  const { c, banco } = cen;
+  const pontaDaPredecessora = commitarArquivo(
+    join(c.raiz, "worktrees", "loja", "I-1", "demanda"),
+    "predecessora.txt",
+    "da I-1\n",
+  );
+  const { demanda, tickets } = carregarDemanda(banco, "I-1");
+  for (const id of ["I-2", ...outrasPredecessoras])
+    gravarAgregadoPronto(banco, {
+      ...carregarDemanda(banco, "I-1"),
+      demanda: { ...demanda, id, estado: "planejar", branch: `fabriquinha/${id}` },
+      rodadas: [],
+      tickets: [{ ...tickets[2], demanda_id: id, ticket_id: 1 }],
+    } as AgregadoDemanda);
+  for (const predecessora of ["I-1", ...outrasPredecessoras])
+    banco.exec(`INSERT INTO dependencia_demanda VALUES ('I-2', '${predecessora}')`);
+  return { ...cen, pontaDaPredecessora };
+}
+const refDaDependente = { demanda_id: "I-2", ticket_id: 1 };
+
+test("I-364 CA-3, CA-8: a worktree da dependente nasce da ponta da única predecessora não concluída, grava a partida e a leva ao prompt", async () => {
+  const { c, banco, registro, pontaDaPredecessora } = await cenarioDeDependente();
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+  assert.equal(rodarGit(c.repo, "merge-base", "fabriquinha/I-1", "fabriquinha/I-2"), pontaDaPredecessora);
+  assert.deepEqual(carregarDemanda(banco, "I-2").demanda.partida, {
+    branch: "fabriquinha/I-1",
+    commit: pontaDaPredecessora,
+  });
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.match(prompt ?? "", new RegExp(`parte de fabriquinha/I-1 em ${pontaDaPredecessora}`));
+});
+
+test("I-364 CA-5: a predecessora concluída não conta; a única não concluída é a partida", async () => {
+  const { c, banco, pontaDaPredecessora } = await cenarioDeDependente("I-3");
+  banco.exec("UPDATE demanda SET situacao = 'concluido' WHERE id = 'I-3'");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+  assert.equal(rodarGit(c.repo, "merge-base", "fabriquinha/I-1", "fabriquinha/I-2"), pontaDaPredecessora);
+  assert.equal(carregarDemanda(banco, "I-2").demanda.partida?.branch, "fabriquinha/I-1");
+});
+
+test("I-364: a partida gravada vale nas execuções seguintes, e duas predecessoras não concluídas não dão partida", async () => {
+  const { banco, pontaDaPredecessora } = await cenarioDeDependente();
+  const iniciar = () =>
+    iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+      montarPrompt: promptDaEtapa,
+      limiteMin: 1,
+    }).fim;
+  await iniciar();
+  await iniciar();
+  assert.equal(carregarDemanda(banco, "I-2").demanda.partida?.commit, pontaDaPredecessora);
+
+  const duas = await cenarioDeDependente("I-3");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(duas.banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+  assert.equal(carregarDemanda(duas.banco, "I-2").demanda.partida, undefined);
+});
+
+test("I-364 CA-10: sem predecessora pendente, a branch parte da base e o prompt não traz partida", async () => {
+  const { c, banco, registro } = await cenarioDeDependente();
+  banco.exec("UPDATE demanda SET situacao = 'concluido' WHERE id = 'I-1'");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+  assert.equal(rodarGit(c.repo, "rev-parse", "fabriquinha/I-2"), rodarGit(c.repo, "rev-parse", "origin/integracao"));
+  assert.equal(carregarDemanda(banco, "I-2").demanda.partida, undefined);
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.doesNotMatch(prompt ?? "", /parte de fabriquinha\//);
 });
 
 test("CA-7: devolução e reabertura levam o motivo ao prompt", async () => {

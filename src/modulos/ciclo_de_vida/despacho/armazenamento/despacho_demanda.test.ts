@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { Endereco } from "../../etapas/publico.ts";
-import { agregadosParaDespacho, trabalhosVivos } from "./despacho_demanda.ts";
+import { agregadosParaDespacho, demandasComRevisaoIntegralAprovada, trabalhosVivos } from "./despacho_demanda.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
 const ESTADOS_LIDOS = ["planejar", "em_execucao", "revisar_demanda", "encerrar_demanda"] as const;
@@ -56,4 +56,23 @@ test("trabalhos vivos: só os tickets com execução aberta, com ou sem o pi no 
   execucao(b, "I-1", 2, T, T);
   execucao(b, "I-1", 3, T, null);
   assert.deepEqual(trabalhosVivos(b), [Endereco.doTicket("I-1", 1), Endereco.doTicket("I-1", 3)]);
+});
+
+const decisaoDaRevisaoIntegral = (b: DatabaseSync, id: string, decisao_id: number, resultado: string) => {
+  b.exec(`INSERT OR IGNORE INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+    VALUES ('${id}', 1, 'revisar_demanda', 'concluido', ${T})`);
+  b.exec(`INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+    VALUES ('${id}', 1, ${String(decisao_id)}, 'gate_revisao_demanda', '${resultado}', 'auditor', ${T})`);
+};
+
+test("demandas com a revisão integral aprovada: só as citadas com uma decisão aprovada do gate, mesmo depois de reprovada", () => {
+  const b = banco();
+  for (const id of ["I-1", "I-2", "I-3", "I-4"]) demanda(b, id, "revisar_demanda");
+  decisaoDaRevisaoIntegral(b, "I-1", 1, "aprovado");
+  decisaoDaRevisaoIntegral(b, "I-2", 1, "reprovado");
+  decisaoDaRevisaoIntegral(b, "I-2", 2, "aprovado");
+  decisaoDaRevisaoIntegral(b, "I-3", 1, "reprovado");
+  assert.deepEqual(demandasComRevisaoIntegralAprovada(b, ["I-1", "I-2", "I-3", "I-4"]), new Set(["I-1", "I-2"]));
+  assert.deepEqual(demandasComRevisaoIntegralAprovada(b, ["I-2", "I-4"]), new Set(["I-2"]));
+  assert.deepEqual(demandasComRevisaoIntegralAprovada(b, []), new Set());
 });

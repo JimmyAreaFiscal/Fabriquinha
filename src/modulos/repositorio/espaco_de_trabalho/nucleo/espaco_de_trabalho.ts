@@ -1,5 +1,3 @@
-// Espaço de Trabalho (CONCEITOS.md §7): o lugar isolado onde o trabalho de um item acontece — branch, base e pasta.
-// É a única regra da pasta: o ticket com rodada usa o Espaço da rodada, o outro, o da demanda.
 import { resolve } from "node:path";
 import { z } from "zod";
 import { Id, Slug } from "../../../../shared/nucleo/primitivos.ts";
@@ -30,16 +28,17 @@ export type EspacoDeTrabalho = z.infer<typeof EspacoDeTrabalho>;
 export const pastaDaDemanda = (raiz: string, projeto: string, demanda: string): string =>
   resolve(raiz, "worktrees", Slug.parse(projeto), DemandaId.parse(demanda));
 
-/** O Espaço da demanda: parte da base do projeto. */
+/** O Espaço da demanda: parte da base do projeto ou, com `branchDePartida`, da branch da predecessora liberadora. */
 export function espacoDaDemanda(
   projeto: Pick<ProjetoDoRepositorio, "nome" | "branch_base">,
   demanda: string,
   raiz: string,
+  branchDePartida?: string,
 ): EspacoDeTrabalho {
   return {
     dono: { demanda_id: demanda },
     branch: branchDemanda(demanda),
-    base: projeto.branch_base,
+    base: branchDePartida ?? projeto.branch_base,
     pasta: resolve(pastaDaDemanda(raiz, projeto.nome, demanda), "demanda"),
   };
 }

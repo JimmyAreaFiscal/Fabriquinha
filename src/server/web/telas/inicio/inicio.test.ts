@@ -240,6 +240,7 @@ test("rodando: a linha da sessão com o modo, o que o agente faz, o ticket, o mo
 const MOTIVOS_E_TEXTOS: [MotivoDeRecusaEmJson, string][] = [
   [{ tipo: "limite_de_paralelismo", em_uso: 4, limite: 4 }, "Limite de paralelismo cheio: 4 de 4 em uso"],
   [{ tipo: "dependencia_pendente", aguarda: ["I-1.T1", "I-2.R1"] }, "Aguarda I-1.T1, I-2.R1"],
+  [{ tipo: "aguarda_merge_da_predecessora", aguarda: ["I-1", "I-3"] }, "Aguarda o merge do PR final da I-1, I-3"],
   [{ tipo: "gate_aguardando", gate: "gate_pr" }, "Aguarda a aprovação do PR"],
   [{ tipo: "ocupado", por: "I-3.T2" }, "Ocupado por I-3.T2"],
   [{ tipo: "bloqueado", motivo: "Tentativas esgotadas" }, "Bloqueado: Tentativas esgotadas"],
@@ -272,6 +273,13 @@ test("rodando: cada item parado mostra o ticket e o motivo, escapado, e leva à 
   );
   assert.match(String(bloqueado), /href="\/demandas\/I-207"/);
   assert.match(String(bloqueado), /— Bloqueado: falhou &#60;b&#62;<\/span>/);
+});
+
+test("rodando: o encerrar_demanda parado pelo merge da predecessora mostra o PR final que aguarda", () => {
+  const html = inicio(dados(), agora, [
+    { item: "I-2.T7", motivo: { tipo: "aguarda_merge_da_predecessora", aguarda: ["I-1"] } },
+  ]);
+  assert.match(html, /<span class="mono">I-2\.T7<\/span> — Aguarda o merge do PR final da I-1<\/span>/);
 });
 
 test("rodando: o item na fila de sandbox livre, sem ticket, leva à demanda do Espaço", () => {

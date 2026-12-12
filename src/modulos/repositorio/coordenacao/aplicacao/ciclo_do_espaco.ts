@@ -67,9 +67,10 @@ abstract class CicloDoEspaco {
 
   /**
    * Garante a worktree do Espaço e a Preparação (só na primeira vez ou depois de merge que avança a HEAD). Devolve a
-   * pasta e se buscou a base: quem chama varre os commits humanos depois, fora da fila git do projeto.
+   * pasta, se buscou a base (quem chama varre os commits humanos depois, fora da fila git do projeto) e, só ao criar a
+   * branch da demanda, o commit de que ela nasceu.
    */
-  abstract criar(): Promise<{ pasta: string; buscouBase: boolean }>;
+  abstract criar(): Promise<{ pasta: string; buscouBase: boolean; commitDePartida?: string }>;
 
   abstract atualizarComBase(): Promise<ResultadoAtualizacao>;
 
@@ -147,14 +148,15 @@ export class CicloDoEspacoDaRodada extends CicloDoEspaco {
 export class CicloDoEspacoDaDemanda extends CicloDoEspaco {
   async criar() {
     await this.alocarAmbiente();
-    const { caminho, buscouBase } = await garantirWorktreeDemandaDizendoSeBuscouBase(
+    const { caminho, buscouBase, commitDePartida } = await garantirWorktreeDemandaDizendoSeBuscouBase(
       this.ambiente,
       this.registro.raiz,
       this.projeto,
       this.espaco.dono.demanda_id,
       this.registro.log,
+      this.espaco.base === this.projeto.branch_base ? undefined : this.espaco.base,
     );
-    return { pasta: caminho, buscouBase };
+    return { pasta: caminho, buscouBase, ...(commitDePartida !== undefined && { commitDePartida }) };
   }
 
   atualizarComBase(): Promise<ResultadoAtualizacao> {

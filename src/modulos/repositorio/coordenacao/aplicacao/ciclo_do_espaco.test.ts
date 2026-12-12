@@ -67,7 +67,11 @@ function cenario(comandosDePreparacao: string[] = []) {
 test("criar da demanda: cria da base com a posse, prepara uma vez e só diz que buscou a base na primeira", async () => {
   const { c, espacoDemanda, daDemanda } = cenario([comandoQueAcrescentaAoArquivo("preparado", "x")]);
   const primeira = await daDemanda().criar();
-  assert.deepEqual(primeira, { pasta: espacoDemanda.pasta, buscouBase: true });
+  assert.deepEqual(primeira, {
+    pasta: espacoDemanda.pasta,
+    buscouBase: true,
+    commitDePartida: rodarGit(c.repo, "rev-parse", `refs/remotes/origin/${c.projeto.branch_base}`),
+  });
   assert.equal(
     rodarGit(c.repo, "config", "--get", `branch.${espacoDemanda.branch}.fabriquinha`),
     `demanda:${primeira.pasta}`,
@@ -75,6 +79,29 @@ test("criar da demanda: cria da base com a posse, prepara uma vez e só diz que 
   const segunda = await daDemanda().criar();
   assert.deepEqual(segunda, { pasta: espacoDemanda.pasta, buscouBase: false });
   assert.equal(readFileSync(join(primeira.pasta, "preparado"), "utf8"), "x");
+});
+
+test("criar da demanda com a base do Espaço na branch da predecessora parte da ponta dela (CA-3)", async () => {
+  const { c, daDemanda } = cenario();
+  const { pasta: predecessora } = await new CicloDoEspacoDaDemanda(
+    espacoDaDemanda(c.projeto, "I-2", c.raiz),
+    c.projeto,
+    { raiz: c.raiz, log: c.log },
+    ambiente,
+    gestaoQueSoUsa(ambiente),
+  ).criar();
+  const ponta = commitarArquivo(predecessora, "predecessora.txt", "p");
+  const dependente = new CicloDoEspacoDaDemanda(
+    espacoDaDemanda(c.projeto, DEMANDA, c.raiz, "fabriquinha/I-2"),
+    c.projeto,
+    { raiz: c.raiz, log: c.log },
+    ambiente,
+    gestaoQueSoUsa(ambiente),
+  );
+  const criada = await dependente.criar();
+  assert.equal(criada.commitDePartida, ponta);
+  assert.equal(rodarGit(c.repo, "merge-base", "fabriquinha/I-2", "fabriquinha/I-1"), ponta);
+  assert.equal((await daDemanda().criar()).commitDePartida, undefined);
 });
 
 test("a fila git do projeto fica livre depois do criar(), e a falha da varredura só vai ao log", async () => {

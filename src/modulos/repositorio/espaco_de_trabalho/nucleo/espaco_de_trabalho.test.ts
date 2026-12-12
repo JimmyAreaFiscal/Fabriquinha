@@ -29,6 +29,11 @@ for (const etapa of ETAPAS_COM_ESPACO) {
   });
 }
 
+test("a branch de partida vira a base do Espaço da demanda", () => {
+  assert.equal(espacoDaDemanda(projeto, "I-7", "/r").base, "main");
+  assert.equal(espacoDaDemanda(projeto, "I-7", "/r", "fabriquinha/I-6").base, "fabriquinha/I-6");
+});
+
 test("os Espaços recusam projeto ou demanda inválidos", () => {
   assert.throws(() => espacoDaDemanda({ nome: "../x", branch_base: "main" }, "I-7", "/r"));
   assert.throws(() => espacoDaRodada(projeto, "I/7", 1, "/r"));
