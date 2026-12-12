@@ -12,6 +12,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
 } from "./migracoes_de_sessoes.ts";
@@ -65,7 +66,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
   assert.equal(desconhecido?.custo, undefined, "a execução antiga sem custo segue desconhecida");
   assert.deepEqual(
     MIGRACOES_DE_SESSOES.migracoes.map(({ versao }) => versao),
-    [VERSAO_DO_CATALOGO_DE_PRECOS, VERSAO_DAS_PERSONAS, VERSAO_DA_ATRIBUICAO_POR_PERSONA],
+    [VERSAO_DO_CATALOGO_DE_PRECOS, VERSAO_DAS_PERSONAS, VERSAO_DA_ATRIBUICAO_POR_PERSONA, VERSAO_DA_PERSONA_NO_COMMIT],
   );
   banco.close();
 });
@@ -140,6 +141,32 @@ test("a migração da atribuição por persona deixa a execução antiga sem per
   assert.throws(() => {
     banco.exec(`INSERT INTO resposta_automatica (pergunta, resposta, processo_id, persona_id, respondida_em)
       VALUES ('p', 'r', 'E-1', 99, '${T}')`);
+  }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da persona no commit deixa o commit antigo sem persona", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_NO_COMMIT - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'implementar', 'aberto', '${T}');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em)
+      VALUES ('${"a".repeat(40)}', 'I-1', 1, 'm', '${T}');`);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_NO_COMMIT);
+
+  assert.equal(banco.prepare("SELECT persona_id FROM commit_ticket_demanda").get()?.persona_id, null);
+  assert.throws(() => {
+    banco.exec("UPDATE commit_ticket_demanda SET persona_id = 99");
   }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

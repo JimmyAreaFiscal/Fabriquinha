@@ -1,4 +1,3 @@
-// Commit, arquivos e commits posteriores do ticket da demanda (comparacao-sdlc-implementacao.md §8, §10.1).
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { escrever, instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
@@ -24,7 +23,7 @@ export function gravarCommitDemanda(
   banco: DatabaseSync,
   demandaId: string,
   ticketId: number,
-  { sha, mensagem, em, arquivos }: Commit,
+  { sha, mensagem, em, arquivos, persona_id }: Commit,
 ): void {
   escrever(banco, () => {
     const dono = donoDe(banco, sha);
@@ -45,8 +44,10 @@ export function gravarCommitDemanda(
     }
     try {
       banco
-        .prepare("INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES (?, ?, ?, ?, ?)")
-        .run(sha, demandaId, ticketId, mensagem, em);
+        .prepare(
+          "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em, persona_id) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .run(sha, demandaId, ticketId, mensagem, em, persona_id ?? null);
     } catch {
       throw new ErroDeRegra(
         `o ticket ${String(ticketId)} não existe na demanda ${demandaId}`,
@@ -65,9 +66,10 @@ export function gravarCommitDemanda(
 /** O commit do ticket com os arquivos, se ele tem. */
 export function commitDoTicketDemanda(banco: DatabaseSync, demandaId: string, ticketId: number): Commit | undefined {
   const c = banco
-    .prepare("SELECT sha, mensagem, em FROM commit_ticket_demanda WHERE demanda_id = ? AND ticket_id = ?")
-    .get(demandaId, ticketId) as { sha: string; mensagem: string; em: string } | undefined;
+    .prepare("SELECT sha, mensagem, em, persona_id FROM commit_ticket_demanda WHERE demanda_id = ? AND ticket_id = ?")
+    .get(demandaId, ticketId) as { sha: string; mensagem: string; em: string; persona_id: number | null } | undefined;
   if (!c) return undefined;
+  const { persona_id, ...commit } = c;
   const arquivos = banco
     .prepare(
       "SELECT caminho, caminho_anterior, status, adicionadas, removidas FROM arquivo_commit_demanda WHERE sha = ? ORDER BY rowid",
@@ -80,7 +82,7 @@ export function commitDoTicketDemanda(banco: DatabaseSync, demandaId: string, ti
         ...(caminho_anterior === null ? {} : { caminhoAnterior: caminho_anterior as string }),
       };
     });
-  return { ...c, arquivos };
+  return { ...commit, ...(persona_id !== null && { persona_id }), arquivos };
 }
 
 /** O commit de um ticket lido em lote, com as linhas que ele adicionou e as que uma pessoa alterou depois, na base. */

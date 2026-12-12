@@ -2,7 +2,7 @@
  * As migrações de Sessões (MELHORIAS §5.1, §9 e §13, item 2). O catálogo de preços nasce vazio, e o Uso das execuções
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
  * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
- * à execução a persona que a fez (nula nas anteriores) e cria o registro das respostas do Auditor automático.
+ * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
  */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
@@ -85,6 +85,14 @@ CREATE TABLE resposta_automatica (
 CREATE INDEX ix_resposta_automatica_processo ON resposta_automatica (processo_id);
 `;
 
+/** A versão do banco que entrega a persona no commit do ticket (autor Git e trailers). */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_PERSONA_NO_COMMIT = 67;
+
+const MIGRACAO_DA_PERSONA_NO_COMMIT = `
+ALTER TABLE commit_ticket_demanda ADD COLUMN persona_id INTEGER REFERENCES persona(id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -92,5 +100,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_CATALOGO_DE_PRECOS, migracao: MIGRACAO_DO_CATALOGO_DE_PRECOS },
     { versao: VERSAO_DAS_PERSONAS, migracao: MIGRACAO_DAS_PERSONAS },
     { versao: VERSAO_DA_ATRIBUICAO_POR_PERSONA, migracao: MIGRACAO_DA_ATRIBUICAO_POR_PERSONA },
+    { versao: VERSAO_DA_PERSONA_NO_COMMIT, migracao: MIGRACAO_DA_PERSONA_NO_COMMIT },
   ],
 };

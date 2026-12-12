@@ -1,5 +1,3 @@
-// Condução do implementar com pi falso, banco real e git real; só as verificações são injetadas (concluir, reprovar e
-// falhar: CA-1 a CA-16 do fechamento do ticket, agora feito pela condução).
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
@@ -76,7 +74,7 @@ test("a rodada só avança com a última implementação concluída", async () =
   await conduzir(pendente, 1, coletor(todas(true)));
   assert.equal(pendente.status(1)?.estado, "concluido");
   assert.equal(pendente.ag().rodadas[0]?.estado, "implementar");
-  assert.deepEqual(pendente.commits(), ["feat: Cache [I-1.T1]"]); // sem título no ticket, vale o da demanda
+  assert.deepEqual(pendente.commits(), ["feat: Cache [I-1.T1]"]);
 
   const ultima = await cenarioDeImplementacao({
     tickets: [
@@ -100,7 +98,6 @@ test("CA-6: a primeira reprovação técnica devolve ao agente com o relatório 
   assert.match(t?.instrucao ?? "", /^- execucao_testes: npm test saiu com código 1\n\na+FIM$/);
   assert.equal(t?.instrucao?.split("\n\n")[1]?.length, 2000);
   assert.deepEqual(c.commits(), []);
-  // A recusada não vira evidência; a Tentativa de reprovação leva o relatório com o log.
   assert.deepEqual(c.evidencias(1), ["matriz_fitness", "relatorio_sonar"]);
   const [reprovacao] = c.ag().tentativas.filter((x) => x.resultado?.tipo === "reprovacao");
   assert.match(
@@ -181,7 +178,6 @@ test("CA-15 e CA-16: repetido depois do commit, não coleta, não duplica commit
     ],
   });
   await conduzir(c, 1, coletor(todas(true)));
-  // queda depois do commit: o ticket foi reaberto, o registro do commit não foi gravado e o ticket 2 concluiu
   c.banco.exec("DELETE FROM arquivo_commit_demanda; DELETE FROM commit_ticket_demanda");
   c.banco.exec("UPDATE ticket_demanda SET estado = 'aberto' WHERE ticket_id = 1");
   c.banco.exec("UPDATE ticket_demanda SET estado = 'concluido' WHERE ticket_id = 2");
@@ -279,7 +275,6 @@ test("problema commita como fix; sem coletor injetado o real roda e o Sonar sem 
 });
 
 test("I-246.T15: parada marcada depois da coleta, com o hook reprovando o commit ou depois do commit: falha 'serviço reiniciado', sem devolução", async () => {
-  // `chamada` é a consulta à parada que responde sim: 1 depois da coleta, 2 no erro do commit ou depois dele.
   for (const [chamada, hookCorpo] of [
     [1, undefined],
     [2, "echo lint quebrou\nexit 1"],
@@ -293,4 +288,68 @@ test("I-246.T15: parada marcada depois da coleta, com o hook reprovando o commit
     assert.deepEqual([t?.estado, c.reprovacoes(1), c.motivo(1)], ["falhou", 0, "serviço reiniciado"]);
     if (chamada === 1) assert.deepEqual(c.evidencias(1), []);
   }
+});
+
+const coletorQueConfiguraAExecucao = (
+  c: CenarioDeImplementacao,
+  configuracao: { provedor: string; modelo: string; effort: string } | undefined,
+) => ({
+  coletarVerificacoes: () => {
+    c.banco
+      .prepare(
+        "UPDATE processo_do_trabalho SET modelo_provedor = ?, modelo_nome = ?, effort = ? WHERE persona_id IS NOT NULL",
+      )
+      .run(configuracao?.provedor ?? null, configuracao?.modelo ?? null, configuracao?.effort ?? null);
+    return Promise.resolve(todas(true));
+  },
+});
+
+test("CA-2, CA-3 e CA-4: o commit sai com a persona de autor e os trailers do modelo e do effort da execução", async () => {
+  const c = await cenarioDeImplementacao();
+  await conduzir(
+    c,
+    1,
+    coletorQueConfiguraAExecucao(c, { provedor: "claude-bridge", modelo: "claude-sonnet-5-5", effort: "high" }),
+  );
+  assert.equal(c.status(1)?.estado, "concluido");
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%an <%ae>").trim(),
+    "Desenvolvimento <desenvolvimento@fabriquinha.local>",
+  );
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
+    "Persona: Desenvolvimento\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
+  );
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, 1);
+});
+
+test("sem modelo nem effort resolvidos na execução, os trailers dizem padrão do harness", async () => {
+  const c = await cenarioDeImplementacao();
+  await conduzir(c, 1, coletorQueConfiguraAExecucao(c, undefined));
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
+    "Persona: Desenvolvimento\nModelo: padrão do harness\nEffort: padrão do harness",
+  );
+});
+
+test("CA-11: o hook que rejeita o commit da persona devolve o ticket sem gravar o commit", async () => {
+  const c = await cenarioDeImplementacao();
+  hook(c, "echo recusado >&2\nexit 1");
+  await conduzir(c, 1, coletor(todas(true)));
+  assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["aberto", 1]);
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1), undefined);
+});
+
+test("a execução anterior às personas commita como a Fabriquinha, sem trailers nem persona no commit", async () => {
+  const c = await cenarioDeImplementacao();
+  const semPersona = {
+    coletarVerificacoes: () => {
+      c.banco.exec("UPDATE processo_do_trabalho SET persona_id = NULL");
+      return Promise.resolve(todas(true));
+    },
+  };
+  await conduzir(c, 1, semPersona);
+  assert.equal(c.status(1)?.estado, "concluido");
+  assert.equal(rodarGit(c.worktree, "log", "-1", "--format=%(trailers)").trim(), "");
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, undefined);
 });
