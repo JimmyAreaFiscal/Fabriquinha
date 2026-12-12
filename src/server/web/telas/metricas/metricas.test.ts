@@ -181,7 +181,7 @@ const DADOS: DadosDasMetricas = {
   projetos: ["loja", "site <x>"],
   meses: MESES,
   demandas: [],
-  interacao: { etapas: [], gates: [], artefatos: [] },
+  interacao: { etapas: [], gates: [], artefatos: [], telas: [] },
   totalDasDemandas: { ...consumo(0), conformidade: null, nota: null },
   atual: "2026-10",
 };
@@ -868,6 +868,7 @@ test("Interação do Auditor: a taxa e a contagem por Etapa e por Gate, só núm
       { etapa: "planejar", total: 4, recomendadas: 3, percentual: 75 },
     ],
     artefatos: [],
+    telas: [],
     gates: [
       {
         gate: "gate_demanda",
@@ -905,6 +906,7 @@ test("Interação do Auditor: sem eventos, cada taxa mostra sem dados, e não 0%
     etapas: [{ etapa: "planejar", total: 0, recomendadas: 0, percentual: null }],
     gates: [{ gate: "gate_pr", total: 0, aprovadoSemMudanca: null, semMudanca: 0, mudancas: SEM_MUDANCAS }],
     artefatos: [],
+    telas: [],
   });
   assert.match(secao, /Planejar sem dados/);
   assert.match(secao, /gate_pr 0 sem dados 0 0 0 0/);
@@ -927,10 +929,42 @@ test("Interação do Auditor: a tabela de artefatos mostra abertura e leitura at
       },
       { tipo: "pr", gerados: 2, abertos: 1, lidosAteOFim: null, taxaDeAbertura: 50, taxaDeLeituraAteOFim: null },
     ],
+    telas: [],
   });
   assert.match(
     secao,
     /Artefato Abertura Leitura até o fim plano 50% \(2 de 4\) 50% \(1 de 2\) aula_codigo 0% \(0 de 3\) sem dados pr 50% \(1 de 2\) não medido/,
+  );
+  assert.doesNotMatch(secao, /limiar|sugest/i);
+});
+
+test("Interação do Auditor: a tabela de telas mostra visitas, cliques por visita e rolagem até o fim, sem limiar nem sugestão", () => {
+  const secao = secaoDaInteracao({
+    etapas: [],
+    gates: [],
+    artefatos: [],
+    telas: [
+      {
+        pagina: "metricas",
+        visitas: 4,
+        cliques: 10,
+        roladas: 1,
+        cliquesPorVisita: 2.5,
+        taxaDeRolagemAteOFim: 25,
+      },
+      {
+        pagina: "chat",
+        visitas: 0,
+        cliques: 0,
+        roladas: 0,
+        cliquesPorVisita: null,
+        taxaDeRolagemAteOFim: null,
+      },
+    ],
+  });
+  assert.match(
+    secao,
+    /Tela Visitas Cliques por visita Rolagem até o fim metricas 4 2,5 25% \(1 de 4\) chat 0 sem dados sem dados/,
   );
   assert.doesNotMatch(secao, /limiar|sugest/i);
 });
