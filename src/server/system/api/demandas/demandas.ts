@@ -1,5 +1,3 @@
-// Rotas de leitura das demandas (comparacao-sdlc §9.1): o board e a página de uma demanda, com o endereço público
-// (D09) dos tickets e das rodadas, e os anexos das evidências. As ações do Auditor ficam em demandas_acoes.ts.
 import { z } from "zod";
 import { consultarBoardDeDemandas } from "./leituras/board_de_demandas.ts";
 import { consultarDemanda } from "./leituras/demanda.ts";
@@ -16,20 +14,30 @@ const DonoDoAnexo = z.object({
 const rfc5987 = (texto: string): string =>
   encodeURIComponent(texto).replaceAll(/['()*]/g, (c) => `%${Number(c.codePointAt(0)).toString(16).toUpperCase()}`);
 
-/** `GET /api/demandas/:id/anexos/:sha256`: o arquivo inteiro; o HTML roda numa origem opaca, sem alcançar a API. */
+/**
+ * O script que o HTML medido leva ao fim: avisa o `parent` uma vez, por `postMessage`, quando a rolagem chega ao fim ou
+ * o conteúdo cabe sem rolar. A mensagem repete `MARCA_DO_FIM_DA_ROLAGEM` do web/compartilhado/medicao.ts.
+ */
+const SCRIPT_DO_FIM_DA_ROLAGEM = `<script>(function(){var avisado=false;function conferir(){var e=document.documentElement;if(avisado||Math.ceil(e.scrollTop)+e.clientHeight<e.scrollHeight-1)return;avisado=true;window.parent.postMessage("fabriquinha:fim-da-rolagem","*");}addEventListener("scroll",conferir,{passive:true});addEventListener("resize",conferir);addEventListener("load",conferir);if(document.readyState==="complete")conferir();})();</script>`;
+
+/**
+ * `GET /api/demandas/:id/anexos/:sha256`: o arquivo inteiro; o HTML roda numa origem opaca, sem alcançar a API. Com
+ * `medir`, o HTML leva o script do fim da rolagem na resposta; o arquivo guardado e o download ficam como estão.
+ */
 function anexo({ cicloDeVida, params, query, resposta }: Parameters<Rota["tratar"]>[0]): void {
   const dono = DonoDoAnexo.parse(Object.fromEntries(query));
   const arquivo = cicloDeVida.anexo(
     { demanda_id: String(params.id), tipo: dono.tipo, rodada_id: dono.rodada, ticket_id: dono.ticket },
     String(params.sha256),
   );
+  const medirFim = query.has("medir") && !query.has("baixar") && arquivo.mime.startsWith("text/html");
   resposta
     .writeHead(200, {
       "Content-Type": arquivo.mime,
       "Content-Security-Policy": "sandbox allow-scripts",
       ...(query.has("baixar") && { "Content-Disposition": `attachment; filename*=UTF-8''${rfc5987(arquivo.caminho)}` }),
     })
-    .end(arquivo.conteudo);
+    .end(medirFim ? Buffer.concat([arquivo.conteudo, Buffer.from(SCRIPT_DO_FIM_DA_ROLAGEM)]) : arquivo.conteudo);
 }
 
 export const ROTAS_DAS_DEMANDAS: Rota[] = [

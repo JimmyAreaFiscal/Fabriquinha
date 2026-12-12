@@ -181,7 +181,7 @@ const DADOS: DadosDasMetricas = {
   projetos: ["loja", "site <x>"],
   meses: MESES,
   demandas: [],
-  interacao: { etapas: [], gates: [] },
+  interacao: { etapas: [], gates: [], artefatos: [] },
   totalDasDemandas: { ...consumo(0), conformidade: null, nota: null },
   atual: "2026-10",
 };
@@ -867,6 +867,7 @@ test("Interação do Auditor: a taxa e a contagem por Etapa e por Gate, só núm
       { etapa: "implementar", total: 3, recomendadas: 1, percentual: (100 * 1) / 3 },
       { etapa: "planejar", total: 4, recomendadas: 3, percentual: 75 },
     ],
+    artefatos: [],
     gates: [
       {
         gate: "gate_demanda",
@@ -903,8 +904,33 @@ test("Interação do Auditor: sem eventos, cada taxa mostra sem dados, e não 0%
   const secao = secaoDaInteracao({
     etapas: [{ etapa: "planejar", total: 0, recomendadas: 0, percentual: null }],
     gates: [{ gate: "gate_pr", total: 0, aprovadoSemMudanca: null, semMudanca: 0, mudancas: SEM_MUDANCAS }],
+    artefatos: [],
   });
   assert.match(secao, /Planejar sem dados/);
   assert.match(secao, /gate_pr 0 sem dados 0 0 0 0/);
   assert.doesNotMatch(secao, /\d%/);
+});
+
+test("Interação do Auditor: a tabela de artefatos mostra abertura e leitura até o fim, sem limiar nem sugestão", () => {
+  const secao = secaoDaInteracao({
+    etapas: [],
+    gates: [],
+    artefatos: [
+      { tipo: "plano", gerados: 4, abertos: 2, lidosAteOFim: 1, taxaDeAbertura: 50, taxaDeLeituraAteOFim: 50 },
+      {
+        tipo: "aula_codigo",
+        gerados: 3,
+        abertos: 0,
+        lidosAteOFim: 0,
+        taxaDeAbertura: 0,
+        taxaDeLeituraAteOFim: null,
+      },
+      { tipo: "pr", gerados: 2, abertos: 1, lidosAteOFim: null, taxaDeAbertura: 50, taxaDeLeituraAteOFim: null },
+    ],
+  });
+  assert.match(
+    secao,
+    /Artefato Abertura Leitura até o fim plano 50% \(2 de 4\) 50% \(1 de 2\) aula_codigo 0% \(0 de 3\) sem dados pr 50% \(1 de 2\) não medido/,
+  );
+  assert.doesNotMatch(secao, /limiar|sugest/i);
 });

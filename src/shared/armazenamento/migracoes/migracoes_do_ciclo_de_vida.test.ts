@@ -51,7 +51,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
 const bancoComSkills = (): DatabaseSync => {
   const banco = new DatabaseSync(":memory:");
   banco.exec("PRAGMA foreign_keys = ON");
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, 66);
   return banco;
 };
 
