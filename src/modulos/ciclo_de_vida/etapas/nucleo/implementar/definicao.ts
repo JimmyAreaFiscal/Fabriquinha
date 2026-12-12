@@ -1,4 +1,3 @@
-// A definição do `implementar`: o agente implementa o ticket, e a Fabriquinha verifica e commita depois dele.
 import {
   type DefinicaoDaEtapa,
   evidenciasDeVerificacao,
@@ -10,6 +9,7 @@ export const DEFINICAO_DO_IMPLEMENTAR = {
   nome: "implementar",
   objetivo: "Implementar o ticket, com testes, até as verificações passarem.",
   escopo: "rodada",
+  fase: "desenvolvimento",
   executor: "agente_autonomo",
   evidencias: evidenciasDeVerificacao("implementar"),
   verificacoes: VERIFICACOES_DE_CODIGO,

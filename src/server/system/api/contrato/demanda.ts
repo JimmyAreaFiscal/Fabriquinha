@@ -1,5 +1,3 @@
-// O contrato das rotas das demandas na API: o board, a página de uma demanda e a reabertura de um ticket. Só tipos e
-// schemas; quem monta cada resposta é a consulta da tela (as leituras junto das rotas em system/api/), e o cliente web depende só destes tipos.
 import { z } from "zod";
 import {
   Decisao,
@@ -10,6 +8,7 @@ import {
   EstadoRodada,
   EtapaTicket,
   type AcaoEsperada,
+  type FasePendencia,
   type TipoPendencia,
   Demanda,
   TipoDemanda,
@@ -31,6 +30,12 @@ const ACOES_ESPERADAS = [
   "integrar_na_plataforma",
   "executar",
 ] as const satisfies readonly AcaoEsperada[];
+const FASES_DE_PENDENCIA = [
+  "demanda",
+  "planejamento",
+  "desenvolvimento",
+  "encerramento",
+] as const satisfies readonly FasePendencia[];
 
 /**
  * Uma Pendência como as telas a mostram: `item` pelo endereço público, a demanda e a rodada (quando o item é de uma) que o
@@ -41,6 +46,7 @@ export const PendenciaDoInicio = z.object({
   item: z.string(),
   motivo: z.string(),
   acao_esperada: z.enum(ACOES_ESPERADAS),
+  fase: z.enum(FASES_DE_PENDENCIA),
   desde: Instante,
   demanda: z.string(),
   rodada: z.string().optional(),

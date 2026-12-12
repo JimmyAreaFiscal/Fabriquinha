@@ -21,7 +21,7 @@ import { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { proximoIdDeRodada, proximoIdDeTicket } from "./item_de_trabalho.ts";
 import { GrafoDeDependencias } from "../../../../shared/nucleo/demanda/grafo_de_dependencias.ts";
-import { Id, type Instante, Markdown, Titulo } from "../../../../shared/nucleo/primitivos.ts";
+import { Id, type Instante, Markdown, Motivo, Titulo } from "../../../../shared/nucleo/primitivos.ts";
 
 const ArquivosPrevistos = CaminhoPrevisto.array().default([]);
 
@@ -31,6 +31,11 @@ const Rodada = RodadaRef.extend({
   criterios: z.array(CriterioId).default([]),
   depende: z.array(RodadaRef).default([]),
   arquivos_previstos: ArquivosPrevistos,
+});
+const DecisaoDoPlano = z.object({
+  decisao: Motivo,
+  motivo: Motivo,
+  alternativas_descartadas: z.array(Motivo),
 });
 const Ticket = TicketIdentidade.extend({
   titulo: Titulo,
@@ -47,6 +52,10 @@ const Ticket = TicketIdentidade.extend({
 const DadosDoPlano = z.object({
   demanda_id: DemandaId,
   criterios: z.array(CriterioId),
+  decisoes: z.array(
+    DecisaoDoPlano,
+    "o plano precisa do campo decisoes (lista de decisao, motivo e alternativas_descartadas; pode ser vazia)",
+  ),
   arquivos_previstos: ArquivosPrevistos,
   rodadas: z.array(Rodada),
   tickets: z.array(Ticket),
@@ -146,6 +155,7 @@ export type PlanoProposto = z.infer<typeof PlanoProposto>;
 const unicos = (listas: string[][]): string[] => [...new Set(listas.flat())];
 
 const PlanoGravado = z.looseObject({
+  decisoes: z.array(z.unknown()).optional(),
   arquivos_previstos: z.array(z.string()).optional(),
   rodadas: z.array(z.looseObject({ rodada_id: z.number(), arquivos_previstos: z.array(z.string()).optional() })),
   tickets: z.array(
@@ -177,6 +187,7 @@ function completarArquivosPrevistos(dados: unknown): unknown {
   }));
   return {
     ...gravado.data,
+    decisoes: gravado.data.decisoes ?? [],
     rodadas,
     tickets,
     arquivos_previstos:
@@ -392,6 +403,7 @@ function acrescimoDaCorrecao(
   const plano = lerOuRecusar(PlanoProposto, {
     demanda_id,
     criterios: [...new Set(rodadasNovas.flatMap((r) => r.criterios))],
+    decisoes: [],
     arquivos_previstos: arquivos,
     rodadas:
       rodada === undefined

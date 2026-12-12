@@ -5,16 +5,24 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TicketDemanda } from "../../../processo/publico.ts";
 import { catalogoDaEtapa, EtapaTicket } from "../../../etapas/publico.ts";
-import { HarnessPi, skillDoTipo } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { skillsEmbutidasDaEtapa } from "../../../skills/publico.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
+import { HarnessPi, skillDoTipo } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
 import { alterarPersona } from "../../../../sessoes/publico.ts";
 import { projetosCadastrados } from "../projetos_cadastrados.ts";
-import { lancamentoDoTicket, skillsDaEtapaDemanda } from "./lancamento_do_ticket.ts";
+import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "fabriquinha-pi-do-auditor-"));
-const base = { raiz: "/r", sessao: "s", dir: "/r/execucoes/E-1", repositorio: tmpdir(), modo: "autonomo" as const };
+const base = {
+  raiz: "/r",
+  sessao: "s",
+  dir: "/r/execucoes/E-1",
+  repositorio: tmpdir(),
+  modo: "autonomo" as const,
+  skills: [] as string[],
+};
 /** A linha de comando que o adapter pi monta do lançamento do ticket. */
 const argumentosDoAgenteDoTicket = (entrada: Parameters<typeof lancamentoDoTicket>[0]): string[] =>
   new HarnessPi().argumentosDoLancamento(lancamentoDoTicket(entrada));
@@ -35,16 +43,16 @@ test("o lançamento é do ticket, com a sessão, a pasta e o repositório de ond
   });
 });
 
-test("revisar_rodada traz só as duas skills do catálogo (CA-3)", () => {
+test("o pi roda sem a descoberta de skills e só com as entregues, uma por --skill (CA-21)", () => {
+  const skills = ["/r/execucoes/E-1/skills/revisao-sql", "/r/execucoes/E-1/skills/artefato-plano"];
   const args = argumentosDoAgenteDoTicket({
     ...base,
-    ticket: ticket({ etapa: "revisar_rodada" }),
+    skills,
+    ticket: ticket({ etapa: "planejar" }),
     etapasDoProjeto: [],
   });
-  assert.deepEqual(
-    flags(args, "--skill"),
-    ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"].map((s) => `${PACOTE}/skills/${s}`),
-  );
+  assert.ok(args.includes("--no-skills"));
+  assert.deepEqual(flags(args, "--skill"), skills);
 });
 
 test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4 a CA-6)", () => {
@@ -57,31 +65,14 @@ test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4
   for (const f of ["--provider", "--model", "--thinking"]) assert.deepEqual(flags(c, f), []);
 });
 
-test("pacote real: skills na ordem do catálogo (CA-12)", () => {
-  assert.deepEqual(skillsDaEtapaDemanda("planejar"), ["artefato-plano"]);
-  assert.deepEqual(skillsDaEtapaDemanda("revisar_demanda"), [
-    "artefato-comprovacao-criterios",
-    "artefato-testes-estresse",
-    "artefato-analise-seguranca",
-  ]);
-  for (const etapa of ["planejar", "revisar_demanda"] as const) {
-    const args = argumentosDoAgenteDoTicket({ ...base, ticket: ticket({ etapa }), etapasDoProjeto: [] });
-    assert.deepEqual(
-      flags(args, "--skill"),
-      skillsDaEtapaDemanda(etapa).map((s) => `${PACOTE}/skills/${s}`),
-    );
-  }
-});
-
-test("pacote real: toda skill de agente do catálogo existe, em todas as etapas (CA-12)", () => {
+test("pacote real: toda skill de agente do catálogo existe, em todas as etapas", () => {
   for (const etapa of EtapaTicket.options) {
     const doCatalogo = catalogoDaEtapa(etapa)
       .filter((item) => item.produtor === "agente")
       .map((item) => skillDoTipo(item.tipo));
-    assert.deepEqual(skillsDaEtapaDemanda(etapa), doCatalogo, `skills do catálogo para ${etapa}`);
+    assert.deepEqual(skillsEmbutidasDaEtapa(etapa), doCatalogo, `skills do catálogo para ${etapa}`);
     for (const skill of doCatalogo) assert.ok(existsSync(join(PACOTE, "skills", skill)), `${skill} falta no pacote`);
   }
-  assert.ok(EtapaTicket.options.includes("encerrar_rodada"));
 });
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
