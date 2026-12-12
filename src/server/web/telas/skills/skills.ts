@@ -79,7 +79,7 @@ function linhaDoCatalogo(skill: Skill, descricao: string | undefined): string {
 /** O catálogo: uma linha por skill com nome, descrição, origem e versão atual; só a de conteúdo tem Editar. */
 export function catalogoDeSkills(skills: readonly Skill[], descricoes: Readonly<Record<string, string>>): string {
   const linhas = skills.map((skill) => linhaDoCatalogo(skill, descricoes[skill.nome]));
-  return `<section class="grupo" data-secao="catalogo" aria-label="Catálogo"><h3>Catálogo</h3><table class="tabela"><thead><tr><th>Nome</th><th>Descrição</th><th>Origem</th><th>Versão</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></section>`;
+  return `<section class="grupo" data-secao="catalogo" aria-label="Catálogo"><h3>Catálogo</h3><div class="rola"><table class="tabela"><thead><tr><th>Nome</th><th>Descrição</th><th>Origem</th><th>Versão</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div></section>`;
 }
 
 const mensagemDeErro = (erro: string | undefined): string =>
@@ -164,7 +164,7 @@ export function gradeDoPadraoGlobal(
       `<tr><th scope="row" class="mono">${escapar(skill.nome)}</th>${colunas.map((etapa) => celulaDaGrade(skill, etapa, atribuicoes)).join("")}</tr>`,
   );
   const aviso = retorno.salvo ? '<span class="ajuda" role="status">Padrão global salvo.</span>' : "";
-  return `<section data-secao="grade" aria-label="Padrão global"><form class="form superficie" data-grade novalidate><h3>Padrão global de skills por etapa</h3><table class="skills-grade"><thead><tr><th scope="col">Skill</th>${cabecalho.join("")}</tr></thead><tbody>${linhas.join("")}</tbody></table><div class="rodape-form">${mensagemDeErro(retorno.erro)}${aviso}<button type="submit" class="btn btn-primario">Salvar</button></div></form></section>`;
+  return `<section data-secao="grade" aria-label="Padrão global"><form class="form superficie" data-grade novalidate><h3>Padrão global de skills por etapa</h3><div class="rola"><table class="skills-grade"><thead><tr><th scope="col">Skill</th>${cabecalho.join("")}</tr></thead><tbody>${linhas.join("")}</tbody></table></div><div class="rodape-form">${mensagemDeErro(retorno.erro)}${aviso}<button type="submit" class="btn btn-primario">Salvar</button></div></form></section>`;
 }
 
 /** O corpo do `PUT /api/skills/atribuicoes`: toda coluna entra, mesmo sem marca, para a etapa esvaziada ser gravada. */
