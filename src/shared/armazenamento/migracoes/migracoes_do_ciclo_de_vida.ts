@@ -67,11 +67,28 @@ CREATE TABLE skill_execucao (
   );
 `;
 
+const VERSAO_DA_FAXINA_DE_DEMANDA = 68;
+
+/**
+ * A migração 68, do Ciclo de Vida: `faxina_demanda` registra cada passo de faxina já feito numa demanda terminal
+ * (`passo`, `feito_em`), para que a varredura seja idempotente e um passo acrescentado depois valha também para as
+ * demandas antigas.
+ */
+const MIGRACAO_DA_FAXINA_DE_DEMANDA = `
+CREATE TABLE faxina_demanda (
+    demanda_id TEXT NOT NULL REFERENCES demanda(id),
+    passo      TEXT NOT NULL CHECK (length(passo) > 0),
+    feito_em   TEXT NOT NULL CHECK (length(feito_em) > 0),
+    PRIMARY KEY (demanda_id, passo)
+  );
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
   migracoes: [
     { versao: 52, migracao: MIGRACAO_52_ESTADO_DO_PROCESSO },
     { versao: VERSAO_DO_CATALOGO_DE_SKILLS, migracao: MIGRACAO_DO_CATALOGO_DE_SKILLS },
+    { versao: VERSAO_DA_FAXINA_DE_DEMANDA, migracao: MIGRACAO_DA_FAXINA_DE_DEMANDA },
   ],
 };

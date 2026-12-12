@@ -1,7 +1,7 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
  * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
- * do catálogo de skills e recusa origem e versão inválidas.
+ * do catálogo de skills e recusa origem e versão inválidas. A 68 cria `faxina_demanda`, de chave (demanda, passo).
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66],
+    [52, 66, 68],
   );
   banco.close();
 });
@@ -129,5 +129,25 @@ test("a 66 recusa etapa e ação inválidas nas atribuições e versão vazia no
       "INSERT INTO skill_execucao (execucao_id, skill_nome, origem, versao) VALUES ('E-1', 'checklist-pr', 'conteudo', '')",
     );
   }, /CHECK/);
+  banco.close();
+});
+
+test("a 68 cria faxina_demanda e recusa passo repetido na mesma demanda, passo vazio e demanda inexistente", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 68);
+  cadastrarProjetoLoja(banco);
+  banco.exec(
+    `INSERT INTO demanda (id, projeto, titulo, tipo, descricao, criada_por_ferramenta, criada_por_sessao, enviada, situacao)
+       VALUES ('I-1', 'loja', 't', 'problema', 'd', 'f', 's', 1, 'enviado'), ('I-2', 'loja', 't', 'problema', 'd', 'f', 's', 1, 'enviado')`,
+  );
+  const inserir = banco.prepare("INSERT INTO faxina_demanda (demanda_id, passo, feito_em) VALUES (?, ?, ?)");
+  inserir.run("I-1", "apagar_saida", "2026-12-12T00:00:00.000Z");
+  inserir.run("I-1", "outro_passo", "2026-12-12T00:00:00.000Z");
+  inserir.run("I-2", "apagar_saida", "2026-12-12T00:00:00.000Z");
+  assert.throws(() => inserir.run("I-1", "apagar_saida", "2026-12-13T00:00:00.000Z"), /UNIQUE|PRIMARY/);
+  assert.throws(() => inserir.run("I-1", "", "2026-12-12T00:00:00.000Z"), /CHECK/);
+  assert.throws(() => inserir.run("I-9", "apagar_saida", "2026-12-12T00:00:00.000Z"), /FOREIGN/);
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 68);
   banco.close();
 });
