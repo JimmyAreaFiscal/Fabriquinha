@@ -90,6 +90,7 @@ export {
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
   registrarIntegracaoFinal,
+  registrarPartidaDaDemanda,
   registrarPRDaRodada,
   registrarTentativaDoEncerramento,
   reservarTicketSelecionado,

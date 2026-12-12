@@ -17,9 +17,11 @@ import {
   type AgregadoDemanda,
   carregarDemanda,
   falharTicketEmExecucao,
+  pedidosRecebidosEmLote,
+  registrarPartidaDaDemanda,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
-import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
+import { branchDemanda, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import type {
@@ -75,13 +77,40 @@ interface Conducao extends ModulosDoCiclo {
   relogio: Relogio;
 }
 
-/** O ticket roda na worktree do seu Espaço de Trabalho, no Ambiente que o Repositório alocou a ele. */
+/**
+ * A branch da predecessora de que a worktree da demanda deve nascer: só o ticket da demanda sem partida gravada, com
+ * exatamente uma predecessora não concluída (a liberada pela revisão integral dela). Sem ela, a demanda parte da base.
+ */
+function branchDaPredecessoraLiberadora({ banco, ag, ticket }: Conducao): string | undefined {
+  const { id, partida } = ag.demanda;
+  if (ticket.rodada_id !== undefined || partida !== undefined) return undefined;
+  const naoConcluidas = pedidosRecebidosEmLote(banco, [id]).get(id)?.predecessorasPendentes;
+  return (naoConcluidas?.length === 1 ? naoConcluidas : []).map((liberadora) => branchDemanda(liberadora)).at(0);
+}
+
+/**
+ * O ticket roda na worktree do seu Espaço de Trabalho, no Ambiente que o Repositório alocou a ele. Quando a worktree da
+ * demanda nasce da branch da predecessora liberadora, a partida (branch e commit) é gravada no processo, e a demanda
+ * devolvida já a traz.
+ */
 async function espacoPreparadoDoTicket(
-  { repositorio, projeto, opcoes }: Conducao,
-  espaco: EspacoDeTrabalho,
+  c: Conducao,
   log: string,
-): Promise<{ pasta: string; ambiente: Ambiente }> {
-  return opcoes.espaco ?? (await repositorio.prepararEspaco(projeto, espaco, log));
+): Promise<{ pasta: string; ambiente: Ambiente; ag: AgregadoDemanda }> {
+  const { banco, repositorio, projeto, opcoes, ag, ticket } = c;
+  if (opcoes.espaco) return { ...opcoes.espaco, ag };
+  const espaco = espacoDoTicket(ag, ticket, projeto, raizDo(banco));
+  const branchDePartida = branchDaPredecessoraLiberadora(c);
+  const { pasta, ambiente, commitDePartida } = await repositorio.prepararEspaco(
+    projeto,
+    branchDePartida === undefined ? espaco : { ...espaco, base: branchDePartida },
+    log,
+  );
+  const comPartida =
+    branchDePartida !== undefined && commitDePartida !== undefined
+      ? registrarPartidaDaDemanda(banco, ag.demanda.id, { branch: branchDePartida, commit: commitDePartida })
+      : ag;
+  return { pasta, ambiente, ag: comPartida };
 }
 
 /** As perguntas respondidas nas sessões de cada ticket anterior da rodada que foi reprovado, por ticket (só a revisão da rodada as lê). */
@@ -127,14 +156,13 @@ async function prepararOAgente(
     projeto: projeto.nome,
     etapa: c.ticket.etapa,
   });
-  const espaco = espacoDoTicket(c.ag, c.ticket, projeto, raiz);
-  const { pasta: worktree, ambiente } = await espacoPreparadoDoTicket(c, espaco, log);
+  const { pasta: worktree, ambiente, ag } = await espacoPreparadoDoTicket(c, log);
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
-      ag: c.ag,
+      ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
       worktree: caminhoNoAmbiente(worktree),

@@ -257,6 +257,21 @@ test("ticket 3 da I-206 na rodada 2 só usa os endereços públicos (CA-10)", ()
   }
 });
 
+test("I-364 CA-8 e CA-10: o contexto traz a branch e o commit de partida só quando a demanda os tem, e a revisão manda medir o diff deles", () => {
+  const partida = { branch: "fabriquinha/I-205", commit: "a".repeat(40) };
+  const daPredecessora = { ...base, ag: { ...ag, demanda: { ...ag.demanda, partida } } };
+  for (const etapa of NOVAS) {
+    assert.doesNotMatch(montar(etapa), /parte de fabriquinha\//, etapa);
+    const prompt = promptDaEtapa({ ...daPredecessora, ticket: ticket(etapa) });
+    assert.match(prompt, /parte de fabriquinha\/I-205 em a{40}/, etapa);
+  }
+  const revisao = readFileSync(
+    new URL("../../../etapas/nucleo/revisar_demanda/revisar_demanda.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(revisao, /parte de <branch> em <commit>.*a partir desse commit.*não de `origin\/<branch_base>`/s);
+});
+
 test("etapa sem modo de trabalhar recusa nomeando a etapa (CA-9)", () => {
   assert.throws(
     () => montar("entender_e_desenhar"),

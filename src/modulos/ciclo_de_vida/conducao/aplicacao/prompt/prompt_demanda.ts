@@ -64,6 +64,9 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     "# Contexto\n",
     [
       `- Projeto: ${c.projeto.nome} (branch base ${c.projeto.branch_base})`,
+      ...(demanda.partida
+        ? [`- A branch da demanda parte de ${demanda.partida.branch} em ${demanda.partida.commit}`]
+        : []),
       `- Worktree (diretório de trabalho): ${c.worktree}`,
       `- Diretório de saída (\`$FABRIQUINHA_SAIDA\`): ${c.saida}`,
       "",
