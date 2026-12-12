@@ -26,7 +26,7 @@ test("a sessão de ajustes pergunta, o Auditor responde no chat e o agente segue
   await expect(barra.getByRole("link", { name: "I-215" })).toHaveAttribute("href", "/demandas/I-215");
   await expect(barra).toContainText("I-215.T2");
   await expect(barra).toContainText("Sessão em aberto · interativa");
-  await expect(barra.locator(".modelo")).toHaveText("anthropic / claude-opus-5-5");
+  await expect(barra.locator(".modelo")).toHaveText("claude-bridge / claude-sonnet-5-5");
   await expect(barra.getByRole("link", { name: "log" })).toHaveCount(0);
   await expect(barra.getByRole("button", { name: "Conversar sobre" })).toHaveCount(0);
 
