@@ -169,6 +169,7 @@ export const PaginaDaDemanda = z.object({
       ticket: z.string().optional(),
       em: Instante,
       dados: z.unknown(),
+      no_formato: z.boolean().optional(),
       anexos: z.array(Anexo),
     }),
   ),

@@ -4,6 +4,7 @@ export {
   type DefinicaoDoCatalogo,
   type EtapaConduzida,
   etapaDoPapel,
+  etapaDonaDoGate,
   EtapaTicket,
   exigirEtapaConduzida,
   NomeGate,

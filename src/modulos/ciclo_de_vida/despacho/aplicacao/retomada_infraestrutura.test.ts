@@ -1,4 +1,3 @@
-// Política de retomada contra banco real: só as causas tipadas decidem, nunca o texto do motivo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -48,12 +47,7 @@ function cenario(tickets: TicketDoCenario[]) {
     chave_sonarqube: "k",
     raiz_git: "/nao/existe",
     hospedagem: "github",
-    etapas: [
-      {
-        etapa: "implementar",
-        configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" } },
-      },
-    ],
+    etapas: [{ etapa: "implementar", persona_id: 1 }],
     verificacoes: {
       fitness: [{ nome: "f", comando: "true", descricao: "d" }],
       linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
@@ -159,11 +153,16 @@ test("cota troca para a reserva na hora, resolvendo o modelo do ticket ou da eta
   const { banco, ticket } = cenario([{ resultados: [cota] }]);
   assert.deepEqual(retomarFalhasDeInfraestrutura(banco, conferido), ["I-1.T1"]);
   assert.deepEqual(ticket(1)?.configuracao_agente?.modelo, { provedor: "openai-codex", nome: "gpt-6-luna" });
+  const revisao = cenario([{ resultados: [cota], etapa: "revisar_rodada" }]);
+  assert.deepEqual(retomarFalhasDeInfraestrutura(revisao.banco, conferido), ["I-1.T1"]);
+  assert.deepEqual(revisao.ticket(1)?.configuracao_agente?.modelo, {
+    provedor: "openai-codex",
+    nome: "gpt-6.1-sol",
+  });
 });
 
 test("sem modelo resolvido, provedor sem reserva, interrupção, reprovação ou histórico, não retoma", () => {
   const { banco, ag } = cenario([
-    { resultados: [cota], etapa: "revisar_rodada" },
     { resultados: [cota], modelo: { provedor: "local", nome: "x" } },
     { resultados: [falhaQueExigeOAuditor("HTTP 504: tempo limite")] },
     { resultados: [{ tipo: "interrompida", por: { tipo: "auditor" }, motivo: "pare" }] },

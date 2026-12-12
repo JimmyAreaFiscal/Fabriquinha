@@ -16,6 +16,7 @@ import {
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
 import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { despachoDaEvidencia } from "./evidencias/despacho.ts";
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
 
@@ -156,14 +157,15 @@ function resumoDaEvidencia({ tipo, dados }: Evidencia): { texto: string; classe:
  * As evidências em chips, junto de quem as gerou (CA-10). O chip abre na caixa os anexos e os dados, guardados no
  * `<template>` ao lado; a imagem anexada e o HTML ganham chip próprio, porque são o que o Auditor quer ver.
  */
-function chipsDasEvidencias(evidencias: readonly Evidencia[]): string {
+function chipsDasEvidencias(evidencias: readonly Evidencia[], criterios: readonly CriterioDeAceite[] = []): string {
   const chips = evidencias.flatMap((e) => {
     const nome = tipoDaEvidencia(e.tipo);
     const { texto, classe } = resumoDaEvidencia(e);
     const anexos = e.anexos.map(
       (a) => `<li><a class="link" href="${escapar(a.link)}" target="_blank" rel="noopener">${escapar(a.nome)}</a></li>`,
     );
-    const conteudo = `${anexos.length > 0 ? `<ul class="dm-anexos">${anexos.join("")}</ul>` : ""}<pre class="dm-dados">${escapar(JSON.stringify(e.dados, null, 2))}</pre>`;
+    const visualizacao = despachoDaEvidencia(e.tipo, e.dados, e.no_formato, { criterios });
+    const conteudo = `${anexos.length > 0 ? `<ul class="dm-anexos">${anexos.join("")}</ul>` : ""}<div class="dm-dados">${visualizacao}</div>`;
     return [
       `<button type="button" class="dm-chip${classe}" data-evidencia="${escapar(`${nome} · ${e.ticket ?? e.rodada ?? "demanda"}`)}">${texto}</button><template>${conteudo}</template>`,
       ...e.anexos
@@ -219,7 +221,10 @@ function ticket(t: Pagina["tickets"][number], p: Pagina): string {
     ${t.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(t.instrucao)}</p>`}
     ${t.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(t.motivo)}</p>`}
     ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map(decisao).join("")}</ul>` : ""}
-    ${chipsDasEvidencias(p.evidencias.filter((e) => e.ticket === t.ref))}
+    ${chipsDasEvidencias(
+      p.evidencias.filter((e) => e.ticket === t.ref),
+      criteriosDaDemanda(p),
+    )}
     ${acaoDoTicket(t)}
   </div></li>`;
 }
@@ -238,9 +243,9 @@ function botaoAbrirPR(pr: { id: string; url: string } | undefined): string {
  * Os artefatos que embasam a decisão, dentro do próprio gate, para o Auditor não caçá-los na linha do tempo. De cada
  * tipo vale a última evidência: a revisão reprovada antes não é o estado que está em julgamento.
  */
-function artefatosDoGate(evidencias: readonly Evidencia[]): string {
+function artefatosDoGate(evidencias: readonly Evidencia[], criterios: readonly CriterioDeAceite[]): string {
   const ultimaDeCadaTipo = [...new Map(evidencias.map((e) => [e.tipo, e])).values()];
-  const chips = chipsDasEvidencias(ultimaDeCadaTipo);
+  const chips = chipsDasEvidencias(ultimaDeCadaTipo, criterios);
   return chips === "" ? "" : blocoTitulado("Artefatos", chips);
 }
 
@@ -295,10 +300,24 @@ function rodadaDaPagina(r: Pagina["rodadas"][number], p: Pagina): string {
   return `<section class="bloco dm-rodada" id="${escapar(r.ref)}" aria-labelledby="titulo-${escapar(r.ref)}">
     <div class="secao-titulo"><h2 id="titulo-${escapar(r.ref)}"><span class="id">${escapar(r.ref)}</span> ${escapar(r.titulo)}</h2></div>
     <div class="dm-linha">${pilula(aparenciaDoEstado(r.estado))}${nota === undefined ? "" : ` <span class="tag">nota ${String(nota)}</span>`}${pr === undefined ? "" : ` ${linkExterno(pr.url, `PR #${escapar(pr.id)}`)}`}</div>
-    ${chipsDasEvidencias(p.evidencias.filter((e) => e.rodada === r.ref && e.ticket === undefined))}
+    ${chipsDasEvidencias(
+      p.evidencias.filter((e) => e.rodada === r.ref && e.ticket === undefined),
+      criteriosDaDemanda(p),
+    )}
     ${meus.length > 0 ? listaDeTickets(meus, p) : '<p class="muted vazio">Sem tickets.</p>'}
     ${r.estado === etapaDosAjustes ? sessaoDeAjustes(r.ref, ticketAtual(etapaDosAjustes)?.sessao) : ""}
-    ${r.estado === "gate_pr" ? gatePR(r.ref, pr, artefatosDoGate(p.evidencias.filter((e) => e.rodada === r.ref || meus.some((t) => t.ref === e.ticket)))) : ""}
+    ${
+      r.estado === "gate_pr"
+        ? gatePR(
+            r.ref,
+            pr,
+            artefatosDoGate(
+              p.evidencias.filter((e) => e.rodada === r.ref || meus.some((t) => t.ref === e.ticket)),
+              criteriosDaDemanda(p),
+            ),
+          )
+        : ""
+    }
   </section>`;
 }
 
@@ -377,6 +396,9 @@ const IMPACTO: Record<Impacto, string> = { baixo: "baixo", medio: "médio", alto
 /** A evidência `tipo` da própria demanda (sem rodada nem ticket), a última submetida. */
 const evidenciaDaDemanda = (p: Pagina, tipo: string): Pagina["evidencias"][number] | undefined =>
   p.evidencias.findLast((e) => e.tipo === tipo && e.rodada === undefined && e.ticket === undefined);
+
+const criteriosDaDemanda = (p: Pagina): CriterioDeAceite[] =>
+  (evidenciaDaDemanda(p, "criterios_aceite")?.dados as { criterios?: CriterioDeAceite[] } | undefined)?.criterios ?? [];
 
 const tabela = (cabecalho: string, linhas: string[]): string =>
   `<div class="rola"><table class="tabela"><thead><tr>${cabecalho}</tr></thead><tbody>${linhas.join("")}</tbody></table></div>`;
@@ -505,7 +527,7 @@ function gate(p: Pagina): string {
   const leitura =
     estado === "gate_demanda"
       ? oQueAAprovacaoMostra(p)
-      : `${decisoesDoPlano(evidenciasDoPlanejamento)}${artefatosDoGate(evidenciasDoPlanejamento)}`;
+      : `${decisoesDoPlano(evidenciasDoPlanejamento)}${artefatosDoGate(evidenciasDoPlanejamento, criteriosDaDemanda(p))}`;
   const botao = (resultado: "aprovado" | "reprovado", rotulo: string) =>
     `<button type="button" class="btn btn-grande ${resultado === "aprovado" ? "btn-primario" : "btn-reprovar"}" data-gate="${resultado}" data-caminho="/api/demandas/${escapar(id)}/${g.rota}" data-campo="${campo}">${rotulo}</button>`;
   return blocoDeAcao(
@@ -673,6 +695,7 @@ export function pagina(p: PaginaDaDemanda): string {
   const naAprovacao = d.estado === "gate_demanda";
   const evidenciasDaDemanda = chipsDasEvidencias(
     p.evidencias.filter((e) => e.rodada === undefined && e.ticket === undefined),
+    criteriosDaDemanda(p),
   );
   const lateral = [
     pendenciasDaPagina(p),

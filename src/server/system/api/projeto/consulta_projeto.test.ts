@@ -67,9 +67,7 @@ function semearDemandas(banco: DatabaseSync): void {
         fitness: [{ nome: "f", comando: "true", descricao: "d" }],
         linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
       },
-      etapas: [
-        { etapa: "implementar", configuracao_agente: { modelo: { provedor: "anthropic", nome: "claude-sonnet-5-5" } } },
-      ],
+      etapas: [{ etapa: "implementar", persona_id: 1 }],
     }),
   );
   gravarAgregadoPronto(banco, montarAgregadoDemanda("I-203", "arquivada"));
@@ -171,7 +169,7 @@ test("CA-5: consultarProjeto prepara o mesmo número de SQL com 1 e com 20 deman
   const banco = bancoComProjetos("loja", "um", "vinte");
   projetoComDemandas("um", 1, banco, 1);
   projetoComDemandas("vinte", 20, banco, 100);
-  consultar(banco, "um"); // a 1ª consulta do processo prepara a mais o que as seguintes reaproveitam
+  consultar(banco, "um");
   const preparosComUma = contarPrepare(banco, () => consultar(banco, "um"));
   const preparosComVinte = contarPrepare(banco, () => consultar(banco, "vinte"));
   assert.equal(preparosComVinte, preparosComUma);
@@ -187,7 +185,6 @@ test("as em andamento, das mais novas às mais antigas, com a contagem de todas,
     ["I-207", "I-206"],
   );
   assert.deepEqual(lista.contagem, { andamento: 2, concluidas: 1, arquivadas: 1, canceladas: 1 });
-  // Bloqueiam as predecessoras que não satisfazem a Dependência, pela regra única: a concluída não bloqueia.
   assert.deepEqual(lista.demandas[0]?.bloqueadaPor, ["I-206", "I-205"]);
   assert.deepEqual(ListaDoProjeto.parse(lista), lista);
   assert.deepEqual(consultar(banco, "site"), {
@@ -212,7 +209,7 @@ test("as rodadas trazem o PR e os tickets o modelo efetivo, a sessão mais recen
   ]);
   const comum = { terminal: true, satisfazDependencia: true, estadoAlteradoEm: INSTANTE_DO_CENARIO };
   assert.deepEqual(i206.tickets, [
-    { ref: "I-206.T1", etapa: "planejar", estado: "concluido", ...comum },
+    { ref: "I-206.T1", etapa: "planejar", estado: "concluido", ...comum, modelo: "claude-bridge / claude-sonnet-5-5" },
     {
       ref: "I-206.T2",
       etapa: "implementar",
@@ -220,9 +217,16 @@ test("as rodadas trazem o PR e os tickets o modelo efetivo, a sessão mais recen
       ...comum,
       rodada: "I-206.R1",
       titulo: "Cache",
-      modelo: "anthropic / claude-sonnet-5-5",
+      modelo: "claude-bridge / claude-sonnet-5-5",
     },
-    { ref: "I-206.T3", etapa: "encerrar_rodada", estado: "concluido", ...comum, rodada: "I-206.R1" },
+    {
+      ref: "I-206.T3",
+      etapa: "encerrar_rodada",
+      estado: "concluido",
+      ...comum,
+      rodada: "I-206.R1",
+      modelo: "claude-bridge / claude-sonnet-5-5",
+    },
     {
       ref: "I-206.T4",
       etapa: "implementar",
@@ -263,7 +267,6 @@ test("cada demanda traz as Pendências que a regra única acha; a encerrada não
     ["I-211", [["dialogo_do_agente", "I-211.R1", "I-211.R1", "responder", INSTANTE_DO_CENARIO]]],
     ["I-210", [["gate_humano", "I-210", undefined, "decidir_gate", INSTANTE_DO_CENARIO]]],
   ]);
-  // A cancelada com ticket falho não aguarda ninguém.
   assert.deepEqual(resumo({ canceladas: true })[0], ["I-212", []]);
 });
 

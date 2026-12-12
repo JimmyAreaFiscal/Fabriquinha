@@ -57,7 +57,7 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   await expect(tickets.nth(2)).toContainText("implementação");
   await expect(tickets.nth(2)).toContainText("I-206.T3");
   await expect(tickets.nth(2)).toContainText("em execução");
-  await expect(tickets.nth(2)).toContainText("padrão do pi");
+  await expect(tickets.nth(2)).toContainText("claude-bridge / claude-sonnet-5-5");
   await i206.locator(".pista-linha .sub").click();
   await expect(tickets.first()).toBeHidden();
   await i206.getByRole("button", { name: "Tickets de I-206" }).click();

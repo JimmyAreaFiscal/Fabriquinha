@@ -27,6 +27,7 @@ const projeto = (nome: string): ProjetoListado => ({
   branch_base: "main",
   hospedagem: "github",
   etapas: [],
+  persona_auditor_automatico: 1,
   verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
   chave_sonarqube: nome,
 });

@@ -276,6 +276,9 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
 
 export const schemaDoTipo = (tipo: TipoEvidencia): EsquemaDeEvidencia => SCHEMA_DA_EVIDENCIA[tipo];
 
+export const dadosNoFormato = (tipo: string, dados: unknown): boolean =>
+  Object.hasOwn(SCHEMA_DA_EVIDENCIA, tipo) && SCHEMA_DA_EVIDENCIA[tipo as TipoEvidencia].dados.safeParse(dados).success;
+
 /**
  * Quantidade e nomes dos anexos (F3 §5, passo 4); origem, classe e limite precisam dos bytes e são de `guardarAnexos`.
  * @testes o teste da regra a chama direto; a produção a lê por `validarFormato`

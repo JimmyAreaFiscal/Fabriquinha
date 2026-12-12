@@ -1,4 +1,6 @@
-// As consultas da tela de Configuração (F7 §4.2): cada uma monta o contrato da resposta, lendo num snapshot só.
+/**
+ * As consultas da tela de Configuração (F7 §4.2): cada uma monta o contrato da resposta, lendo num snapshot só.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { EstadoDaConfiguracao, EstadoDoAmbiente, ProjetoCadastrado } from "../contrato/configuracao.ts";
@@ -21,20 +23,16 @@ export async function consultarEstadoDoAmbiente(
   return { configuracao, conjunto: await ambientes.listar() };
 }
 
-/** O projeto como o formulário o lê: o cadastro com a configuração do agente de cada etapa que tem uma. */
+/** O projeto como o formulário o lê: o cadastro com a persona e a sobreposição do effort de cada etapa. */
 export const projetoComConfiguracoesDasEtapas = (projeto: Projeto): ProjetoCadastrado => ({
   ...projeto,
-  configuracoes: Object.fromEntries(
-    projeto.etapas.flatMap(({ etapa, configuracao_agente }) =>
-      configuracao_agente ? [[etapa, configuracao_agente]] : [],
-    ),
-  ),
+  configuracoes: Object.fromEntries(projeto.etapas.map(({ etapa, ...alocacao }) => [etapa, alocacao])),
 });
 
-/** Os projetos cadastrados, cada um com o modelo e o effort de cada etapa. */
+/** Os projetos cadastrados, cada um com a persona e o effort de cada etapa. */
 export const consultarProjetosCadastrados = (gestaoDeDemandas: GestaoDeDemandas): ProjetoCadastrado[] =>
   gestaoDeDemandas.projetos().map(projetoComConfiguracoesDasEtapas);
 
-/** O projeto `nome`, com o modelo e o effort de cada etapa; `ErroDeInexistente` se não está cadastrado. */
+/** O projeto `nome`, com a persona e o effort de cada etapa; `ErroDeInexistente` se não está cadastrado. */
 export const consultarProjetoCadastrado = (gestaoDeDemandas: GestaoDeDemandas, nome: string): ProjetoCadastrado =>
   projetoComConfiguracoesDasEtapas(gestaoDeDemandas.projeto(nome));
