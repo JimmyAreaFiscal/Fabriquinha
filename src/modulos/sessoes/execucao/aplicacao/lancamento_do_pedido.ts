@@ -56,6 +56,8 @@ export interface PedidoDeSessao {
   /** Abre sessão nova mesmo com sessão no contexto: a conversa anterior foi descartada. */
   sessaoNova?: boolean;
   configuracao_agente?: ConfiguracaoDoModelo;
+  /** A persona que faz a execução, gravada com o modelo e o effort que ela usa. */
+  persona_id?: number;
   limiteMin: number;
   relogio: Relogio;
   /** Logo depois de gravar a execução aberta, antes de qualquer espera: a recusa lança já, com a execução aberta. */
@@ -83,6 +85,7 @@ function abrirExecucao(
     inicio: relogio.agora(),
     falha: false,
     ...(pedido.configuracao_agente && { configuracao_agente: pedido.configuracao_agente }),
+    ...(pedido.persona_id !== undefined && { persona_id: pedido.persona_id }),
   });
   let sessao!: Sessao;
   let execucao!: Execucao;

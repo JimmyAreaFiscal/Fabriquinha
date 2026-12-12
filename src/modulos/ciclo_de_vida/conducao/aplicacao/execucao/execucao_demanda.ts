@@ -227,12 +227,14 @@ export function iniciarExecucaoDemanda(
     etapaDoProjeto: projeto.etapas.find((e) => e.etapa === ticket.etapa)?.configuracao_agente,
     padrao: {},
   });
+  const personaDaEtapa = projeto.etapas.find((e) => e.etapa === ticket.etapa)?.persona_id;
   const c: Conducao = { ...modulos, ref, ag, ticket, projeto, opcoes, relogio };
   const lancada = modulos.sessoes.lancar({
     contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
     modo: opcoes.modo ?? "autonomo",
     ...(opcoes.iniciarEmSessaoNova && { sessaoNova: true }),
     configuracao_agente: configuracaoAgente,
+    persona_id: personaDaEtapa,
     limiteMin: opcoes.limiteMin,
     relogio,
     aoAbrir: (aberta) => {
