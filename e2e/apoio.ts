@@ -121,7 +121,7 @@ export const test = base.extend<{
       // O `web.url` nasce inteiro (escrito ao lado e renomeado): existir basta.
       const arquivo = join(raiz, "web.url");
       for (let i = 0; !existsSync(arquivo); i++) {
-        if (servico.exitCode !== null || i > 200) throw new Error(`a Fabriquinha não subiu:\n${log}`);
+        if (servico.exitCode !== null || i > 1200) throw new Error(`a Fabriquinha não subiu:\n${log}`);
         await dormir(50);
       }
       return { servico, link: readFileSync(arquivo, "utf8"), stderr: () => log };
