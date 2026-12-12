@@ -327,10 +327,13 @@ test("dois alocar ao mesmo tempo com um só livre recebem containers diferentes"
   assert.equal(listarAmbientes(banco).filter(({ estado }) => estado === "alocado").length, 2);
 });
 
-test("dois alocar ao mesmo tempo para o mesmo Espaço deixam um só container, sem sobrar o do perdedor", async () => {
+test("dois alocar ao mesmo tempo para o mesmo Espaço recebem o mesmo container, sem criar outro", async () => {
   const { gestao, docker } = await cenario();
   const resultados = await Promise.allSettled([gestao.alocar(espacoA, projeto), gestao.alocar(espacoA, projeto)]);
-  assert.deepEqual(resultados.map(({ status }) => status).sort(), ["fulfilled", "rejected"]);
+  assert.deepEqual(
+    resultados.map(({ status }) => status),
+    ["fulfilled", "fulfilled"],
+  );
   assert.equal(docker.containers().length, 1);
 });
 
