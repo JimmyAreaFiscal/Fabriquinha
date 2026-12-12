@@ -39,7 +39,7 @@ const FASES_DE_PENDENCIA = [
 
 /**
  * Uma Pendência como as telas a mostram: `item` pelo endereço público, a demanda e a rodada (quando o item é de uma) que o
- * board e o cartão usam, e a `sessao` do chat quando é o diálogo do agente.
+ * board e o cartão usam, o número de demandas que ela `destrava` (as dependentes não terminadas da demanda) e a `sessao` do chat quando é o diálogo do agente.
  */
 export const PendenciaDoInicio = z.object({
   tipo: z.enum(TIPOS_DE_PENDENCIA),
@@ -52,6 +52,7 @@ export const PendenciaDoInicio = z.object({
   rodada: z.string().optional(),
   projeto: z.string(),
   titulo: z.string(),
+  destrava: z.number().int().min(0),
   sessao: z.string().optional(),
 });
 export type PendenciaDoInicio = z.infer<typeof PendenciaDoInicio>;

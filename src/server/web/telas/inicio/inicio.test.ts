@@ -49,6 +49,7 @@ const pendencia = (tipo: TipoPendencia, resto: Partial<PendenciaDoInicio> = {}):
   projeto: "loja",
   titulo: "Busca <rápida>",
   desde: "2026-10-28T11:15:00.000Z",
+  destrava: 0,
   ...resto,
 });
 
