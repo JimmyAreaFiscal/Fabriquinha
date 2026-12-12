@@ -1,4 +1,3 @@
-// Caminhos do web (F7 §4.4): as páginas do cliente e o roteamento delas. O casamento de padrões é de `compartilhado`.
 import { casar, type Parametros } from "./compartilhado/caminhos.ts";
 
 export type Pagina =
@@ -11,6 +10,7 @@ export type Pagina =
   | "chat"
   | "configuracao"
   | "sdlc"
+  | "skills"
   | "demandas"
   | "demanda";
 
@@ -31,6 +31,7 @@ const PAGINAS: readonly (readonly [string, Pagina])[] = [
   ["/ambientes", "ambientes"],
   ["/sessions/:sessao", "chat"],
   ["/config", "configuracao"],
+  ["/skills", "skills"],
 ];
 
 interface Rota {
