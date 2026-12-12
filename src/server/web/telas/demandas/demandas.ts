@@ -16,6 +16,7 @@ import {
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
 import { EM_ALERTA, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { type ArtefatoMedido, anexoDoLink, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { despachoDaEvidencia } from "./evidencias/despacho.ts";
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
@@ -153,32 +154,54 @@ function resumoDaEvidencia({ tipo, dados }: Evidencia): { texto: string; classe:
   }
 }
 
+const atributoDoArtefato = (artefato: ArtefatoMedido): string => `data-artefato="${escapar(JSON.stringify(artefato))}"`;
+
+/** Qual artefato a evidência é, para medir a abertura: o tipo dela, o dono, a classe e o SHA-256 do anexo (se houver). */
+function artefatoDaEvidencia(e: Evidencia, classe: ArtefatoMedido["classe"], link?: string): ArtefatoMedido {
+  const anexo = link === undefined ? undefined : anexoDoLink(link)?.anexo;
+  return {
+    tipoDeArtefato: e.tipo,
+    ...(e.ticket !== undefined && { ticket: e.ticket }),
+    ...(e.rodada !== undefined && { rodada: e.rodada }),
+    ...(anexo !== undefined && { anexo }),
+    classe,
+  };
+}
+
+/** O link do anexo na caixa: o vídeo e o texto abrem no visualizador, que mede o fim; os demais seguem o arquivo cru. */
+function linkDoAnexo(e: Evidencia, a: Evidencia["anexos"][number]): string {
+  const nome = escapar(a.nome);
+  if (a.classe !== "video" && a.classe !== "texto")
+    return `<a class="link" href="${escapar(a.link)}" target="_blank" rel="noopener">${nome}</a>`;
+  const artefato = artefatoDaEvidencia(e, a.classe, a.link);
+  return `<a class="link" href="${escapar(enderecoDoVisualizador(artefato, a.nome, a.link))}" target="_blank" rel="noopener" ${atributoDoArtefato(artefato)}>${nome}</a>`;
+}
+
 /**
  * As evidências em chips, junto de quem as gerou (CA-10). O chip abre na caixa os anexos e os dados, guardados no
- * `<template>` ao lado; a imagem anexada e o HTML ganham chip próprio, porque são o que o Auditor quer ver.
+ * `<template>` ao lado; a imagem anexada e o HTML ganham chip próprio, porque são o que o Auditor quer ver. Cada chip e
+ * link que abre um artefato leva `data-artefato`, que a página usa para gravar a abertura.
  */
 function chipsDasEvidencias(evidencias: readonly Evidencia[], criterios: readonly CriterioDeAceite[] = []): string {
   const chips = evidencias.flatMap((e) => {
     const nome = tipoDaEvidencia(e.tipo);
     const { texto, classe } = resumoDaEvidencia(e);
-    const anexos = e.anexos.map(
-      (a) => `<li><a class="link" href="${escapar(a.link)}" target="_blank" rel="noopener">${escapar(a.nome)}</a></li>`,
-    );
+    const anexos = e.anexos.map((a) => `<li>${linkDoAnexo(e, a)}</li>`);
     const visualizacao = despachoDaEvidencia(e.tipo, e.dados, e.no_formato, { criterios });
     const conteudo = `${anexos.length > 0 ? `<ul class="dm-anexos">${anexos.join("")}</ul>` : ""}<div class="dm-dados">${visualizacao}</div>`;
     return [
-      `<button type="button" class="dm-chip${classe}" data-evidencia="${escapar(`${nome} · ${e.ticket ?? e.rodada ?? "demanda"}`)}">${texto}</button><template>${conteudo}</template>`,
+      `<button type="button" class="dm-chip${classe}" data-evidencia="${escapar(`${nome} · ${e.ticket ?? e.rodada ?? "demanda"}`)}" ${atributoDoArtefato(artefatoDaEvidencia(e, "dados"))}>${texto}</button><template>${conteudo}</template>`,
       ...e.anexos
         .filter((a) => a.classe === "imagem")
         .map(
           (a) =>
-            `<a class="dm-chip" href="${escapar(a.link)}" target="_blank" rel="noopener" data-imagem="${escapar(a.nome)}">${escapar(a.nome)}</a>`,
+            `<a class="dm-chip" href="${escapar(a.link)}" target="_blank" rel="noopener" data-imagem="${escapar(a.nome)}" ${atributoDoArtefato(artefatoDaEvidencia(e, "imagem", a.link))}>${escapar(a.nome)}</a>`,
         ),
       ...e.anexos
         .filter((a) => a.classe === "html")
         .map(
           (a) =>
-            `<button type="button" class="dm-chip" data-html="${escapar(a.link)}" data-nome="${escapar(nome)}">${escapar(nome)} · HTML</button>`,
+            `<button type="button" class="dm-chip" data-html="${escapar(a.link)}" data-nome="${escapar(nome)}" ${atributoDoArtefato(artefatoDaEvidencia(e, "html", a.link))}>${escapar(nome)} · HTML</button>`,
         ),
     ];
   });
@@ -232,11 +255,19 @@ function ticket(t: Pagina["tickets"][number], p: Pagina): string {
 const listaDeTickets = (tickets: readonly Pagina["tickets"][number][], p: Pagina): string =>
   `<ol class="dm-tickets dm-tempo">${tickets.map((t) => ticket(t, p)).join("")}</ol>`;
 
-/** O botão que abre o PR na hospedagem, para o Auditor ler o diff antes de decidir; só com endereço http(s). */
-function botaoAbrirPR(pr: { id: string; url: string } | undefined): string {
+/**
+ * O botão que abre o PR na hospedagem, para o Auditor ler o diff antes de decidir; só com endereço http(s). Leva o
+ * `data-artefato` do tipo `pr`, que a página usa para gravar a abertura. O `pr_aberto` é do ticket que encerrou a rodada,
+ * e é por ele que a abertura é contada; sem esse ticket, vale a rodada.
+ */
+function botaoAbrirPR(
+  pr: { id: string; url: string } | undefined,
+  dono: Pick<ArtefatoMedido, "ticket" | "rodada">,
+): string {
   if (!pr || !/^https?:\/\//.test(pr.url)) return "";
   const hospedagem = new URL(pr.url).hostname.endsWith("github.com") ? "GitHub" : "Azure DevOps";
-  return `<p class="dm-botoes"><a class="btn" href="${escapar(pr.url)}" target="_blank" rel="noopener">Abrir PR #${escapar(pr.id)} no ${hospedagem} ↗</a></p>`;
+  const artefato = atributoDoArtefato({ tipoDeArtefato: "pr", ...dono, classe: "pr" });
+  return `<p class="dm-botoes"><a class="btn" href="${escapar(pr.url)}" target="_blank" rel="noopener" ${artefato}>Abrir PR #${escapar(pr.id)} no ${hospedagem} ↗</a></p>`;
 }
 
 /**
@@ -250,14 +281,19 @@ function artefatosDoGate(evidencias: readonly Evidencia[], criterios: readonly C
 }
 
 /** O gate do PR da rodada (CA-20 a CA-23): aprovar com nota 1–5, ou reprovar com motivo e sem nota (D03). */
-function gatePR(ref: string, pr: { id: string; url: string } | undefined, artefatos: string): string {
+function gatePR(
+  ref: string,
+  pr: { id: string; url: string } | undefined,
+  artefatos: string,
+  ticketDoPR: string | undefined,
+): string {
   const base = `/api/demandas/rodadas/${escapar(ref)}/pr`;
   const motivo = `motivo-${escapar(ref)}`;
   const nota = `nota-${escapar(ref)}`;
   const notas = [1, 2, 3, 4, 5].map((n) => `<option value="${String(n)}">${String(n)}</option>`).join("");
   const aprovar = blocoDeAcao(
     "Aprovação do PR",
-    `${artefatos}${botaoAbrirPR(pr)}<label for="${nota}">Nota (obrigatória para aprovar o PR)</label><select id="${nota}" aria-describedby="${nota}-erro"><option value="">Escolha a nota</option>${notas}</select><span class="msg-erro" id="${nota}-erro" role="alert" hidden></span>
+    `${artefatos}${botaoAbrirPR(pr, ticketDoPR === undefined ? { rodada: ref } : { ticket: ticketDoPR })}<label for="${nota}">Nota (obrigatória para aprovar o PR)</label><select id="${nota}" aria-describedby="${nota}-erro"><option value="">Escolha a nota</option>${notas}</select><span class="msg-erro" id="${nota}-erro" role="alert" hidden></span>
     <div class="dm-botoes"><button type="button" class="btn btn-grande btn-primario" data-gate="aprovado" data-caminho="${base}" data-nota="${nota}">Aprovar PR</button></div>`,
     false,
     ` id="pr-${escapar(ref)}"`,
@@ -315,6 +351,7 @@ function rodadaDaPagina(r: Pagina["rodadas"][number], p: Pagina): string {
               p.evidencias.filter((e) => e.rodada === r.ref || meus.some((t) => t.ref === e.ticket)),
               criteriosDaDemanda(p),
             ),
+            encerra?.ref,
           )
         : ""
     }
@@ -418,7 +455,7 @@ const blocoTitulado = (titulo: string, corpo: string): string =>
 function cardDoHtml(e: Pagina["evidencias"][number], nome: string): string {
   const html = e.anexos.find((a) => a.classe === "html");
   return html
-    ? `<button type="button" class="art" data-html="${escapar(html.link)}" data-nome="${escapar(nome)}"><span class="tipo">HTML</span>${nome}</button>`
+    ? `<button type="button" class="art" data-html="${escapar(html.link)}" data-nome="${escapar(nome)}" ${atributoDoArtefato(artefatoDaEvidencia(e, "html", html.link))}><span class="tipo">HTML</span>${nome}</button>`
     : "";
 }
 

@@ -173,7 +173,7 @@ test("em lote: a primeira evidência de cada demanda e onde e quando foi registr
     INSERT INTO evidencia_demanda (id, demanda_id, rodada_id, tipo, dados, em) VALUES ('e3', 'I-1', 1, 'pr_aberto', '{}', ${T});`);
   assert.deepEqual(primeiraEvidenciaDasDemandas(b, ["I-1", "I-2"]), new Map([["I-1", em]]));
   assert.deepEqual(evidenciasDoTipoDasDemandas(b, { demandas: ["I-1", "I-2"], tipo: "pr_aberto" }), [
-    { demanda_id: "I-1", rodada_id: null, ticket_id: 1, em: "2026-03-01T00:00:00.000Z" },
-    { demanda_id: "I-1", rodada_id: 1, ticket_id: null, em },
+    { demanda_id: "I-1", rodada_id: null, ticket_id: 1, em: "2026-03-01T00:00:00.000Z", comAnexo: false },
+    { demanda_id: "I-1", rodada_id: 1, ticket_id: null, em, comAnexo: false },
   ]);
 });

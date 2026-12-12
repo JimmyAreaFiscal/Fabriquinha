@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import type { EventoDeAberturaDeArtefato, EventoDeFimDeArtefato } from "../nucleo/abertura_de_artefato.ts";
 import type { EventoDeMensagemLivre, EventoDeRespostaAPergunta } from "../nucleo/interacao_do_auditor.ts";
-import { gravarEventoDeInteracao, lerEventosDeInteracao } from "./eventos_de_interacao.ts";
+import { gravarEventoDeInteracao, lerEventosDeArtefato, lerEventosDeInteracao } from "./eventos_de_interacao.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -26,6 +27,25 @@ const mensagem = (sobre: Partial<EventoDeMensagemLivre> = {}): EventoDeMensagemL
   projeto: "loja",
   demanda: "I-1",
   instante: "2026-12-01T11:00:00.000Z",
+  ...sobre,
+});
+
+const abertura = (sobre: Partial<EventoDeAberturaDeArtefato> = {}): EventoDeAberturaDeArtefato => ({
+  tipo: "abertura_de_artefato",
+  projeto: "loja",
+  demanda: "I-1",
+  instante: "2026-12-01T12:00:00.000Z",
+  tipoDeArtefato: "desenho_solucao",
+  rodada: "I-1.R1",
+  anexo: "a".repeat(64),
+  classe: "html",
+  ...sobre,
+});
+
+const fim = (sobre: Partial<EventoDeFimDeArtefato> = {}): EventoDeFimDeArtefato => ({
+  ...abertura(),
+  tipo: "fim_de_artefato",
+  instante: "2026-12-01T12:00:05.000Z",
   ...sobre,
 });
 
@@ -76,4 +96,28 @@ test("a gravação de um evento inválido para a tabela não lança", (t) => {
 
   assert.equal(gravarEventoDeInteracao(banco, mensagem({ projeto: "" })), false);
   assert.deepEqual(lerEventosDeInteracao(banco, PERIODO), []);
+});
+
+test("grava a abertura e o fim de artefato, e cada leitura devolve só os eventos do seu tipo", () => {
+  const { banco } = abrirBancoTemporario();
+  const dados: EventoDeFimDeArtefato = {
+    tipo: "fim_de_artefato",
+    projeto: "loja",
+    demanda: "I-1",
+    instante: "2026-12-01T12:00:05.000Z",
+    tipoDeArtefato: "plano",
+    ticket: "I-1.T1",
+    classe: "dados",
+  };
+  const outroProjeto = abertura({ projeto: "blog", demanda: "I-2" });
+
+  assert.equal(gravarEventoDeInteracao(banco, fim()), true);
+  assert.equal(gravarEventoDeInteracao(banco, abertura()), true);
+  assert.equal(gravarEventoDeInteracao(banco, dados), true);
+  assert.equal(gravarEventoDeInteracao(banco, outroProjeto), true);
+  gravarEventoDeInteracao(banco, mensagem());
+
+  assert.deepEqual(lerEventosDeArtefato(banco, { ...PERIODO, projeto: "loja" }), [abertura(), fim(), dados]);
+  assert.deepEqual(lerEventosDeArtefato(banco, PERIODO), [abertura(), outroProjeto, fim(), dados]);
+  assert.deepEqual(lerEventosDeInteracao(banco, PERIODO), [mensagem()]);
 });

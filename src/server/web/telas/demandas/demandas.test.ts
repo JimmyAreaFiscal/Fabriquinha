@@ -3,12 +3,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BoardDeDemandas, PaginaDaDemanda, PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import { pagina, quadro } from "./demandas.ts";
+import { escapar } from "../../apresentacao/render.ts";
+import { type ArtefatoMedido, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
+
+const ANEXO_IMAGEM = "/api/demandas/I-206/anexos/aaa?tipo=comportamento&ticket=1";
+const ANEXO_TEXTO = "/api/demandas/I-206/anexos/bbb?tipo=comportamento&ticket=1";
+const ANEXO_VIDEO = "/api/demandas/I-206/anexos/ccc?tipo=comportamento&ticket=1";
+const ANEXO_HTML = "/api/demandas/I-206/anexos/ddd?tipo=desenho_solucao";
+
+const medido = (artefato: ArtefatoMedido): string => `data-artefato="${escapar(JSON.stringify(artefato))}"`;
 
 const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_esperada"]> = {
   gate_humano: "decidir_gate",
@@ -480,8 +489,10 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
           ticket: "I-206.T1",
           dados: { a: "<b>" },
           anexos: [
-            { nome: "print.png", classe: "imagem", mime: "x/y", bytes: 1, link: "/api/x?a=1&b=2" },
-            { nome: "log.txt", classe: "texto", mime: "x/y", bytes: 1, link: "/api/y" },
+            { nome: "print.png", classe: "imagem", mime: "x/y", bytes: 1, link: ANEXO_IMAGEM },
+            { nome: "log.txt", classe: "texto", mime: "x/y", bytes: 1, link: ANEXO_TEXTO },
+            { nome: "demo.mp4", classe: "video", mime: "x/y", bytes: 1, link: ANEXO_VIDEO },
+            { nome: "x.bin", classe: "outro", mime: "x/y", bytes: 1, link: "/api/z" },
           ],
         },
         { tipo: "revisao_integral", em: EM, rodada: "I-206.R1", dados: {}, anexos: [] },
@@ -489,34 +500,43 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
           tipo: "desenho_solucao",
           em: EM,
           dados: {},
-          anexos: [{ nome: "d.html", classe: "html", mime: "x/y", bytes: 1, link: "/api/d" }],
+          anexos: [{ nome: "d.html", classe: "html", mime: "x/y", bytes: 1, link: ANEXO_HTML }],
         },
         { tipo: "tipo_novo", em: EM, dados: {}, anexos: [] },
       ],
     }),
   );
   const ticket = trecho(html, 'id="I-206.T1"');
-  assert.match(
-    ticket,
-    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><div class="dm-dados"><div class="dm-evidencia-generica"><dl class="dm-evidencia-objeto"><div><dt>a<\/dt><dd><span class="dm-evidencia-texto dm-evidencia-curto md">&lt;b&gt;<\/span><\/dd><\/div><\/dl><\/div><\/div><\/template>/,
+  const doTicket = { tipoDeArtefato: "comportamento", ticket: "I-206.T1" };
+  const texto: ArtefatoMedido = { ...doTicket, anexo: "bbb", classe: "texto" };
+  const video: ArtefatoMedido = { ...doTicket, anexo: "ccc", classe: "video" };
+  const imagem: ArtefatoMedido = { ...doTicket, anexo: "aaa", classe: "imagem" };
+  const aberturaDoVisualizador = (artefato: ArtefatoMedido, nome: string, link: string) =>
+    `<a class="link" href="${escapar(enderecoDoVisualizador(artefato, nome, link))}" target="_blank" rel="noopener" ${medido(artefato)}>${nome}</a>`;
+  assert.ok(
+    ticket.includes(
+      `<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206.T1" ${medido({ ...doTicket, classe: "dados" })}>Comportamento</button><template><ul class="dm-anexos"><li><a class="link" href="${escapar(ANEXO_IMAGEM)}" target="_blank" rel="noopener">print.png</a></li><li>${aberturaDoVisualizador(texto, "log.txt", ANEXO_TEXTO)}</li><li>${aberturaDoVisualizador(video, "demo.mp4", ANEXO_VIDEO)}</li><li><a class="link" href="/api/z" target="_blank" rel="noopener">x.bin</a></li></ul><div class="dm-dados"><div class="dm-evidencia-generica"><dl class="dm-evidencia-objeto"><div><dt>a</dt><dd><span class="dm-evidencia-texto dm-evidencia-curto md">&lt;b&gt;</span></dd></div></dl></div></div></template>`,
+    ),
   );
-  assert.match(
-    ticket,
-    /<a class="dm-chip" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener" data-imagem="print\.png">print\.png<\/a>/,
+  assert.ok(
+    ticket.includes(
+      `<a class="dm-chip" href="${escapar(ANEXO_IMAGEM)}" target="_blank" rel="noopener" data-imagem="print.png" ${medido(imagem)}>print.png</a>`,
+    ),
   );
   assert.equal(html.match(/data-imagem/g)?.length, 1);
   assert.match(
     trecho(html, 'id="I-206.R1"'),
-    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><div class="dm-dados"><div class="dm-evidencia-generica"><p class="muted dm-evidencia-vazio">Sem dados\.<\/p><\/div><\/div><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
+    /data-evidencia="Revisão integral · I-206\.R1" data-artefato="[^"]*">Revisão integral<\/button><template><div class="dm-dados"><div class="dm-evidencia-generica"><p class="muted dm-evidencia-vazio">Sem dados\.<\/p><\/div><\/div><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
   );
   const daDemanda = trecho(html, 'aria-labelledby="titulo-evidencias"');
   assert.match(daDemanda, /Evidências da demanda/);
-  assert.match(daDemanda, /data-evidencia="Desenho da solução · demanda">Desenho da solução</);
-  assert.match(
-    daDemanda,
-    /<button type="button" class="dm-chip" data-html="\/api\/d" data-nome="Desenho da solução">Desenho da solução · HTML<\/button>/,
+  assert.match(daDemanda, /data-evidencia="Desenho da solução · demanda" data-artefato="[^"]*">Desenho da solução</);
+  assert.ok(
+    daDemanda.includes(
+      `<button type="button" class="dm-chip" data-html="${escapar(ANEXO_HTML)}" data-nome="Desenho da solução" ${medido({ tipoDeArtefato: "desenho_solucao", anexo: "ddd", classe: "html" })}>Desenho da solução · HTML</button>`,
+    ),
   );
-  assert.match(daDemanda, /data-evidencia="tipo novo · demanda">tipo novo</);
+  assert.match(daDemanda, /data-evidencia="tipo novo · demanda" data-artefato="[^"]*">tipo novo</);
 });
 
 test("o chip resume o resultado dos tipos que a Fabriquinha gera, em verde ou vermelho", () => {
@@ -550,7 +570,10 @@ test("o chip resume o resultado dos tipos que a Fabriquinha gera, em verde ou ve
     }),
   );
   const chip = (classe: string, texto: string) => {
-    assert.match(html, new RegExp(`class="dm-chip${classe}" data-evidencia="[^"]*">${texto}</button>`));
+    assert.match(
+      html,
+      new RegExp(`class="dm-chip${classe}" data-evidencia="[^"]*" data-artefato="[^"]*">${texto}</button>`),
+    );
   };
   chip(" dm-chip-ok", "Testes ✓");
   chip(" dm-chip-ok", "Fitness 2/2");
@@ -768,7 +791,7 @@ test("a aprovação da demanda mostra tipo, descrição, comportamento, critéri
   assert.match(html, /Fora de escopo[\s\S]*<li>cupons &lt;expirados&gt;<\/li>/);
   assert.match(
     html,
-    /data-html="\/api\/demandas\/I-206\/anexos\/abc\?tipo=desenho_solucao" data-nome="Desenho da solução"/,
+    /data-html="\/api\/demandas\/I-206\/anexos\/abc\?tipo=desenho_solucao" data-nome="Desenho da solução" data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;desenho_solucao&#34;,&#34;anexo&#34;:&#34;abc&#34;,&#34;classe&#34;:&#34;html&#34;\}"/,
   );
   assert.doesNotMatch(html, /data-nome="Impactos/);
   assert.ok(html.indexOf("dm-aprovacao") < html.indexOf('id="motivo-decisao"'));
@@ -869,10 +892,30 @@ test("o gate do PR traz o botão que abre o PR no GitHub ou no Azure DevOps, só
   const gate = (html: string) => html.slice(html.indexOf('id="pr-I-206.R1"'));
   assert.match(
     gate(comPR("https://github.com/o/r/pull/7")),
-    /<a class="btn" href="https:\/\/github\.com\/o\/r\/pull\/7" target="_blank" rel="noopener">Abrir PR #7 no GitHub ↗<\/a>/,
+    /<a class="btn" href="https:\/\/github\.com\/o\/r\/pull\/7" target="_blank" rel="noopener" data-artefato="[^"]*">Abrir PR #7 no GitHub ↗<\/a>/,
   );
   assert.match(gate(comPR("https://dev.azure.com/o/p/_git/r/pullrequest/7")), />Abrir PR #7 no Azure DevOps ↗</);
+  assert.match(
+    gate(comPR("https://github.com/o/r/pull/7")),
+    /<a class="btn"[^>]* data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;ticket&#34;:&#34;I-206\.T2&#34;,&#34;classe&#34;:&#34;pr&#34;\}">Abrir PR/,
+  );
   assert.doesNotMatch(gate(comPR("javascript:alert(1)")), /Abrir PR/);
+  const semTicketDoPR = pagina({
+    ...dadosDaPagina(),
+    rodadas: [
+      {
+        ref: "I-206.R1",
+        titulo: "r",
+        estado: "gate_pr",
+        pr: { id: "7", url: "https://github.com/o/r/pull/7" },
+        ticket_atual_por_etapa: {},
+      },
+    ],
+  });
+  assert.match(
+    gate(semTicketDoPR),
+    /data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;rodada&#34;:&#34;I-206\.R1&#34;,/,
+  );
 });
 
 test("o gate do PR traz os artefatos da rodada, a última evidência de cada tipo, com os prints e o HTML", () => {
@@ -935,10 +978,10 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
   });
   const gate = html.slice(html.indexOf('id="pr-I-206.R1"'), html.indexOf("Reprovação do PR"));
   assert.match(gate, /<div class="titulo-bloco">Artefatos<\/div><div class="dm-chips">/);
-  assert.match(gate, /data-evidencia="Comprovação dos critérios · I-206\.T2">Critérios 1\/1</);
+  assert.match(gate, /data-evidencia="Comprovação dos critérios · I-206\.T2" data-artefato="[^"]*">Critérios 1\/1</);
   assert.doesNotMatch(gate, /Critérios 0\/1/);
   assert.match(gate, /data-imagem="ca-1\.png"/);
-  assert.match(gate, /data-html="\/a\/2" data-nome="Aula do código">Aula do código · HTML</);
+  assert.match(gate, /data-html="\/a\/2" data-nome="Aula do código" data-artefato="[^"]*">Aula do código · HTML</);
   assert.doesNotMatch(gate, /Plano/);
   const vazio = pagina({
     ...dadosDaPagina(),
@@ -969,7 +1012,7 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
     ],
   });
   const gate = html.slice(html.indexOf('id="gate"'), html.indexOf("</textarea>"));
-  assert.match(gate, /data-evidencia="Plano · I-206\.T3">Plano</);
+  assert.match(gate, /data-evidencia="Plano · I-206\.T3" data-artefato="[^"]*">Plano</);
   assert.match(gate, /nova/);
   assert.doesNotMatch(gate, /antiga|Comportamento/);
 });

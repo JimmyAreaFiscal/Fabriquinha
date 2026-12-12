@@ -438,6 +438,17 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     ),
     acao(
       "POST",
+      "/api/interacao/eventos",
+      250,
+      () => preparo.demandaEnviada(),
+      (id) => ({
+        url: "/api/interacao/eventos",
+        corpo: { tipo: "abertura_de_artefato", demanda: id, tipoDeArtefato: "plano", classe: "dados" },
+        status: 204,
+      }),
+    ),
+    acao(
+      "POST",
       "/api/personas",
       30,
       () => novo(),

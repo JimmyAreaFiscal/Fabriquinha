@@ -1,12 +1,16 @@
-// Quadro e página da demanda no DOM: leem a API e desenham com `quadro` e `pagina`. O app.ts redesenha só o quadro a
-// cada 5 s; a página decide os gates da demanda e do planejamento. Os testes de ponta a ponta (e2e/) os exercitam.
+/**
+ * Quadro e página da demanda no DOM: leem a API e desenham com `quadro` e `pagina`. O app.ts redesenha só o quadro a
+ * cada 5 s; a página decide os gates da demanda e do planejamento. Os testes de ponta a ponta (e2e/) os exercitam.
+ */
 import type { Parametros } from "../../compartilhado/caminhos.ts";
+import { medirArtefato } from "../../compartilhado/medicao.ts";
 import type { BoardDeDemandas, PaginaDaDemanda } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson } from "../../../system/api/contrato/despacho.ts";
-import { abrirCaixa, api, avisar, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
+import { abrirCaixa, api, avisar, elemento, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import { pagina, quadro } from "./demandas.ts";
 import { textoDoMotivoDeRecusa } from "../inicio/inicio.ts";
+import type { ArtefatoMedido } from "../visualizador/visualizador.ts";
 
 export async function montarDemandas(main: HTMLElement, params: Parametros, signal: AbortSignal): Promise<void> {
   const dados = await api<BoardDeDemandas>("/api/demandas", { signal });
@@ -41,10 +45,35 @@ async function carregar(main: HTMLElement, params: Parametros, signal: AbortSign
   return true;
 }
 
+/**
+ * Grava a abertura do artefato que o elemento identifica (`data-artefato`) e devolve quem grava o fim dele. Medir não
+ * impede o artefato de abrir: o `medirArtefato` não espera nem lança.
+ */
+function registrarAbertura(medido: HTMLElement, demanda: string): () => void {
+  const artefato = JSON.parse(medido.dataset.artefato ?? "{}") as ArtefatoMedido;
+  medirArtefato({ tipo: "abertura_de_artefato", demanda, ...artefato });
+  return () => {
+    medirArtefato({ tipo: "fim_de_artefato", demanda, ...artefato });
+  };
+}
+
+/**
+ * O ouvinte sai com a página. A imagem do anexo, o HTML do desenho e os dados de cada evidência abrem na caixa; o vídeo
+ * e o texto abrem no visualizador, em nova aba, e o PR na hospedagem. Todos gravam a abertura; os da caixa gravam o fim
+ * quando a caixa avisa, e o visualizador grava o dele.
+ */
 export async function montarDemanda(main: HTMLElement, params: Parametros, signal: AbortSignal): Promise<void> {
   if (!(await carregar(main, params, signal))) return;
-  // O ouvinte sai com a página. A imagem do anexo, o HTML do desenho e os dados de cada evidência abrem na caixa; os
-  // demais anexos seguem o link, em nova aba.
+  const demandaDaPagina = params.demanda ?? "";
+  elemento("[data-caixa]", HTMLDialogElement).addEventListener(
+    "click",
+    (evento) => {
+      const anexo =
+        evento.target instanceof Element ? evento.target.closest<HTMLAnchorElement>("a[data-artefato]") : null;
+      if (anexo) registrarAbertura(anexo, demandaDaPagina);
+    },
+    { signal },
+  );
   main.addEventListener(
     "click",
     (evento) => {
@@ -76,33 +105,48 @@ export async function montarDemanda(main: HTMLElement, params: Parametros, signa
         abrirCaixa({
           titulo: evidencia.dataset.evidencia ?? "",
           corpo: conteudo instanceof HTMLTemplateElement ? conteudo.innerHTML : "",
+          aoChegarAoFim: registrarAbertura(evidencia, demandaDaPagina),
         });
         return;
       }
       const html = alvo?.closest<HTMLButtonElement>("button[data-html]");
       if (html) {
-        abrirHtmlNaCaixa(html);
+        abrirHtmlNaCaixa(html, demandaDaPagina);
+        return;
+      }
+      const abrirPR = alvo?.closest<HTMLAnchorElement>("a[data-artefato]:not([data-imagem])");
+      if (abrirPR) {
+        registrarAbertura(abrirPR, demandaDaPagina);
         return;
       }
       const link = alvo?.closest<HTMLAnchorElement>("a[data-imagem]");
       if (!link || evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
       evento.preventDefault();
       const nome = link.dataset.imagem ?? "";
-      abrirCaixa({ titulo: nome, corpo: `<img src="${escapar(link.href)}" alt="${escapar(nome)}" />`, aba: link.href });
+      abrirCaixa({
+        titulo: nome,
+        corpo: `<img src="${escapar(link.href)}" alt="${escapar(nome)}" />`,
+        aba: link.href,
+        aoChegarAoFim: registrarAbertura(link, demandaDaPagina),
+      });
     },
     { signal },
   );
 }
 
-/** O HTML da evidência (o desenho, os impactos) na caixa, num iframe sandbox, como o Auditor o lê na demanda. */
-function abrirHtmlNaCaixa(botao: HTMLButtonElement): void {
+/**
+ * O HTML da evidência (o desenho, os impactos) na caixa, num iframe sandbox, como o Auditor o lê na demanda. O `medir`
+ * pede ao servidor o script que avisa a caixa quando a rolagem chega ao fim.
+ */
+function abrirHtmlNaCaixa(botao: HTMLButtonElement, demanda: string): void {
   const link = botao.dataset.html ?? "";
   const nome = botao.dataset.nome ?? "";
   abrirCaixa({
     titulo: nome,
-    corpo: `<div class="evidencia"><iframe sandbox="allow-scripts" src="${escapar(link)}" title="${escapar(nome)}"></iframe></div>`,
+    corpo: `<div class="evidencia"><iframe sandbox="allow-scripts" src="${escapar(`${link}&medir`)}" title="${escapar(nome)}"></iframe></div>`,
     aba: link,
     baixar: `${link}&baixar`,
+    aoChegarAoFim: registrarAbertura(botao, demanda),
   });
 }
 
@@ -117,7 +161,6 @@ async function decidir(
   signal: AbortSignal,
 ): Promise<void> {
   const aprovando = botao.dataset.gate === "aprovado";
-  // Cada botão aponta o campo que lê: o motivo (reprovar) ou a nota (aprovar o PR da rodada).
   const doCampo = (id?: string) =>
     id === undefined ? null : main.querySelector<HTMLInputElement>(`#${CSS.escape(id)}`);
   const campo = doCampo(botao.dataset.campo);
@@ -178,7 +221,6 @@ async function agirNoTicket(
   for (const b of main.querySelectorAll<HTMLButtonElement>("button[data-acao]")) b.disabled = true;
   let recusa: MotivoDeRecusaEmJson | undefined;
   try {
-    // O "Executar agora" recusado pelo Despacho responde 200 com o motivo; aceito, responde 204.
     recusa = await api<MotivoDeRecusaEmJson | undefined>(botao.dataset.caminho ?? "", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

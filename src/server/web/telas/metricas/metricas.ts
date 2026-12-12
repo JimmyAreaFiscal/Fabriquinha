@@ -763,8 +763,25 @@ function decisoesPorGate({ gates }: InteracaoDoAuditor): string {
     <tbody>${linhas.join("")}</tbody></table></div></section>`;
 }
 
+const LEITURA_DO_PR_NAO_MEDIDA = "não medido";
+
+function leituraDoArtefato(artefato: InteracaoDoAuditor["artefatos"][number]): string {
+  if (artefato.lidosAteOFim === null) return LEITURA_DO_PR_NAO_MEDIDA;
+  return taxaDaInteracao(artefato.taxaDeLeituraAteOFim, artefato.lidosAteOFim, artefato.abertos);
+}
+
+function artefatosAbertos({ artefatos }: InteracaoDoAuditor): string {
+  const linhas = artefatos.map(
+    (artefato) =>
+      `<tr><td>${escapar(artefato.tipo)}</td><td class="num">${taxaDaInteracao(artefato.taxaDeAbertura, artefato.abertos, artefato.gerados)}</td><td class="num">${leituraDoArtefato(artefato)}</td></tr>`,
+  );
+  return `<section class="grafico superficie" aria-label="Artefatos abertos e lidos"><div class="grafico-cabeca"><h3>Artefatos abertos e lidos</h3><span class="sub">abertura: artefatos abertos sobre os gerados no período · leitura até o fim: lidos até o fim sobre os abertos</span></div>
+    <div class="rola"><table class="tabela"><thead><tr><th>Artefato</th><th class="num">Abertura</th><th class="num">Leitura até o fim</th></tr></thead>
+    <tbody>${linhas.join("")}</tbody></table></div></section>`;
+}
+
 function interacaoDoAuditor(interacao: InteracaoDoAuditor): string {
-  return `${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}`;
+  return `${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}\n  ${artefatosAbertos(interacao)}`;
 }
 
 /** A página `/metrics`. O gráfico de evolução entra depois, em `[data-evolucao]`, com a largura medida na página. */

@@ -1,6 +1,8 @@
-// Entrada do cliente (F7 §4.4): escolhe a página pelo caminho, troca de página pela History API sem recarregar (os
-// links são `<a href>` de verdade, que também abrem em outra aba) e desenha a navegação fixa com quem aguarda. As Etapas do
-// SDLC vêm da API antes da primeira página: as telas as desenham sem citá-las pelo nome.
+/**
+ * Entrada do cliente (F7 §4.4): escolhe a página pelo caminho, troca de página pela History API sem recarregar (os
+ * links são `<a href>` de verdade, que também abrem em outra aba) e desenha a navegação fixa com quem aguarda. As Etapas do
+ * SDLC vêm da API antes da primeira página: as telas as desenham sem citá-las pelo nome.
+ */
 import type { EtapasDoSdlc } from "../system/api/contrato/etapas.ts";
 import type { QuantidadeDePendencias } from "../system/api/contrato/inicio.ts";
 import type { Parametros } from "./compartilhado/caminhos.ts";
@@ -19,6 +21,8 @@ import { montarInicio } from "./telas/inicio/inicio-montar.ts";
 import { montarMetricas } from "./telas/metricas/metricas-montar.ts";
 import { montarProjeto } from "./telas/projeto/projeto-montar.ts";
 import { montarSdlc } from "./telas/sdlc/sdlc-montar.ts";
+import { montarVisualizador } from "./telas/visualizador/visualizador-montar.ts";
+import { CAMINHO_DO_VISUALIZADOR } from "./telas/visualizador/visualizador.ts";
 
 /**
  * Desenha a página em `<main>`. Cada tela troca a sua entrada aqui; a função pura de render fica num módulo à parte.
@@ -28,7 +32,6 @@ import { montarSdlc } from "./telas/sdlc/sdlc-montar.ts";
 type Montar = (main: HTMLElement, params: Parametros, sinal: AbortSignal) => void | Promise<void>;
 
 const MONTAR: Record<Pagina, Montar> = {
-  // O Início já sabe quanto aguarda: o menu reaproveita a resposta que a tela pediu.
   inicio: async (main, params, sinal) => {
     desenharOQueAguarda(await montarInicio(main, params, sinal));
   },
@@ -89,18 +92,23 @@ const LEVAM_AO_INICIO: ReadonlySet<string> = new Set(["/", "/demandas"]);
 function desenhar(): void {
   if (LEVAM_AO_INICIO.has(location.pathname)) history.replaceState(null, "", "/home");
   const rota = rotear(location.pathname);
-  document.title = rota ? `${TITULOS[rota.pagina]} · Fabriquinha` : "Fabriquinha";
+  const noVisualizador = location.pathname === CAMINHO_DO_VISUALIZADOR;
+  document.title = rota
+    ? `${TITULOS[rota.pagina]} · Fabriquinha`
+    : noVisualizador
+      ? "Visualizador · Fabriquinha"
+      : "Fabriquinha";
   desenharNavegacao(rota?.pagina);
   avisar();
   pagina.abort();
   pagina = new AbortController();
   if (rota) Promise.resolve(MONTAR[rota.pagina](main, rota.params, pagina.signal)).catch(mostrarErro);
-  else main.innerHTML = NAO_ENCONTRADA;
+  else if (noVisualizador) {
+    Promise.resolve(montarVisualizador(main, new URLSearchParams(location.search), pagina.signal)).catch(mostrarErro);
+  } else main.innerHTML = NAO_ENCONTRADA;
   if (contaPeloContador(rota?.pagina)) contar().catch(mostrarErro);
 }
 
-// Clique comum num link da própria Fabriquinha troca a página sem recarregar; com modificador, nova aba ou download,
-// o navegador segue como sempre.
 document.addEventListener("click", (evento) => {
   const link = evento.target instanceof Element ? evento.target.closest("a") : null;
   if (
@@ -116,7 +124,6 @@ document.addEventListener("click", (evento) => {
     return;
   }
   evento.preventDefault();
-  // Link para um ponto da própria página: só rola até ele, sem trocar de página nem redesenhá-la.
   if (link.hash !== "" && link.pathname === location.pathname && link.search === location.search) {
     document.getElementById(decodeURIComponent(link.hash.slice(1)))?.scrollIntoView();
     return;
@@ -127,7 +134,6 @@ document.addEventListener("click", (evento) => {
 });
 addEventListener("popstate", desenhar);
 
-// A caixa fecha com Esc (nativo do `<dialog>`), com o ✕ ou clicando fora dela.
 const caixa = elemento("[data-caixa]", HTMLDialogElement);
 caixa.addEventListener("click", (evento) => {
   if (evento.target === caixa || (evento.target instanceof Element && evento.target.closest("[data-fechar]"))) {
