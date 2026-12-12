@@ -29,6 +29,17 @@ export {
   type UsoPorContexto,
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
+export {
+  apagarArquivoDaMemoria,
+  criarArquivoDaMemoria,
+  editarArquivoDaMemoria,
+  lerArquivoDaMemoria,
+  lerHistoricoDoArquivoDaMemoria,
+  listarMemoriaDaPersona,
+  OrigemDaMemoria,
+  reverterArquivoDaMemoria,
+  type VersaoDaMemoria,
+} from "./memoria/publico.ts";
 export { ConfiguracaoDoModelo, Effort, Modelo } from "./modelos/publico.ts";
 export {
   AlteracaoDaPersona,

@@ -3,6 +3,7 @@
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
  * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
  * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
+ * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança.
  */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
@@ -93,6 +94,23 @@ const MIGRACAO_DA_PERSONA_NO_COMMIT = `
 ALTER TABLE commit_ticket_demanda ADD COLUMN persona_id INTEGER REFERENCES persona(id);
 `;
 
+/** A versão do banco que entrega as versões dos arquivos de memória de cada persona; `conteudo` nulo é o arquivo apagado. */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_MEMORIA_DA_PERSONA = 72;
+
+const MIGRACAO_DA_MEMORIA_DA_PERSONA = `
+CREATE TABLE versao_memoria_persona (
+    persona_id INTEGER NOT NULL REFERENCES persona(id),
+    arquivo    TEXT NOT NULL CHECK (length(arquivo) > 0),
+    versao     INTEGER NOT NULL CHECK (versao > 0),
+    conteudo   TEXT CHECK (conteudo IS NULL OR length(conteudo) > 0),
+    origem     TEXT NOT NULL CHECK (length(origem) > 0),
+    referencia TEXT,
+    em         TEXT NOT NULL,
+    PRIMARY KEY (persona_id, arquivo, versao)
+  );
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -101,5 +119,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DAS_PERSONAS, migracao: MIGRACAO_DAS_PERSONAS },
     { versao: VERSAO_DA_ATRIBUICAO_POR_PERSONA, migracao: MIGRACAO_DA_ATRIBUICAO_POR_PERSONA },
     { versao: VERSAO_DA_PERSONA_NO_COMMIT, migracao: MIGRACAO_DA_PERSONA_NO_COMMIT },
+    { versao: VERSAO_DA_MEMORIA_DA_PERSONA, migracao: MIGRACAO_DA_MEMORIA_DA_PERSONA },
   ],
 };
