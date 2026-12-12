@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import type { LinhasDoAgregado } from "../../../../shared/armazenamento/linhas/linhas_do_agregado.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido, lerArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import {
   agruparColunasDoCampo,
   apagarLinhasQueSumiram,
@@ -173,20 +173,32 @@ export function anexosDaDemanda(banco: DatabaseSync, id: string): AnexoDaDemanda
 
 /** O conteúdo do anexo com esse hash, se a evidência o registra; nunca lê um caminho que não seja do armazenamento. */
 export function lerAnexo(banco: DatabaseSync, chave: ChaveEvidencia, sha256: string): Anexo & { conteudo: Buffer } {
-  const arquivo = caminhoArquivo(banco, sha256);
+  caminhoArquivo(banco, sha256);
   const linha = banco
     .prepare("SELECT caminho, mime, bytes FROM arquivo_evidencia WHERE evidencia_id = ? AND sha256 = ? ORDER BY ordem")
     .get(idDaEvidencia(banco, chave), sha256);
   if (!linha) {
     throw new ErroDeRegra(`a evidência não registra o anexo ${sha256}`, "use um anexo registrado na evidência");
   }
+  const caminho = String(linha.caminho);
   return {
-    caminho: String(linha.caminho),
+    caminho,
     sha256,
     mime: String(linha.mime),
     bytes: Number(linha.bytes),
-    conteudo: readFileSync(arquivo),
+    conteudo: lerConteudoDoAnexo(banco, sha256, caminho),
   };
+}
+
+function lerConteudoDoAnexo(banco: DatabaseSync, sha256: string, nomeDoAnexo: string): Buffer {
+  try {
+    return lerArquivo(banco, sha256);
+  } catch (erro) {
+    if (existsSync(caminhoArquivoComprimido(banco, sha256))) {
+      throw new ErroDeRegra(`o anexo ${nomeDoAnexo} está corrompido`, "restaure-o de um backup do armazenamento");
+    }
+    throw erro;
+  }
 }
 
 /** O SHA-256 de cada anexo das evidências das `demandas`, sem repetir. */
