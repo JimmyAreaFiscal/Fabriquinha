@@ -24,7 +24,12 @@ import {
   montarSessoesDeAgente,
 } from "../../../../modulos/sessoes/publico.ts";
 import { emMarkdown } from "./markdown_da_conversa.ts";
-import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "../demandas/leituras/predecessoras.ts";
+import {
+  bloqueiosDaDemanda,
+  predecessorasDasDemandas,
+  predecessorasDe,
+  predecessorasPorIntegrar,
+} from "../demandas/leituras/predecessoras.ts";
 
 /** A sessão do ticket da demanda com o estado calculado; `execucao` é o id (uuid) da última execução. */
 interface InfoSessaoDemanda {
@@ -139,16 +144,16 @@ function pendenciasDoChat(
   relogio: Relogio,
 ): PendenciaDoChat[] {
   const { id } = ag.demanda;
-  const predecessorasSatisfeitas =
-    bloqueiosDaDemanda(
-      cicloDeVida.etapas(),
-      predecessorasDe(predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, [id]), id),
-    ).length === 0;
+  const catalogo = cicloDeVida.etapas();
+  const predecessoras = predecessorasDe(predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, [id]), id);
+  const predecessorasSatisfeitas = bloqueiosDaDemanda(catalogo, predecessoras).length === 0;
+  const porIntegrar = predecessorasPorIntegrar(catalogo, predecessoras);
   return cicloDeVida
     .pendencias([ag], {
       vivos: trabalhosVivosDaDemanda(banco, cicloDeVida, ag, relogio),
       agora: relogio.agora(),
       predecessorasSatisfeitas: () => predecessorasSatisfeitas,
+      porIntegrar: () => porIntegrar,
     })
     .map((pendencia) => ({ ...pendencia, item: pendencia.item.toString() }));
 }

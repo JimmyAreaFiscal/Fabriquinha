@@ -25,6 +25,7 @@ import {
   predecessorasDasDemandas,
   predecessorasDe,
 } from "../../src/server/system/api/demandas/leituras/predecessoras.ts";
+import { textoDoMotivoDeRecusa } from "../../src/server/web/telas/inicio/inicio.ts";
 import { cancelarDemandaEmCascata } from "../../src/server/system/api/demandas/cancelamento_em_cascata.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import {
@@ -208,7 +209,11 @@ test("I-364 CA-1, CA-3, CA-6, CA-7: a dependente parte da ponta da predecessora,
   assert.equal(gh.prs().length, prsAntes, "nenhum PR final da dependente foi publicado");
   assert.equal(prFinalDa(c, dependente), undefined);
   const [, recusa] = [...ultimasRecusas()].find(([e]) => e.demanda_id === dependente) ?? [];
-  assert.deepEqual(recusa, { tipo: "dependencia_pendente", aguarda: [Endereco.daDemanda(predecessora)] });
+  assert.deepEqual(recusa, { tipo: "aguarda_merge_da_predecessora", aguarda: [Endereco.daDemanda(predecessora)] });
+  assert.equal(
+    textoDoMotivoDeRecusa({ tipo: "aguarda_merge_da_predecessora", aguarda: [predecessora] }),
+    `Aguarda o merge do PR final da ${predecessora}`,
+  );
 
   const prDaPredecessora = prFinalDa(c, predecessora);
   assert.ok(prDaPredecessora);

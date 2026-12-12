@@ -14,7 +14,8 @@ import { Despacho, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./desp
 /**
  * Tudo o que a demanda tem parado esperando o Auditor: as Pendências do Processo e, por último, os despachos parados.
  * Quem junta as demandas ordena por `desde`. `predecessorasSatisfeitas` falso é Dependência: o ticket não é elegível e
- * nada é Pendência.
+ * nada é Pendência. `porIntegrar` são as predecessoras sem o merge do PR final: seguram o encerramento, que também não é
+ * Pendência.
  */
 export function pendenciasDaDemanda(
   ag: ResumoDaDemanda,
@@ -24,11 +25,12 @@ export function pendenciasDaDemanda(
   {
     agora = relogioDoSistema.agora(),
     predecessorasSatisfeitas = true,
-  }: { agora?: Instante; predecessorasSatisfeitas?: boolean } = {},
+    porIntegrar = [],
+  }: { agora?: Instante; predecessorasSatisfeitas?: boolean; porIntegrar?: readonly string[] } = {},
 ): Pendencia[] {
   const pendencias = pendenciasDoProcesso(ag, vivos, prs, agora);
   if (agendadorLigado) return pendencias;
-  const selecao = new Despacho().selecionar(situacaoDeUmaDemanda(ag, predecessorasSatisfeitas));
+  const selecao = new Despacho().selecionar(situacaoDeUmaDemanda(ag, predecessorasSatisfeitas, porIntegrar));
   return [
     ...pendencias,
     ...prontosParaExecutarAgora(selecao).map((t): Pendencia => ({

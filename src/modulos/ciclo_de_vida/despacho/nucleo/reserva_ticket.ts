@@ -1,4 +1,4 @@
-import { CATALOGO_DE_ETAPAS, Endereco, formatarTicketRef } from "../../etapas/publico.ts";
+import { Endereco, formatarTicketRef } from "../../etapas/publico.ts";
 import type { AgregadoDemanda, TicketDemanda } from "../../processo/publico.ts";
 import { Despacho, motivoDeRecusaDoItem, type ResultadoDoDespacho, situacaoDeUmaDemanda } from "./despacho.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -19,13 +19,13 @@ function impedimento(
     if (rodadaPendente) {
       return [`a rodada ${String(rodadaPendente)} da qual a sua depende não foi concluída`, "espere a conclusão dela"];
     }
-    if (CATALOGO_DE_ETAPAS[t.etapa].papel === "integra_a_demanda") {
-      return [
-        `aguarda o merge do PR final da ${recusa.aguarda.map(String).join(", ")}`,
-        "espere o merge do PR final da predecessora",
-      ];
-    }
     return ["as predecessoras da demanda ainda não foram satisfeitas", "espere as predecessoras serem satisfeitas"];
+  }
+  if (recusa?.tipo === "aguarda_merge_da_predecessora") {
+    return [
+      `aguarda o merge do PR final da ${recusa.aguarda.map(String).join(", ")}`,
+      "espere o merge do PR final da predecessora",
+    ];
   }
   if (recusa?.tipo === "ocupado") {
     const ocupante = existe(

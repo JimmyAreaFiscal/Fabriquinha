@@ -69,3 +69,9 @@ export function bloqueiosDaDemanda(
   if (naoSatisfeitas.length === 1 && naoSatisfeitas.every((p) => p.revisaoIntegralAprovada)) return [];
   return naoSatisfeitas.map(({ demanda_id, estado }) => ({ demanda_id, estado }));
 }
+
+/** Os ids das predecessoras que ainda não satisfazem a Dependência: as que esperam o merge do PR final, mesmo liberadas. */
+export const predecessorasPorIntegrar = (
+  { demanda }: CatalogoDoCicloDeVida,
+  predecessoras: readonly Predecessora[],
+): string[] => predecessoras.filter((p) => !demanda.satisfazDependencia(p.estado)).map((p) => p.demanda_id);
