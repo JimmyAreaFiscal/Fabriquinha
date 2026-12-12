@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { EstadoDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CicloDeVida } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../../modulos/demandas/publico.ts";
-import { bloqueiosDaDemanda, predecessorasDasDemandas } from "./predecessoras.ts";
+import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasPorIntegrar } from "./predecessoras.ts";
 
 const predecessora = (demanda_id: string, estado: EstadoDemanda, revisaoIntegralAprovada = false) => ({
   demanda_id,
@@ -83,4 +83,15 @@ test("a predecessora não satisfeita só conta como revisada com uma decisão ap
     ],
   );
   assert.deepEqual(lidas.get("I-8"), []);
+});
+
+test("por integrar são as predecessoras não satisfeitas, mesmo as liberadas pela revisão integral", () => {
+  assert.deepEqual(
+    predecessorasPorIntegrar(CATALOGO_DO_CICLO_DE_VIDA, [
+      predecessora("I-1", "concluida"),
+      predecessora("I-2", "encerrar_demanda", true),
+      predecessora("I-3", "arquivada"),
+    ]),
+    ["I-2"],
+  );
 });

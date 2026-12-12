@@ -443,3 +443,12 @@ test("o diálogo vivo de um ticket que o agregado não tem fica no desenvolvimen
     ["desenvolvimento"],
   );
 });
+
+test("o encerrar_demanda com a predecessora por integrar não vira despacho_parado com o agendador desligado", () => {
+  const encerrando = agregado("encerrar_demanda", {
+    tickets: [ticket(1, undefined, "aberto", "encerrar_demanda")],
+    encerramento: { demanda_id: "I-1", branch: "fabriquinha/I-1", base: "develop", limpeza_pendente: [] },
+  });
+  assert.equal(comAgendadorDesligado(encerrando).length, 1);
+  assert.deepEqual(pendenciasDaDemanda(encerrando, [], [], false, { porIntegrar: ["I-0"] }), []);
+});
