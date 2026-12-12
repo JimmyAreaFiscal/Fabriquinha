@@ -366,7 +366,7 @@ test("CA-6, CA-7: o encerrar_demanda aguarda o merge da predecessora por integra
   assert.deepEqual(parado.prontos, []);
   assert.deepEqual(
     parado.recusas,
-    recusasDe([ticketDe(2), { tipo: "dependencia_pendente", aguarda: [Endereco.daDemanda("I-0")] }]),
+    recusasDe([ticketDe(2), { tipo: "aguarda_merge_da_predecessora", aguarda: [Endereco.daDemanda("I-0")] }]),
   );
   const comConflito = new Despacho().selecionar(situacao(montar(encerrando("aberto"), "encerrar_demanda"), ["I-0"]));
   assert.deepEqual(

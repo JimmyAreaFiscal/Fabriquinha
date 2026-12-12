@@ -446,7 +446,7 @@ test("CA-6 e CA-7: o encerrar_demanda da dependente aguarda o merge do PR final 
   await Promise.all(cicloDoDespacho(modulos, config, despachoDasEtapas(), liberacaoDasDemandas(banco)));
   assert.equal(estadoDoTicket(banco, 2, 1), "aberto");
   const [, recusa] = [...ultimasRecusas()].find(([e]) => e.demanda_id === "I-2") ?? [];
-  assert.deepEqual(recusa, { tipo: "dependencia_pendente", aguarda: [Endereco.daDemanda("I-1")] });
+  assert.deepEqual(recusa, { tipo: "aguarda_merge_da_predecessora", aguarda: [Endereco.daDemanda("I-1")] });
   assert.deepEqual(
     executarAgora(modulos, { demanda_id: "I-2", ticket_id: 1 }, config, deps, liberacaoDasDemandas(banco)),
     recusa,

@@ -38,6 +38,7 @@ export const ESTADOS_DESPACHADOS = EstadoDemanda.options.filter(
 export const MotivoDeRecusa = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("limite_de_paralelismo"), em_uso: z.number().int(), limite: z.number() }),
   z.object({ tipo: z.literal("dependencia_pendente"), aguarda: z.array(ehEndereco) }),
+  z.object({ tipo: z.literal("aguarda_merge_da_predecessora"), aguarda: z.array(ehEndereco) }),
   z.object({ tipo: z.literal("gate_aguardando"), gate: NomeGate }),
   z.object({ tipo: z.literal("ocupado"), por: ehEndereco }),
   z.object({ tipo: z.literal("bloqueado"), motivo: Motivo }),
@@ -147,7 +148,7 @@ function prontosDoEncerramento(
   const conflito = menorAberto(ag, etapaDoPapel("resolve_o_conflito_da_integracao"));
   if (porIntegrar.length > 0) {
     for (const t of tentaveis) {
-      recusar(t, { tipo: "dependencia_pendente", aguarda: porIntegrar.map((id) => Endereco.daDemanda(id)) });
+      recusar(t, { tipo: "aguarda_merge_da_predecessora", aguarda: porIntegrar.map((id) => Endereco.daDemanda(id)) });
     }
     return conflito;
   }

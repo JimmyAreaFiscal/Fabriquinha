@@ -61,12 +61,13 @@ export const corDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): Cor
 /** A classe da marca "aguarda você · …" da Pendência, com a cor dela. */
 export const pilulaDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): string => `pill-${corDaPendencia(p)}`;
 
-/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os sete tipos. */
+/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os oito tipos. */
 const ROTULO_DO_MOTIVO_DE_RECUSA: {
   [Tipo in MotivoDeRecusaEmJson["tipo"]]: (motivo: Extract<MotivoDeRecusaEmJson, { tipo: Tipo }>) => string;
 } = {
   limite_de_paralelismo: (m) => `Limite de paralelismo cheio: ${String(m.em_uso)} de ${String(m.limite)} em uso`,
   dependencia_pendente: (m) => `Aguarda ${m.aguarda.join(", ")}`,
+  aguarda_merge_da_predecessora: (m) => `Aguarda o merge do PR final da ${m.aguarda.join(", ")}`,
   gate_aguardando: (m) => `Aguarda a ${rotuloDoGate(m.gate)}`,
   ocupado: (m) => `Ocupado por ${m.por}`,
   bloqueado: (m) => `Bloqueado: ${m.motivo}`,
