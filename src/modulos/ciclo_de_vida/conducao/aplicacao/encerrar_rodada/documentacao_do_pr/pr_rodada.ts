@@ -1,13 +1,16 @@
-// Título, marca e corpo do PR da rodada (branch da rodada → branch da demanda). Só endereços públicos (D09):
-// `I-206`, `I-206.R2`, `I-206.T3`; o id interno do ticket nunca aparece.
+/**
+ * Título, marca e corpo do PR da rodada (branch da rodada → branch da demanda). Só endereços públicos (D09):
+ * `I-206`, `I-206.R2`, `I-206.T3`; o id interno do ticket nunca aparece.
+ */
 import type { AgregadoDemanda } from "../../../../processo/publico.ts";
 import { formatarRodadaRef, formatarTicketRef } from "../../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../../shared/nucleo/erros.ts";
 import type { Id } from "../../../../../../shared/nucleo/primitivos.ts";
 import { codigo, dolares, inteiro, lista, neutro, plural, tabela } from "./corpo_do_pr.ts";
 import type { ProdutividadeRodada } from "../../../../metricas_de_qualidade/publico.ts";
+import type { ConfiguracaoDoModelo } from "../../../../../sessoes/publico.ts";
 
-// Os campos de `mensagem_pr` que o PR da rodada usa (schema do F3).
+/** Os campos de `mensagem_pr` que o PR da rodada usa (schema do F3). */
 interface MensagemPR {
   titulo: string;
   oQueMudou: string;
@@ -26,6 +29,21 @@ export const tituloDoPRRodada = (ag: AgregadoDemanda, rodada: Id, titulo: string
 /** A marca invisível do PR publicado pelo ticket `encerrar_rodada`, para reconhecê-lo depois de uma queda. */
 export const marcaDoPRRodada = (demanda: string, ticket: Id): string =>
   `<!-- fabriquinha ${formatarTicketRef({ demanda_id: demanda, ticket_id: ticket })} -->`;
+
+const SEM_CONFIGURACAO = "padrão do harness";
+
+/** A autoria do PR: a persona e o modelo e o effort com que a execução do `encerrar_rodada` rodou. */
+export interface AutoriaDoPR {
+  persona: { nome: string };
+  configuracao_agente?: ConfiguracaoDoModelo;
+}
+
+/** A última linha do corpo do PR: `Persona: <nome> · <provedor>/<modelo> · <effort>`. */
+function linhaDaPersonaDoPR({ persona, configuracao_agente }: AutoriaDoPR): string {
+  const modelo = configuracao_agente?.modelo;
+  const doModelo = modelo ? `${modelo.provedor}/${modelo.nome}` : SEM_CONFIGURACAO;
+  return `Persona: ${persona.nome} · ${doModelo} · ${configuracao_agente?.effort ?? SEM_CONFIGURACAO}`;
+}
 
 const custo = (c: { custo: number; custoIncompleto: boolean }): string =>
   c.custoIncompleto ? `${dolares(c.custo)} (incompleto)` : dolares(c.custo);
@@ -47,7 +65,10 @@ export async function montarPRRodada(
   relatorio: ProdutividadeRodada,
   limite: number,
   resumir: ResumirContexto,
+  autoria?: AutoriaDoPR,
 ): Promise<{ titulo: string; completo: string; publicado: string }> {
+  const assinatura = autoria === undefined ? "" : `\n\n${linhaDaPersonaDoPR(autoria)}`;
+  const limiteDoCorpo = limite - assinatura.length;
   const demanda = ag.demanda.id;
   const refRodada = formatarRodadaRef({ demanda_id: demanda, rodada_id: rodada });
   const refTicket = formatarTicketRef({ demanda_id: demanda, ticket_id: ticket });
@@ -60,7 +81,6 @@ export async function montarPRRodada(
     );
   }
   const concluidos = ag.tickets.filter((t) => t.rodada_id === rodada && t.estado === "concluido");
-  // O terceiro campo marca a seção da demanda ou geral, a que o resumo substitui no corpo condensado.
   const secoes: [string, string, boolean?][] = [
     ["Por quê", `${neutro(ag.demanda.titulo)} (${demanda}, ${refRodada})\n\n${neutro(ag.demanda.descricao)}`, true],
     ["O que mudou", neutro(mensagem.oQueMudou)],
@@ -115,24 +135,24 @@ export async function montarPRRodada(
     [marcaDoPRRodada(demanda, ticket), ...partes.map(([titulo, texto]) => `## ${titulo}\n\n${texto.trim()}`)].join(
       "\n\n",
     );
-  const completo = corpo(secoes) + "\n";
+  const completoSemAssinatura = corpo(secoes) + "\n";
+  const completo = autoria === undefined ? completoSemAssinatura : corpo(secoes) + assinatura;
   const titulo = tituloDoPRRodada(ag, rodada, mensagem.titulo);
-  if (completo.length <= limite) return { titulo, completo, publicado: completo };
+  if (completoSemAssinatura.length <= limiteDoCorpo) return { titulo, completo, publicado: completo };
 
   const fim = `\n\n… corpo completo em ${refRodada}, evidência pr_aberto\n`;
   const doPR = secoes.filter(([, , deContexto]) => !deContexto);
   const semContexto = corpo(doPR) + fim;
-  const orcamento = limite - semContexto.length - `\n\n## ${TITULO_DO_RESUMO}\n\n`.length;
+  const orcamento = limiteDoCorpo - semContexto.length - `\n\n## ${TITULO_DO_RESUMO}\n\n`.length;
   if (orcamento > 0) {
     const contexto = secoes.filter(([, , deContexto]) => deContexto);
     const resumo = await resumir(contexto.map(([t, texto]) => `## ${t}\n\n${texto.trim()}`).join("\n\n"), orcamento);
     const neutralizado = resumo === undefined ? "" : neutro(resumo).trim();
     if (neutralizado !== "" && neutralizado.length <= orcamento) {
-      return { titulo, completo, publicado: corpo([[TITULO_DO_RESUMO, neutralizado], ...doPR]) + fim };
+      return { titulo, completo, publicado: corpo([[TITULO_DO_RESUMO, neutralizado], ...doPR]) + fim + assinatura };
     }
   }
-  if (semContexto.length <= limite) return { titulo, completo, publicado: semContexto };
-  // Não deixa meio par de surrogates no fim do corte.
-  const publicado = semContexto.slice(0, limite - fim.length).replace(/[\uD800-\uDBFF]$/, "") + fim;
-  return { titulo, completo, publicado };
+  if (semContexto.length <= limiteDoCorpo) return { titulo, completo, publicado: semContexto + assinatura };
+  const publicado = semContexto.slice(0, limiteDoCorpo - fim.length).replace(/[\uD800-\uDBFF]$/, "") + fim;
+  return { titulo, completo, publicado: publicado + assinatura };
 }

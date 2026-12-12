@@ -269,3 +269,25 @@ export function apagarCommitsDasDemandas(banco: DatabaseSync, demandas: readonly
     .run(dasDemandas);
   banco.prepare(`DELETE FROM commit_ticket_demanda WHERE demanda_id IN ${doLote}`).run(dasDemandas);
 }
+
+/** O commit de um ticket da demanda com a persona que o fez; `persona_id` é null nos commits anteriores às personas. */
+export interface CommitDaDemanda {
+  sha: string;
+  ticket_id: number;
+  em: string;
+  persona_id: number | null;
+}
+
+/** Os commits dos tickets da demanda, na ordem em que foram gravados, sem os arquivos. */
+export const commitsDaDemanda = (banco: DatabaseSync, demandaId: string): CommitDaDemanda[] =>
+  instrucaoPreparada(
+    banco,
+    "SELECT sha, ticket_id, em, persona_id FROM commit_ticket_demanda WHERE demanda_id = ? ORDER BY rowid",
+  )
+    .all(demandaId)
+    .map((linha) => ({
+      sha: String(linha.sha),
+      ticket_id: Number(linha.ticket_id),
+      em: String(linha.em),
+      persona_id: linha.persona_id === null ? null : Number(linha.persona_id),
+    }));
