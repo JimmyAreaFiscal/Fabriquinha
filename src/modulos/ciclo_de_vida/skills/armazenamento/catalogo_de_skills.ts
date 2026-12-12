@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import type { EtapaTicket } from "../../etapas/publico.ts";
 import { lerSkillDaPasta, type SkillLidaDaPasta } from "../infra/origem_pasta.ts";
 import { exigirSkillRetiravelDaEtapa } from "../nucleo/atribuicao_por_etapa.ts";
@@ -37,6 +38,7 @@ interface VersaoDoConteudo {
   versao: number;
   conteudo: string;
   sha256: string;
+  salva_em: Instante;
 }
 
 /** O que a execução recebeu de uma skill: a origem e a versão exata (commit para Git; SHA-256 para as demais). */
@@ -174,12 +176,20 @@ export function instalarSkillDaPasta(
   });
 }
 
-function gravarVersaoDoConteudo(banco: DatabaseSync, nome: string, versao: number, conteudo: string): VersaoDoConteudo {
+function gravarVersaoDoConteudo(
+  banco: DatabaseSync,
+  nome: string,
+  versao: number,
+  conteudo: string,
+  salvaEm: Instante,
+): VersaoDoConteudo {
   const sha256 = calcularSha256DoConteudo(conteudo);
   banco
-    .prepare("INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256) VALUES (?, ?, ?, ?)")
-    .run(nome, versao, conteudo, sha256);
-  return { versao, conteudo, sha256 };
+    .prepare(
+      "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em) VALUES (?, ?, ?, ?, ?)",
+    )
+    .run(nome, versao, conteudo, sha256, salvaEm);
+  return { versao, conteudo, sha256, salva_em: salvaEm };
 }
 
 /** Cria a skill de conteúdo na versão 1: o nome é o `name` do `SKILL.md`, que também precisa de `description`. */
@@ -188,12 +198,13 @@ export function criarSkillDeConteudo(
   banco: DatabaseSync,
   conteudo: string,
   embutidas: readonly SkillEmbutida[],
+  salvaEm: Instante,
 ): { nome: string; versao: VersaoDoConteudo } {
   const nome = lerCabecalhoDoSkillMd(conteudo).name;
   return escrever(banco, () => {
     exigirNomeLivreNoCatalogo(banco, nome, embutidas);
     banco.prepare("INSERT INTO skill (nome, origem) VALUES (?, 'conteudo')").run(nome);
-    return { nome, versao: gravarVersaoDoConteudo(banco, nome, 1, conteudo) };
+    return { nome, versao: gravarVersaoDoConteudo(banco, nome, 1, conteudo, salvaEm) };
   });
 }
 
@@ -201,9 +212,11 @@ export function criarSkillDeConteudo(
 /** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): VersaoDoConteudo[] {
   const linhas = banco
-    .prepare("SELECT versao, conteudo, sha256 FROM versao_skill_conteudo WHERE skill_nome = ? ORDER BY versao")
+    .prepare(
+      "SELECT versao, conteudo, sha256, salva_em FROM versao_skill_conteudo WHERE skill_nome = ? ORDER BY versao",
+    )
     .all(nome) as unknown as VersaoDoConteudo[];
-  return linhas.map(({ versao, conteudo, sha256 }) => ({ versao, conteudo, sha256 }));
+  return linhas.map(({ versao, conteudo, sha256, salva_em }) => ({ versao, conteudo, sha256, salva_em }));
 }
 
 /**
@@ -211,7 +224,12 @@ export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): Vers
  * seguinte. Conteúdo igual ao último não cria versão e devolve a última.
  */
 /** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function salvarConteudoDaSkill(banco: DatabaseSync, nome: string, conteudo: string): VersaoDoConteudo {
+export function salvarConteudoDaSkill(
+  banco: DatabaseSync,
+  nome: string,
+  conteudo: string,
+  salvaEm: Instante,
+): VersaoDoConteudo {
   const nomeNoConteudo = lerCabecalhoDoSkillMd(conteudo).name;
   if (nomeNoConteudo !== nome) {
     throw new ErroDeRegra(`SKILL.md com name ${nomeNoConteudo}, mas a skill é ${nome}`);
@@ -220,7 +238,7 @@ export function salvarConteudoDaSkill(banco: DatabaseSync, nome: string, conteud
     const ultima = listarVersoesDoConteudo(banco, nome).at(-1);
     if (ultima === undefined) throw new ErroDeInexistente(`skill de conteúdo ${nome} não encontrada`);
     if (ultima.sha256 === calcularSha256DoConteudo(conteudo)) return ultima;
-    return gravarVersaoDoConteudo(banco, nome, ultima.versao + 1, conteudo);
+    return gravarVersaoDoConteudo(banco, nome, ultima.versao + 1, conteudo, salvaEm);
   });
 }
 

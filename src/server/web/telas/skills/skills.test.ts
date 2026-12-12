@@ -125,8 +125,8 @@ test("editorDeSkill: vazio sem estado; Nova skill com o modelo; Editar com o his
     nomeDaSkill: "checklist-pr",
     conteudo: "---\nname: checklist-pr\n---\n<b>",
     versoes: [
-      { versao: 1, conteudo: "v1", sha256: SHA256 },
-      { versao: 2, conteudo: "v2", sha256: "b".repeat(64) },
+      { versao: 1, conteudo: "v1", sha256: SHA256, salva_em: "2026-01-01T10:00:00.000Z" },
+      { versao: 2, conteudo: "v2", sha256: "b".repeat(64), salva_em: "2026-01-02T10:00:00.000Z" },
     ],
     erro: "SKILL.md sem description",
     salvo: true,

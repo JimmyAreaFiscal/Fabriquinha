@@ -115,6 +115,7 @@ test("PUT /api/skills/:nome cria versões apenas para conteúdo diferente e GET 
   );
   assert.equal(segunda.versao, 2);
   assert.notEqual(segunda.sha256, primeira.sha256);
+  assert.ok(Date.parse(primeira.salva_em) <= Date.parse(segunda.salva_em));
   assert.deepEqual(VersoesDoConteudo.parse(await chamar("GET", `${caminho}/versoes`)), [primeira, segunda]);
   await recusa("PUT", caminho, { conteudo: skillMd("outro") }, "mas a skill é checklist-pr");
   await recusa("PUT", caminho, { conteudo: "inválido" }, "SKILL.md sem name");

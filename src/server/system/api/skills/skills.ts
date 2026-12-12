@@ -114,14 +114,14 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/skills",
-    tratar: async ({ banco, ambientes, corpo }) => {
+    tratar: async ({ banco, ambientes, corpo, relogio }) => {
       const { origem } = InstalacaoDeSkill.parse(corpo);
       const embutidas = await lerSkillsEmbutidas();
       let nome: string;
       let commit: string | null = null;
       let sha256DaPasta: string | null = null;
       if (origem.tipo === "conteudo") {
-        nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas).nome;
+        nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas, relogio.agora()).nome;
       } else if (origem.tipo === "pasta") {
         const lida = await lerSkillDaPasta(origem.caminho);
         nome = lida.nome;
@@ -188,9 +188,9 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "PUT",
     caminho: "/api/skills/:nome",
-    tratar: ({ banco, params, corpo }) => {
+    tratar: ({ banco, params, corpo, relogio }) => {
       const { conteudo } = ConteudoDaSkill.parse(corpo);
-      return salvarConteudoDaSkill(banco, String(params.nome), conteudo);
+      return salvarConteudoDaSkill(banco, String(params.nome), conteudo, relogio.agora());
     },
     resposta: VersaoDoConteudo,
   },

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 const NomesDeSkills = z.array(z.string().min(1));
 const OrigemGit = z.strictObject({
@@ -37,6 +38,7 @@ export const VersaoDoConteudo = z.strictObject({
   versao: z.number().int().positive(),
   conteudo: z.string(),
   sha256: z.string(),
+  salva_em: Instante,
 });
 export type VersaoDoConteudo = z.infer<typeof VersaoDoConteudo>;
 export const VersoesDoConteudo = z.array(VersaoDoConteudo);
