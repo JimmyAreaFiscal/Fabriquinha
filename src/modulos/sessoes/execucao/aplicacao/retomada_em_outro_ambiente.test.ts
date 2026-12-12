@@ -65,6 +65,7 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
             sessao: sessao.id,
             dir,
             skills: [],
+            ferramentas: [],
             modelo: undefined,
             modo: "interativo",
             repositorio: "/repo/p",
