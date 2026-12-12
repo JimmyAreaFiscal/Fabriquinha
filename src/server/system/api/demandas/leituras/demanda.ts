@@ -1,10 +1,14 @@
-// A consulta da página de uma demanda, montada no contrato da API (contrato/) a partir de um snapshot só, com as leituras
-// em lote, sem uma consulta por ticket ou por dependente. O board é de board_de_demandas.ts.
+/**
+ * A consulta da página de uma demanda, montada no contrato da API (contrato/) a partir de um snapshot só, com as leituras
+ * em lote, sem uma consulta por ticket ou por dependente. O board é de board_de_demandas.ts.
+ */
 import { montarRepositorio } from "../../../../../modulos/repositorio/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
+import type { Ator } from "../../../../../shared/nucleo/demanda/ator.ts";
+import { listarPersonas, montarSessoesDeAgente } from "../../../../../modulos/sessoes/publico.ts";
 import {
   type Andamento,
   type CicloDeVida,
@@ -83,6 +87,18 @@ export function consultarDemanda(
     const { origem: achado, dependentesPendentes } = gestaoDeDemandas.pedido(id);
     const sessoes = new Map(sessaoDeCadaTicketDasDemandas(banco, [id]).get(id));
     const comPiAtivo = ticketsComPiAtivo(banco);
+    const sessoesDeAgente = montarSessoesDeAgente({ banco });
+    const personas = new Map(listarPersonas(banco).map((persona) => [persona.id, persona]));
+    const personaDoTrabalho = (persona_id: number | null | undefined) => {
+      const persona = persona_id == null ? undefined : personas.get(persona_id);
+      return persona ? { id: persona.id, nome: persona.nome } : null;
+    };
+    const execucoes = sessoesDeAgente
+      .listar({ demandas: [id] })
+      .flatMap((sessao) => sessao.execucoes.map((execucao) => ({ ...execucao, ticket_id: sessao.ticket_id })));
+    const personaIdPorExecucao = new Map(execucoes.map((e) => [e.id, e.persona_id]));
+    const personaDoAtor = (ator: Ator) =>
+      personaDoTrabalho(ator.tipo === "agente" ? personaIdPorExecucao.get(ator.trabalho_id) : undefined);
     const { modelos, custo, textoDoCusto } = usoDaDemanda(
       {
         banco,
@@ -140,11 +156,37 @@ export function consultarDemanda(
           ...(motivo !== undefined && { motivo }),
         };
       }),
-      // A tela mostra `por` em texto: o tipo do Ator, como era antes do Ator único.
       decisoes: ag.decisoes.map(({ ticket_id, decisao_id: _, demanda_id: __, por, ...d }) => ({
         ticket: ticket(ticket_id),
         ...d,
         por: por.tipo,
+        persona: personaDoAtor(por),
+      })),
+      execucoes: execucoes.map((e) => ({
+        id: e.id,
+        ticket: ticket(e.ticket_id),
+        inicio: e.inicio,
+        ...(e.fim != null && { fim: e.fim }),
+        falha: e.falha,
+        ...(e.configuracao_agente?.modelo && { modelo: e.configuracao_agente.modelo }),
+        ...(e.configuracao_agente?.effort && { effort: e.configuracao_agente.effort }),
+        persona: personaDoTrabalho(e.persona_id),
+      })),
+      commits: montarRepositorio({ banco })
+        .commitsDaDemanda(id)
+        .map((c) => ({
+          sha: c.sha,
+          ticket: ticket(c.ticket_id),
+          em: c.em,
+          persona: personaDoTrabalho(c.persona_id),
+        })),
+      respostas_automaticas: sessoesDeAgente.respostasAutomaticas(id).map((r) => ({
+        ticket: ticket(r.ticket_id),
+        execucao: r.processo_id,
+        pergunta: r.pergunta,
+        resposta: r.resposta,
+        persona: personaDoTrabalho(r.persona_id),
+        em: r.respondida_em,
       })),
       evidencias: andamento.evidencias.map(({ evidencia: e, anexos }) => ({
         tipo: e.tipo,
@@ -152,8 +194,8 @@ export function consultarDemanda(
         ...(e.ticket_id !== undefined && { ticket: ticket(e.ticket_id) }),
         em: e.em,
         dados: e.dados,
+        persona: personaDoAtor(e.autor),
         no_formato: dadosNoFormato(e.tipo, e.dados),
-        // Os anexos da evidência: os do mesmo tipo e do mesmo dono.
         anexos: anexos.map((a) => {
           const dono = new URLSearchParams({ tipo: a.tipo });
           if (a.rodada_id !== undefined) dono.set("rodada", String(a.rodada_id));

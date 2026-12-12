@@ -26,7 +26,6 @@ after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina, e com a detecção de renomeação desligada: o -M explícito vale.
 writeFileSync(
   join(base, "gitconfig"),
   "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n[diff]\n\trenames = false\n",
@@ -46,7 +45,6 @@ function cenario(hooks: Record<string, string> = {}) {
   const worktree = join(base, `worktree${String(++n)}`);
   mkdirSync(worktree, { recursive: true });
   git(worktree, "init", "-q");
-  // O commit no container não herda o gitconfig do host.
   git(worktree, "config", "user.name", "Auditor");
   git(worktree, "config", "user.email", "auditor@exemplo.com");
   for (const [nome, conteudo] of [
@@ -101,7 +99,6 @@ test("commita com os hooks, sem credenciais, e as listas do git dão cada arquiv
     { caminho: "novo é.txt", caminhoAnterior: "velho.txt", status: "R", adicionadas: 1, removidas: 0 },
     { caminho: "tab\tx.txt", status: "A", adicionadas: 1, removidas: 0 },
   ]);
-  // O hook rodou sem as credenciais e com gh e az olhando um diretório vazio, que já foi apagado.
   const doHook = readFileSync(env, "utf8");
   assert.doesNotMatch(doHook, /segredo/);
   const dir = /^GH_CONFIG_DIR=(.*)$/m.exec(doHook)?.[1];
@@ -207,4 +204,19 @@ test("no container, o hook roda com o env limpo, sem diretório vazio de gh e az
           comando === "exec" && alvo === container_id && String(roteiro).startsWith("kill -KILL"),
       ),
   );
+});
+
+test("com o autor, o commit sai com ele de autor e o committer segue a identidade do Ambiente", async () => {
+  const c = cenario();
+  writeFileSync(join(c.worktree, "mod.txt"), "m\nautor\n");
+  git(c.worktree, "add", "-A");
+  await commitar(
+    ambiente,
+    c.worktree,
+    "feat: Autoria",
+    { emendar: false, semAlteracao: false, autor: { nome: "Revisão", email: "revisao@fabriquinha.local" } },
+    LIMITE_MS,
+  );
+  assert.equal(git(c.worktree, "log", "-1", "--format=%an <%ae>").trim(), "Revisão <revisao@fabriquinha.local>");
+  assert.notEqual(git(c.worktree, "log", "-1", "--format=%ce").trim(), "revisao@fabriquinha.local");
 });

@@ -14,6 +14,9 @@ export interface ProjetoConduzido extends ProjetoAVerificar, ProjetoDoRepositori
     readonly configuracao_agente?: ConfiguracaoAgente;
   }[];
   readonly arquivos_de_dependencias?: readonly string[];
+  /** A persona alocada ao Auditor automático, e o effort do projeto para ela; sem effort vale o da persona. */
+  readonly persona_auditor_automatico: number;
+  readonly effort_auditor_automatico?: Effort;
   readonly verificacoes: ProjetoAVerificar["verificacoes"] & ProjetoDoRepositorio["verificacoes"];
 }
 

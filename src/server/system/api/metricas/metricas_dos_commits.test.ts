@@ -54,7 +54,9 @@ test("alterações posteriores: só o commit de ticket de implementar entra", ()
 /** Acrescenta ao período um commit de ticket sem rodada (o 1 de I-3, em março) que uma pessoa alterou em 7 linhas. */
 const bancoComCommitSemRodada = () => {
   const b = bancoDoPeriodo();
-  b.prepare("INSERT INTO commit_ticket_demanda VALUES (?, 'I-3', 1, 'm', ?)").run(sha(7), em("2026-03"));
+  b.prepare(
+    "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES (?, 'I-3', 1, 'm', ?)",
+  ).run(sha(7), em("2026-03"));
   b.prepare("INSERT INTO commit_humano_posterior VALUES (?, 'I-3', NULL, 'bia', 1, 7, NULL)").run(sha(8));
   return b;
 };

@@ -554,3 +554,26 @@ test("as revisões recebem o que a Fabriquinha já verificou no último commit d
 test("o prompt não leva o caminho do banco: o agente fala com a Fabriquinha pela API", () => {
   for (const etapa of NOVAS) assert.doesNotMatch(montar(etapa), /fabriquinha\.db/);
 });
+
+test("o prompt abre com a seção Quem você é, com o nome, o papel e o prompt base da persona (I-344 CA-5)", () => {
+  const persona = { nome: "Revisão", papel: "Revisa a rodada", prompt_base: "Seja cético com testes que não falham." };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("revisar_rodada"), persona });
+  assert.ok(
+    prompt.startsWith(
+      "## Quem você é\n\nRevisão, Revisa a rodada\n\nSeja cético com testes que não falham.\n\n# Contexto",
+    ),
+  );
+});
+
+test("o prompt base vazio ou só de espaços não cria a seção Quem você é (I-344 CA-6)", () => {
+  for (const prompt_base of ["", "  \n "]) {
+    const prompt = promptDaEtapa({
+      ...base,
+      ticket: ticket("implementar"),
+      persona: { nome: "Desenvolvimento", papel: "Implementa", prompt_base },
+    });
+    assert.ok(prompt.startsWith("# Contexto"));
+    assert.doesNotMatch(prompt, /Quem você é/);
+  }
+  assert.doesNotMatch(montar("implementar"), /Quem você é/);
+});

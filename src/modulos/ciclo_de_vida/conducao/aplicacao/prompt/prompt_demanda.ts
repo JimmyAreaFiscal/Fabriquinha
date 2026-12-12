@@ -60,7 +60,11 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
   const daFabriquinha = catalogo.filter((i) => i.produtor === "fabriquinha");
   const item = (i: (typeof catalogo)[number]) => `- \`${i.tipo}\`${i.obrigatoria ? "" : " (opcional)"}`;
 
+  const { persona } = c;
   const partes = [
+    ...(persona?.prompt_base.trim()
+      ? [secao("Quem você é", `${persona.nome}, ${persona.papel}\n\n${persona.prompt_base}`)]
+      : []),
     "# Contexto\n",
     [
       `- Projeto: ${c.projeto.nome} (branch base ${c.projeto.branch_base})`,

@@ -96,7 +96,6 @@ test("um commit com a marca, arquivos e linhas iguais ao git show --stat, e repe
   const subcomandos = ambiente.argumentosRecebidos.map((a) => a.slice(4).find((x) => !x.startsWith("-")));
   for (const subcomando of ["add", "diff", "rev-parse", "show", "log"]) assert.ok(subcomandos.includes(subcomando));
 
-  // queda antes da gravação: o commit existe, o registro não
   banco.exec("DELETE FROM arquivo_commit_demanda; DELETE FROM commit_ticket_demanda");
   const de_novo = await commitarTicket(
     banco,
@@ -201,4 +200,54 @@ test("o commit do ticket grava os commits posteriores sobre as linhas do ticket 
       .map((l) => ({ ...l })),
     [{ alterador_ticket_id: 2, origem_ticket_id: 1, linhas: 3 }],
   );
+});
+
+test("com a persona, o commit sai com ela de autor e committer do Ambiente, e grava a persona do ticket", async () => {
+  const { worktree, banco } = cenario();
+  escreve(worktree, "novo.txt", "x\n");
+  const feito = await commitarTicket(
+    banco,
+    new AmbienteHostLocal(),
+    worktree,
+    { nome: "p", raiz_git: worktree },
+    pedido(1, "feat: Cache", {
+      mensagem:
+        "feat: Cache [I-1.T1]\n\nPersona: Desenvolvimento\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
+      persona: { id: 1, autor: { nome: "Desenvolvimento", email: "desenvolvimento@fabriquinha.local" } },
+    }),
+    LIMITE_COMANDO_MS,
+  );
+  assert.equal(
+    git(worktree, "log", "-1", "--format=%an <%ae>").trim(),
+    "Desenvolvimento <desenvolvimento@fabriquinha.local>",
+  );
+  assert.equal(git(worktree, "log", "-1", "--format=%cn <%ce>").trim(), "Auditor <auditor@exemplo.com>");
+  assert.equal(
+    git(worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
+    "Persona: Desenvolvimento\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
+  );
+  assert.equal(feito.persona_id, 1);
+  assert.equal(commitDoTicketDemanda(banco, "I-1", 1)?.persona_id, 1);
+});
+
+test("o hook que rejeita o commit com o autor da persona reprova o ticket sem gravar o commit", async () => {
+  const { worktree, banco } = cenario();
+  writeFileSync(join(worktree, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho recusado >&2\nexit 1\n", {
+    mode: 0o755,
+  });
+  escreve(worktree, "novo.txt", "x\n");
+  await assert.rejects(
+    commitarTicket(
+      banco,
+      new AmbienteHostLocal(),
+      worktree,
+      { nome: "p", raiz_git: worktree },
+      pedido(1, "feat: Cache", {
+        persona: { id: 1, autor: { nome: "Desenvolvimento", email: "desenvolvimento@fabriquinha.local" } },
+      }),
+      LIMITE_COMANDO_MS,
+    ),
+    ErroDeReprovacao,
+  );
+  assert.equal(commitDoTicketDemanda(banco, "I-1", 1), undefined);
 });

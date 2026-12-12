@@ -10,6 +10,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
 
   trabalho_agentico: "sessoes/execucao",
   processo_do_trabalho: "sessoes/execucao",
+  resposta_automatica: "sessoes/execucao",
   uso_modelo_execucao: "sessoes/metricas_de_execucao",
   uso_modelo_historico: "sessoes/metricas_de_execucao",
   uso_declarado: "sessoes/metricas_de_execucao",

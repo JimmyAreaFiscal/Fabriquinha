@@ -285,6 +285,7 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
   });
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
   assert.deepEqual(sessoes(2).execucoes[0]?.configuracao_agente, { modelo: MODELO_DA_ETAPA, effort: "high" });
+  assert.equal(sessoes(2).execucoes[0]?.persona_id, 1);
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
@@ -339,6 +340,7 @@ test("a etapa padrão usa o modelo e o effort da persona alocada", async () => {
     modelo: MODELO_DA_ETAPA,
     effort: "medium",
   });
+  assert.equal(sessoes(1).execucoes[0]?.persona_id, 1);
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
