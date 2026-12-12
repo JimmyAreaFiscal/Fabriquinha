@@ -11,6 +11,7 @@ import { commitDoTicketDemanda } from "../armazenamento/commits_demanda.ts";
 import { type ComandoNoAmbiente } from "../../../ambiente/publico.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { acharCommitComMarca, commitarTicket, type PedidoDeCommit } from "./commit_do_ticket.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commit-demanda-")));
@@ -232,9 +233,11 @@ test("com a persona, o commit sai com ela de autor e committer do Ambiente, e gr
 
 test("o hook que rejeita o commit com o autor da persona reprova o ticket sem gravar o commit", async () => {
   const { worktree, banco } = cenario();
-  writeFileSync(join(worktree, ".git", "hooks", "pre-commit"), "#!/bin/sh\necho recusado >&2\nexit 1\n", {
-    mode: 0o755,
-  });
+  instalarProgramaFalsoEmNode(
+    join(worktree, ".git", "hooks"),
+    "pre-commit",
+    'console.error("recusado");\nprocess.exit(1);',
+  );
   escreve(worktree, "novo.txt", "x\n");
   await assert.rejects(
     commitarTicket(
