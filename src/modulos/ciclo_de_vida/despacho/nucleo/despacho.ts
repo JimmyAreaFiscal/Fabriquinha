@@ -1,5 +1,3 @@
-// O Despacho (CONCEITOS.md §9): a regra única do que roda agora. Seleciona os prontos, ordena, respeita o limite de
-// paralelismo e diz, para cada item parado, por que não foi despachado. Pura: a aplicação monta a situação e reserva.
 import { z } from "zod";
 import {
   type ResumoDaDemanda,
@@ -47,10 +45,16 @@ export const MotivoDeRecusa = z.discriminatedUnion("tipo", [
 ]);
 export type MotivoDeRecusa = z.infer<typeof MotivoDeRecusa>;
 
-/** Uma demanda em andamento com os ids das predecessoras que ainda não satisfazem a Dependência. */
+/**
+ * Uma demanda em andamento com os ids das predecessoras que ainda a bloqueiam (`predecessoras_pendentes`), a predecessora
+ * de cuja branch ela parte (`partida`, só quando a revisão integral aprovada dela a liberou antes do merge) e as que
+ * ainda não concluíram, cujo merge do PR final o encerramento aguarda (`por_integrar`, vazio quando omitido).
+ */
 export interface DemandaParaDespacho {
   agregado: ResumoDaDemanda;
   predecessoras_pendentes: readonly string[];
+  partida?: string;
+  por_integrar?: readonly string[];
 }
 
 /**
@@ -128,14 +132,29 @@ function prontosDoPlanejamento(
   return prontos;
 }
 
-/** A integração da demanda, quando o encerramento pode ser tentado, e a resolução do conflito que ela abriu. */
-function prontosDoEncerramento(ag: ResumoDaDemanda, etapa: TicketDemanda["etapa"], recusar: Recusar): TicketDemanda[] {
-  const encerrar = podeTentarEncerramento(ag) ? menorAberto(ag, etapa) : [];
-  // O agendador relê o PR a cada ciclo; o Auditor, não: a ação dele é o merge na plataforma.
-  if (ag.encerramento?.aguardando_merge_humano) {
-    for (const t of encerrar) recusar(t, { tipo: "aguarda_acao_externa" });
+/**
+ * A integração da demanda, quando o encerramento pode ser tentado e as predecessoras não concluídas já tiveram o PR final
+ * integrado, e a resolução do conflito que ela abriu. O agendador relê o PR a cada ciclo; o Auditor, não: a ação dele é o
+ * merge na plataforma.
+ */
+function prontosDoEncerramento(
+  ag: ResumoDaDemanda,
+  etapa: TicketDemanda["etapa"],
+  porIntegrar: readonly string[],
+  recusar: Recusar,
+): TicketDemanda[] {
+  const tentaveis = podeTentarEncerramento(ag) ? menorAberto(ag, etapa) : [];
+  const conflito = menorAberto(ag, etapaDoPapel("resolve_o_conflito_da_integracao"));
+  if (porIntegrar.length > 0) {
+    for (const t of tentaveis) {
+      recusar(t, { tipo: "dependencia_pendente", aguarda: porIntegrar.map((id) => Endereco.daDemanda(id)) });
+    }
+    return conflito;
   }
-  return [...encerrar, ...menorAberto(ag, etapaDoPapel("resolve_o_conflito_da_integracao"))];
+  if (ag.encerramento?.aguardando_merge_humano) {
+    for (const t of tentaveis) recusar(t, { tipo: "aguarda_acao_externa" });
+  }
+  return [...tentaveis, ...conflito];
 }
 
 /** Em `em_execucao`, um ticket por rodada livre: a rodada sem Dependência pendente e sem ticket ocupando-a. */
@@ -152,7 +171,6 @@ function prontosDaExecucao(ag: ResumoDaDemanda, recusar: Recusar): TicketDemanda
   const ticketOcupandoADemanda = ticketOcupandoARodada(undefined);
   return ag.rodadas.flatMap((rodada) => {
     const abertos = ag.tickets.filter((t) => t.rodada_id === rodada.rodada_id && t.estado === "aberto");
-    // A rodada que espera gente (o Gate do PR e a sessão de ajustes): o Despacho não despacha o ticket dela.
     const gateAguardando = gateQueEsperaGenteNaRodada(rodada.estado);
     if (gateAguardando) {
       for (const t of abertos) recusar(t, { tipo: "gate_aguardando", gate: gateAguardando });
@@ -194,12 +212,11 @@ function avaliarDemanda(demanda: DemandaParaDespacho, vivos: readonly Endereco[]
     });
   }
   if (ag.demanda.estado === "em_execucao") return prontosDaExecucao(ag, recusar);
-  // Fora da execução das rodadas, o estado é o da Etapa que trabalha nele; no de espera de um Gate, não se despacha.
   const etapa = etapaDoEstado(ag.demanda.estado);
   if (etapa === undefined || etapa !== ag.demanda.estado || CATALOGO_DE_ETAPAS[etapa].executor === "externo") return [];
   const { papel } = CATALOGO_DE_ETAPAS[etapa];
   if (papel === "planeja_a_demanda") return prontosDoPlanejamento(demanda, etapa, vivos, recusar);
-  if (papel === "integra_a_demanda") return prontosDoEncerramento(ag, etapa, recusar);
+  if (papel === "integra_a_demanda") return prontosDoEncerramento(ag, etapa, demanda.por_integrar ?? [], recusar);
   return ag.rodadas.every((r) => r.estado === "concluida") ? menorAberto(ag, etapa) : [];
 }
 
@@ -267,13 +284,22 @@ export class Despacho {
   }
 }
 
-/** A situação de uma demanda só, para quem sabe apenas se as predecessoras estão satisfeitas, não quais faltam. */
+/**
+ * A situação de uma demanda só, para quem sabe apenas se as predecessoras estão satisfeitas, não quais faltam, e quais
+ * predecessoras ainda esperam o merge do PR final (`porIntegrar`).
+ */
 export const situacaoDeUmaDemanda = (
   agregado: ResumoDaDemanda,
   predecessorasSatisfeitas: boolean,
+  porIntegrar: readonly string[] = [],
 ): SituacaoDoDespacho => ({
-  // shortcut: sem a lista das predecessoras, o id da própria demanda marca a pendência; passa a lista real quando o chamador a tiver.
-  demandas: [{ agregado, predecessoras_pendentes: predecessorasSatisfeitas ? [] : [agregado.demanda.id] }],
+  demandas: [
+    {
+      agregado,
+      predecessoras_pendentes: predecessorasSatisfeitas ? [] : [agregado.demanda.id],
+      por_integrar: porIntegrar,
+    },
+  ],
   vivos: [],
 });
 

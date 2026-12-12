@@ -18,7 +18,12 @@ import {
   commitarArquivo,
   rodarGit as git,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import { caminhoDaWorktreeDemanda, caminhoDaWorktreeRodada, garantirWorktreeDemanda } from "./worktree-demanda.ts";
+import {
+  caminhoDaWorktreeDemanda,
+  caminhoDaWorktreeRodada,
+  garantirWorktreeDemanda,
+  garantirWorktreeDemandaDizendoSeBuscouBase,
+} from "./worktree-demanda.ts";
 import { podarWorktreesNoCore } from "./worktree.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
@@ -77,6 +82,43 @@ test("base configurada atualizada no origin, preparação em ordem e idempotênc
   git(c.repo, "remote", "remove", "origin");
   assert.equal(await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "D-1", c.log), p);
   assert.equal(readFileSync(join(p, "ordem"), "utf8"), "umdois");
+});
+
+test("sem partida, a branch nasce de origin/<base> e devolve esse commit (CA-10)", async () => {
+  const c = criarRepositorioDeTeste();
+  const criada = await garantirWorktreeDemandaDizendoSeBuscouBase(ambiente, c.raiz, c.projeto, "D-1", c.log);
+  assert.equal(criada.commitDePartida, git(c.repo, "rev-parse", "refs/remotes/origin/integracao"));
+  assert.equal(git(criada.caminho, "rev-parse", "HEAD"), criada.commitDePartida);
+  const repetida = await garantirWorktreeDemandaDizendoSeBuscouBase(ambiente, c.raiz, c.projeto, "D-1", c.log);
+  assert.equal(repetida.commitDePartida, undefined);
+});
+
+test("com partida, a branch nasce da ponta da branch da predecessora naquele momento (CA-3, CA-5)", async () => {
+  const c = criarRepositorioDeTeste();
+  const predecessora = await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "D-1", c.log);
+  const pontaDaPredecessora = commitarArquivo(predecessora, "predecessora.txt", "p");
+  const criada = await garantirWorktreeDemandaDizendoSeBuscouBase(
+    ambiente,
+    c.raiz,
+    c.projeto,
+    "D-2",
+    c.log,
+    branchDemanda("D-1"),
+  );
+  assert.equal(criada.commitDePartida, pontaDaPredecessora);
+  commitarArquivo(predecessora, "depois.txt", "d");
+  commitarArquivo(criada.caminho, "dependente.txt", "x");
+  assert.equal(git(c.repo, "merge-base", branchDemanda("D-1"), branchDemanda("D-2")), pontaDaPredecessora);
+  assert.equal(existsSync(join(criada.caminho, "predecessora.txt")), true);
+  assert.equal(existsSync(join(criada.caminho, "depois.txt")), false);
+});
+
+test("partida que não existe é recusada sem criar a branch", async () => {
+  const c = criarRepositorioDeTeste();
+  await assert.rejects(
+    garantirWorktreeDemandaDizendoSeBuscouBase(ambiente, c.raiz, c.projeto, "D-2", c.log, "fabriquinha/D-9"),
+  );
+  assert.equal(git(c.repo, "for-each-ref", "refs/heads/fabriquinha/D-2"), "");
 });
 
 test("base configurável com namespace é preservada na refspec", async () => {
@@ -272,7 +314,6 @@ test("o git local da worktree roda no Ambiente e o fetch, que precisa de credenc
   for (const subcomandoDeRede of ["fetch", "push", "ls-remote"]) {
     assert.ok(!argumentosNoAmbiente.some((argumentos) => argumentos.includes(subcomandoDeRede)));
   }
-  // O fetch no core atualizou a ref da base no clone do usuário.
   assert.equal(git(pasta, "rev-parse", "HEAD"), git(c.repo, "rev-parse", "origin/integracao"));
 });
 
@@ -295,7 +336,6 @@ test("no Ambiente que não escreve em todo o .git o core cria a worktree e deixa
   assert.equal(git(pasta, "status", "--porcelain"), "");
   assert.match(git(c.repo, "worktree", "list"), /demanda/);
 
-  // Sem a worktree, a poda leva o link e a pasta administrativa.
   rmSync(dirname(pasta), { recursive: true });
   await podarWorktreesNoCore(c.repo);
   assert.ok(!existsSync(entrada));
