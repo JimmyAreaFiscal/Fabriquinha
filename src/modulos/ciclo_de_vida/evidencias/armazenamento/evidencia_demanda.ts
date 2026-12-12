@@ -1,6 +1,3 @@
-// O armazenamento das Evidências (D10), o único que fala SQL com `evidencia_demanda` e `arquivo_evidencia`: as linhas
-// das evidências, que o repositório do agregado lê e grava pela diferença na transação dele, e os anexos, gravados na
-// transação da evidência (`comDemanda`, via `aposGravar`) por cima do armazenamento por SHA-256 de `arquivos.ts`.
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import type { LinhasDoAgregado } from "../../../../shared/armazenamento/linhas/linhas_do_agregado.ts";
@@ -62,14 +59,16 @@ export const primeiraEvidenciaDasDemandas = (banco: DatabaseSync, demandaIds: re
       .map((linha) => [String(linha.demanda_id), String(linha.em)]),
   );
 
-/** Onde e quando cada evidência do `tipo` das demandas foi registrada, em lote e sem os dados dela. */
+/** Onde e quando cada evidência do `tipo` das demandas foi registrada e se ela tem anexo, em lote e sem os dados dela. */
 export const evidenciasDoTipoDasDemandas = (
   banco: DatabaseSync,
   filtro: { demandas: readonly string[]; tipo: string },
-): { demanda_id: string; rodada_id: number | null; ticket_id: number | null; em: string }[] =>
+): { demanda_id: string; rodada_id: number | null; ticket_id: number | null; em: string; comAnexo: boolean }[] =>
   instrucaoPreparada(
     banco,
-    `SELECT demanda_id, rodada_id, ticket_id, em FROM evidencia_demanda
+    `SELECT demanda_id, rodada_id, ticket_id, em,
+         EXISTS (SELECT 1 FROM arquivo_evidencia a WHERE a.evidencia_id = evidencia_demanda.id) AS com_anexo
+       FROM evidencia_demanda
        WHERE tipo = $tipo AND demanda_id IN (SELECT value FROM json_each($demandas)) ORDER BY rowid`,
   )
     .all({ tipo: filtro.tipo, demandas: JSON.stringify(filtro.demandas) })
@@ -78,6 +77,7 @@ export const evidenciasDoTipoDasDemandas = (
       rodada_id: linha.rodada_id === null ? null : Number(linha.rodada_id),
       ticket_id: linha.ticket_id === null ? null : Number(linha.ticket_id),
       em: String(linha.em),
+      comAnexo: linha.com_anexo === 1,
     }));
 
 /**
@@ -136,7 +136,6 @@ const idDaEvidencia = (banco: DatabaseSync, chave: ChaveEvidencia): string => {
 /** Registra os anexos da evidência, ordem 1..n, no lugar dos que ela já tinha. Chamar dentro da transação que grava a evidência. */
 export function gravarAnexos(banco: DatabaseSync, chave: ChaveEvidencia, anexos: readonly Anexo[]): void {
   const id = idDaEvidencia(banco, chave);
-  // Resubmissão com o mesmo `em` atualiza a linha em vez de trocá-la (o CASCADE não age): os anexos antigos saem aqui.
   banco.prepare("DELETE FROM arquivo_evidencia WHERE evidencia_id = ?").run(id);
   const inserir = banco.prepare(
     "INSERT INTO arquivo_evidencia (evidencia_id, ordem, caminho, sha256, mime, bytes) VALUES (?, ?, ?, ?, ?, ?)",

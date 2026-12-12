@@ -238,3 +238,18 @@ test(
     );
   },
 );
+
+test("com o autor, o commit sai com ele de autor e o committer segue a identidade do Ambiente", async () => {
+  const c = cenario();
+  writeFileSync(join(c.worktree, "mod.txt"), "m\nautor\n");
+  git(c.worktree, "add", "-A");
+  await commitar(
+    ambiente,
+    c.worktree,
+    "feat: Autoria",
+    { emendar: false, semAlteracao: false, autor: { nome: "Revisão", email: "revisao@fabriquinha.local" } },
+    LIMITE_MS,
+  );
+  assert.equal(git(c.worktree, "log", "-1", "--format=%an <%ae>").trim(), "Revisão <revisao@fabriquinha.local>");
+  assert.notEqual(git(c.worktree, "log", "-1", "--format=%ce").trim(), "revisao@fabriquinha.local");
+});

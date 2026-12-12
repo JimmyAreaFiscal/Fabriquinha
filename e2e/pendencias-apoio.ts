@@ -1,5 +1,9 @@
-// Apoio dos e2e das Pendências (CONCEITOS.md §11): um Projeto com uma Pendência de cada tipo, com o agendador desligado
-// (o padrão), e a lista esperada na ordem de `desde`. Início, board, Projeto e chat leem este mesmo cenário.
+/**
+ * Apoio dos e2e das Pendências (CONCEITOS.md §11): um Projeto com uma Pendência de cada fase e de cada erro, com o
+ * agendador desligado (o padrão), e a lista esperada na ordem de `desde`. Início, board, Projeto e chat leem este mesmo
+ * cenário.
+ */
+import type { Page } from "@playwright/test";
 import type { AgregadoDemanda, TipoPendencia } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { abrirBancoDaFabriquinha } from "../src/server/system/banco_da_fabriquinha.ts";
 import { gravarAgregadoPronto } from "../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -19,7 +23,53 @@ export const PENDENCIAS_ESPERADAS: readonly PendenciaEsperada[] = [
   { item: "I-304", tipo: "revisao_parada" },
   { item: "I-305", tipo: "acao_externa" },
   { item: "I-306.T1", tipo: "despacho_parado" },
+  { item: "I-307", tipo: "gate_humano" },
+  { item: "I-308.R1", tipo: "gate_humano" },
 ];
+
+export type CorDaPendencia = "verde" | "amarela" | "vermelha";
+
+/** O rótulo "<tipo> · <fase>" do cartão do Início e a cor que a fase (ou o erro) dá à Pendência. */
+export interface AparenciaEsperada {
+  rotulo: string;
+  cor: CorDaPendencia;
+}
+
+const APARENCIA_POR_ITEM: Readonly<Record<string, AparenciaEsperada>> = {
+  "I-301": { rotulo: "Gate · Planejamento", cor: "verde" },
+  "I-302.T1": { rotulo: "Bloqueado · Desenvolvimento", cor: "vermelha" },
+  "I-303.R1": { rotulo: "Diálogo do agente · Desenvolvimento", cor: "amarela" },
+  "I-304": { rotulo: "Revisão parada · Encerramento", cor: "vermelha" },
+  "I-305": { rotulo: "Ação externa · Encerramento", cor: "vermelha" },
+  "I-306.T1": { rotulo: "Despacho parado · Desenvolvimento", cor: "vermelha" },
+  "I-307": { rotulo: "Gate · Demanda", cor: "verde" },
+  "I-308.R1": { rotulo: "Gate · Desenvolvimento", cor: "amarela" },
+};
+
+/** Verde nos gates da demanda e do planejamento, amarelo no desenvolvimento, vermelho nos erros e no encerramento. */
+export function aparenciaDe(item: string): AparenciaEsperada {
+  const aparencia = APARENCIA_POR_ITEM[item];
+  if (aparencia === undefined) throw new Error(`o cenário das Pendências não tem o item ${item}`);
+  return aparencia;
+}
+
+/** O token de cor do estilo.css que cada cor da Pendência usa. */
+export const TOKEN_DA_COR: Readonly<Record<CorDaPendencia, string>> = {
+  verde: "--closed",
+  amarela: "--open",
+  vermelha: "--danger",
+};
+
+/** O valor do token no tema aplicado, no formato que o navegador devolve para `color` (rgb). */
+export const corDoToken = (pagina: Page, token: string): Promise<string> =>
+  pagina.evaluate((nome) => {
+    const sonda = document.createElement("span");
+    sonda.style.color = `var(${nome})`;
+    document.body.append(sonda);
+    const cor = getComputedStyle(sonda).color;
+    sonda.remove();
+    return cor;
+  }, token);
 
 const instante = (minuto: number): string => `2026-10-11T12:0${String(minuto)}:00.000Z`;
 
@@ -77,9 +127,10 @@ function demandaParada(id: string, estado: string, minuto: number, resto: object
 }
 
 /**
- * O projeto `loja` com seis demandas, uma Pendência em cada: I-301 no gate do planejamento, I-302 com o T1 falho, I-303
+ * O projeto `loja` com oito demandas, uma Pendência em cada: I-301 no gate do planejamento, I-302 com o T1 falho, I-303
  * com a R1 na sessão de ajustes sem sessão viva, I-304 com a revisão integral parada (tudo concluído há mais de 2 min),
- * I-305 com o PR final à espera do merge na plataforma e I-306 com o T1 aberto e elegível (o agendador está desligado).
+ * I-305 com o PR final à espera do merge na plataforma, I-306 com o T1 aberto e elegível (o agendador está desligado),
+ * I-307 no gate da demanda e I-308 com a R1 no gate do PR.
  */
 export function semearPendencias(raiz: string): void {
   projeto(raiz);
@@ -132,6 +183,29 @@ export function semearPendencias(raiz: string): void {
     demandaParada("I-306", "em_execucao", 6, {
       rodadas: [rodadaDe("I-306", "implementar", 6)],
       tickets: [ticketDe("I-306", "implementar", "aberto", 6, 1)],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    demandaParada("I-307", "gate_demanda", 7, {
+      tickets: [ticketDe("I-307", "entender_e_desenhar", "em_execucao", 7)],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    demandaParada("I-308", "em_execucao", 8, {
+      rodadas: [rodadaDe("I-308", "gate_pr", 8)],
+      tickets: [ticketDe("I-308", "encerrar_rodada", "em_execucao", 8, 1)],
+      pull_requests: [
+        {
+          rodada_id: 1,
+          numero: 13,
+          url: "https://exemplo.com/pr/13",
+          head: "abc123",
+          estado: "aberto",
+          atualizado_em: instante(8),
+        },
+      ],
     }),
   );
   banco.close();

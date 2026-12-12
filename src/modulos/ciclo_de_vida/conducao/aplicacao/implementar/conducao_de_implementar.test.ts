@@ -294,3 +294,67 @@ test("I-246.T15: parada marcada depois da coleta, com o hook reprovando o commit
     if (chamada === 1) assert.deepEqual(c.evidencias(1), []);
   }
 });
+
+const coletorQueConfiguraAExecucao = (
+  c: CenarioDeImplementacao,
+  configuracao: { provedor: string; modelo: string; effort: string } | undefined,
+) => ({
+  coletarVerificacoes: () => {
+    c.banco
+      .prepare(
+        "UPDATE processo_do_trabalho SET modelo_provedor = ?, modelo_nome = ?, effort = ? WHERE persona_id IS NOT NULL",
+      )
+      .run(configuracao?.provedor ?? null, configuracao?.modelo ?? null, configuracao?.effort ?? null);
+    return Promise.resolve(todas(true));
+  },
+});
+
+test("CA-2, CA-3 e CA-4: o commit sai com a persona de autor e os trailers do modelo e do effort da execução", async () => {
+  const c = await cenarioDeImplementacao();
+  await conduzir(
+    c,
+    1,
+    coletorQueConfiguraAExecucao(c, { provedor: "claude-bridge", modelo: "claude-sonnet-5-5", effort: "high" }),
+  );
+  assert.equal(c.status(1)?.estado, "concluido");
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%an <%ae>").trim(),
+    "Desenvolvimento <desenvolvimento@fabriquinha.local>",
+  );
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
+    "Persona: Desenvolvimento\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
+  );
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, 1);
+});
+
+test("sem modelo nem effort resolvidos na execução, os trailers dizem padrão do harness", async () => {
+  const c = await cenarioDeImplementacao();
+  await conduzir(c, 1, coletorQueConfiguraAExecucao(c, undefined));
+  assert.equal(
+    rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
+    "Persona: Desenvolvimento\nModelo: padrão do harness\nEffort: padrão do harness",
+  );
+});
+
+test("CA-11: o hook que rejeita o commit da persona devolve o ticket sem gravar o commit", async () => {
+  const c = await cenarioDeImplementacao();
+  hook(c, "echo recusado >&2\nexit 1");
+  await conduzir(c, 1, coletor(todas(true)));
+  assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["aberto", 1]);
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1), undefined);
+});
+
+test("a execução anterior às personas commita como a Fabriquinha, sem trailers nem persona no commit", async () => {
+  const c = await cenarioDeImplementacao();
+  const semPersona = {
+    coletarVerificacoes: () => {
+      c.banco.exec("UPDATE processo_do_trabalho SET persona_id = NULL");
+      return Promise.resolve(todas(true));
+    },
+  };
+  await conduzir(c, 1, semPersona);
+  assert.equal(c.status(1)?.estado, "concluido");
+  assert.equal(rodarGit(c.worktree, "log", "-1", "--format=%(trailers)").trim(), "");
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, undefined);
+});

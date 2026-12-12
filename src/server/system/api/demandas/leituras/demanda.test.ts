@@ -3,7 +3,10 @@ import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
+  abrirTrabalhoDoAgente,
+  agregadoNoEstado,
   cadastrarProjetoLoja,
+  comEvidencia,
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -51,7 +54,7 @@ test("CA-5: consultarDemanda prepara o mesmo número de SQL com 1 e com 20 depen
   cadastrarProjetoLoja(banco);
   const comUm = demandaComDependentes(banco, 1, 1);
   const comVinte = demandaComDependentes(banco, 10, 20);
-  consultarDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), comUm, relogio, semSessaoViva); // a 1ª consulta do processo prepara a mais o que as seguintes reaproveitam
+  consultarDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), comUm, relogio, semSessaoViva);
   const preparosComUm = contarPrepare(banco, () =>
     consultarDemanda(
       banco,
@@ -121,5 +124,118 @@ test("a demanda encaminhada de um achado de avaliação, da Avaliação que saiu
     semSessaoViva,
   );
   assert.deepEqual(pagina.origem, { avaliacao: "av-1", achado: 1, titulo: "Achado" });
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
+});
+
+test("a página traz a persona de cada execução, decisão, evidência, commit e resposta automática, e null no que é anterior (CA-1, CA-7, CA-8, CA-10)", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const desenvolvimento = Number(banco.prepare("SELECT id FROM persona WHERE nome = 'Desenvolvimento'").get()?.id);
+  const agenteDe = (ticket: number) => ({ tipo: "agente" as const, trabalho_id: `e-I-1-T${String(ticket)}` });
+  const execucaoDaPersona = agenteDe(3);
+  const execucaoAntiga = agenteDe(2);
+  const execucaoSoComModelo = agenteDe(1);
+  const base = agregadoNoEstado("I-1", "em_execucao");
+  const decisao = (decisao_id: number, por: object) => ({
+    demanda_id: "I-1",
+    ticket_id: 3,
+    decisao_id,
+    gate: "gate_demanda",
+    resultado: "aprovado",
+    por,
+    em: "2026-01-01T00:00:00.000Z",
+  });
+  const agregado = comEvidencia(
+    comEvidencia(
+      {
+        ...base,
+        decisoes: [
+          decisao(1, execucaoDaPersona),
+          decisao(2, execucaoAntiga),
+          decisao(3, { tipo: "auditor" }),
+        ] as unknown as typeof base.decisoes,
+      },
+      { tipo: "execucao_testes", dados: {}, ticket_id: 3 },
+      execucaoDaPersona,
+    ),
+    { tipo: "relatorio_sonar", dados: {}, ticket_id: 2 },
+  );
+  gravarAgregadoPronto(banco, agregado);
+  abrirTrabalhoDoAgente(banco, { demanda_id: "I-1", ticket_id: 3 });
+  abrirTrabalhoDoAgente(banco, { demanda_id: "I-1", ticket_id: 2 });
+  abrirTrabalhoDoAgente(banco, { demanda_id: "I-1", ticket_id: 1 });
+  banco
+    .prepare(
+      `UPDATE processo_do_trabalho SET persona_id = ?, modelo_provedor = 'claude-bridge',
+         modelo_nome = 'claude-sonnet-5-5', effort = 'high', fim = '2026-01-01T00:05:00.000Z' WHERE id = ?`,
+    )
+    .run(desenvolvimento, execucaoDaPersona.trabalho_id);
+  banco
+    .prepare("UPDATE processo_do_trabalho SET modelo_provedor = 'claude-bridge', modelo_nome = 'm' WHERE id = ?")
+    .run(execucaoSoComModelo.trabalho_id);
+  banco
+    .prepare(
+      "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em, persona_id) VALUES (?, 'I-1', ?, 'm', '2026-01-01T00:02:00.000Z', ?)",
+    )
+    .run("a".repeat(40), 3, desenvolvimento);
+  banco
+    .prepare(
+      "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em, persona_id) VALUES (?, 'I-1', 2, 'm', '2026-01-01T00:02:00.000Z', NULL)",
+    )
+    .run("b".repeat(40));
+  banco
+    .prepare(
+      "INSERT INTO resposta_automatica (pergunta, resposta, processo_id, persona_id, respondida_em) VALUES ('Corrijo?', 'Sim', ?, ?, '2026-01-01T00:01:00.000Z')",
+    )
+    .run(execucaoDaPersona.trabalho_id, desenvolvimento);
+
+  const pagina = consultarDemanda(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    "I-1",
+    relogio,
+    semSessaoViva,
+  );
+
+  const persona = { id: desenvolvimento, nome: "Desenvolvimento" };
+  assert.deepEqual(
+    pagina.execucoes.map(({ ticket, modelo, effort, persona }) => ({ ticket, modelo, effort, persona })),
+    [
+      { ticket: "I-1.T3", modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" }, effort: "high", persona },
+      { ticket: "I-1.T2", modelo: undefined, effort: undefined, persona: null },
+      { ticket: "I-1.T1", modelo: { provedor: "claude-bridge", nome: "m" }, effort: undefined, persona: null },
+    ],
+  );
+  assert.equal(pagina.execucoes.find((e) => e.ticket === "I-1.T3")?.fim, "2026-01-01T00:05:00.000Z");
+  assert.equal(pagina.execucoes.find((e) => e.ticket === "I-1.T2")?.fim, undefined);
+  assert.deepEqual(
+    pagina.decisoes.map((d) => d.persona),
+    [persona, null, null],
+  );
+  assert.deepEqual(
+    pagina.evidencias.map((e) => [e.tipo, e.persona]),
+    [
+      ["execucao_testes", persona],
+      ["relatorio_sonar", null],
+    ],
+  );
+  assert.deepEqual(
+    pagina.commits.map((c) => [c.ticket, c.persona]),
+    [
+      ["I-1.T3", persona],
+      ["I-1.T2", null],
+    ],
+  );
+  assert.deepEqual(pagina.respostas_automaticas, [
+    {
+      ticket: "I-1.T3",
+      execucao: execucaoDaPersona.trabalho_id,
+      pergunta: "Corrijo?",
+      resposta: "Sim",
+      persona,
+      em: "2026-01-01T00:01:00.000Z",
+    },
+  ]);
   assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });

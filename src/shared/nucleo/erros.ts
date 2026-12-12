@@ -33,6 +33,11 @@ export class ErroDeConjuntoNaoConferido extends ErroExterno {
   override name = "ErroDeConjuntoNaoConferido";
 }
 
+/** A origem de uma skill atribuída não pôde ser lida: a execução falha como infraestrutura, sem lançar o pi. */
+export class ErroDeOrigemDeSkillInacessivel extends Error {
+  override name = "ErroDeOrigemDeSkillInacessivel";
+}
+
 /** Quem pede não tem permissão para o comando. */
 export class ErroDeEscopo extends Error {
   override name = "ErroDeEscopo";

@@ -149,6 +149,7 @@ function rodar(
   relogio?: Relogio,
   ambiente?: Ambiente,
   prazoDaFerramentaMs?: number,
+  gravandoRespostasEm?: (execucao: string) => Pick<PedidoDeProcesso, "banco" | "personaDoAuditorId">,
 ) {
   const sessao = `s-${String(++n)}`;
   const dir = mkdtempSync(join(base, "exec-"));
@@ -185,6 +186,7 @@ function rodar(
       triarPergunta,
       silencioMaximoDoModeloMin,
       prazoDaFerramentaMs,
+      ...gravandoRespostasEm?.(sessao),
     },
     relogio,
   );
@@ -307,6 +309,48 @@ test("autônoma: o Auditor automático responde a pergunta banal sozinho, com o 
   assert.equal(simples.respostas(), "a\n");
 });
 
+const PERSONA_DO_AUDITOR = {
+  modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+  effort: "low" as const,
+  prompt_base: "",
+};
+
+test("autônoma: a resposta do Auditor automático é gravada com a execução que perguntou, a persona e o instante (I-344 CA-7)", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  try {
+    banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+        VALUES ('p', '/repo/p', 'main', 'github', 'k');
+      INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)
+        VALUES ('I-7', 'p', 't', 'funcionalidade', 'd', 'em_execucao', '2026-01-01T00:00:00.000Z', 'f', 's', 1, 'fabriquinha/I-7');
+      INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+        VALUES ('I-7', 'em_execucao', '2026-01-01T00:00:00.000Z', 'fabriquinha/I-7');
+      INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+        VALUES ('I-7', 3, 'implementar', 'em_execucao', '2026-01-01T00:00:00.000Z');`);
+    const instante = "2026-01-02T03:04:05.000Z";
+    const { fim, sessao } = rodar(
+      [{ eventos: perguntaOpcoes }],
+      "autonomo",
+      1,
+      () => Promise.resolve({ resposta: "Sim", justificativa: "issue do Sonar se corrige" }),
+      undefined,
+      relogioFixo(instante),
+      undefined,
+      undefined,
+      (execucao) => {
+        banco.exec(`INSERT INTO trabalho_agentico VALUES ('t-${execucao}', 'I-7', 3, 'autonomo', 'c');
+          INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('${execucao}', 't-${execucao}', '${instante}', 0)`);
+        return { banco, personaDoAuditorId: 2 };
+      },
+    );
+    assert.equal(await fim, undefined);
+    assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM resposta_automatica").all(), [
+      { pergunta: "Corrijo o Sonar?", resposta: "Sim", processo_id: sessao, persona_id: 2, respondida_em: instante },
+    ]);
+  } finally {
+    fechar();
+  }
+});
+
 /** A triagem de verdade (`triarPergunta`) com o pi da triagem trocado por uma saída fixa do modelo. */
 function triagemComSaida(etapa: EtapaTicket, saidaDoModelo: string): NonNullable<PedidoDeProcesso["triarPergunta"]> {
   const piDaTriagem: typeof executar = () =>
@@ -315,7 +359,8 @@ function triagemComSaida(etapa: EtapaTicket, saidaDoModelo: string): NonNullable
     banco: new DatabaseSync(":memory:"),
     harness: new HarnessPi(piDaTriagem),
   });
-  return (p) => triarPergunta(sessoesDaTriagem, undefined, { ticket: "I-7.T3", etapa, demanda: "Cadastro" }, p);
+  return (p) =>
+    triarPergunta(sessoesDaTriagem, PERSONA_DO_AUDITOR, { ticket: "I-7.T3", etapa, demanda: "Cadastro" }, p);
 }
 const foraDaRevisao = '{"decisao":"fora_da_revisao","justificativa":"pede o Sonar"}';
 

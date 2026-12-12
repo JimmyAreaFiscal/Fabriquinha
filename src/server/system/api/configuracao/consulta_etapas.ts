@@ -6,9 +6,10 @@ import type { EtapasDoSdlc } from "../contrato/etapas.ts";
 /** O que a web precisa de cada Etapa do catálogo; o resto da definição (evidências, verificações, condução) fica no serviço. */
 export const descreverEtapasDoSdlc = ({ porEtapa, ordem }: CatalogoDoCicloDeVida): EtapasDoSdlc => {
   return {
-    etapas: Object.values(porEtapa).map(({ nome, escopo, papel, exibicao, gate }) => ({
+    etapas: Object.values(porEtapa).map(({ nome, escopo, executor, papel, exibicao, gate }) => ({
       nome,
       escopo,
+      executor,
       ...(papel && { papel }),
       exibicao,
       ...(gate && {

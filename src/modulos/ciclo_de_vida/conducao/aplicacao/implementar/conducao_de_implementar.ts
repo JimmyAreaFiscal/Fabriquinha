@@ -1,6 +1,3 @@
-// A condução do `implementar` (comparacao-sdlc-implementacao.md §6, D05, D06): depois do agente, a Fabriquinha verifica,
-// submete as evidências, commita com os hooks e conclui, ou devolve (até 2 vezes, falha na 3ª), ou falha. O agente não
-// submete nada; só a infraestrutura falha direto.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +20,7 @@ import {
 } from "../../../processo/publico.ts";
 import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import { evidenciasPendentes } from "../../../evidencias/publico.ts";
+import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import {
   coletarVerificacoes,
@@ -33,7 +31,8 @@ import {
   type RegistroDaVerificacao,
 } from "../../../verificacoes/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
-import { commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
+import { buscarPersona } from "../../../../sessoes/publico.ts";
+import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
 import {
   ConducaoAgentica,
   type DepsDaConducao,
@@ -71,7 +70,6 @@ function submeterVerificacao(
   const { tipo, dados, logs } = verificacao;
   const saida = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
   try {
-    // O Sonar devolve `logs: []`; o relatório (`dados`) vira o anexo, para a evidência nunca ficar sem log.
     const anexos = (logs.length ? logs : [{ nome: `${tipo}.log`, texto: JSON.stringify(dados, null, 2) }]).map(
       ({ nome, texto }) => {
         const caminho = join(saida, nome);
@@ -185,6 +183,27 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
     return recusas.length > 0 ? { tipo: "reprovacao", motivo: relatorioDeReprovacao(recusas) } : undefined;
   }
 
+  /** A persona e o modelo e o effort da última execução do ticket; `undefined` na execução anterior às personas. */
+  private autoriaDaUltimaExecucao(ticket: TicketDemanda): AutoriaDoCommit | undefined {
+    const { banco, sessoes } = this.deps;
+    const execucao = encontrado(
+      sessoes
+        .listar({ demandas: [ticket.demanda_id] })
+        .filter((sessao) => sessao.ticket_id === ticket.ticket_id)
+        .flatMap((sessao) => sessao.execucoes)
+        .at(-1),
+      `o ticket ${marcaDoTicket(ticket)} não tem execução`,
+      "confira o banco",
+    );
+    if (execucao.persona_id === undefined) return undefined;
+    const persona = encontrado(
+      buscarPersona(banco, execucao.persona_id),
+      `a persona ${String(execucao.persona_id)} da execução ${execucao.id} não existe`,
+      "confira o banco",
+    );
+    return { persona, configuracao_agente: execucao.configuracao_agente };
+  }
+
   /** O commit do ticket passa pelos hooks do projeto; o hook que reprova devolve o ticket. */
   private async commitarComHooks(
     ticket: TicketDemanda,
@@ -193,6 +212,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
     espaco: EspacoDeTrabalho,
     ambiente: Ambiente,
   ): Promise<ResultadoDaConferencia> {
+    const autoria = this.autoriaDaUltimaExecucao(ticket);
     const { hooks_do_commit: hooks } = montarVerificacoesDaEtapa(ticket.etapa, {
       hooks_do_commit: () =>
         new HooksDoCommit(async ({ limiteMs }) => {
@@ -205,6 +225,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
               tipo: ag.demanda.tipo === "funcionalidade" ? "feat" : "fix",
               titulo: ticket.titulo ?? ag.demanda.titulo,
               etapa: ticket.etapa,
+              autoria,
             },
             limiteMs,
           );

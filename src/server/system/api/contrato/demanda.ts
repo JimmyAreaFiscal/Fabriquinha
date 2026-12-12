@@ -1,5 +1,3 @@
-// O contrato das rotas das demandas na API: o board, a página de uma demanda e a reabertura de um ticket. Só tipos e
-// schemas; quem monta cada resposta é a consulta da tela (as leituras junto das rotas em system/api/), e o cliente web depende só destes tipos.
 import { z } from "zod";
 import {
   Decisao,
@@ -10,11 +8,13 @@ import {
   EstadoRodada,
   EtapaTicket,
   type AcaoEsperada,
+  type FasePendencia,
   type TipoPendencia,
   Demanda,
   TipoDemanda,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import { Instante } from "../../../../shared/nucleo/primitivos.ts";
+import { Effort } from "../../../../modulos/sessoes/publico.ts";
+import { Id, Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 const TIPOS_DE_PENDENCIA = [
   "gate_humano",
@@ -31,21 +31,29 @@ const ACOES_ESPERADAS = [
   "integrar_na_plataforma",
   "executar",
 ] as const satisfies readonly AcaoEsperada[];
+const FASES_DE_PENDENCIA = [
+  "demanda",
+  "planejamento",
+  "desenvolvimento",
+  "encerramento",
+] as const satisfies readonly FasePendencia[];
 
 /**
  * Uma Pendência como as telas a mostram: `item` pelo endereço público, a demanda e a rodada (quando o item é de uma) que o
- * board e o cartão usam, e a `sessao` do chat quando é o diálogo do agente.
+ * board e o cartão usam, o número de demandas que ela `destrava` (as dependentes não terminadas da demanda) e a `sessao` do chat quando é o diálogo do agente.
  */
 export const PendenciaDoInicio = z.object({
   tipo: z.enum(TIPOS_DE_PENDENCIA),
   item: z.string(),
   motivo: z.string(),
   acao_esperada: z.enum(ACOES_ESPERADAS),
+  fase: z.enum(FASES_DE_PENDENCIA),
   desde: Instante,
   demanda: z.string(),
   rodada: z.string().optional(),
   projeto: z.string(),
   titulo: z.string(),
+  destrava: z.number().int().min(0),
   sessao: z.string().optional(),
 });
 export type PendenciaDoInicio = z.infer<typeof PendenciaDoInicio>;
@@ -96,6 +104,9 @@ const Anexo = z.object({
   bytes: z.number(),
   link: z.string(),
 });
+
+/** A persona que fez o trabalho; `null` no que é anterior à atribuição por persona ou não foi de um agente. */
+const PersonaDoTrabalho = z.object({ id: Id, nome: z.string() }).nullable();
 
 /** `GET /api/demandas/:id`: a página da demanda. */
 export const PaginaDaDemanda = z.object({
@@ -153,6 +164,33 @@ export const PaginaDaDemanda = z.object({
       motivo: z.string().optional(),
       /** O tipo do Ator: a tela mostra o texto. */
       por: z.string(),
+      persona: PersonaDoTrabalho,
+      em: Instante,
+    }),
+  ),
+  /** As execuções dos tickets, com a persona e o modelo e o effort com que rodaram. */
+  execucoes: z.array(
+    z.object({
+      id: z.string(),
+      ticket: z.string(),
+      inicio: Instante,
+      fim: Instante.optional(),
+      falha: z.boolean(),
+      modelo: z.object({ provedor: z.string(), nome: z.string() }).optional(),
+      effort: Effort.optional(),
+      persona: PersonaDoTrabalho,
+    }),
+  ),
+  /** Os commits dos tickets, com a persona que fez cada um. */
+  commits: z.array(z.object({ sha: z.string(), ticket: z.string(), em: Instante, persona: PersonaDoTrabalho })),
+  /** As respostas do Auditor automático aos agentes, com a persona que respondeu. */
+  respostas_automaticas: z.array(
+    z.object({
+      ticket: z.string(),
+      execucao: z.string(),
+      pergunta: z.string(),
+      resposta: z.string(),
+      persona: PersonaDoTrabalho,
       em: Instante,
     }),
   ),
@@ -163,6 +201,8 @@ export const PaginaDaDemanda = z.object({
       ticket: z.string().optional(),
       em: Instante,
       dados: z.unknown(),
+      persona: PersonaDoTrabalho,
+      no_formato: z.boolean().optional(),
       anexos: z.array(Anexo),
     }),
   ),

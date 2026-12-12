@@ -282,7 +282,7 @@ test("a Conformidade da demanda concluída com tickets corretivos é a mesma ant
   for (const [ticket, caminho] of commits) {
     const sha = String(ticket).padStart(40, "0");
     banco.exec(`
-      INSERT INTO commit_ticket_demanda VALUES ('${sha}', 'I-1', ${String(ticket)}, 'm', '${EM}');
+      INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha}', 'I-1', ${String(ticket)}, 'm', '${EM}');
       INSERT INTO arquivo_commit_demanda VALUES ('${sha}', '${caminho}', NULL, 'M', 1, 1);
     `);
   }

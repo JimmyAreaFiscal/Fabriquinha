@@ -1,9 +1,6 @@
-// Métricas (F7 §4.4) no DOM: lê os projetos e o período, desenha com as funções puras de metricas.ts, mede a área do
-// gráfico de evolução, mostra a dica ao passar o mouse e troca o foco, a métrica, a ordem e a tabela sem reler a API.
-// Não se atualiza sozinha. Os testes de ponta a ponta (e2e/) a exercitam.
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
-import type { MetricasDasDemandas, MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
+import type { InteracaoDoAuditor, MetricasDasDemandas, MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import { api, mostrarErro } from "../../dom.ts";
 import type { ProjetoListado } from "../configuracao/configuracao.ts";
 import {
@@ -58,13 +55,14 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
     const q = new URLSearchParams({ de: estado.de, ate: estado.ate });
     if (estado.projeto) q.set("projeto", estado.projeto);
     projetos ??= api<ProjetoListado[]>("/api/projetos", { signal });
-    const [lista, meses, { demandas, total: totalDasDemandas }] = await Promise.all([
+    const [lista, meses, { demandas, total: totalDasDemandas }, interacao] = await Promise.all([
       projetos,
       api<MetricasDoMes[]>(`/api/metricas?${q.toString()}`, { signal }),
       api<MetricasDasDemandas>(`/api/metricas/demandas?${q.toString()}`, { signal }),
+      api<InteracaoDoAuditor>(`/api/metricas/interacao-do-auditor?${q.toString()}`, { signal }),
     ]);
     if (meu !== pedido) return;
-    dados = { projetos: lista.map((p) => p.nome), meses, demandas, totalDasDemandas, atual };
+    dados = { projetos: lista.map((p) => p.nome), meses, demandas, interacao, totalDasDemandas, atual };
     desenhar();
   }
   const recarregar = (): void => {

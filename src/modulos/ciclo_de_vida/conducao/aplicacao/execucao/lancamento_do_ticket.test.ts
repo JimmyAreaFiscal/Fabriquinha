@@ -5,13 +5,24 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { TicketDemanda } from "../../../processo/publico.ts";
 import { catalogoDaEtapa, EtapaTicket } from "../../../etapas/publico.ts";
-import { HarnessPi, skillDoTipo } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { skillsEmbutidasDaEtapa } from "../../../skills/publico.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
-import { lancamentoDoTicket, skillsDaEtapaDemanda } from "./lancamento_do_ticket.ts";
+import { HarnessPi, skillDoTipo } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
+import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
+import { alterarPersona } from "../../../../sessoes/publico.ts";
+import { projetosCadastrados } from "../projetos_cadastrados.ts";
+import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 
-// O pi do Auditor do teste não tem trust.json: a confiança fica no padrão, sem ler a da máquina.
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "fabriquinha-pi-do-auditor-"));
-const base = { raiz: "/r", sessao: "s", dir: "/r/execucoes/E-1", repositorio: tmpdir(), modo: "autonomo" as const };
+const base = {
+  raiz: "/r",
+  sessao: "s",
+  dir: "/r/execucoes/E-1",
+  repositorio: tmpdir(),
+  modo: "autonomo" as const,
+  skills: [] as string[],
+};
 /** A linha de comando que o adapter pi monta do lançamento do ticket. */
 const argumentosDoAgenteDoTicket = (entrada: Parameters<typeof lancamentoDoTicket>[0]): string[] =>
   new HarnessPi().argumentosDoLancamento(lancamentoDoTicket(entrada));
@@ -32,16 +43,16 @@ test("o lançamento é do ticket, com a sessão, a pasta e o repositório de ond
   });
 });
 
-test("revisar_rodada traz só as duas skills do catálogo (CA-3)", () => {
+test("o pi roda sem a descoberta de skills e só com as entregues, uma por --skill (CA-21)", () => {
+  const skills = ["/r/execucoes/E-1/skills/revisao-sql", "/r/execucoes/E-1/skills/artefato-plano"];
   const args = argumentosDoAgenteDoTicket({
     ...base,
-    ticket: ticket({ etapa: "revisar_rodada" }),
+    skills,
+    ticket: ticket({ etapa: "planejar" }),
     etapasDoProjeto: [],
   });
-  assert.deepEqual(
-    flags(args, "--skill"),
-    ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"].map((s) => join(PACOTE, "skills", s)),
-  );
+  assert.ok(args.includes("--no-skills"));
+  assert.deepEqual(flags(args, "--skill"), skills);
 });
 
 test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4 a CA-6)", () => {
@@ -54,29 +65,87 @@ test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4
   for (const f of ["--provider", "--model", "--thinking"]) assert.deepEqual(flags(c, f), []);
 });
 
-test("pacote real: skills na ordem do catálogo (CA-12)", () => {
-  assert.deepEqual(skillsDaEtapaDemanda("planejar"), ["artefato-plano"]);
-  assert.deepEqual(skillsDaEtapaDemanda("revisar_demanda"), [
-    "artefato-comprovacao-criterios",
-    "artefato-testes-estresse",
-    "artefato-analise-seguranca",
-  ]);
-  for (const etapa of ["planejar", "revisar_demanda"] as const) {
-    const args = argumentosDoAgenteDoTicket({ ...base, ticket: ticket({ etapa }), etapasDoProjeto: [] });
-    assert.deepEqual(
-      flags(args, "--skill"),
-      skillsDaEtapaDemanda(etapa).map((s) => join(PACOTE, "skills", s)),
-    );
-  }
-});
-
-test("pacote real: toda skill de agente do catálogo existe, em todas as etapas (CA-12)", () => {
+test("pacote real: toda skill de agente do catálogo existe, em todas as etapas", () => {
   for (const etapa of EtapaTicket.options) {
     const doCatalogo = catalogoDaEtapa(etapa)
       .filter((item) => item.produtor === "agente")
       .map((item) => skillDoTipo(item.tipo));
-    assert.deepEqual(skillsDaEtapaDemanda(etapa), doCatalogo, `skills do catálogo para ${etapa}`);
+    assert.deepEqual(skillsEmbutidasDaEtapa(etapa), doCatalogo, `skills do catálogo para ${etapa}`);
     for (const skill of doCatalogo) assert.ok(existsSync(join(PACOTE, "skills", skill)), `${skill} falta no pacote`);
   }
-  assert.ok(EtapaTicket.options.includes("encerrar_rodada"));
+});
+
+const abrirBancoTemporario = fabricaDeBancosTemporarios();
+const PERSONA_DESENVOLVIMENTO = 1;
+const PERSONA_REVISAO = 2;
+
+function argumentosDoTicketDoProjeto(
+  banco: ReturnType<typeof abrirBancoTemporario>["banco"],
+  ticketLancado: TicketDemanda,
+): string[] {
+  const { etapas } = projetosCadastrados().projetoExistente(banco, "loja");
+  return argumentosDoAgenteDoTicket({ ...base, ticket: ticketLancado, etapasDoProjeto: etapas });
+}
+
+function bancoComProjetoAlocado(etapas: { etapa: string; persona_id: number; effort?: "high" }[]) {
+  const { banco } = abrirBancoTemporario();
+  registrarProjeto(banco, {
+    nome: "loja",
+    branch_base: "main",
+    chave_sonarqube: "k",
+    raiz_git: "/nao/existe",
+    hospedagem: "github",
+    etapas,
+    verificacoes: {
+      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+    },
+  });
+  return banco;
+}
+
+test("o modelo e o effort da persona alocada vão ao pi quando o ticket e a alocação não dizem nada (CA-4)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "revisar_rodada", persona_id: PERSONA_REVISAO }]);
+  const args = argumentosDoTicketDoProjeto(banco, ticket({ etapa: "revisar_rodada" }));
+  assert.deepEqual(
+    [flags(args, "--provider"), flags(args, "--model"), flags(args, "--thinking")],
+    [["claude-bridge"], ["claude-opus-5-5"], ["medium"]],
+  );
+});
+
+test("a sobreposição de effort da alocação vence o effort da persona, e o modelo segue o da persona (CA-5)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO, effort: "high" }]);
+  const args = argumentosDoTicketDoProjeto(banco, ticket());
+  assert.deepEqual([flags(args, "--model"), flags(args, "--thinking")], [["claude-sonnet-5-5"], ["high"]]);
+});
+
+test("o modelo e o effort do ticket vencem os da persona (CA-6)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO, effort: "high" }]);
+  const doTicket = ticket({
+    configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" }, effort: "low" },
+  });
+  const args = argumentosDoTicketDoProjeto(banco, doTicket);
+  assert.deepEqual([flags(args, "--model"), flags(args, "--thinking")], [["claude-opus-5-5"], ["low"]]);
+});
+
+test("trocar o modelo da persona vale para o próximo ticket (CA-8)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO }]);
+  assert.deepEqual(flags(argumentosDoTicketDoProjeto(banco, ticket()), "--model"), ["claude-sonnet-5-5"]);
+  alterarPersona(
+    banco,
+    PERSONA_DESENVOLVIMENTO,
+    { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } },
+    "2026-12-08T10:00:00.000Z",
+  );
+  assert.deepEqual(flags(argumentosDoTicketDoProjeto(banco, ticket()), "--model"), ["claude-opus-5-5"]);
+});
+
+test("o projeto conduzido traz a persona alocada de cada etapa com a configuração já combinada", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_REVISAO, effort: "high" }]);
+  const { etapas } = projetosCadastrados().projetoExistente(banco, "loja");
+  const implementar = etapas.find((e) => e.etapa === "implementar");
+  assert.partialDeepStrictEqual(implementar, {
+    persona_id: PERSONA_REVISAO,
+    configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" }, effort: "high" },
+  });
 });

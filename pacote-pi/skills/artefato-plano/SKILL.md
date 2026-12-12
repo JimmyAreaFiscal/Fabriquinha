@@ -19,10 +19,11 @@ A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o
    Arquivo alterado fora dos `arquivos_previstos` dos tickets da rodada aparece como não previsto na revisão dela.
    Mudança que só fica verde inteira (renomear ou mover pacotes junto com imports, testes e fitness) é um ticket só.
    Dividida, o primeiro ticket reprova na verificação e os seguintes ficam vazios: na I-259, o T7 não passava sem `tests/` e refez o trabalho do T8 e do T9.
-5. Declare `depende` só onde a ordem importa: rodada depende de rodada, ticket depende de ticket da mesma rodada. Sem ciclo.
-6. Use `e2e: true` na rodada que precisa de teste ponta a ponta.
-7. O ideal é cada rodada tocar até 30 arquivos, testes incluídos: o PR dela é o que o Auditor revisa.
-8. Os `arquivos_previstos` existem nos três níveis: todo arquivo previsto do ticket está na sua rodada e todo arquivo previsto da rodada está na demanda (Ticket ⊆ Rodada ⊆ Demanda).
+5. Decida e registre em `decisoes` cada decisão (rodadas, ordem, o que fica de fora), com o `motivo` e as `alternativas_descartadas`: ele lê a lista no gate do planejamento.
+6. Declare `depende` só onde a ordem importa: rodada depende de rodada, ticket depende de ticket da mesma rodada. Sem ciclo.
+7. Use `e2e: true` na rodada que precisa de teste ponta a ponta.
+8. O ideal é cada rodada tocar até 30 arquivos, testes incluídos: o PR dela é o que o Auditor revisa.
+9. Os `arquivos_previstos` existem nos três níveis: todo arquivo previsto do ticket está na sua rodada e todo arquivo previsto da rodada está na demanda (Ticket ⊆ Rodada ⊆ Demanda).
    O plano que viola isso é recusado na submissão, com o arquivo e o nível no motivo.
    Depois da aprovação não há replanejamento: mudança de rumo é correção do Plano, nunca um plano novo.
 
@@ -31,6 +32,7 @@ A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o
 `dados` é o plano; esta evidência não tem anexos.
 
 - `demanda_id`, `criterios` e `arquivos_previstos`: a demanda (`I-206`), todos os seus `CA-n` e os arquivos que o trabalho todo toca.
+- `decisoes` (obrigatório, pode ser `[]`): cada item tem `decisao`, `motivo` e `alternativas_descartadas` (lista de textos, pode ser vazia). O plano sem o campo é recusado.
 - `rodadas`: `demanda_id`, `rodada_id`, `titulo`, `e2e`, `criterios`, `arquivos_previstos`, `depende`.
 - `tickets`: `demanda_id`, `ticket_id`, `rodada_id`, `titulo`, `descricao`, `arquivos_previstos`, `depende`.
 
@@ -41,6 +43,7 @@ Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_
 {
   "demanda_id": "I-206",
   "criterios": ["CA-1", "CA-2"],
+  "decisoes": [],
   "arquivos_previstos": ["src/cadastro/**", "src/listagem/**"],
   "rodadas": [
     {

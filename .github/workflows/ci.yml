@@ -15,7 +15,10 @@ jobs:
           node-version: "22.20"
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run types
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run fitness
 
   windows:
     runs-on: windows-latest

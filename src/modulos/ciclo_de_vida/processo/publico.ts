@@ -1,7 +1,3 @@
-// A API de Processo (MELHORIAS §11): o estado do desenvolvimento e o seu único escritor. O agregado da demanda e o
-// repositório dele, os ciclos de vida da demanda, da rodada e do ticket, as transições, o cancelamento, as Pendências, as
-// Tentativas e a política delas, o progresso do encerramento e a decisão dos gates, e as transições que a Condução e o
-// Despacho pedem; o armazenamento dela é o único que fala SQL com o estado do desenvolvimento.
 export {
   CICLO_DA_DEMANDA,
   CICLO_DA_RODADA,
@@ -52,6 +48,8 @@ export {
 export { materializar } from "./nucleo/agregado/materializacao_do_plano.ts";
 export {
   type AcaoEsperada,
+  faseDaEtapa,
+  type FasePendencia,
   type Pendencia,
   pendenciasDoProcesso,
   type TipoPendencia,

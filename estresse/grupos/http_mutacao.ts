@@ -1,8 +1,10 @@
-// Grupo do estresse das rotas POST e DELETE de `ROTAS`: uma ação por rota. Cada chamada age sobre um registro próprio do
-// `Preparo`, já no estado que a rota exige (CA-2); a primeira chamada de uma ação prepara os registros de todas de uma vez,
-// e o cronômetro só começa depois (a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
-// corpo. Toda resposta é lida em busca de SQLITE_BUSY / "database is locked" (CA-3), e o status e o efeito gravado são
-// conferidos (CA-2, CA-4). O pi é o falso do ambiente ($FABRIQUINHA_PI): nenhuma rota aqui inicia o `pi` real (CA-6).
+/**
+ * Grupo do estresse das rotas POST, PATCH e DELETE de `ROTAS`: uma ação por rota. Cada chamada age sobre um registro próprio do
+ * `Preparo`, já no estado que a rota exige (CA-2); a primeira chamada de uma ação prepara os registros de todas de uma vez,
+ * e o cronômetro só começa depois (a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
+ * corpo. Toda resposta é lida em busca de SQLITE_BUSY / "database is locked" (CA-3), e o status e o efeito gravado são
+ * conferidos (CA-2, CA-4). O pi é o falso do ambiente ($FABRIQUINHA_PI): nenhuma rota aqui inicia o `pi` real (CA-6).
+ */
 import { Buffer } from "node:buffer";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -17,10 +19,12 @@ import type { Ambiente } from "../instancia_descartavel.ts";
 import { CHAMADAS } from "../medir.ts";
 import { criarPreparo } from "./preparo_demandas.ts";
 import { buscarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { conteudoDeSkill, instalarSkillDeConteudo } from "./skills_do_estresse.ts";
+import { buscarPersona, criarPersona } from "../../src/modulos/sessoes/publico.ts";
 
-/** Uma rota POST ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
+/** Uma rota POST, PATCH ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoMutacao {
-  metodo: "POST" | "DELETE";
+  metodo: "POST" | "PUT" | "PATCH" | "DELETE";
   /** O padrão de `ROTAS`, que é o nome da ação na tabela. */
   caminho: string;
   /** Orçamento de p95 em ms: 3× o maior p95 medido em quatro execuções completas do grupo nesta máquina (Linux, Node 22, SQLite local), com o piso `PISO_ORCAMENTO`, para não virar teste instável. */
@@ -66,7 +70,7 @@ export async function esperarMarcaDePreparacao(
         "fabriquinha-preparada",
       )
         .then((saida) => saida.trim())
-        .catch(() => undefined); // a worktree ainda está nascendo
+        .catch(() => undefined);
       if (marca !== undefined && existsSync(marca)) return;
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -78,25 +82,20 @@ function conferir(esperado: unknown, atual: unknown, oQue: string): void {
   if (esperado !== atual) throw new Error(`${oQue}: esperado ${String(esperado)}, gravado ${String(atual)}`);
 }
 
-/** Semeia o ambiente e devolve uma ação por rota POST e DELETE. O orçamento de cada uma fica ao lado dela. */
+/** Semeia o ambiente e devolve uma ação por rota POST, PATCH e DELETE. O orçamento de cada uma fica ao lado dela. */
 export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
   const preparo = await criarPreparo(amb);
-  // O cadastro confere `gh auth status`, que o gh falso da hospedagem não conhece: autenticado, como o do ambiente.
   const gh = join(amb.raiz, "bin", "gh");
   writeFileSync(
     gh,
     readFileSync(gh, "utf8").replace(/\n/, () => '\n[ "$1" = auth ] && exit 0\n'),
   );
-  // O DELETE de ambiente chama o `docker` do serviço: o falso entra à frente no PATH dele, que já traz `bin/`, e o estresse
-  // nunca chama o Docker real.
   const dockerDir = join(amb.raiz, "docker-falso");
   const dockerFalso = instalarDockerFalso(dockerDir);
   const docker = join(amb.raiz, "bin", "docker");
   writeFileSync(docker, `#!/bin/sh\nFALSO_DOCKER_DIR='${dockerDir}' exec '${join(dockerDir, "bin", "docker")}' "$@"\n`);
   chmodSync(docker, 0o755);
   const banco = abrirBancoDaFabriquinha(amb.raiz);
-  // Cada chamada que fala com o pi deixa um pi falso vivo até a ociosidade: sem isto, o limite global de paralelismo (D04)
-  // recusaria o "executar" com 409, e a medição seria a da fila, não a da rota.
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 100000").run();
 
   const estados = (id: string) => {
@@ -140,7 +139,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
 
   /** `preparar` roda uma vez por chamada, todas na primeira; `montar` descreve o pedido de cada registro. */
   function acao<T>(
-    metodo: "POST" | "DELETE",
+    metodo: "POST" | "PUT" | "PATCH" | "DELETE",
     caminho: string,
     orcamento: number,
     preparar: () => T | Promise<T>,
@@ -193,7 +192,16 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     await exigirGit(repo, "config", `url.${join(dirname(repo), "origin.git")}.insteadOf`, url);
     return repo;
   };
+  const personaDeEstresse = {
+    papel: "persona do estresse",
+    autor_git: { nome: "Estresse", email: "estresse@fabriquinha.local" },
+    prompt_base: "Persona do estresse.",
+    modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+    effort: "low",
+  };
   const raizDe = (nome: string) => buscarProjeto(banco, nome)?.raiz_git ?? "";
+  const skillAtribuivel = "estresse-atribuivel";
+  await instalarSkillDeConteudo(amb, skillAtribuivel);
 
   return [
     acao(
@@ -223,8 +231,6 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
           conferir("em_execucao", estados(id).demanda, `estado de ${id}`);
         },
       }),
-      // A aprovação responde na hora e deixa a preparação das worktrees solta no serviço; sem esperá-la, o git dela
-      // disputa o repositório com o preparo das ações seguintes.
       (id) =>
         esperarMarcaDePreparacao(caminhoDaWorktreeRodada(amb.raiz, preparo.projeto, { demanda_id: id, rodada_id: 1 })),
     ),
@@ -435,6 +441,42 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     ),
     acao(
       "POST",
+      "/api/interacao/eventos",
+      250,
+      () => preparo.demandaEnviada(),
+      (id) => ({
+        url: "/api/interacao/eventos",
+        corpo: { tipo: "abertura_de_artefato", demanda: id, tipoDeArtefato: "plano", classe: "dados" },
+        status: 204,
+      }),
+    ),
+    acao(
+      "POST",
+      "/api/personas",
+      30,
+      () => novo(),
+      (numero) => ({
+        url: "/api/personas",
+        corpo: { ...personaDeEstresse, nome: `Estresse ${String(numero)}` },
+        status: 200,
+      }),
+    ),
+    acao(
+      "PATCH",
+      "/api/personas/:id",
+      30,
+      () => criarPersona(banco, { ...personaDeEstresse, nome: `Alteravel ${String(novo())}` }).id,
+      (id) => ({
+        url: `/api/personas/${String(id)}`,
+        corpo: { effort: "high" },
+        status: 200,
+        efeito: () => {
+          conferir("high", buscarPersona(banco, id)?.effort, `effort da persona ${String(id)}`);
+        },
+      }),
+    ),
+    acao(
+      "POST",
       "/api/sessoes/:sessao/mensagens",
       200,
       () => preparo.sessaoParada(),
@@ -444,7 +486,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
         status: 204,
       }),
     ),
-    // shortcut: sem pi vivo por chamada (200 pi ao mesmo tempo pesam demais), mede o caminho até a recusa 409 "não tem pi rodando"; upgrade: abrir o diálogo num pi falso vivo.
+    // shortcut: sem pi vivo por chamada (200 pi ao mesmo tempo pesam demais), mede o caminho até a recusa 404 de diálogo não pendente em sessão sem pi; upgrade: abrir o diálogo num pi falso vivo.
     acao(
       "POST",
       "/api/sessoes/:sessao/dialogos/:id",
@@ -453,8 +495,62 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
       (sessao) => ({
         url: `/api/sessoes/${sessao}/dialogos/d1`,
         corpo: { confirmado: true },
-        status: 409,
-        contem: "pi rodando",
+        status: 404,
+        contem: "não existe",
+      }),
+    ),
+    acao(
+      "POST",
+      "/api/skills",
+      414,
+      () => `estresse-novo-${String(novo())}`,
+      (nome) => ({
+        url: "/api/skills",
+        corpo: { origem: { tipo: "conteudo", conteudo: conteudoDeSkill(nome) } },
+        status: 200,
+        contem: nome,
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/skills/:nome",
+      250,
+      async () => {
+        const nome = `estresse-versao-${String(novo())}`;
+        await instalarSkillDeConteudo(amb, nome);
+        return nome;
+      },
+      (nome) => ({
+        url: `/api/skills/${nome}`,
+        corpo: { conteudo: conteudoDeSkill(nome, "corpo novo") },
+        status: 200,
+        contem: '"versao":2',
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/skills/atribuicoes",
+      638,
+      async () =>
+        JSON.parse(
+          await (await fetch(`${amb.base}/api/skills/atribuicoes`, { headers: { cookie: amb.cookie } })).text(),
+        ) as unknown,
+      (atribuicoes) => ({
+        url: "/api/skills/atribuicoes",
+        corpo: atribuicoes,
+        status: 200,
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/projects/:projeto/skills",
+      1045,
+      () => preparo.projetoProprio(),
+      (nome) => ({
+        url: `/api/projects/${nome}/skills`,
+        corpo: { etapas: { implementar: { acrescentar: [skillAtribuivel], retirar: [] } } },
+        status: 200,
+        contem: skillAtribuivel,
       }),
     ),
     acao(
@@ -470,7 +566,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
   ];
 }
 
-/** As rotas POST e DELETE de `ROTAS` que nenhuma ação mede, como `POST /caminho`; vazio quando a cobertura está completa. */
+/** As rotas POST, PATCH e DELETE de `ROTAS` que nenhuma ação mede, como `POST /caminho`; vazio quando a cobertura está completa. */
 export function semMedicao(acoes: readonly Pick<AcaoMutacao, "metodo" | "caminho">[]): string[] {
   const medidas = new Set(acoes.map((a) => `${a.metodo} ${a.caminho}`));
   return ROTAS.filter((r) => r.metodo !== "GET")

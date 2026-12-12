@@ -49,7 +49,7 @@ test("CA-5: plano que cita CA inexistente é reprovado e nada é gravado", () =>
   );
 });
 
-test("a reprovação sem sessão do planejar só grava a decisão", async () => {
+test("a reprovação só grava a decisão e não manda prompt a pi nenhum", async () => {
   const { banco, prompts } = cenarioDePlanejamento({
     estado: "gate_planejamento",
     estadoDoTicket: "em_execucao",

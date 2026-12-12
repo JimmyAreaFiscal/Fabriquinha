@@ -1,7 +1,9 @@
-// A montagem do Ciclo de Vida (PROPOSTA §4.2) e a interface `CicloDeVida`, que combina os subdomínios: o que a composição
-// liga ao Ciclo de Vida como dado de Demandas (os projetos, os pedidos, as predecessoras e a conclusão do pedido), os
-// módulos de que a condução depende e, na subida do serviço, a recuperação dos tickets sem processo e o agendador do
-// Despacho, que o `parar` desliga. Despacho, condução, verificações, recuperação e retomada ficam internos.
+/**
+ * A montagem do Ciclo de Vida (PROPOSTA §4.2) e a interface `CicloDeVida`, que combina os subdomínios: o que a composição
+ * liga ao Ciclo de Vida como dado de Demandas (os projetos, os pedidos, as predecessoras e a conclusão do pedido), os
+ * módulos de que a condução depende e, na subida do serviço, a recuperação dos tickets sem processo e o agendador do
+ * Despacho, que o `parar` desliga. Despacho, condução, verificações, recuperação e retomada ficam internos.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
@@ -48,7 +50,7 @@ import {
   ligarLeituraDosLimitesDasSessoes,
   ligarLeituraDosProjetosCadastrados,
   type ModulosDoCiclo,
-  type ProjetoConduzido,
+  type ProjetoLidoDoCadastro,
   recuperacaoDosTicketsNaSubida,
   type RefRodada,
   resolverEscopoDoToken,
@@ -70,7 +72,7 @@ import { esquecimentoDasDemandas } from "./esquecimento_das_demandas.ts";
 /** O que o Ciclo de Vida lê de Demandas como dado (o Ciclo de Vida não importa Demandas), sobre um banco. */
 export interface DemandasDoCicloDeVida {
   /** O projeto cadastrado, ou `ErroDeInexistente` com a orientação. */
-  projeto(nome: string, orientacaoSeNaoExistir?: string): ProjetoConduzido;
+  projeto(nome: string, orientacaoSeNaoExistir?: string): ProjetoLidoDoCadastro;
   /** Os pedidos `ids`, pelo id, numa leitura só; o id sem pedido não entra no mapa. */
   pedidos(ids: readonly string[]): ReadonlyMap<string, PedidoRecebido>;
   /** As predecessoras que ainda não concluíram de cada pedido de `ids`; o pedido sem nenhuma está liberado. */
@@ -230,11 +232,9 @@ function cicloDeVidaMontado(
 ): CicloDeVida {
   const { banco, relogio = relogioDoSistema } = montagem;
   let emParada = false;
-  // As Sessões do banco nascem na primeira operação que as usa.
   let sessoesDoBanco: SessoesDeAgente | undefined;
   const modulos: ModulosDoCiclo = {
     banco,
-    // Sem a gestão, a montagem só lê e decide o que não aloca nem interrompe Ambiente.
     get ambientes() {
       return existe(montagem.ambientes, "o Ciclo de Vida não tem a gestão de Ambientes", "monte-o com a da composição");
     },

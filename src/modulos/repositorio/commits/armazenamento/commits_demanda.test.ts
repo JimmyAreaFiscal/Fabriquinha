@@ -247,3 +247,11 @@ test("em lote: os commits das demandas com as linhas adicionadas e as que uma pe
     },
   ]);
 });
+
+test("a persona do commit é gravada e lida, e o commit sem persona segue sem ela", () => {
+  const b = banco();
+  gravarCommitDemanda(b, "D", 1, { ...commit("a"), persona_id: 2 });
+  gravarCommitDemanda(b, "D", 2, commit("b"));
+  assert.equal(commitDoTicketDemanda(b, "D", 1)?.persona_id, 2);
+  assert.equal("persona_id" in (commitDoTicketDemanda(b, "D", 2) ?? {}), false);
+});

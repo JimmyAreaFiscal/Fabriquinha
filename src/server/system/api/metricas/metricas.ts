@@ -1,6 +1,7 @@
-// Rotas das métricas (F7 §4.2): a visão por mês, com as Métricas de cada Etapa, e a por demanda, lidas das tabelas da demanda, num período de no máximo 24 meses.
 import { consultarMetricasDasDemandas, consultarMetricasDosMeses } from "./consulta_metricas.ts";
-import { FiltroDeMetricas, MetricasDasDemandas, MetricasDosMeses } from "../contrato/metricas.ts";
+import { FiltroDeMetricas, InteracaoDoAuditor, MetricasDasDemandas, MetricasDosMeses } from "../contrato/metricas.ts";
+import { consultarInteracaoDoAuditor } from "./interacao_do_auditor.ts";
+import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import type { Rota } from "../rotas.ts";
 
 const filtro = (query: URLSearchParams) => FiltroDeMetricas.parse(Object.fromEntries(query));
@@ -19,5 +20,12 @@ export const ROTAS_DAS_METRICAS: Rota[] = [
     tratar: ({ banco, cicloDeVida, demandas, query, relogio }) =>
       consultarMetricasDasDemandas(banco, cicloDeVida, demandas, filtro(query), relogio),
     resposta: MetricasDasDemandas,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/metricas/interacao-do-auditor",
+    tratar: ({ banco, cicloDeVida, query, relogio }) =>
+      lerEmSnapshot(banco, () => consultarInteracaoDoAuditor(banco, cicloDeVida, filtro(query), relogio)),
+    resposta: InteracaoDoAuditor,
   },
 ];

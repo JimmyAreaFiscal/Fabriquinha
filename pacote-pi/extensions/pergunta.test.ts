@@ -41,15 +41,20 @@ const ordem = {
   ],
 };
 
-test("registra a ferramenta perguntar com os parâmetros da ask_user_question, em JSON Schema puro", () => {
+test("registra a ferramenta perguntar com recomendação estruturada nas opções", () => {
   assert.equal(ferramenta.name, "perguntar");
   const parametros = ferramenta.parameters as { properties: Record<string, unknown>; required: string[] };
   assert.deepEqual(Object.keys(parametros.properties), ["question", "details", "options", "multiSelect"]);
   assert.deepEqual(parametros.required, ["question"]);
-  assert.equal(ferramenta.promptGuidelines.length, 7);
+  const opcoes = (parametros.properties.options as { items: { properties: Record<string, unknown> } }).items;
+  assert.deepEqual(Object.keys(opcoes.properties), ["label", "recommended", "value", "description"]);
+  assert.equal(
+    ferramenta.promptGuidelines.includes("Set recommended: true on the recommended option when you have one."),
+    true,
+  );
 });
 
-test("escolha única: o rótulo vira `n. rótulo` e o texto livre vira Other (CA-2, CA-3)", async () => {
+test("escolha única conserva a resposta e a seleção recomendada é apresentada sem modificar o rótulo", async () => {
   const opcao = await perguntar(ordem, { select: "Validade mais próxima" });
   assert.equal(opcao.texto, "User selected: 2. Validade mais próxima");
   assert.deepEqual(opcao.dialogos, [["select", ordem.question, ["Maior desconto primeiro", "Validade mais próxima"]]]);
@@ -57,7 +62,58 @@ test("escolha única: o rótulo vira `n. rótulo` e o texto livre vira Other (CA
   assert.equal(outro.texto, "User selected: Other: Por data de criação, só dos cupons ativos");
 });
 
-test("múltipla escolha: lista em JSON, opções pelo índice e Other por último (CA-6)", async () => {
+test("uma opção recomendada mantém os rótulos e a resposta selecionada (CA-1, CA-2, CA-3, CA-4)", async () => {
+  const entrada = {
+    question: "Qual ordem?",
+    options: [{ label: "Primeira" }, { label: "Segunda", recommended: true }, { label: "Terceira" }],
+  };
+  const escolhida = await perguntar(entrada, { select: "Segunda" });
+  assert.deepEqual(escolhida.dialogos, [["select", "Qual ordem?", ["Primeira", "Segunda", "Terceira"]]]);
+  assert.equal(escolhida.texto, "User selected: 2. Segunda");
+  assert.equal((await perguntar(entrada, { select: "Primeira" })).texto, "User selected: 1. Primeira");
+  assert.equal((await perguntar(entrada, { select: "outra escolha" })).texto, "User selected: Other: outra escolha");
+  assert.equal(
+    (await perguntar({ ...entrada, options: entrada.options.map(({ label }) => ({ label })) }, { select: "Primeira" }))
+      .texto,
+    "User selected: 1. Primeira",
+  );
+});
+
+test("mais de uma opção recomendada dá erro antes de abrir o diálogo (CA-5)", async () => {
+  const dialogos: unknown[][] = [];
+  const ctx: Contexto = {
+    hasUI: true,
+    ui: {
+      select: (...args) => {
+        dialogos.push(["select", ...args]);
+        return Promise.resolve(undefined);
+      },
+      editor: (...args) => {
+        dialogos.push(["editor", ...args]);
+        return Promise.resolve(undefined);
+      },
+    },
+  };
+  await assert.rejects(
+    ferramenta.execute(
+      "1",
+      {
+        question: "Qual?",
+        options: [
+          { label: "A", recommended: true },
+          { label: "B", recommended: true },
+        ],
+      },
+      undefined,
+      undefined,
+      ctx,
+    ),
+    /Only one option can be recommended/,
+  );
+  assert.deepEqual(dialogos, []);
+});
+
+test("múltipla escolha: lista em JSON, opções pelo índice e Other por último", async () => {
   const entrada = { ...ordem, multiSelect: true };
   const lista = JSON.stringify(["e desempate pelo código", "Validade mais próxima", "Maior desconto primeiro"]);
   assert.equal(

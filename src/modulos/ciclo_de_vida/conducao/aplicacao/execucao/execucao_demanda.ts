@@ -1,5 +1,3 @@
-// Serviço Execução da demanda (comparacao-sdlc-implementacao.md §§4.1, 4.2, 6 e 7.3): junta sessão, execução, worktree,
-// prompt e pi para um ticket da demanda. Conduz a execução; o ticket só muda pela condução da etapa (`etapas/`).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -24,21 +22,23 @@ import {
 import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
-import type {
-  ExecucaoAberta,
-  FalhaDaExecucao,
-  ModoTrabalho,
-  PreparoDoLancamento,
+import {
+  buscarPersona,
+  type ExecucaoAberta,
+  type FalhaDaExecucao,
+  type ModoTrabalho,
+  type PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
+import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
 import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
-import { devolverAmbienteSeOTicketEsperaOHumano, encerrarPiQueAssentaNoGateDoPlano } from "../devolucao_do_ambiente.ts";
+import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -118,30 +118,42 @@ async function prepararOAgente(
 ): Promise<PreparoDoLancamento> {
   const raiz = raizDo(c.banco);
   const { projeto, opcoes } = c;
-  // `gh` e `az` olham diretórios vazios: o agente não acha credencial de hospedagem.
   for (const sub of ["saida", "vazio"]) mkdirSync(join(dir, sub), { recursive: true });
   anotar(log, `E-${execucao.id} iniciada: ${c.ref.demanda_id}.T${String(c.ref.ticket_id)}, sessão ${sessao.id}`);
+  const skillsEntregues = await entregarSkillsDaExecucao({
+    banco: c.banco,
+    raizDoCacheDoGit: raiz,
+    execucaoId: execucao.id,
+    pastaDaExecucao: dir,
+    projeto: projeto.nome,
+    etapa: c.ticket.etapa,
+  });
   const espaco = espacoDoTicket(c.ag, c.ticket, projeto, raiz);
-  // O agente enxerga o Espaço pelo Ambiente (o container, depois de alocado): no host local os caminhos são os do host.
   const { pasta: worktree, ambiente } = await espacoPreparadoDoTicket(c, espaco, log);
-  // O container só enxerga a pasta do processo e a da sessão que o core pôs nas pastas montadas dele.
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
+  const personaDoAuditor = encontrado(
+    buscarPersona(c.banco, projeto.persona_auditor_automatico),
+    `a persona ${String(projeto.persona_auditor_automatico)} do Auditor automático não existe`,
+    "aloque outra persona ao Auditor automático do projeto",
+  );
+  const personaDaExecucao = execucao.persona_id === undefined ? undefined : buscarPersona(c.banco, execucao.persona_id);
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
+      ...(personaDaExecucao && { persona: personaDaExecucao }),
       ag: c.ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
       worktree: caminhoNoAmbiente(worktree),
       saida: caminhoNoAmbiente(join(dir, "saida")),
+      skills: skillsEntregues.map(({ nome, descricao }) => ({ nome, descricao })),
       retomada: opcoes.retomada,
-      // A revisão da rodada confere as perguntas que as revisões reprovadas antes dela fizeram.
       ...(oAgenteDecideOGate(c.ticket.etapa) &&
         CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
-      commitsDosTickets: commitsDosTickets(c), // só as revisões leem
+      commitsDosTickets: commitsDosTickets(c),
       anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
         ...a,
         caminho: caminhoNoAmbiente(caminhoArquivo(c.banco, a.sha256)),
@@ -154,16 +166,22 @@ async function prepararOAgente(
       dir,
       repositorio: projeto.raiz_git,
       modo: sessao.modo,
+      skills: skillsEntregues.map(({ caminho }) => caminhoNoAmbiente(caminho)),
       ticket: c.ticket,
       etapasDoProjeto: projeto.etapas,
     }),
     cwd: worktree,
     ambiente,
     prompt,
+    personaDoAuditorId: personaDoAuditor.id,
     triarPergunta: (pergunta) =>
       triarPergunta(
         c.sessoes,
-        execucao.configuracao_agente?.modelo,
+        {
+          modelo: personaDoAuditor.modelo,
+          effort: projeto.effort_auditor_automatico ?? personaDoAuditor.effort,
+          prompt_base: personaDoAuditor.prompt_base,
+        },
         { ticket: formatarTicketRef(c.ref), etapa: c.ticket.etapa, demanda: c.ag.demanda.titulo },
         pergunta,
         execucao.id,
@@ -227,12 +245,14 @@ export function iniciarExecucaoDemanda(
     etapaDoProjeto: projeto.etapas.find((e) => e.etapa === ticket.etapa)?.configuracao_agente,
     padrao: {},
   });
+  const personaDaEtapa = projeto.etapas.find((e) => e.etapa === ticket.etapa)?.persona_id;
   const c: Conducao = { ...modulos, ref, ag, ticket, projeto, opcoes, relogio };
   const lancada = modulos.sessoes.lancar({
     contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
     modo: opcoes.modo ?? "autonomo",
     ...(opcoes.iniciarEmSessaoNova && { sessaoNova: true }),
     configuracao_agente: configuracaoAgente,
+    persona_id: personaDaEtapa,
     limiteMin: opcoes.limiteMin,
     relogio,
     aoAbrir: (aberta) => {
@@ -244,7 +264,6 @@ export function iniciarExecucaoDemanda(
       await devolverAmbienteSeOTicketEsperaOHumano(modulos, ref);
     },
   });
-  if (opcoes.modo === "interativo") encerrarPiQueAssentaNoGateDoPlano(modulos, lancada);
   return { id: lancada.execucao.id, fim: lancada.fim.then(daTentativa) };
 }
 

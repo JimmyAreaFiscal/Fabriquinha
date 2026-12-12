@@ -53,16 +53,24 @@ test("o ambiente traz os limites gravados e o conjunto de containers, e cumpre o
   assert.deepEqual(EstadoDoAmbiente.parse(estado), estado);
 });
 
-test("os projetos trazem o modelo e o effort de cada etapa; o que não existe é ErroDeInexistente", () => {
+test("os projetos trazem a persona e o effort de cada etapa; o que não existe é ErroDeInexistente", () => {
   const { banco } = abrirBancoTemporario();
   assert.deepEqual(consultarProjetosCadastrados(montarDemandasDoBanco(banco)), []);
   cadastrarProjetoLoja(banco);
   gravarProjeto(banco, {
     ...montarDemandasDoBanco(banco).projeto("loja"),
-    etapas: [{ etapa: "implementar", configuracao_agente: { effort: "low" } }],
+    etapas: [{ etapa: "implementar", persona_id: 2, effort: "low" }],
   });
   const loja = consultarProjetoCadastrado(montarDemandasDoBanco(banco), "loja");
-  assert.deepEqual(loja.configuracoes, { implementar: { effort: "low" } });
+  assert.deepEqual(loja.configuracoes, {
+    ajustar_resultado: { persona_id: 1 },
+    encerrar_rodada: { persona_id: 3 },
+    implementar: { persona_id: 2, effort: "low" },
+    planejar: { persona_id: 1 },
+    resolver_conflito: { persona_id: 1 },
+    revisar_demanda: { persona_id: 2 },
+    revisar_rodada: { persona_id: 2 },
+  });
   assert.deepEqual(consultarProjetosCadastrados(montarDemandasDoBanco(banco)), [loja]);
   assert.deepEqual(ProjetoCadastrado.parse(loja), loja);
   assert.throws(() => consultarProjetoCadastrado(montarDemandasDoBanco(banco), "outro"), ErroDeInexistente);

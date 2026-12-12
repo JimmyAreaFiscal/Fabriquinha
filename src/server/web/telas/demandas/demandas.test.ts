@@ -3,12 +3,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BoardDeDemandas, PaginaDaDemanda, PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import { pagina, quadro } from "./demandas.ts";
+import { escapar } from "../../apresentacao/render.ts";
+import { type ArtefatoMedido, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
+
+const ANEXO_IMAGEM = "/api/demandas/I-206/anexos/aaa?tipo=comportamento&ticket=1";
+const ANEXO_TEXTO = "/api/demandas/I-206/anexos/bbb?tipo=comportamento&ticket=1";
+const ANEXO_VIDEO = "/api/demandas/I-206/anexos/ccc?tipo=comportamento&ticket=1";
+const ANEXO_HTML = "/api/demandas/I-206/anexos/ddd?tipo=desenho_solucao";
+
+const medido = (artefato: ArtefatoMedido): string => `data-artefato="${escapar(JSON.stringify(artefato))}"`;
 
 const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_esperada"]> = {
   gate_humano: "decidir_gate",
@@ -20,15 +29,22 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
 };
 
 /** Uma Pendência como o servidor a manda; o `motivo` é o texto pronto. */
-const pendencia = (tipo: PendenciaDoInicio["tipo"], item: string, motivo = "motivo"): PendenciaDoInicio => ({
+const pendencia = (
+  tipo: PendenciaDoInicio["tipo"],
+  item: string,
+  motivo = "motivo",
+  fase: PendenciaDoInicio["fase"] = "desenvolvimento",
+): PendenciaDoInicio => ({
   tipo,
   item,
   motivo,
   acao_esperada: ACAO_DO_TIPO[tipo],
+  fase,
   desde: "2026-11-05T10:00:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja",
   titulo: "t",
+  destrava: 0,
 });
 
 const demanda = (id: string, resto: Partial<DemandaDoBoard> = {}): DemandaDoBoard => ({
@@ -103,17 +119,22 @@ test("as marcas: uma por Pendência, do tipo e do item, e a dependência à part
           { demanda_id: "I-300", estado: "planejar" },
         ],
       }),
-      demanda("I-208", { estado: "gate_demanda", pendencias: [pendencia("gate_humano", "I-208")] }),
-      demanda("I-209", { estado: "encerrar_demanda", pendencias: [pendencia("acao_externa", "I-209")] }),
+      demanda("I-208", {
+        estado: "gate_demanda",
+        pendencias: [pendencia("gate_humano", "I-208", "motivo", "planejamento")],
+      }),
+      demanda("I-209", {
+        estado: "encerrar_demanda",
+        pendencias: [pendencia("acao_externa", "I-209", "motivo", "encerramento")],
+      }),
     ],
     trabalho: [],
   });
-  assert.match(html, /pill-falha">aguarda você · bloqueado · I-207\.T1/);
+  assert.match(html, /pill-vermelha">aguarda você · bloqueado · I-207\.T1/);
   assert.match(html, /bloqueada por I-206 · Demanda I-206 · Execução/);
   assert.match(html, /bloqueada por I-300 · Planejamento</);
-  assert.match(html, /pill-aguarda">aguarda você · gate · I-208/);
-  assert.match(html, /pill-aguarda">aguarda você · ação externa · I-209/);
-  // A dependência não é "Aguarda você": o cartão da I-206 e o da I-207 só ganham a classe pelo que a I-207 e as outras esperam.
+  assert.match(html, /pill-verde">aguarda você · gate · I-208/);
+  assert.match(html, /pill-vermelha">aguarda você · ação externa · I-209/);
   assert.equal(html.match(/class="cartao dm-cartao aguarda"/g)?.length, 3);
   assert.doesNotMatch(html, /aguarda você · [^<]*I-300/);
 });
@@ -142,6 +163,9 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   rodadas: [],
   tickets: [],
   decisoes: [],
+  execucoes: [],
+  commits: [],
+  respostas_automaticas: [],
   evidencias: [],
   encerramento: { passos: [], limpeza_pendente: [] },
   dependencias: [],
@@ -309,13 +333,30 @@ test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereç
           ticket: "I-206.T1",
           gate: "gate_pr",
           em: EM,
+          persona: null,
           resultado: "reprovado",
           motivo: "falta teste do caminho de erro",
           por: "agente",
         },
-        { ticket: "I-206.T2", gate: "gate_pr", em: EM, resultado: "reprovado", motivo: "x", por: "auditor" },
-        { ticket: "I-206.T2", gate: "gate_pr", em: EM, resultado: "aprovado", nota: 4, por: "auditor" },
-        { ticket: "I-206.T5", gate: "gate_pr", em: EM, resultado: "reprovado", motivo: "falta CA-2", por: "agente" },
+        {
+          ticket: "I-206.T2",
+          gate: "gate_pr",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "x",
+          por: "auditor",
+        },
+        { ticket: "I-206.T2", gate: "gate_pr", em: EM, persona: null, resultado: "aprovado", nota: 4, por: "auditor" },
+        {
+          ticket: "I-206.T5",
+          gate: "gate_pr",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "falta CA-2",
+          por: "agente",
+        },
       ],
     }),
   );
@@ -335,7 +376,6 @@ test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereç
     r1,
     /Reprovado<\/strong> por Agente: falta teste do caminho de erro<\/div><button [^>]*data-expandir>ler tudo/,
   );
-  // Concluído e decidido: a última decisão toma o lugar do "Concluído", na pílula e no marco.
   assert.match(
     r1,
     /<li class="dm-ticket dm-marco-aprovado" id="I-206\.T2">[\s\S]*<span class="pill pill-ok">Aprovado<\/span>/,
@@ -412,13 +452,10 @@ test("Aguarda você mostra as Pendências do servidor e liga cada uma ao lugar o
   assert.match(aguarda, /href="#I-206\.T1">Reabrir o ticket I-206\.T1: Tentativas esgotadas: &#60;x&#62; ↓/);
   assert.match(aguarda, /href="#I-206\.T2">Executar I-206\.T2: motivo ↓/);
   assert.match(aguarda, /href="#I-206\.T4">Responder I-206\.T4: O agente pergunta: seguir\? ↓/);
-  // A revisão parada não tem lugar na página: o texto fica sem link.
   assert.match(aguarda, /<li>Ver a demanda I-206: A revisão integral não começou<\/li>/);
   assert.doesNotMatch(aguarda, /I-206\.T3|I-206\.R3/);
-  // Só o aberto elegível tem o marco em destaque.
   assert.match(html, /<li class="dm-ticket dm-marco-elegivel" id="I-206\.T2">/);
   assert.match(html, /<li class="dm-ticket dm-marco-aberto" id="I-206\.T3">/);
-  // Cada link tem para onde ir.
   for (const alvo of ['id="gate"', 'id="pr-I-206.R1"', 'id="ajustes-I-206.R2"', 'id="I-206.T1"', 'id="I-206.T2"'])
     assert.ok(html.includes(alvo), alvo);
 });
@@ -482,52 +519,70 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
         {
           tipo: "comportamento",
           em: EM,
+          persona: null,
           ticket: "I-206.T1",
           dados: { a: "<b>" },
           anexos: [
-            { nome: "print.png", classe: "imagem", mime: "x/y", bytes: 1, link: "/api/x?a=1&b=2" },
-            { nome: "log.txt", classe: "texto", mime: "x/y", bytes: 1, link: "/api/y" },
+            { nome: "print.png", classe: "imagem", mime: "x/y", bytes: 1, link: ANEXO_IMAGEM },
+            { nome: "log.txt", classe: "texto", mime: "x/y", bytes: 1, link: ANEXO_TEXTO },
+            { nome: "demo.mp4", classe: "video", mime: "x/y", bytes: 1, link: ANEXO_VIDEO },
+            { nome: "x.bin", classe: "outro", mime: "x/y", bytes: 1, link: "/api/z" },
           ],
         },
-        { tipo: "revisao_integral", em: EM, rodada: "I-206.R1", dados: {}, anexos: [] },
+        { tipo: "revisao_integral", em: EM, persona: null, rodada: "I-206.R1", dados: {}, anexos: [] },
         {
           tipo: "desenho_solucao",
           em: EM,
+          persona: null,
           dados: {},
-          anexos: [{ nome: "d.html", classe: "html", mime: "x/y", bytes: 1, link: "/api/d" }],
+          anexos: [{ nome: "d.html", classe: "html", mime: "x/y", bytes: 1, link: ANEXO_HTML }],
         },
-        { tipo: "tipo_novo", em: EM, dados: {}, anexos: [] },
+        { tipo: "tipo_novo", em: EM, persona: null, dados: {}, anexos: [] },
       ],
     }),
   );
   const ticket = trecho(html, 'id="I-206.T1"');
-  assert.match(
-    ticket,
-    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><pre class="dm-dados">\{\n {2}&#34;a&#34;: &#34;&#60;b&#62;&#34;\n\}<\/pre><\/template>/,
+  const doTicket = { tipoDeArtefato: "comportamento", ticket: "I-206.T1" };
+  const texto: ArtefatoMedido = { ...doTicket, anexo: "bbb", classe: "texto" };
+  const video: ArtefatoMedido = { ...doTicket, anexo: "ccc", classe: "video" };
+  const imagem: ArtefatoMedido = { ...doTicket, anexo: "aaa", classe: "imagem" };
+  const aberturaDoVisualizador = (artefato: ArtefatoMedido, nome: string, link: string) =>
+    `<a class="link" href="${escapar(enderecoDoVisualizador(artefato, nome, link))}" target="_blank" rel="noopener" ${medido(artefato)}>${nome}</a>`;
+  assert.ok(
+    ticket.includes(
+      `<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206.T1" ${medido({ ...doTicket, classe: "dados" })}>Comportamento</button><template><ul class="dm-anexos"><li><a class="link" href="${escapar(ANEXO_IMAGEM)}" target="_blank" rel="noopener">print.png</a></li><li>${aberturaDoVisualizador(texto, "log.txt", ANEXO_TEXTO)}</li><li>${aberturaDoVisualizador(video, "demo.mp4", ANEXO_VIDEO)}</li><li><a class="link" href="/api/z" target="_blank" rel="noopener">x.bin</a></li></ul><div class="dm-dados"><div class="dm-evidencia-generica"><dl class="dm-evidencia-objeto"><div><dt>a</dt><dd><span class="dm-evidencia-texto dm-evidencia-curto md">&lt;b&gt;</span></dd></div></dl></div></div></template>`,
+    ),
   );
-  // A imagem ganha chip próprio, que abre na caixa; o log fica só na caixa da evidência.
-  assert.match(
-    ticket,
-    /<a class="dm-chip" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener" data-imagem="print\.png">print\.png<\/a>/,
+  assert.ok(
+    ticket.includes(
+      `<a class="dm-chip" href="${escapar(ANEXO_IMAGEM)}" target="_blank" rel="noopener" data-imagem="print.png" ${medido(imagem)}>print.png</a>`,
+    ),
   );
   assert.equal(html.match(/data-imagem/g)?.length, 1);
-  // A da rodada fica no cabeçalho dela; sem anexos, a caixa traz só os dados.
   assert.match(
     trecho(html, 'id="I-206.R1"'),
-    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><pre class="dm-dados">\{\}<\/pre><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
+    /data-evidencia="Revisão integral · I-206\.R1" data-artefato="[^"]*">Revisão integral<\/button><template><div class="dm-dados"><div class="dm-evidencia-generica"><p class="muted dm-evidencia-vazio">Sem dados\.<\/p><\/div><\/div><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
   );
   const daDemanda = trecho(html, 'aria-labelledby="titulo-evidencias"');
   assert.match(daDemanda, /Evidências da demanda/);
-  assert.match(daDemanda, /data-evidencia="Desenho da solução · demanda">Desenho da solução</);
-  assert.match(
-    daDemanda,
-    /<button type="button" class="dm-chip" data-html="\/api\/d" data-nome="Desenho da solução">Desenho da solução · HTML<\/button>/,
+  assert.match(daDemanda, /data-evidencia="Desenho da solução · demanda" data-artefato="[^"]*">Desenho da solução</);
+  assert.ok(
+    daDemanda.includes(
+      `<button type="button" class="dm-chip" data-html="${escapar(ANEXO_HTML)}" data-nome="Desenho da solução" ${medido({ tipoDeArtefato: "desenho_solucao", anexo: "ddd", classe: "html" })}>Desenho da solução · HTML</button>`,
+    ),
   );
-  assert.match(daDemanda, /data-evidencia="tipo novo · demanda">tipo novo</);
+  assert.match(daDemanda, /data-evidencia="tipo novo · demanda" data-artefato="[^"]*">tipo novo</);
 });
 
 test("o chip resume o resultado dos tipos que a Fabriquinha gera, em verde ou vermelho", () => {
-  const evidencia = (tipo: string, dados: unknown) => ({ tipo, em: EM, ticket: "I-206.T1", dados, anexos: [] });
+  const evidencia = (tipo: string, dados: unknown) => ({
+    tipo,
+    em: EM,
+    persona: null,
+    ticket: "I-206.T1",
+    dados,
+    anexos: [],
+  });
   const html = pagina(
     dadosDaPagina({
       tickets: [
@@ -557,7 +612,10 @@ test("o chip resume o resultado dos tipos que a Fabriquinha gera, em verde ou ve
     }),
   );
   const chip = (classe: string, texto: string) => {
-    assert.match(html, new RegExp(`class="dm-chip${classe}" data-evidencia="[^"]*">${texto}</button>`));
+    assert.match(
+      html,
+      new RegExp(`class="dm-chip${classe}" data-evidencia="[^"]*" data-artefato="[^"]*">${texto}</button>`),
+    );
   };
   chip(" dm-chip-ok", "Testes ✓");
   chip(" dm-chip-ok", "Fitness 2/2");
@@ -574,6 +632,7 @@ test("os critérios na lateral trazem a última comprovação e quantas vezes fa
   const criterios = {
     tipo: "criterios_aceite",
     em: EM,
+    persona: null,
     dados: {
       criterios: ["CA-1", "CA-2", "CA-3", "CA-4"].map((id) => ({
         id,
@@ -587,6 +646,7 @@ test("os critérios na lateral trazem a última comprovação e quantas vezes fa
   const comprovacao = (ticket: string, atendidos: Record<string, boolean>) => ({
     tipo: "comprovacao_criterios",
     em: EM,
+    persona: null,
     ticket,
     dados: { criterios: Object.entries(atendidos).map(([id, atendido]) => ({ id, atendido })) },
     anexos: [],
@@ -728,6 +788,7 @@ test("o gate da demanda traz Aprovar e Reprovar com o motivo, ligados à rota da
 const daDemanda = (tipo: string, dados: unknown, anexos: PaginaDaDemanda["evidencias"][number]["anexos"] = []) => ({
   tipo,
   em: EM,
+  persona: null,
   dados,
   anexos,
 });
@@ -761,7 +822,6 @@ test("a aprovação da demanda mostra tipo, descrição, comportamento, critéri
       impacto: "alto",
       novosAcoplamentos: [{ de: "a", para: "b", motivo: "m" }],
     }),
-    // A do ticket não é a da demanda.
     { ...daDemanda("criterios_aceite", { criterios: [] }), ticket: "I-206.T1" },
   ]);
   assert.match(html, /<dt>Tipo<\/dt><dd><span class="tag">funcionalidade<\/span>/);
@@ -776,9 +836,8 @@ test("a aprovação da demanda mostra tipo, descrição, comportamento, critéri
   assert.match(html, /Fora de escopo[\s\S]*<li>cupons &lt;expirados&gt;<\/li>/);
   assert.match(
     html,
-    /data-html="\/api\/demandas\/I-206\/anexos\/abc\?tipo=desenho_solucao" data-nome="Desenho da solução"/,
+    /data-html="\/api\/demandas\/I-206\/anexos\/abc\?tipo=desenho_solucao" data-nome="Desenho da solução" data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;desenho_solucao&#34;,&#34;anexo&#34;:&#34;abc&#34;,&#34;classe&#34;:&#34;html&#34;\}"/,
   );
-  // O relatório sem HTML não ganha card.
   assert.doesNotMatch(html, /data-nome="Impactos/);
   assert.ok(html.indexOf("dm-aprovacao") < html.indexOf('id="motivo-decisao"'));
 });
@@ -798,7 +857,6 @@ test("a aprovação sem relatório de impactos mostra só os arquivos previstos;
   const vazia = naAprovacao([]);
   assert.match(vazia, /Sem critérios de aceite\./);
   assert.match(vazia, /Sem desenho da solução\./);
-  // Fora da aprovação da demanda, nada disso.
   assert.doesNotMatch(pagina(dadosDaPagina()), /dm-aprovacao/);
 });
 
@@ -879,10 +937,30 @@ test("o gate do PR traz o botão que abre o PR no GitHub ou no Azure DevOps, só
   const gate = (html: string) => html.slice(html.indexOf('id="pr-I-206.R1"'));
   assert.match(
     gate(comPR("https://github.com/o/r/pull/7")),
-    /<a class="btn" href="https:\/\/github\.com\/o\/r\/pull\/7" target="_blank" rel="noopener">Abrir PR #7 no GitHub ↗<\/a>/,
+    /<a class="btn" href="https:\/\/github\.com\/o\/r\/pull\/7" target="_blank" rel="noopener" data-artefato="[^"]*">Abrir PR #7 no GitHub ↗<\/a>/,
   );
   assert.match(gate(comPR("https://dev.azure.com/o/p/_git/r/pullrequest/7")), />Abrir PR #7 no Azure DevOps ↗</);
+  assert.match(
+    gate(comPR("https://github.com/o/r/pull/7")),
+    /<a class="btn"[^>]* data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;ticket&#34;:&#34;I-206\.T2&#34;,&#34;classe&#34;:&#34;pr&#34;\}">Abrir PR/,
+  );
   assert.doesNotMatch(gate(comPR("javascript:alert(1)")), /Abrir PR/);
+  const semTicketDoPR = pagina({
+    ...dadosDaPagina(),
+    rodadas: [
+      {
+        ref: "I-206.R1",
+        titulo: "r",
+        estado: "gate_pr",
+        pr: { id: "7", url: "https://github.com/o/r/pull/7" },
+        ticket_atual_por_etapa: {},
+      },
+    ],
+  });
+  assert.match(
+    gate(semTicketDoPR),
+    /data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;rodada&#34;:&#34;I-206\.R1&#34;,/,
+  );
 });
 
 test("o gate do PR traz os artefatos da rodada, a última evidência de cada tipo, com os prints e o HTML", () => {
@@ -919,10 +997,11 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       { ref: "I-206.T4", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, anexos: [] },
+      { tipo: "plano", em: EM, persona: null, ticket: "I-206.T4", dados: {}, no_formato: false, anexos: [] },
       {
         tipo: "comprovacao_criterios",
         em: EM,
+        persona: null,
         ticket: "I-206.T1",
         dados: { criterios: [{ atendido: false }] },
         anexos: [],
@@ -930,6 +1009,7 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       {
         tipo: "comprovacao_criterios",
         em: EM,
+        persona: null,
         ticket: "I-206.T2",
         dados: { criterios: [{ atendido: true }] },
         anexos: [{ nome: "ca-1.png", classe: "imagem", mime: "x/y", bytes: 1, link: "/a/1" }],
@@ -937,6 +1017,7 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       {
         tipo: "aula_codigo",
         em: EM,
+        persona: null,
         ticket: "I-206.T3",
         dados: {},
         anexos: [{ nome: "aula.html", classe: "html", mime: "x/y", bytes: 1, link: "/a/2" }],
@@ -945,12 +1026,11 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
   });
   const gate = html.slice(html.indexOf('id="pr-I-206.R1"'), html.indexOf("Reprovação do PR"));
   assert.match(gate, /<div class="titulo-bloco">Artefatos<\/div><div class="dm-chips">/);
-  assert.match(gate, /data-evidencia="Comprovação dos critérios · I-206\.T2">Critérios 1\/1</);
+  assert.match(gate, /data-evidencia="Comprovação dos critérios · I-206\.T2" data-artefato="[^"]*">Critérios 1\/1</);
   assert.doesNotMatch(gate, /Critérios 0\/1/);
   assert.match(gate, /data-imagem="ca-1\.png"/);
-  assert.match(gate, /data-html="\/a\/2" data-nome="Aula do código">Aula do código · HTML</);
+  assert.match(gate, /data-html="\/a\/2" data-nome="Aula do código" data-artefato="[^"]*">Aula do código · HTML</);
   assert.doesNotMatch(gate, /Plano/);
-  // Sem evidência na rodada, o gate não ganha um bloco vazio.
   const vazio = pagina({
     ...dadosDaPagina(),
     rodadas: [{ ref: "I-206.R1", titulo: "r", estado: "gate_pr", ticket_atual_por_etapa: {} }],
@@ -974,15 +1054,59 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
       { ref: "I-206.T3", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, anexos: [] },
-      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, anexos: [] },
-      { tipo: "comportamento", em: EM, ticket: "I-206.T1", dados: {}, anexos: [] },
+      {
+        tipo: "plano",
+        em: EM,
+        persona: null,
+        ticket: "I-206.T2",
+        dados: { versao: "antiga" },
+        no_formato: false,
+        anexos: [],
+      },
+      {
+        tipo: "plano",
+        em: EM,
+        persona: null,
+        ticket: "I-206.T3",
+        dados: { versao: "nova" },
+        no_formato: false,
+        anexos: [],
+      },
+      { tipo: "comportamento", em: EM, persona: null, ticket: "I-206.T1", dados: {}, anexos: [] },
     ],
   });
   const gate = html.slice(html.indexOf('id="gate"'), html.indexOf("</textarea>"));
-  assert.match(gate, /data-evidencia="Plano · I-206\.T3">Plano</);
+  assert.match(gate, /data-evidencia="Plano · I-206\.T3" data-artefato="[^"]*">Plano</);
   assert.match(gate, /nova/);
   assert.doesNotMatch(gate, /antiga|Comportamento/);
+});
+
+test("o gate do planejamento lista as decisões do plano, ou diz que não há (CA-5)", () => {
+  const gateCom = (dados: Record<string, unknown>) => {
+    const html = pagina({
+      ...dadosDaPagina(),
+      demanda: { ...dadosDaPagina().demanda, estado: "gate_planejamento" },
+      tickets: [
+        { ref: "I-206.T2", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+      ],
+      evidencias: [{ tipo: "plano", em: EM, ticket: "I-206.T2", dados, persona: null, anexos: [] }],
+    });
+    return html.slice(html.indexOf('id="gate"'), html.indexOf("</textarea>"));
+  };
+  const comDuas = gateCom({
+    decisoes: [
+      { decisao: "Duas rodadas", motivo: "Isola a <UI>", alternativas_descartadas: ["Uma rodada", "Três rodadas"] },
+      { decisao: "Sem migração", motivo: "Dados já compatíveis", alternativas_descartadas: [] },
+    ],
+  });
+  assert.match(comDuas, /Decisões do plano/);
+  assert.match(
+    comDuas,
+    /Duas rodadas[\s\S]*Isola a &lt;UI&gt;[\s\S]*Alternativas descartadas: Uma rodada; Três rodadas/,
+  );
+  assert.match(comDuas, /Sem migração[\s\S]*Dados já compatíveis/);
+  assert.doesNotMatch(comDuas, /O plano não registrou decisões\./);
+  assert.match(gateCom({ decisoes: [] }), /Decisões do plano[\s\S]*O plano não registrou decisões\./);
 });
 
 test("a sessão de ajustes leva ao chat da sessão do ticket e conclui pela página (CA-10)", () => {

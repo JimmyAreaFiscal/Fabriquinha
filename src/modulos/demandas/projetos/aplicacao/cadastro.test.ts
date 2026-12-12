@@ -7,7 +7,6 @@ import { after, test } from "node:test";
 import { ZodError } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { ErroDeInexistente, ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
@@ -25,17 +24,12 @@ import {
   registrarProjeto,
 } from "./cadastro.ts";
 import { removerProjetoComOQueDependeDele } from "../../../../server/system/api/configuracao/remocao_do_projeto.ts";
-import {
-  conferirModeloNaLista,
-  montarCicloDeVidaDoBanco,
-  montarDemandasDoBanco,
-} from "../../../../server/system/banco_da_fabriquinha.ts";
-import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
+import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { buscarPersona } from "../../../sessoes/publico.ts";
 
-/** As conferências do formulário: o modelo pelos modelos de Sessões (o pi falso) e o repositório, montados sobre o `banco`. */
+/** As conferências do formulário: a persona cadastrada e o repositório, montados sobre o `banco`. */
 const conferenciasDo = (banco: DatabaseSync) => ({
-  conferirModeloNoHarness: (modelo: { provedor: string; nome: string }) =>
-    conferirModeloNaLista(montarSessoesDeAgente({ banco }).modelos(), modelo),
+  conferirPersonaExistente: (id: number) => buscarPersona(banco, id) !== undefined,
   repositorio: montarRepositorio({ banco }),
 });
 
@@ -109,14 +103,14 @@ test("editarProjeto substitui o cadastro, inclusive sem mudança", () => {
   const banco = novoBanco();
   registrarProjeto(banco, exemplo);
   assert.deepEqual(editarProjeto(banco, exemplo), exemplo);
-  const editado = {
+  const editado = Projeto.parse({
     ...exemplo,
     raiz_git: "/repos/outro-lugar",
     branch_base: "develop",
-    hospedagem: "azure-devops" as const,
-    etapas: [{ etapa: "implementar" as const }],
+    hospedagem: "azure-devops",
+    etapas: [{ etapa: "implementar", persona_id: 2 }],
     verificacoes: { ...exemplo.verificacoes, preparacao: [] },
-  };
+  });
   assert.deepEqual(editarProjeto(banco, editado), editado);
   assert.deepEqual(listarProjetos(banco), [editado]);
   banco.close();
@@ -127,7 +121,7 @@ test("gravarConfiguracaoSdlc grava as verificações e preserva etapas, prepara�
   const cadastrado = registrarProjeto(banco, {
     ...exemplo,
     arquivos_de_dependencias: ["package.json"],
-    etapas: [{ etapa: "implementar", configuracao_agente: { effort: "high" } }],
+    etapas: [{ etapa: "implementar", persona_id: 1, effort: "high" }],
   });
   const configurado = Projeto.parse({
     ...exemplo,
@@ -135,7 +129,7 @@ test("gravarConfiguracaoSdlc grava as verificações e preserva etapas, prepara�
     branch_base: "develop",
     hospedagem: "azure-devops",
     chave_sonarqube: "configurado",
-    etapas: [{ etapa: "planejar" }],
+    etapas: [{ etapa: "planejar", persona_id: 2 }],
     verificacoes: {
       preparacao: ["ignorado"],
       instalacao: ["ignorado"],
@@ -162,15 +156,15 @@ test("gravarConfiguracaoSdlc grava as verificações e preserva etapas, prepara�
 
   const editado = editarProjeto(banco, {
     ...exemplo,
-    etapas: [{ etapa: "revisar_rodada" }],
+    etapas: [{ etapa: "revisar_rodada", persona_id: 1 }],
     verificacoes: { preparacao: ["npm install"] },
   });
-  const cadastroEditado = {
+  const cadastroEditado = Projeto.parse({
     ...exemplo,
     chave_sonarqube: configurado.chave_sonarqube,
-    etapas: [{ etapa: "revisar_rodada" }],
+    etapas: [{ etapa: "revisar_rodada", persona_id: 1 }],
     verificacoes: { ...configurado.verificacoes, preparacao: ["npm install"], instalacao: [] },
-  };
+  });
   assert.deepEqual(editado, cadastroEditado);
   assert.deepEqual(buscarProjeto(banco, exemplo.nome), cadastroEditado);
   banco.close();
@@ -378,7 +372,7 @@ function popular(banco: DatabaseSync, nome: string, shaProprio: string): [number
       INSERT INTO proposta_demanda (demanda_id, ticket_id, titulo, mensagem, arquivos, status, demanda_criada_id, em, decidida_em)
         VALUES ('${d}', 1, 't', 'm', 31, 'aceita', '${d}', 't', 't');
       INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, nota, motivo, por_tipo, em) VALUES ('${d}', 1, 1, 'gate_demanda', 'aprovado', NULL, NULL, 'auditor', 't');
-      INSERT INTO commit_ticket_demanda VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
+      INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
       INSERT INTO arquivo_commit_demanda (sha, caminho, status) VALUES ('${n.padStart(40, "b")}', 'f', 'A');
       INSERT INTO commit_humano_posterior VALUES ('${n.padStart(40, "d")}', '${d}', NULL, 'x', 1, 1, NULL);
     `);
@@ -660,7 +654,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('${d}x1', '${d}s', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('${d}x1', 'p', 'm', 1, 1, 0, 0, NULL);
     INSERT INTO uso_modelo_historico VALUES ('${d}x1', 'p', 'm', 1);
-    INSERT INTO commit_ticket_demanda VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
     INSERT INTO arquivo_commit_demanda VALUES ('${sha1}', 'f', NULL, 'A', 1, 0);
     INSERT INTO commit_humano_posterior VALUES ('${sha2}', '${d}', 2, NULL, 1, 1, '${d}');
     INSERT INTO avaliacao (id, projeto, de, ate, pedido, criada_em) VALUES ('${d}av', '${nome}', '2026-01-01', '2026-01-02', 'p', 't');
@@ -698,17 +692,6 @@ const bin = join(base, "bin");
 mkdirSync(bin);
 instalarProgramaFalsoEmNode(bin, "gh", "process.exit(0);");
 process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
-const piFalso = instalarPiFalso(base);
-const modelosDoPi: PassoPi = {
-  listaDeModelos: {
-    tabela:
-      "provider   model              context  max-out  thinking  images\n" +
-      "anthropic  claude-opus-5-5    200K     64K      yes       yes\n" +
-      "llamacpp   qwen3-coder-30b    32.8K    8.2K     yes       no\n",
-  },
-};
-const opus = { provedor: "anthropic", nome: "claude-opus-5-5" };
-const qwen = { provedor: "llamacpp", nome: "qwen3-coder-30b" };
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
 
@@ -737,17 +720,16 @@ const formularioDeLoja = (repo: string) => ({
 
 const linhasDasEtapas = (banco: DatabaseSync) =>
   banco
-    .prepare("SELECT etapa, modelo_provedor, modelo_nome, effort FROM configuracao_etapa_projeto ORDER BY etapa")
+    .prepare("SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto ORDER BY etapa")
     .all()
     .map((linha) => ({ ...linha }));
 
 test("cadastrarProjetoDoFormulario confere, deduz a hospedagem do remoto, grava as etapas escolhidas e fixa o cursor da base", async () => {
-  piFalso.roteirizar([modelosDoPi]);
   const banco = novoBanco();
   const repo = clonePublicado();
   const configuracoes = {
-    planejar: { modelo: opus, effort: "high" as const },
-    implementar: { modelo: qwen },
+    planejar: { persona_id: 2, effort: "high" as const },
+    implementar: { persona_id: 3 },
     revisar_rodada: { effort: "low" as const },
     entender_e_desenhar: {},
   };
@@ -763,15 +745,19 @@ test("cadastrarProjetoDoFormulario confere, deduz a hospedagem do remoto, grava 
   assert.equal(salvo.hospedagem, "github");
   assert.equal(salvo.chave_sonarqube, "loja");
   assert.deepEqual(salvo.etapas, [
-    { etapa: "planejar", configuracao_agente: configuracoes.planejar },
-    { etapa: "implementar", configuracao_agente: configuracoes.implementar },
-    { etapa: "revisar_rodada", configuracao_agente: configuracoes.revisar_rodada },
+    { etapa: "ajustar_resultado", persona_id: 1 },
+    { etapa: "encerrar_rodada", persona_id: 3 },
+    { etapa: "implementar", persona_id: 3 },
+    { etapa: "planejar", persona_id: 2, effort: "high" },
+    { etapa: "resolver_conflito", persona_id: 1 },
+    { etapa: "revisar_demanda", persona_id: 2 },
+    { etapa: "revisar_rodada", persona_id: 2, effort: "low" },
   ]);
   assert.deepEqual(
-    linhasDasEtapas(banco).map((linha) => linha.etapa),
-    ["implementar", "planejar", "revisar_rodada"],
-    "a etapa sem modelo nem effort não deixa linha",
+    linhasDasEtapas(banco),
+    salvo.etapas.map((etapa) => ({ effort: null, ...etapa })),
   );
+  assert.equal(salvo.persona_auditor_automatico, 1);
   assert.equal(cursorDaBase(banco, "loja"), git(repo, "rev-parse", "HEAD"));
   await assert.rejects(
     cadastrarProjetoDoFormulario(banco, formularioDeLoja(repo), conferenciasDo(banco)),
@@ -780,15 +766,14 @@ test("cadastrarProjetoDoFormulario confere, deduz a hospedagem do remoto, grava 
   banco.close();
 });
 
-test("editarProjetoDoFormulario confere só o modelo novo ou trocado no pi e não varre a base", async () => {
-  piFalso.roteirizar([modelosDoPi]);
+test("editarProjetoDoFormulario confere a persona, preserva o cadastro na recusa e não varre a base", async () => {
   const banco = novoBanco();
   const repo = clonePublicado();
   await cadastrarProjetoDoFormulario(
     banco,
     {
       ...formularioDeLoja(repo),
-      configuracoes: { planejar: { modelo: opus } },
+      configuracoes: { planejar: { persona_id: 2 } },
     },
     conferenciasDo(banco),
   );
@@ -803,47 +788,49 @@ test("editarProjetoDoFormulario confere só o modelo novo ou trocado no pi e nã
         preparacao: ["npm ci"],
         instalacao: [],
         configuracoes: {
-          planejar: { modelo: opus },
-          implementar: { modelo: { provedor: "inexistente", nome: "xyz" } },
+          planejar: { persona_id: 2 },
+          implementar: { persona_id: 999 },
         },
       },
       conferenciasDo(banco),
     ),
-    (erro: unknown) =>
-      erro instanceof ZodError &&
-      erro.issues.length === 1 &&
-      erro.issues[0]?.path.join(".") === "configuracoes.implementar.modelo" &&
-      erro.issues[0].message.includes("o modelo inexistente/xyz não existe no pi"),
+    (erro: unknown) => erro instanceof ErroDeRegra && erro.message.includes("a persona 999 não existe"),
   );
   assert.deepEqual(buscarProjeto(banco, "loja")?.verificacoes.preparacao, []);
-  assert.deepEqual(
-    linhasDasEtapas(banco).map((linha) => linha.etapa),
-    ["planejar"],
-  );
+  assert.equal(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "planejar")?.persona_id, 2);
 
-  piFalso.roteirizar([{ listaDeModelos: { codigo: 1 } }]);
   const editado = await editarProjetoDoFormulario(
     banco,
     {
       ...formularioDeLoja(repo),
       preparacao: ["npm ci"],
       instalacao: [],
-      configuracoes: { planejar: { modelo: opus, effort: "low" } },
+      configuracoes: { planejar: { persona_id: 3, effort: "low" } },
+      auditor_automatico: { persona_id: 2, effort: "high" },
     },
     conferenciasDo(banco),
   );
   assert.deepEqual(editado.verificacoes.preparacao, ["npm ci"]);
-  assert.deepEqual(linhasDasEtapas(banco), [
-    { etapa: "planejar", modelo_provedor: "anthropic", modelo_nome: "claude-opus-5-5", effort: "low" },
-  ]);
+  assert.deepEqual(
+    editado.etapas.find(({ etapa }) => etapa === "planejar"),
+    {
+      etapa: "planejar",
+      persona_id: 3,
+      effort: "low",
+    },
+  );
+  assert.equal(editado.persona_auditor_automatico, 2);
+  assert.equal(editado.effort_auditor_automatico, "high");
+  assert.deepEqual(buscarProjeto(banco, "loja"), editado);
   await assert.rejects(
     editarProjetoDoFormulario(
       banco,
-      { ...formularioDeLoja(repo), configuracoes: { planejar: { modelo: qwen } } },
+      { ...formularioDeLoja(repo), auditor_automatico: { persona_id: 999 } },
       conferenciasDo(banco),
     ),
-    ZodError,
+    ErroDeRegra,
   );
+  assert.deepEqual(buscarProjeto(banco, "loja"), editado);
   assert.equal(cursorDaBase(banco, "loja"), cursor, "a edição não varre a base");
   banco.close();
 });
@@ -862,7 +849,6 @@ test("o cadastro pelo formulário recusa o repositório que a conferência repro
 });
 
 test("o formulário grava os arquivos de dependências, os troca e os apaga quando vêm ausentes", async () => {
-  piFalso.roteirizar([modelosDoPi]);
   const banco = novoBanco();
   const repo = clonePublicado();
   const cadastrado = await cadastrarProjetoDoFormulario(

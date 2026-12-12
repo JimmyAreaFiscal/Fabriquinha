@@ -1,5 +1,3 @@
-// A condução do `planejar` (comparacao-sdlc-implementacao.md §§3 e 6): sessão interativa em que o plano chega pelo CLI e
-// o gate do planejamento decide. A falha do pi não falha o ticket: ele segue em execução à espera de uma nova sessão.
 import { execucoesDoTicket } from "../politica_dos_agentes/processo_do_ticket.ts";
 import {
   carregarDemanda,
@@ -12,17 +10,26 @@ import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { secaoDoPromptDoPlanejar } from "./secao_do_prompt.ts";
 import { DEFINICAO_DO_PLANEJAR, Endereco } from "../../../etapas/publico.ts";
 import type { OpcoesExecucaoDemanda } from "../execucao/execucao_demanda.ts";
-import { ConducaoInterativa, type DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
+import {
+  ConducaoAgentica,
+  type DepsDaConducao,
+  type ResultadoDaConferencia,
+} from "../conducao_de_etapa/conducao_de_etapa.ts";
 
-export class ConducaoDePlanejar extends ConducaoInterativa {
+export class ConducaoDePlanejar extends ConducaoAgentica {
   protected override readonly secaoDoPrompt = secaoDoPromptDoPlanejar;
 
   constructor(deps: DepsDaConducao) {
     super(DEFINICAO_DO_PLANEJAR, deps);
   }
 
+  /** O Espaço da demanda nasce com a execução, que ocupa a vaga do despacho já na reserva. */
+  protected override prepararEspaco(): undefined {
+    return undefined;
+  }
+
   /** Só o `planejar` em execução, que o Despacho reservou ou que retoma a mesma sessão, com a demanda em planejamento. */
-  override iniciar(endereco: Endereco): ReturnType<ConducaoInterativa["iniciar"]> {
+  override iniciar(endereco: Endereco): ReturnType<ConducaoAgentica["iniciar"]> {
     const ticket = this.ticketDe(endereco);
     CICLO_DA_DEMANDA.exigir(carregarDemanda(this.deps.banco, ticket.demanda_id).demanda, "planejar");
     if (ticket.estado !== "em_execucao") {
@@ -63,13 +70,21 @@ export class ConducaoDePlanejar extends ConducaoInterativa {
     };
   }
 
-  // A Decisão do gate do planejamento é quem conclui o ticket.
-  protected override aoConcluir(): Promise<void> {
-    return Promise.resolve();
+  /** O plano submetido leva a demanda ao gate, que decide; sem ele o ticket volta ao agente como nova Tentativa. */
+  protected override conferirResultado(endereco: Endereco): Promise<ResultadoDaConferencia> {
+    const { demanda } = carregarDemanda(this.deps.banco, endereco.demanda_id);
+    return Promise.resolve(
+      demanda.estado === "gate_planejamento"
+        ? { tipo: "sucesso" }
+        : {
+            tipo: "reprovacao",
+            motivo: "o planejamento terminou sem submeter o plano; submeta o plano com o campo `decisoes`",
+          },
+    );
   }
 
-  // O pi que falha ou é interrompido não decide nada: o ticket segue em execução e o despacho retoma a sessão.
-  protected override falhar(): Promise<void> {
+  /** A Decisão do gate do planejamento é quem conclui o ticket. */
+  protected override aoConcluir(): Promise<void> {
     return Promise.resolve();
   }
 }

@@ -18,11 +18,12 @@ const FABRIQUINHA: Projeto = {
   nome: "fabriquinha",
   branch_base: "develop",
   chave_sonarqube: "fab",
+  persona_auditor_automatico: 1,
   raiz_git: "/code/fab",
   hospedagem: "github",
   etapas: [
-    { etapa: "planejar", configuracao_agente: { modelo: { provedor: "anthropic", nome: "claude" }, effort: "high" } },
-    { etapa: "revisar_demanda", configuracao_agente: { effort: "low" } },
+    { etapa: "planejar", persona_id: 1, effort: "high" },
+    { etapa: "revisar_demanda", persona_id: 2, effort: "low" },
   ],
   verificacoes: {
     preparacao: ["npm ci"],
@@ -40,7 +41,13 @@ test("doProjeto e paraProjeto: a conversão de ida e volta devolve o contrato se
   assert.equal("etapas" in estado, false);
   assert.equal("preparacao" in estado, false);
   assert.deepEqual(estado.e2e[0]?.codigo_falha, "1");
-  const { etapas: _, verificacoes, ...doCadastroDaSdlc } = FABRIQUINHA;
+  const {
+    etapas: _,
+    persona_auditor_automatico: ____,
+    effort_auditor_automatico: _____,
+    verificacoes,
+    ...doCadastroDaSdlc
+  } = FABRIQUINHA;
   const { preparacao: __, instalacao: ___, ...verificacoesDaSdlc } = verificacoes;
   assert.deepEqual(paraProjeto(estado, "fabriquinha"), { ...doCadastroDaSdlc, verificacoes: verificacoesDaSdlc });
 });

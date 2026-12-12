@@ -70,6 +70,13 @@ export const etapaDoPapel = (papel: PapelDaEtapa): EtapaTicket =>
   ).nome;
 
 /** O agente da Etapa decide o Gate dela: é uma revisão, que aprova o trabalho ou o reprova com as correções. */
+export const etapaDonaDoGate = (gate: NomeGate): EtapaTicket =>
+  existe(
+    Object.values(CATALOGO_DE_ETAPAS).find((definicao) => definicao.gate?.nome === gate),
+    `nenhuma etapa do catálogo declara o gate ${gate}`,
+    "declare o gate na definição da etapa que o possui",
+  ).nome;
+
 export const oAgenteDecideOGate = (etapa: EtapaTicket): boolean => CATALOGO_DE_ETAPAS[etapa].gate?.decisor === "agente";
 
 /** As Etapas que a Fabriquinha conduz: todas menos a externa. */

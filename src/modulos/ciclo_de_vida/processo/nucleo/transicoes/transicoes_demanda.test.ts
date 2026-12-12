@@ -102,6 +102,7 @@ const criterios = { criterios: [{ id: "CA-1" }, { id: "CA-2" }] };
 const planoV = (m: Record<string, unknown> = {}) => ({
   demanda_id: "I-1",
   criterios: ["CA-1"],
+  decisoes: [],
   arquivos_previstos: ["src/b.ts"],
   rodadas: [
     {

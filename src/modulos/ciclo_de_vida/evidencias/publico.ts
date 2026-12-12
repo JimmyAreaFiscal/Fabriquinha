@@ -12,7 +12,7 @@ export {
   impactoExigeReversao,
   LIMITE,
 } from "./nucleo/schemas.ts";
-export { schemaDoTipo } from "./nucleo/formatos.ts";
+export { dadosNoFormato, schemaDoTipo } from "./nucleo/formatos.ts";
 export {
   agregadoDaRodada,
   type Avaliacao,

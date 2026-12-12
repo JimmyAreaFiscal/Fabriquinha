@@ -40,6 +40,7 @@ const comprovacao = {
 const plano = (criterios: string[]) => ({
   demanda_id: "I-1",
   criterios,
+  decisoes: [],
   rodadas: [{ demanda_id: "I-1", rodada_id: 1, titulo: "r", e2e: false, criterios, depende: [] }],
   tickets: [
     { demanda_id: "I-1", ticket_id: 1, rodada_id: 1, titulo: "t", descricao: "d", arquivos_previstos: [], depende: [] },

@@ -1,8 +1,7 @@
-// O contrato da API das Métricas: o filtro de período e o corpo das duas visões (por mês e por demanda).
-// São só tipos e schemas: quem monta o valor é a consulta, quem o valida na saída é o teste de rota.
 import { z } from "zod";
 import { Mes } from "../../../../shared/nucleo/periodo.ts";
-import { type TipoMetrica, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { type TipoMetrica, EtapaTicket, TipoEvidencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { PAGINAS_VISITAVEIS } from "../../../../modulos/interacao/publico.ts";
 import { Slug } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Sem `projeto`, todos; sem `ate`, o mês corrente; sem `de`, os 11 meses antes de `ate`. */
@@ -138,3 +137,46 @@ export const MetricasDasDemandas = z.object({
   total: SomaDeUso.extend({ conformidade: Numero.nullable(), nota: Numero.nullable() }),
 });
 export type MetricasDasDemandas = z.infer<typeof MetricasDasDemandas>;
+
+const PercentualDeInteracao = Numero.min(0).max(100).nullable();
+const MudancasDaInteracao = z.object({
+  reprovacao: Contagem,
+  ajuste_na_conversa: Contagem,
+  resposta_fora_da_recomendada: Contagem,
+  nota_abaixo_de_5: Contagem,
+});
+export const InteracaoDoAuditor = z.object({
+  etapas: z.array(
+    z.object({ etapa: EtapaTicket, total: Contagem, recomendadas: Contagem, percentual: PercentualDeInteracao }),
+  ),
+  gates: z.array(
+    z.object({
+      gate: z.enum(["gate_demanda", "gate_planejamento", "gate_pr"]),
+      total: Contagem,
+      aprovadoSemMudanca: PercentualDeInteracao,
+      semMudanca: Contagem,
+      mudancas: MudancasDaInteracao,
+    }),
+  ),
+  artefatos: z.array(
+    z.object({
+      tipo: z.union([TipoEvidencia, z.literal("pr")]),
+      gerados: Contagem,
+      abertos: Contagem,
+      lidosAteOFim: Contagem.nullable(),
+      taxaDeAbertura: PercentualDeInteracao,
+      taxaDeLeituraAteOFim: PercentualDeInteracao,
+    }),
+  ),
+  telas: z.array(
+    z.object({
+      pagina: z.enum(PAGINAS_VISITAVEIS),
+      visitas: Contagem,
+      cliques: Contagem,
+      roladas: Contagem,
+      cliquesPorVisita: Numero.min(0).nullable(),
+      taxaDeRolagemAteOFim: PercentualDeInteracao,
+    }),
+  ),
+});
+export type InteracaoDoAuditor = z.infer<typeof InteracaoDoAuditor>;
