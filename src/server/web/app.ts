@@ -6,7 +6,9 @@
 import type { EtapasDoSdlc } from "../system/api/contrato/etapas.ts";
 import type { QuantidadeDePendencias } from "../system/api/contrato/inicio.ts";
 import type { Parametros } from "./compartilhado/caminhos.ts";
+import { medirVisita } from "./compartilhado/medicao.ts";
 import { alternarTema } from "./compartilhado/tema.ts";
+import { gerarIdDaVisita, iniciarVisitas } from "./compartilhado/visitas.ts";
 import { type Pagina, rotear } from "./caminhos.ts";
 import { definirEtapasDoSdlc } from "./apresentacao/etapas.ts";
 import { api, avisar, elemento, mostrarErro, MUDOU } from "./dom.ts";
@@ -86,6 +88,8 @@ async function contar(): Promise<void> {
 /** Fora do Início, o menu pede o contador; no Início, a tela o entrega junto com o que desenha. */
 const contaPeloContador = (pagina: Pagina | undefined): boolean => pagina !== "inicio";
 
+const abrirVisita = iniciarVisitas({ janela: window, documento: document, medir: medirVisita, gerarIdDaVisita });
+
 /** Os caminhos que só levam ao Início: a raiz e a lista das demandas, que virou o board do Início. */
 const LEVAM_AO_INICIO: ReadonlySet<string> = new Set(["/", "/demandas"]);
 
@@ -102,10 +106,17 @@ function desenhar(): void {
   avisar();
   pagina.abort();
   pagina = new AbortController();
-  if (rota) Promise.resolve(MONTAR[rota.pagina](main, rota.params, pagina.signal)).catch(mostrarErro);
+  let desenhada: Promise<unknown> = Promise.resolve();
+  if (rota) desenhada = Promise.resolve(MONTAR[rota.pagina](main, rota.params, pagina.signal)).catch(mostrarErro);
   else if (noVisualizador) {
-    Promise.resolve(montarVisualizador(main, new URLSearchParams(location.search), pagina.signal)).catch(mostrarErro);
+    desenhada = Promise.resolve(montarVisualizador(main, new URLSearchParams(location.search), pagina.signal)).catch(
+      mostrarErro,
+    );
   } else main.innerHTML = NAO_ENCONTRADA;
+  const paginaVisitada = rota?.pagina ?? (noVisualizador ? "visualizador" : undefined);
+  if (paginaVisitada) {
+    abrirVisita({ pagina: paginaVisitada, projeto: rota?.params.projeto, demanda: rota?.params.demanda }, desenhada);
+  }
   if (contaPeloContador(rota?.pagina)) contar().catch(mostrarErro);
 }
 

@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -19,6 +22,11 @@ import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { retomarFalhasDeInfraestrutura } from "./retomada_infraestrutura.ts";
 import type { Modelo } from "../../../sessoes/publico.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
+import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
+import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { reservadoPeloDespacho } from "../../../../../apoio-testes/reserva_do_despacho.ts";
+import { carregarSessoesDoContexto } from "../../../../../apoio-testes/sessoes_de_teste.ts";
+import { iniciarExecucaoDemanda } from "../../conducao/aplicacao/execucao/execucao_demanda.ts";
 
 const falhouEm = "2026-01-01T00:00:00.000Z";
 const minutosDepois = (minutos: number) => relogioFixo(new Date(Date.parse(falhouEm) + minutos * 60_000).toISOString());
@@ -159,6 +167,32 @@ test("cota troca para a reserva na hora, resolvendo o modelo do ticket ou da eta
     provedor: "openai-codex",
     nome: "gpt-6.1-sol",
   });
+});
+
+test("a execução da retomada por cota segue com a mesma persona e registra o modelo reserva", async () => {
+  const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-retomada-"));
+  process.env.PI_CODING_AGENT_DIR = join(pasta, "pi-agent");
+  instalarPiFalso(pasta);
+  const { banco, ticket } = cenario([
+    { resultados: [cota], modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } },
+  ]);
+  assert.deepEqual(retomarFalhasDeInfraestrutura(banco, conferido), ["I-1.T1"]);
+  reservadoPeloDespacho(banco, Endereco.doTicket("I-1", 1));
+  await iniciarExecucaoDemanda(
+    modulosDoCicloDeTeste(banco),
+    { demanda_id: "I-1", ticket_id: 1 },
+    {
+      mensagem: "continue",
+      limiteMin: 1,
+      espaco: { pasta, ambiente: new AmbienteHostLocal() },
+    },
+  ).fim;
+  const [execucao] = carregarSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 1 }).execucoes;
+  assert.equal(ticket(1)?.configuracao_agente?.modelo?.provedor, "openai-codex");
+  assert.deepEqual(
+    [execucao?.persona_id, execucao?.configuracao_agente?.modelo],
+    [1, POLITICA_DE_TENTATIVAS.modeloReserva({ provedor: "claude-bridge", nome: "claude-opus-5-5" })],
+  );
 });
 
 test("sem modelo resolvido, provedor sem reserva, interrupção, reprovação ou histórico, não retoma", () => {

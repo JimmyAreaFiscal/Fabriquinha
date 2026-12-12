@@ -371,7 +371,7 @@ function popular(banco: DatabaseSync, nome: string, shaProprio: string): [number
       INSERT INTO proposta_demanda (demanda_id, ticket_id, titulo, mensagem, arquivos, status, demanda_criada_id, em, decidida_em)
         VALUES ('${d}', 1, 't', 'm', 31, 'aceita', '${d}', 't', 't');
       INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, nota, motivo, por_tipo, em) VALUES ('${d}', 1, 1, 'gate_demanda', 'aprovado', NULL, NULL, 'auditor', 't');
-      INSERT INTO commit_ticket_demanda VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
+      INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
       INSERT INTO arquivo_commit_demanda (sha, caminho, status) VALUES ('${n.padStart(40, "b")}', 'f', 'A');
       INSERT INTO commit_humano_posterior VALUES ('${n.padStart(40, "d")}', '${d}', NULL, 'x', 1, 1, NULL);
     `);
@@ -653,7 +653,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('${d}x1', '${d}s', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('${d}x1', 'p', 'm', 1, 1, 0, 0, NULL);
     INSERT INTO uso_modelo_historico VALUES ('${d}x1', 'p', 'm', 1);
-    INSERT INTO commit_ticket_demanda VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
     INSERT INTO arquivo_commit_demanda VALUES ('${sha1}', 'f', NULL, 'A', 1, 0);
     INSERT INTO commit_humano_posterior VALUES ('${sha2}', '${d}', 2, NULL, 1, 1, '${d}');
     INSERT INTO avaliacao (id, projeto, de, ate, pedido, criada_em) VALUES ('${d}av', '${nome}', '2026-01-01', '2026-01-02', 'p', 't');

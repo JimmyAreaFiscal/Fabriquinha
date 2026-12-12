@@ -60,6 +60,7 @@ function pendenciaDoInicio(
   ag: ResumoDaDemanda,
   p: Pendencia,
   sessaoDoTicket: ReadonlyMap<string, string>,
+  destrava: number,
 ): PendenciaDoInicio {
   const { id: demanda, projeto, titulo } = ag.demanda;
   const item = p.item.toString();
@@ -72,13 +73,15 @@ function pendenciaDoInicio(
     ...(rodada_id !== undefined && { rodada: Endereco.daRodada(demanda, rodada_id).toString() }),
     projeto,
     titulo,
+    destrava,
     ...(sessao !== undefined && { sessao }),
   };
 }
 
 /**
- * As Pendências das demandas, da mais antiga para a mais nova; `sessoes` são as ativas delas, de onde vêm os diálogos e as
- * conversas vivas.
+ * As Pendências das demandas, das que destravam mais demandas (dependentes diretas e indiretas ainda não terminadas, o mesmo
+ * número para todas as Pendências da demanda) para as que destravam menos, e no empate da mais antiga para a mais nova;
+ * `sessoes` são as ativas delas, de onde vêm os diálogos e as conversas vivas.
  */
 export function pendenciasDasDemandas(
   cicloDeVida: CicloDeVida,
@@ -98,21 +101,32 @@ export function pendenciasDasDemandas(
   );
   const catalogo = cicloDeVida.etapas();
   const resumoDaDemanda = new Map(demandas.map((ag) => [ag.demanda.id, ag]));
-  return cicloDeVida
-    .pendencias(demandas, {
-      vivos,
-      agora,
-      predecessorasSatisfeitas: (id) => bloqueiosDaDemanda(catalogo, predecessorasDe(predecessoras, id)).length === 0,
-      porIntegrar: (id) => predecessorasPorIntegrar(catalogo, predecessorasDe(predecessoras, id)),
-    })
+  const pendenciasDoCiclo = cicloDeVida.pendencias(demandas, {
+    vivos,
+    agora,
+    predecessorasSatisfeitas: (id) => bloqueiosDaDemanda(catalogo, predecessorasDe(predecessoras, id)).length === 0,
+    porIntegrar: (id) => predecessorasPorIntegrar(catalogo, predecessorasDe(predecessoras, id)),
+  });
+  const demandasComPendencia = [...new Set(pendenciasDoCiclo.map((p) => p.item.demanda_id))];
+  const destravaPorDemanda = new Map(
+    gestaoDeDemandas
+      .pedidos({ ids: demandasComPendencia })
+      .map((pedido) => [pedido.id, pedido.dependentesPendentes.length]),
+  );
+  return pendenciasDoCiclo
     .map((p) =>
       pendenciaDoInicio(
         encontrado(resumoDaDemanda.get(p.item.demanda_id), `a demanda ${p.item.demanda_id} não foi lida`, "recarregue"),
         p,
         sessaoDoTicket,
+        encontrado(
+          destravaPorDemanda.get(p.item.demanda_id),
+          `a demanda ${p.item.demanda_id} não foi lida`,
+          "recarregue",
+        ),
       ),
     )
-    .toSorted((a, b) => a.desde.localeCompare(b.desde));
+    .toSorted((a, b) => b.destrava - a.destrava || a.desde.localeCompare(b.desde));
 }
 
 /**

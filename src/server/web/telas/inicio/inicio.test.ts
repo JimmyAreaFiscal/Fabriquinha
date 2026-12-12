@@ -49,6 +49,7 @@ const pendencia = (tipo: TipoPendencia, resto: Partial<PendenciaDoInicio> = {}):
   projeto: "loja",
   titulo: "Busca <rápida>",
   desde: "2026-10-28T11:15:00.000Z",
+  destrava: 0,
   ...resto,
 });
 
@@ -119,6 +120,17 @@ test("sem nada em andamento: a frase do mês, nada aguarda, nada roda e as 11 co
   assert.equal(html.match(/class="coluna coluna-gate"/g)?.length, 3);
 });
 
+test("aguarda você: a marca «destrava N» aparece só com N maior que zero", () => {
+  const html = inicio(
+    dados({ aguarda: [pendencia("gate_humano", { destrava: 2 }), pendencia("gate_humano", { destrava: 0 })] }),
+    agora,
+    [],
+  );
+  const [comMarca, semMarca] = html.split('<a class="decisao').slice(1);
+  assert.match(comMarca ?? "", /<span class="tag">destrava 2<\/span>/);
+  assert.doesNotMatch(semMarca ?? "", /destrava/);
+});
+
 test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de cada Pendência, na ordem que veio", () => {
   const html = inicio(
     dados({
@@ -135,7 +147,10 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
     agora,
     [],
   );
-  assert.match(html, /<span class="contador">7<\/span><span class="muted">da mais antiga para a mais nova<\/span>/);
+  assert.match(
+    html,
+    /<span class="contador">7<\/span><span class="muted">por demandas destravadas, depois da mais antiga<\/span>/,
+  );
   const cartoes = html.split('<a class="decisao').slice(1);
   const rotulo = (c: string) => /decisao-motivo">([^<]+)<\/span><span class="([^"]+)">([^<]+)</.exec(c)?.slice(1);
   assert.deepEqual(cartoes.map(rotulo), [

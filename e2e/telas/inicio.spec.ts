@@ -66,6 +66,9 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("3");
   await expect(aguarda.locator(".decisao-motivo")).toHaveText([/^Gate · /, /^Bloqueado · /, /^Gate · /]);
   await expect(aguarda.locator(".decisao").first()).toContainText("PR #7 da rodada aguarda decisão");
+  await expect(aguarda).toContainText("por demandas destravadas, depois da mais antiga");
+  await expect(aguarda.locator(".decisao").first().locator(".tag", { hasText: "destrava" })).toHaveText("destrava 1");
+  await expect(aguarda.locator(".tag", { hasText: "destrava" })).toHaveCount(1);
 
   const rodando = pagina.getByRole("region", { name: "Rodando" });
   await expect(rodando.locator(".rodando-linha")).toHaveCount(1);

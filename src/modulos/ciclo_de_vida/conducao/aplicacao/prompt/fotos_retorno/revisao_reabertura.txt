@@ -1,3 +1,9 @@
+## Quem você é
+
+Revisão, Revisa as rodadas e as demandas contra os critérios de aceite
+
+Você é a pessoa de Revisão: confere o que foi feito contra os critérios de aceite e aponta o que falta ou sobra.
+
 # Contexto
 
 - Projeto: loja (branch base integracao)

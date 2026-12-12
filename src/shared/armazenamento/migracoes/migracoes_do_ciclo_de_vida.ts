@@ -68,10 +68,10 @@ CREATE TABLE skill_execucao (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_PARTIDA_DA_DEMANDA = 68;
+export const VERSAO_DA_PARTIDA_DA_DEMANDA = 71;
 
 /**
- * A migração 68, do Ciclo de Vida: a branch e o commit de onde a branch da demanda partiu, quando partiu da branch de
+ * A migração 71, do Ciclo de Vida: a branch e o commit de onde a branch da demanda partiu, quando partiu da branch de
  * uma predecessora e não de `origin/<branch_base>`. As demandas que existem ficam sem partida (nulos), e as duas colunas
  * andam juntas.
  */

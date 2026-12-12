@@ -109,7 +109,7 @@ function cartaoDaPendencia(p: PendenciaDoInicio, agora: number): string {
     <span class="decisao-motivo">${rotulo.titulo} · ${ROTULO_DA_FASE_DA_PENDENCIA[p.fase]}</span><span class="btn${cor === "vermelha" ? "" : " btn-primario"} btn-pequeno">${rotulo.acao} →</span>
     <span class="decisao-titulo"><span class="id">${escapar(enderecoDe(p))}</span> ${escapar(p.titulo)}</span>
     <p class="decisao-texto">${escapar(p.motivo)}</p>
-    <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span><span>${ticket}${ha(p.desde, agora)}</span></div>
+    <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span>${p.destrava > 0 ? `<span class="tag">destrava ${String(p.destrava)}</span>` : ""}<span>${ticket}${ha(p.desde, agora)}</span></div>
   </a>`;
 }
 
@@ -186,13 +186,13 @@ function colunasDoBoard(dados: DadosDoInicio, agora: number): string {
   );
 }
 
-/** A página `/home`: a frase do mês, Aguarda você (da espera mais antiga para a mais nova), Rodando (com os itens parados) e o board. */
+/** A página `/home`: a frase do mês, Aguarda você (por demandas destravadas, depois da espera mais antiga), Rodando (com os itens parados) e o board. */
 export function inicio(dados: DadosDoInicio, agora: number, recusas: readonly RecusaDoDespacho[]): string {
   const { aguarda, rodando } = dados;
   return `<div class="cabeca-pagina"><h1>Início</h1></div>
   ${fraseDoMes(dados.mes)}
   <section class="bloco bloco-aguarda" aria-labelledby="titulo-aguarda">
-    <div class="secao-titulo"><h2 id="titulo-aguarda">Aguarda você</h2>${aguarda.length > 0 ? `<span class="contador">${String(aguarda.length)}</span><span class="muted">da mais antiga para a mais nova</span>` : ""}</div>
+    <div class="secao-titulo"><h2 id="titulo-aguarda">Aguarda você</h2>${aguarda.length > 0 ? `<span class="contador">${String(aguarda.length)}</span><span class="muted">por demandas destravadas, depois da mais antiga</span>` : ""}</div>
     ${aguarda.length > 0 ? `<div class="decisoes">${aguarda.map((p) => cartaoDaPendencia(p, agora)).join("")}</div>` : '<p class="muted vazio">Nada aguarda você agora.</p>'}
   </section>
   <section class="bloco bloco-rodando" aria-labelledby="titulo-rodando">

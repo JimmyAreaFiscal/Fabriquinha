@@ -1,5 +1,5 @@
 /**
- * A migração 68 sobre um banco na versão 67: as demandas que existem ficam sem partida, sem perder linha, e a partida
+ * A migração 71 sobre um banco na versão 70: as demandas que existem ficam sem partida, sem perder linha, e a partida
  * grava a branch e o commit juntos.
  */
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ function bancoNaVersaoAnterior(): DatabaseSync {
   return banco;
 }
 
-test("a 68 acrescenta a partida sem perder linha, nula nas demandas que existem", () => {
+test("a 71 acrescenta a partida sem perder linha, nula nas demandas que existem", () => {
   const banco = bancoNaVersaoAnterior();
   const antes = linhas(banco);
 

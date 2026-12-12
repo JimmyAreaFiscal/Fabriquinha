@@ -780,8 +780,18 @@ function artefatosAbertos({ artefatos }: InteracaoDoAuditor): string {
     <tbody>${linhas.join("")}</tbody></table></div></section>`;
 }
 
+function telasVisitadas({ telas }: InteracaoDoAuditor): string {
+  const linhas = telas.map(
+    (tela) =>
+      `<tr><td>${escapar(tela.pagina)}</td><td class="num">${qtd(tela.visitas)}</td><td class="num">${tela.cliquesPorVisita === null ? PERCENTUAL_SEM_DADOS : qtd(tela.cliquesPorVisita)}</td><td class="num">${taxaDaInteracao(tela.taxaDeRolagemAteOFim, tela.roladas, tela.visitas)}</td></tr>`,
+  );
+  return `<section class="grafico superficie" aria-label="Telas visitadas"><div class="grafico-cabeca"><h3>Telas visitadas</h3><span class="sub">cliques por visita: cliques em botão, link, chip e aba sobre as visitas · rolagem até o fim: visitas roladas até o fim, ou em página que coube na janela, sobre as visitas · páginas globais só em todos os projetos</span></div>
+    <div class="rola"><table class="tabela"><thead><tr><th>Tela</th><th class="num">Visitas</th><th class="num">Cliques por visita</th><th class="num">Rolagem até o fim</th></tr></thead>
+    <tbody>${linhas.join("")}</tbody></table></div></section>`;
+}
+
 function interacaoDoAuditor(interacao: InteracaoDoAuditor): string {
-  return `${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}\n  ${artefatosAbertos(interacao)}`;
+  return `${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}\n  ${artefatosAbertos(interacao)}\n  ${telasVisitadas(interacao)}`;
 }
 
 /** A página `/metrics`. O gráfico de evolução entra depois, em `[data-evolucao]`, com a largura medida na página. */
