@@ -18,3 +18,4 @@ export {
   type SubidaDasSessoes,
 } from "./aplicacao/montagem_das_sessoes.ts";
 export type { PedidoDasMetricasDeUso, UsoPorContexto } from "./aplicacao/uso_das_metricas.ts";
+export { removerSaidasDasExecucoes } from "./aplicacao/limpeza_das_execucoes.ts";
