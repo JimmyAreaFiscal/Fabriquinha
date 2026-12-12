@@ -129,6 +129,7 @@ export {
 } from "./armazenamento/pedidos_recebidos.ts";
 export {
   decisoesEmLote,
+  demandasComDecisaoAprovadaDoGate,
   lerTentativasDasDemandas,
   tentativasReprovadasEmLote,
 } from "./armazenamento/estado_do_processo.ts";

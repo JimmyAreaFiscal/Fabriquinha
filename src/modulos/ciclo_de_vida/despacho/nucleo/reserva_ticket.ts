@@ -1,7 +1,4 @@
-// A seleção que a reserva do ticket exige (MELHORIAS §5.2, regra 6): o ticket aberto só vai a em_execucao se o Despacho o
-// seleciona, e a recusa diz por quê. É a mesma para o ciclo do agendador e para o "Executar agora"; a transição é do
-// Processo, que a grava na unidade de trabalho que lê o agregado.
-import { Endereco, formatarTicketRef } from "../../etapas/publico.ts";
+import { CATALOGO_DE_ETAPAS, Endereco, formatarTicketRef } from "../../etapas/publico.ts";
 import type { AgregadoDemanda, TicketDemanda } from "../../processo/publico.ts";
 import { Despacho, motivoDeRecusaDoItem, type ResultadoDoDespacho, situacaoDeUmaDemanda } from "./despacho.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -21,6 +18,12 @@ function impedimento(
     const rodadaPendente = recusa.aguarda.find((x) => x.rodada_id !== undefined);
     if (rodadaPendente) {
       return [`a rodada ${String(rodadaPendente)} da qual a sua depende não foi concluída`, "espere a conclusão dela"];
+    }
+    if (CATALOGO_DE_ETAPAS[t.etapa].papel === "integra_a_demanda") {
+      return [
+        `aguarda o merge do PR final da ${recusa.aguarda.map(String).join(", ")}`,
+        "espere o merge do PR final da predecessora",
+      ];
     }
     return ["as predecessoras da demanda ainda não foram satisfeitas", "espere as predecessoras serem satisfeitas"];
   }
@@ -43,8 +46,9 @@ export function exigirSelecaoDoDespacho(
   ag: AgregadoDemanda,
   ticket: TicketDemanda,
   predecessorasSatisfeitas: boolean,
+  porIntegrar: readonly string[] = [],
 ): void {
-  const selecao = new Despacho().selecionar(situacaoDeUmaDemanda(ag, predecessorasSatisfeitas));
+  const selecao = new Despacho().selecionar(situacaoDeUmaDemanda(ag, predecessorasSatisfeitas, porIntegrar));
   if (!selecao.prontos.includes(ticket)) {
     const [motivo, orientacao] = impedimento(ag, ticket, selecao);
     throw new ErroDeRegra(`o ticket ${formatarTicketRef(ticket)} não pode ser reservado: ${motivo}`, orientacao);
