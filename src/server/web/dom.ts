@@ -53,6 +53,26 @@ export function mostrarErro(erro: unknown): void {
   avisar(erro instanceof Error ? erro.message : String(erro));
 }
 
+/**
+ * Troca de aba dentro da caixa: ela fica fora do `main`, então o clique é tratado aqui, uma vez, no corpo dela. A aba
+ * clicada fica selecionada e só o painel dela aparece.
+ */
+function ativarAbasDaCaixa(corpo: HTMLElement): void {
+  corpo.addEventListener("click", (evento) => {
+    const aba = evento.target instanceof Element ? evento.target.closest<HTMLElement>("[data-aba]") : null;
+    const grupo = aba?.closest("[data-abas]");
+    if (!aba || !grupo) return;
+    for (const outra of grupo.querySelectorAll<HTMLElement>("[data-aba]")) {
+      outra.setAttribute("aria-selected", String(outra === aba));
+    }
+    for (const painel of grupo.querySelectorAll<HTMLElement>("[data-painel]")) {
+      painel.hidden = painel.dataset.painel !== aba.dataset.aba;
+    }
+  });
+}
+
+const abasAtivadas = new WeakSet<HTMLElement>();
+
 interface ConteudoDaCaixa {
   titulo: string;
   /** Linha discreta ao lado do título (tipo, etapa, ticket). */
@@ -132,6 +152,10 @@ export function abrirCaixa({
   }
   vigiaDoFimDaCaixa?.abort();
   const corpoDaCaixa = elemento("[data-caixa-corpo]", HTMLElement);
+  if (!abasAtivadas.has(corpoDaCaixa)) {
+    ativarAbasDaCaixa(corpoDaCaixa);
+    abasAtivadas.add(corpoDaCaixa);
+  }
   corpoDaCaixa.innerHTML = corpo;
   corpoDaCaixa.scrollTop = 0;
   const caixa = elemento("[data-caixa]", HTMLDialogElement);

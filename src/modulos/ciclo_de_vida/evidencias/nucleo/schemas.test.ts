@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { z, ZodError } from "zod";
 import type { AgregadoDemanda } from "../../processo/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { schemaDoTipo } from "./formatos.ts";
+import { dadosNoFormato, schemaDoTipo } from "./formatos.ts";
 import { TipoEvidencia } from "../../etapas/publico.ts";
 import { CustosRealizados, daUltimaConcluida, type EsquemaDeEvidencia, simbolosDe } from "./schemas.ts";
 
@@ -67,6 +67,12 @@ test("o schema publicado traz o JSON Schema de dados (z.toJSONSchema) e as regra
 
 test("todo tipo do F3 §2 tem schema", () => {
   for (const tipo of TipoEvidencia.options) assert.ok(schemaDoTipo(tipo).dados);
+});
+
+test("dadosNoFormato confere o schema conhecido e rejeita formato inválido ou tipo desconhecido", () => {
+  assert.equal(dadosNoFormato("criterios_aceite", { criterios: [CRITERIO] }), true);
+  assert.equal(dadosNoFormato("criterios_aceite", { criterios: [] }), false);
+  assert.equal(dadosNoFormato("custos_realizados", {}), false);
 });
 
 const RODADO = { comando: "npm test", codigoSaida: 0, estourou: false, duracaoMs: 12, log: "teste-1.log" };
