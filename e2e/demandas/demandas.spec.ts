@@ -1,10 +1,12 @@
-// Demandas (T-1289): o quadro do projeto e a página da demanda, com os gates, os tickets, a sessão de ajustes, o
-// cancelamento e o arquivamento; prints a 1440 e 375 px (o último sem rolagem horizontal). O board do Início, que tomou
-// o lugar da lista das demandas, fica em inicio.spec.ts.
+/**
+ * Demandas (T-1289): o quadro do projeto e a página da demanda, com os gates, os tickets, a sessão de ajustes, o
+ * cancelamento e o arquivamento; prints a 1440 e 375 px (o último sem rolagem horizontal). O board do Início, que tomou
+ * o lugar da lista das demandas, fica em inicio.spec.ts.
+ */
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { projeto, expect, test } from "../apoio.ts";
-import { PENDENCIAS_ESPERADAS, semearPendencias } from "../pendencias-apoio.ts";
+import { aparenciaDe, corDoToken, PENDENCIAS_ESPERADAS, semearPendencias, TOKEN_DA_COR } from "../pendencias-apoio.ts";
 import {
   semearDemandaAguardandoMerge,
   semearDemandaConcluida,
@@ -38,7 +40,6 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
   await pagina.goto(`${fabriquinha.base}/demandas/I-210`);
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Demanda I-210");
 
-  // CA-8 e CA-9: tickets na rodada ou globais, sempre pelo endereço público.
   const r1 = pagina.locator("#I-210\\.R1");
   await expect(r1).toContainText("Aprovação do PR");
   await expect(r1).toContainText("nota 4");
@@ -47,33 +48,26 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
     "https://exemplo.com/pr/7",
   );
   await expect(r1.locator("li", { hasText: "I-210.T1" })).toContainText("Concluído");
-  // CA-11: a decisão com o motivo escrito, no ticket.
   await expect(r1.locator("li", { hasText: "I-210.T2" })).toContainText("falta teste do caminho de erro");
   const r2 = pagina.locator("#I-210\\.R2");
   await expect(r2).toContainText("Sessão de ajustes");
   await expect(r2.locator("li", { hasText: "I-210.T5" })).toContainText("Falhou");
   await expect(r2).toContainText("o teste de erro não passou");
-  // O planejar global que veio depois das rodadas fecha a linha do tempo.
   await expect(pagina.getByRole("region", { name: "Depois das rodadas" })).toContainText("I-210.T6");
   await expect(pagina.getByRole("region", { name: "Depois das rodadas" })).not.toContainText("I-210.T1");
   await expect(pagina.locator("main")).not.toContainText(/\bT-\d+\b/);
 
-  // CA-13: a dependência com o estado e o link.
   const dependencias = pagina.getByRole("region", { name: "Dependências" });
   await expect(dependencias).toContainText("Execução");
   await expect(dependencias.getByRole("link", { name: "I-211" })).toHaveAttribute("href", "/demandas/I-211");
 
-  // CA-12: integração concluída, limpeza falhou, nada de "nada foi integrado".
   const encerramento = pagina.getByRole("region", { name: "Encerramento final" });
   await expect(encerramento).toContainText("Integração concluída");
   await expect(encerramento).toContainText("Limpeza falhou");
   await expect(encerramento).not.toContainText(/nada foi integrado/i);
 
-  // Fora os chips das evidências e o "ler tudo", só os dois do gate do PR (R1), o Concluir da sessão de ajustes (R2; a
-  // conversa é no chat), o Reabrir do T5 falho e os três do cancelamento; a tela da demanda não usa `.dm-` (CA-33).
   await expect(pagina.locator("main button:not(.dm-chip, [data-expandir])")).toHaveCount(7);
 
-  // Aguarda você leva ao ticket falho na mesma página, sem redesenhá-la.
   await pagina.setViewportSize({ width: 1440, height: 400 });
   const falho = pagina.locator("#I-210\\.T5");
   await falho.evaluate((no) => {
@@ -86,18 +80,15 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
   await expect(falho).toBeInViewport();
   await expect(falho).toHaveAttribute("data-marca", "antes do clique");
 
-  // O chip da evidência abre os dados dela na caixa, também do gate do PR, onde o Auditor decide.
   await pagina.locator("#pr-I-210\\.R1").getByRole("button", { name: "PR aberto" }).click();
   await expect(pagina.locator("dialog[open] [data-caixa-titulo]")).toHaveText("PR aberto · I-210.T3");
   await expect(pagina.locator("dialog[open] .dm-dados")).toContainText("https://exemplo.com/pr/7");
   await pagina.keyboard.press("Escape");
 
-  // CA-10: clicar no print, junto do ticket que o gerou, abre a imagem na caixa.
   await pagina.locator("li", { hasText: "I-210.T3" }).getByRole("link", { name: "print.png" }).click();
   await expect(pagina.locator("dialog[open] img")).toBeVisible();
   await pagina.keyboard.press("Escape");
 
-  // CA-32: sem rolagem horizontal a 375 px; prints a 1440 e 375 px.
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -134,12 +125,10 @@ test("CA-14 a CA-16: o gate da demanda aprova, recusa sem motivo não envia e re
   expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await info.attach("gate-375", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
 
-  // CA-15: motivo vazio, a mensagem junto ao campo e o estado não muda.
   await pagina.getByRole("button", { name: "Reprovar" }).click();
   await expect(pagina.locator("#motivo-decisao-erro")).toHaveText("O motivo é obrigatório para reprovar.");
   await expect(estado(pagina)).toHaveText("Aprovação da demanda");
 
-  // CA-16: com o motivo, o estado devolvido e os botões somem.
   await pagina.getByLabel(/Motivo/).fill("escopo incompleto");
   await pagina.getByRole("button", { name: "Reprovar" }).click();
   await expect(pagina.getByRole("button", { name: "Reprovar" })).toHaveCount(0);
@@ -184,7 +173,54 @@ test("o gate da demanda mostra a descrição, os critérios e o desenho, que abr
   await info.attach("gate-desenho-caixa", { body: await pagina.screenshot(), contentType: "image/png" });
 });
 
-test("CA-17 a CA-19: o gate do planejamento aprova e reprova, e a reprovação pede o motivo", async ({
+function registrarDecisoesDoPlano(raiz: string, demanda: string, decisoes: object[]): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  banco
+    .prepare(
+      "UPDATE evidencia_demanda SET dados = json_set(dados, '$.decisoes', json(?)) WHERE demanda_id = ? AND tipo = 'plano'",
+    )
+    .run(JSON.stringify(decisoes), demanda);
+  banco.close();
+}
+
+test("CA-5: o gate do planejamento lista as Decisões do plano, com o motivo e as alternativas, e diz quando não há", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearPlanejamento(fabriquinha.raiz);
+  registrarDecisoesDoPlano(fabriquinha.raiz, "I-212", [
+    {
+      decisao: "Juntar as rodadas de teste e de tela",
+      motivo: "As duas mexem no mesmo módulo",
+      alternativas_descartadas: ["Uma rodada por arquivo", "Rodada única"],
+    },
+    { decisao: "E2E só na última rodada", motivo: "Depende da tela pronta", alternativas_descartadas: [] },
+  ]);
+  registrarDecisoesDoPlano(fabriquinha.raiz, "I-213", []);
+
+  await pagina.goto(`${fabriquinha.base}/demandas/I-212`);
+  const gate = pagina.locator("#gate");
+  await expect(gate).toContainText("Aprovação do planejamento");
+  const decisoes = gate.locator("div", { has: pagina.locator(".titulo-bloco", { hasText: "Decisões do plano" }) });
+  await expect(decisoes.locator("li")).toHaveCount(2);
+  const primeira = decisoes.locator("li").first();
+  await expect(primeira).toContainText("Juntar as rodadas de teste e de tela");
+  await expect(primeira).toContainText("As duas mexem no mesmo módulo");
+  await expect(primeira).toContainText("Alternativas descartadas: Uma rodada por arquivo; Rodada única");
+  const segunda = decisoes.locator("li").last();
+  await expect(segunda).toContainText("E2E só na última rodada");
+  await expect(segunda).toContainText("Depende da tela pronta");
+  await expect(segunda).not.toContainText("Alternativas descartadas");
+  await expect(gate).not.toContainText("O plano não registrou decisões.");
+
+  await pagina.goto(`${fabriquinha.base}/demandas/I-213`);
+  await expect(pagina.locator("#gate")).toContainText("Decisões do plano");
+  await expect(pagina.locator("#gate")).toContainText("O plano não registrou decisões.");
+  await expect(pagina.locator("#gate li", { hasText: "Alternativas descartadas" })).toHaveCount(0);
+});
+
+test("CA-6 a CA-8: o gate do planejamento aprova e reprova, e a reprovação pede o motivo", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -194,7 +230,7 @@ test("CA-17 a CA-19: o gate do planejamento aprova e reprova, e a reprovação p
   await pagina.getByRole("button", { name: "Reprovar planejamento" }).click();
   await expect(pagina.locator("#motivo-planejamento-decisao-erro")).toHaveText("O motivo é obrigatório para reprovar.");
   await expect(estado(pagina)).toHaveText("Aprovação do planejamento");
-  await pagina.getByLabel(/Motivo/).fill("falta o caso de erro");
+  await pagina.getByLabel(/Motivo/).fill("junte as rodadas 1 e 2");
   await pagina.getByRole("button", { name: "Reprovar planejamento" }).click();
   await expect(pagina.getByRole("button", { name: "Reprovar planejamento" })).toHaveCount(0);
   await expect(estado(pagina)).not.toHaveText("Aprovação do planejamento");
@@ -202,7 +238,8 @@ test("CA-17 a CA-19: o gate do planejamento aprova e reprova, e a reprovação p
   await pagina.goto(`${fabriquinha.base}/demandas/I-213`);
   await pagina.getByRole("button", { name: "Aprovar planejamento" }).click();
   await expect(pagina.getByRole("button", { name: "Aprovar planejamento" })).toHaveCount(0);
-  await expect(estado(pagina)).not.toHaveText("Aprovação do planejamento");
+  await expect(estado(pagina)).toHaveText("Execução");
+  await expect(pagina.locator("#I-213\\.R1")).toBeVisible();
 });
 
 test("CA-30: a página desatualizada mostra a orientação do servidor e o estado atual", async ({
@@ -213,7 +250,6 @@ test("CA-30: a página desatualizada mostra a orientação do servidor e o estad
   semearGateDaDemanda(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-214`);
   await expect(pagina.getByRole("button", { name: "Aprovar" })).toBeVisible();
-  // Outra aba aprova a demanda.
   await pagina.evaluate(() =>
     fetch("/api/demandas/I-214/decisao", {
       method: "POST",
@@ -245,14 +281,12 @@ test("CA-20 e CA-21: aprovar o PR pede a nota e, com a nota, mostra-a na rodada"
   semearPrDaRodada(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
   await pagina.setViewportSize({ width: 1440, height: 900 });
-  // O gate do PR vem depois da lista de tickets da rodada.
   await expect(pagina.locator(".dm-rodada .dm-tickets ~ .dm-gate")).toHaveCount(2);
   await expect(pagina.locator(".dm-gate-titulo", { hasText: "Aprovação do PR" })).toBeVisible();
   await info.attach("gate-pr-1440", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
   await pagina.setViewportSize({ width: 375, height: 900 });
   await expect(pagina.getByRole("button", { name: "Aprovar PR" })).toBeVisible();
   await expect(pagina.getByRole("button", { name: "Reprovar PR" })).toBeVisible();
-  // CA-11: o formulário da reprovação tem o motivo e nenhum seletor de nota.
   const reprovacao = pagina.locator(".dm-gate", { has: pagina.getByRole("button", { name: "Reprovar PR" }) });
   await expect(reprovacao.getByLabel(/Motivo/)).toBeVisible();
   await expect(reprovacao.locator("select")).toHaveCount(0);
@@ -315,7 +349,6 @@ test("CA-24 e CA-25: reabrir o ticket em falha pede a instrução e, com ela, ti
   await expect(pagina.getByText("refazer o teste do caminho de erro")).toBeVisible();
 });
 
-// Um pi que não termina, para o ticket seguir em execução enquanto o teste confere a página e o quadro.
 const roteiroDoPiParado: PassoPi[] = [{ termina: "trava" }];
 
 test.describe("CA-26", () => {
@@ -338,9 +371,6 @@ test.describe("CA-26", () => {
       /Sessão pi ativa|Em execução \(sistema\)/,
     );
     await expect(pagina.getByRole("button", { name: "Executar agora" })).toHaveCount(0);
-    // O ticket fica em "Em execução (sistema)" até a condução abrir a sessão, o que sob carga leva segundos. O Início só
-    // relê a cada 5 s, o mesmo prazo do expect: aberto antes da sessão, a releitura seguinte podia chegar tarde demais.
-    // Espera-se a sessão, com folga para a condução sob carga; o Início aberto depois já a desenha na primeira leitura.
     await expect
       .poll(
         async () => {
@@ -352,7 +382,6 @@ test.describe("CA-26", () => {
         { timeout: 15_000 },
       )
       .toContain("I-216.T1");
-    // Pelo menu, sem recarregar: o Início mostra a sessão do pi parado rodando.
     await pagina
       .getByRole("navigation", { name: "Páginas" })
       .getByRole("link", { name: /^Início/ })
@@ -368,7 +397,6 @@ test.describe("CA-26", () => {
     semearTicketAberto(fabriquinha.raiz);
     await pagina.goto(`${fabriquinha.base}/demandas/I-216`);
     await expect(pagina.getByRole("button", { name: "Executar agora" })).toBeVisible();
-    // Outro caminho inicia o T1 com a página aberta.
     await pagina.evaluate(() => fetch("/api/demandas/tickets/I-216.T1/executar", { method: "POST" }));
     await pagina.getByRole("button", { name: "Executar agora" }).click();
     await expect(pagina.locator("[data-aviso]")).not.toBeEmpty();
@@ -388,7 +416,6 @@ test.describe("I-281 CA-3", () => {
     projeto(fabriquinha.raiz, "UPDATE configuracao SET limite_paralelismo = 1");
     semearTicketAberto(fabriquinha.raiz);
     semearPlanejamentoComPi(fabriquinha.raiz, "Exportar pedidos em CSV");
-    // O planejamento da I-230 ocupa a única vaga; o pi parado a mantém ocupada.
     await pagina.goto(`${fabriquinha.base}/demandas/I-230`);
     await pagina.getByRole("button", { name: "Executar agora" }).click();
     await expect(pagina.locator(".dm-ticket", { hasText: "I-230.T1" })).toContainText(
@@ -419,7 +446,6 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
     projeto(fabriquinha.raiz);
     semearPrDaRodada(fabriquinha.raiz);
     await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
-    // O motivo vai ao prompt de abertura; com ele, o pi falso pergunta pela `perguntar`, como o agente da I-260.T39.
     await pagina.getByLabel(/Motivo/).fill("pergunte perguntar");
     await pagina.getByRole("button", { name: "Reprovar PR" }).click();
     const secao = pagina.locator("#ajustes-I-215\\.R1");
@@ -432,7 +458,6 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
     await expect(dialogo).toContainText("Qual ordem os cupons devem ter?");
     const chat = pagina.url();
 
-    // O Início também aponta a pergunta do agente da sessão de ajustes, e leva ao chat.
     await pagina.goto(`${fabriquinha.base}/home`);
     await expect(pagina.locator("main")).toContainText("O agente pergunta: Qual ordem os cupons devem ter?");
     await pagina.goto(chat);
@@ -480,7 +505,6 @@ test("CA-27 e CA-28: cancelar pede a confirmação com a dependente e, confirmad
   expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await info.attach("cancelar-375", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
 
-  // Voltar não cancela nada.
   await pagina.getByRole("button", { name: "Voltar" }).click();
   await expect(confirmacao).toBeHidden();
   await pagina.getByRole("button", { name: "Cancelar a demanda" }).click();
@@ -542,7 +566,7 @@ test("a integração final espera o merge humano: o passo leva ao PR e o quadro 
   });
 });
 
-test("o quadro mostra as seis Pendências, a rodada em ajustes e a dependência como estado do item", async ({
+test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a rodada em ajustes e a dependência", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -560,12 +584,14 @@ test("o quadro mostra as seis Pendências, a rodada em ajustes e a dependência 
   const pendencias = pagina.locator(".dm-cartao .pill", { hasText: "aguarda você" });
   await expect(pendencias).toHaveCount(PENDENCIAS_ESPERADAS.length);
   for (const { item, tipo } of PENDENCIAS_ESPERADAS) {
-    await expect(pendencias.filter({ hasText: `aguarda você · ${marcas[tipo]} · ${item}` })).toHaveCount(1);
+    const marca = pendencias.filter({ hasText: `aguarda você · ${marcas[tipo]} · ${item}` });
+    await expect(marca).toHaveCount(1);
+    const esperada = await corDoToken(pagina, TOKEN_DA_COR[aparenciaDe(item).cor]);
+    expect(await marca.evaluate((no) => getComputedStyle(no).color), `a cor da marca de ${item}`).toBe(esperada);
   }
   await expect(pagina.locator(".dm-cartao", { hasText: "I-303" }).locator(".dm-rodadas")).toContainText(
     "Sessão de ajustes",
   );
-  // Esperar Dependência não é Pendência: aparece à parte, como estado do cartão.
   const bloqueada = pagina.locator(".dm-cartao", { hasText: "Demanda I-302" });
   await expect(bloqueada).toContainText("bloqueada por I-301");
   await expect(pagina.locator(".dm-cartao .pill", { hasText: "bloqueada por" })).toHaveCount(1);

@@ -33,12 +33,38 @@ export {
   RodadaDemanda,
   TicketDemanda,
   TipoDemanda,
+  type FasePendencia,
   type TipoPendencia,
   type TrabalhoVivo,
   MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
+export { evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";
+export {
+  acrescentarAoPadraoGlobalDaEtapa,
+  ajustarSkillDaEtapaNoProjeto,
+  criarSkillDeConteudo,
+  desfazerAjusteDaSkillNoProjeto,
+  entregarSkillsDaExecucao,
+  exigirSkillRetiravelDaEtapa,
+  extrairSkillDoGit,
+  instalarSkillDaPasta,
+  instalarSkillDoGit,
+  lerAtribuicaoGravadaDaEtapa,
+  lerSkillDaPasta,
+  lerSkillInstalada,
+  lerSkillsEmbutidas,
+  listarCatalogo,
+  listarSkillsDaExecucao,
+  listarVersoesDoConteudo,
+  retirarDoPadraoGlobalDaEtapa,
+  salvarConteudoDaSkill,
+  skillsAtribuidasNaEtapa,
+  skillsEmbutidasDaEtapa,
+  type Skill,
+  type SkillEmbutida,
+} from "./skills/publico.ts";
 export {
   type MetricasDoProcesso,
   type OrigemDosFatos,

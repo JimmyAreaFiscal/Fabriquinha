@@ -3,7 +3,7 @@
  */
 export { type ContextoDaSessao, Execucao, type IdDaExecucao, type IdDaSessao, Sessao } from "./nucleo/sessao.ts";
 export type { FalhaDaExecucao } from "./nucleo/falha_da_execucao.ts";
-export type { FiltroDeSessoes } from "./armazenamento/sessoes_e_execucoes.ts";
+export { contextoDaExecucao, type FiltroDeSessoes } from "./armazenamento/sessoes_e_execucoes.ts";
 export type { RespostaAoDialogo } from "./aplicacao/motor_das_sessoes.ts";
 export type {
   ExecucaoAberta,

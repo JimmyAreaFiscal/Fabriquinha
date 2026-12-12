@@ -70,7 +70,7 @@ INSERT INTO persona (nome, papel, autor_nome, autor_email, prompt_base, modelo_p
 
 /** A versão do banco que entrega a persona na execução e a tabela das respostas automáticas. */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_ATRIBUICAO_POR_PERSONA = 66;
+export const VERSAO_DA_ATRIBUICAO_POR_PERSONA = 68;
 
 const MIGRACAO_DA_ATRIBUICAO_POR_PERSONA = `
 ALTER TABLE processo_do_trabalho ADD COLUMN persona_id INTEGER REFERENCES persona(id);
@@ -87,7 +87,7 @@ CREATE INDEX ix_resposta_automatica_processo ON resposta_automatica (processo_id
 
 /** A versão do banco que entrega a persona no commit do ticket (autor Git e trailers). */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_PERSONA_NO_COMMIT = 67;
+export const VERSAO_DA_PERSONA_NO_COMMIT = 69;
 
 const MIGRACAO_DA_PERSONA_NO_COMMIT = `
 ALTER TABLE commit_ticket_demanda ADD COLUMN persona_id INTEGER REFERENCES persona(id);

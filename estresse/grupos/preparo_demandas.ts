@@ -244,6 +244,7 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
       const plano = {
         demanda_id: id,
         criterios: CRITERIOS,
+        decisoes: [],
         rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "r1", e2e: false, criterios: [CRITERIOS[0]], depende: [] }],
         tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "t1", descricao: "d" }],
       };

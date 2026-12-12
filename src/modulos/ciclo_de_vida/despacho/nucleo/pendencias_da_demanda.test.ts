@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   AgregadoDemanda,
   type AcaoEsperada,
+  type FasePendencia,
   type Pendencia,
   type TipoPendencia,
   type TrabalhoVivo,
@@ -83,17 +84,24 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
   const tabela: {
     nome: string;
     pendencias: Pendencia[];
-    esperado: [TipoPendencia, string, AcaoEsperada, string, string];
+    esperado: [TipoPendencia, string, AcaoEsperada, string, string, FasePendencia];
   }[] = [
     {
       nome: "gate da demanda",
       pendencias: pendenciasDaDemanda(agregado("gate_demanda", {}, instante(1)), [], [], true),
-      esperado: ["gate_humano", "I-1", "decidir_gate", instante(1), "Aprovação da demanda aguarda decisão"],
+      esperado: ["gate_humano", "I-1", "decidir_gate", instante(1), "Aprovação da demanda aguarda decisão", "demanda"],
     },
     {
       nome: "gate do planejamento",
       pendencias: pendenciasDaDemanda(agregado("gate_planejamento", {}, instante(2)), [], [], true),
-      esperado: ["gate_humano", "I-1", "decidir_gate", instante(2), "Aprovação do planejamento aguarda decisão"],
+      esperado: [
+        "gate_humano",
+        "I-1",
+        "decidir_gate",
+        instante(2),
+        "Aprovação do planejamento aguarda decisão",
+        "planejamento",
+      ],
     },
     {
       nome: "gate do PR da rodada",
@@ -103,7 +111,14 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [pullRequest(9, 1)],
         true,
       ),
-      esperado: ["gate_humano", "I-1.R1", "decidir_gate", instante(3), "PR #9 da rodada aguarda decisão"],
+      esperado: [
+        "gate_humano",
+        "I-1.R1",
+        "decidir_gate",
+        instante(3),
+        "PR #9 da rodada aguarda decisão",
+        "desenvolvimento",
+      ],
     },
     {
       nome: "gate do PR da rodada sem PR registrado",
@@ -113,7 +128,14 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [],
         true,
       ),
-      esperado: ["gate_humano", "I-1.R1", "decidir_gate", instante(3), "PR da rodada aguarda decisão"],
+      esperado: [
+        "gate_humano",
+        "I-1.R1",
+        "decidir_gate",
+        instante(3),
+        "PR da rodada aguarda decisão",
+        "desenvolvimento",
+      ],
     },
     {
       nome: "item bloqueado pelo fim da Tentativa",
@@ -141,6 +163,7 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         "reabrir_com_instrucao",
         instante(5),
         "Tentativas esgotadas: o teste falha",
+        "desenvolvimento",
       ],
     },
     {
@@ -151,7 +174,7 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [],
         true,
       ),
-      esperado: ["item_bloqueado", "I-1.T1", "reabrir_com_instrucao", t0, "Tentativas esgotadas"],
+      esperado: ["item_bloqueado", "I-1.T1", "reabrir_com_instrucao", t0, "Tentativas esgotadas", "desenvolvimento"],
     },
     {
       nome: "diálogo do agente com a pergunta na hora dela",
@@ -161,7 +184,14 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [],
         true,
       ),
-      esperado: ["dialogo_do_agente", "I-1.T1", "responder", instante(7), "O agente pergunta: Qual ordem?"],
+      esperado: [
+        "dialogo_do_agente",
+        "I-1.T1",
+        "responder",
+        instante(7),
+        "O agente pergunta: Qual ordem?",
+        "desenvolvimento",
+      ],
     },
     {
       nome: "conversa da sessão viva",
@@ -171,7 +201,14 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [],
         true,
       ),
-      esperado: ["dialogo_do_agente", "I-1.T1", "responder", instante(7), "A conversa da sessão aguarda o Auditor"],
+      esperado: [
+        "dialogo_do_agente",
+        "I-1.T1",
+        "responder",
+        instante(7),
+        "A conversa da sessão aguarda o Auditor",
+        "desenvolvimento",
+      ],
     },
     {
       nome: "Ajustar Resultado aguardando o Auditor",
@@ -190,6 +227,7 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         "responder",
         instante(8),
         "A sessão de ajustes do resultado aguarda o Auditor",
+        "desenvolvimento",
       ],
     },
     {
@@ -210,6 +248,7 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         "reabrir_com_instrucao",
         instante(9),
         "A revisão integral não começou; veja o log do serviço (journalctl --user -u fabriquinha)",
+        "encerramento",
       ],
     },
     {
@@ -230,6 +269,7 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         "integrar_na_plataforma",
         instante(10),
         "Integrar o PR final #11 na plataforma",
+        "encerramento",
       ],
     },
     {
@@ -240,7 +280,14 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         [],
         true,
       ),
-      esperado: ["acao_externa", "I-1", "integrar_na_plataforma", instante(13), "Integrar o PR final na plataforma"],
+      esperado: [
+        "acao_externa",
+        "I-1",
+        "integrar_na_plataforma",
+        instante(13),
+        "Integrar o PR final na plataforma",
+        "encerramento",
+      ],
     },
     {
       nome: "despacho parado com o agendador desligado",
@@ -256,14 +303,15 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
         "executar",
         instante(14),
         "Ticket aberto e elegível, com o agendador desligado",
+        "desenvolvimento",
       ],
     },
   ];
   for (const { nome, pendencias, esperado } of tabela) {
-    const [tipo, item, acao_esperada, desde, motivo] = esperado;
+    const [tipo, item, acao_esperada, desde, motivo, fase] = esperado;
     assert.deepEqual(
       pendencias.map((p) => ({ ...p, item: p.item.toString() })),
-      [{ tipo, item, motivo, acao_esperada, desde }],
+      [{ tipo, item, motivo, acao_esperada, fase, desde }],
       nome,
     );
   }
@@ -363,5 +411,35 @@ test("motivoDaRevisaoParada: nada quando a demanda não está pronta para a revi
       agora,
     ),
     undefined,
+  );
+});
+
+test("a fase das Pendências que vêm da etapa do ticket segue a etapa dele", () => {
+  const planejarComDespachoParado = agregado("planejar", { tickets: [ticket(1, undefined, "aberto", "planejar")] });
+  assert.deepEqual(
+    comAgendadorDesligado(planejarComDespachoParado).map((p) => p.fase),
+    ["planejamento"],
+  );
+  const demandaBloqueada = agregado("entender_e_desenhar", {
+    tickets: [ticket(1, undefined, "falhou", "entender_e_desenhar")],
+  });
+  assert.deepEqual(
+    pendenciasDaDemanda(demandaBloqueada, [], [], true).map((p) => p.fase),
+    ["demanda"],
+  );
+  const revisaoBloqueada = agregado("revisar_demanda", {
+    tickets: [ticket(1, undefined, "falhou", "revisar_demanda")],
+  });
+  assert.deepEqual(
+    pendenciasDaDemanda(revisaoBloqueada, [], [], true).map((p) => p.fase),
+    ["encerramento"],
+  );
+});
+
+test("o diálogo vivo de um ticket que o agregado não tem fica no desenvolvimento", () => {
+  const ag = agregado("em_execucao", { rodadas: [rodada(1)] });
+  assert.deepEqual(
+    pendenciasDaDemanda(ag, [vivo(9)], [], true).map((p) => p.fase),
+    ["desenvolvimento"],
   );
 });

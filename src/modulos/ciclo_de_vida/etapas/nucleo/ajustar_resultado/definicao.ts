@@ -1,10 +1,10 @@
-// A definição do `ajustar_resultado`: a sessão do Auditor com o agente depois do PR reprovado.
 import { type DefinicaoDaEtapa, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_AJUSTAR_RESULTADO = {
   nome: "ajustar_resultado",
   objetivo: "Registrar os tickets corretivos do PR reprovado, sem mudar o código.",
   escopo: "rodada",
+  fase: "desenvolvimento",
   executor: "agente_interativo",
   evidencias: [],
   verificacoes: [],

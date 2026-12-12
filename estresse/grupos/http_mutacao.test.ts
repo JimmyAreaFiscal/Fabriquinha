@@ -14,6 +14,14 @@ test("semMedicao cita método e caminho das rotas POST e DELETE sem ação, e s�
   assert.ok(faltando.every((r) => !r.startsWith("GET ")));
 });
 
+test("semMedicao cobre as rotas PUT de skills", () => {
+  const faltando = semMedicao([{ metodo: "PUT", caminho: "/api/skills/:nome" }]);
+  assert.ok(faltando.includes("PUT /api/skills/atribuicoes"));
+  assert.ok(faltando.includes("PUT /api/projects/:projeto/skills"));
+  assert.ok(faltando.includes("POST /api/skills"));
+  assert.ok(!faltando.includes("PUT /api/skills/:nome"));
+});
+
 test("esperarMarcaDePreparacao devolve quando a marca aparece e falha no tempo limite", async () => {
   const dir = mkdtempSync(join(tmpdir(), "marca-"));
   try {

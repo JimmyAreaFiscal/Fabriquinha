@@ -10,11 +10,13 @@ import {
   lerPlanoGravado,
   Plano,
   PlanoProposto,
+  validarPlanoDaDemanda,
 } from "./plano.ts";
 
 const plano = (mudanca: Record<string, unknown> = {}) => ({
   demanda_id: "I-1",
   criterios: ["CA-1", "CA-2"],
+  decisoes: [],
   arquivos_previstos: ["src/a.ts"],
   rodadas: [
     {
@@ -168,6 +170,30 @@ test("inclusão: ticket sem rodada não é conferido contra a rodada", () => {
   assert.ok(
     PlanoProposto.safeParse(plano({ tickets: [{ ...tk(1), arquivos_previstos: ["a.ts"] }], rodadas: [] })).success,
   );
+});
+
+test("decisões: o plano sem o campo `decisoes` é recusado citando o campo", () => {
+  const { decisoes: _, ...semDecisoes } = plano();
+  recusa(semDecisoes, "decisoes");
+  assert.throws(
+    () => validarPlanoDaDemanda(semDecisoes, { id: "I-1", criteriosDaDefinicao: new Set(["CA-1", "CA-2"]) }),
+    /decisoes/,
+  );
+});
+
+test("decisões: lista vazia é aceita e cada item exige decisao, motivo e alternativas_descartadas", () => {
+  assert.ok(PlanoProposto.safeParse(plano({ decisoes: [] })).success);
+  const completa = { decisao: "duas rodadas", motivo: "separa a regra da tela", alternativas_descartadas: ["uma só"] };
+  assert.deepEqual(PlanoProposto.parse(plano({ decisoes: [completa] })).decisoes, [completa]);
+  for (const campo of ["decisao", "motivo", "alternativas_descartadas"]) {
+    const { [campo]: _, ...incompleta } = completa as Record<string, unknown>;
+    assert.ok(!PlanoProposto.safeParse(plano({ decisoes: [incompleta] })).success, campo);
+  }
+});
+
+test("leitor de plano gravado: plano gravado sem `decisoes` é lido com a lista vazia", () => {
+  const { decisoes: _, ...gravado } = planoComArquivos(["a.ts"], ["a.ts"], ["a.ts"]);
+  assert.deepEqual(lerPlanoGravado(gravado).decisoes, []);
 });
 
 test("leitor de plano gravado: plano antigo troca caminhos por arquivos_previstos e une os tickets em rodada e demanda", () => {
@@ -621,6 +647,7 @@ test("aprovação: materializa o plano como versão 1, com as rodadas do plano e
   const aprovado = PlanoProposto.parse({
     demanda_id: D,
     criterios: ["CA-1"],
+    decisoes: [],
     arquivos_previstos: ["a.ts", "b.ts"],
     rodadas: [
       {

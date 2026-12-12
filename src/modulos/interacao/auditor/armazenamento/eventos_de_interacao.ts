@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
+import type { EventoDeArtefato } from "../nucleo/abertura_de_artefato.ts";
 import type { EventoDeInteracao } from "../nucleo/interacao_do_auditor.ts";
 
 /** O período `[de, ate)` em instantes ISO UTC, e o projeto (sem ele, todos). */
@@ -11,11 +12,11 @@ interface FiltroDeEventosDeInteracao {
 }
 
 /**
- * Grava o evento de interação. Nunca lança: medir não pode quebrar a ação do Auditor, então a falha vai só para o log do
+ * Grava o evento de interação ou de artefato. Nunca lança: medir não pode quebrar a ação do Auditor, então a falha vai só para o log do
  * serviço e a gravação devolve `false`.
  * @testes os consumidores entram nos tickets seguintes
  */
-export function gravarEventoDeInteracao(banco: DatabaseSync, evento: EventoDeInteracao): boolean {
+export function gravarEventoDeInteracao(banco: DatabaseSync, evento: EventoDeInteracao | EventoDeArtefato): boolean {
   const { tipo, projeto, demanda, instante, ...dados } = evento;
   try {
     instrucaoPreparada(
@@ -30,23 +31,25 @@ export function gravarEventoDeInteracao(banco: DatabaseSync, evento: EventoDeInt
 }
 
 /**
- * Os eventos do período e do projeto, do mais antigo ao mais novo.
+ * O instante em que a medição começou.
  * @testes os consumidores entram nos tickets seguintes
  */
 export function inicioDaMedicao(banco: DatabaseSync): string {
   return String(instrucaoPreparada(banco, "SELECT instante FROM inicio_da_medicao WHERE id = 1").get()?.instante);
 }
 
-export function lerEventosDeInteracao(
+function lerEventosDosTipos<Evento>(
   banco: DatabaseSync,
   { de, ate, projeto }: FiltroDeEventosDeInteracao,
-): EventoDeInteracao[] {
+  tipos: readonly string[],
+): Evento[] {
   return instrucaoPreparada(
     banco,
     `SELECT tipo, dados, projeto, demanda, instante FROM eventos_de_interacao
-       WHERE instante >= ? AND instante < ? AND (? IS NULL OR projeto = ?) ORDER BY instante, id`,
+       WHERE instante >= ? AND instante < ? AND (? IS NULL OR projeto = ?)
+         AND tipo IN (SELECT value FROM json_each(?)) ORDER BY instante, id`,
   )
-    .all(de, ate, projeto ?? null, projeto ?? null)
+    .all(de, ate, projeto ?? null, projeto ?? null, JSON.stringify(tipos))
     .map(
       (linha) =>
         ({
@@ -55,6 +58,22 @@ export function lerEventosDeInteracao(
           demanda: linha.demanda,
           instante: linha.instante,
           ...(JSON.parse(String(linha.dados)) as object),
-        }) as EventoDeInteracao,
+        }) as Evento,
     );
+}
+
+/**
+ * Os eventos do chat (resposta a pergunta e mensagem livre) do período e do projeto, do mais antigo ao mais novo.
+ * @testes os consumidores entram nos tickets seguintes
+ */
+export function lerEventosDeInteracao(banco: DatabaseSync, filtro: FiltroDeEventosDeInteracao): EventoDeInteracao[] {
+  return lerEventosDosTipos(banco, filtro, ["resposta_a_pergunta", "mensagem_livre"]);
+}
+
+/**
+ * Os eventos de artefato (abertura e fim) do período e do projeto, do mais antigo ao mais novo.
+ * @testes os consumidores entram nos tickets seguintes
+ */
+export function lerEventosDeArtefato(banco: DatabaseSync, filtro: FiltroDeEventosDeInteracao): EventoDeArtefato[] {
+  return lerEventosDosTipos(banco, filtro, ["abertura_de_artefato", "fim_de_artefato"]);
 }
