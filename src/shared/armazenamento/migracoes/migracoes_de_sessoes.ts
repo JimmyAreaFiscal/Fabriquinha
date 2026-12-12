@@ -1,6 +1,8 @@
-// A migração do catálogo de preços, de Sessões (MELHORIAS §5.1, §9 e §13, item 2): o catálogo nasce vazio, e o Uso das
-// execuções ganha a referência do preço com que o custo foi estimado. É aditiva: o Uso já gravado fica sem referência
-// (o custo informado segue informado, e o desconhecido segue desconhecido), sem recálculo.
+/**
+ * As migrações de Sessões (MELHORIAS §5.1, §9 e §13, item 2). O catálogo de preços nasce vazio, e o Uso das execuções
+ * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
+ * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento.
+ */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
@@ -24,8 +26,52 @@ ALTER TABLE uso_modelo_execucao ADD COLUMN preco_id INTEGER REFERENCES preco_do_
   CHECK (preco_id IS NULL OR custo IS NOT NULL);
 `;
 
+/** A versão do banco que entrega as personas e as três personas padrão. */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DAS_PERSONAS = 64;
+
+const MIGRACAO_DAS_PERSONAS = `
+CREATE TABLE persona (
+    id              INTEGER PRIMARY KEY,
+    nome            TEXT NOT NULL CHECK (length(nome) > 0),
+    papel           TEXT NOT NULL CHECK (length(papel) > 0),
+    autor_nome      TEXT NOT NULL CHECK (length(autor_nome) > 0),
+    autor_email     TEXT NOT NULL CHECK (length(autor_email) > 0),
+    prompt_base     TEXT NOT NULL CHECK (length(prompt_base) > 0),
+    modelo_provedor TEXT NOT NULL CHECK (length(modelo_provedor) > 0),
+    modelo_nome     TEXT NOT NULL CHECK (length(modelo_nome) > 0),
+    effort          TEXT NOT NULL CHECK (effort IN ('off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'))
+  );
+CREATE UNIQUE INDEX persona_nome_unico ON persona (nome COLLATE NOCASE);
+CREATE TABLE alteracao_persona (
+    id             INTEGER PRIMARY KEY,
+    persona_id     INTEGER NOT NULL REFERENCES persona(id),
+    campo          TEXT NOT NULL CHECK (campo IN ('papel', 'autor_git', 'prompt_base', 'modelo', 'effort')),
+    valor_anterior TEXT NOT NULL,
+    valor_novo     TEXT NOT NULL,
+    alterada_em    TEXT NOT NULL
+  );
+CREATE INDEX alteracao_persona_da_persona ON alteracao_persona (persona_id, id);
+INSERT INTO persona (nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort) VALUES
+  ('Desenvolvimento', 'Planeja e implementa as mudanças, resolve conflitos e ajusta o resultado', 'Desenvolvimento',
+   'desenvolvimento@fabriquinha.local',
+   'Você é a pessoa de Desenvolvimento: planeja e implementa com a menor mudança que resolve a demanda, com testes.',
+   'claude-bridge', 'claude-sonnet-5-5', 'medium'),
+  ('Revisão', 'Revisa as rodadas e as demandas contra os critérios de aceite', 'Revisão',
+   'revisao@fabriquinha.local',
+   'Você é a pessoa de Revisão: confere o que foi feito contra os critérios de aceite e aponta o que falta ou sobra.',
+   'claude-bridge', 'claude-opus-5-5', 'medium'),
+  ('Encerramento', 'Encerra as rodadas, entregando o que foi aprovado', 'Encerramento',
+   'encerramento@fabriquinha.local',
+   'Você é a pessoa de Encerramento: fecha a rodada aprovada e entrega o resultado sem alterar o que foi revisado.',
+   'claude-bridge', 'claude-sonnet-5-5', 'low');
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
-  migracoes: [{ versao: VERSAO_DO_CATALOGO_DE_PRECOS, migracao: MIGRACAO_DO_CATALOGO_DE_PRECOS }],
+  migracoes: [
+    { versao: VERSAO_DO_CATALOGO_DE_PRECOS, migracao: MIGRACAO_DO_CATALOGO_DE_PRECOS },
+    { versao: VERSAO_DAS_PERSONAS, migracao: MIGRACAO_DAS_PERSONAS },
+  ],
 };

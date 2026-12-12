@@ -1,4 +1,6 @@
-// Rotas da configuração SDLC chamadas como o servidor as chama, contra um banco de verdade.
+/**
+ * Rotas da configuração SDLC chamadas como o servidor as chama, contra um banco de verdade.
+ */
 import type { AmbientesDoServico } from "../rotas.ts";
 import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
@@ -46,7 +48,6 @@ async function chamar(metodo: string, caminho: string, corpo?: unknown): Promise
     } catch (erro) {
       return traduzir(erro);
     }
-    // CA-3: o corpo 2xx em JSON passa pelo schema do contrato da rota; sem schema, o teste nomeia a rota.
     if (valor !== undefined) {
       assert.ok(rota.resposta, `${rota.metodo} ${rota.caminho} sem schema de resposta em contrato/`);
       rota.resposta.parse(valor);
@@ -63,9 +64,7 @@ const valida = () => ({
   chave_sonarqube: "chave",
   raiz_git: "/repo/loja",
   hospedagem: "github",
-  etapas: [
-    { etapa: "planejar", configuracao_agente: { modelo: { provedor: "anthropic", nome: "claude" }, effort: "high" } },
-  ],
+  etapas: [{ etapa: "planejar", persona_id: 1, effort: "high" }],
   verificacoes: {
     preparacao: ["npm ci"],
     instalacao: [],
@@ -100,7 +99,16 @@ test("GET sem configuração devolve o Projeto do banco com verificações vazia
       chave_sonarqube: "chave",
       raiz_git: "/repo/loja",
       hospedagem: "github",
-      etapas: [],
+      etapas: [
+        { etapa: "ajustar_resultado", persona_id: 1 },
+        { etapa: "encerrar_rodada", persona_id: 3 },
+        { etapa: "implementar", persona_id: 1 },
+        { etapa: "planejar", persona_id: 1 },
+        { etapa: "resolver_conflito", persona_id: 1 },
+        { etapa: "revisar_demanda", persona_id: 2 },
+        { etapa: "revisar_rodada", persona_id: 2 },
+      ],
+      persona_auditor_automatico: 1,
       verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
     },
   });
@@ -113,10 +121,12 @@ test("POST grava com o nome do caminho e o GET devolve o gravado", async () => {
   assert.deepEqual(await chamar("GET", URL), { configurada: true, configuracao: resposta.configuracao });
 });
 
-test("POST mantém etapas e preparação gravadas no cadastro", async () => {
+test("POST mantém a alocação das personas e a preparação gravadas no cadastro", async () => {
   const cadastrado = {
     ...montarDemandasDoBanco(banco).projeto("loja"),
-    etapas: [{ etapa: "implementar" as const, configuracao_agente: { effort: "low" as const } }],
+    etapas: [{ etapa: "implementar" as const, persona_id: 2, effort: "low" as const }],
+    persona_auditor_automatico: 3,
+    effort_auditor_automatico: "high" as const,
     verificacoes: {
       ...montarDemandasDoBanco(banco).projeto("loja").verificacoes,
       preparacao: ["echo cadastro", "npm ci"],
@@ -128,9 +138,15 @@ test("POST mantém etapas e preparação gravadas no cadastro", async () => {
   const esperado = {
     ...valida(),
     nome: "loja",
-    etapas: cadastrado.etapas,
+    etapas: montarDemandasDoBanco(banco).projeto("loja").etapas,
+    persona_auditor_automatico: 3,
+    effort_auditor_automatico: "high",
     verificacoes: { ...valida().verificacoes, preparacao: cadastrado.verificacoes.preparacao },
   };
+  assert.deepEqual(
+    esperado.etapas.find(({ etapa }) => etapa === "implementar"),
+    { etapa: "implementar", persona_id: 2, effort: "low" },
+  );
   assert.deepEqual(resposta, { configurada: true, configuracao: esperado });
   assert.deepEqual(montarDemandasDoBanco(banco).projeto("loja"), esperado);
 });
@@ -150,19 +166,19 @@ test("404 quando o projeto não existe, na leitura e na gravação", async () =>
 
 test("422 com a orientação no campo, sem gravar", async () => {
   await recusa(
-    { ...valida(), etapas: [{ etapa: "planejar", configuracao_agente: { effort: "ultra" } }] },
-    "etapas[0].configuracao_agente.effort",
+    { ...valida(), etapas: [{ etapa: "planejar", persona_id: 1, effort: "ultra" }] },
+    "etapas[0].effort",
     "use um valor do domínio: off, minimal",
   );
   await recusa({ ...valida(), hospedagem: "svn" }, "hospedagem", "preencha este campo");
   await recusa(
-    { ...valida(), etapas: [{ etapa: "planejar", configuracao_agente: { modelo: { provedor: "anthropic" } } }] },
-    "etapas[0].configuracao_agente.modelo.nome",
-    "informe provedor e nome do modelo juntos ou nenhum",
+    { ...valida(), etapas: [{ etapa: "planejar", persona_id: 0 }] },
+    "etapas[0].persona_id",
+    "preencha este campo",
   );
   await recusa(
-    { ...valida(), etapas: [{ etapa: "planejar", configuracao_agente: { modelo: { provedor: "a", nome: "" } } }] },
-    "etapas[0].configuracao_agente.modelo.nome",
+    { ...valida(), etapas: [{ etapa: "encerrar_demanda", persona_id: 1 }] },
+    "etapas[0].etapa",
     "preencha este campo",
   );
   await recusa(

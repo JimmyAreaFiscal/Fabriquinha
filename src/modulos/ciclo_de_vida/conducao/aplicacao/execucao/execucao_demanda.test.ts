@@ -76,7 +76,7 @@ const execucaoVivaDoToken = (banco: DatabaseSync, token: string): string | undef
     ?.execucoes.find((e) => e.fim == null)?.id;
 
 const em = "2026-01-01T00:00:00.000Z";
-const MODELO_DA_ETAPA = { provedor: "anthropic", nome: "claude-etapa" };
+const MODELO_DA_ETAPA = { provedor: "claude-bridge", nome: "claude-sonnet-5-5" };
 const temporario = mkdtempSync(join(tmpdir(), "fabriquinha-exec-demanda-"));
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
@@ -94,7 +94,7 @@ after(() => {
 });
 
 interface Opcoes {
-  etapas?: { etapa: string; configuracao_agente?: ConfiguracaoAgente }[];
+  etapas?: { etapa: string; persona_id: number; effort?: ConfiguracaoAgente["effort"] }[];
   /** O serviço cria a worktree da demanda (ticket global); senão ela já existe, para os tickets de rodada. */
   semWorktree?: boolean;
   /** Comando de preparação da worktree (padrão `true`). */
@@ -281,14 +281,14 @@ test("CA-2: retomar o ticket usa a mesma sessão e passa o identificador ao pi",
 
 test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", async () => {
   const { banco, sessoes, registro } = await cenario({
-    etapas: [{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA, effort: "low" } }],
+    etapas: [{ etapa: "implementar", persona_id: 1, effort: "low" }],
   });
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
   assert.deepEqual(sessoes(2).execucoes[0]?.configuracao_agente, { modelo: MODELO_DA_ETAPA, effort: "high" });
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
-    ["anthropic", "claude-etapa", "high"],
+    ["claude-bridge", "claude-sonnet-5-5", "high"],
   );
 });
 
@@ -298,7 +298,7 @@ test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo
   t.after(() => {
     if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
   });
-  for (const etapas of [[{ etapa: "implementar", configuracao_agente: { modelo: MODELO_DA_ETAPA } }], []]) {
+  for (const etapas of [[{ etapa: "implementar", persona_id: 1 }], []]) {
     const { banco, registro, piFalso } = await cenario({ etapas });
     piFalso.roteirizar([
       {
@@ -326,21 +326,24 @@ test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo
       .fim;
     const triagem = registro().find((r) => r.evento === "chamada_unica");
     const argv = triagem?.argv ?? [];
-    assert.equal(
-      argv.includes("--model") ? valorDe(argv, "--model") : undefined,
-      etapas[0] && "anthropic/claude-etapa",
-    );
+    assert.equal(argv.includes("--model") ? valorDe(argv, "--model") : undefined, "claude-bridge/claude-sonnet-5-5");
     assert.match(String(triagem?.argv?.at(-1)), /Ticket I-1\.T2, etapa implementar/);
     assert.deepEqual(registro().find((r) => r.comando?.type === "extension_ui_response")?.comando?.value, "Sim");
   }
 });
 
-test("CA-4: sem modelo nem effort, nada é gravado e o pi roda com o padrão", async () => {
+test("a etapa padrão usa o modelo e o effort da persona alocada", async () => {
   const { banco, sessoes, registro } = await cenario();
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
-  assert.equal(sessoes(1).execucoes[0]?.configuracao_agente, undefined);
+  assert.deepEqual(sessoes(1).execucoes[0]?.configuracao_agente, {
+    modelo: MODELO_DA_ETAPA,
+    effort: "medium",
+  });
   const argv = registro()[0]?.argv ?? [];
-  for (const opcao of ["--provider", "--model", "--thinking"]) assert.equal(argv.includes(opcao), false);
+  assert.deepEqual(
+    [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
+    ["claude-bridge", "claude-sonnet-5-5", "medium"],
+  );
 });
 
 test("CA-5: ticket de rodada roda na worktree da rodada", async () => {

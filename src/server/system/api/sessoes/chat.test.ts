@@ -251,6 +251,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "loja",
+    persona_auditor_automatico: 1,
     raiz_git: join(base, "repo"),
     hospedagem: "github",
     etapas: [],

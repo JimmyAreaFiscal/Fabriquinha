@@ -8,6 +8,10 @@ import { catalogoDaEtapa, EtapaTicket } from "../../../etapas/publico.ts";
 import { skillsEmbutidasDaEtapa } from "../../../skills/publico.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 import { HarnessPi, skillDoTipo } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
+import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
+import { alterarPersona } from "../../../../sessoes/publico.ts";
+import { projetosCadastrados } from "../projetos_cadastrados.ts";
 import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "fabriquinha-pi-do-auditor-"));
@@ -69,4 +73,79 @@ test("pacote real: toda skill de agente do catálogo existe, em todas as etapas"
     assert.deepEqual(skillsEmbutidasDaEtapa(etapa), doCatalogo, `skills do catálogo para ${etapa}`);
     for (const skill of doCatalogo) assert.ok(existsSync(join(PACOTE, "skills", skill)), `${skill} falta no pacote`);
   }
+});
+
+const abrirBancoTemporario = fabricaDeBancosTemporarios();
+const PERSONA_DESENVOLVIMENTO = 1;
+const PERSONA_REVISAO = 2;
+
+function argumentosDoTicketDoProjeto(
+  banco: ReturnType<typeof abrirBancoTemporario>["banco"],
+  ticketLancado: TicketDemanda,
+): string[] {
+  const { etapas } = projetosCadastrados().projetoExistente(banco, "loja");
+  return argumentosDoAgenteDoTicket({ ...base, ticket: ticketLancado, etapasDoProjeto: etapas });
+}
+
+function bancoComProjetoAlocado(etapas: { etapa: string; persona_id: number; effort?: "high" }[]) {
+  const { banco } = abrirBancoTemporario();
+  registrarProjeto(banco, {
+    nome: "loja",
+    branch_base: "main",
+    chave_sonarqube: "k",
+    raiz_git: "/nao/existe",
+    hospedagem: "github",
+    etapas,
+    verificacoes: {
+      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+    },
+  });
+  return banco;
+}
+
+test("o modelo e o effort da persona alocada vão ao pi quando o ticket e a alocação não dizem nada (CA-4)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "revisar_rodada", persona_id: PERSONA_REVISAO }]);
+  const args = argumentosDoTicketDoProjeto(banco, ticket({ etapa: "revisar_rodada" }));
+  assert.deepEqual(
+    [flags(args, "--provider"), flags(args, "--model"), flags(args, "--thinking")],
+    [["claude-bridge"], ["claude-opus-5-5"], ["medium"]],
+  );
+});
+
+test("a sobreposição de effort da alocação vence o effort da persona, e o modelo segue o da persona (CA-5)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO, effort: "high" }]);
+  const args = argumentosDoTicketDoProjeto(banco, ticket());
+  assert.deepEqual([flags(args, "--model"), flags(args, "--thinking")], [["claude-sonnet-5-5"], ["high"]]);
+});
+
+test("o modelo e o effort do ticket vencem os da persona (CA-6)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO, effort: "high" }]);
+  const doTicket = ticket({
+    configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" }, effort: "low" },
+  });
+  const args = argumentosDoTicketDoProjeto(banco, doTicket);
+  assert.deepEqual([flags(args, "--model"), flags(args, "--thinking")], [["claude-opus-5-5"], ["low"]]);
+});
+
+test("trocar o modelo da persona vale para o próximo ticket (CA-8)", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_DESENVOLVIMENTO }]);
+  assert.deepEqual(flags(argumentosDoTicketDoProjeto(banco, ticket()), "--model"), ["claude-sonnet-5-5"]);
+  alterarPersona(
+    banco,
+    PERSONA_DESENVOLVIMENTO,
+    { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } },
+    "2026-12-08T10:00:00.000Z",
+  );
+  assert.deepEqual(flags(argumentosDoTicketDoProjeto(banco, ticket()), "--model"), ["claude-opus-5-5"]);
+});
+
+test("o projeto conduzido traz a persona alocada de cada etapa com a configuração já combinada", () => {
+  const banco = bancoComProjetoAlocado([{ etapa: "implementar", persona_id: PERSONA_REVISAO, effort: "high" }]);
+  const { etapas } = projetosCadastrados().projetoExistente(banco, "loja");
+  const implementar = etapas.find((e) => e.etapa === "implementar");
+  assert.partialDeepStrictEqual(implementar, {
+    persona_id: PERSONA_REVISAO,
+    configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" }, effort: "high" },
+  });
 });

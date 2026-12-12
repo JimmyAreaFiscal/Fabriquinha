@@ -1,6 +1,3 @@
-// Configuração SDLC do projeto (seção 7.1): abrir, editar, salvar e recarregar sem apagar as etapas e a preparação, que
-// são do cadastro; erros no campo certo; Adicionar e Remover; projeto sem configuração; celular de 375 px; a branch base
-// compartilhada com o cadastro do projeto na Configuração; e a preparação do cadastro, que o fluxo da demanda roda.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -10,15 +7,11 @@ import { expect, projeto, test } from "../apoio.ts";
 import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 /** A linha de `configuracao_etapa_projeto` da etapa `planejar` e a mesma etapa como o cadastro do projeto a entrega. */
-const PLANEJAR = { etapa: "planejar", modelo_provedor: "anthropic", modelo_nome: "claude-opus-5-5", effort: "high" };
-const PLANEJAR_DO_CADASTRO = {
-  etapa: "planejar",
-  configuracao_agente: { modelo: { provedor: "anthropic", nome: "claude-opus-5-5" }, effort: "high" },
-};
+const PLANEJAR = { etapa: "planejar", persona_id: 2, effort: "high" };
 
 /**
  * A configuração SDLC do projeto `loja`, com todos os grupos e duas linguagens; a segunda não tem E2E. A etapa
- * `planejar`, gravada pelo cadastro do projeto, tem modelo e effort.
+ * `planejar`, gravada pelo cadastro do projeto, tem persona e effort.
  */
 function configurar(raiz: string): void {
   const banco = abrirBancoDaFabriquinha(raiz);
@@ -30,7 +23,7 @@ function configurar(raiz: string): void {
       chave_sonarqube: "loja",
       raiz_git: realpathSync(join(raiz, "loja")),
       hospedagem: "github",
-      etapas: [PLANEJAR_DO_CADASTRO],
+      etapas: [PLANEJAR],
       verificacoes: {
         fitness: [{ nome: "cobertura", comando: "npm run cobertura", descricao: "Rotas novas com cobertura mínima." }],
         linguagens: [
@@ -52,7 +45,7 @@ function etapasGravadas(raiz: string): unknown[] {
   const banco = abrirBancoDaFabriquinha(raiz);
   const etapas = banco
     .prepare(
-      "SELECT etapa, modelo_provedor, modelo_nome, effort FROM configuracao_etapa_projeto WHERE projeto = 'loja'",
+      "SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = 'loja' AND etapa = 'planejar'",
     )
     .all()
     .map((l) => ({ ...l }));
@@ -70,7 +63,6 @@ test("abre a configuração sem as etapas, adiciona e remove linhas, salva a bra
   await expect(pagina).toHaveTitle("Configuração SDLC · Fabriquinha");
   for (const grupo of ["Projeto", "Fitness", "Linguagens", "E2E", "Globs"])
     await expect(pagina.getByRole("region", { name: grupo })).toBeVisible();
-  // O modelo e o effort de cada etapa e a preparação da worktree se editam só no cadastro do projeto, na Configuração.
   await expect(pagina.getByRole("region")).toHaveCount(5);
   await expect(pagina.locator("main")).not.toContainText(/Etapas|Preparação|tela legada/);
   await expect(pagina.locator("main select")).toHaveCount(0);
@@ -144,7 +136,6 @@ test("o erro aparece sob o controle sem deslocar a linha", async ({ pagina, fabr
   await pagina.goto(`${fabriquinha.base}/projects/loja/sdlc`);
   const remover = pagina.getByRole("region", { name: "E2E" }).getByRole("button", { name: "Remover" });
   const codigo = pagina.getByLabel("Código de falha");
-  // Distância entre o botão e o controle da mesma linha: a rolagem da página não a altera.
   const distancia = async () => ((await remover.boundingBox())?.y ?? 0) - ((await codigo.boundingBox())?.y ?? 0);
   const antes = await distancia();
   await codigo.fill("0");
@@ -216,7 +207,6 @@ test("a branch base é a mesma na configuração SDLC e no cadastro do projeto, 
   for (const branch of ["release", "main"]) {
     execFileSync("git", ["push", "-q", "origin", `main:refs/heads/${branch}`], { cwd: repo, stdio: "pipe" });
   }
-  // O cadastro do projeto confere o remoto: um `origin` de cara GitHub, desviado para o bare local por `insteadOf`.
   const bare = join(fabriquinha.raiz, "origin.git");
   const github = "https://github.com/dono/loja.git";
   execFileSync("git", ["remote", "set-url", "origin", github], { cwd: repo, stdio: "pipe" });
@@ -248,7 +238,6 @@ test("a preparação salva no cadastro do projeto é a que o fluxo da demanda ro
   configurar(fabriquinha.raiz);
   const repo = join(fabriquinha.raiz, "loja");
   execFileSync("git", ["push", "-q", "origin", "main:refs/heads/develop"], { cwd: repo, stdio: "pipe" });
-  // O cadastro do projeto confere o remoto: um `origin` de cara GitHub, desviado para o bare local por `insteadOf`.
   const github = "https://github.com/dono/loja.git";
   execFileSync("git", ["remote", "set-url", "origin", github], { cwd: repo, stdio: "pipe" });
   execFileSync("git", ["config", `url.${join(fabriquinha.raiz, "origin.git")}.insteadOf`, github], {

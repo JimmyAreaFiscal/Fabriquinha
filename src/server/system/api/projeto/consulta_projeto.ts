@@ -1,5 +1,7 @@
-// A consulta da página do projeto: as demandas com as rodadas e os tickets, montadas no contrato da API
-// (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
+/**
+ * A consulta da página do projeto: as demandas com as rodadas e os tickets, montadas no contrato da API
+ * (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
@@ -7,12 +9,15 @@ import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import {
   type CatalogoDoCicloDeVida,
   type CicloDeVida,
+  type ConfiguracaoAgente,
   Endereco,
+  type EtapaTicket,
   EstadoDemanda,
   type ResumoDaDemanda,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { prDoEspaco } from "../../../../modulos/repositorio/publico.ts";
-import type { GestaoDeDemandas, Projeto } from "../../../../modulos/demandas/publico.ts";
+import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
+import { buscarPersona } from "../../../../modulos/sessoes/publico.ts";
 import type { DemandaDoProjeto, FiltroDoProjeto, ListaDoProjeto } from "../contrato/projeto.ts";
 import { sessaoDeCadaTicketDasDemandas, sessoesDasDemandas, ticketsComPiAtivo } from "../sessoes/historico_demanda.ts";
 import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "../demandas/leituras/predecessoras.ts";
@@ -51,7 +56,7 @@ export function estadoNaLinhaDoTempo(
 /** O que as leituras em lote trazem para montar a linha de uma demanda. */
 interface LeiturasDoProjeto {
   cicloDeVida: CicloDeVida;
-  etapas: Projeto["etapas"];
+  etapas: readonly { etapa: EtapaTicket; configuracao_agente?: ConfiguracaoAgente }[];
   predecessoras: ReturnType<typeof predecessorasDasDemandas>;
   sessoes: ReturnType<typeof sessaoDeCadaTicketDasDemandas>;
   comPiAtivo: ReadonlySet<string>;
@@ -62,7 +67,6 @@ function demandaDoProjeto(ag: ResumoDaDemanda, leituras: LeiturasDoProjeto): Dem
   const { id } = ag.demanda;
   const catalogo = leituras.cicloDeVida.etapas();
   const rodada = (rodada_id: number) => Endereco.daRodada(id, rodada_id).toString();
-  // Com mais de uma sessão no ticket, vale a mais recente, como na página da demanda.
   const sessoes = encontrado(leituras.sessoes.get(id), `a demanda ${id} não foi lida`, "recarregue");
   return {
     id,
@@ -87,7 +91,6 @@ function demandaDoProjeto(ag: ResumoDaDemanda, leituras: LeiturasDoProjeto): Dem
       };
     }),
     tickets: ag.tickets.map((t) => {
-      // O modelo do ticket, senão o da Etapa no projeto (D07).
       const { modelo } = catalogo.configuracaoDoAgente({
         ticket: t.configuracao_agente,
         etapaDoProjeto: leituras.etapas.find((e) => e.etapa === t.etapa)?.configuracao_agente,
@@ -141,11 +144,20 @@ export function consultarProjeto(
     const naoTerminadas = resumos.filter((ag) => !cicloDaDemanda.ehTerminal(ag.demanda.estado));
     const leituras: LeiturasDoProjeto = {
       cicloDeVida,
-      etapas: projeto.etapas,
+      etapas: projeto.etapas.map((etapa) => {
+        const persona = encontrado(
+          buscarPersona(banco, etapa.persona_id),
+          `a persona ${String(etapa.persona_id)} não existe`,
+          "recarregue",
+        );
+        return {
+          etapa: etapa.etapa,
+          configuracao_agente: { modelo: persona.modelo, effort: etapa.effort ?? persona.effort },
+        };
+      }),
       predecessoras: predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, ids),
       sessoes: sessaoDeCadaTicketDasDemandas(banco, ids),
       comPiAtivo: ticketsComPiAtivo(banco),
-      // A demanda encerrada não espera ninguém.
       pendencias: pendenciasDasDemandas(
         cicloDeVida,
         gestaoDeDemandas,

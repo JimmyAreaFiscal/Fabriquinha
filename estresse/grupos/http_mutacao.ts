@@ -1,3 +1,10 @@
+/**
+ * Grupo do estresse das rotas POST, PATCH e DELETE de `ROTAS`: uma ação por rota. Cada chamada age sobre um registro próprio do
+ * `Preparo`, já no estado que a rota exige (CA-2); a primeira chamada de uma ação prepara os registros de todas de uma vez,
+ * e o cronômetro só começa depois (a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
+ * corpo. Toda resposta é lida em busca de SQLITE_BUSY / "database is locked" (CA-3), e o status e o efeito gravado são
+ * conferidos (CA-2, CA-4). O pi é o falso do ambiente ($FABRIQUINHA_PI): nenhuma rota aqui inicia o `pi` real (CA-6).
+ */
 import { Buffer } from "node:buffer";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -13,10 +20,11 @@ import { CHAMADAS } from "../medir.ts";
 import { criarPreparo } from "./preparo_demandas.ts";
 import { buscarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { conteudoDeSkill, instalarSkillDeConteudo } from "./skills_do_estresse.ts";
+import { buscarPersona, criarPersona } from "../../src/modulos/sessoes/publico.ts";
 
-/** Uma rota POST ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
+/** Uma rota POST, PATCH ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoMutacao {
-  metodo: "POST" | "PUT" | "DELETE";
+  metodo: "POST" | "PUT" | "PATCH" | "DELETE";
   /** O padrão de `ROTAS`, que é o nome da ação na tabela. */
   caminho: string;
   /** Orçamento de p95 em ms: 3× o maior p95 medido em quatro execuções completas do grupo nesta máquina (Linux, Node 22, SQLite local), com o piso `PISO_ORCAMENTO`, para não virar teste instável. */
@@ -74,7 +82,7 @@ function conferir(esperado: unknown, atual: unknown, oQue: string): void {
   if (esperado !== atual) throw new Error(`${oQue}: esperado ${String(esperado)}, gravado ${String(atual)}`);
 }
 
-/** Semeia o ambiente e devolve uma ação por rota POST e DELETE. O orçamento de cada uma fica ao lado dela. */
+/** Semeia o ambiente e devolve uma ação por rota POST, PATCH e DELETE. O orçamento de cada uma fica ao lado dela. */
 export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
   const preparo = await criarPreparo(amb);
   const gh = join(amb.raiz, "bin", "gh");
@@ -131,7 +139,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
 
   /** `preparar` roda uma vez por chamada, todas na primeira; `montar` descreve o pedido de cada registro. */
   function acao<T>(
-    metodo: "POST" | "PUT" | "DELETE",
+    metodo: "POST" | "PUT" | "PATCH" | "DELETE",
     caminho: string,
     orcamento: number,
     preparar: () => T | Promise<T>,
@@ -183,6 +191,13 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     await exigirGit(repo, "remote", "set-url", "origin", url);
     await exigirGit(repo, "config", `url.${join(dirname(repo), "origin.git")}.insteadOf`, url);
     return repo;
+  };
+  const personaDeEstresse = {
+    papel: "persona do estresse",
+    autor_git: { nome: "Estresse", email: "estresse@fabriquinha.local" },
+    prompt_base: "Persona do estresse.",
+    modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+    effort: "low",
   };
   const raizDe = (nome: string) => buscarProjeto(banco, nome)?.raiz_git ?? "";
   const skillAtribuivel = "estresse-atribuivel";
@@ -426,6 +441,31 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     ),
     acao(
       "POST",
+      "/api/personas",
+      30,
+      () => novo(),
+      (numero) => ({
+        url: "/api/personas",
+        corpo: { ...personaDeEstresse, nome: `Estresse ${String(numero)}` },
+        status: 200,
+      }),
+    ),
+    acao(
+      "PATCH",
+      "/api/personas/:id",
+      30,
+      () => criarPersona(banco, { ...personaDeEstresse, nome: `Alteravel ${String(novo())}` }).id,
+      (id) => ({
+        url: `/api/personas/${String(id)}`,
+        corpo: { effort: "high" },
+        status: 200,
+        efeito: () => {
+          conferir("high", buscarPersona(banco, id)?.effort, `effort da persona ${String(id)}`);
+        },
+      }),
+    ),
+    acao(
+      "POST",
       "/api/sessoes/:sessao/mensagens",
       200,
       () => preparo.sessaoParada(),
@@ -515,7 +555,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
   ];
 }
 
-/** As rotas POST e DELETE de `ROTAS` que nenhuma ação mede, como `POST /caminho`; vazio quando a cobertura está completa. */
+/** As rotas POST, PATCH e DELETE de `ROTAS` que nenhuma ação mede, como `POST /caminho`; vazio quando a cobertura está completa. */
 export function semMedicao(acoes: readonly Pick<AcaoMutacao, "metodo" | "caminho">[]): string[] {
   const medidas = new Set(acoes.map((a) => `${a.metodo} ${a.caminho}`));
   return ROTAS.filter((r) => r.metodo !== "GET")

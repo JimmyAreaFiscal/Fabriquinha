@@ -1,6 +1,6 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
- * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 64 cria as tabelas
+ * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
  * do catálogo de skills e recusa origem e versão inválidas.
  */
 import assert from "node:assert/strict";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 64],
+    [52, 66],
   );
   banco.close();
 });
@@ -55,7 +55,7 @@ const bancoComSkills = (): DatabaseSync => {
   return banco;
 };
 
-test("a 64 cria as tabelas do catálogo de skills", () => {
+test("a 66 cria as tabelas do catálogo de skills", () => {
   const banco = bancoComSkills();
   const tabelas = banco
     .prepare(
@@ -71,11 +71,11 @@ test("a 64 cria as tabelas do catálogo de skills", () => {
     "skill_padrao_etapa",
     "versao_skill_conteudo",
   ]);
-  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 64);
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 66);
   banco.close();
 });
 
-test("a 64 aceita uma skill de cada origem e recusa origem e combinações inválidas", () => {
+test("a 66 aceita uma skill de cada origem e recusa origem e combinações inválidas", () => {
   const banco = bancoComSkills();
   const inserir = banco.prepare(
     "INSERT INTO skill (nome, origem, url, ref, caminho, commit_congelado) VALUES (?, ?, ?, ?, ?, ?)",
@@ -93,7 +93,7 @@ test("a 64 aceita uma skill de cada origem e recusa origem e combinações invá
   banco.close();
 });
 
-test("a 64 recusa versão de conteúdo e SHA-256 inválidos", () => {
+test("a 66 recusa versão de conteúdo e SHA-256 inválidos", () => {
   const banco = bancoComSkills();
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('checklist-pr', 'conteudo')");
   const inserir = banco.prepare(
@@ -108,7 +108,7 @@ test("a 64 recusa versão de conteúdo e SHA-256 inválidos", () => {
   banco.close();
 });
 
-test("a 64 recusa etapa e ação inválidas nas atribuições e versão vazia no registro da execução", () => {
+test("a 66 recusa etapa e ação inválidas nas atribuições e versão vazia no registro da execução", () => {
   const banco = bancoComSkills();
   cadastrarProjetoLoja(banco);
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('checklist-pr', 'conteudo')");

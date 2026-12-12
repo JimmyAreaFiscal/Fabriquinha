@@ -1,6 +1,8 @@
-// Peças comuns do cliente (F7 §4.4) como funções puras que devolvem HTML: a navegação fixa, a página não encontrada e
-// os formatos que mais de uma tela usa (rótulos, caminhos, datas, números). O texto que vem do servidor passa sempre
-// por `escapar`.
+/**
+ * Peças comuns do cliente (F7 §4.4) como funções puras que devolvem HTML: a navegação fixa, a página não encontrada e
+ * os formatos que mais de uma tela usa (rótulos, caminhos, datas, números). O texto que vem do servidor passa sempre
+ * por `escapar`.
+ */
 import type { EstadoTicket } from "../../../modulos/ciclo_de_vida/publico.ts";
 import type { Instante } from "../../../shared/nucleo/primitivos.ts";
 import type { Modelo, ModoTrabalho } from "../../../modulos/sessoes/publico.ts";
@@ -59,12 +61,6 @@ export const nomeDoModelo = (m: Modelo): string => `${m.provedor} / ${m.nome}`;
 /** O nome do modelo na página: numa linha só, cortado com reticências se faltar espaço, e inteiro no `title`. */
 export const rotuloDoModelo = (nome: string): string =>
   `<span class="modelo" title="${escapar(nome)}">${escapar(nome)}</span>`;
-
-/** O valor de um seletor de modelo (`provedor/nome`) como o corpo de C20, ou `null` para o padrão da etapa. */
-export function modeloDoSeletor(valor: string): Modelo | null {
-  const corte = valor.indexOf("/");
-  return corte > 0 ? { provedor: valor.slice(0, corte), nome: valor.slice(corte + 1) } : null;
-}
 
 /** `1 falha`, `3 falhas`; o número passa por `formato`. */
 export const plural = (n: number, um: string, varios: string, formato: (n: number) => string = String): string =>

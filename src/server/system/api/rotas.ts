@@ -1,3 +1,8 @@
+/**
+ * O contrato das rotas da API (F7 §4.2): uma linha por método e caminho. A rota só resolve a entrada, chama o F1/F4 e
+ * devolve o que vira JSON; a guarda, a leitura do corpo, a tradução dos erros e a tabela das rotas ficam no servidor.
+ * As rotas de cada tela importam daqui; este módulo não importa nenhuma delas.
+ */
 import type { IncomingHttpHeaders, ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -30,7 +35,8 @@ export interface Pedido {
 }
 
 interface RotaDaApi {
-  metodo: "GET" | "POST" | "PUT" | "DELETE";
+  metodo: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Padrão do caminho, com `:parametro` por segmento (`casar`). */
   caminho: string;
   tratar(pedido: Pedido): unknown;
 }
