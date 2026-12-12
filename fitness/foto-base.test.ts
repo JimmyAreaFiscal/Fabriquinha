@@ -44,11 +44,13 @@ const MOTIVO_RODADAS_EM_CADEIA =
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
 const MOTIVO_SO_OS_TESTES_AFETADOS =
-  "I-316: o agente roda só os testes afetados pelo diff; a suíte inteira e as fitness ficam com a Fabriquinha";
+  "I-316 e I-374: o agente roda só os testes afetados pelo diff, sem as opções de cobertura; a suíte inteira, as fitness e o e2e inteiro ficam com a Fabriquinha";
 const LINHA_DE_TESTES_DO_AGENTE = "Rode os testes e as verificações do projeto até passarem.\n";
 const LINHAS_DE_SO_OS_TESTES_AFETADOS =
   "Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.\n" +
-  "   Não rode a suíte inteira com cobertura nem as fitness functions: a Fabriquinha roda depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.\n";
+  "   Como rodar: use o mesmo executor e as mesmas opções do script de teste do projeto (`package.json`, `pyproject.toml`, `Cargo.toml`), sem as opções de cobertura e só com os arquivos afetados: `node --test <arquivos>`, `pytest <arquivos>`, `cargo test <nome>`.\n" +
+  "   Não rode a suíte inteira, com ou sem cobertura (`npm run check`, `npm test`, `npm run integracao`, `pytest` sem arquivos), nem as fitness functions, nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n" +
+  "   A Fabriquinha roda tudo depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.\n";
 const LINHA_DO_ESTRESSE =
   "   Só rode o estresse do projeto se o diff tocar carga ou concorrência; na Fabriquinha, `npm run estresse` só roda se o diff tocar `estresse/`, `src/server/system/`, qualquer pasta `armazenamento/` ou `infra/` de `src/` ou os condutores do agendador e das execuções (`src/modulos/ciclo_de_vida/despacho/aplicacao/`, `src/modulos/ciclo_de_vida/conducao/aplicacao/execucao/execucao_demanda.ts`, `src/modulos/ciclo_de_vida/conducao/aplicacao/chat_do_auditor/`, `src/modulos/sessoes/execucao/aplicacao/motor_das_sessoes.ts`).";
 const USE_AS_VERIFICACOES_JA_FEITAS =
