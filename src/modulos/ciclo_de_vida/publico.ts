@@ -33,6 +33,7 @@ export {
   RodadaDemanda,
   TicketDemanda,
   TipoDemanda,
+  type FasePendencia,
   type TipoPendencia,
   type TrabalhoVivo,
   MOTIVO_APROVACAO_AUTOMATICA_PR,

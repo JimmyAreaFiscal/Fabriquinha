@@ -1,10 +1,10 @@
-// A definição do `encerrar_demanda`: a Fabriquinha integra a demanda e limpa o que sobrou, sem agente nem gate.
 import { type DefinicaoDaEtapa, evidenciaExigida, SEM_CAPACIDADES } from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_ENCERRAR_DEMANDA = {
   nome: "encerrar_demanda",
   objetivo: "Integrar a demanda e limpar o que sobrou, com a árvore de PRs, critérios e custos.",
   escopo: "demanda",
+  fase: "encerramento",
   executor: "fabriquinha",
   evidencias: [
     evidenciaExigida("encerrar_demanda", "arvore_prs_criterios_custos", "fabriquinha"),

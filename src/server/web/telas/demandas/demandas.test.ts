@@ -20,11 +20,17 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
 };
 
 /** Uma Pendência como o servidor a manda; o `motivo` é o texto pronto. */
-const pendencia = (tipo: PendenciaDoInicio["tipo"], item: string, motivo = "motivo"): PendenciaDoInicio => ({
+const pendencia = (
+  tipo: PendenciaDoInicio["tipo"],
+  item: string,
+  motivo = "motivo",
+  fase: PendenciaDoInicio["fase"] = "desenvolvimento",
+): PendenciaDoInicio => ({
   tipo,
   item,
   motivo,
   acao_esperada: ACAO_DO_TIPO[tipo],
+  fase,
   desde: "2026-11-05T10:00:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja",
@@ -103,16 +109,22 @@ test("as marcas: uma por Pendência, do tipo e do item, e a dependência à part
           { demanda_id: "I-300", estado: "planejar" },
         ],
       }),
-      demanda("I-208", { estado: "gate_demanda", pendencias: [pendencia("gate_humano", "I-208")] }),
-      demanda("I-209", { estado: "encerrar_demanda", pendencias: [pendencia("acao_externa", "I-209")] }),
+      demanda("I-208", {
+        estado: "gate_demanda",
+        pendencias: [pendencia("gate_humano", "I-208", "motivo", "planejamento")],
+      }),
+      demanda("I-209", {
+        estado: "encerrar_demanda",
+        pendencias: [pendencia("acao_externa", "I-209", "motivo", "encerramento")],
+      }),
     ],
     trabalho: [],
   });
-  assert.match(html, /pill-falha">aguarda você · bloqueado · I-207\.T1/);
+  assert.match(html, /pill-vermelha">aguarda você · bloqueado · I-207\.T1/);
   assert.match(html, /bloqueada por I-206 · Demanda I-206 · Execução/);
   assert.match(html, /bloqueada por I-300 · Planejamento</);
-  assert.match(html, /pill-aguarda">aguarda você · gate · I-208/);
-  assert.match(html, /pill-aguarda">aguarda você · ação externa · I-209/);
+  assert.match(html, /pill-verde">aguarda você · gate · I-208/);
+  assert.match(html, /pill-vermelha">aguarda você · ação externa · I-209/);
   assert.equal(html.match(/class="cartao dm-cartao aguarda"/g)?.length, 3);
   assert.doesNotMatch(html, /aguarda você · [^<]*I-300/);
 });
@@ -972,6 +984,34 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
   assert.match(gate, /data-evidencia="Plano · I-206\.T3">Plano</);
   assert.match(gate, /nova/);
   assert.doesNotMatch(gate, /antiga|Comportamento/);
+});
+
+test("o gate do planejamento lista as decisões do plano, ou diz que não há (CA-5)", () => {
+  const gateCom = (dados: Record<string, unknown>) => {
+    const html = pagina({
+      ...dadosDaPagina(),
+      demanda: { ...dadosDaPagina().demanda, estado: "gate_planejamento" },
+      tickets: [
+        { ref: "I-206.T2", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+      ],
+      evidencias: [{ tipo: "plano", em: EM, ticket: "I-206.T2", dados, anexos: [] }],
+    });
+    return html.slice(html.indexOf('id="gate"'), html.indexOf("</textarea>"));
+  };
+  const comDuas = gateCom({
+    decisoes: [
+      { decisao: "Duas rodadas", motivo: "Isola a <UI>", alternativas_descartadas: ["Uma rodada", "Três rodadas"] },
+      { decisao: "Sem migração", motivo: "Dados já compatíveis", alternativas_descartadas: [] },
+    ],
+  });
+  assert.match(comDuas, /Decisões do plano/);
+  assert.match(
+    comDuas,
+    /Duas rodadas[\s\S]*Isola a &lt;UI&gt;[\s\S]*Alternativas descartadas: Uma rodada; Três rodadas/,
+  );
+  assert.match(comDuas, /Sem migração[\s\S]*Dados já compatíveis/);
+  assert.doesNotMatch(comDuas, /O plano não registrou decisões\./);
+  assert.match(gateCom({ decisoes: [] }), /Decisões do plano[\s\S]*O plano não registrou decisões\./);
 });
 
 test("a sessão de ajustes leva ao chat da sessão do ticket e conclui pela página (CA-10)", () => {

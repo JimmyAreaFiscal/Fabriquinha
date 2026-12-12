@@ -1,9 +1,3 @@
-// Grupo do estresse das etapas do agendador: uma ação por `src/modulos/ciclo_de_vida/etapas/nucleo/<etapa>/<etapa>.md`.
-// Cada execução monta o próprio cenário (banco, projeto e repositórios git reais, como integracao/apoio.ts) numa raiz
-// temporária e leva a demanda à estado da etapa fora do tempo medido, com o pi falso único e o `gh` falso de
-// integracao/falsos.ts. O tempo vai do despacho do ticket até ele assentar concluído; `ajustar_resultado` vai da
-// abertura da sessão à primeira resposta do pi.
-// Ao fim de cada execução a pasta some, depois de conferir que não sobrou worktree, branch nem pi falso.
 import {
   cicloDeVidaDeTeste,
   ligarGestaoDeAmbientesNosModulos,
@@ -39,7 +33,6 @@ import {
   concluirSessaoAjustes,
   cicloDoDespacho,
   configuracao,
-  interromperExecucaoDemanda,
   carregarDemanda,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { registrarCorrecoesSessao } from "../../src/modulos/ciclo_de_vida/processo/nucleo/transicoes/transicoes_rodada.ts";
@@ -111,7 +104,6 @@ let pastaDosCenarios: string;
 /** Quantos prompts o pi falso recebeu em worktrees deste cenário (o registro é compartilhado: outros pi escrevem nele). */
 const chamadas = (c: Cenario): number => piFalsoInstalado.prompts().filter(({ cwd }) => cwd.startsWith(c.dir)).length;
 
-// O "agente" do pi falso, comum às etapas: espera o portão do cenário (o `executar` o abre) e, com `escreve`, mexe na worktree.
 const AGENTE = `import { appendFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 export default async () => {
@@ -121,7 +113,6 @@ export default async () => {
   if (existsSync(join(dir, "escreve"))) appendFileSync("feature.txt", "linha\\n");
 };
 `;
-// Cada `gh` acha o estado do cenário em que roda, subindo do diretório de trabalho até o `hospedagem.json`.
 const GH = `#!/bin/sh
 d=$PWD
 while [ ! -f "$d/hospedagem.json" ]; do d=$(dirname "$d"); [ "$d" = / ] && exit 1; done
@@ -143,8 +134,6 @@ function prepararProcesso(amb: Ambiente): void {
   process.env.PATH = `${join(raiz, "gh")}:${process.env.PATH ?? ""}`;
   writeFileSync(join(raiz, "agente.mjs"), AGENTE);
   piFalsoInstalado = instalarPiFalso(raiz).roteirizar([{ agente: join(raiz, "agente.mjs") }]);
-  // As etapas rodam neste processo, sem a composição do serviço: o Repositório e as Sessões recebem a gestão de
-  // Ambientes do host local (o harness das Sessões já é o do pi).
   ligarGestaoDeAmbientesNosModulos();
   pastaDosCenarios = join(raiz, "cenarios");
   mkdirSync(pastaDosCenarios);
@@ -174,7 +163,6 @@ async function criarCenario() {
       linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
     },
   });
-  // ghFalso põe o `bin` do cenário na frente do PATH; quem escolhe o estado é o `gh` comum, então o PATH volta como estava.
   const path = process.env.PATH;
   const gh = ghFalso(dir);
   process.env.PATH = path;
@@ -190,7 +178,6 @@ const escreve = (c: Cenario, ligado: boolean) => {
   else rmSync(join(c.dir, "escreve"), { force: true });
 };
 
-// Evidências de uma IA externa que registra a demanda, como em integracao/apoio.ts.
 const criterios = { criterios: [{ id: "CA-1", dado: "um dado", quando: "quando", entao: "então" }] };
 const desenho = { resumo: "r", arquivosPrevistos: [{ caminho: "src/a.ts", acao: "criar", motivo: "porque" }] };
 
@@ -224,15 +211,16 @@ function demandaAprovada(c: Cenario): Promise<string> {
 /** O planejamento em curso (`fim`) até a aprovação do plano de uma rodada com um ticket: a demanda vai a `execucao`. */
 async function aprovarPlano(c: Cenario, id: string, fim: Promise<unknown>, antes: number): Promise<void> {
   await esperar(() => chamadas(c) > antes, "o pi receber o prompt do planejamento");
-  interromperExecucaoDemanda(modulosDoCicloDeTeste(c.banco), { demanda_id: id, ticket_id: 2 });
-  await fim;
   const plano = {
     demanda_id: id,
     criterios: ["CA-1"],
+    decisoes: [],
     rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "Rodada 1", e2e: false, criterios: ["CA-1"], depende: [] }],
     tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "Ticket 1.1", descricao: "d" }],
   };
   comDemanda(c.banco, id, (ag) => comPlanoSubmetido(ag, plano, { tipo: "agente", trabalho_id: "execucao-1" }, agora()));
+  portao(c, true);
+  await fim;
   await decidirGate(
     modulosDoCicloDeTeste(c.banco),
     "gate_planejamento",
@@ -346,17 +334,14 @@ const revisarDemanda = (c: Cenario, id: string) =>
     );
   });
 
-// Os passos de preparação, cada um sobre o anterior; o pi do cenário só espera o portão quando o passo o fecha.
-
 /** Demanda em `execucao`, com o `implementar` da rodada 1 aberto. */
 async function emExecucao(c: Cenario): Promise<string> {
   const id = await demandaAprovada(c);
-  portao(c, true);
+  portao(c, false);
   const { fim } = despacharPlanejamento(c, id);
   await aprovarPlano(c, id, fim, 0);
   return id;
 }
-// O despacho do planejamento sem o agendador, que mediria o ciclo inteiro.
 const despacharPlanejamento = (c: Cenario, id: string) => {
   const [fim] = cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, deps, liberacaoDasDemandas(c.banco));
   if (!fim) throw new Error(`o planejamento de ${id} não foi despachado`);
@@ -416,9 +401,9 @@ const ticketDaEtapa =
 const ETAPAS: Record<string, Preparar> = {
   planejar: async (c) => {
     const id = await demandaAprovada(c);
-    portao(c, true);
     return {
       executar: async () => {
+        portao(c, false);
         const { fim } = despacharPlanejamento(c, id);
         await aprovarPlano(c, id, fim, 0);
       },
@@ -438,7 +423,6 @@ const ETAPAS: Record<string, Preparar> = {
     "resolver_conflito",
     async (c) => {
       const id = await emEncerramentoDemanda(c);
-      // Um PR final em conflito: o primeiro ciclo abre o `resolver_conflito`, que o ciclo medido executa.
       c.gh.abrirPr({
         head: carregarDemanda(c.banco, id).demanda.branch,
         base: "main",
@@ -457,7 +441,6 @@ const ETAPAS: Record<string, Preparar> = {
     },
   ),
   revisar_demanda: ticketDaEtapa("revisar_demanda", rodadaConcluida, revisarDemanda),
-  // O PR final espera o merge humano (o ciclo devolve o ticket a `aberto`): o humano integra e o ciclo seguinte conclui.
   encerrar_demanda: ticketDaEtapa("encerrar_demanda", emEncerramentoDemanda, async (c, id) => {
     await ciclo(c);
     const pr = prDaDemanda(carregarDemanda(c.banco, id));
@@ -490,7 +473,6 @@ const ETAPAS: Record<string, Preparar> = {
         respondeu = true;
       },
       concluido: () => respondeu,
-      // A conversa só registra correções: conclui-la encerra o pi ocioso.
       encerrar: async () => {
         const { ticket_id } = ticket(c, id, "ajustar_resultado");
         const correcao = {

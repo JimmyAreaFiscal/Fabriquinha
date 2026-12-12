@@ -15,7 +15,7 @@ import {
   pilulaDoEstadoDoTicket,
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
-import { EM_ALERTA, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
 import { despachoDaEvidencia } from "./evidencias/despacho.ts";
 
 type DemandaDoBoard = BoardDeDemandas["demandas"][number];
@@ -37,7 +37,7 @@ function cartao(d: DemandaDoBoard, todas: readonly DemandaDoBoard[]): string {
   const marcas = [
     ...d.pendencias.map(
       (p) =>
-        `<span class="pill ${EM_ALERTA.has(p.tipo) ? "pill-falha" : "pill-aguarda"}">aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca} · ${escapar(p.item)}</span>`,
+        `<span class="pill ${pilulaDaPendencia(p)}">aguarda você · ${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca} · ${escapar(p.item)}</span>`,
     ),
     ...d.bloqueios.map((b) => {
       const titulo = todas.find((o) => o.id === b.demanda_id)?.titulo;
@@ -487,6 +487,30 @@ function desenhoDaSolucao(p: Pagina): string {
   return `<div class="dm-desenho"><div class="numeros">${numeros.join("")}</div><div class="md">${markdown(desenho.resumo)}</div>${blocoTitulado("Arquivos previstos", arquivos)}${fora}${cards === "" ? "" : `<div class="cards-art">${cards}</div>`}</div>`;
 }
 
+interface DecisaoDoPlano {
+  decisao: string;
+  motivo: string;
+  alternativas_descartadas: string[];
+}
+
+/** As decisões que o agente registrou no último plano; sem nenhuma, o bloco diz que o plano não registrou. */
+function decisoesDoPlano(evidenciasDoPlanejamento: readonly Evidencia[]): string {
+  const plano = evidenciasDoPlanejamento.findLast((e) => e.tipo === "plano")?.dados as
+    { decisoes?: DecisaoDoPlano[] } | undefined;
+  const decisoes = plano?.decisoes ?? [];
+  if (decisoes.length === 0)
+    return blocoTitulado("Decisões do plano", '<p class="muted">O plano não registrou decisões.</p>');
+  const itens = decisoes.map(
+    (d) =>
+      `<li><strong>${escapar(d.decisao)}</strong><div class="md">${markdownEmLinha(d.motivo)}</div>${
+        d.alternativas_descartadas.length > 0
+          ? `<div class="muted">Alternativas descartadas: ${d.alternativas_descartadas.map(escapar).join("; ")}</div>`
+          : ""
+      }</li>`,
+  );
+  return blocoTitulado("Decisões do plano", `<ul class="dm-tickets">${itens.join("")}</ul>`);
+}
+
 /**
  * O formulário do gate do estado atual (CA-14 a CA-19); fora de um gate, nada. O motivo só vale para reprovar. Na
  * aprovação da demanda, o que o Auditor lê para decidir vem antes do motivo.
@@ -497,13 +521,13 @@ function gate(p: Pagina): string {
   if (!g) return "";
   const campo = `motivo-${g.rota.replaceAll("/", "-")}`;
   const planejadores = p.tickets.filter((t) => t.etapa === etapaDoPapel("planeja_a_demanda")).map((t) => t.ref);
+  const evidenciasDoPlanejamento = p.evidencias.filter(
+    (e) => e.ticket !== undefined && planejadores.includes(e.ticket),
+  );
   const leitura =
     estado === "gate_demanda"
       ? oQueAAprovacaoMostra(p)
-      : artefatosDoGate(
-          p.evidencias.filter((e) => e.ticket !== undefined && planejadores.includes(e.ticket)),
-          criteriosDaDemanda(p),
-        );
+      : `${decisoesDoPlano(evidenciasDoPlanejamento)}${artefatosDoGate(evidenciasDoPlanejamento, criteriosDaDemanda(p))}`;
   const botao = (resultado: "aprovado" | "reprovado", rotulo: string) =>
     `<button type="button" class="btn btn-grande ${resultado === "aprovado" ? "btn-primario" : "btn-reprovar"}" data-gate="${resultado}" data-caminho="/api/demandas/${escapar(id)}/${g.rota}" data-campo="${campo}">${rotulo}</button>`;
   return blocoDeAcao(

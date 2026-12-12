@@ -37,7 +37,7 @@ import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
-import { devolverAmbienteSeOTicketEsperaOHumano, encerrarPiQueAssentaNoGateDoPlano } from "../devolucao_do_ambiente.ts";
+import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -249,7 +249,6 @@ export function iniciarExecucaoDemanda(
       await devolverAmbienteSeOTicketEsperaOHumano(modulos, ref);
     },
   });
-  if (opcoes.modo === "interativo") encerrarPiQueAssentaNoGateDoPlano(modulos, lancada);
   return { id: lancada.execucao.id, fim: lancada.fim.then(daTentativa) };
 }
 

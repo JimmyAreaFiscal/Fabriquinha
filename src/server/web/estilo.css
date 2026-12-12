@@ -331,6 +331,18 @@ span.mono {
   color: var(--closed);
   background: var(--closed-bg);
 }
+.pill-verde {
+  color: var(--closed);
+  background: var(--closed-bg);
+}
+.pill-amarela {
+  color: var(--open);
+  background: var(--open-bg);
+}
+.pill-vermelha {
+  color: var(--danger);
+  background: var(--danger-bg);
+}
 .pill-neutro {
   color: var(--muted);
   background: var(--surface-2);
@@ -3358,7 +3370,13 @@ svg.barras :not(.hit) {
   padding: var(--s-3) var(--s-4);
   border-left: 3px solid var(--open);
 }
-.decisao.falha {
+.decisao.verde {
+  border-left-color: var(--closed);
+}
+.decisao.amarela {
+  border-left-color: var(--open);
+}
+.decisao.vermelha {
   border-left-color: var(--danger);
 }
 .decisao-motivo {
@@ -3370,7 +3388,13 @@ svg.barras :not(.hit) {
   letter-spacing: 0.06em;
   color: var(--open);
 }
-.decisao.falha .decisao-motivo {
+.decisao.verde .decisao-motivo {
+  color: var(--closed);
+}
+.decisao.amarela .decisao-motivo {
+  color: var(--open);
+}
+.decisao.vermelha .decisao-motivo {
   color: var(--danger);
 }
 .decisao-titulo {

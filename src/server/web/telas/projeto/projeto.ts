@@ -1,6 +1,3 @@
-// Página do projeto (F7 §4.4) como funções puras: o seletor, as abas, os cards do mês, a barra com a contagem e os
-// filtros, e uma linha por demanda com a linha do tempo dos estados, as rodadas da execução e a gaveta de tickets. O DOM
-// e a rede ficam em projeto-montar.ts.
 import type { EstadoDemanda, EstadoRodada, EstadoTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { DemandaDoProjeto, ListaDoProjeto } from "../../../system/api/contrato/projeto.ts";
@@ -28,7 +25,7 @@ import {
   tituloPadraoDaEtapa,
 } from "../../apresentacao/etapas.ts";
 import type { ProjetoListado } from "../configuracao/configuracao.ts";
-import { ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
 import { cardsDoMes } from "../metricas/metricas.ts";
 
 export const caminhoDoProjeto = (nome: string): string => `/projects/${encodeURIComponent(nome)}`;
@@ -241,14 +238,13 @@ function itemDaPendencia(p: DemandaDoProjeto["pendencias"][number], agora: numbe
     p.sessao === undefined
       ? ""
       : ` <a class="chat" href="${caminhoDaSessao(p.sessao)}"><span class="ir">chat →</span></a>`;
-  return `<li data-pendencia="${p.tipo}" data-item="${escapar(p.item)}"><span class="pill pill-aguarda">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca}</span> <span class="id">${escapar(p.item)}</span> ${escapar(p.motivo)} <span class="muted">${ha(p.desde, agora)}</span>${chat}</li>`;
+  return `<li data-pendencia="${p.tipo}" data-item="${escapar(p.item)}"><span class="pill ${pilulaDaPendencia(p)}">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca}</span> <span class="id">${escapar(p.item)}</span> ${escapar(p.motivo)} <span class="muted">${ha(p.desde, agora)}</span>${chat}</li>`;
 }
 
 /** A gaveta: as Pendências e os tickets da demanda, com a etapa, o endereço, o título, o estado, o modelo e o chat. */
 function gaveta(d: DemandaDoProjeto, agora: number): string {
   const linhas = d.tickets.map((t) => {
     const encerrado = t.terminal;
-    // A sessão de ajustes conversa na página da demanda, não no chat.
     const chat =
       t.sessao === undefined || t.etapa === etapaDosAjustes()
         ? ""

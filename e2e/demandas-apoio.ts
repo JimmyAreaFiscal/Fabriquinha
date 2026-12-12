@@ -528,6 +528,15 @@ export async function abrirOChatDoPlanejamento(pagina: Page, { base }: Fabriquin
   await expect(pagina).toHaveTitle("Chat · Fabriquinha");
 }
 
+/** Reprova o PR da I-215 com o `motivo`, que dirige o pi falso da sessão de ajustes, e abre o chat dela. */
+export async function abrirOChatDaSessaoDeAjustes(pagina: Page, { base }: Fabriquinha, motivo: string): Promise<void> {
+  await pagina.goto(`${base}/demandas/I-215`);
+  await pagina.getByLabel(/Motivo/).fill(motivo);
+  await pagina.getByRole("button", { name: "Reprovar PR" }).click();
+  await pagina.locator("#ajustes-I-215\\.R1").getByRole("link", { name: "Abrir a sessão →" }).click();
+  await expect(pagina).toHaveTitle("Chat · Fabriquinha");
+}
+
 const evidenciaDoPlanejador = (demanda_id: string, tipo: string, dados: object, ticket_id?: number) => ({
   demanda_id,
   ...(ticket_id === undefined ? {} : { ticket_id }),

@@ -59,6 +59,7 @@ test("CA-SDLC-19: plano com CA-n inexistente ou com dependÃªncia entre rodadas Ã
   const plano = (criterio: string, dependeDoTicket1 = false) => ({
     demanda_id: id,
     criterios: [criterio],
+    decisoes: [],
     rodadas: [1, 2].map((rodada_id) => ({
       demanda_id: id,
       rodada_id,

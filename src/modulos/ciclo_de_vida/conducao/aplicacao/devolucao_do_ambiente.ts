@@ -1,11 +1,8 @@
-// A devolução do Ambiente ocioso (I-312): o Espaço que espera o humano (gate ou ticket falho) ou que acabou de ser preparado
-// não segura sandbox do conjunto. A worktree fica no host; a próxima operação do Espaço passa por `prepararEspaco` e aloca de novo.
 import { type AgregadoDemanda, carregarDemanda, type TicketDemanda } from "../../processo/publico.ts";
 import { espacoDoTicket, ocupanteDoDono } from "../../../repositorio/publico.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
 import { anotar, logDaOperacao } from "../../../../shared/infra/registro.ts";
-import type { ExecucaoLancada } from "../../../sessoes/publico.ts";
 import { projetosCadastrados } from "./projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "./modulos_do_ciclo.ts";
 
@@ -82,23 +79,4 @@ export async function devolverAmbienteSeOTicketEsperaOHumano(
     }
     await devolverAmbienteDoEspaco(modulos, dono);
   }
-}
-
-/**
- * O pi interativo que assenta (ocioso, sem diálogo) com a demanda no gate do plano nada mais tem a fazer no Ambiente: é
- * encerrado, e o fim da execução o devolve. A mensagem do Auditor depois do gate retoma a mesma sessão. O pi da sessão de
- * ajustes não: ele vive ocioso entre as mensagens do Auditor (CA-16 da I-229), e a ociosidade o encerra e devolve.
- */
-export function encerrarPiQueAssentaNoGateDoPlano(modulos: ModulosDoCiclo, lancada: ExecucaoLancada): void {
-  const { banco, sessoes } = modulos;
-  const { id: sessao, demanda_id } = lancada.sessao;
-  const cancelarAssinatura = sessoes.assinar(sessao, (evento) => {
-    if (evento.type !== "estado") return;
-    const piVivo = sessoes.listar({ sessoes: [sessao] })[0]?.situacao;
-    const assentou = piVivo !== undefined && !piVivo.ocupado && piVivo.dialogos.length === 0;
-    if (assentou && carregarDemanda(banco, demanda_id).demanda.estado === "gate_planejamento") {
-      void sessoes.encerrar(lancada.execucao.id);
-    }
-  });
-  void lancada.fim.then(cancelarAssinatura);
 }

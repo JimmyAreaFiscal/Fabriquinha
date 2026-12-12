@@ -1,6 +1,3 @@
-// I-288.R3: o trabalho de um Espaço no container de verdade (CONCEITOS.md §7). O projeto de teste é o de
-// `projeto-container/` (package.json, teste, e2e e hook de commit; a imagem sai dele) e o pi é o falso do harness. Pulado sem
-// `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e constrói a imagem na primeira vez.
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
@@ -77,9 +74,6 @@ const COM_DOCKER = {
 const implementacaoComVerificacoesReais = { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } };
 const despachoComVerificacoesReais = despachoDasEtapas({ implementacao: implementacaoComVerificacoesReais });
 
-/** O pi do planejamento sai sozinho ao receber o prompt: interrompê-lo por sinal pede o Ambiente do processo. */
-const PLANEJAMENTO_QUE_SAI_SOZINHO: PassoPi = { uso: null, sai: { codigo: 0 } };
-
 /** O cenário com o projeto de teste e o Ambiente `container` ligado, e o pi falso do harness dele. */
 /** A gestão de Ambientes do cenário em andamento: os testes deste arquivo rodam um por vez. */
 let gestaoDoCenario: GestaoDeAmbientes | undefined;
@@ -106,7 +100,6 @@ function amostrarProcessosDoHost(t: TestContext): { linhas: () => string[] } {
         return pid && ppid && args ? [{ pid: Number(pid), ppid: Number(ppid), args }] : [];
       });
       const meus = new Set([process.pid]);
-      // O ps lista por pid, e o filho pode ter pid menor que o pai: repete até não achar mais descendente.
       for (let achou = true; achou;) {
         achou = false;
         for (const { pid, ppid } of processos) if (meus.has(ppid) && !meus.has(pid)) achou = meus.add(pid).has(pid);
@@ -120,7 +113,6 @@ function amostrarProcessosDoHost(t: TestContext): { linhas: () => string[] } {
   return { linhas: () => [...linhas] };
 }
 
-// O que só deve existir dentro do container: o pi, os comandos de teste do projeto de teste e o hook de commit dele.
 const SO_NO_CONTAINER = /pi_falso|--mode rpc|node --test src\/|npm (test|run e2e)|hooks\/pre-commit/;
 
 test(
@@ -130,7 +122,7 @@ test(
     const { c, pi } = await cenarioEmContainer(t);
     const processosDoHost = amostrarProcessosDoHost(t);
 
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     assert.equal(rodadaDe(c, id, 1)?.estado, "revisar_rodada");
@@ -138,18 +130,15 @@ test(
     await encerrar(c, id);
     assert.equal(rodadaDe(c, id, 1)?.estado, "gate_pr");
 
-    // A hospedagem falsa tem o PR da Rodada aberto.
     const [pr, ...outros] = gh.prs();
     assert.ok(pr);
     assert.deepEqual(outros, []);
     assert.equal(pr.estado, "aberto");
     assert.equal(pr.head, rodadaDe(c, id, 1)?.branch);
 
-    // O commit do ticket saiu do container: a identidade é a da imagem, e não a do git do host.
     const rodada = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
     assert.equal(git(rodada, "log", "-1", "--format=%an"), "Fabriquinha");
 
-    // No host, o pi, os testes e o hook só aparecem como argumento de um `docker exec`.
     const amostras = processosDoHost.linhas();
     const noDockerExec = amostras.filter((linha) => linha.includes("docker exec"));
     assert.ok(
@@ -187,11 +176,10 @@ async function implementarComHook(
   caso: "reprova" | "trava",
   limiteCommitMs: number,
 ) {
-  const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
   pi.roteirizar([
     {
       escreve: { "feature.txt": "linha\n" },
-      // O hook lê o caso do diretório git da worktree, que o agente alcança por dentro do container.
       shell: `echo ${caso} > "$(git rev-parse --git-path hook-caso)"`,
       uso: null,
     },
@@ -324,7 +312,6 @@ test(
     const { ticket, sessao, fim } = await iniciarConversaDoPlanejamento(c);
     const eventos = await assinarOChat(t, c, porta, sessao);
 
-    // O diálogo chega pelo SSE, e a resposta dele é aceita.
     await esperar(() => eventos.some((e) => e.type === "extension_ui_request" && e.id === "d1"), "o diálogo no SSE");
     assert.equal(
       (await pedir(`/api/sessoes/${sessao}/dialogos/d1`, { metodo: "POST", corpo: { valor: "A" } })).status,
@@ -332,14 +319,12 @@ test(
     );
     await esperar(() => mensagensDoSse(eventos).includes("assistant: ordem escolhida"), "a resposta do pi ao diálogo");
 
-    // A mensagem do Auditor e a resposta do pi chegam pelo SSE.
     await esperar(() => conversaOciosa(c, sessao), "o pi ocioso");
     const mensagem = { texto: "como ficou a ordem?", modo: "prompt" };
     assert.equal((await pedir(`/api/sessoes/${sessao}/mensagens`, { metodo: "POST", corpo: mensagem })).status, 204);
     await esperar(() => mensagensDoSse(eventos).includes("assistant: resposta à mensagem"), "a resposta do pi");
     assert.ok(mensagensDoSse(eventos).includes("user: como ficou a ordem?"));
 
-    // O pi sai, e a mensagem seguinte retoma a conversa na mesma sessão, com outro pi.
     const primeiraExecucao = execucoesDe(c, ticket).at(-1);
     assert.ok(primeiraExecucao);
     motorDoBanco(c.banco).encerrar(primeiraExecucao.id);
@@ -356,7 +341,6 @@ test(
     const sessoesDosPis = inicios.map((entrada) => entrada.argv?.[entrada.argv.indexOf("--session-id") + 1]);
     assert.deepEqual(sessoesDosPis, [sessao, sessao]);
 
-    // O JSONL do pi do container é o que o core lê em `R/sessoes/<sessão>`, pasta que só a sessão dele monta.
     assert.deepEqual(
       readdirSync(join(c.raiz, "sessoes", sessao)).filter((nome) => nome.endsWith(`_${sessao}.jsonl`)).length,
       1,
@@ -379,8 +363,6 @@ test(
     const segundaExecucao = execucoesDe(c, ticket).at(-1);
     assert.notEqual(segundaExecucao?.id, primeiraExecucao.id);
     motorDoBanco(c.banco).encerrar(String(segundaExecucao?.id));
-    // O encerramento ainda escreve no log da execução depois de gravar o fim; o último `estado` do SSE sai depois disso.
-    // Sem esperá-lo, a escrita cai depois que o cenário apagou a raiz.
     const encerrada = (evento: EventoDoChat) =>
       evento.type === "estado" &&
       (evento.execucoes as { id: string; fim: string | null }[] | undefined)?.some(
@@ -466,7 +448,6 @@ test(
         noJsonl.get(`${u.modelo_provedor}/${u.modelo_nome}`),
       );
     }
-    // O modelo A respondeu duas vezes: a soma não é a de uma mensagem só.
     assert.equal(noJsonl.get("anthropic/claude-opus-5-5")?.entrada, 111);
   },
 );
@@ -486,7 +467,7 @@ test(
   async (t) => {
     const { c } = await cenarioEmContainer(t);
     writeFileSync(join(c.repo, ".env"), "VARIAVEL_DO_ENV_DO_PROJETO=valor-do-projeto\n");
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const doHost = {
       SSH_AUTH_SOCK: "/tmp/ssh-agent.sock",
@@ -531,7 +512,6 @@ test(
     assert.notEqual(variaveis.HOME, process.env.HOME);
     assert.equal(variaveis.VARIAVEL_DO_ENV_DO_PROJETO, "valor-do-projeto");
     assert.doesNotMatch(saida, /segredo-/);
-    // Fora as da imagem e as do docker, só entram as da Fabriquinha, as chaves de provedor do LLM e as do .env do projeto.
     const doDocker = ["HOSTNAME", "HOME", "PWD", "PATH"];
     const permitidas = [
       ...nomesDoEnvDaImagem(ambiente.container_id),
@@ -568,10 +548,9 @@ test(
       mkdirSync(join(c.raiz, pasta), { recursive: true });
       writeFileSync(join(c.raiz, pasta, arquivo), `copia de ${pasta}`);
     }
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const espaco = Endereco.daRodada(id, 1).toString();
     const ambiente = ambienteAlocadoPara(c, espaco);
-    // Uma sessão e uma execução de outro Espaço, no caminho de sempre do core (o container ainda não as abrigou).
     mkdirSync(join(c.raiz, "sessoes", "sessao-de-outro-espaco"), { recursive: true });
     mkdirSync(join(c.raiz, "execucoes", "E-de-outro-espaco"), { recursive: true });
     mkdirSync(join(c.raiz, "execucoes", "E-propria"), { recursive: true });
@@ -592,7 +571,6 @@ test(
     assert.match(saida, /copia de \.claude/);
     assert.match(saida, /copia de \.codex/);
     assert.match(saida, /tem-auth/);
-    // As montagens do container são exatamente estas, e nenhuma delas é o home, o ~/.pi ou a pasta inteira de sessões.
     const binds = (
       JSON.parse(execFileSync("docker", ["inspect", ambiente.container_id], { encoding: "utf8" })) as {
         HostConfig: { Binds: string[] };
@@ -600,12 +578,10 @@ test(
     )[0]?.HostConfig.Binds;
     const origens = (binds ?? []).map((bind) => bind.split(":")[0]);
     assert.ok(!origens.includes(join(c.raiz, "sessoes")) && !origens.includes(join(c.raiz, "execucoes")));
-    // Pelo caminho das pastas copiadas, e não por `.claude` no nome: o checkout pode morar dentro de um `.claude/`.
     const copiadas = [dirDoPiDoAuditor(), join(c.raiz, ".claude"), join(c.raiz, ".codex")];
     assert.ok(
       !origens.some((origem) => copiadas.some((copiada) => origem === copiada || origem?.startsWith(`${copiada}/`))),
     );
-    // A décima é a instalação do pi, só em leitura.
     const pastaDoPi = pastaDoPiFalsoNoContainer(c.raiz);
     assert.ok(binds?.includes(`${pastaDoPi}:${pastaDoPi}:ro`));
     assert.equal(binds?.length, 10);
@@ -614,7 +590,7 @@ test(
 
 test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_DOCKER, async (t) => {
   const { c, pi } = await cenarioEmContainer(t);
-  const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
   const container = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString()).container_id;
   pi.roteirizar([{ termina: "nunca", uso: null }]);
   const fim = ciclo(c, despachoComVerificacoesReais);
@@ -635,12 +611,11 @@ test(
   COM_DOCKER,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const ref = ticketDe(c, id, 1);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
 
-    // A instância anterior lançou o pi do ticket e morreu com ele vivo: o banco guarda o processo aberto e o grupo dele.
     await ambiente.executar({
       programa: "touch /tmp/sobra /trabalho/sobra",
       noShell: true,
@@ -664,7 +639,6 @@ test(
       )
       .run(relogioDoSistema.agora(), pi.identificador.grupo_processo, ambiente.id);
 
-    // Porta 0: a instância nova não disputa a porta com a Fabriquinha de quem roda o teste.
     const portaAntes = process.env.FABRIQUINHA_PORTA;
     process.env.FABRIQUINHA_PORTA = "0";
     const servico = await iniciarServico(c.raiz, join(PACOTE, "bin"));
@@ -676,7 +650,6 @@ test(
       );
       assert.equal(statusDe(c, ref), "falhou");
 
-      // A mesma retomada do host local: o reinício volta o ticket a `aberto` na hora.
       assert.deepEqual(
         retomarFalhasDeInfraestrutura(servico.banco, () => true),
         [`${id}.T${String(ref.ticket_id)}`],
@@ -709,12 +682,11 @@ test(
   COM_DOCKER,
   async (t) => {
     const { c, pi, dockerQueCai, subirDeNovo } = await cenarioEmContainer(t);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const ref = ticketDe(c, id, 1);
     const dono = Endereco.daRodada(id, 1).toString();
     const containerAntes = ambienteAlocadoPara(c, dono).container_id;
 
-    // CA-2: o pi começa e não termina; o Docker cai no meio da execução (o container para e o daemon deixa de responder).
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, termina: "nunca", uso: null }]);
     const implementacao = ciclo(c, despachoComVerificacoesReais);
     await esperar(() => SO_NO_CONTAINER.test(processosNoContainer(containerAntes)), "o pi vivo no container");
@@ -727,7 +699,6 @@ test(
     });
     assert.equal(statusDe(c, ref), "falhou");
 
-    // CA-1: o serviço sobe com o Docker fora; nenhum sandbox é alocado até a conferência, que roda sozinha quando ele volta.
     t.mock.timers.enable({ apis: ["setInterval"] });
     gestaoDoCenario = await subirDeNovo();
     const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
@@ -741,7 +712,6 @@ test(
     );
     t.mock.timers.reset();
 
-    // CA-5: passada a espera da política, a Fabriquinha retoma o ticket e ele roda em outro container, sem ação manual.
     const depoisDaEspera = new Date(Date.now() + 10 * 60_000).toISOString();
     assert.deepEqual(
       retomarFalhasDeInfraestrutura(c.banco, () => true, relogioFixo(depoisDaEspera)),
@@ -766,19 +736,17 @@ test(
     const portaDaApi = await escutarNoHost(t);
     const outraPorta = await escutarNoHost(t);
     const { c, gestao } = await cenarioEmContainer(t, portaDaApi);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
     const conectar = (ambiente: AmbienteContainer, porta: number) =>
       ambiente.executar({ programa: "node", argumentos: ["-e", CONECTA_NO_HOST, String(porta)], cwd, env: {} });
 
-    // O Espaço devolve o container ao conjunto; alguém fora da Fabriquinha o para e o religa, e ele volta sem as regras de rede.
     const religado = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     await gestao.limpar(religado.id);
     execFileSync("docker", ["stop", "--time", "1", religado.container_id]);
     execFileSync("docker", ["start", religado.container_id]);
     assert.equal((await conectar(religado, outraPorta)).saida.trim(), "conectou", "o religado alcança qualquer porta");
 
-    // Quem pede um sandbox não recebe o religado: ele é eliminado e o entregue tem as regras.
     const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
     const entregue = await gestao.alocar(
       ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto),
@@ -801,8 +769,7 @@ test(
 
 test("uma segunda demanda no container reaproveitado cria a worktree dela", COM_DOCKER, async (t) => {
   const { c } = await cenarioEmContainer(t);
-  await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
-  // Os Espaços da primeira demanda acabaram: o conjunto limpa os containers dela e os devolve livres.
+  await demandaEmExecucao(c, [{ tickets: 1 }]);
   const alocados = c.banco.prepare("SELECT id, container_id FROM ambiente WHERE estado = 'alocado'").all() as {
     id: string;
     container_id: string;
@@ -810,7 +777,7 @@ test("uma segunda demanda no container reaproveitado cria a worktree dela", COM_
   assert.ok(alocados.length > 0);
   for (const { id } of alocados) await gestaoDoCenario?.limpar(id);
 
-  const segunda = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+  const segunda = await demandaEmExecucao(c, [{ tickets: 1 }]);
 
   const worktree = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: segunda, rodada_id: 1 });
   assert.ok(existsSync(worktree), "a worktree da rodada da segunda demanda existe");
@@ -828,12 +795,10 @@ test(
   COM_DOCKER,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
-    // Uma worktree do usuário, que já existe quando o container é criado.
     const worktreeDoUsuario = join(c.dir, "worktree-do-usuario");
     git(c.repo, "worktree", "add", "-q", "-b", "do-usuario", worktreeDoUsuario);
-    await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    await demandaEmExecucao(c, [{ tickets: 1 }]);
     const ambiente = ambienteAlocadoPara(c, "I-1.R1");
-    // Outra, criada com o container já vivo: também fica fora do alcance dele.
     const worktreeCriadaDepois = join(c.dir, "worktree-criada-depois");
     git(c.repo, "worktree", "add", "-q", "-b", "criada-depois", worktreeCriadaDepois);
     const marca = join(c.dir, "executado-no-host");
@@ -881,7 +846,6 @@ test(
   "o fabriquinha empacotado, num comando no container, anexa à evidência um arquivo de $FABRIQUINHA_SAIDA",
   COM_DOCKER,
   async (t) => {
-    // A API do agente de verdade, em todas as interfaces: o container a alcança pelo `host.docker.internal`.
     const apiDoAgente = createServidorHttp().listen(0, "0.0.0.0");
     await once(apiDoAgente, "listening");
     t.after(() => {
@@ -900,7 +864,6 @@ test(
           ...montarCicloDeVidaDoBanco(c.banco, { ambientes: gestao }),
           proximaBusca: () => new Date().toISOString(),
         },
-        // A gestão do cenário: uma segunda montagem conferiria o conjunto do Docker da máquina.
         ambientes: { gestao, raiz: raizDo(c.banco), configurar: () => undefined },
         demandas: montarDemandasDoBanco(c.banco),
         repositorio: montarRepositorio({ banco: c.banco, ambientes: gestao }),
@@ -908,8 +871,7 @@ test(
         registrarErro: noLog,
       }),
     );
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
-    // A comprovação dos critérios é do ticket de revisão da rodada, que nasce quando o `implementar` conclui.
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     const revisao = atual(c, id, "revisar_rodada", 1);
@@ -927,7 +889,6 @@ test(
       .run(relogioDoSistema.agora());
     gravarTokenDaExecucao(c.banco, "e1", "token-do-processo");
 
-    // Como o `conduzir` faz: a pasta do processo vira link para a do Ambiente, e a saída nasce dentro dela.
     const { dir } = pastasDoProcesso(c.raiz, "e1");
     mkdirSync(dir, { recursive: true });
     ambiente.abrigarProcesso(dir, "sessao-1");
@@ -981,9 +942,8 @@ test(
     const portaDaApi = await escutarNoHost(t);
     const outraPorta = await escutarNoHost(t);
     const { c, pi } = await cenarioEmContainer(t, portaDaApi);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
 
-    // O pi grava na saída do processo, que o core lê do host.
     pi.roteirizar([
       {
         escreve: { "feature.txt": "linha\n" },
@@ -996,7 +956,6 @@ test(
     assert.ok(execucao);
     assert.equal(readFileSync(join(pastasDoProcesso(c.raiz, execucao.id).dir, "saida", "prova"), "utf8"), "gravavel\n");
 
-    // O container não consegue gravar um pre-push nos hooks do projeto; o push do core não executa nada.
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
     const marca = join(c.raiz, "execucoes", "pre-push-executou");
@@ -1020,7 +979,6 @@ test(
     await exigirGit(c.repo, "push", "origin", "nova");
     assert.equal(existsSync(marca), false, "o git do core não executou o pre-push");
 
-    // Da rede do container, a API do agente responde e nenhuma outra porta do host.
     const conectar = (porta: number) =>
       ambiente.executar({ programa: "node", argumentos: ["-e", CONECTA_NO_HOST, String(porta)], cwd, env: {} });
     assert.equal((await conectar(portaDaApi)).saida.trim(), "conectou");
@@ -1061,7 +1019,7 @@ test(
       writeFileSync(join(c.raiz, pasta, arquivo), `token = "${TOKEN_DO_GITHUB}"`);
     }
     writeFileSync(join(dirDoPiDoAuditor(), "settings.json"), `{"githubToken":"${TOKEN_DO_GITHUB}"}`);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
     const [inspecao] = JSON.parse(execFileSync("docker", ["inspect", ambiente.container_id], { encoding: "utf8" })) as {
@@ -1071,7 +1029,6 @@ test(
     assert.ok(inspecao);
     const montagens = inspecao.HostConfig.Binds.map((bind) => bind.split(":")[1] ?? "");
 
-    // O env de um comando, com o token no env do core e no .env do projeto, e o env que o docker deu ao container.
     const { saida: envDoComando } = await ambiente.executar({
       programa: "env",
       argumentos: [],
@@ -1081,7 +1038,6 @@ test(
     assert.doesNotMatch(envDoComando, /ghp_/);
     assert.doesNotMatch(inspecao.Config.Env.join("\n"), /ghp_/);
 
-    // As cópias do home do container e todas as montagens.
     const { codigo, saida } = await ambiente.executar({
       programa: `grep -rIl 'ghp_' "$HOME" ${montagens.join(" ")} /tmp /trabalho`,
       argumentos: [],
@@ -1112,7 +1068,6 @@ test(
   "o push da Rodada é feito pelo core, fora do container, e de dentro do container um git push falha por falta de credencial",
   COM_DOCKER,
   async (t) => {
-    // Um servidor HTTP que exige login: o git do container o alcança pela porta da API do agente e anota o que apresentou.
     const credenciaisApresentadas: (string | undefined)[] = [];
     const hospedagemQueExigeLogin = createServidorHttp((pedido, resposta) => {
       credenciaisApresentadas.push(pedido.headers.authorization);
@@ -1126,20 +1081,18 @@ test(
     const registroDoDocker = registrarChamadasAoDocker(t, join(base, "docker-do-push"));
     const { c, pi } = await cenarioEmContainer(t, portaDaApi);
 
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     await revisar(c, id, { resultado: "aprovado" });
     await encerrar(c, id);
 
-    // O push chegou à hospedagem falsa: a branch da Rodada está no remoto.
     const branch = rodadaDe(c, id, 1)?.branch;
     assert.ok(branch);
     assert.equal(
       git(c.bare, "rev-parse", `refs/heads/${branch}`),
       git(caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 }), "rev-parse", "HEAD"),
     );
-    // Nenhum `docker exec` da Rodada rodou `git push`.
     const chamadas = readFileSync(registroDoDocker, "utf8").split("\n");
     assert.ok(
       chamadas.some((chamada) => chamada.startsWith("exec ") && chamada.includes("git")),
@@ -1150,7 +1103,6 @@ test(
       [],
     );
 
-    // De dentro do container, o git não tem credencial nenhuma e o push falha.
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const push = await ambiente.executar({
       programa: "git",

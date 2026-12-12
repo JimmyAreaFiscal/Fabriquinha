@@ -197,12 +197,12 @@ test("CA-3, CA-4: critério que nenhuma rodada cita aparece na revisão da deman
   assert.ok(citados.includes("**CA-1**") && !citados.includes("**CA-2**"));
 });
 
-test("planejar é interativa e permite perguntar ao Auditor (CA-11)", () => {
-  assert.match(montar("planejar"), /interativa.*perguntar a ele antes de tomá-las/s);
-  assert.match(
-    montar("planejar"),
-    /Não pergunte se pode submeter: o gate de aprovação do plano é onde o Auditor decide/,
-  );
+test("planejar é autônomo, não pergunta ao Auditor e manda registrar as decisões no plano (CA-3)", () => {
+  const prompt = montar("planejar");
+  assert.match(prompt, /autônoma/);
+  assert.match(prompt, /decisoes/);
+  assert.match(prompt, /alternativas_descartadas/);
+  assert.doesNotMatch(prompt, /Espere a resposta/);
 });
 
 test("devolução e reabertura trazem o motivo (CA-7)", () => {

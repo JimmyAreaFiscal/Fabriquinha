@@ -1,5 +1,3 @@
-// Leitura das sessões dos tickets da demanda no chat (I-239, CA-1 a CA-7, CA-13 e CA-14) com banco real; o fluxo ao vivo
-// e o diálogo vêm do pi falso único.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -179,7 +177,7 @@ function cenario() {
   semear("I-300", 3, "autonomo", { fim: "2026-01-01T02:00:00.000Z", falha: true });
   semear("I-300", 4, "autonomo", { fim: "2026-01-01T03:00:00.000Z" });
   semear("I-300", 5, "autonomo", { fim: "2026-01-01T04:00:00.000Z" });
-  semear("I-301", 1, "interativo", { fim: "2026-01-01T05:00:00.000Z" });
+  semear("I-301", 1, "autonomo", { fim: "2026-01-01T05:00:00.000Z" });
   return { c, banco };
 }
 
@@ -223,10 +221,7 @@ test("CA-2 a CA-6: o estado e o cabeçalho de cada sessão, com os endereços p�
 
   assert.equal(ler("s4").sessao.estado, "terminada");
   assert.deepEqual([ler("s5").sessao.estado, ler("s5").sessao.pendencia], ["rodando", undefined]);
-  assert.deepEqual(
-    [ler("s301").sessao.estado, ler("s301").sessao.pendencia?.tipo],
-    ["aguardando_humano", "gate_humano"],
-  );
+  assert.deepEqual([ler("s301").sessao.estado, ler("s301").sessao.pendencia?.tipo], ["terminada", undefined]);
 });
 
 test("o diálogo pendente e o pi ocioso decidem o estado antes do ticket", () => {
@@ -257,26 +252,22 @@ test("o diálogo pendente e o pi ocioso decidem o estado antes do ticket", () =>
     dialogo.em,
   ]);
   assert.deepEqual(estadoEDesdeDaSessao(carregada("s2"), viva), ["rodando", viva.desde]);
-  // Interativa com a execução aberta e o pi esperando a próxima mensagem: conversa, não rodando.
   const aberta = carregada("s1");
   aberta.execucoes = aberta.execucoes.map((e) => ({ ...e, fim: null }));
   assert.deepEqual(estadoEDesdeDaSessao(aberta, { ...viva, ocupado: false }), ["aguardando_humano", viva.desde]);
 });
 
-test("I-275: o gate do planejamento é a Pendência do planejamento, não a do gate da demanda", () => {
+test("I-275: o gate do planejamento é a Pendência da demanda, e a sessão autônoma dele está terminada", () => {
   const { banco } = cenario();
   const { sessao, pendencias } = encontrado(
     abrirChatDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "s301"),
     "sem chat",
     "x",
   ).cabecalho;
+  assert.equal(sessao.pendencia, undefined);
   assert.deepEqual(
-    [sessao.pendencia?.tipo, sessao.pendencia?.item, sessao.pendencia?.motivo],
-    ["gate_humano", "I-301", "Aprovação do planejamento aguarda decisão"],
-  );
-  assert.deepEqual(
-    pendencias.map((p) => [p.tipo, p.item]),
-    [["gate_humano", "I-301"]],
+    pendencias.map((p) => [p.tipo, p.item, p.motivo]),
+    [["gate_humano", "I-301", "Aprovação do planejamento aguarda decisão"]],
   );
 });
 
@@ -301,11 +292,9 @@ test("CA-7: sessão parada de demanda concluída, cancelada ou arquivada vale te
   const estadoDe = (id: string) => cabecalhoDaSessao(banco, id)?.sessao.estado;
   for (const estado of ["concluida", "cancelada", "arquivada"]) {
     banco.prepare("UPDATE processo_demanda SET estado = ? WHERE demanda_id = 'I-300'").run(estado);
-    // Conversa de planejamento, ticket que falhou e autônoma parada: nenhuma espera mais o Auditor.
     assert.deepEqual(["s1", "s3", "s5"].map(estadoDe), ["terminada", "terminada", "terminada"], estado);
   }
-  // A demanda aberta no gate do plano segue esperando o Auditor.
-  assert.equal(estadoDe("s301"), "aguardando_humano");
+  assert.equal(estadoDe("s301"), "terminada");
 });
 
 test("CA-7 e CA-14: id que não é de sessão da demanda não dá nada", () => {
@@ -432,7 +421,6 @@ test("I-266.T29: as linhas livres do condutor que citam o prefixo da resposta au
 test("CA-13: o histórico em Markdown segue a ordem da conversa, com o nome do ticket", () => {
   const { banco, c } = cenario();
   conversaDoPlanejamento(c.raiz);
-  // A retomada pela mensagem do Auditor: o prompt dela é o texto dele, que segue "Auditor" no histórico.
   comSessoesDoContexto(banco, { demanda_id: "I-300", ticket_id: 1 }, (e) => ({
     ...e,
     execucoes: [
@@ -549,12 +537,10 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
       motorDoBanco(banco).situacao(sessao)?.ocupado === false,
   );
 
-  // Conversa com o pi vivo ocioso: a mensagem vai ao mesmo pi, sem nova execução.
   assert.throws(
     () => enviarDemanda(modulosDoCicloDeTeste(banco), sessao, "oi", "steer", 5),
     /não recebe steer.*envie com prompt/,
   );
-  // O pi vivo recebe a mensagem sem nova execução e volta a perguntar; o aborto vai a ele.
   assert.equal(enviarDemanda(modulosDoCicloDeTeste(banco), sessao, "pergunte perguntar de novo", "prompt", 5), true);
   assert.equal(carregarSessoesDoContexto(banco, ref).execucoes.length, 1);
   await ate(() => motorDoBanco(banco).situacao(sessao)?.dialogos.length === 1);
@@ -568,7 +554,6 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
   interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref);
   await fim;
 
-  // Sem pi e sem execução aberta: o prompt é a mensagem e a mesma sessão é retomada.
   assert.equal(enviarDemanda(modulosDoCicloDeTeste(banco), sessao, "retoma", "prompt", 5), true);
   const execucoes = carregarSessoesDoContexto(banco, ref).execucoes;
   assert.equal(execucoes.length, 2);
@@ -604,7 +589,6 @@ test("sessão autônoma trabalhando recebe steer e follow_up sem abrir outra exe
 test("CA-12: abortar sem execução em andamento avisa; órfã é interrompida; outros estados recusam o envio", () => {
   const { banco } = cenario();
   assert.throws(() => abortarDemanda(modulosDoCicloDeTeste(banco), "s4"), /não há execução para abortar/);
-  // Execução aberta sem pi (serviço reiniciado): interrompe e falha o ticket.
   assert.throws(() => enviarDemanda(modulosDoCicloDeTeste(banco), "s2", "x", "steer", 5), /não tem pi rodando/);
   assert.equal(abortarDemanda(modulosDoCicloDeTeste(banco), "s2"), true);
   assert.equal(cabecalhoDaSessao(banco, "s2")?.sessao.pendencia?.tipo, "item_bloqueado");
@@ -618,7 +602,7 @@ test("CA-12: abortar sem execução em andamento avisa; órfã é interrompida; 
   );
   assert.throws(
     () => enviarDemanda(modulosDoCicloDeTeste(banco), "s301", "x", "prompt", 5),
-    /aguardando_humano: gate_humano e não recebe prompt/,
+    /terminada e não recebe prompt/,
   );
   assert.throws(() => responderDialogoDemanda(banco, "s4", "d", { value: "x" }), /não tem pi rodando/);
   for (const f of [

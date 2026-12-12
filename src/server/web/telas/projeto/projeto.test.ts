@@ -96,6 +96,7 @@ const pendencia = (tipo: Pendencia["tipo"], item: string, resto: Partial<Pendenc
   item,
   motivo: `Motivo de ${item}`,
   acao_esperada: "decidir_gate",
+  fase: "desenvolvimento",
   desde: "2026-10-28T11:45:00.000Z",
   demanda: item.split(".")[0] ?? item,
   projeto: "loja <api>",
@@ -535,7 +536,7 @@ test("a gaveta abre com um item por Pendência: tipo, item, motivo, há quanto t
       rodadas: [{ ref: "I-8.R1", titulo: "r", estado: "ajustar_resultado" }],
       pendencias: [
         pendencia("dialogo_do_agente", "I-8.R1", { rodada: "I-8.R1", motivo: "Ajustes <aguardam>" }),
-        pendencia("acao_externa", "I-8", { sessao: "s/9" }),
+        pendencia("acao_externa", "I-8", { sessao: "s/9", fase: "encerramento" }),
       ],
     }),
   ]);
@@ -549,9 +550,12 @@ test("a gaveta abre com um item por Pendência: tipo, item, motivo, há quanto t
       ["acao_externa", "I-8"],
     ],
   );
-  assert.match(String(linhas[0]?.[3]), /diálogo<\/span>[\s\S]*Ajustes &#60;aguardam&#62;[\s\S]*há 15\u00a0min/);
+  assert.match(
+    String(linhas[0]?.[3]),
+    /pill-amarela">diálogo<\/span>[\s\S]*Ajustes &#60;aguardam&#62;[\s\S]*há 15\u00a0min/,
+  );
   assert.doesNotMatch(String(linhas[0]?.[3]), /href/);
-  assert.match(String(linhas[1]?.[3]), /ação externa<\/span>[\s\S]*href="\/sessions\/s%2F9"/);
+  assert.match(String(linhas[1]?.[3]), /pill-vermelha">ação externa<\/span>[\s\S]*href="\/sessions\/s%2F9"/);
   // As Pendências da rodada colorem a sub-linha dela; sem rodada, só a linha da demanda.
   assert.match(html, /class="pista-item aguarda"/);
   assert.match(html, /<ol class="trilho-estados aguarda" aria-label="Fases da rodada I-8\.R1">/);

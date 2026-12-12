@@ -1,9 +1,12 @@
-// A Pendência (CONCEITOS.md §11): tudo o que está parado esperando o Auditor. É sempre derivada do estado dos outros
-// conceitos, nunca gravada. Aqui fica o que o estado do desenvolvimento segura; o despacho parado, que pergunta à regra do
-// Despacho, ele acrescenta (`despacho/nucleo/pendencias_da_demanda.ts`). Esperar uma Dependência não é Pendência.
 import type { ResumoDaDemanda, PullRequestDoEspaco } from "./agregado_demanda.ts";
 import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
-import { Endereco, etapaDoPapel } from "../../../etapas/publico.ts";
+import {
+  CATALOGO_DE_ETAPAS,
+  Endereco,
+  type EtapaTicket,
+  etapaDoPapel,
+  type FaseDaEtapa,
+} from "../../../etapas/publico.ts";
 import type { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
 import { motivoDaFalhaDoTicket, tentativasDoTicket } from "../tentativa.ts";
@@ -19,6 +22,13 @@ export type TipoPendencia =
 export type AcaoEsperada =
   "decidir_gate" | "reabrir_com_instrucao" | "responder" | "integrar_na_plataforma" | "executar";
 
+/** Em que fase da demanda a Pendência está: o Auditor prioriza por ela. */
+/** @testes o teste confere a fase de cada Pendência; a produção a usa pelo `Pendencia` */
+export type FasePendencia = FaseDaEtapa;
+
+/** A fase do ticket, pela Etapa dele. */
+export const faseDaEtapa = (etapa: EtapaTicket): FasePendencia => CATALOGO_DE_ETAPAS[etapa].fase;
+
 /** `motivo` é o texto pronto para exibição; `desde` é quando a espera começou. */
 /** @testes o teste confere o valor devolvido por `pendenciasDaDemanda` */
 export interface Pendencia {
@@ -26,6 +36,7 @@ export interface Pendencia {
   item: Endereco;
   motivo: string;
   acao_esperada: AcaoEsperada;
+  fase: FasePendencia;
   desde: Instante;
 }
 
@@ -59,7 +70,6 @@ export function motivoDaRevisaoParada(
     ag.rodadas.every((r) => r.estado === "concluida") &&
     !ag.tickets.some((t) => ["aberto", "em_execucao", "falhou"].includes(t.estado));
   if (!prontaParaRevisao) return undefined;
-  // Parada desde o último movimento: a mudança de estado ou o ticket que mudou por último.
   const desde = ag.tickets.reduce(
     (ultimo, t) => (t.estado_alterado_em > ultimo ? t.estado_alterado_em : ultimo),
     estado_alterado_em,
@@ -72,7 +82,6 @@ export function motivoDaRevisaoParada(
       desde,
     };
   } catch (recusa) {
-    // A regra só recusa com ErroDeRegra.
     return { motivo: `A revisão integral foi rejeitada: ${(recusa as Error).message}`, desde };
   }
 }
@@ -98,6 +107,7 @@ export function pendenciasDoProcesso(
       item: daDemanda,
       motivo: "Aprovação da demanda aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "demanda",
       desde: estado_alterado_em,
     });
   }
@@ -107,6 +117,7 @@ export function pendenciasDoProcesso(
       item: daDemanda,
       motivo: "Aprovação do planejamento aguarda decisão",
       acao_esperada: "decidir_gate",
+      fase: "planejamento",
       desde: estado_alterado_em,
     });
   }
@@ -119,12 +130,12 @@ export function pendenciasDoProcesso(
         item,
         motivo: `${pr ? `PR #${String(pr.numero)}` : "PR"} da rodada aguarda decisão`,
         acao_esperada: "decidir_gate",
+        fase: "desenvolvimento",
         desde: r.estado_alterado_em,
       });
     }
     const etapaDeAjustes = etapaDoPapel("ajusta_o_pr_reprovado");
     if (r.estado === etapaDeAjustes) {
-      // Com a sessão viva no ticket de ajustes, a pergunta dela (ou a conversa) já é a Pendência.
       const ticketDeAjustes = ticketAtualDaEtapa(ag, etapaDeAjustes, r.rodada_id);
       const jaVivo = vivosDaDemanda.some((v) => v.ticket.ticket_id === ticketDeAjustes?.ticket_id);
       if (!jaVivo) {
@@ -133,6 +144,7 @@ export function pendenciasDoProcesso(
           item,
           motivo: "A sessão de ajustes do resultado aguarda o Auditor",
           acao_esperada: "responder",
+          fase: faseDaEtapa(etapaDeAjustes),
           desde: r.estado_alterado_em,
         });
       }
@@ -147,6 +159,7 @@ export function pendenciasDoProcesso(
       item: daDemanda,
       motivo: `Integrar o PR final${prFinal ? ` #${String(prFinal.numero)}` : ""} na plataforma`,
       acao_esperada: "integrar_na_plataforma",
+      fase: faseDaEtapa(etapaDoPapel("integra_a_demanda")),
       desde: ticketDoMerge?.estado_alterado_em ?? estado_alterado_em,
     });
   }
@@ -157,15 +170,18 @@ export function pendenciasDoProcesso(
       item: Endereco.doTicket(demandaId, t.ticket_id),
       motivo: motivo === undefined ? "Tentativas esgotadas" : `Tentativas esgotadas: ${motivo}`,
       acao_esperada: "reabrir_com_instrucao",
+      fase: faseDaEtapa(t.etapa),
       desde: tentativasDoTicket(ag.tentativas, t.ticket_id).at(-1)?.fim ?? t.estado_alterado_em,
     });
   }
   for (const v of vivosDaDemanda) {
+    const ticketVivo = ag.tickets.find((t) => t.ticket_id === v.ticket.ticket_id);
     pendencias.push({
       tipo: "dialogo_do_agente",
       item: v.ticket,
       motivo: v.pergunta === undefined ? "A conversa da sessão aguarda o Auditor" : `O agente pergunta: ${v.pergunta}`,
       acao_esperada: "responder",
+      fase: ticketVivo ? faseDaEtapa(ticketVivo.etapa) : "desenvolvimento",
       desde: v.desde,
     });
   }
@@ -176,6 +192,7 @@ export function pendenciasDoProcesso(
       item: daDemanda,
       motivo: parada.motivo,
       acao_esperada: "reabrir_com_instrucao",
+      fase: "encerramento",
       desde: parada.desde,
     });
   }
