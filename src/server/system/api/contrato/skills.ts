@@ -31,12 +31,14 @@ export const SkillDoCatalogo = z.strictObject({
   versao: z.number().int().positive().nullable(),
   sha256: z.string().nullable(),
 });
+export type SkillDoCatalogo = z.infer<typeof SkillDoCatalogo>;
 export const CatalogoDeSkills = z.array(SkillDoCatalogo);
 export const VersaoDoConteudo = z.strictObject({
   versao: z.number().int().positive(),
   conteudo: z.string(),
   sha256: z.string(),
 });
+export type VersaoDoConteudo = z.infer<typeof VersaoDoConteudo>;
 export const VersoesDoConteudo = z.array(VersaoDoConteudo);
 export const AtribuicoesGlobais = z.strictObject({ etapas: z.partialRecord(EtapaTicket, NomesDeSkills) });
 const AjusteDoProjeto = z.strictObject({ acrescentar: NomesDeSkills, retirar: NomesDeSkills });
