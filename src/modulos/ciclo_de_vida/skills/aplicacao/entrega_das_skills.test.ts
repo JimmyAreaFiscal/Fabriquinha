@@ -94,6 +94,8 @@ function novoCenario() {
 const versaoRegistrada = (banco: ReturnType<typeof novoCenario>["banco"], execucaoId: string, nome: string) =>
   listarSkillsDaExecucao(banco, execucaoId).find((skill) => skill.nome === nome);
 
+const escaparParaRegExp = (texto: string) => texto.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
 test("embutida: copia a pasta da skill declarada na etapa e registra o SHA-256 da pasta; etapa sem skills não entrega nada", async () => {
   const { banco, entregar } = novoCenario();
   const doPacote = await lerSkillsEmbutidas();
@@ -260,7 +262,7 @@ test("git inacessível: lança ErroDeSkillInacessivel com o nome e a URL, e não
 
   await assert.rejects(entregar("E-1", "a", "implementar"), (erro: unknown) => {
     assert.ok(erro instanceof ErroDeSkillInacessivel);
-    assert.match(erro.message, new RegExp(`^skill revisao-sql inacessível \\(${url}\\): .+`));
+    assert.match(erro.message, new RegExp(`^skill revisao-sql inacessível \\(${escaparParaRegExp(url)}\\): .+`));
     return true;
   });
   assert.deepEqual(listarSkillsDaExecucao(banco, "E-1"), []);
@@ -323,7 +325,7 @@ test("nome de skill com travessia de caminho: não apaga nem grava nada fora da 
 
   await assert.rejects(entregar("E-1", "a", "implementar"), {
     name: "ErroDeSkillInacessivel",
-    message: new RegExp(`nome de skill inválido: ${nomeMalicioso.replaceAll(".", "\\.")}`),
+    message: new RegExp(`nome de skill inválido: ${escaparParaRegExp(nomeMalicioso)}`),
   });
   assert.equal(readFileSync(join(alvo, "sub", "dado.txt"), "utf8"), "intacto");
   assert.equal(existsSync(join(alvo, "SKILL.md")), false);

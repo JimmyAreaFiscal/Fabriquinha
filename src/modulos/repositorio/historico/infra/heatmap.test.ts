@@ -9,7 +9,7 @@ import { heatmapDo, lerLog, prsDos } from "./heatmap.ts";
 
 type NoDoHeatmap = Awaited<ReturnType<typeof heatmapDo>>["raiz"];
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-heatmap-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-heatmap-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
