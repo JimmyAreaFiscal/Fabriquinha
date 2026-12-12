@@ -1,6 +1,3 @@
-// Despacho das demandas (CA-1 a CA-8, CA-15 a CA-17) contra banco real em raiz temporária. O início do `implementar` é
-// injetável (nada sobe o pi nem o git); as demais etapas rodam de verdade, com o repositório inexistente (falham ao preparar) ou
-// com git real e um pi falso.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -31,7 +28,13 @@ import {
   despachoDasEtapas,
 } from "../../conducao/publico.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
-import { cicloDoDespacho, demandasParaDespacho, executarAgora, ultimasRecusas } from "./despacho.ts";
+import {
+  cicloDoDespacho,
+  demandasParaDespacho,
+  executarAgora,
+  reservarTicketParaAFabriquinha,
+  ultimasRecusas,
+} from "./despacho.ts";
 import {
   AmbienteHostLocal,
   inserirAmbienteAlocado,
@@ -286,7 +289,7 @@ test("CA-6 e CA-16: o planejar com predecessora pendente não é despachado nem 
   const { banco, config } = await cenario(3);
   demanda(banco, 4, { rodadas: ["implementar"], tickets: [implementar(1)] });
   demanda(banco, 6, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
-  banco.exec("UPDATE demanda SET enviada = 0 WHERE id = 'I-6'"); // a dependência só se registra antes do envio
+  banco.exec("UPDATE demanda SET enviada = 0 WHERE id = 'I-6'");
   registrarDependencia(banco, "I-6", "I-4");
   banco.exec("UPDATE demanda SET enviada = 1 WHERE id = 'I-6'");
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
@@ -306,7 +309,7 @@ test("CA-6 e CA-16: o planejar com predecessora pendente não é despachado nem 
     },
   );
   assert.deepEqual([estadoDoTicket(banco, 6, 1), execucoes(banco, 6, 1)], ["aberto", 0]);
-  assert.deepEqual(carregarDemanda(banco, "I-6"), antes); // o ensaio da reserva não grava
+  assert.deepEqual(carregarDemanda(banco, "I-6"), antes);
 });
 
 test("demandasParaDespacho lê planejamento, execução, revisão e encerramento, com as predecessoras pendentes informadas", async () => {
@@ -330,11 +333,132 @@ test("demandasParaDespacho lê planejamento, execução, revisão e encerramento
     ["I-7", ["I-8"]],
     ["I-8", ["I-9"]],
   ]);
-  // A demanda que quem chama não cita está liberada.
   assert.deepEqual(
     demandasParaDespacho(banco, () => new Map()).map((d) => d.predecessoras_pendentes),
     [[], [], [], []],
   );
+});
+
+const comPrFinalAguardandoMerge: DemandaSpec = {
+  estado: "encerrar_demanda",
+  rodadas: ["concluida"],
+  tickets: [
+    { etapa: "revisar_demanda", estado: "concluido" },
+    { etapa: "encerrar_demanda", estado: "em_execucao" },
+  ],
+};
+const aprovarARevisaoIntegral = (banco: DatabaseSync, n: number) => {
+  banco.exec(`INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+    VALUES ('I-${String(n)}', 1, 1, 'gate_revisao_demanda', 'aprovado', 'auditor', '${em}')`);
+};
+const predecessoraComRevisaoIntegralAprovada = (banco: DatabaseSync, n: number) => {
+  demanda(banco, n, comPrFinalAguardandoMerge);
+  aprovarARevisaoIntegral(banco, n);
+};
+const concluirOPedido = (banco: DatabaseSync, n: number) => {
+  banco.exec(`UPDATE demanda SET situacao = 'concluido' WHERE id = 'I-${String(n)}'`);
+};
+const dependeDe = (banco: DatabaseSync, n: number, ...predecessoras: number[]) => {
+  for (const p of predecessoras)
+    banco.exec(`INSERT INTO dependencia_demanda VALUES ('I-${String(n)}', 'I-${String(p)}')`);
+};
+
+test("CA-1 e CA-3: a revisão integral aprovada da única predecessora não concluída libera o planejar e a partida dela", async () => {
+  const { banco, config } = await cenario(3);
+  predecessoraComRevisaoIntegralAprovada(banco, 1);
+  demanda(banco, 2, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
+  dependeDe(banco, 2, 1);
+  const lidas = demandasParaDespacho(banco, liberacaoDasDemandas(banco)).map((d) => [
+    d.agregado.demanda.id,
+    d.predecessoras_pendentes,
+    d.partida,
+    d.por_integrar,
+  ]);
+  assert.deepEqual(lidas, [
+    ["I-1", [], undefined, []],
+    ["I-2", [], "I-1", ["I-1"]],
+  ]);
+  const fins = cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco));
+  assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
+  await Promise.all(fins);
+});
+
+test("CA-2: sem a revisão integral aprovada da predecessora, o planejar segue aberto com o motivo das predecessoras", async () => {
+  const { banco, config } = await cenario(3);
+  demanda(banco, 1, {
+    estado: "revisar_demanda",
+    rodadas: ["concluida"],
+    tickets: [{ etapa: "revisar_demanda", estado: "em_execucao" }],
+  });
+  demanda(banco, 2, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
+  dependeDe(banco, 2, 1);
+  await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
+  assert.equal(estadoDoTicket(banco, 2, 1), "aberto");
+  const [, recusa] = [...ultimasRecusas()].find(([e]) => e.demanda_id === "I-2") ?? [];
+  assert.deepEqual(recusa, { tipo: "dependencia_pendente", aguarda: [Endereco.daDemanda("I-1")] });
+  assert.throws(
+    () => reservarTicketParaAFabriquinha(banco, { demanda_id: "I-2", ticket_id: 1 }, relogioFixo(em), false),
+    /as predecessoras da demanda ainda não foram satisfeitas/,
+  );
+});
+
+test("CA-4: com duas predecessoras não concluídas, mesmo aprovadas, o planejar segue aberto", async () => {
+  const { banco, config } = await cenario(3);
+  predecessoraComRevisaoIntegralAprovada(banco, 1);
+  predecessoraComRevisaoIntegralAprovada(banco, 2);
+  demanda(banco, 3, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
+  dependeDe(banco, 3, 1, 2);
+  await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
+  assert.equal(estadoDoTicket(banco, 3, 1), "aberto");
+  const [, recusa] = [...ultimasRecusas()].find(([e]) => e.demanda_id === "I-3") ?? [];
+  assert.deepEqual(recusa, {
+    tipo: "dependencia_pendente",
+    aguarda: [Endereco.daDemanda("I-1"), Endereco.daDemanda("I-2")],
+  });
+});
+
+test("CA-5: a predecessora concluída não conta; a única não concluída, de revisão aprovada, libera o planejar e é a partida", async () => {
+  const { banco, config } = await cenario(3);
+  demanda(banco, 1, { estado: "concluida", rodadas: ["concluida"] });
+  concluirOPedido(banco, 1);
+  predecessoraComRevisaoIntegralAprovada(banco, 2);
+  demanda(banco, 3, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
+  dependeDe(banco, 3, 1, 2);
+  const liberada = demandasParaDespacho(banco, liberacaoDasDemandas(banco)).find(
+    (d) => d.agregado.demanda.id === "I-3",
+  );
+  assert.deepEqual(
+    [liberada?.predecessoras_pendentes, liberada?.partida, liberada?.por_integrar],
+    [[], "I-2", ["I-2"]],
+  );
+  const fins = cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco));
+  assert.equal(estadoDoTicket(banco, 3, 1), "em_execucao");
+  await Promise.all(fins);
+});
+
+test("CA-6 e CA-7: o encerrar_demanda da dependente aguarda o merge do PR final da predecessora e segue depois dele", async (t) => {
+  silenciar(t);
+  const { banco, config } = await cenario(3);
+  predecessoraComRevisaoIntegralAprovada(banco, 1);
+  demanda(banco, 2, { estado: "encerrar_demanda", rodadas: ["concluida"], tickets: [encerrar()] });
+  dependeDe(banco, 2, 1);
+  const modulos = modulosDoCicloDeTeste(banco);
+  await Promise.all(cicloDoDespacho(modulos, config, despachoDasEtapas(), liberacaoDasDemandas(banco)));
+  assert.equal(estadoDoTicket(banco, 2, 1), "aberto");
+  const [, recusa] = [...ultimasRecusas()].find(([e]) => e.demanda_id === "I-2") ?? [];
+  assert.deepEqual(recusa, { tipo: "aguarda_merge_da_predecessora", aguarda: [Endereco.daDemanda("I-1")] });
+  assert.deepEqual(
+    executarAgora(modulos, { demanda_id: "I-2", ticket_id: 1 }, config, deps, liberacaoDasDemandas(banco)),
+    recusa,
+  );
+  assert.throws(
+    () => reservarTicketParaAFabriquinha(banco, { demanda_id: "I-2", ticket_id: 1 }, relogioFixo(em), true, ["I-1"]),
+    /aguarda o merge do PR final da I-1/,
+  );
+  concluirOPedido(banco, 1);
+  const fins = cicloDoDespacho(modulos, config, despachoDasEtapas(), liberacaoDasDemandas(banco));
+  assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
+  await Promise.all(fins);
 });
 
 test("CA-7: repositório inexistente não deixa o ticket em execução e o motivo vai ao log", async () => {
@@ -352,13 +476,12 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   commitarArquivo(c.repo, "package.json", "{}");
   commitarArquivo(c.repo, "package-lock.json", "{}");
   rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
-  // O gerador lê o arquivo de dependências de origin/<branch_base> do repositório do projeto, que neste cenário não existe.
   banco
     .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
     .run(c.repo);
   await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
   instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
-  writeFileSync(join(c.raiz, "auth.json"), "{}"); // o container recebe o login do pi do Auditor
+  writeFileSync(join(c.raiz, "auth.json"), "{}");
   const servico = {
     raiz: c.raiz,
     porta_da_api: 4999,
@@ -388,7 +511,6 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   assert.deepEqual(carregarDemanda(banco, "I-2").tentativas, []);
   assert.equal(listarAmbientes(banco).length, 1, "nenhum container novo");
 
-  // O ticket que espera o sandbox não ocupa o limite 1: o seguinte, de outro Espaço, é despachado.
   demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
   assert.deepEqual([estadoDoTicket(banco, 3, 1), aberta(banco, 3, 1)], ["em_execucao", 1]);
@@ -397,8 +519,6 @@ test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execu�
   await ciclo;
 
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
-  // O agente subiu depois da espera: a Tentativa 1 é a primeira e a única. Ela termina na conferência (o ambiente do teste
-  // não tem SonarQube), mas por nenhuma falta de sandbox.
   const { tentativas } = carregarDemanda(banco, "I-2");
   assert.deepEqual(
     tentativas.map(({ numero }) => numero),
@@ -621,7 +741,7 @@ test("CA-2 (4): o ticket retomado por falha de infraestrutura só é despachado 
     tickets: [{ ...implementar(1), estado: "falhou", resultado: falhaPorServicoReiniciado }],
   });
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
-  assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["aberto", 0]); // retomado, mas sem vaga
+  assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["aberto", 0]);
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 2").run();
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
   assert.deepEqual([estadoDoTicket(banco, 2, 1), execucoes(banco, 2, 1)], ["em_execucao", 1]);
@@ -651,7 +771,7 @@ test("planejar reprovado é retomado antes da seleção, mesmo com o limite 1, e
   const fins = cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco));
   assert.deepEqual([execucoes(banco, 1, 1), estadoDoTicket(banco, 2, 1)], [1, "aberto"]);
   await Promise.all(fins);
-  assert.equal(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)).length, 1); // já retomado: só o implementar entra
+  assert.equal(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)).length, 1);
 });
 
 test("CA-2: planejar reprovado com execução aberta (pi vivo) não é retomado", async () => {
@@ -669,7 +789,7 @@ test("CA-2: planejar reprovado com execução aberta (pi vivo) não é retomado"
 });
 
 test("encerrar_rodada: a falha do agente falha o ticket; sem falha ele segue para a conferência", async (t) => {
-  silenciar(t); // a conferência recusa: o agente falso não entrega a documentação
+  silenciar(t);
   const { banco, config } = await cenario(3, true);
   demanda(banco, 2, { rodadas: ["encerrar_rodada"], tickets: [{ etapa: "encerrar_rodada", rodada: 1 }] });
   piFalso.roteirizar([{ parada: "error", erro: "limite de uso" }]);
@@ -689,7 +809,7 @@ test("encerrar_rodada: a falha do agente falha o ticket; sem falha ele segue par
       liberacaoDasDemandas(outro.banco),
     ),
   );
-  assert.equal(estadoDoTicket(outro.banco, 2, 1), "falhou"); // conclusão reprovada: não fica preso em execução
+  assert.equal(estadoDoTicket(outro.banco, 2, 1), "falhou");
 });
 
 const encerrar = (estado = "aberto"): TicketSpec => ({ etapa: "encerrar_demanda", estado });
@@ -708,7 +828,7 @@ test("a recusa do encerramento que não falhou o ticket não o deixa preso em ex
   silenciar(t);
   const { banco, config } = await cenario(3);
   demanda(banco, 2, { estado: "encerrar_demanda", rodadas: ["concluida"], tickets: [encerrar()] });
-  banco.exec("DELETE FROM linguagem_projeto;"); // sem a configuração do SDLC
+  banco.exec("DELETE FROM linguagem_projeto;");
   await Promise.all(
     cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
   );
@@ -767,7 +887,7 @@ for (const [caso, ticket] of [
   ["reabertura", { instrucao: "refaça com atenção a y.ts" }],
 ] as const) {
   test(`foto do retorno ao agente no despacho: ${caso} do implementar`, async (t) => {
-    silenciar(t); // a conclusão recusa: o pi falso não entrega evidência
+    silenciar(t);
     const { c, banco, config } = await cenario(3, true);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [{ ...implementar(1), ...ticket }] });
     piFalso.roteirizar([{}]);

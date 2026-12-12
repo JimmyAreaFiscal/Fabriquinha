@@ -210,7 +210,7 @@ export function consultarDemanda(
         }),
       })),
       encerramento: passosDoEncerramento(andamento),
-      dependencias: predecessoras,
+      dependencias: predecessoras.map(({ demanda_id, estado }) => ({ demanda_id, estado })),
       dependentes: cicloDeVida.andamentos({ demandas: dependentesPendentes }).map(({ demanda: d }) => ({
         demanda_id: d.id,
         titulo: d.titulo,

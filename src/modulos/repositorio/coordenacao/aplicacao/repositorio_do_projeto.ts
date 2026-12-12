@@ -90,6 +90,8 @@ interface LimpezaDoEspaco {
 interface EspacoPreparado {
   pasta: string;
   ambiente: Ambiente;
+  /** Só ao criar a branch do Espaço da demanda: o commit de que ela nasceu (a ponta da predecessora ou da base). */
+  commitDePartida?: string;
   /** Só com `atualizarComBase`: o que a incorporação da ponta da demanda deu. */
   atualizacao?: ResultadoAtualizacao;
 }
@@ -306,9 +308,13 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
         const atualizacao = await cicloDoEspacoPreparado.atualizarComBase();
         return { pasta: espaco.pasta, ambiente: cicloDoEspacoPreparado.ambiente, atualizacao };
       }
-      const { pasta, buscouBase } = await cicloDoEspacoPreparado.criar();
+      const { pasta, buscouBase, commitDePartida } = await cicloDoEspacoPreparado.criar();
       if (buscouBase) await varrerAnotandoAFalha(projeto, log);
-      return { pasta, ambiente: cicloDoEspacoPreparado.ambiente };
+      return {
+        pasta,
+        ambiente: cicloDoEspacoPreparado.ambiente,
+        ...(commitDePartida !== undefined && { commitDePartida }),
+      };
     },
     gitNoEspaco: (projeto, espaco, ...argumentos) =>
       noAmbienteDoEspaco(projeto, espaco, (ambiente) => exigirGitNoAmbiente(ambiente, espaco.pasta, ...argumentos)),

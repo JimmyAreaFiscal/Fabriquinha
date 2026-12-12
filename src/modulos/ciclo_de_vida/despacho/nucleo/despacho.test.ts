@@ -178,7 +178,6 @@ const demandaNum = (id: string, extra: Record<string, unknown>, estado = "em_exe
 };
 const umImplementar = { rodadas: [rd(1)], tickets: [tk(2, 1)] };
 const rodando = { rodadas: [rd(1)], tickets: [tk(2, 1, "em_execucao")] };
-// `ocupadas` demandas com um ticket em execução ocupam o limite sem concorrer a vaga.
 const globais = (n: number, limite: number, ocupadas: number) =>
   new Despacho(limite)
     .selecionar({
@@ -343,6 +342,51 @@ test("CA-2 (3): dependencia_pendente do planejar lista as predecessoras da deman
   );
 });
 
+test("CA-1, CA-4: o planejar da demanda liberada pela predecessora por integrar sai; sem a liberação, recusa com as predecessoras", () => {
+  const agregado = montar({ tickets: [tk(1, undefined, "aberto", "planejar")] }, "planejar");
+  const liberada = new Despacho().selecionar({
+    demandas: [{ agregado, predecessoras_pendentes: [], partida: "I-0", por_integrar: ["I-0"] }],
+    vivos: [],
+  });
+  assert.deepEqual(
+    liberada.prontos.map((t) => t.ticket_id),
+    [1],
+  );
+  assert.deepEqual(liberada.recusas, recusasDe());
+});
+
+test("CA-6, CA-7: o encerrar_demanda aguarda o merge da predecessora por integrar; o conflito aberto e a integração liberada saem", () => {
+  const situacao = (agregado: AgregadoDemanda, porIntegrar: string[]) => ({
+    demandas: [{ agregado, predecessoras_pendentes: [], por_integrar: porIntegrar }],
+    vivos: [],
+  });
+  const parado = new Despacho().selecionar(
+    situacao(montar(encerrando("concluido", false), "encerrar_demanda"), ["I-0"]),
+  );
+  assert.deepEqual(parado.prontos, []);
+  assert.deepEqual(
+    parado.recusas,
+    recusasDe([ticketDe(2), { tipo: "aguarda_merge_da_predecessora", aguarda: [Endereco.daDemanda("I-0")] }]),
+  );
+  const comConflito = new Despacho().selecionar(situacao(montar(encerrando("aberto"), "encerrar_demanda"), ["I-0"]));
+  assert.deepEqual(
+    comConflito.prontos.map((t) => t.ticket_id),
+    [3],
+  );
+  assert.deepEqual(comConflito.recusas, recusasDe());
+  const integrada = new Despacho().selecionar(situacao(montar(encerrando("concluido", false), "encerrar_demanda"), []));
+  assert.deepEqual(
+    integrada.prontos.map((t) => t.ticket_id),
+    [2],
+  );
+});
+
+test("situacaoDeUmaDemanda leva as predecessoras por integrar ao encerramento", () => {
+  const agregado = montar(encerrando("concluido", false), "encerrar_demanda");
+  assert.deepEqual(new Despacho().selecionar(situacaoDeUmaDemanda(agregado, true, ["I-0"])).prontos, []);
+  assert.equal(new Despacho().selecionar(situacaoDeUmaDemanda(agregado, true)).prontos.length, 1);
+});
+
 test("CA-2 (3): gate_aguardando para o ticket aberto da rodada que espera o gate ou a sessão de ajustes", () => {
   for (const estado of ["gate_pr", "ajustar_resultado"]) {
     const { prontos, recusas } = selecao({
@@ -430,7 +474,6 @@ test("motivoDeRecusaDoItem acha a recusa pelo endereço público, não pela inst
   assert.equal(motivoDeRecusaDoItem(recusas, Endereco.ler("I-1.T3")), undefined);
 });
 
-// O `planejar` reprovado é um ticket pronto como os outros, mas só sem trabalho vivo e sem Tentativa depois da recusa.
 const recusaDoPlano = (decisao_id: number, resultado: string, em: string) => ({
   demanda_id: "I-1",
   ticket_id: 1,
@@ -450,13 +493,13 @@ const retomadas = (ag: AgregadoDemanda, vivos: Endereco[] = []) =>
     .prontos.map((t) => t.ticket_id);
 
 test("o planejar reprovado é retomado sem trabalho vivo e só depois de uma recusa nova", () => {
-  assert.deepEqual(retomadas(planejando([])), []); // sem recusa
+  assert.deepEqual(retomadas(planejando([])), []);
   const reprovado = planejando([recusaDoPlano(1, "reprovado", t0)]);
-  assert.deepEqual(retomadas(reprovado, [ticketDe(1)]), []); // execução aberta: o pi vivo recebe o motivo
-  assert.deepEqual(retomadas(reprovado, [ticketDe(1, "I-2")]), [1]); // trabalho vivo de outra demanda não vale
-  assert.deepEqual(retomadas(reprovado), [1]); // sem pi vivo, a retomada leva o motivo
+  assert.deepEqual(retomadas(reprovado, [ticketDe(1)]), []);
+  assert.deepEqual(retomadas(reprovado, [ticketDe(1, "I-2")]), [1]);
+  assert.deepEqual(retomadas(reprovado), [1]);
   const retomado = planejando([recusaDoPlano(1, "reprovado", t0)], [tentativaDoPlano(t1)]);
-  assert.deepEqual(retomadas(retomado), []); // o agente saiu sem submeter, não retoma em laço
+  assert.deepEqual(retomadas(retomado), []);
   const novaRecusa = planejando(
     [recusaDoPlano(1, "reprovado", t0), recusaDoPlano(2, "reprovado", t2)],
     [tentativaDoPlano(t1)],
@@ -485,7 +528,6 @@ test("o planejar reprovado pronto convive com o aberto e com a Dependência pend
   );
 });
 
-// A sonda é uma demanda com um pronto: com o limite 0 ela é recusada, e a recusa conta quantos ocupam o limite.
 const emUsoVistoPeloLimite = (demandas: ReturnType<typeof demandaNum>[], vivos: Endereco[] = []) => {
   const recusas = new Despacho(0).selecionar({
     demandas: [...demandas, demandaNum("I-99", umImplementar)],
@@ -505,7 +547,7 @@ test("ocupação: conta em_execucao nos estados lidos e ignora gates humanos", (
     demandaNum("I-3", { rodadas: [rd(1, "encerrar_rodada")], tickets: [tk(1, 1, "em_execucao", "encerrar_rodada")] }),
     demandaNum("I-4", { tickets: [tk(1, undefined, "em_execucao", "encerrar_demanda")] }, "encerrar_demanda"),
   ];
-  assert.equal(emUsoVistoPeloLimite(demandas), 3); // I-1.T1, o encerrar_rodada de I-3 e o encerrar_demanda de I-4
+  assert.equal(emUsoVistoPeloLimite(demandas), 3);
 });
 
 test("ocupação ignora o planejar reprovado sem execução aberta, mas conta o que roda", () => {
@@ -516,7 +558,7 @@ test("ocupação ignora o planejar reprovado sem execução aberta, mas conta o 
   const contar = (decisoesDeI1: unknown[]) =>
     emUsoVistoPeloLimite([planejando2("I-1", decisoesDeI1), planejando2("I-2", reprovado)], vivos);
   assert.equal(contar([]), 2);
-  assert.equal(contar(reprovado), 1); // o de I-2 tem execução aberta
+  assert.equal(contar(reprovado), 1);
   assert.equal(contar([...reprovado, recusaDoPlano(2, "aprovado", t1)]), 2);
 });
 
