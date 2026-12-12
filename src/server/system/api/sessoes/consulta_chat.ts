@@ -122,6 +122,29 @@ export function montarCabecalhoDaSessao(c: SessaoNoCicloDeVida): CabecalhoDaSess
   };
 }
 
+/** O que a medição da Interação do Auditor lê da sessão. */
+interface SessaoParaMedicao {
+  etapa: EtapaTicket;
+  projeto: string;
+  demanda: string;
+  dialogos: Dialogo[];
+}
+
+/**
+ * O mínimo da sessão para a medição, sem a conversa nem as Pendências do chat; `undefined` se o id não é de uma sessão.
+ */
+export function lerSessaoParaMedicao(
+  banco: DatabaseSync,
+  cicloDeVida: CicloDeVida,
+  id: string,
+  relogio: Relogio = relogioDoSistema,
+): SessaoParaMedicao | undefined {
+  const c = lerSessaoDoTicket(banco, cicloDeVida, id, relogio);
+  if (!c) return undefined;
+  const { etapa, demanda, sessao } = montarCabecalhoDaSessao(c);
+  return { etapa, projeto: sessao.projeto, demanda, dialogos: sessao.dialogos };
+}
+
 /** As sessões da demanda paradas no diálogo ou na conversa: o que as Pendências pedem dos trabalhos vivos. */
 function trabalhosVivosDaDemanda(banco: DatabaseSync, cicloDeVida: CicloDeVida, ag: ResumoDaDemanda, relogio: Relogio) {
   return montarSessoesDeAgente({ banco })
