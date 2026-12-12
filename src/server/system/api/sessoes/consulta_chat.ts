@@ -132,7 +132,6 @@ interface SessaoParaMedicao {
 
 /**
  * O mínimo da sessão para a medição, sem a conversa nem as Pendências do chat; `undefined` se o id não é de uma sessão.
- * @testes as rotas do chat passam a usá-la em outro ticket da rodada; até lá só o teste a exercita
  */
 export function lerSessaoParaMedicao(
   banco: DatabaseSync,

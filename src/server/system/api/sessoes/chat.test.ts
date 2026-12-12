@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { iniciarServico, type Servico } from "../../montagem.ts";
 import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
@@ -223,7 +223,7 @@ test("sessão de ticket da demanda: o chat, o SSE e o histórico saem do serviç
   assert.equal(vazio.status, 422);
   assert.equal((await postar("/api/sessoes/sd-310/mensagens", { texto: "x", modo: "steer" })).status, 409);
   for (const resposta of [{ valor: "x" }, { confirmado: true }, { cancelado: true }]) {
-    assert.equal((await postar("/api/sessoes/sd-310/dialogos/d1", resposta)).status, 409);
+    assert.equal((await postar("/api/sessoes/sd-310/dialogos/d1", resposta)).status, 404);
   }
   assert.equal((await postar("/api/sessoes/sd-310/dialogos/d1", { valor: "x", cancelado: true })).status, 422);
   assert.equal((await postar("/api/sessoes/sd-310/abortar")).status, 409);
@@ -246,7 +246,7 @@ test("CA-3: a sessão que não é de uma demanda não existe em nenhuma rota do 
   }
 });
 
-test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a mensagem e abortar", async (t) => {
+function configurarProjetoLoja(): void {
   montarDemandasDoBanco(servico.banco).configurarSdlc({
     nome: "loja",
     branch_base: "main",
@@ -263,6 +263,114 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
       globs: [],
     },
   });
+}
+
+function abrirSessaoVivaDaDemanda(demandaId: string, descricao: string) {
+  configurarProjetoLoja();
+  const ref = { demanda_id: demandaId, ticket_id: 1 };
+  gravarAgregadoPronto(
+    servico.banco,
+    montarAgregadoDemanda(demandaId, "planejar", {
+      demanda: { ...montarAgregadoDemanda(demandaId, "planejar").demanda, descricao },
+      tickets: [
+        {
+          ...ref,
+          etapa: "planejar",
+          estado: "em_execucao",
+          estado_alterado_em: "2026-01-01T00:00:00.000Z",
+          criado_por: { tipo: "fabriquinha" },
+        },
+      ],
+    }),
+  );
+  const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(servico.banco), ref, {
+    montarPrompt: montarPromptDemanda,
+    limiteMin: 5,
+    modo: "interativo",
+    fechar: () => Promise.resolve(),
+  });
+  const sessao = String(carregarSessoesDoContexto(servico.banco, ref).sessoes[0]?.id);
+  const dialogos = () => motorDoBanco(servico.banco).situacao(sessao)?.dialogos ?? [];
+  const ocioso = () => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false;
+  const encerrar = async () => {
+    interromperExecucaoDemanda(modulosDoCicloDeTeste(servico.banco), ref);
+    await fim;
+  };
+  return { sessao, dialogos, ocioso, encerrar };
+}
+
+const eventosMedidosDaSessao = (sessao: string) =>
+  lerEventosDeInteracao(servico.banco, { de: "2020-01-01T00:00:00.000Z", ate: "2030-01-01T00:00:00.000Z" }).filter(
+    (evento) => evento.sessao === sessao,
+  );
+
+const respostasAPerguntaMedidas = (sessao: string) =>
+  eventosMedidosDaSessao(sessao).filter((evento) => evento.tipo === "resposta_a_pergunta");
+
+function quebrarLeituraDaMedicao(t: TestContext) {
+  const situacaoOriginal = motorDoBanco(servico.banco).situacao.bind(motorDoBanco(servico.banco));
+  return t.mock.method(motorDoBanco(servico.banco), "situacao", (id: string) => {
+    if (new Error().stack?.includes("lerSessaoParaMedicao")) throw new Error("leitura quebrou");
+    return situacaoOriginal(id);
+  });
+}
+
+test("diálogo que não está pendente dá 404 sem evento; a escolha da recomendada chega ao agente sem montar a conversa", async (t) => {
+  const { sessao, dialogos, encerrar } = abrirSessaoVivaDaDemanda("I-355", "pergunte perguntar");
+  await ate(() => dialogos().length === 1, "o diálogo");
+  const leituraDaConversa = t.mock.method(motorDoBanco(servico.banco).harness, "arquivoDaSessao");
+
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/d-404`, { valor: "x" })).status, 404);
+  assert.deepEqual(respostasAPerguntaMedidas(sessao), []);
+
+  const pendente = dialogos()[0];
+  assert.ok(pendente);
+  pendente.recommendedOption = 1;
+  const caminho = `/api/sessoes/${sessao}/dialogos/${pendente.id}`;
+  assert.equal((await postar(caminho, { valor: "Validade mais próxima" })).status, 204);
+  assert.deepEqual(
+    respostasAPerguntaMedidas(sessao).map(({ recomendada, tipoDeResposta }) => ({ recomendada, tipoDeResposta })),
+    [{ recomendada: "Validade mais próxima", tipoDeResposta: "recomendada" }],
+  );
+  assert.equal(leituraDaConversa.mock.callCount(), 0);
+
+  assert.equal((await postar(caminho, { valor: "Validade mais próxima" })).status, 404);
+  assert.equal(respostasAPerguntaMedidas(sessao).length, 1);
+  await encerrar();
+});
+
+test("falha na leitura do diálogo para a medição não impede a resposta: 204, sem evento e só no log", async (t) => {
+  const { sessao, dialogos, encerrar } = abrirSessaoVivaDaDemanda("I-356", "pergunte perguntar");
+  await ate(() => dialogos().length === 1, "o diálogo");
+  const idDoDialogo = String(dialogos()[0]?.id);
+  const log = t.mock.method(console, "error", () => undefined);
+  const leitura = quebrarLeituraDaMedicao(t);
+  const resposta = await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { valor: "Validade mais próxima" });
+  leitura.mock.restore();
+  assert.equal(resposta.status, 204);
+  assert.equal(dialogos().length, 0);
+  assert.deepEqual(respostasAPerguntaMedidas(sessao), []);
+  assert.ok(log.mock.callCount() >= 1);
+  await encerrar();
+});
+
+test("falha na leitura do cabeçalho depois da entrega não quebra a mensagem: 204 e só no log", async (t) => {
+  const { sessao, ocioso, encerrar } = abrirSessaoVivaDaDemanda("I-357", "eco: oi");
+  await ate(ocioso, "o pi ocioso");
+  const log = t.mock.method(console, "error", () => undefined);
+  const leitura = quebrarLeituraDaMedicao(t);
+  const resposta = await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "eco: depois", modo: "prompt" });
+  leitura.mock.restore();
+  assert.equal(resposta.status, 204);
+  assert.ok(log.mock.callCount() >= 1);
+  await ate(ocioso, "o pi ocioso depois da mensagem");
+  const chat = DadosDoChatDemanda.parse((await pedir(`/api/sessoes/${sessao}`)).corpo);
+  assert.ok(textos(chat.conversa).includes("assistant: depois"));
+  await encerrar();
+});
+
+test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a mensagem e abortar", async (t) => {
+  configurarProjetoLoja();
   const ref = { demanda_id: "I-311", ticket_id: 1 };
   gravarAgregadoPronto(
     servico.banco,
@@ -293,9 +401,11 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   });
   assert.equal(resposta.status, 204);
   assert.deepEqual(
-    lerEventosDeInteracao(servico.banco, { de: "2020-01-01T00:00:00.000Z", ate: "2030-01-01T00:00:00.000Z" })
-      .filter((evento) => evento.tipo === "resposta_a_pergunta")
-      .map(({ pergunta, recomendada, tipoDeResposta }) => ({ pergunta, recomendada, tipoDeResposta })),
+    respostasAPerguntaMedidas(sessao).map(({ pergunta, recomendada, tipoDeResposta }) => ({
+      pergunta,
+      recomendada,
+      tipoDeResposta,
+    })),
     [{ pergunta: "Qual ordem os cupons devem ter?", recomendada: null, tipoDeResposta: "sem_recomendacao" }],
   );
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
@@ -303,9 +413,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   const sse = await assinar(sessao);
   assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
   assert.deepEqual(
-    lerEventosDeInteracao(servico.banco, { de: "2020-01-01T00:00:00.000Z", ate: "2030-01-01T00:00:00.000Z" }).map(
-      ({ tipo, sessao: id, etapa }) => ({ tipo, sessao: id, etapa }),
-    ),
+    eventosMedidosDaSessao(sessao).map(({ tipo, sessao: id, etapa }) => ({ tipo, sessao: id, etapa })),
     [
       { tipo: "resposta_a_pergunta", sessao, etapa: "planejar" },
       { tipo: "mensagem_livre", sessao, etapa: "planejar" },
