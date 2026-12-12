@@ -104,7 +104,6 @@ test("custo incompleto aparece marcado e reversão ausente é dita", async () =>
   assert.ok(r.completo.includes("Não declarada."));
 });
 
-// O corpo sem as seções da demanda e gerais, com a remissão, para medir o limite dos casos abaixo.
 const doPR = async () => {
   const r = await montarPRRodada(agregado(), 2, 7, relatorio(false), 1, () => Promise.resolve(undefined));
   return r.completo
@@ -159,4 +158,67 @@ test("corta ao limite da hospedagem com remissão ao pr_aberto quando nem o mens
 
 test("sem mensagem_pr a montagem recusa", async () => {
   await assert.rejects(montarPRRodada(agregado(false), 2, 7, relatorio(false), 100, semResumo), ErroDeRegra);
+});
+
+const autoria = {
+  persona: { nome: "Encerramento" },
+  configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" }, effort: "low" as const },
+};
+const LINHA_DA_PERSONA = "Persona: Encerramento · claude-bridge/claude-sonnet-5-5 · low";
+
+test("a linha da persona diz o padrão do harness quando a execução não tem modelo nem effort (CA-9)", async () => {
+  const r = await montarPRRodada(agregado(), 2, 7, relatorio(false), 65_536, semResumo, {
+    persona: { nome: "Encerramento" },
+  });
+  assert.ok(r.completo.endsWith("Persona: Encerramento · padrão do harness · padrão do harness"));
+});
+
+test("o corpo do PR termina com a linha da persona, inteiro, resumido ou cortado (CA-9)", async () => {
+  const inteiro = await montarPRRodada(agregado(), 2, 7, relatorio(false), 65_536, semResumo, autoria);
+  assert.ok(inteiro.completo.endsWith(`\n\n${LINHA_DA_PERSONA}`));
+  assert.equal(inteiro.publicado, inteiro.completo);
+
+  const limite = (await doPR()).length + 200;
+  const resumido = await montarPRRodada(
+    agregado(),
+    2,
+    7,
+    relatorio(false),
+    limite,
+    () => Promise.resolve("Resumo."),
+    autoria,
+  );
+  assert.ok(resumido.publicado.includes("## Contexto (resumido)"));
+  const semContexto = await montarPRRodada(
+    agregado(),
+    2,
+    7,
+    relatorio(false),
+    limite,
+    () => Promise.resolve(undefined),
+    autoria,
+  );
+  assert.ok(!semContexto.publicado.includes("## Contexto (resumido)"));
+  const cortado = await montarPRRodada(
+    agregado(),
+    2,
+    7,
+    relatorio(false),
+    400,
+    () => Promise.resolve(undefined),
+    autoria,
+  );
+  assert.ok(cortado.completo.endsWith(LINHA_DA_PERSONA));
+  for (const r of [resumido, semContexto, cortado]) {
+    assert.ok(r.publicado.endsWith(`\n\n${LINHA_DA_PERSONA}`));
+    assert.ok(r.publicado.includes("… corpo completo em I-206.R2, evidência pr_aberto"));
+  }
+  assert.ok(resumido.publicado.length <= limite);
+  assert.ok(semContexto.publicado.length <= limite);
+  assert.ok(cortado.publicado.length <= 400);
+});
+
+test("sem a autoria, o corpo do PR não tem a linha da persona", async () => {
+  const r = await montarPRRodada(agregado(), 2, 7, relatorio(false), 65_536, semResumo);
+  assert.ok(!r.completo.includes("Persona:"));
 });

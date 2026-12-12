@@ -1,5 +1,3 @@
-// Commit do ticket (comparacao-sdlc-implementacao.md §6), idempotente pela marca do ticket na mensagem: o Ciclo de Vida
-// diz a marca, a mensagem e se o commit sem alteração é recusado; o Repositório roda o git no Ambiente do Espaço e grava.
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeReprovacao } from "../../../../shared/nucleo/erros.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
@@ -7,7 +5,7 @@ import type { Ambiente } from "../../../ambiente/publico.ts";
 import { exigirGitNoAmbiente, gitNoAmbiente, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { gravarCommitDemanda } from "../armazenamento/commits_demanda.ts";
 import { arquivosDe, commitar } from "../infra/commit.ts";
-import type { Commit } from "../nucleo/commits.ts";
+import type { AutorDoCommit, Commit } from "../nucleo/commits.ts";
 import { registrarCommitsHumanosDoTicket } from "./varredura_de_commits_humanos.ts";
 
 /** O que o commit do ticket leva: o dono, a marca que o identifica na mensagem e a mensagem, que já traz a marca. */
@@ -18,6 +16,8 @@ export interface PedidoDeCommit {
   mensagem: string;
   /** Com ela, o ticket sem alteração na worktree é recusado com `ErroDeReprovacao` e este motivo, sem commit vazio. */
   recusaSemAlteracao?: string;
+  /** A persona que fez o ticket: autor Git do commit e dona do registro dele. */
+  persona?: { id: number; autor: AutorDoCommit };
 }
 
 /** `-M` explícito e, num merge, o diff contra o primeiro pai (a branch da rodada), não o combinado. */
@@ -72,15 +72,21 @@ export async function commitarTicket(
     await exigirGitNoAmbiente(ambiente, worktree, "add", "-A");
     const semAlteracao = (await gitNoAmbiente(ambiente, worktree, "diff", "--cached", "--quiet")).codigo === 0;
     if (semAlteracao && pedido.recusaSemAlteracao !== undefined) throw new ErroDeReprovacao(pedido.recusaSemAlteracao);
-    await commitar(ambiente, worktree, pedido.mensagem, { emendar: false, semAlteracao }, limiteMs);
+    await commitar(
+      ambiente,
+      worktree,
+      pedido.mensagem,
+      { emendar: false, semAlteracao, autor: pedido.persona?.autor },
+      limiteMs,
+    );
     commit = await lerCommit(
       ambiente,
       worktree,
       (await exigirGitNoAmbiente(ambiente, worktree, "rev-parse", "HEAD")).trim(),
     );
   }
-  gravarCommitDemanda(banco, pedido.demanda_id, pedido.ticket_id, commit);
-  // Os commits posteriores do commit do ticket (F6 §4.2); a falha só vai para o log.
+  const registrado = { ...commit, ...(pedido.persona && { persona_id: pedido.persona.id }) };
+  gravarCommitDemanda(banco, pedido.demanda_id, pedido.ticket_id, registrado);
   await registrarCommitsHumanosDoTicket(banco, projeto, pedido.demanda_id, pedido.ticket_id, commit.sha).catch(noLog);
-  return commit;
+  return registrado;
 }

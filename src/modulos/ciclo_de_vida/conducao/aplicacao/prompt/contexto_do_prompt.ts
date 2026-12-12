@@ -12,6 +12,8 @@ export interface AnexoNoDisco {
 }
 
 export interface ContextoDoPrompt {
+  /** A persona que faz o ticket; o prompt abre com o prompt base dela, e sem prompt base não abre. */
+  persona?: { nome: string; papel: string; prompt_base: string };
   ag: AgregadoDemanda;
   ticket: TicketDemanda;
   projeto: { nome: string; branch_base: string };

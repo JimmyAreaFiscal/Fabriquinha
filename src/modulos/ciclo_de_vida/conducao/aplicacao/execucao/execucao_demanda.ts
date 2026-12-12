@@ -24,11 +24,12 @@ import {
 import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
-import type {
-  ExecucaoAberta,
-  FalhaDaExecucao,
-  ModoTrabalho,
-  PreparoDoLancamento,
+import {
+  buscarPersona,
+  type ExecucaoAberta,
+  type FalhaDaExecucao,
+  type ModoTrabalho,
+  type PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
@@ -127,9 +128,16 @@ async function prepararOAgente(
   // O container só enxerga a pasta do processo e a da sessão que o core pôs nas pastas montadas dele.
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
+  const personaDoAuditor = encontrado(
+    buscarPersona(c.banco, projeto.persona_auditor_automatico),
+    `a persona ${String(projeto.persona_auditor_automatico)} do Auditor automático não existe`,
+    "aloque outra persona ao Auditor automático do projeto",
+  );
+  const personaDaExecucao = execucao.persona_id === undefined ? undefined : buscarPersona(c.banco, execucao.persona_id);
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
+      ...(personaDaExecucao && { persona: personaDaExecucao }),
       ag: c.ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
@@ -160,10 +168,15 @@ async function prepararOAgente(
     cwd: worktree,
     ambiente,
     prompt,
+    personaDoAuditorId: personaDoAuditor.id,
     triarPergunta: (pergunta) =>
       triarPergunta(
         c.sessoes,
-        execucao.configuracao_agente?.modelo,
+        {
+          modelo: personaDoAuditor.modelo,
+          effort: projeto.effort_auditor_automatico ?? personaDoAuditor.effort,
+          prompt_base: personaDoAuditor.prompt_base,
+        },
         { ticket: formatarTicketRef(c.ref), etapa: c.ticket.etapa, demanda: c.ag.demanda.titulo },
         pergunta,
         execucao.id,
@@ -227,12 +240,14 @@ export function iniciarExecucaoDemanda(
     etapaDoProjeto: projeto.etapas.find((e) => e.etapa === ticket.etapa)?.configuracao_agente,
     padrao: {},
   });
+  const personaDaEtapa = projeto.etapas.find((e) => e.etapa === ticket.etapa)?.persona_id;
   const c: Conducao = { ...modulos, ref, ag, ticket, projeto, opcoes, relogio };
   const lancada = modulos.sessoes.lancar({
     contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
     modo: opcoes.modo ?? "autonomo",
     ...(opcoes.iniciarEmSessaoNova && { sessaoNova: true }),
     configuracao_agente: configuracaoAgente,
+    persona_id: personaDaEtapa,
     limiteMin: opcoes.limiteMin,
     relogio,
     aoAbrir: (aberta) => {

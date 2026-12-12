@@ -1,7 +1,8 @@
 /**
  * As migrações de Sessões (MELHORIAS §5.1, §9 e §13, item 2). O catálogo de preços nasce vazio, e o Uso das execuções
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
- * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento.
+ * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
+ * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
  */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
@@ -67,11 +68,38 @@ INSERT INTO persona (nome, papel, autor_nome, autor_email, prompt_base, modelo_p
    'claude-bridge', 'claude-sonnet-5-5', 'low');
 `;
 
+/** A versão do banco que entrega a persona na execução e a tabela das respostas automáticas. */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_ATRIBUICAO_POR_PERSONA = 66;
+
+const MIGRACAO_DA_ATRIBUICAO_POR_PERSONA = `
+ALTER TABLE processo_do_trabalho ADD COLUMN persona_id INTEGER REFERENCES persona(id);
+CREATE TABLE resposta_automatica (
+    id                INTEGER PRIMARY KEY,
+    pergunta          TEXT NOT NULL CHECK (length(pergunta) > 0),
+    resposta          TEXT NOT NULL CHECK (length(resposta) > 0),
+    processo_id       TEXT NOT NULL REFERENCES processo_do_trabalho(id),
+    persona_id        INTEGER NOT NULL REFERENCES persona(id),
+    respondida_em     TEXT NOT NULL
+  );
+CREATE INDEX ix_resposta_automatica_processo ON resposta_automatica (processo_id);
+`;
+
+/** A versão do banco que entrega a persona no commit do ticket (autor Git e trailers). */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_PERSONA_NO_COMMIT = 67;
+
+const MIGRACAO_DA_PERSONA_NO_COMMIT = `
+ALTER TABLE commit_ticket_demanda ADD COLUMN persona_id INTEGER REFERENCES persona(id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
   migracoes: [
     { versao: VERSAO_DO_CATALOGO_DE_PRECOS, migracao: MIGRACAO_DO_CATALOGO_DE_PRECOS },
     { versao: VERSAO_DAS_PERSONAS, migracao: MIGRACAO_DAS_PERSONAS },
+    { versao: VERSAO_DA_ATRIBUICAO_POR_PERSONA, migracao: MIGRACAO_DA_ATRIBUICAO_POR_PERSONA },
+    { versao: VERSAO_DA_PERSONA_NO_COMMIT, migracao: MIGRACAO_DA_PERSONA_NO_COMMIT },
   ],
 };

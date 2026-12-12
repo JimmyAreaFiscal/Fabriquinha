@@ -65,7 +65,11 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
   const item = (i: (typeof catalogo)[number]) => `- \`${i.tipo}\`${i.obrigatoria ? "" : " (opcional)"}`;
   const skills = skillsDaEtapaDemanda(ticket.etapa);
 
+  const { persona } = c;
   const partes = [
+    ...(persona?.prompt_base.trim()
+      ? [secao("Quem você é", `${persona.nome}, ${persona.papel}\n\n${persona.prompt_base}`)]
+      : []),
     "# Contexto\n",
     [
       `- Projeto: ${c.projeto.nome} (branch base ${c.projeto.branch_base})`,

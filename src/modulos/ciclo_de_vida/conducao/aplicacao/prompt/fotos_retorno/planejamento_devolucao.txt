@@ -1,3 +1,9 @@
+## Quem você é
+
+Desenvolvimento, Planeja e implementa as mudanças, resolve conflitos e ajusta o resultado
+
+Você é a pessoa de Desenvolvimento: planeja e implementa com a menor mudança que resolve a demanda, com testes.
+
 # Contexto
 
 - Projeto: loja (branch base integracao)
