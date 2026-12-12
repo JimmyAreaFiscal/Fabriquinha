@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ENDERECO_DOS_EVENTOS, type EventoDeArtefatoMedido, medirArtefato } from "./medicao.ts";
+import { ENDERECO_DOS_EVENTOS, type EventoDeArtefatoMedido, medirArtefato, medirVisita } from "./medicao.ts";
 
 const abertura: EventoDeArtefatoMedido = {
   tipo: "abertura_de_artefato",
@@ -57,4 +57,21 @@ test("medirArtefato usa o navigator da página quando nenhum é passado", () => 
     if (original) Object.defineProperty(globalThis, "navigator", original);
   }
   assert.deepEqual(enviados, [ENDERECO_DOS_EVENTOS]);
+});
+
+test("medirVisita manda o evento de visita em JSON ao mesmo endereço e não lança quando o envio falha", () => {
+  const enviados: string[] = [];
+  medirVisita(
+    { tipo: "fim_da_visita", visita: "v1" },
+    {
+      sendBeacon: (endereco) => {
+        enviados.push(String(endereco));
+        return true;
+      },
+    },
+  );
+  assert.deepEqual(enviados, [ENDERECO_DOS_EVENTOS]);
+  assert.doesNotThrow(() => {
+    medirVisita({ tipo: "fim_da_visita", visita: "v1" }, {} as Pick<Navigator, "sendBeacon">);
+  });
 });
