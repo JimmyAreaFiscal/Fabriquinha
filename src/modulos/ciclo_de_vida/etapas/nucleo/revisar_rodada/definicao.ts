@@ -1,4 +1,9 @@
-import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import {
+  type DefinicaoDaEtapa,
+  evidenciaExigida,
+  EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
+} from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_REVISAR_RODADA = {
   nome: "revisar_rodada",
@@ -17,6 +22,7 @@ export const DEFINICAO_DO_REVISAR_RODADA = {
   capacidades: {
     skills: ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"],
     extensoes: EXTENSOES_DO_AGENTE,
+    ferramentas: FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
   },
   exibicao: {
     rotulo: "Revisão da rodada",
