@@ -57,7 +57,14 @@ const ticket = (etapa: string, campos: Partial<TicketDemanda> = {}) =>
     etapa,
     ...campos,
   }) as TicketDemanda;
-const base = { ag, projeto: { nome: "loja", branch_base: "main" }, worktree: "/w", saida: "/s", anexos: [] };
+const base = {
+  ag,
+  projeto: { nome: "loja", branch_base: "main" },
+  worktree: "/w",
+  saida: "/s",
+  skills: [] as { nome: string; descricao: string }[],
+  anexos: [],
+};
 const devolvido = (motivoDaReprovacao: string) =>
   montarRetornoAoAgente(tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao }));
 const reaberto = (instrucao: string) =>
@@ -215,11 +222,7 @@ test("o ticket devolvido por falta de alteração traz o motivo no prompt (I-295
 
 test("seção de evidências e skills vêm do catálogo", () => {
   const p = montar("revisar_rodada");
-  assert.ok(
-    p.includes("`explicacao_fitness`") &&
-      p.includes("A Fabriquinha produz") &&
-      p.includes("artefato-comprovacao-criterios"),
-  );
+  assert.ok(p.includes("`explicacao_fitness`") && p.includes("A Fabriquinha produz"));
   assert.ok(montar("encerrar_rodada").includes("`video_demonstracao` (opcional)"));
   const vazia = montar("ajustar_resultado");
   assert.ok(vazia.includes("não tem evidência do agente") && vazia.includes("não produz evidência"));
@@ -227,12 +230,27 @@ test("seção de evidências e skills vêm do catálogo", () => {
   assert.ok(!vazia.includes("descartadas"));
 });
 
+test("o prompt lista todas as skills entregues, as de artefato e as instaladas, com a descrição (CA-12, CA-22)", () => {
+  const skills = [
+    { nome: "artefato-plano", descricao: "Como escrever o plano." },
+    { nome: "revisao-sql", descricao: "Revisa SQL\n  com atenção a índices." },
+  ];
+  const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
+  assert.match(
+    p,
+    /## Skills\n\n.*\n\n- `artefato-plano`: Como escrever o plano\.\n- `revisao-sql`: Revisa SQL com atenção a índices\./,
+  );
+});
+
+test("sem skills entregues o prompt não tem a seção de skills", () => {
+  assert.doesNotMatch(montar("implementar"), /## Skills/);
+});
+
 test("ticket 3 da I-206 na rodada 2 só usa os endereços públicos (CA-10)", () => {
   for (const etapa of NOVAS) {
     const md = readFileSync(new URL(`../../../etapas/nucleo/${etapa}/${etapa}.md`, import.meta.url), "utf8");
     for (const texto of [montar(etapa), md]) {
       assert.doesNotMatch(texto, /\bT-\d|(?<![.\w])R\d/);
-      // `[i]ssue` casa o comando legado sem que o `grep` de nomes legados (CA-2) ache a palavra aqui.
       assert.doesNotMatch(texto, /fabriquinha (ticket|[i]ssue|necessidade|rodada)/);
     }
     assert.ok(montar(etapa).includes("I-206.T3"));
@@ -369,7 +387,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
   assert.match(revisar, /- \*\*camadas\*\* \(camadas\): `npm run fitness` saiu com código 1; log `camadas\.log`/);
   assert.match(revisar, /- \*\*ciclos\*\* \(camadas\): `npm run fitness` estourou o tempo; log `ciclos\.log`/);
   assert.ok(revisar.includes("- `camadas.log`: `/raiz/arquivos/camadas.log`") && !revisar.includes("outro.log"));
-  // I-322 CA-2: o revisar_demanda lê a matriz do próprio ticket, sem o diff da rodada.
   const revisarDemanda = montarCom(comEvidencias, "revisar_demanda");
   assert.match(
     revisarDemanda,
@@ -387,7 +404,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
     /casou:\n\n\(nenhum\)\n\nCaminhos do plano que a rodada não tocou:\n\n\(nenhum\)/,
   );
 
-  // A última revisão concluída da rodada (T5) não tem arquivos_alterados: não sobra nada a explicar.
   assert.match(
     montarCom(comEvidencias, "encerrar_rodada"),
     /## Arquivos não previstos[\s\S]*mensagem do PR:\n\n\(nenhum\)/,
@@ -396,7 +412,6 @@ test("cada etapa recebe o que só ela lê: o desenho no planejar, o diff e a mat
   assert.match(montarCom(soT4, "encerrar_rodada"), /mensagem do PR:\n\n- `src\/b\.ts`\n/);
   assert.match(montar("encerrar_rodada"), /mensagem do PR:\n\n\(nenhum\)/);
 
-  // O impacto vem do relatório da própria demanda: só o que não é baixo exige reversão.
   const comImpacto = (impacto: string) =>
     ({ ...ag, evidencias: [evidencia("relatorio_impactos_arquitetura", { impacto })] }) as unknown as AgregadoDemanda;
   assert.match(
@@ -502,7 +517,6 @@ test("as revisões recebem o que a Fabriquinha já verificou no último commit d
     bytes: 1,
     sha256: "0",
   });
-  // O T4 da rodada 2 não tem commit: o último commitado é o T2. A rodada 5 tem o T6, sem evidência.
   const commitsDosTickets = new Map([
     [1, "a".repeat(40)],
     [2, "b".repeat(40)],

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { AUDITOR, FABRIQUINHA } from "../../../../../shared/nucleo/demanda/ator.ts";
 import {
   ErroDeConjuntoNaoConferido,
+  ErroDeOrigemDeSkillInacessivel,
   ErroDeReprovacao,
   ErroDeRegra,
   ErroExterno,
@@ -26,6 +27,7 @@ test("o rótulo da causa: o reinício tem o seu; as demais falhas de ambiente, o
     "servico_externo_inacessivel",
     "sandbox_caiu",
     "conjunto_nao_conferido",
+    "skill_inacessivel",
   ] as const) {
     assert.equal(rotuloDaCausa(causa), "falha de infraestrutura");
   }
@@ -81,4 +83,11 @@ test("o sandbox caído (docker parado, container parado ou sumido) é falha de i
     assert.deepEqual(resultadoDoErro(new Error(relato)), falha);
   }
   assert.equal(falhaDoErro(new ErroDeRegra("o docker build falhou: sem espaço em disco")).tipo, "interrompida");
+});
+
+test("a skill inacessível é falha de infraestrutura e o motivo é a mensagem do erro, que nomeia a skill e a origem", () => {
+  const mensagem = "skill revisao-sql inacessível (git@host:org/skills.git): repositório não encontrado";
+  const erro = new ErroDeOrigemDeSkillInacessivel(mensagem);
+  assert.deepEqual(falhaDoErro(erro), { tipo: "falha_infraestrutura", causa: "skill_inacessivel", motivo: mensagem });
+  assert.deepEqual(resultadoDoErro(erro), falhaDoErro(erro));
 });

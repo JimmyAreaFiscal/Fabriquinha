@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -24,6 +33,12 @@ import {
 } from "../../../etapas/publico.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
+import {
+  acrescentarAoPadraoGlobalDaEtapa,
+  instalarSkillDaPasta,
+  lerSkillsEmbutidas,
+  listarSkillsDaExecucao,
+} from "../../../skills/publico.ts";
 import { ConducaoDeImplementar } from "../implementar/conducao_de_implementar.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { gravarCommitDemanda, garantirWorktreeDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
@@ -385,6 +400,86 @@ test("a opção mensagem é o prompt da retomada, sem remontar o contexto", asyn
   assert.equal(prompts[1], "segue assim");
   assert.equal(sessoes(1).sessoes.length, 1);
   assert.equal(sessoes(1).execucoes.length, 2);
+});
+
+const skillMd = (nome: string, corpo: string) =>
+  `---\nname: ${nome}\ndescription: Use para ${nome}.\n---\n\n${corpo}\n`;
+
+async function instalarSkillDePastaNaEtapaImplementar(banco: DatabaseSync, nome: string, corpo: string) {
+  const pasta = mkdtempSync(join(temporario, `skill-${nome}-`));
+  writeFileSync(join(pasta, "SKILL.md"), skillMd(nome, corpo));
+  instalarSkillDaPasta(banco, { nome, origem: { tipo: "pasta", caminho: pasta } }, await lerSkillsEmbutidas());
+  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", nome);
+  return pasta;
+}
+
+const caminhosDeSkillDoPi = (argv: string[] = []) => argv.filter((_argumento, i) => argv[i - 1] === "--skill");
+
+test("CA-12, CA-21: o pi recebe --no-skills e só as skills da execução, e o prompt as lista", async () => {
+  const { banco, sessoes, registro } = await cenario();
+  await instalarSkillDePastaNaEtapaImplementar(banco, "estilo-da-casa", "v1");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  const execucao = sessoes(1).execucoes[0];
+  const inicio = registro().find((r) => r.evento === "inicio");
+  assert.ok(inicio?.argv?.includes("--no-skills"));
+  assert.deepEqual(
+    caminhosDeSkillDoPi(inicio?.argv).map((caminho) => caminho.split("/").slice(-3)),
+    [[`E-${String(execucao?.id)}`, "skills", "estilo-da-casa"]],
+  );
+  const [skillRegistrada] = listarSkillsDaExecucao(banco, execucao?.id ?? "");
+  assert.deepEqual([skillRegistrada?.nome, skillRegistrada?.origem], ["estilo-da-casa", "pasta"]);
+  assert.match(skillRegistrada?.versao ?? "", /^[0-9a-f]{64}$/);
+  assert.match(readFileSync(join(caminhosDeSkillDoPi(inicio?.argv)[0] ?? "", "SKILL.md"), "utf8"), /v1/);
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.match(prompt ?? "", /## Skills\n[\s\S]*- `estilo-da-casa`: Use para estilo-da-casa\./);
+});
+
+test("CA-16, CA-18: cada execução, inclusive a retomada, resolve a origem de novo e a anterior mantém a versão", async () => {
+  const { banco, sessoes } = await cenario();
+  const pasta = await instalarSkillDePastaNaEtapaImplementar(banco, "estilo-da-casa", "v1");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  writeFileSync(join(pasta, "SKILL.md"), skillMd("estilo-da-casa", "v2"));
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  const [primeira, segunda] = sessoes(1).execucoes.map((e) => e.id);
+  const versaoDaPrimeira = listarSkillsDaExecucao(banco, primeira ?? "")[0]?.versao;
+  assert.ok(versaoDaPrimeira);
+  assert.notEqual(listarSkillsDaExecucao(banco, segunda ?? "")[0]?.versao, versaoDaPrimeira);
+  assert.match(readFileSync(join(pasta, "SKILL.md"), "utf8"), /v2/);
+});
+
+test("a opção mensagem também entrega as skills da execução ao pi", async () => {
+  const { banco, registro } = await cenario();
+  await instalarSkillDePastaNaEtapaImplementar(banco, "estilo-da-casa", "v1");
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { limiteMin: 1, mensagem: "segue" }).fim;
+  assert.equal(caminhosDeSkillDoPi(registro().find((r) => r.evento === "inicio")?.argv).length, 1);
+});
+
+test("a etapa recebe as skills embutidas que o catálogo declara (planejar: artefato-plano)", async () => {
+  const { banco, sessoes, registro } = await cenario();
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  const [execucao] = sessoes(3).execucoes;
+  assert.deepEqual(
+    listarSkillsDaExecucao(banco, execucao?.id ?? "").map((skill) => [skill.nome, skill.origem]),
+    [["artefato-plano", "embutida"]],
+  );
+  assert.equal(caminhosDeSkillDoPi(registro().find((r) => r.evento === "inicio")?.argv).length, 1);
+});
+
+test("CA-20: origem inacessível falha a execução como infraestrutura, nomeia a skill e não lança o pi", async () => {
+  const { banco, sessoes, registro } = await cenario();
+  const pasta = await instalarSkillDePastaNaEtapaImplementar(banco, "estilo-da-casa", "v1");
+  rmSync(pasta, { recursive: true, force: true });
+  const falha = await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+  const [execucao] = sessoes(1).execucoes;
+  assert.equal(falha?.tipo, "falha_infraestrutura");
+  assert.equal(falha.causa, "skill_inacessivel");
+  assert.match(falha.motivo, /skill estilo-da-casa inacessível \(.*\)/);
+  assert.equal(execucao?.falha, true);
+  assert.deepEqual(listarSkillsDaExecucao(banco, execucao.id), []);
+  assert.equal(registro().length, 0);
 });
 
 test("CA-11: sucesso grava fim, falha falsa e o uso por modelo com tokens e custo", async () => {

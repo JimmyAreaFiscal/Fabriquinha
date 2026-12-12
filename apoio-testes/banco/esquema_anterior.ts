@@ -106,6 +106,9 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
     banco.exec("DROP TABLE alteracao_persona; DROP TABLE persona;");
     banco.exec("ALTER TABLE uso_modelo_execucao DROP COLUMN preco_id; DROP TABLE preco_do_modelo;");
     banco.exec("DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;");
+    banco.exec(
+      "DROP TABLE skill_execucao; DROP TABLE skill_ajuste_projeto; DROP TABLE skill_padrao_etapa; DROP TABLE versao_skill_conteudo; DROP TABLE skill;",
+    );
     copiar("rodada", { fase: voltaDoMapeamento("estado", ESTADO_NOVO_DA_RODADA) });
     copiar("ticket_demanda", {
       etapa: voltaDoMapeamento("etapa", ETAPA_NOVA),

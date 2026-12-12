@@ -38,8 +38,8 @@ import { ROTAS_DAS_METRICAS } from "./metricas/metricas.ts";
 import { ROTAS_DAS_PERSONAS } from "./personas/personas.ts";
 import { ROTAS_DO_PROJETO } from "./projeto/projeto.ts";
 import { ROTAS_DA_CONFIGURACAO_SDLC } from "./projeto/sdlc.ts";
+import { ROTAS_DAS_SKILLS } from "./skills/skills.ts";
 
-/** A tabela das rotas da API (F7 §4.2), uma lista por tela. */
 /** @testes o teste do servidor confere a tabela de rotas */
 export const ROTAS: Rota[] = [
   ...ROTAS_DO_INICIO,
@@ -55,9 +55,9 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_METRICAS,
   ...ROTAS_DAS_PERSONAS,
   ...ROTAS_DAS_PASTAS,
+  ...ROTAS_DAS_SKILLS,
 ];
 
-/** As rotas de /api/agente/*: fora de `ROTAS`, porque entram com o token do processo e não com o cookie do navegador. */
 const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd()];
 
 const CLIENTE = join(import.meta.dirname, "../../web");
@@ -65,7 +65,6 @@ const COOKIE = "fabriquinha";
 const LIMITE_DO_JSON = { bytes: 64 * 1024, texto: "64 KiB" };
 const LIMITE_DO_JSON_DO_AGENTE = { bytes: 5 * 1024 * 1024, texto: "5 MiB" };
 
-/** Os tipos servidos em `/static/*`. O cliente é TypeScript: o navegador recebe o JavaScript sem os tipos. */
 const TIPOS: Record<string, string> = {
   ".ts": "text/javascript; charset=utf-8",
   ".tsx": "text/javascript; charset=utf-8",
@@ -73,10 +72,6 @@ const TIPOS: Record<string, string> = {
   ".woff2": "font/woff2",
 };
 
-/**
- * Os arquivos que o navegador pode pedir, com o caminho e o tipo: os de `web/` (o `compartilhado/` com o servidor
- * inclusive) dos tipos acima, sem testes, e o `markdown-it` do navegador.
- */
 const ESTATICOS = new Map([
   ...readdirSync(CLIENTE, { recursive: true, encoding: "utf8" }).flatMap((arquivo) => {
     const tipo = TIPOS[extname(arquivo)];
@@ -94,7 +89,6 @@ const json = (resposta: ServerResponse, status: number, valor: unknown): void =>
 };
 
 /**
- * O corpo da mutação: JSON, até 64 KiB; vazio é `undefined`. Corpo grande demais ou JSON inválido é corpo inválido (422).
  * ponytail: o corpo grande demais é lido até o fim e descartado, para a resposta chegar ao cliente.
  */
 async function lerCorpo(pedido: IncomingMessage, limite = LIMITE_DO_JSON): Promise<unknown> {
@@ -115,7 +109,6 @@ async function lerCorpo(pedido: IncomingMessage, limite = LIMITE_DO_JSON): Promi
 }
 
 /**
- * Os `.tsx` empacotados (React e assistant-ui dentro), por arquivo: montados no primeiro pedido.
  * ponytail: guardado até o servidor cair; editar o `.tsx` exige reiniciar o servidor.
  */
 const PACOTES = new Map<string, Promise<string>>();
@@ -138,7 +131,6 @@ function empacotar(arquivo: string): Promise<string> {
   return pacote;
 }
 
-/** Um arquivo de `/static/`: o cliente, sem os tipos (o `.tsx` empacotado), e o `markdown-it`. */
 async function estatico(caminho: string, resposta: ServerResponse): Promise<void> {
   const nome = caminho.slice("/static/".length);
   const achado = ESTATICOS.get(nome);
@@ -151,7 +143,6 @@ async function estatico(caminho: string, resposta: ServerResponse): Promise<void
   const conteudo = readFileSync(arquivo);
   enviar(resposta, 200, tipo, nome.endsWith(".ts") ? stripTypeScriptTypes(conteudo.toString()) : conteudo);
 }
-/** O valor do cookie `fabriquinha`, se veio. */
 const cookie = (pedido: IncomingMessage): string | undefined =>
   pedido.headers.cookie
     ?.split(";")
@@ -161,7 +152,6 @@ const cookie = (pedido: IncomingMessage): string | undefined =>
 
 interface Web {
   banco: DatabaseSync;
-  /** A pasta de dados do serviço, onde vai o `web.url`. */
   raiz: string;
   porta: number;
   cicloDeVida: CicloDeVida;
@@ -169,14 +159,9 @@ interface Web {
   demandas: GestaoDeDemandas;
   repositorio: RepositorioDoProjeto;
   relogio: Relogio;
-  /** O log do serviço para o erro 500 (a composição entrega o `noLog` com o relógio dela). */
   registrarErro: (erro: unknown) => void;
 }
 
-/**
- * Gera o token desta subida (32 bytes aleatórios), grava o link de entrada em `<raiz>/web.url` com `0600` e devolve o
- * tratador das requisições. Reiniciar o serviço troca o token e invalida o cookie dos navegadores.
- */
 export function servirWeb({
   banco,
   raiz,
@@ -196,13 +181,11 @@ export function servirWeb({
   writeFileSync(temporario, `http://${origem}/entrar?token=${token.toString()}`, { mode: 0o600 });
   renameSync(temporario, arquivo);
 
-  /** Compara em tempo constante; o tamanho diferente sai antes, sem revelar nada do token. */
   const confere = (valor: string | null | undefined): boolean => {
     const recebido = Buffer.from(valor ?? "");
     return recebido.length === token.length && timingSafeEqual(recebido, token);
   };
 
-  /** A guarda do F7 §4.1, na ordem da tabela: `Host`, cookie nas rotas de dado, `Sec-Fetch-Site` na mutação. */
   function guardar(pedido: IncomingMessage, caminho: string, mutacao: boolean): void {
     if (caminho.startsWith(PREFIXO_DA_API_DO_AGENTE)) return;
     if (pedido.headers.host !== origem) throw new ErroHttp(403, `só ${origem} é atendido`);
@@ -215,7 +198,6 @@ export function servirWeb({
     }
   }
 
-  /** `GET /entrar?token=`: com o token certo, grava o cookie; com qualquer outro, a página pede o `abrir`. */
   function entrar(url: URL, resposta: ServerResponse): void {
     if (confere(url.searchParams.get("token"))) {
       resposta.setHeader("Set-Cookie", `${COOKIE}=${token.toString()}; HttpOnly; SameSite=Strict; Path=/`);
@@ -248,7 +230,6 @@ export function servirWeb({
     throw new ErroHttp(404, `${String(pedido.method)} ${url.pathname} não existe`);
   }
 
-  /** `/api/agente/*`: o token vem antes do corpo, para quem não o tem não fazer o serviço ler o pedido. */
   async function apiDoAgente(pedido: IncomingMessage, url: URL, resposta: ServerResponse): Promise<void> {
     const agente = autenticarAgente(cicloDeVida, pedido.headers);
     for (const rota of ROTAS_DO_AGENTE) {

@@ -19,11 +19,12 @@ import type { Ambiente } from "../instancia_descartavel.ts";
 import { CHAMADAS } from "../medir.ts";
 import { criarPreparo } from "./preparo_demandas.ts";
 import { buscarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { conteudoDeSkill, instalarSkillDeConteudo } from "./skills_do_estresse.ts";
 import { buscarPersona, criarPersona } from "../../src/modulos/sessoes/publico.ts";
 
 /** Uma rota POST, PATCH ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoMutacao {
-  metodo: "POST" | "PATCH" | "DELETE";
+  metodo: "POST" | "PUT" | "PATCH" | "DELETE";
   /** O padrão de `ROTAS`, que é o nome da ação na tabela. */
   caminho: string;
   /** Orçamento de p95 em ms: 3× o maior p95 medido em quatro execuções completas do grupo nesta máquina (Linux, Node 22, SQLite local), com o piso `PISO_ORCAMENTO`, para não virar teste instável. */
@@ -138,7 +139,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
 
   /** `preparar` roda uma vez por chamada, todas na primeira; `montar` descreve o pedido de cada registro. */
   function acao<T>(
-    metodo: "POST" | "PATCH" | "DELETE",
+    metodo: "POST" | "PUT" | "PATCH" | "DELETE",
     caminho: string,
     orcamento: number,
     preparar: () => T | Promise<T>,
@@ -199,6 +200,8 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     effort: "low",
   };
   const raizDe = (nome: string) => buscarProjeto(banco, nome)?.raiz_git ?? "";
+  const skillAtribuivel = "estresse-atribuivel";
+  await instalarSkillDeConteudo(amb, skillAtribuivel);
 
   return [
     acao(
@@ -483,6 +486,60 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
         corpo: { confirmado: true },
         status: 409,
         contem: "pi rodando",
+      }),
+    ),
+    acao(
+      "POST",
+      "/api/skills",
+      414,
+      () => `estresse-novo-${String(novo())}`,
+      (nome) => ({
+        url: "/api/skills",
+        corpo: { origem: { tipo: "conteudo", conteudo: conteudoDeSkill(nome) } },
+        status: 200,
+        contem: nome,
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/skills/:nome",
+      250,
+      async () => {
+        const nome = `estresse-versao-${String(novo())}`;
+        await instalarSkillDeConteudo(amb, nome);
+        return nome;
+      },
+      (nome) => ({
+        url: `/api/skills/${nome}`,
+        corpo: { conteudo: conteudoDeSkill(nome, "corpo novo") },
+        status: 200,
+        contem: '"versao":2',
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/skills/atribuicoes",
+      638,
+      async () =>
+        JSON.parse(
+          await (await fetch(`${amb.base}/api/skills/atribuicoes`, { headers: { cookie: amb.cookie } })).text(),
+        ) as unknown,
+      (atribuicoes) => ({
+        url: "/api/skills/atribuicoes",
+        corpo: atribuicoes,
+        status: 200,
+      }),
+    ),
+    acao(
+      "PUT",
+      "/api/projects/:projeto/skills",
+      1045,
+      () => preparo.projetoProprio(),
+      (nome) => ({
+        url: `/api/projects/${nome}/skills`,
+        corpo: { etapas: { implementar: { acrescentar: [skillAtribuivel], retirar: [] } } },
+        status: 200,
+        contem: skillAtribuivel,
       }),
     ),
     acao(

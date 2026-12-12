@@ -45,7 +45,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   assert.deepEqual(
     harness.argumentos({
       ...comum,
-      skills: ["artefato-comportamento", "artefato-criterios-aceite"],
+      skills: ["/e/skills/revisao-sql", "/e/skills/estilo-da-casa"],
       modelo: { provedor: "anthropic", nome: "m 1" },
       confianca: true,
     }),
@@ -60,10 +60,11 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       "anthropic",
       "--model",
       "m 1",
+      "--no-skills",
       "--skill",
-      `${PACOTE}/skills/artefato-comportamento`,
+      "/e/skills/revisao-sql",
       "--skill",
-      `${PACOTE}/skills/artefato-criterios-aceite`,
+      "/e/skills/estilo-da-casa",
       "-e",
       `${PACOTE}/extensions/guarda.ts`,
       "-e",
@@ -76,7 +77,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     ],
   );
   const comEffort = harness.argumentos({ ...comum, skills: [], modelo: undefined, effort: "high", confianca: false });
-  assert.deepEqual(comEffort.slice(6, 8), ["--thinking", "high"]);
+  assert.deepEqual(comEffort.slice(6, 9), ["--thinking", "high", "--no-skills"]);
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: false }), [
     "--mode",
     "rpc",
@@ -84,6 +85,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "/r/sessoes/s-1",
     "--session-id",
     "s-1",
+    "--no-skills",
     "-e",
     `${PACOTE}/extensions/guarda.ts`,
     "-e",
@@ -412,7 +414,7 @@ test("a sessão que já nasceu solta em sessoes/ (antes da pasta própria) conti
   assert.equal(harness.pastaDaSessao(raiz, "s-9"), join(raiz, "sessoes", "s-9"));
 });
 
-test("lançamento do ticket: só as skills que o pacote tem (CA-12) e a confiança do trust.json do pi do Auditor", () => {
+test("lançamento do ticket: --no-skills e um --skill por caminho entregue (CA-21) e a confiança do trust.json do pi do Auditor", () => {
   const agente = join(base, "agente-da-confianca");
   mkdirSync(agente);
   writeFileSync(join(agente, "trust.json"), JSON.stringify({ [base]: true }));
@@ -424,14 +426,15 @@ test("lançamento do ticket: só as skills que o pacote tem (CA-12) e a confian�
       raiz: "/r",
       sessao: "s-1",
       dir: "/r/execucoes/E-1",
-      skills: ["artefato-plano", "artefato-inexistente", "artefato-mensagem-pr"],
+      skills: ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
       modelo: undefined,
       modo: "autonomo",
       repositorio: base,
     });
+    assert.ok(args.includes("--no-skills"));
     assert.deepEqual(
       args.flatMap((a, i) => (args[i - 1] === "--skill" ? [a] : [])),
-      ["artefato-plano", "artefato-mensagem-pr"].map((skill) => join(PACOTE, "skills", skill)),
+      ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
     );
     assert.ok(args.includes("--approve"));
   } finally {

@@ -6,6 +6,7 @@
  */
 export {
   type ContextoDaSessao,
+  contextoDaExecucao,
   type ConversaDaSessao,
   Execucao,
   type ExecucaoAberta,

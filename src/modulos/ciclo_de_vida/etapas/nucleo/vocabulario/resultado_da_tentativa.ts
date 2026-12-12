@@ -5,6 +5,7 @@ import { z } from "zod";
 import { AUDITOR, Ator, FABRIQUINHA } from "../../../../../shared/nucleo/demanda/ator.ts";
 import {
   ErroDeConjuntoNaoConferido,
+  ErroDeOrigemDeSkillInacessivel,
   ErroDeReprovacao,
   ErroExterno,
   mensagem,
@@ -20,6 +21,7 @@ export const CausaDeInfraestrutura = z.enum([
   "servico_externo_inacessivel",
   "sandbox_caiu",
   "conjunto_nao_conferido",
+  "skill_inacessivel",
 ]);
 export type CausaDeInfraestrutura = z.infer<typeof CausaDeInfraestrutura>;
 
@@ -33,6 +35,7 @@ const ROTULO_DA_CAUSA: Record<CausaDeInfraestrutura, string> = {
   servico_externo_inacessivel: "falha de infraestrutura",
   sandbox_caiu: "falha de infraestrutura",
   conjunto_nao_conferido: "falha de infraestrutura",
+  skill_inacessivel: "falha de infraestrutura",
 };
 export const rotuloDaCausa = (causa: CausaDeInfraestrutura): string => ROTULO_DA_CAUSA[causa];
 
@@ -85,6 +88,8 @@ const RELATO_DE_SANDBOX_CAIDO = /Cannot connect to the Docker daemon|container \
 
 /** O erro de uma etapa que não tem reprovação: o externo e o sandbox caído são infraestrutura, o resto pede o Auditor. */
 export function falhaDoErro(erro: unknown): FalhaDaTentativa {
+  if (erro instanceof ErroDeOrigemDeSkillInacessivel)
+    return { tipo: "falha_infraestrutura", causa: "skill_inacessivel", motivo: motivo(erro.message) };
   if (erro instanceof ErroDeConjuntoNaoConferido)
     return {
       tipo: "falha_infraestrutura",

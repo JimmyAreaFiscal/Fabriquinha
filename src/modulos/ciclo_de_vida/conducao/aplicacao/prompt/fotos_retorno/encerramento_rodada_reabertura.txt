@@ -97,10 +97,10 @@ A Fabriquinha produz:
 - `relatorio_produtividade`
 - `pr_aberto`
 
-## Skills de artefato
+## Skills
 
-Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
 
-- `artefato-mensagem-pr`
-- `artefato-aula-codigo`
-- `artefato-video-demonstracao`
+- `artefato-mensagem-pr`: Use ao produzir a evidência `mensagem_pr` da Fabriquinha.
+- `artefato-aula-codigo`: Use ao produzir a evidência `aula_codigo` da Fabriquinha.
+- `artefato-video-demonstracao`: Use ao produzir a evidência `video_demonstracao` da Fabriquinha, só quando a mudança aparece no cliente (frontend).

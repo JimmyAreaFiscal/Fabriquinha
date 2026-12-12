@@ -90,6 +90,18 @@ const ARQUIVOS_RENOMEADOS: Readonly<Record<string, string>> = {
 const ARQUIVOS_REMOVIDOS: Readonly<Record<string, string>> = {
   "textos/src/execucao/avaliacao.md.txt": "ticket 02: a Avaliação saiu da Fabriquinha, e o prompt dela com ela",
 };
+const MOTIVO_TODAS_AS_SKILLS_ENTREGUES =
+  "I-341: o prompt lista todas as skills entregues à execução, cada uma com a descrição do SKILL.md, e não só as de artefato";
+const SKILLS_DE_ARTEFATO_DA_BASE: Readonly<Record<string, readonly string[]>> = {
+  planejar: ["artefato-plano"],
+  revisar_rodada: ["artefato-explicacao-fitness", "artefato-comprovacao-criterios"],
+  encerrar_rodada: ["artefato-mensagem-pr", "artefato-aula-codigo", "artefato-video-demonstracao"],
+  revisar_demanda: ["artefato-comprovacao-criterios", "artefato-testes-estresse", "artefato-analise-seguranca"],
+};
+const SECAO_DE_SKILLS_DA_BASE = (skills: readonly string[]): string =>
+  `## Skills de artefato\n\nLeia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\``).join("\n")}`;
+const SECAO_DE_SKILLS_ENTREGUES = (skills: readonly string[]): string =>
+  `## Skills\n\nSkills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\`: descrição`).join("\n")}`;
 const PROMPTS_DA_BASE = [
   "implementar",
   "planejar",
@@ -101,6 +113,12 @@ const PROMPTS_DA_BASE = [
   "revisar_demanda",
 ].map((etapa) => `prompts/${etapa}.txt`);
 const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
+  ...Object.entries(SKILLS_DE_ARTEFATO_DA_BASE).map(([etapa, skills]) => ({
+    arquivo: `prompts/${etapa}.txt`,
+    de: SECAO_DE_SKILLS_DA_BASE(skills),
+    para: SECAO_DE_SKILLS_ENTREGUES(skills),
+    motivo: MOTIVO_TODAS_AS_SKILLS_ENTREGUES,
+  })),
   ...PROMPTS_DA_BASE.map((arquivo) => ({
     arquivo,
     de: "\n## Evidências\n",
