@@ -1,11 +1,10 @@
-// O grupo de processo visto pelos testes: vivo é o que tem algum processo que não seja zumbi.
+/** O grupo de processo visto pelos testes: vivo é o que tem algum processo que não seja zumbi. */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 
-/** O estado e o grupo de `/proc/<pid>/stat` (`pid (comm) S ppid pgrp ...`); `undefined` se o processo já saiu. */
+/** O estado e o grupo de `/proc/<pid>/stat` (`pid (comm) S ppid pgrp ...`); `undefined` se o processo já saiu. O `comm` pode ter espaços e parênteses: os campos úteis vêm depois do último `)`. */
 function estadoEGrupoDoProcesso(pid: string): { estado: string; grupo: number } | undefined {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-    // O `comm` pode ter espaços e parênteses: os campos úteis vêm depois do último `)`.
     const [estado = "", , grupo = ""] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
     return { estado, grupo: Number(grupo) };
   } catch {
@@ -13,18 +12,23 @@ function estadoEGrupoDoProcesso(pid: string): { estado: string; grupo: number } 
   }
 }
 
+function processoExiste(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (erro) {
+    return (erro as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
 /**
- * O grupo `pgid` existe e tem um processo que não é zumbi. O `kill -0` sozinho conta o zumbi, e onde o PID 1 não recolhe
- * órfãos (um container sem init) o processo morto fica zumbi para sempre.
- * shortcut: lê `/proc`, só no Linux; fora dele vale o `kill -0`, e o zumbi conta como vivo.
+ * O grupo `pgid` existe e tem um processo que não é zumbi: onde o PID 1 não recolhe órfãos (um container sem init) o
+ * processo morto fica zumbi para sempre. Onde há `/proc` (Linux) varre os processos do grupo.
+ * shortcut: fora do Linux, e no Windows, que não tem grupo (o identificador é o PID), vale o líder estar vivo; um
+ * descendente órfão não conta, e o zumbi conta como vivo.
  */
 export function grupoEstaVivo(pgid: number): boolean {
-  try {
-    process.kill(-pgid, 0);
-  } catch {
-    return false;
-  }
-  if (!existsSync("/proc/self/stat")) return true;
+  if (!existsSync("/proc/self/stat")) return processoExiste(pgid);
   return readdirSync("/proc")
     .filter((nome) => /^\d+$/.test(nome))
     .some((pid) => {

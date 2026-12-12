@@ -1,20 +1,22 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// O docker falso dos testes. Duas faces no mesmo arquivo:
-// - importado, `instalarDockerFalso(dir)` põe um executável `docker` à frente no PATH e guarda o estado e o registro em `dir`;
-// - executado como o `docker` (`import.meta.main`), simula imagens e containers: `image inspect`, `build`, `pull`, `run`,
-//   `create`, `start`, `ps`, `inspect`, `stats`, `exec` e `rm`. O `run --rm` só confere a imagem; o `exec cat /etc/hosts` mostra o `host-gateway` como 172.17.0.1. O `exec` com `-i`, `-w` e `--env-file` roda de verdade, no host, o
-//   roteiro do `AmbienteContainer` (`sh -c '... /fabriquinha/pids/<n> ...'`, que grava o grupo de processos e dá `exec`
-//   no programa), com só o env do arquivo (mais `PATH`, `HOME` e `HOSTNAME`, como o docker põe) e `/fabriquinha/pids`
-//   trocada por uma pasta do estado; o `exec -i ... tar -x` (a cópia do pi, do `.claude` e do `.codex`) extrai de verdade no
-//   `HOME` do container, e o `exec -i ... mktemp` (a gravação de uma credencial pelo stdin) grava de verdade nele (`homes/<id>` do estado, o `HOME` de todo `exec` simulado); outro `exec` só vai para o registro, porque rodar no host um `kill -9 -1` seria
-//   um desastre. O `run --rm` só confere a imagem, e o `exec cat /etc/hosts` mostra o `host-gateway` como 172.17.0.1.
-// Cada container é um arquivo e cada imagem também, então vários docker falsos ao mesmo tempo não perdem escrita um do
-// outro. Toda chamada vai para o registro (JSONL), inclusive as que falham.
-// O docker pode estar indisponível (`pararDocker`: todo comando falha com "Cannot connect to the Docker daemon") e um container
-// pode estar parado (`pararContainer`, ou o `stop`); o `start` o religa sem o que vive no tmpfs, onde o gerador grava o marcador das
-// regras de rede (`exec touch`, conferido por `exec test -e`).
-// `ps`, `inspect` e `stats` não interpretam o `--format`: `ps` imprime "<id>\t<valor do rótulo filtrado>\t<estado>", `inspect` imprime o
-// JSON (só o `--format {{.State.Running}}` é atendido: imprime `true` ou `false`) e `stats` imprime "<id>\t<CPU>\t<memória>" de cada container pedido, com o uso semeado (sem ele, o de um parado).
+/**
+ * O docker falso dos testes. Duas faces no mesmo arquivo:
+ * - importado, `instalarDockerFalso(dir)` põe um executável `docker` à frente no PATH e guarda o estado e o registro em `dir`;
+ * - executado como o `docker` (`import.meta.main`), simula imagens e containers: `image inspect`, `build`, `pull`, `run`,
+ *   `create`, `start`, `ps`, `inspect`, `stats`, `exec` e `rm`. O `run --rm` só confere a imagem; o `exec cat /etc/hosts` mostra o `host-gateway` como 172.17.0.1. O `exec` com `-i`, `-w` e `--env-file` roda de verdade, no host, o
+ *   roteiro do `AmbienteContainer` (`sh -c '... /fabriquinha/pids/<n> ...'`, que grava o grupo de processos e dá `exec`
+ *   no programa), com só o env do arquivo (mais `PATH`, `HOME` e `HOSTNAME`, como o docker põe) e `/fabriquinha/pids`
+ *   trocada por uma pasta do estado; o `exec -i ... tar -x` (a cópia do pi, do `.claude` e do `.codex`) extrai de verdade no
+ *   `HOME` do container, e o `exec -i ... mktemp` (a gravação de uma credencial pelo stdin) grava de verdade nele (`homes/<id>` do estado, o `HOME` de todo `exec` simulado); outro `exec` só vai para o registro, porque rodar no host um `kill -9 -1` seria
+ *   um desastre. O `run --rm` só confere a imagem, e o `exec cat /etc/hosts` mostra o `host-gateway` como 172.17.0.1.
+ * Cada container é um arquivo e cada imagem também, então vários docker falsos ao mesmo tempo não perdem escrita um do
+ * outro. Toda chamada vai para o registro (JSONL), inclusive as que falham.
+ * O docker pode estar indisponível (`pararDocker`: todo comando falha com "Cannot connect to the Docker daemon") e um container
+ * pode estar parado (`pararContainer`, ou o `stop`); o `start` o religa sem o que vive no tmpfs, onde o gerador grava o marcador das
+ * regras de rede (`exec touch`, conferido por `exec test -e`).
+ * `ps`, `inspect` e `stats` não interpretam o `--format`: `ps` imprime "<id>\t<valor do rótulo filtrado>\t<estado>", `inspect` imprime o
+ * JSON (só o `--format {{.State.Running}}` é atendido: imprime `true` ou `false`) e `stats` imprime "<id>\t<CPU>\t<memória>" de cada container pedido, com o uso semeado (sem ele, o de um parado).
+ */
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
@@ -30,11 +32,12 @@ import {
 } from "node:fs";
 import { constants } from "node:os";
 import { delimiter, join } from "node:path";
+import { rodandoNoWindows } from "../rodando_no_windows.ts";
 
 const PASTA_DOS_PIDS_NO_CONTAINER = "/fabriquinha/pids";
 
 /** O `skip` do teste que depende do docker falso, que roda scripts de `sh` no host e não existe no Windows. */
-export const PULAR_DOCKER_FALSO_NO_WINDOWS = process.platform === "win32" && "sandboxes não suportados no Windows";
+export const PULAR_DOCKER_FALSO_NO_WINDOWS = rodandoNoWindows && "sandboxes não suportados no Windows";
 
 /** Um container do docker falso. `memoria` em bytes, como o `HostConfig.Memory` do docker de verdade. */
 export interface ContainerFalso {
@@ -109,7 +112,7 @@ const pastas = (dir: string) => ({
   registro: join(dir, "registro.jsonl"),
 });
 
-// Vários `docker` falsos rodam ao mesmo tempo: o que lista pula o container que um `rm` tirou entre o readdir e a leitura.
+/** Vários `docker` falsos rodam ao mesmo tempo: o que lista pula o container que um `rm` tirou entre o readdir e a leitura. */
 function lerContainers(dir: string): ContainerFalso[] {
   const pasta = pastas(dir).containers;
   return readdirSync(pasta).flatMap((arquivo) => {
@@ -122,7 +125,7 @@ function lerContainers(dir: string): ContainerFalso[] {
   });
 }
 
-// Grava fora da pasta e renomeia para dentro: quem lê ao mesmo tempo vê o arquivo inteiro ou nenhum, nunca pela metade.
+/** Grava fora da pasta e renomeia para dentro: quem lê ao mesmo tempo vê o arquivo inteiro ou nenhum, nunca pela metade. */
 function gravarContainer(dir: string, container: ContainerFalso): void {
   const temporario = join(dir, `.gravando-${randomBytes(8).toString("hex")}`);
   writeFileSync(temporario, JSON.stringify(container));
@@ -134,7 +137,7 @@ export function instalarDockerFalso(dir: string): DockerFalso {
   const { containers, imagens, falhas, registro } = pastas(dir);
   for (const pasta of [containers, imagens, falhas, join(dir, "bin")]) mkdirSync(pasta, { recursive: true });
   writeFileSync(registro, "");
-  if (process.platform !== "win32") symlinkSync(import.meta.filename, join(dir, "bin", "docker"));
+  if (!rodandoNoWindows) symlinkSync(import.meta.filename, join(dir, "bin", "docker"));
   process.env.PATH = `${join(dir, "bin")}${delimiter}${process.env.PATH ?? ""}`;
   process.env.FALSO_DOCKER_DIR = dir;
   const semearContainer: DockerFalso["semearContainer"] = ({ id, imagem, nome, rotulos, uso }) => {
@@ -270,7 +273,6 @@ function executarDockerFalso(): void {
     const { opcoes, resto } = tirarOpcoes(args, ["-t", "-f"]);
     const dockerfile = opcoes["-f"]?.[0] ?? join(resto[0] ?? "", "Dockerfile");
     if (!existsSync(dockerfile)) sair(1, `failed to read dockerfile: ${dockerfile}`);
-    // A imagem guarda o Dockerfile de que nasceu, para o teste conferir o que ela teria.
     writeFileSync(join(imagens, codificar(opcoes["-t"]?.[0] ?? "")), readFileSync(dockerfile));
   } else if (comando === "pull") {
     writeFileSync(join(imagens, codificar(args[0] ?? "")), "");
@@ -293,7 +295,7 @@ function executarDockerFalso(): void {
     const nome = opcoes["--name"]?.[0];
     if (nome && lerContainers(dir).some((existente) => existente.nome === nome))
       sair(125, `Conflict. The container name "/${nome}" is already in use`);
-    if (opcoes["--rm"]) return; // roda e some, como o que aplica regras no namespace de rede de outro container
+    if (opcoes["--rm"]) return;
     const rotulos = Object.fromEntries(
       (opcoes["--label"] ?? []).map((rotulo) => [rotulo.split("=")[0] ?? "", rotulo.split("=").slice(1).join("=")]),
     );
@@ -361,7 +363,7 @@ function executarDockerFalso(): void {
     const container = achar(resto[0] ?? "");
     if (container.estado !== "running") sair(1, `Error response from daemon: container ${container.id} is not running`);
     if (container.travado) {
-      setInterval(() => undefined, 60_000); // mantém o processo vivo: o exec não volta
+      setInterval(() => undefined, 60_000);
       return;
     }
     const programa = resto.slice(1);
