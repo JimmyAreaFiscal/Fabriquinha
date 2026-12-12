@@ -112,7 +112,10 @@ const arquivosDaSessaoEm = (dir: string, sessaoPi: string): string[] =>
 type RodarComando = typeof executar;
 
 /** A linha de comando do ticket, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
-interface LinhaDeComandoDoTicket extends Pick<LancamentoDoTicket, "raiz" | "sessao" | "modelo" | "effort" | "modo"> {
+interface LinhaDeComandoDoTicket extends Pick<
+  LancamentoDoTicket,
+  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas"
+> {
   skills: readonly string[];
   confianca: boolean | undefined;
 }
@@ -149,6 +152,8 @@ export class HarnessPi implements Harness {
       ...(l.effort ? ["--thinking", l.effort] : []),
       "--no-skills",
       ...l.skills.flatMap((caminho) => ["--skill", caminho]),
+      "--tools",
+      l.ferramentas.join(","),
       "-e",
       join(PACOTE, "extensions", "guarda.ts"),
       "-e",

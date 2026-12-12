@@ -23,6 +23,7 @@ import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 
 const harness = new HarnessPi();
+const FERRAMENTAS_DA_ETAPA = ["read", "bash", "edit", "write", "perguntar", "Agent", "get_subagent_result"];
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-harness-pi-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
@@ -41,11 +42,12 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   assert.equal(existsSync(join(PACOTE, "extensions", "guarda.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "pergunta.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "tempo_limite.ts")), true);
-  const comum = { raiz: "/r", sessao: "s-1", modo: "autonomo" as const };
+  const comum = { raiz: "/r", sessao: "s-1", modo: "autonomo" as const, ferramentas: FERRAMENTAS_DA_ETAPA };
   assert.deepEqual(
     harness.argumentos({
       ...comum,
       skills: ["/e/skills/revisao-sql", "/e/skills/estilo-da-casa"],
+      ferramentas: FERRAMENTAS_DA_ETAPA,
       modelo: { provedor: "anthropic", nome: "m 1" },
       confianca: true,
     }),
@@ -65,6 +67,8 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       "/e/skills/revisao-sql",
       "--skill",
       "/e/skills/estilo-da-casa",
+      "--tools",
+      "read,bash,edit,write,perguntar,Agent,get_subagent_result",
       "-e",
       `${PACOTE}/extensions/guarda.ts`,
       "-e",
@@ -86,6 +90,8 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--session-id",
     "s-1",
     "--no-skills",
+    "--tools",
+    "read,bash,edit,write,perguntar,Agent,get_subagent_result",
     "-e",
     `${PACOTE}/extensions/guarda.ts`,
     "-e",
@@ -113,6 +119,12 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--exclude-tools",
     "ask_user_question,edit,write,bash,powershell",
   ]);
+  assert.ok(
+    harness
+      .argumentos(consulta)
+      .join(" ")
+      .includes("--tools read,bash,edit,write,perguntar,Agent,get_subagent_result "),
+  );
 });
 
 test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num diretório vazio", () => {
@@ -427,6 +439,7 @@ test("lançamento do ticket: --no-skills e um --skill por caminho entregue (CA-2
       sessao: "s-1",
       dir: "/r/execucoes/E-1",
       skills: ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
+      ferramentas: FERRAMENTAS_DA_ETAPA,
       modelo: undefined,
       modo: "autonomo",
       repositorio: base,
@@ -437,6 +450,10 @@ test("lançamento do ticket: --no-skills e um --skill por caminho entregue (CA-2
       ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
     );
     assert.ok(args.includes("--approve"));
+    assert.deepEqual(
+      args.flatMap((a, i) => (args[i - 1] === "--tools" ? [a] : [])),
+      ["read,bash,edit,write,perguntar,Agent,get_subagent_result"],
+    );
   } finally {
     if (anterior === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = anterior;
@@ -456,6 +473,7 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
         sessao: "s-2",
         dir,
         skills: [],
+        ferramentas: FERRAMENTAS_DA_ETAPA,
         modelo: undefined,
         modo: "autonomo",
         repositorio: base,

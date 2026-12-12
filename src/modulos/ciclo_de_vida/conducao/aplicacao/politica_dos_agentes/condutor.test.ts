@@ -134,6 +134,7 @@ const lancamentoDeTeste = (
   sessao,
   dir,
   skills: [],
+  ferramentas: [],
   modelo: undefined,
   modo,
   repositorio: dir,
