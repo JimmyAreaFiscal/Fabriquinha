@@ -452,7 +452,7 @@ test("CA-12, CA-21: o pi recebe --no-skills e só as skills da execução, e o p
   const inicio = registro().find((r) => r.evento === "inicio");
   assert.ok(inicio?.argv?.includes("--no-skills"));
   assert.deepEqual(
-    caminhosDeSkillDoPi(inicio?.argv).map((caminho) => caminho.split("/").slice(-3)),
+    caminhosDeSkillDoPi(inicio?.argv).map((caminho) => caminho.split(/[\\/]/).slice(-3)),
     [[`E-${String(execucao?.id)}`, "skills", "estilo-da-casa"]],
   );
   const [skillRegistrada] = listarSkillsDaExecucao(banco, execucao?.id ?? "");
