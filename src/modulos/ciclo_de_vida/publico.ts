@@ -1,3 +1,4 @@
+export { dadosNoFormato } from "./evidencias/publico.ts";
 export {
   type Andamento,
   type CascataDoCancelamento,

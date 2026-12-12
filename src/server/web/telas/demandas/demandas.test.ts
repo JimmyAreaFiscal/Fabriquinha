@@ -113,7 +113,6 @@ test("as marcas: uma por Pendência, do tipo e do item, e a dependência à part
   assert.match(html, /bloqueada por I-300 · Planejamento</);
   assert.match(html, /pill-aguarda">aguarda você · gate · I-208/);
   assert.match(html, /pill-aguarda">aguarda você · ação externa · I-209/);
-  // A dependência não é "Aguarda você": o cartão da I-206 e o da I-207 só ganham a classe pelo que a I-207 e as outras esperam.
   assert.equal(html.match(/class="cartao dm-cartao aguarda"/g)?.length, 3);
   assert.doesNotMatch(html, /aguarda você · [^<]*I-300/);
 });
@@ -335,7 +334,6 @@ test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereç
     r1,
     /Reprovado<\/strong> por Agente: falta teste do caminho de erro<\/div><button [^>]*data-expandir>ler tudo/,
   );
-  // Concluído e decidido: a última decisão toma o lugar do "Concluído", na pílula e no marco.
   assert.match(
     r1,
     /<li class="dm-ticket dm-marco-aprovado" id="I-206\.T2">[\s\S]*<span class="pill pill-ok">Aprovado<\/span>/,
@@ -412,13 +410,10 @@ test("Aguarda você mostra as Pendências do servidor e liga cada uma ao lugar o
   assert.match(aguarda, /href="#I-206\.T1">Reabrir o ticket I-206\.T1: Tentativas esgotadas: &#60;x&#62; ↓/);
   assert.match(aguarda, /href="#I-206\.T2">Executar I-206\.T2: motivo ↓/);
   assert.match(aguarda, /href="#I-206\.T4">Responder I-206\.T4: O agente pergunta: seguir\? ↓/);
-  // A revisão parada não tem lugar na página: o texto fica sem link.
   assert.match(aguarda, /<li>Ver a demanda I-206: A revisão integral não começou<\/li>/);
   assert.doesNotMatch(aguarda, /I-206\.T3|I-206\.R3/);
-  // Só o aberto elegível tem o marco em destaque.
   assert.match(html, /<li class="dm-ticket dm-marco-elegivel" id="I-206\.T2">/);
   assert.match(html, /<li class="dm-ticket dm-marco-aberto" id="I-206\.T3">/);
-  // Cada link tem para onde ir.
   for (const alvo of ['id="gate"', 'id="pr-I-206.R1"', 'id="ajustes-I-206.R2"', 'id="I-206.T1"', 'id="I-206.T2"'])
     assert.ok(html.includes(alvo), alvo);
 });
@@ -503,18 +498,16 @@ test("as evidências viram chips junto de quem as gerou; o chip guarda os anexos
   const ticket = trecho(html, 'id="I-206.T1"');
   assert.match(
     ticket,
-    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><pre class="dm-dados">\{\n {2}&#34;a&#34;: &#34;&#60;b&#62;&#34;\n\}<\/pre><\/template>/,
+    /<button type="button" class="dm-chip" data-evidencia="Comportamento · I-206\.T1">Comportamento<\/button><template><ul class="dm-anexos"><li><a class="link" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener">print\.png<\/a><\/li><li><a class="link" href="\/api\/y" target="_blank" rel="noopener">log\.txt<\/a><\/li><\/ul><div class="dm-dados"><div class="dm-evidencia-generica"><dl class="dm-evidencia-objeto"><div><dt>a<\/dt><dd><span class="dm-evidencia-texto dm-evidencia-curto md">&lt;b&gt;<\/span><\/dd><\/div><\/dl><\/div><\/div><\/template>/,
   );
-  // A imagem ganha chip próprio, que abre na caixa; o log fica só na caixa da evidência.
   assert.match(
     ticket,
     /<a class="dm-chip" href="\/api\/x\?a=1&#38;b=2" target="_blank" rel="noopener" data-imagem="print\.png">print\.png<\/a>/,
   );
   assert.equal(html.match(/data-imagem/g)?.length, 1);
-  // A da rodada fica no cabeçalho dela; sem anexos, a caixa traz só os dados.
   assert.match(
     trecho(html, 'id="I-206.R1"'),
-    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><pre class="dm-dados">\{\}<\/pre><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
+    /data-evidencia="Revisão integral · I-206\.R1">Revisão integral<\/button><template><div class="dm-dados"><div class="dm-evidencia-generica"><p class="muted dm-evidencia-vazio">Sem dados\.<\/p><\/div><\/div><\/template>[\s\S]*<ol class="dm-tickets dm-tempo">/,
   );
   const daDemanda = trecho(html, 'aria-labelledby="titulo-evidencias"');
   assert.match(daDemanda, /Evidências da demanda/);
@@ -761,7 +754,6 @@ test("a aprovação da demanda mostra tipo, descrição, comportamento, critéri
       impacto: "alto",
       novosAcoplamentos: [{ de: "a", para: "b", motivo: "m" }],
     }),
-    // A do ticket não é a da demanda.
     { ...daDemanda("criterios_aceite", { criterios: [] }), ticket: "I-206.T1" },
   ]);
   assert.match(html, /<dt>Tipo<\/dt><dd><span class="tag">funcionalidade<\/span>/);
@@ -778,7 +770,6 @@ test("a aprovação da demanda mostra tipo, descrição, comportamento, critéri
     html,
     /data-html="\/api\/demandas\/I-206\/anexos\/abc\?tipo=desenho_solucao" data-nome="Desenho da solução"/,
   );
-  // O relatório sem HTML não ganha card.
   assert.doesNotMatch(html, /data-nome="Impactos/);
   assert.ok(html.indexOf("dm-aprovacao") < html.indexOf('id="motivo-decisao"'));
 });
@@ -798,7 +789,6 @@ test("a aprovação sem relatório de impactos mostra só os arquivos previstos;
   const vazia = naAprovacao([]);
   assert.match(vazia, /Sem critérios de aceite\./);
   assert.match(vazia, /Sem desenho da solução\./);
-  // Fora da aprovação da demanda, nada disso.
   assert.doesNotMatch(pagina(dadosDaPagina()), /dm-aprovacao/);
 });
 
@@ -919,7 +909,7 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
       { ref: "I-206.T4", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T4", dados: {}, no_formato: false, anexos: [] },
       {
         tipo: "comprovacao_criterios",
         em: EM,
@@ -950,7 +940,6 @@ test("o gate do PR traz os artefatos da rodada, a última evidência de cada tip
   assert.match(gate, /data-imagem="ca-1\.png"/);
   assert.match(gate, /data-html="\/a\/2" data-nome="Aula do código">Aula do código · HTML</);
   assert.doesNotMatch(gate, /Plano/);
-  // Sem evidência na rodada, o gate não ganha um bloco vazio.
   const vazio = pagina({
     ...dadosDaPagina(),
     rodadas: [{ ref: "I-206.R1", titulo: "r", estado: "gate_pr", ticket_atual_por_etapa: {} }],
@@ -974,8 +963,8 @@ test("o gate do planejamento traz o último plano, e não as evidências de outr
       { ref: "I-206.T3", etapa: "planejar", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
     ],
     evidencias: [
-      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, anexos: [] },
-      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T2", dados: { versao: "antiga" }, no_formato: false, anexos: [] },
+      { tipo: "plano", em: EM, ticket: "I-206.T3", dados: { versao: "nova" }, no_formato: false, anexos: [] },
       { tipo: "comportamento", em: EM, ticket: "I-206.T1", dados: {}, anexos: [] },
     ],
   });
