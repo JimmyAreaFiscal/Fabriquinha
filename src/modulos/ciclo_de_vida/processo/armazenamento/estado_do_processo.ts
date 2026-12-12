@@ -3,7 +3,7 @@
 // grava por aqui, depois dos itens de Planejamento e do PR final, de que dependem.
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type Ator, Endereco, type ResultadoDaTentativa } from "../../etapas/publico.ts";
+import { type Ator, Endereco, type NomeGate, type ResultadoDaTentativa } from "../../etapas/publico.ts";
 import {
   agruparColunasDoCampo,
   apagarLinhasQueSumiram,
@@ -236,6 +236,22 @@ export const decisoesEmLote = (
       nota: linha.nota as number | null,
       em: linha.em as string,
     }));
+
+/** As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado. */
+export const demandasComDecisaoAprovadaDoGate = (
+  banco: DatabaseSync,
+  gate: NomeGate,
+  demandaIds: readonly string[],
+): Set<string> =>
+  new Set(
+    instrucaoPreparada(
+      banco,
+      `SELECT DISTINCT demanda_id FROM decisao_ticket
+         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))`,
+    )
+      .all({ gate, demandas: JSON.stringify(demandaIds) })
+      .map((linha) => linha.demanda_id as string),
+  );
 
 /** As Tentativas reprovadas das demandas, em lote, só com o ticket e o início; com `periodo`, as iniciadas em `[inicio, fim)`. */
 export const tentativasReprovadasEmLote = (

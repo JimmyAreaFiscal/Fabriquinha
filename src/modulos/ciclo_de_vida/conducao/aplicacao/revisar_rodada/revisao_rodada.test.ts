@@ -1,8 +1,8 @@
-// Preparação da revisão de rodada com git real temporário (CA-3, CA-4).
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { comandoQueEscreveTextoNaSaida, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
 import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { reabrirTicket, motivoDaFalhaDoTicket, carregarDemanda } from "../../../processo/publico.ts";
@@ -84,8 +84,8 @@ test("CA-4: uma linha por fitness, com o log como anexo e autor fabriquinha; reg
     verificacoes: {
       ...projeto.verificacoes,
       fitness: [
-        { nome: "boa", comando: "echo ok", descricao: "d" },
-        { nome: "otima", comando: "echo certo", descricao: "d" },
+        { nome: "boa", comando: comandoQueEscreveTextoNaSaida("ok"), descricao: "d" },
+        { nome: "otima", comando: comandoQueEscreveTextoNaSaida("certo"), descricao: "d" },
       ],
     },
   });
@@ -130,7 +130,10 @@ test("fitness que falha: erro e nenhuma das duas evidências fica gravada", asyn
   assert.ok(projeto);
   gravarProjeto(banco, {
     ...projeto,
-    verificacoes: { ...projeto.verificacoes, fitness: [{ nome: "ruim", comando: "exit 1", descricao: "d" }] },
+    verificacoes: {
+      ...projeto.verificacoes,
+      fitness: [{ nome: "ruim", comando: comandoQueSaiComCodigo(1), descricao: "d" }],
+    },
   });
   await assert.rejects(
     prepararRevisaoRodada(modulosDoCicloDeTeste(banco), REF_RODADA),

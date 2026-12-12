@@ -65,6 +65,8 @@ const PERMISSAO_DO_IMPLEMENTAR =
   "   Docker, containers e deploy de teste estão liberados para isso; não peça permissão.\n";
 const PASSO_3_DO_REVISAR_DEMANDA =
   "3. Exercite o que a demanda entrega sob carga e entradas extremas e registre o que quebrou ou aguentou.\n";
+const MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA =
+  "I-364: a demanda que parte da branch da predecessora tem o diff da revisão integral medido a partir do commit de partida";
 const emPromptETexto = (etapa: string) => [`prompts/${etapa}.txt`, `textos/src/execucao/etapas/${etapa}.md.txt`];
 const MOTIVO_CORRECAO_MUDA_ARQUIVO =
   "I-295: cada correção do --correcoes pede mudança em arquivos da worktree, pois o implementar sem alteração é devolvido";
@@ -507,6 +509,19 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para,
     motivo: MOTIVO_DECISOES_DO_PLANO,
   })),
+  ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
+    (
+      [
+        ["\n5. Depois", "\n6. Depois"],
+        ["\n4. Analise", "\n5. Analise"],
+        ["\n3. Exercite", "\n4. Exercite"],
+        [
+          "\n2. Confira o código integrado",
+          '\n2. Se o Contexto traz "A branch da demanda parte de <branch> em <commit>", a demanda nasceu da branch de uma predecessora: meça o diff da revisão a partir desse commit (`git diff <commit>...HEAD`), e não de `origin/<branch_base>`; o que veio da predecessora não é desta demanda e fica fora da revisão.\n3. Confira o código integrado',
+        ],
+      ] as const
+    ).map(([de, para]) => ({ arquivo, de, para, motivo: MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA })),
+  ),
 ];
 
 function listarArquivos(pasta: string): string[] {

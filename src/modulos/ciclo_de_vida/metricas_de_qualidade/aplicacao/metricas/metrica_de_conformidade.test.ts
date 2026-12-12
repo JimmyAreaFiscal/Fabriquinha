@@ -77,7 +77,9 @@ const banco = (planejado: string[] | null = ["a", "b", "c", "d"], correcoes: str
   return b;
 };
 const commit = (b: DatabaseSync, ticket: number, arquivos: [string, string, string?][]) => {
-  b.exec(`INSERT INTO commit_ticket_demanda VALUES ('${sha(ticket)}', 'I-1', ${String(ticket)}, 'm', ${T})`);
+  b.exec(
+    `INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha(ticket)}', 'I-1', ${String(ticket)}, 'm', ${T})`,
+  );
   for (const [caminho, status, anterior] of arquivos)
     b.prepare("INSERT INTO arquivo_commit_demanda VALUES (?, ?, ?, ?, 1, 1)").run(
       sha(ticket),

@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -13,12 +12,15 @@ import {
   truncateSync,
   writeFileSync,
 } from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { schemaDoTipo } from "../nucleo/formatos.ts";
 import type { TipoEvidencia } from "../../etapas/publico.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
@@ -27,6 +29,13 @@ import { type AnexoEnviado, guardarAnexos, guardarAnexosEnviados } from "./guard
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
 const MiB = 1024 * 1024;
+
+const ATRASO_DO_ESCRITOR_MS = 3000;
+const LIMITE_DA_RECUSA_MS = 2000;
+const ESCRITOR_TARDIO = `const fs = require("node:fs");
+setTimeout(() => {
+  try { fs.closeSync(fs.openSync(process.argv[1], fs.constants.O_WRONLY | fs.constants.O_NONBLOCK)); } catch {}
+}, ${String(ATRASO_DO_ESCRITOR_MS)});`;
 
 const WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]);
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom")]);
@@ -58,7 +67,6 @@ function cenario(): Cenario {
     arquivo(pasta, nome, conteudo, tamanho) {
       const caminho = join(pasta, nome);
       writeFileSync(caminho, conteudo);
-      // Arquivo esparso: os limites de tamanho são testados sem gravar centenas de MiB.
       if (tamanho !== undefined) truncateSync(caminho, tamanho);
       return caminho;
     },
@@ -97,25 +105,40 @@ test("guarda os anexos por conteúdo, com nome, classe e tamanho", async () => {
   c.banco.close();
 });
 
-test("origem: só da worktree ou da saída, pelo caminho real do descritor; link simbólico para fora é rejeitado", async () => {
+function criarLinkDeArquivo(t: TestContext, alvo: string, link: string): boolean {
+  try {
+    symlinkSync(alvo, link, "file");
+    return true;
+  } catch (erro) {
+    if (process.platform !== "win32" || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
+    t.skip("links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows");
+    return false;
+  }
+}
+
+test("origem: só da worktree ou da saída, pelo caminho real do descritor; link simbólico para fora é rejeitado", async (t) => {
   const c = cenario();
   const fora = c.arquivo(c.raiz, "segredo.txt", "senha");
   const foraDaSaida = "fora da worktree da demanda e do diretório de saída";
   const solucao = `(copie-o para $FABRIQUINHA_SAIDA (${c.saida}))`;
 
-  // Link no último componente nunca é seguido, aponte para fora ou para dentro.
-  symlinkSync(fora, join(c.worktree, "atalho.txt"));
-  symlinkSync(c.arquivo(c.saida, "real.txt", "passo"), join(c.worktree, "link.txt"));
-  for (const link of ["atalho.txt", "link.txt"]) {
-    await recusa(
-      c,
-      () => submeter(c, "comportamento", [join(c.worktree, link)]),
-      ErroDeRegra,
-      `${join(c.worktree, link)} é um link simbólico (anexe o próprio arquivo, não um link para ele)`,
-    );
-  }
-  // Link de pasta no meio do caminho é resolvido: vale o lugar real do arquivo.
-  symlinkSync(c.raiz, join(c.worktree, "pasta"));
+  const arquivoDaSaida = c.arquivo(c.saida, "real.txt", "passo");
+  await t.test("link de arquivo no último componente é recusado, para fora ou para dentro", async (t) => {
+    for (const [alvo, nome] of [
+      [fora, "atalho.txt"],
+      [arquivoDaSaida, "link.txt"],
+    ] as const) {
+      const link = join(c.worktree, nome);
+      if (!criarLinkDeArquivo(t, alvo, link)) return;
+      await recusa(
+        c,
+        () => submeter(c, "comportamento", [link]),
+        ErroDeRegra,
+        `${link} é um link simbólico (anexe o próprio arquivo, não um link para ele)`,
+      );
+    }
+  });
+  symlinkSync(c.raiz, join(c.worktree, "pasta"), "junction");
   const viaPasta = join(c.worktree, "pasta", "segredo.txt");
   await recusa(
     c,
@@ -131,30 +154,28 @@ test("origem: só da worktree ou da saída, pelo caminho real do descritor; link
     ErroDeRegra,
     `${join(c.worktree, "nao-existe.txt")} não existe (confira o caminho do arquivo)`,
   );
-  mkdirSync(join(c.worktree, "src"));
-  const fifo = join(c.worktree, "fifo");
-  execFileSync("mkfifo", [fifo]);
-  for (const especial of [join(c.worktree, "src"), fifo]) {
-    await recusa(
-      c,
-      () => submeter(c, "comportamento", [especial]),
-      ErroDeRegra,
-      `${especial} não é um arquivo regular (anexe um arquivo comum)`,
-    );
-  }
-
-  const semLeitura = c.arquivo(c.worktree, "trancado.txt", "x");
-  chmodSync(semLeitura, 0o000);
+  const diretorio = join(c.worktree, "src");
+  mkdirSync(diretorio);
   await recusa(
     c,
-    () => submeter(c, "comportamento", [semLeitura]),
+    () => submeter(c, "comportamento", [diretorio]),
     ErroDeRegra,
-    `sem permissão para ler ${semLeitura} (dê permissão de leitura ao arquivo)`,
+    `${diretorio} não é um arquivo regular (anexe um arquivo comum)`,
   );
-  // Outros erros de abertura sobem como vieram.
-  await assert.rejects(() => submeter(c, "comportamento", [join(semLeitura, "x")]), {
-    code: "ENOTDIR",
-  });
+
+  const especial = plataformaDoSistema().criarArquivoEspecialSemEscritor(join(c.worktree, "fifo"));
+  const escritorTardio = spawn(process.execPath, ["-e", ESCRITOR_TARDIO, especial], { stdio: "ignore" });
+  const inicio = performance.now();
+  try {
+    await assert.rejects(() => submeter(c, "comportamento", [especial]), ErroDeRegra);
+  } finally {
+    escritorTardio.kill();
+  }
+  assert.ok(
+    performance.now() - inicio < LIMITE_DA_RECUSA_MS,
+    "a abertura do arquivo especial esperou por um escritor em vez de recusar de imediato",
+  );
+
   const grande = c.arquivo(c.worktree, "grande.bin", "", 500 * 1024 * 1024 + 1);
   await recusa(
     c,
@@ -163,17 +184,16 @@ test("origem: só da worktree ou da saída, pelo caminho real do descritor; link
     `${grande} tem 500.0 MiB, e nenhum anexo passa de 500.0 MiB (reduza o arquivo)`,
   );
 
-  symlinkSync(c.saida, join(c.worktree, "saida"));
+  symlinkSync(c.saida, join(c.worktree, "saida"), "junction");
   const viaSaida = join(c.worktree, "saida", "real.txt");
   assert.deepEqual(
     (await submeter(c, "comportamento", [viaSaida])).map((a) => a.nome),
     ["real.txt"],
   );
-  // A saída como link para outra pasta, como o `abrigarProcesso` deixa: o que está nessa pasta vale, o resto não.
   rmSync(c.saida, { recursive: true });
   const pastaDoAmbiente = join(c.raiz, "ambientes", "a", "saida");
   mkdirSync(pastaDoAmbiente, { recursive: true });
-  symlinkSync(pastaDoAmbiente, c.saida);
+  symlinkSync(pastaDoAmbiente, c.saida, "junction");
   const viaLinkDaSaida = c.arquivo(c.saida, "estresse.log", "tudo certo\n");
   assert.deepEqual(
     (await submeter(c, "comportamento", [viaLinkDaSaida])).map((a) => a.nome),
@@ -183,26 +203,56 @@ test("origem: só da worktree ou da saída, pelo caminho real do descritor; link
     (await submeter(c, "comportamento", [join(pastaDoAmbiente, "estresse.log")])).map((a) => a.nome),
     ["estresse.log"],
   );
-  // Fora das duas origens continua recusado, inclusive pela pasta-irmã do link.
   await assert.rejects(
     () => submeter(c, "comportamento", [fora]),
     (e) => e instanceof ErroDeRegra && e.message === `${fora} está ${foraDaSaida} ${solucao}`,
   );
-  symlinkSync(fora, join(pastaDoAmbiente, "atalho.txt"));
-  const viaAtalho = join(c.saida, "atalho.txt");
-  await assert.rejects(
-    () => submeter(c, "comportamento", [viaAtalho]),
-    (e) => e instanceof ErroDeRegra && e.message.startsWith(`${viaAtalho} é um link simbólico`),
-  );
-  rmSync(c.saida);
-  // Sem o diretório de saída, a worktree continua valendo.
+  await t.test("link de arquivo dentro da saída redirecionada é recusado", async (t) => {
+    if (!criarLinkDeArquivo(t, fora, join(pastaDoAmbiente, "atalho.txt"))) return;
+    const viaAtalho = join(c.saida, "atalho.txt");
+    await assert.rejects(
+      () => submeter(c, "comportamento", [viaAtalho]),
+      (e) => e instanceof ErroDeRegra && e.message.startsWith(`${viaAtalho} é um link simbólico`),
+    );
+  });
+  rmSync(c.saida, { recursive: true });
+  await assert.rejects(() => submeter(c, "comportamento", [fora]), /fora da worktree/);
   const daWorktree = c.arquivo(c.worktree, "passo.txt", "passo 2");
   assert.equal((await submeter(c, "comportamento", [daWorktree])).length, 1);
   c.banco.close();
 });
 
+test("origem: falha de permissão orienta a leitura e outros erros de abertura são preservados", async (t) => {
+  const c = cenario();
+  const caminho = c.arquivo(c.worktree, "trancado.txt", "x");
+  const abrirOriginal = fs.openSync;
+  let erroDeAbertura: NodeJS.ErrnoException = Object.assign(new Error("acesso negado"), { code: "EACCES" });
+  const aberturaSimulada = t.mock.method(fs, "openSync", (...argumentos: Parameters<typeof fs.openSync>) => {
+    if (argumentos[0] === caminho) throw erroDeAbertura;
+    return abrirOriginal(...argumentos);
+  });
+  syncBuiltinESMExports();
+  try {
+    await recusa(
+      c,
+      () => submeter(c, "comportamento", [caminho]),
+      ErroDeRegra,
+      `sem permissão para ler ${caminho} (dê permissão de leitura ao arquivo)`,
+    );
+    erroDeAbertura = Object.assign(new Error("falha de abertura"), { code: "EIO" });
+    await assert.rejects(
+      () => submeter(c, "comportamento", [caminho]),
+      (erro) => erro === erroDeAbertura,
+    );
+  } finally {
+    aberturaSimulada.mock.restore();
+    syncBuiltinESMExports();
+    c.banco.close();
+  }
+});
+
 /**
- * Faz `vezes` submissões de `worktree/x.txt` enquanto um `/bin/sh` roda `script` sem parar, mexendo nele, e conta o
+ * Faz `vezes` submissões de `worktree/x.txt` enquanto um processo Node roda `script` sem parar e conta o
  * desfecho de cada uma: o que `guardado` diz do anexo guardado, ou a mensagem do erro.
  */
 async function corrida(
@@ -211,8 +261,8 @@ async function corrida(
   vezes: number,
   guardado: (anexo: { conteudo: string; mime: string }) => string,
 ): Promise<Map<string, number>> {
-  const fds = readdirSync("/proc/self/fd").length;
-  const trocador = spawn("/bin/sh", ["-c", `while :; do ${script}; done`], { cwd: c.worktree, stdio: "ignore" });
+  const descritoresAntes = process.platform === "linux" ? readdirSync("/proc/self/fd").length : undefined;
+  const trocador = spawn(process.execPath, ["-e", script], { cwd: c.worktree, stdio: "ignore" });
   const fim = once(trocador, "close");
   await once(trocador, "spawn");
   const desfechos = new Map<string, number>();
@@ -235,28 +285,61 @@ async function corrida(
     trocador.kill();
     await fim;
   }
-  assert.equal(trocador.signalCode, "SIGTERM", "o sh que mexe no arquivo rodou até o fim da corrida");
-  assert.equal(readdirSync("/proc/self/fd").length, fds, "nenhum descritor fica aberto");
+  assert.equal(trocador.signalCode, "SIGTERM", "o processo Node rodou até o fim da corrida");
+  if (descritoresAntes !== undefined) {
+    assert.equal(readdirSync("/proc/self/fd").length, descritoresAntes, "nenhum descritor fica aberto");
+  }
   return desfechos;
 }
 
 const TEXTO = "text/plain; charset=utf-8";
 
-test("regressão TOCTOU: trocar o anexo por um link para fora durante a submissão nunca guarda o conteúdo de fora", async () => {
+test("regressão TOCTOU: trocar o anexo por um link para fora durante a submissão nunca guarda o conteúdo de fora", async (t) => {
   const c = cenario();
   const segredo = c.arquivo(c.raiz, "segredo.txt", "SEGREDO\n");
   c.arquivo(c.worktree, "regular", "inocente\n");
   c.arquivo(c.worktree, "x.txt", "inocente\n");
   const linkRejeitado = `ErroDeRegra: ${join(c.worktree, "x.txt")} é um link simbólico (anexe o próprio arquivo, não um link para ele)`;
-  // Troca x.txt, atomicamente, entre um arquivo regular e um link para fora.
+  if (!criarLinkDeArquivo(t, segredo, join(c.worktree, "sonda.txt"))) {
+    c.banco.close();
+    return;
+  }
   const desfechos = await corrida(
     c,
-    `cp regular r.tmp; mv -f r.tmp x.txt; ln -sf '${segredo}' l.tmp; mv -fT l.tmp x.txt`,
+    `const fs = require("node:fs");
+while (true) {
+  for (const criarTemporario of [
+    () => fs.copyFileSync("regular", "r.tmp"),
+    () => fs.symlinkSync(${JSON.stringify(segredo)}, "r.tmp", "file"),
+  ]) {
+    try {
+      fs.rmSync("r.tmp", { force: true });
+      criarTemporario();
+      fs.renameSync("r.tmp", "x.txt");
+    } catch (erro) {
+      if (!["EPERM", "EACCES", "EBUSY", "EEXIST", "UNKNOWN"].includes(erro.code)) throw erro;
+    }
+  }
+}`,
     3000,
     ({ conteudo, mime }) => `${mime} ${conteudo}`,
   );
-  // Os dois desfechos aparecem, então a troca aconteceu durante a corrida; nenhum outro aparece.
-  assert.deepEqual([...desfechos.keys()].sort(), [linkRejeitado, `${TEXTO} inocente\n`].sort());
+  const trocaDetectada = `ErroDeRegra: ${join(c.worktree, "x.txt")} mudou durante a abertura (não troque o arquivo enquanto ele é anexado e tente de novo)`;
+  const aceitos = [linkRejeitado, `${TEXTO} inocente\n`];
+  if (process.platform === "win32") {
+    const foraDaOrigem = `ErroDeRegra: ${join(c.worktree, "x.txt")} está fora `;
+    const recusaDoSistemaDeArquivos = /^Error: (EPERM|EBUSY|EACCES|UNKNOWN):/;
+    for (const desfecho of desfechos.keys()) {
+      const desfechoPermitido =
+        [...aceitos, trocaDetectada].includes(desfecho) ||
+        desfecho.startsWith(foraDaOrigem) ||
+        recusaDoSistemaDeArquivos.test(desfecho);
+      assert.ok(desfechoPermitido, desfecho);
+      assert.ok(!desfecho.includes("SEGREDO"), desfecho);
+    }
+  } else {
+    assert.deepEqual([...desfechos.keys()].sort(), aceitos.sort());
+  }
   c.banco.close();
 });
 
@@ -264,14 +347,17 @@ test("regressão TOCTOU: reescrever o anexo no mesmo inode durante a submissão 
   const c = cenario();
   c.arquivo(c.worktree, "x.txt", "inocente\n");
   const htmlRejeitado = `ErroDeRegra: ${join(c.worktree, "x.txt")} é html, e comportamento aceita só video ou texto (anexe um arquivo de uma dessas classes)`;
-  // Mesmo tamanho, mesmo inode: alterna entre um texto e um HTML, que comportamento não aceita.
   const desfechos = await corrida(
     c,
-    `printf 'inocente\\n' 1<> x.txt; printf '<html>!!!' 1<> x.txt`,
+    `const fs = require("node:fs");
+const descritor = fs.openSync("x.txt", "r+");
+while (true) {
+  fs.writeSync(descritor, Buffer.from("inocente\\n"), 0, 9, 0);
+  fs.writeSync(descritor, Buffer.from("<html>!!!"), 0, 9, 0);
+}`,
     1000,
     ({ conteudo, mime }) => (/^\s*<html/i.test(conteudo) ? `HTML guardado como ${mime}` : mime),
   );
-  // Leitura no meio de uma escrita pode misturar os dois; o que importa é que o guardado é o que foi classificado.
   assert.deepEqual([...desfechos.keys()].sort(), [htmlRejeitado, TEXTO].sort());
   c.banco.close();
 });
@@ -415,10 +501,13 @@ test("enviados: fora da worktree e da saída, em caminho relativo ou com .., é 
   c.banco.close();
 });
 
-test("enviados: link simbólico no último componente é recusado, aponte para fora ou para dentro", async () => {
+test("enviados: link simbólico no último componente é recusado, aponte para fora ou para dentro", async (t) => {
   const c = cenario();
   const fora = c.arquivo(c.raiz, "segredo.txt", "senha");
-  symlinkSync(fora, join(c.worktree, "atalho.txt"));
+  if (!criarLinkDeArquivo(t, fora, join(c.worktree, "atalho.txt"))) {
+    c.banco.close();
+    return;
+  }
   const atalho = enviado(c, join(c.worktree, "atalho.txt"), "senha");
   await recusa(
     c,

@@ -24,7 +24,12 @@ import {
   montarSessoesDeAgente,
 } from "../../../../modulos/sessoes/publico.ts";
 import { emMarkdown } from "./markdown_da_conversa.ts";
-import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "../demandas/leituras/predecessoras.ts";
+import {
+  bloqueiosDaDemanda,
+  predecessorasDasDemandas,
+  predecessorasDe,
+  predecessorasPorIntegrar,
+} from "../demandas/leituras/predecessoras.ts";
 
 /** A sessão do ticket da demanda com o estado calculado; `execucao` é o id (uuid) da última execução. */
 interface InfoSessaoDemanda {
@@ -122,6 +127,29 @@ export function montarCabecalhoDaSessao(c: SessaoNoCicloDeVida): CabecalhoDaSess
   };
 }
 
+/** O que a medição da Interação do Auditor lê da sessão. */
+interface SessaoParaMedicao {
+  etapa: EtapaTicket;
+  projeto: string;
+  demanda: string;
+  dialogos: Dialogo[];
+}
+
+/**
+ * O mínimo da sessão para a medição, sem a conversa nem as Pendências do chat; `undefined` se o id não é de uma sessão.
+ */
+export function lerSessaoParaMedicao(
+  banco: DatabaseSync,
+  cicloDeVida: CicloDeVida,
+  id: string,
+  relogio: Relogio = relogioDoSistema,
+): SessaoParaMedicao | undefined {
+  const c = lerSessaoDoTicket(banco, cicloDeVida, id, relogio);
+  if (!c) return undefined;
+  const { etapa, demanda, sessao } = montarCabecalhoDaSessao(c);
+  return { etapa, projeto: sessao.projeto, demanda, dialogos: sessao.dialogos };
+}
+
 /** As sessões da demanda paradas no diálogo ou na conversa: o que as Pendências pedem dos trabalhos vivos. */
 function trabalhosVivosDaDemanda(banco: DatabaseSync, cicloDeVida: CicloDeVida, ag: ResumoDaDemanda, relogio: Relogio) {
   return montarSessoesDeAgente({ banco })
@@ -139,16 +167,16 @@ function pendenciasDoChat(
   relogio: Relogio,
 ): PendenciaDoChat[] {
   const { id } = ag.demanda;
-  const predecessorasSatisfeitas =
-    bloqueiosDaDemanda(
-      cicloDeVida.etapas(),
-      predecessorasDe(predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, [id]), id),
-    ).length === 0;
+  const catalogo = cicloDeVida.etapas();
+  const predecessoras = predecessorasDe(predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, [id]), id);
+  const predecessorasSatisfeitas = bloqueiosDaDemanda(catalogo, predecessoras).length === 0;
+  const porIntegrar = predecessorasPorIntegrar(catalogo, predecessoras);
   return cicloDeVida
     .pendencias([ag], {
       vivos: trabalhosVivosDaDemanda(banco, cicloDeVida, ag, relogio),
       agora: relogio.agora(),
       predecessorasSatisfeitas: () => predecessorasSatisfeitas,
+      porIntegrar: () => porIntegrar,
     })
     .map((pendencia) => ({ ...pendencia, item: pendencia.item.toString() }));
 }

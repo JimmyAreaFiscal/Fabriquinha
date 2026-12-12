@@ -20,6 +20,7 @@ export {
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,
+  type RespostaAutomaticaDaDemanda,
   type RespostaAoDialogo,
   type ResumoDaSessaoComSituacao as ResumoDaSessao,
   Sessao,

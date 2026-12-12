@@ -174,6 +174,7 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
     // Toda pasta de src/modulos/ é um domínio declarado; fora de `modulos/`, `server/` e `shared/`, o módulo é desconhecido.
     "modulos/sem_regras/aplicacao/x.ts": "export const x = 1;\n",
     "solto.ts": "export const s = 1;\n",
+    "modulos/apoio_de_teste.ts": "export const a = 1;\n",
   };
   for (const [caminho, conteudo] of Object.entries(arquivos)) {
     mkdirSync(dirname(join(raiz, caminho)), { recursive: true });

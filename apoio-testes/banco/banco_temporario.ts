@@ -6,6 +6,11 @@ import { after } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 
+const bancosAbertos = new Set<DatabaseSync>();
+process.prependListener("exit", () => {
+  for (const banco of bancosAbertos) if (banco.isOpen) banco.close();
+});
+
 export interface BancoTemporario {
   raiz: string;
   banco: DatabaseSync;
@@ -20,6 +25,7 @@ export interface BancoTemporario {
 export function abrirBancoTemporario(raizExistente?: string): BancoTemporario {
   const raiz = raizExistente ?? mkdtempSync(join(tmpdir(), "fabriquinha-teste-"));
   const banco = abrirBancoDaFabriquinha(raiz);
+  bancosAbertos.add(banco);
   let fechado = false;
   return {
     raiz,
@@ -27,6 +33,7 @@ export function abrirBancoTemporario(raizExistente?: string): BancoTemporario {
     fechar() {
       if (fechado) return;
       fechado = true;
+      bancosAbertos.delete(banco);
       if (banco.isOpen) banco.close(); // o teste pode já ter fechado o banco para reabri-lo
       rmSync(raiz, { recursive: true, force: true });
     },

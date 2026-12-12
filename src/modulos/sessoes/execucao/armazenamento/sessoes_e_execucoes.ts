@@ -101,6 +101,7 @@ export function gravarSessoesEExecucoes(
       fim: execucao.fim ?? null,
       falha: Number(execucao.falha),
       grupo_processo: execucao.grupo_processo ?? null,
+      persona_id: execucao.persona_id ?? null,
       ...colunasDaConfiguracao(configuracao_agente),
     })),
     ids(antes.execucoes),
@@ -293,6 +294,11 @@ export function apagarSessoesDasDemandas(
     .all(dasDemandas)
     .map((linha) => String(linha.conversa_referencia));
   apagarUsoDasExecucoes(banco, execucoes);
+  banco
+    .prepare(
+      `DELETE FROM resposta_automatica WHERE processo_id IN (SELECT id FROM processo_do_trabalho WHERE trabalho_id IN (${sessoesDasDemandas}))`,
+    )
+    .run(dasDemandas);
   banco.prepare(`DELETE FROM processo_do_trabalho WHERE trabalho_id IN (${sessoesDasDemandas})`).run(dasDemandas);
   banco.prepare("DELETE FROM trabalho_agentico WHERE demanda_id IN (SELECT value FROM json_each(?))").run(dasDemandas);
   apagarUsoDeclaradoDasDemandas(banco, demandas);
