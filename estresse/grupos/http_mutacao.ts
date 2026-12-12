@@ -444,7 +444,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
         status: 204,
       }),
     ),
-    // shortcut: sem pi vivo por chamada (200 pi ao mesmo tempo pesam demais), mede o caminho até a recusa 409 "não tem pi rodando"; upgrade: abrir o diálogo num pi falso vivo.
+    // shortcut: sem pi vivo por chamada (200 pi ao mesmo tempo pesam demais), mede o caminho até a recusa 404 de diálogo não pendente em sessão sem pi; upgrade: abrir o diálogo num pi falso vivo.
     acao(
       "POST",
       "/api/sessoes/:sessao/dialogos/:id",
@@ -453,8 +453,8 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
       (sessao) => ({
         url: `/api/sessoes/${sessao}/dialogos/d1`,
         corpo: { confirmado: true },
-        status: 409,
-        contem: "pi rodando",
+        status: 404,
+        contem: "não existe",
       }),
     ),
     acao(
