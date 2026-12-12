@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
-import { VERSAO_DOS_EVENTOS_DE_ARTEFATO, VERSAO_DOS_EVENTOS_DE_INTERACAO } from "./migracoes_da_interacao.ts";
+import {
+  VERSAO_DOS_EVENTOS_DE_ARTEFATO,
+  VERSAO_DOS_EVENTOS_DE_INTERACAO,
+  VERSAO_DOS_EVENTOS_DE_VISITA,
+} from "./migracoes_da_interacao.ts";
 
 const T = "2026-12-01T10:00:00.000Z";
 
@@ -53,6 +57,36 @@ test("a migração dos eventos de artefato mantém os eventos que já existem e 
       .all()
       .map(({ tipo }) => tipo),
     ["mensagem_livre", "abertura_de_artefato", "fim_de_artefato"],
+  );
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM pragma_index_list('eventos_de_interacao')").get()?.n, 1);
+  banco.close();
+});
+
+test("a migração dos eventos de visita mantém os eventos que já existem e aceita a visita sem projeto nem demanda", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_EVENTOS_DE_VISITA - 1);
+  inserirEvento(banco, "fim_de_artefato", "{}");
+  assert.throws(() => inserirEvento(banco, "visita_de_tela", "{}"), /CHECK/);
+
+  migrarBancoDaFabriquinha(banco);
+
+  const inserirVisitaGlobal = (projeto: string | null) =>
+    banco
+      .prepare(
+        "INSERT INTO eventos_de_interacao (tipo, dados, projeto, demanda, instante) VALUES (?, '{}', ?, NULL, ?)",
+      )
+      .run("visita_de_tela", projeto, T);
+  inserirVisitaGlobal(null);
+  assert.throws(() => inserirVisitaGlobal(""), /CHECK/);
+  assert.deepEqual(
+    banco
+      .prepare("SELECT tipo, projeto FROM eventos_de_interacao ORDER BY id")
+      .all()
+      .map(({ tipo, projeto }) => [tipo, projeto]),
+    [
+      ["fim_de_artefato", "loja"],
+      ["visita_de_tela", null],
+    ],
   );
   assert.equal(banco.prepare("SELECT count(*) AS n FROM pragma_index_list('eventos_de_interacao')").get()?.n, 1);
   banco.close();
