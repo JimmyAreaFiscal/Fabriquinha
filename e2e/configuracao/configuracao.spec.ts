@@ -1,5 +1,3 @@
-// Configuração (F7 §4.4; I-247 CA-13): cadastrar um projeto com um campo inválido, corrigir, salvar e ligar o
-// agendador; o cadastro grava o projeto sem colunas do fluxo legado, com a chave do SonarQube no nome dele.
 import type { TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
@@ -49,7 +47,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     "Ambiente",
     "Instalação",
     "Preparação",
-    /^Modelo e effort por etapa/,
+    /^Persona e effort por etapa/,
   ]);
   await expect(formulario).not.toContainText(/Testes|SonarQube|Fitness/);
   await pagina.getByLabel("Nome", { exact: true }).fill("Loja X");
@@ -59,9 +57,8 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   await pagina.getByLabel("Arquivos de dependências").fill("requirements.txt\npackage.json\n");
   await pagina.getByRole("button", { name: "+ comando de instalação" }).click();
   await pagina.getByLabel("Instalação das dependências: comando 1").fill("npm ci");
-  // O projeto novo já escolhe o modelo e o effort de uma etapa; as outras ficam no padrão do pi.
-  const planejar = pagina.getByLabel("Planejar", { exact: true });
-  await planejar.selectOption("anthropic/claude-opus-5-5");
+  const planejar = pagina.getByLabel("Persona de Planejar");
+  await planejar.selectOption({ label: "Revisão" });
   await pagina.getByLabel("Effort de Planejar").selectOption("high");
 
   await pagina.getByRole("button", { name: "Cadastrar projeto" }).click();
@@ -73,7 +70,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   await expect(pagina.locator(".rodape-form")).toContainText("1 campo com erro");
   await expect(pagina.getByLabel("Instalação das dependências: comando 1")).toHaveValue("npm ci");
   await expect(pagina.getByLabel("Arquivos de dependências")).toHaveValue("requirements.txt\npackage.json");
-  await expect(planejar).toHaveValue("anthropic/claude-opus-5-5");
+  await expect(planejar).toHaveValue("2");
 
   await nome.fill("loja");
   await pagina.getByRole("button", { name: "Cadastrar projeto" }).click();
@@ -85,7 +82,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   await expect(pagina.getByLabel("Hospedagem")).toHaveValue("GitHub");
   await expect(pagina.getByLabel("Arquivos de dependências")).toHaveValue("requirements.txt\npackage.json");
   await expect(pagina.getByLabel("Instalação das dependências: comando 1")).toHaveValue("npm ci");
-  await expect(planejar).toHaveValue("anthropic/claude-opus-5-5");
+  await expect(planejar).toHaveValue("2");
   await expect(pagina.getByLabel("Effort de Planejar")).toHaveValue("high");
   await expect(pagina.getByLabel("Effort de Implementar")).toHaveValue("");
   await expect(pagina.getByRole("button", { name: "Salvar projeto" })).toBeVisible();
@@ -98,21 +95,18 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     chave_sonarqube: "loja",
     link_produto: null,
     arquivos_de_dependencias: JSON.stringify(["requirements.txt", "package.json"]),
+    persona_auditor_automatico: 1,
+    effort_auditor_automatico: null,
   });
-  // A instalação vai para a tabela própria, que o fluxo da demanda lê ao preparar a worktree; a preparação fica vazia.
   expect(banco.prepare("SELECT * FROM comando_preparacao_projeto").all()).toEqual([]);
   expect({ ...banco.prepare("SELECT * FROM comando_instalacao_projeto").get() }).toEqual({
     projeto: "loja",
     ordem: 1,
     comando: "npm ci",
   });
-  expect({ ...banco.prepare("SELECT * FROM configuracao_etapa_projeto").get() }).toEqual({
-    projeto: "loja",
-    etapa: "planejar",
-    modelo_provedor: "anthropic",
-    modelo_nome: "claude-opus-5-5",
-    effort: "high",
-  });
+  expect({
+    ...banco.prepare("SELECT * FROM configuracao_etapa_projeto WHERE etapa = 'planejar'").get(),
+  }).toEqual({ projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" });
   banco.close();
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -152,49 +146,48 @@ test("a Configuração não tem mais Avaliações nem o link do produto e os usu
   await expect(pagina.getByText("Usuários simulados")).toHaveCount(0);
 });
 
-/** As nove etapas do ticket, na ordem do formulário. */
-const ETAPAS = [
-  "Demanda",
+const ETAPAS_COM_AGENTE = [
   "Planejar",
   "Implementar",
   "Revisar rodada",
   "Encerrar rodada",
   "Sessão em aberto",
   "Revisar demanda",
-  "Encerrar demanda",
   "Resolver conflito",
+  "Auditor automático",
 ];
 
-test("escolhe o modelo e o effort de cada etapa no cadastro do projeto, salva e vê o mesmo; o modelo que o pi deixou de listar fica", async ({
+const PERSONAS_PADRAO = ["persona padrão", "Desenvolvimento", "Revisão", "Encerramento"];
+
+test("aloca a persona e o effort de cada etapa com agente e do Auditor automático, salva e vê o mesmo, sem modelo (CA-9, CA-10)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
   projeto(
     fabriquinha.raiz,
-    `INSERT INTO configuracao_etapa_projeto VALUES ('loja', 'planejar', 'anthropic', 'claude-antigo', NULL),
-       ('loja', 'revisar_rodada', NULL, NULL, 'high')`,
+    `UPDATE configuracao_etapa_projeto SET effort = 'high' WHERE projeto = 'loja' AND etapa = 'revisar_rodada'`,
   );
-  // A conferência do cadastro deduz a hospedagem do remoto: um `origin` de cara GitHub, desviado para o bare local.
   const repo = join(fabriquinha.raiz, "loja");
   git(repo, "remote", "set-url", "origin", "https://github.com/dono/loja.git");
   git(repo, "config", `url.${join(fabriquinha.raiz, "origin.git")}.insteadOf`, "https://github.com/dono/loja.git");
 
   await pagina.goto(`${fabriquinha.base}/config?projeto=loja`);
-  const grupo = pagina.locator(".grupo", { has: pagina.getByRole("heading", { name: /^Modelo e effort por etapa/ }) });
-  await expect(grupo.locator("label")).toHaveText(ETAPAS);
-  // O seletor vem de GET /api/modelos (o pi falso lista dois); o gravado que o pi não lista continua nas opções.
-  const planejar = pagina.getByLabel("Planejar", { exact: true });
-  await expect(planejar).toHaveValue("anthropic/claude-antigo");
-  await expect(planejar.locator("option")).toHaveText([
-    "padrão do pi",
-    "anthropic / claude-opus-5-5",
-    "anthropic / claude-sonnet-5-5",
-    "anthropic / claude-antigo",
-  ]);
+  const grupo = pagina.locator(".grupo", { has: pagina.getByRole("heading", { name: /^Persona e effort por etapa/ }) });
+  await expect(grupo.locator("label")).toHaveText(ETAPAS_COM_AGENTE);
+  await expect(grupo.locator("label", { hasText: /Entender e desenhar|Encerrar demanda/ })).toHaveCount(0);
+  await expect(grupo.getByLabel(/^Modelo de /)).toHaveCount(0);
+  const personaImplementar = pagina.getByLabel("Persona de Implementar");
+  await expect(personaImplementar.locator("option")).toHaveText(PERSONAS_PADRAO);
+  await expect(personaImplementar).toHaveValue("1");
+  await expect(pagina.getByLabel("Persona de Revisar rodada")).toHaveValue("2");
+  await expect(pagina.getByLabel("Persona de Encerrar rodada")).toHaveValue("3");
+  await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("1");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   const effortImplementar = pagina.getByLabel("Effort de Implementar");
+  await expect(effortImplementar).toHaveValue("");
+  await expect(effortImplementar).toHaveClass("padrao");
   await expect(effortImplementar.locator("option")).toHaveText([
-    "padrão do pi",
+    "efetivo da persona",
     "off",
     "minimal",
     "low",
@@ -203,13 +196,12 @@ test("escolhe o modelo e o effort de cada etapa no cadastro do projeto, salva e 
     "xhigh",
     "max",
   ]);
-  const implementar = pagina.getByLabel("Implementar", { exact: true });
-  await expect(implementar).toHaveClass("padrao");
-  await implementar.selectOption("anthropic/claude-sonnet-5-5");
-  await expect(implementar).not.toHaveClass("padrao");
+  await personaImplementar.selectOption({ label: "Revisão" });
   await effortImplementar.selectOption("low");
+  await expect(effortImplementar).not.toHaveClass("padrao");
+  await pagina.getByLabel("Persona de Auditor automático").selectOption({ label: "Encerramento" });
   await expect(pagina.locator("form[data-projeto] .rodape-form")).toContainText(
-    "Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto e os modelos.",
+    "Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.",
   );
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -223,28 +215,32 @@ test("escolhe o modelo e o effort de cada etapa no cadastro do projeto, salva e 
     pagina.getByRole("button", { name: "Salvar projeto" }).click(),
   ]);
   await pagina.reload();
-  await expect(pagina.getByLabel("Implementar", { exact: true })).toHaveValue("anthropic/claude-sonnet-5-5");
+  await expect(pagina.getByLabel("Persona de Implementar")).toHaveValue("2");
   await expect(pagina.getByLabel("Effort de Implementar")).toHaveValue("low");
-  await expect(pagina.getByLabel("Planejar", { exact: true })).toHaveValue("anthropic/claude-antigo");
+  await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("1");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
-  await expect(pagina.getByLabel("Effort de Demanda")).toHaveClass("padrao");
+  await expect(pagina.getByLabel("Effort de Planejar")).toHaveClass("padrao");
+  await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("3");
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   expect(
     banco
-      .prepare("SELECT * FROM configuracao_etapa_projeto WHERE projeto = 'loja' ORDER BY etapa")
+      .prepare("SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = 'loja' ORDER BY etapa")
       .all()
       .map((l) => ({ ...l })),
   ).toEqual([
-    {
-      projeto: "loja",
-      etapa: "implementar",
-      modelo_provedor: "anthropic",
-      modelo_nome: "claude-sonnet-5-5",
-      effort: "low",
-    },
-    { projeto: "loja", etapa: "planejar", modelo_provedor: "anthropic", modelo_nome: "claude-antigo", effort: null },
-    { projeto: "loja", etapa: "revisar_rodada", modelo_provedor: null, modelo_nome: null, effort: "high" },
+    { etapa: "ajustar_resultado", persona_id: 1, effort: null },
+    { etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { etapa: "implementar", persona_id: 2, effort: "low" },
+    { etapa: "planejar", persona_id: 1, effort: null },
+    { etapa: "resolver_conflito", persona_id: 1, effort: null },
+    { etapa: "revisar_demanda", persona_id: 2, effort: null },
+    { etapa: "revisar_rodada", persona_id: 2, effort: "high" },
   ]);
+  expect({
+    ...banco
+      .prepare("SELECT persona_auditor_automatico, effort_auditor_automatico FROM projeto WHERE nome = 'loja'")
+      .get(),
+  }).toEqual({ persona_auditor_automatico: 3, effort_auditor_automatico: null });
   banco.close();
 });
 
@@ -301,7 +297,6 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container liv
     await expect(celulas.nth(3)).toHaveText(estado);
     await expect(celulas.nth(4)).toHaveText(alocadoPara);
     await expect(celulas.nth(5)).toHaveText(data);
-    // Com host_local, o docker não mede o uso.
     await expect(celulas.nth(6)).toHaveText("—");
     await expect(celulas.nth(7)).toHaveText("—");
   }
@@ -355,7 +350,6 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker me
       criado_em: "2026-11-09T12:00:00.000Z",
     });
   liberarAmbiente(banco, "amb-ocioso", "livre", "2026-11-09T13:00:00.000Z");
-  // A tela grava o tipo container; a gestão do serviço o lê na pergunta seguinte, sem reiniciar.
   salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "container" }));
   banco.close();
 
@@ -388,11 +382,9 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker me
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await fotografar(pagina, info, `configuracao-ambiente-medido-${String(largura)}`);
   }
-  // No celular, a tabela rola de lado dentro do painel, como antes: rolada até o fim, a CPU e a memória aparecem.
   const memoriaDoOcupado = pagina.locator('tr[data-ambiente="amb-ocupado"] td').nth(7);
   await memoriaDoOcupado.scrollIntoViewIfNeeded();
   await expect(memoriaDoOcupado).toBeInViewport();
-  // De volta ao topo da página, a tabela continua rolada de lado: a foto inteira não repete o menu fixo no meio.
   await pagina.evaluate(() => {
     scrollTo(0, 0);
   });
@@ -479,7 +471,6 @@ test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem le
     await campoDaRaizGit.fill(fabriquinha.raiz);
     await pagina.getByRole("button", { name: "Escolher pasta…" }).click();
 
-    // CA-1 e CA-2: a caixa abre na pasta do campo, com o caminho atual e as subpastas marcadas.
     const caixa = pagina.locator("[data-dialogo-pastas]");
     await expect(caixa).toBeVisible();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));

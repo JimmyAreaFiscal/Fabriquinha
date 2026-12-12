@@ -1,16 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { etapasComModeloOuEffort, parDoModelo } from "./configuracao_do_agente.ts";
+import { alocacoesDoCadastro } from "./configuracao_do_agente.ts";
 
-test("as etapas do formulário viram as do cadastro: só as com modelo ou effort", () => {
-  const opus = { provedor: "anthropic", nome: "claude-opus-5-5" };
-  const etapas = [
-    { etapa: "planejar" as const, configuracao_agente: { modelo: opus, effort: "high" as const } },
-    { etapa: "implementar" as const },
-  ];
-  assert.deepEqual(etapasComModeloOuEffort({ planejar: etapas[0]?.configuracao_agente, revisar_rodada: {} }), [
-    etapas[0],
+test("a alocação do formulário mantém a persona escolhida, aceita effort sobreposto e deixa padrão sem entrada", () => {
+  const alocacao = alocacoesDoCadastro(
+    { planejar: { persona_id: 2, effort: "high" }, revisar_rodada: { persona_id: 1 } },
+    undefined,
+    (id) => id === 1 || id === 2,
+  );
+  assert.deepEqual(alocacao.etapas, [
+    { etapa: "planejar", persona_id: 2, effort: "high" },
+    { etapa: "revisar_rodada", persona_id: 1 },
   ]);
-  assert.equal(parDoModelo(opus), "anthropic/claude-opus-5-5");
-  assert.equal(parDoModelo(null), undefined);
+});
+
+test("a alocação recusa etapas sem agente e personas inexistentes", () => {
+  assert.throws(
+    () => alocacoesDoCadastro({ encerrar_demanda: { persona_id: 1 } }, undefined, () => true),
+    /encerrar_demanda/,
+  );
+  assert.throws(() => alocacoesDoCadastro({ implementar: { persona_id: 999 } }, undefined, () => false), /999/);
+});
+
+test("o Auditor automático com só o effort escolhido fica com a persona Desenvolvimento e o effort sobreposto", () => {
+  const alocacao = alocacoesDoCadastro({}, { effort: "low" }, (id) => id === 1);
+  assert.equal(alocacao.persona_auditor_automatico, 1);
+  assert.equal(alocacao.effort_auditor_automatico, "low");
 });

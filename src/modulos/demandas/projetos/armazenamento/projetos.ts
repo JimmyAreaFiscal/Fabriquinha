@@ -1,15 +1,12 @@
-// Leitura e gravação do projeto (F2 §4 e §6): a única que toca as linhas de `projeto` e das tabelas da sua configuração.
-// As recusas de negócio e o disco são do cadastro (aplicacao/cadastro.ts); as conferências externas (F5 §2,
-// F4 §9) rodam antes.
+/**
+ * Leitura e gravação do projeto (F2 §4 e §6): a única que toca as linhas de `projeto` e das tabelas da sua configuração,
+ * com a alocação das personas por Etapa. As recusas de negócio e o disco são do cadastro (aplicacao/cadastro.ts); as
+ * conferências externas (F5 §2) rodam antes.
+ */
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
-// O mapeador das colunas da configuração do agente é do Ciclo de Vida, dono da Configuração do Agente.
-import {
-  colunasDaConfiguracaoAgente,
-  linhaComConfiguracaoAgente,
-} from "../../../../shared/armazenamento/linhas/colunas_da_configuracao_agente.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 
 type Linha = Record<string, unknown>;
@@ -19,7 +16,8 @@ const listar = (banco: DatabaseSync, sql: string, nome: string): Linha[] => banc
 /** Remove os `null` das linhas: opcional ausente no schema é chave ausente, não `null`. */
 const semNulos = (l: Linha): Linha => Object.fromEntries(Object.entries(l).filter(([, v]) => v !== null));
 
-const COLUNAS_DO_PROJETO = "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, arquivos_de_dependencias";
+const COLUNAS_DO_PROJETO =
+  "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, arquivos_de_dependencias, persona_auditor_automatico, effort_auditor_automatico";
 
 /** Monta o projeto da `linha` com as tabelas da sua configuração; quem chama garante o snapshot. */
 function montarProjeto(banco: DatabaseSync, linha: Linha): Projeto {
@@ -32,9 +30,9 @@ function montarProjeto(banco: DatabaseSync, linha: Linha): Projeto {
     }),
     etapas: listar(
       banco,
-      "SELECT etapa, modelo_provedor, modelo_nome, effort FROM configuracao_etapa_projeto WHERE projeto = ? ORDER BY etapa",
+      "SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = ? ORDER BY etapa",
       nome,
-    ).map(linhaComConfiguracaoAgente),
+    ).map(semNulos),
     verificacoes: {
       preparacao: listar(
         banco,
@@ -118,10 +116,12 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
   escrever(banco, () => {
     banco
       .prepare(
-        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (nome) DO UPDATE SET raiz_git = excluded.raiz_git, branch_base = excluded.branch_base,
            hospedagem = excluded.hospedagem, chave_sonarqube = excluded.chave_sonarqube,
-           arquivos_de_dependencias = excluded.arquivos_de_dependencias`,
+           arquivos_de_dependencias = excluded.arquivos_de_dependencias,
+           persona_auditor_automatico = excluded.persona_auditor_automatico,
+           effort_auditor_automatico = excluded.effort_auditor_automatico`,
       )
       .run(
         nome,
@@ -130,6 +130,8 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
         projeto.hospedagem,
         projeto.chave_sonarqube,
         projeto.arquivos_de_dependencias ? JSON.stringify(projeto.arquivos_de_dependencias) : null,
+        projeto.persona_auditor_automatico,
+        projeto.effort_auditor_automatico ?? null,
       );
     for (const tabela of [
       "glob_e2e",
@@ -141,16 +143,7 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
       "configuracao_etapa_projeto",
     ])
       banco.prepare(`DELETE FROM ${tabela} WHERE projeto = ?`).run(nome);
-    inserir(
-      banco,
-      "configuracao_etapa_projeto",
-      nome,
-      ["etapa", "modelo_provedor", "modelo_nome", "effort"],
-      projeto.etapas.map(({ etapa, configuracao_agente }) => ({
-        etapa,
-        ...colunasDaConfiguracaoAgente(configuracao_agente),
-      })),
-    );
+    inserir(banco, "configuracao_etapa_projeto", nome, ["etapa", "persona_id", "effort"], projeto.etapas);
     inserir(
       banco,
       "comando_preparacao_projeto",

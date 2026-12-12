@@ -1,8 +1,10 @@
-// A GestaoDeDemandas (MELHORIAS §12), a única entrada do domínio Demandas: quem monta entrega o banco e a conferência do
-// modelo pelo harness, e recebe a gestão, que cadastra, configura, consulta e remove os projetos e registra, edita, envia,
-// cancela, conclui e consulta os pedidos com as dependências entre eles. O que o Ciclo de Vida grava junto do registro, do
-// envio, do cancelamento e da conclusão chega como função e roda na unidade de trabalho do pedido: o erro de qualquer lado
-// desfaz os dois.
+/**
+ * A GestaoDeDemandas (MELHORIAS §12), a única entrada do domínio Demandas: quem monta entrega o banco e a conferência das
+ * personas, e recebe a gestão, que cadastra, configura, consulta e remove os projetos e registra, edita, envia,
+ * cancela, conclui e consulta os pedidos com as dependências entre eles. O que o Ciclo de Vida grava junto do registro, do
+ * envio, do cancelamento e da conclusão chega como função e roda na unidade de trabalho do pedido: o erro de qualquer lado
+ * desfaz os dois.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
@@ -10,7 +12,7 @@ import type { Ator } from "../../../../shared/nucleo/demanda/ator.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
   cadastrarProjetoDoFormulario,
-  type ConferirModeloNoHarness,
+  type ConferirPersonaExistente,
   editarProjetoDoFormulario,
   type FormularioDoProjeto,
   gravarConfiguracaoSdlc,
@@ -35,8 +37,8 @@ import { editarPedido, enviarPedido, registrarConclusaoDoPedido, registrarPedido
 /** O que a gestão de Demandas recebe de quem a monta. */
 interface MontagemDaGestaoDeDemandas {
   banco: DatabaseSync;
-  /** F4 §9: o modelo novo ou trocado de cada etapa do projeto só é gravado depois de o harness conhecê-lo. */
-  conferirModeloNoHarness: ConferirModeloNoHarness;
+  /** A persona alocada a cada etapa do projeto só é gravada depois de existir: o cadastro delas é de Sessões. */
+  conferirPersonaExistente: ConferirPersonaExistente;
   /** Confere o repositório do projeto, fixa o cursor da varredura no cadastro e apaga os Espaços na remoção. */
   repositorio: Pick<RepositorioDoProjeto, "conferir" | "varrerBase">;
 }
@@ -55,7 +57,7 @@ export interface GestaoDeDemandas {
   projetos(): Projeto[];
   /** O projeto `nome`, ou `ErroDeInexistente` com a orientação. */
   projeto(nome: string, orientacaoSeNaoExistir?: string): Projeto;
-  /** C19: confere o repositório e os modelos, grava o projeto novo e fixa o cursor inicial da varredura da base. */
+  /** C19: confere o repositório e as personas, grava o projeto novo e fixa o cursor inicial da varredura da base. */
   cadastrarProjeto(formulario: FormularioDoProjeto): Promise<Projeto>;
   /** C19: edita o projeto que já existe, com as conferências do cadastro; o nome é a chave e não muda. */
   editarProjeto(formulario: FormularioDoProjeto): Promise<Projeto>;
@@ -99,7 +101,7 @@ export interface GestaoDeDemandas {
 /** Monta a gestão de Demandas sobre o `banco`. */
 export function montarGestaoDeDemandas({
   banco,
-  conferirModeloNoHarness,
+  conferirPersonaExistente,
   repositorio,
 }: MontagemDaGestaoDeDemandas): GestaoDeDemandas {
   const pedidosConsultados = (filtro: FiltroDePedidos): PedidoConsultado[] =>
@@ -115,18 +117,17 @@ export function montarGestaoDeDemandas({
     projetos: () => listarProjetos(banco),
     projeto: (nome, orientacaoSeNaoExistir) => projetoExistente(banco, nome, orientacaoSeNaoExistir),
     cadastrarProjeto: (formulario) =>
-      cadastrarProjetoDoFormulario(banco, formulario, { conferirModeloNoHarness, repositorio }),
+      cadastrarProjetoDoFormulario(banco, formulario, { conferirPersonaExistente, repositorio }),
     editarProjeto: (formulario) =>
-      editarProjetoDoFormulario(banco, formulario, { conferirModeloNoHarness, repositorio }),
+      editarProjetoDoFormulario(banco, formulario, { conferirPersonaExistente, repositorio }),
     configurarSdlc: (configurado) => gravarConfiguracaoSdlc(banco, configurado),
     removerProjeto: (nome, apagarOQueDependeDasDemandas) =>
       removerProjeto(banco, nome, () => {
-        // Dos mais novos para os mais antigos, a ordem em que a remoção sempre entregou as demandas.
-        const demandas = lerPedidosDoFiltro(banco, { projeto: nome })
+        const demandasDasMaisNovasParaAsMaisAntigas = lerPedidosDoFiltro(banco, { projeto: nome })
           .map(({ id }) => id)
           .reverse();
-        const sobras = apagarOQueDependeDasDemandas(demandas);
-        apagarDependenciasDosPedidos(banco, demandas);
+        const sobras = apagarOQueDependeDasDemandas(demandasDasMaisNovasParaAsMaisAntigas);
+        apagarDependenciasDosPedidos(banco, demandasDasMaisNovasParaAsMaisAntigas);
         apagarPedidosDoProjeto(banco, nome);
         return sobras;
       }),

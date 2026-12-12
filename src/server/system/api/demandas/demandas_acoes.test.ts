@@ -105,6 +105,7 @@ async function cenario(gate: "demanda" | "planejamento" | "pr", recusa?: MotivoD
     nome: "loja",
     branch_base: "integracao",
     chave_sonarqube: "k",
+    persona_auditor_automatico: 1,
     raiz_git: c.repo,
     hospedagem: "github",
     etapas: [],

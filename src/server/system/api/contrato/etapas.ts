@@ -13,6 +13,7 @@ import {
 const EtapaDoSdlc = z.object({
   nome: EtapaTicket,
   escopo: z.enum(["demanda", "rodada"]),
+  executor: z.enum(["agente_autonomo", "agente_interativo", "externo", "fabriquinha"]),
   papel: z.string().optional(),
   exibicao: ExibicaoDaEtapa,
   gate: z.object({ nome: NomeGate, rotulo: z.string(), esperaEmEstadoProprio: z.boolean() }).optional(),

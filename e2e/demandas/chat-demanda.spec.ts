@@ -1,6 +1,3 @@
-// Chat da sessão de ticket da demanda (I-239, CA-1 a CA-19) com o pi falso: o planejamento pergunta, o Auditor responde
-// no chat e o agente segue; abortar, exportar e o link na página da demanda; prints a 1440 e 375 px sem rolagem
-// horizontal. A demanda é semeada em planejamento, com o ticket `planejar` aberto (demandas-apoio.ts).
 import { readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join } from "node:path";
 import type { Page, TestInfo } from "@playwright/test";
@@ -24,7 +21,7 @@ function matarPiDaRaiz(raiz: string): void {
     try {
       if (readlinkSync(`/proc/${pid}/cwd`).startsWith(join(raiz, "worktrees"))) process.kill(Number(pid), "SIGKILL");
     } catch {
-      // o processo saiu ou não é nosso
+      continue;
     }
   }
 }
@@ -40,16 +37,14 @@ test("o planejamento pergunta, o Auditor responde no chat e o agente segue; link
   semearPlanejamentoComPi(fabriquinha.raiz, "pergunte perguntar");
   await abrirOChatDoPlanejamento(pagina, fabriquinha);
 
-  // CA-1 e CA-6: demanda, ticket, etapa e modo, modelo e execução na barra; sem log, prompt nem Conversar sobre.
   const barra = pagina.locator(".estado-sessao");
   await expect(barra.getByRole("link", { name: "I-230" })).toHaveAttribute("href", "/demandas/I-230");
   await expect(barra).toContainText("I-230.T1");
   await expect(barra).toContainText("Planejamento · interativa");
-  await expect(barra.locator(".modelo")).toHaveText("anthropic / claude-opus-5-5");
+  await expect(barra.locator(".modelo")).toHaveText("claude-bridge / claude-sonnet-5-5");
   await expect(barra.getByRole("link", { name: "log" })).toHaveCount(0);
   await expect(barra.getByRole("button", { name: "Conversar sobre" })).toHaveCount(0);
 
-  // CA-10 e CA-15: o agente pergunta; o clique na opção responde e o agente segue com ela.
   await expect(barra.locator(".pill")).toHaveText("aguarda você · diálogo");
   const dialogo = pagina.locator("form.dialogo-ext");
   await expect(dialogo).toContainText("Qual ordem os cupons devem ter?");
@@ -60,11 +55,9 @@ test("o planejamento pergunta, o Auditor responde no chat e o agente segue; link
   );
   await expect(dialogo).toHaveCount(0);
 
-  // CA-3, CA-8: a conversa espera o Auditor; a mensagem entra e o agente a recebe.
   await expect(barra.locator(".pill")).toHaveText("aguarda você · conversa");
   const envio = pagina.getByRole("textbox", { name: "Mensagem" });
   await expect(pagina.getByRole("button", { name: /Anexar histórico|Concluir sessão/ })).toHaveCount(0);
-  // CA-9: vazio não entra na conversa.
   await envio.fill("   ");
   await envio.press("Enter");
   await expect(pagina.locator("[data-aviso]")).toHaveText("escreva a mensagem");
@@ -74,7 +67,6 @@ test("o planejamento pergunta, o Auditor responde no chat e o agente segue; link
   await expect(conversa.locator(".msg.voce").last()).toHaveText("eco: então a validade vale");
   await expect(conversa.locator(".msg.agente").last()).toHaveText("então a validade vale");
 
-  // CA-18 e CA-19: barra, conversa e campo de envio inteiros, sem rolagem horizontal, a 1440 e a 375 px.
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await semRolagemHorizontal(pagina)).toBe(true);
@@ -89,13 +81,11 @@ test("abortar a execução em andamento e exportar o histórico em Markdown", as
   semearPlanejamentoComPi(fabriquinha.raiz, "[ao vivo]");
   await abrirOChatDoPlanejamento(pagina, fabriquinha);
 
-  // CA-2 e CA-11: rodando, o Abortar para a execução e a barra deixa de mostrar «rodando».
   const barra = pagina.locator(".estado-sessao");
   await expect(barra.locator(".pill")).toHaveText("rodando");
   await pagina.getByRole("button", { name: "Abortar" }).click();
   await expect(barra.locator(".pill")).not.toHaveText("rodando");
 
-  // CA-13: o histórico baixado é o Markdown da sessão, nas mensagens da conversa.
   const baixado = pagina.waitForEvent("download");
   await barra.getByRole("link", { name: "Exportar" }).click();
   const download = await baixado;
@@ -104,7 +94,6 @@ test("abortar a execução em andamento e exportar o histórico em Markdown", as
   expect(markdown).toContain("# Histórico da sessão I-230.T1");
   expect(markdown).toContain("Os testes esperam a");
 
-  // CA-7 e CA-14: sessão que não existe.
   await pagina.goto(`${fabriquinha.base}/sessions/inexistente`);
   await expect(pagina.locator("body")).toContainText("a sessão inexistente não existe");
 });
@@ -124,7 +113,6 @@ test("abortar uma implementação autônoma tira a barra de «rodando» sem reca
   }).toPass();
   await ticket.getByRole("link", { name: "chat →" }).click();
 
-  // CA-11: o fim da execução avisa o chat; a barra sai de «rodando» sem recarregar.
   const barra = pagina.locator(".estado-sessao");
   await expect(barra.locator(".pill")).toHaveText("rodando");
   await pagina.getByRole("button", { name: "Abortar" }).click();
@@ -142,7 +130,6 @@ test("I-249: a reprovação do planejamento chega ao pi ocioso, na mesma sessão
   const barra = pagina.locator(".estado-sessao");
   await expect(barra.locator(".pill")).toHaveText("aguarda você · conversa");
 
-  // O agente submete o plano e fica ocioso, à espera do gate.
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   const plano = {
     demanda_id: "I-230",
@@ -158,13 +145,11 @@ test("I-249: a reprovação do planejamento chega ao pi ocioso, na mesma sessão
   await pagina.getByRole("button", { name: "Reprovar planejamento" }).click();
   await expect(pagina.getByRole("button", { name: "Reprovar planejamento" })).toHaveCount(0);
 
-  // CA-1: o motivo entra na mesma conversa e o agente volta a trabalhar.
   await pagina.goto(chat);
   const conversa = pagina.locator("[data-conversa]");
   await expect(conversa.locator(".msg.voce").last()).toContainText("falta o caso de erro");
   await expect(conversa.locator(".msg.agente")).toHaveCount(2);
 
-  // CA-2: uma única execução na sessão (o despacho não abre outra por cima do pi vivo).
   const leitura = abrirBancoDaFabriquinha(fabriquinha.raiz);
   const { n } = leitura.prepare("SELECT COUNT(*) AS n FROM processo_do_trabalho").get() as { n: number };
   leitura.close();
@@ -191,7 +176,6 @@ test("I-249: aprovar o planejamento encerra a execução e o pi da sessão", asy
   await pagina.getByRole("button", { name: "Aprovar planejamento" }).click();
   await expect(pagina.getByRole("button", { name: "Aprovar planejamento" })).toHaveCount(0);
 
-  // CA-4: a execução ganha o fim e nenhuma fica aberta.
   await expect(() => {
     const leitura = abrirBancoDaFabriquinha(fabriquinha.raiz);
     const { n } = leitura.prepare("SELECT COUNT(*) AS n FROM processo_do_trabalho WHERE fim IS NULL").get() as {
@@ -222,7 +206,6 @@ test("I-249: reprovar com o planejar Falhou o reabre e retoma a mesma sessão co
   proporPlanoDoAgente(banco, plano);
   banco.close();
 
-  // Sem pi vivo, como depois de um reinício: o pi morre e o planejar fica Falhou com o gate aberto.
   matarPiDaRaiz(fabriquinha.raiz);
   await expect(() => {
     const leitura = abrirBancoDaFabriquinha(fabriquinha.raiz);
@@ -249,7 +232,6 @@ test("I-249: reprovar com o planejar Falhou o reabre e retoma a mesma sessão co
   await pagina.getByRole("button", { name: "Reprovar planejamento" }).click();
   await expect(pagina.getByRole("button", { name: "Reprovar planejamento" })).toHaveCount(0);
 
-  // O despacho (Executar agora) retoma a mesma sessão com o motivo.
   await pagina.getByRole("button", { name: "Executar agora" }).click();
   await pagina.goto(chat);
   await expect(pagina.locator("[data-conversa] .msg.voce").last()).toContainText("falta o caso de erro");
@@ -308,7 +290,6 @@ test("I-275: o chat de cada demanda do cenário mostra as Pendências dela, com 
     const esperadas = PENDENCIAS_ESPERADAS.filter((p) => demandaDoItem(p.item) === demanda);
     expect(pendencias.map(({ item, tipo }) => ({ item, tipo }))).toEqual(esperadas);
 
-    // A mesma lista, vista na página da sessão (o evento "estado" ao vivo redesenha a mesma barra).
     await pagina.goto(`${fabriquinha.base}/sessions/${sessao}`);
     const naPagina = pagina.locator(".pendencia-do-chat");
     await expect(naPagina).toHaveCount(esperadas.length);
@@ -319,7 +300,6 @@ test("I-275: o chat de cada demanda do cenário mostra as Pendências dela, com 
     ).toEqual(esperadas);
   }
 
-  // O gate do planejamento tem o rótulo do tipo gate_humano, não o "gate da demanda" de antes; o bloqueio, o da falha.
   await pagina.goto(`${fabriquinha.base}/sessions/sessao-I-301`);
   await expect(pagina.locator(".estado-sessao .pill")).toHaveText("aguarda você · gate");
   await expect(pagina.locator("body")).not.toContainText("gate da demanda");

@@ -1,6 +1,8 @@
-// Grupo do estresse das rotas GET de `ROTAS`: uma ação por rota, sobre os dados que `preparar` semeia uma vez no banco do
-// ambiente (leitura não os altera, então a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
-// corpo; nas rotas de SSE, até o primeiro evento. `semMedicao` confere a cobertura contra a tabela do produto.
+/**
+ * Grupo do estresse das rotas GET de `ROTAS`: uma ação por rota, sobre os dados que `preparar` semeia uma vez no banco do
+ * ambiente (leitura não os altera, então a preparação fica fora do tempo medido). O tempo vai do envio do pedido ao fim do
+ * corpo; nas rotas de SSE, até o primeiro evento. `semMedicao` confere a cobertura contra a tabela do produto.
+ */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgregadoDemanda, gravarAnexos } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -74,7 +76,6 @@ function semearDemanda(raiz: string, banco: ReturnType<typeof abrirBancoDaFabriq
     rodada_id: 1,
   });
   const { sha256, bytes } = guardarBytes(banco, Buffer.from("<h1>Desenho</h1>"));
-  // Aloca pela sequência `issue` (como o produto): gravar a I-1 sem avançá-la faz a próxima demanda nova colidir com ela.
   criarDemandaNova(
     banco,
     (id) =>
@@ -199,6 +200,8 @@ export async function acoesHttpLeitura(amb: Ambiente): Promise<AcaoHttp[]> {
     acao("/api/projetos", "/api/projetos", 17),
     acao("/api/projetos/:nome", "/api/projetos/loja", 19),
     acao("/api/modelos", "/api/modelos", 437),
+    acao("/api/personas", "/api/personas", 20),
+    acao("/api/personas/:id", "/api/personas/1", 20),
     acao("/api/projetos/:nome/configuracao-sdlc", "/api/projetos/loja/configuracao-sdlc", 22),
     acao("/api/demandas", "/api/demandas", 36),
     acao("/api/demandas/:id", `/api/demandas/${DEMANDA}`, 37),
