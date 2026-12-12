@@ -15,7 +15,7 @@ import type { EventoDaSessao, Situacao } from "../../chat/publico.ts";
 import type { Harness } from "../../harness/publico.ts";
 import { type ConversaDaSessao, conversaDaSessao } from "./conversa_da_sessao.ts";
 import { gravarUsoDeclarado, type UsoDeclarado } from "../../metricas_de_execucao/publico.ts";
-import { gravarCatalogoDePrecos, type Modelo } from "../../modelos/publico.ts";
+import { type Effort, gravarCatalogoDePrecos, type Modelo } from "../../modelos/publico.ts";
 import {
   apagarSessoesDasDemandas,
   contextoDaExecucao,
@@ -67,6 +67,7 @@ interface MensagemAoAgente {
 interface PedidoDeConsulta {
   prompt: string;
   modelo?: Modelo;
+  effort?: Effort;
   limiteMs: number;
   execucao?: IdDaExecucao;
 }
@@ -170,8 +171,8 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
       motor().encerrar(execucao);
       await motor().aguardarFim(execucao);
     },
-    async consultar({ prompt, modelo, limiteMs, execucao }) {
-      const resposta = await motor().consultar(prompt, modelo, limiteMs);
+    async consultar({ prompt, modelo, effort, limiteMs, execucao }) {
+      const resposta = await motor().consultar(prompt, modelo, limiteMs, effort);
       if (resposta && execucao !== undefined) {
         const contexto = existe(
           contextoDaExecucao(banco, execucao),

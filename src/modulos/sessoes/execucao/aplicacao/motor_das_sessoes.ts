@@ -34,7 +34,8 @@ import type {
   RespostaDaConsulta,
 } from "../../harness/publico.ts";
 import { HarnessPi } from "../../harness/publico.ts";
-import type { Modelo } from "../../modelos/publico.ts";
+import type { Effort, Modelo } from "../../modelos/publico.ts";
+import { gravarRespostaAutomatica } from "../armazenamento/respostas_automaticas.ts";
 import { execucoesAbertas, gravarTokenDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
 import { type FalhaDaExecucao, falhaDoErroDoModelo } from "../nucleo/falha_da_execucao.ts";
 
@@ -93,6 +94,8 @@ export interface PedidoDeProcesso {
    * `undefined` deixa a pergunta com o Auditor humano. Sem a triagem, toda pergunta espera o humano.
    */
   triarPergunta?: (pergunta: PerguntaDoAgente) => Promise<RespostaAPergunta | undefined>;
+  /** A persona do Auditor automático que dá a resposta de `triarPergunta`; com ela e o `banco`, cada resposta é gravada. */
+  personaDoAuditorId?: number;
   /** Padrão: SILENCIO_MAXIMO_DO_MODELO_MIN; os testes encurtam. */
   silencioMaximoDoModeloMin?: number;
   /** Padrão: LIMITE_COMANDO_MS mais a folga do vigia de ferramenta; os testes encurtam. */
@@ -355,8 +358,13 @@ export class MotorDasSessoes {
    * A consulta ao modelo (F4 §6.5): uma chamada única, sem ferramentas, no ambiente sem credenciais dos outros
    * modos. Devolve a resposta e o Uso dela, ou `undefined` se o pi falhou ou passou de `limiteMs`.
    */
-  consultar(prompt: string, modelo: Modelo | undefined, limiteMs: number): Promise<RespostaDaConsulta | undefined> {
-    return this.harness.perguntar(prompt, modelo, limiteMs);
+  consultar(
+    prompt: string,
+    modelo: Modelo | undefined,
+    limiteMs: number,
+    effort?: Effort,
+  ): Promise<RespostaDaConsulta | undefined> {
+    return this.harness.perguntar(prompt, modelo, limiteMs, effort);
   }
 
   /**
@@ -528,6 +536,15 @@ export class MotorDasSessoes {
           pergunta,
         };
         anotar(r.log, `${PREFIXO_DA_RESPOSTA_AUTOMATICA}${JSON.stringify(registro)}`);
+        if (r.banco && r.personaDoAuditorId !== undefined) {
+          gravarRespostaAutomatica(r.banco, {
+            pergunta,
+            resposta: decisao.resposta,
+            processo_id: String(id),
+            persona_id: r.personaDoAuditorId,
+            respondida_em: relogio.agora(),
+          });
+        }
         this.repassar(sessao, { type: "resposta_automatica", ...registro }, r.log);
         estaViva.responder(dialogo, {
           value: args.multiSelect ? JSON.stringify([decisao.resposta]) : decisao.resposta,

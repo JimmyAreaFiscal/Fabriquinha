@@ -46,6 +46,8 @@ export interface PreparoDoLancamento {
   prompt: string | undefined;
   /** Autônoma: a resposta à pergunta da `perguntar` que a política dá sozinha; `undefined` a deixa com quem conversa. */
   triarPergunta?: (pergunta: PerguntaDoAgente) => Promise<RespostaAPergunta | undefined>;
+  /** A persona do Auditor automático que dá a resposta de `triarPergunta`: a resposta é gravada com ela. */
+  personaDoAuditorId?: number;
 }
 
 export interface PedidoDeSessao {
@@ -141,6 +143,7 @@ async function subirOPi(
       prompt: preparo.prompt,
       limiteMin: pedido.limiteMin,
       ...(preparo.triarPergunta && { triarPergunta: preparo.triarPergunta }),
+      ...(preparo.personaDoAuditorId !== undefined && { personaDoAuditorId: preparo.personaDoAuditorId }),
       aoLancar: (pgid, ambienteId) => {
         gravarGrupo(banco, aberta, pgid, ambienteId);
       },
