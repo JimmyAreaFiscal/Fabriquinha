@@ -34,7 +34,7 @@ INSERT OR IGNORE INTO inicio_da_medicao (id, instante)
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DOS_EVENTOS_DE_ARTEFATO = 64;
+export const VERSAO_DOS_EVENTOS_DE_ARTEFATO = 66;
 
 /**
  * A abertura e o fim de artefato entram nos tipos aceitos: o SQLite não altera o CHECK, então a tabela é refeita com os

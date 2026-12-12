@@ -17,9 +17,9 @@ test("a migração cria a tabela de eventos vazia sem mexer no que o banco já t
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja')`);
 
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_EVENTOS_DE_INTERACAO);
 
-  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, VERSAO_DOS_EVENTOS_DE_ARTEFATO);
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, VERSAO_DOS_EVENTOS_DE_INTERACAO);
   assert.deepEqual(banco.prepare("SELECT * FROM eventos_de_interacao").all(), []);
   assert.equal(banco.prepare("SELECT count(*) AS n FROM projeto").get()?.n, 1);
   banco.close();

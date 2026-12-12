@@ -15,6 +15,8 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   uso_declarado: "sessoes/metricas_de_execucao",
   trabalho_nao_gerenciado: "sessoes/metricas_de_execucao",
   preco_do_modelo: "sessoes/modelos",
+  persona: "sessoes/personas",
+  alteracao_persona: "sessoes/personas",
 
   eventos_de_interacao: "interacao/auditor",
   inicio_da_medicao: "interacao/auditor",
