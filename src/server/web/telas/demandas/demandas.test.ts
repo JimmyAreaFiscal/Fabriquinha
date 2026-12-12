@@ -44,6 +44,7 @@ const pendencia = (
   demanda: item.split(".")[0] ?? item,
   projeto: "loja",
   titulo: "t",
+  destrava: 0,
 });
 
 const demanda = (id: string, resto: Partial<DemandaDoBoard> = {}): DemandaDoBoard => ({
