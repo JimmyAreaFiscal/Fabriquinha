@@ -10,7 +10,6 @@ import {
   escapar,
   ha,
   hora,
-  modeloDoSeletor,
   NAO_ENCONTRADA,
   navegacao,
   nomeDoModelo,
@@ -42,11 +41,6 @@ test("formatos: duração, custo e compacto", () => {
 test("caminhos e rótulos: o chat e o modelo", () => {
   assert.equal(caminhoDaSessao("a/b c"), "/sessions/a%2Fb%20c");
   assert.equal(nomeDoModelo({ provedor: "anthropic", nome: "claude" }), "anthropic / claude");
-  assert.deepEqual(modeloDoSeletor("openrouter/anthropic/claude"), {
-    provedor: "openrouter",
-    nome: "anthropic/claude",
-  });
-  assert.deepEqual([modeloDoSeletor(""), modeloDoSeletor("/sem-provedor")], [null, null]);
 });
 
 test("escapar neutraliza HTML vindo do agente", () => {
@@ -73,7 +67,6 @@ test("navegação fixa marca a página atual e mostra no Início o que aguarda s
   assert.match(navegacao("demanda", 0), /<a href="\/home" aria-current="page">Início<\/a>/);
   assert.equal(TITULOS.demanda, "Demanda");
   assert.equal(caminhoDaDemanda("I-206"), "/demandas/I-206");
-  // O `em_execucao` separa o pi rodando do sistema (testes, CI, espera): só o pi pulsa.
   assert.equal(rotuloDoEstadoDoTicket("em_execucao"), "Em execução (sistema)");
   assert.equal(rotuloDoEstadoDoTicket("em_execucao", true), "Sessão pi ativa");
   assert.equal(rotuloDoEstadoDoTicket("falhou", true), "Falhou");

@@ -1,6 +1,8 @@
-// Configuração (F7 §4.4) no DOM: lê a API, desenha com as funções puras de configuracao.ts, lê os formulários e
-// mostra os erros do 422 ao lado dos campos. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
-import type { Effort, Modelo } from "../../../../modulos/sessoes/publico.ts";
+/**
+ * Configuração (F7 §4.4) no DOM: lê a API, desenha com as funções puras de configuracao.ts, lê os formulários e
+ * mostra os erros do 422 ao lado dos campos. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
+ */
+import type { Effort } from "../../../../modulos/sessoes/publico.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import type { ListaDePastas } from "../../../system/api/contrato/pastas.ts";
 import type {
@@ -9,7 +11,6 @@ import type {
   ProjetoCadastrado,
 } from "../../../system/api/contrato/configuracao.ts";
 import { api, avisar, ErroDaApi, mostrarErro } from "../../dom.ts";
-import { modeloDoSeletor } from "../../apresentacao/render.ts";
 import {
   agendador,
   ambiente,
@@ -24,6 +25,7 @@ import {
   menu,
   NOVO,
   pagina,
+  type PersonaDaGrade,
   type ProjetoListado,
   projetoInexistente,
   rascunhoDe,
@@ -57,16 +59,18 @@ const lerAgendador = (form: HTMLFormElement) => ({
 
 /**
  * O que o formulário do projeto tem agora, no formato do F1 §3.3 sem a hospedagem nem os campos do fluxo legado, com o
- * modelo e o effort de cada etapa; a etapa em "padrão do pi" fica de fora.
+ * persona e o effort de cada etapa; a etapa sem persona nem effort fica de fora.
  */
 function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): Rascunho {
+  const lerAlocacao = (caminho: string): Rascunho["auditor_automatico"] => {
+    const persona = Number(valor(form, `[name="${caminho}.persona_id"]`));
+    const effort = valor(form, `[name="${caminho}.effort"]`);
+    return { ...(persona && { persona_id: persona }), ...(effort && { effort: effort as Effort }) };
+  };
   const configuracoes: Rascunho["configuracoes"] = {};
   for (const [etapa] of etapasDoFormulario()) {
-    const modelo = modeloDoSeletor(valor(form, `[name="configuracoes.${etapa}.modelo"]`));
-    const effort = valor(form, `[name="configuracoes.${etapa}.effort"]`);
-    if (modelo || effort) {
-      configuracoes[etapa] = { ...(modelo && { modelo }), ...(effort && { effort: effort as Effort }) };
-    }
+    const alocacao = lerAlocacao(`configuracoes.${etapa}`);
+    if (alocacao.persona_id || alocacao.effort) configuracoes[etapa] = alocacao;
   }
   const arquivosDeDependencias = valor(form, '[name="arquivos_de_dependencias"]')
     .split("\n")
@@ -76,12 +80,12 @@ function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): 
     nome: valor(form, '[name="nome"]'),
     raiz_git: valor(form, '[name="raiz_git"]'),
     branch_base: valor(form, '[name="branch_base"]'),
-    // Sem linha, o campo fica de fora: o projeto sem arquivo de dependências roda no host.
     ...(arquivosDeDependencias.length > 0 && { arquivos_de_dependencias: arquivosDeDependencias }),
     ...(hospedagem && { hospedagem }),
     preparacao: [...form.querySelectorAll<HTMLInputElement>('[data-lista="preparacao"] input')].map((i) => i.value),
     instalacao: [...form.querySelectorAll<HTMLInputElement>('[data-lista="instalacao"] input')].map((i) => i.value),
     configuracoes,
+    auditor_automatico: lerAlocacao("auditor_automatico"),
   };
 }
 
@@ -105,7 +109,7 @@ function montarAgendador(
   const form = main.querySelector<HTMLFormElement>("[data-agendador]");
   form?.addEventListener("submit", (evento) => {
     evento.preventDefault();
-    const dados = lerAgendador(form); // o formulário posta a configuração inteira
+    const dados = lerAgendador(form);
     ocupar(form, "Salvando…");
     api("/api/configuracao", postar(dados))
       .then(() => montarConfiguracao(main, {}, signal))
@@ -139,7 +143,6 @@ function montarAmbiente(
 ): void {
   main.innerHTML = pagina(menuHtml, ambiente(estado, erros));
   const form = main.querySelector<HTMLFormElement>("[data-ambiente]");
-  // O fixo não usa o mínimo nem a ociosidade: os campos ficam desativados enquanto ele está escolhido.
   form?.querySelector('[name="conjunto"]')?.addEventListener("change", () => {
     const fixo = valor(form, '[name="conjunto"]') === "fixo";
     for (const campo of form.querySelectorAll<HTMLInputElement>("[data-so-no-variavel]")) campo.disabled = fixo;
@@ -221,7 +224,6 @@ function montarNavegadorDePastas(main: HTMLElement, form: HTMLFormElement, signa
     conteudo.innerHTML = conteudoDasPastas(lista);
   };
   main.querySelector("[data-abrir-pastas]")?.addEventListener("click", () => {
-    // O caminho digitado que não é uma pasta (422) não impede o navegador: ele abre no home.
     abrirPasta(campoDaRaizGit.value.trim())
       .catch((error_: unknown) => {
         if (error_ instanceof ErroDaApi && error_.status === 422) return abrirPasta("");
@@ -235,7 +237,6 @@ function montarNavegadorDePastas(main: HTMLElement, form: HTMLFormElement, signa
   conteudo.addEventListener("click", (evento) => {
     const destino = evento.target instanceof Element ? evento.target.closest<HTMLElement>("[data-pasta]") : null;
     if (!destino?.dataset.pasta) return;
-    // A falha vai para a própria caixa: o aviso da página fica atrás dela.
     abrirPasta(destino.dataset.pasta).catch((error_: unknown) => {
       erro.textContent = error_ instanceof Error ? error_.message : String(error_);
       erro.hidden = false;
@@ -252,18 +253,17 @@ function montarProjeto(
   signal: AbortSignal,
   menuHtml: string,
   salvo: ProjetoCadastrado | undefined,
-  modelosDoPi: readonly Modelo[],
   ambienteEmContainer: boolean,
+  personas: readonly PersonaDaGrade[],
 ): void {
   const rodaNoHost = ambienteEmContainer && salvo !== undefined && !salvo.arquivos_de_dependencias?.length;
   const inicial: Rascunho = salvo ? rascunhoDe(salvo) : NOVO;
   const desenhar = (p: Rascunho, erros: Erros, falha?: string): void => {
-    main.innerHTML = pagina(menuHtml, formularioDeProjeto(p, { novo: !salvo, modelosDoPi, erros, rodaNoHost, falha }));
+    main.innerHTML = pagina(menuHtml, formularioDeProjeto(p, { novo: !salvo, erros, rodaNoHost, falha, personas }));
     const form = main.querySelector<HTMLFormElement>("[data-projeto]");
     if (!form) return;
     if (salvo) montarRemocao(main, signal, salvo);
     montarNavegadorDePastas(main, form, signal);
-    // O "padrão do pi" fica apagado; escolher um modelo ou effort o acende.
     form.addEventListener("change", (evento) => {
       if (evento.target instanceof HTMLSelectElement) evento.target.classList.toggle("padrao", !evento.target.value);
     });
@@ -277,7 +277,6 @@ function montarProjeto(
         const p = lerProjeto(form, inicial.hospedagem);
         desenhar({ ...p, [adicionar]: [...p[adicionar], ""] }, erros);
       } else if (remover) {
-        // Remove a linha do DOM e redesenha: os índices dos erros mudariam, então eles somem até o próximo envio.
         remover.remove();
         desenhar(lerProjeto(form, inicial.hospedagem), new Map());
       }
@@ -294,7 +293,6 @@ function montarProjeto(
         })
         .catch((error_: unknown) => {
           if (signal.aborted) return;
-          // A falha do F5 (502) e a recusa do C19 (409) não são de um campo: vão para o rodapé, onde se clicou.
           if (error_ instanceof ErroDaApi && error_.status !== 422 && error_.status !== 401)
             desenhar(p, new Map(), error_.message);
           else desenhar(p, errosDe(error_));
@@ -325,9 +323,9 @@ export async function montarConfiguracao(main: HTMLElement, _params: Parametros,
     main.innerHTML = pagina(menuHtml, projetoInexistente(sel.nome));
     return;
   }
-  const [modelosDoPi, { configuracao }] = await Promise.all([
-    api<Modelo[]>("/api/modelos", { signal }),
+  const [{ configuracao }, personas] = await Promise.all([
     api<EstadoDoAmbiente>("/api/ambiente", { signal }),
+    api<PersonaDaGrade[]>("/api/personas", { signal }),
   ]);
-  montarProjeto(main, signal, menuHtml, salvo, modelosDoPi, configuracao.tipo === "container");
+  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container", personas);
 }

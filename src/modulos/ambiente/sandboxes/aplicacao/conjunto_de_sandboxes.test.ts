@@ -1,3 +1,7 @@
+/**
+ * O conjunto fixo ou variável de sandboxes (MELHORIAS §8, regras 3 e 4, e §13, item 1): a capacidade, a vaga que um
+ * parado cede e a ociosidade que só o variável elimina, até o mínimo.
+ */
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -297,19 +301,19 @@ test("a cabeça da fila que refaz a alocação, sozinha na fila, não perde a li
   const esperaDoA = conjunto.alocar(ocupante("I-2"), projetoDoA);
   await esperarNaFila(conjunto, 1);
 
-  const { naPrisao, soltar } = prenderProximaImagemDe(projetoDoA);
+  const primeiraRetentativa = prenderProximaImagemDe(projetoDoA);
   await liberarDe("I-1");
-  await naPrisao;
+  await primeiraRetentativa.naPrisao;
   const ladraoLevaOSandbox = () => alocarAmbienteLivreDaImagem(banco, imagem, "ladrao");
   const sandbox = ladraoLevaOSandbox();
   assert.ok(sandbox);
   await conjunto.limpar(sandbox.id);
   assert.ok(ladraoLevaOSandbox());
-  const { naPrisao: naSegundaRetentativa, soltar: soltarSegundaRetentativa } = prenderProximaImagemDe(projetoDoA);
-  soltar();
-  await naSegundaRetentativa;
+  const retentativaPelaMarca = prenderProximaImagemDe(projetoDoA);
+  primeiraRetentativa.soltar();
+  await retentativaPelaMarca.naPrisao;
   assert.deepEqual(conjunto.ocupantesNaFilaDeEspera(), ["I-2"]);
-  soltarSegundaRetentativa();
+  retentativaPelaMarca.soltar();
 
   await conjunto.limpar(sandbox.id);
   assert.equal((await esperaDoA).alocado_para, "I-2");

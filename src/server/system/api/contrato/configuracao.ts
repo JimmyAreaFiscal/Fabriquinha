@@ -1,9 +1,12 @@
-// O contrato das rotas da Configuração (F7 §4.2): o que cada resposta e cada formulário carregam. Só tipos e schemas.
+/**
+ * O contrato das rotas da Configuração (F7 §4.2): o que cada resposta e cada formulário carregam. Só tipos e schemas.
+ */
 import { z } from "zod";
 import { ConfiguracaoAgente, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { Modelo } from "../../../../modulos/sessoes/publico.ts";
 import { ComandosDePreparacao, Projeto } from "../../../../modulos/demandas/publico.ts";
 import { Hospedagem } from "../../../../modulos/repositorio/publico.ts";
+import { Id } from "../../../../shared/nucleo/primitivos.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 
 /** `GET` e `POST /api/configuracao`: a configuração do F4 §3 e a próxima busca do agendador, só ligado. */
@@ -38,10 +41,13 @@ export const EstadoDoAmbiente = z.strictObject({
 });
 export type EstadoDoAmbiente = z.infer<typeof EstadoDoAmbiente>;
 
-/** O modelo e o effort de cada etapa; a etapa ausente usa o padrão do pi. */
-const ConfiguracoesPorEtapa = z.partialRecord(EtapaTicket, ConfiguracaoAgente);
+/** A persona alocada e a sobreposição do effort dela; o campo ausente vale a persona padrão e o effort da persona. */
+const AlocacaoDaPersona = z.strictObject({ persona_id: Id.optional(), effort: ConfiguracaoAgente.shape.effort });
 
-/** `GET /api/projetos`, `GET /api/projetos/:nome` e os `POST`: o projeto com o modelo e o effort de cada etapa. */
+/** A alocação de cada etapa; a etapa ausente usa a persona padrão. */
+const ConfiguracoesPorEtapa = z.partialRecord(EtapaTicket, AlocacaoDaPersona);
+
+/** `GET /api/projetos`, `GET /api/projetos/:nome` e os `POST`: o projeto com a persona e o effort de cada etapa. */
 export const ProjetoCadastrado = Projeto.extend({ configuracoes: ConfiguracoesPorEtapa });
 export type ProjetoCadastrado = z.infer<typeof ProjetoCadastrado>;
 export const ProjetosCadastrados = z.array(ProjetoCadastrado);
@@ -63,6 +69,7 @@ export const FormularioDoProjeto = Projeto.pick({
   preparacao: ComandosDePreparacao,
   instalacao: ComandosDePreparacao,
   configuracoes: ConfiguracoesPorEtapa,
+  auditor_automatico: AlocacaoDaPersona.optional(),
 });
 
 /** O nome é a chave e não muda (C19): o do caminho vale, e o do corpo é ignorado. */

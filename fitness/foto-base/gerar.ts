@@ -19,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import {
   type AgregadoDemanda,
   type TicketDemanda,
+  CATALOGO_DE_ETAPAS,
   EtapaTicket,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { relogioDoSistema } from "../../src/shared/nucleo/relogio.ts";
@@ -130,6 +131,7 @@ for (const etapa of EtapaTicket.options.filter((e) => e !== "entender_e_desenhar
     projeto: { nome: "loja", branch_base: "main" },
     worktree: "/w",
     saida: "/s",
+    skills: CATALOGO_DE_ETAPAS[etapa].capacidades.skills.map((nome) => ({ nome, descricao: "descrição" })),
     anexos: [],
   };
   gravarFoto(join("prompts", etapa), promptDaEtapa(contexto));

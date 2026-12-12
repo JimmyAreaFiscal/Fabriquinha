@@ -1,14 +1,15 @@
-// Cadastro do projeto (C19: registrar, editar e remover; F2 §4 e §6). `registrarProjeto` e `editarProjeto` só validam e
-// gravam; as conferências externas (F5 §2, F4 §9) são de `cadastrarProjetoDoFormulario` e `editarProjetoDoFormulario`.
+/**
+ * Cadastro do projeto (C19: registrar, editar e remover; F2 §4 e §6). `registrarProjeto` e `editarProjeto` só validam e
+ * gravam; as conferências externas (F5 §2) e a da persona alocada são de `cadastrarProjetoDoFormulario` e
+ * `editarProjetoDoFormulario`.
+ */
 import { readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { z } from "zod";
 import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { escrever, raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { ErroDeRegra, ErroExterno, mensagem } from "../../../../shared/nucleo/erros.ts";
-import { EtapaTicket } from "../../../ciclo_de_vida/publico.ts";
 import type { Hospedagem, RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 import {
@@ -20,10 +21,10 @@ import {
   projetoExistente,
 } from "../armazenamento/projetos.ts";
 import {
-  type ConferirModeloNoHarness,
-  type ConfiguracoesDasEtapas,
-  etapasComModeloOuEffort,
-  parDoModelo,
+  type AlocacaoDoFormulario,
+  type AlocacoesDasEtapas,
+  alocacoesDoCadastro,
+  type ConferirPersonaExistente,
 } from "./configuracao_do_agente.ts";
 
 /** `<raiz>/simulacoes/<n>`: a pasta da execução simulada `n`, da Simulação que saiu (ticket 02); só a remoção a apaga. */
@@ -74,18 +75,17 @@ export function editarProjeto(banco: DatabaseSync, entrada: unknown): Projeto {
 
 /**
  * Grava a configuração SDLC do projeto que existe (a chave do SonarQube e as Verificações, menos a preparação); as
- * etapas, a preparação e os arquivos de dependências ficam como o cadastro os deixou.
+ * alocação das personas, a preparação e os arquivos de dependências ficam como o cadastro os deixou.
  */
 export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto): Projeto {
   return escrever(banco, () => {
-    const { etapas, verificacoes, arquivos_de_dependencias } = projetoExistente(
-      banco,
-      configurado.nome,
-      "cadastre o projeto antes",
-    );
+    const { etapas, persona_auditor_automatico, effort_auditor_automatico, verificacoes, arquivos_de_dependencias } =
+      projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
     const gravado = {
       ...configurado,
       etapas,
+      persona_auditor_automatico,
+      ...(effort_auditor_automatico && { effort_auditor_automatico }),
       ...(arquivos_de_dependencias && { arquivos_de_dependencias }),
       verificacoes: {
         ...configurado.verificacoes,
@@ -103,73 +103,36 @@ export type FormularioDoProjeto = Pick<Projeto, "nome" | "raiz_git" | "branch_ba
   hospedagem?: Hospedagem;
   preparacao: Projeto["verificacoes"]["preparacao"];
   instalacao: Projeto["verificacoes"]["instalacao"];
-  configuracoes: ConfiguracoesDasEtapas;
+  configuracoes: AlocacoesDasEtapas;
+  auditor_automatico?: AlocacaoDoFormulario | undefined;
 };
 
-/**
- * F4 §9: o modelo novo ou trocado precisa existir no pi; o rejeitado vira erro do campo (ZodError). O igual ao gravado
- * não chama o pi: o que ele deixou de listar continua salvando sem mexer.
- */
-async function conferirModelosAlterados(
-  banco: DatabaseSync,
-  nome: string,
-  configuracoes: ConfiguracoesDasEtapas,
-  conferirModeloNoHarness: ConferirModeloNoHarness,
-) {
-  const gravadas = buscarProjeto(banco, nome)?.etapas ?? [];
-  const modeloGravado = (etapa: EtapaTicket) =>
-    gravadas.find((gravada) => gravada.etapa === etapa)?.configuracao_agente?.modelo;
-  const alterados = EtapaTicket.options.flatMap((etapa) => {
-    const modelo = configuracoes[etapa]?.modelo;
-    return modelo && parDoModelo(modelo) !== parDoModelo(modeloGravado(etapa)) ? [{ etapa, modelo }] : [];
-  });
-  const rejeitados = (
-    await Promise.all(
-      alterados.map(({ etapa, modelo }) =>
-        conferirModeloNoHarness(modelo).then(
-          () => [],
-          (error_: unknown) => [
-            {
-              code: "custom" as const,
-              path: ["configuracoes", etapa, "modelo"],
-              message: mensagem(error_),
-              input: modelo,
-            },
-          ],
-        ),
-      ),
-    )
-  ).flat();
-  if (rejeitados.length > 0) throw new z.ZodError(rejeitados);
-}
-
-/** O que confere o formulário: o modelo de cada etapa, no harness, e o repositório, pelo Repositório. */
+/** O que confere o formulário: a persona de cada etapa e do Auditor automático, e o repositório, pelo Repositório. */
 interface ConferenciasDoCadastro {
-  conferirModeloNoHarness: ConferirModeloNoHarness;
+  conferirPersonaExistente: ConferirPersonaExistente;
   repositorio: Pick<RepositorioDoProjeto, "conferir" | "varrerBase">;
 }
 
 /**
- * C19 pelo formulário: confere o repositório (F5 §2; a falha é externa, ErroExterno, e nada é gravado) e os modelos, e
- * grava o cadastro e as etapas numa transação só.
+ * C19 pelo formulário: confere o repositório (F5 §2; a falha é externa, ErroExterno, e nada é gravado) e as personas, e
+ * grava o cadastro e a alocação numa transação só.
  */
 async function conferirEGravar(
   banco: DatabaseSync,
   formulario: FormularioDoProjeto,
   gravar: typeof registrarProjeto,
-  { conferirModeloNoHarness, repositorio }: ConferenciasDoCadastro,
+  { conferirPersonaExistente, repositorio }: ConferenciasDoCadastro,
 ) {
-  const { configuracoes, preparacao, instalacao, ...cadastro } = formulario;
+  const { configuracoes, auditor_automatico, preparacao, instalacao, ...cadastro } = formulario;
   const { hospedagem } = await repositorio.conferir(cadastro).catch((error_: unknown) => {
     throw new ErroExterno(mensagem(error_));
   });
-  await conferirModelosAlterados(banco, formulario.nome, configuracoes, conferirModeloNoHarness);
-  // A chave do SonarQube é da configuração SDLC, que a edita; o cadastro começa com o nome do projeto.
+  const alocadas = alocacoesDoCadastro(configuracoes, auditor_automatico, conferirPersonaExistente);
   return gravar(banco, {
     ...cadastro,
     hospedagem,
     chave_sonarqube: formulario.nome,
-    etapas: etapasComModeloOuEffort(configuracoes),
+    ...alocadas,
     verificacoes: { preparacao, instalacao },
   });
 }
@@ -245,7 +208,6 @@ export async function removerProjeto(
 
   const raiz = raizDo(banco);
   const avisos: string[] = [];
-  // A pasta de um processo em container é um symlink para a pasta de dentro do container: apaga as duas.
   const apagar = async (caminho: string) => {
     const deVerdade = await realpath(caminho).catch(() => caminho);
     await Promise.all(
@@ -257,18 +219,16 @@ export async function removerProjeto(
     );
   };
 
-  // `<instante>_<conversa>.jsonl`: o instante não tem `_`, então a conversa é o que vem depois do primeiro.
   const conversas = new Set(sessoes);
   const dirSessoes = join(raiz, "sessoes");
   const arquivosDeSessao = (await readdir(dirSessoes).catch(() => [])).filter(
     (arquivo) => arquivo.endsWith(".jsonl") && conversas.has(arquivo.slice(arquivo.indexOf("_") + 1, -".jsonl".length)),
   );
   await Promise.all([
-    // A execução copiada do fluxo legado tem o id `E-<n>`, que já é o nome da pasta dela; as novas, `E-<id>`.
     ...execucoes.map((id) => apagar(join(raiz, "execucoes", id.startsWith("E-") ? id : `E-${id}`))),
     ...simuladas.map((id) => apagar(pastaDaExecucaoSimulada(raiz, id))),
     ...arquivosDeSessao.map((arquivo) => apagar(join(dirSessoes, arquivo))),
-    ...sessoes.map((conversa) => apagar(join(dirSessoes, conversa))), // a pasta própria da sessão
+    ...sessoes.map((conversa) => apagar(join(dirSessoes, conversa))),
     ...orfaos.map((sha) => apagar(caminhoArquivo(banco, sha))),
   ]);
   avisos.push(...(await removerWorktrees()));

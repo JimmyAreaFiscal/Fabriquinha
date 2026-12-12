@@ -1,10 +1,12 @@
-// O único Projeto (CONCEITOS.md §13): o repositório, a hospedagem, o SonarQube, a Configuração do Agente por Etapa e as
-// Verificações. O formato é validado aqui; repositório, branch e remoto são conferidos antes da gravação (F5 §2).
-// Modelo e effort aqui só têm formato: o par provedor/nome é conferido pelo harness, não por catálogo local.
+/**
+ * O único Projeto (CONCEITOS.md §13): o repositório, a hospedagem, o SonarQube, a alocação das personas por Etapa e as
+ * Verificações. O formato é validado aqui; repositório, branch e remoto são conferidos antes da gravação (F5 §2). A
+ * persona alocada, que traz o modelo, é conferida pelo cadastro: aqui ela só tem formato.
+ */
 import { isAbsolute } from "node:path";
 import { z } from "zod";
-import { Slug } from "../../../../shared/nucleo/primitivos.ts";
-import { ConfiguracaoAgente, EtapaTicket } from "../../../ciclo_de_vida/publico.ts";
+import { Id, Slug } from "../../../../shared/nucleo/primitivos.ts";
+import { ConfiguracaoAgente, type EtapaTicket } from "../../../ciclo_de_vida/publico.ts";
 import { Hospedagem } from "../../../repositorio/publico.ts";
 
 const Comando = z.string().trim().min(1);
@@ -19,10 +21,39 @@ const CaminhoRelativo = z
   .refine((c) => !/^([/\\]|[A-Za-z]:)/.test(c), "use caminho relativo à raiz git")
   .refine((c) => !c.split(/[/\\]/).includes(".."), "travessia com .. não é permitida");
 
-const ConfiguracaoEtapaProjeto = z.strictObject({
-  etapa: EtapaTicket,
-  configuracao_agente: ConfiguracaoAgente.optional(),
-});
+const Effort = ConfiguracaoAgente.shape.effort.unwrap();
+
+/** As Etapas que lançam agente, em ordem alfabética: `encerrar_demanda` e `entender_e_desenhar` não rodam agente. */
+export const ETAPAS_COM_AGENTE = [
+  "ajustar_resultado",
+  "encerrar_rodada",
+  "implementar",
+  "planejar",
+  "resolver_conflito",
+  "revisar_demanda",
+  "revisar_rodada",
+] as const satisfies readonly EtapaTicket[];
+const EtapaComAgente = z.enum(ETAPAS_COM_AGENTE);
+type EtapaComAgente = z.infer<typeof EtapaComAgente>;
+
+/** Os ids das três personas padrão, que a migração das personas cria nesta ordem; elas não se apagam nem mudam de nome. */
+export const PERSONA_DESENVOLVIMENTO = 1;
+const PERSONA_REVISAO = 2;
+const PERSONA_ENCERRAMENTO = 3;
+
+export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
+  ajustar_resultado: PERSONA_DESENVOLVIMENTO,
+  encerrar_rodada: PERSONA_ENCERRAMENTO,
+  implementar: PERSONA_DESENVOLVIMENTO,
+  planejar: PERSONA_DESENVOLVIMENTO,
+  resolver_conflito: PERSONA_DESENVOLVIMENTO,
+  revisar_demanda: PERSONA_REVISAO,
+  revisar_rodada: PERSONA_REVISAO,
+};
+
+/** A persona alocada à Etapa, com a sobreposição do effort dela; sem `effort`, vale o da persona. */
+const AlocacaoDaEtapa = z.strictObject({ etapa: EtapaComAgente, persona_id: Id, effort: Effort.optional() });
+type AlocacaoDaEtapa = z.infer<typeof AlocacaoDaEtapa>;
 
 const FitnessFunctionProjeto = z.strictObject({
   nome: Slug,
@@ -47,10 +78,18 @@ const GlobE2E = z.strictObject({ caminho_linguagem: CaminhoRelativo, glob: Camin
 
 const repetido = (chaves: string[]): boolean => new Set(chaves).size !== chaves.length;
 
+/** Toda Etapa com agente tem persona: a que não veio alocada recebe a padrão, e a lista sai na ordem de `ETAPAS_COM_AGENTE`. */
+const completarComAsPersonasPadrao = (alocadas: AlocacaoDaEtapa[]): AlocacaoDaEtapa[] =>
+  ETAPAS_COM_AGENTE.map(
+    (etapa) =>
+      alocadas.find((alocada) => alocada.etapa === etapa) ?? { etapa, persona_id: PERSONA_PADRAO_DA_ETAPA[etapa] },
+  );
+
 const Etapas = z
-  .array(ConfiguracaoEtapaProjeto)
+  .array(AlocacaoDaEtapa)
   .refine((etapas) => !repetido(etapas.map((e) => e.etapa)), "etapa repetida")
-  .default([]);
+  .default([])
+  .transform(completarComAsPersonasPadrao);
 
 /** Lista obrigatória e não vazia, ou opcional e vazia por padrão. */
 const lista = <Item extends z.ZodType>(item: Item, obrigatoria: boolean) =>
@@ -64,7 +103,6 @@ const verificacoesComSdlc = (obrigatoria: boolean) =>
   z
     .strictObject({
       preparacao: ComandosDePreparacao,
-      // A instalação das dependências, separada da preparação: o ambiente pronto para o mesmo lockfile a dispensa.
       instalacao: ComandosDePreparacao,
       fitness: lista(FitnessFunctionProjeto, obrigatoria),
       linguagens: lista(LinguagemProjeto, obrigatoria),
@@ -97,7 +135,8 @@ const CAMPOS_DO_PROJETO = {
   hospedagem: Hospedagem,
   chave_sonarqube: Texto,
   etapas: Etapas,
-  // Os arquivos de dependências do repositório (`requirements.txt`, `package.json`); sem eles o projeto continua no host local.
+  persona_auditor_automatico: Id.default(PERSONA_DESENVOLVIMENTO),
+  effort_auditor_automatico: Effort.optional(),
   arquivos_de_dependencias: z.array(CaminhoRelativo).min(1).optional(),
 };
 

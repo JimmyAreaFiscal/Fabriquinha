@@ -1,4 +1,3 @@
-// A definição do `resolver_conflito`: o conflito do PR final, resolvido pelo agente com as verificações do `implementar`.
 import {
   type DefinicaoDaEtapa,
   evidenciasDeVerificacao,
@@ -10,6 +9,7 @@ export const DEFINICAO_DO_RESOLVER_CONFLITO = {
   nome: "resolver_conflito",
   objetivo: "Resolver o conflito de integração da demanda, com as mesmas verificações do Implementar.",
   escopo: "demanda",
+  fase: "desenvolvimento",
   executor: "agente_autonomo",
   evidencias: evidenciasDeVerificacao("resolver_conflito"),
   verificacoes: VERIFICACOES_DE_CODIGO,

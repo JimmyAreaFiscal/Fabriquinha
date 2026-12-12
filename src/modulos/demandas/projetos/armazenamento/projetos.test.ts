@@ -38,10 +38,12 @@ const minima = (nome = "a") => ({
 const completa = ProjetoConfigurado.parse({
   ...minima(),
   etapas: [
-    { etapa: "planejar", configuracao_agente: { modelo: { provedor: "p", nome: "m" }, effort: "high" } },
-    { etapa: "implementar", configuracao_agente: { effort: "low" } },
-    { etapa: "entender_e_desenhar" },
+    { etapa: "planejar", persona_id: 2, effort: "high" },
+    { etapa: "implementar", persona_id: 3, effort: "low" },
+    { etapa: "resolver_conflito", persona_id: 2 },
   ],
+  persona_auditor_automatico: 2,
+  effort_auditor_automatico: "max",
   verificacoes: {
     preparacao: ["primeiro", "segundo"],
     instalacao: ["npm ci", "npm rebuild"],
@@ -66,7 +68,7 @@ const completa = ProjetoConfigurado.parse({
 });
 const canonica = {
   ...completa,
-  etapas: [completa.etapas[2], completa.etapas[1], completa.etapas[0]],
+  etapas: completa.etapas,
   verificacoes: {
     ...completa.verificacoes,
     fitness: [completa.verificacoes.fitness[1], completa.verificacoes.fitness[0]],
@@ -89,7 +91,6 @@ const fotografarTabelas = (banco: DatabaseSync): unknown[] =>
 
 function gravarCompleta(banco: DatabaseSync): void {
   gravarProjeto(banco, completa);
-  // A leitura ordena também a preparação já existente, mesmo que haja lacunas na posição.
   banco.exec(
     "DELETE FROM comando_preparacao_projeto WHERE projeto = 'a'; INSERT INTO comando_preparacao_projeto VALUES ('a', 10, 'segundo'), ('a', 2, 'primeiro')",
   );
@@ -136,11 +137,15 @@ test("ida e volta completa, com listas na ordem canônica", () => {
 test("a gravação SDLC mantém as etapas e a preparação gravadas pelo cadastro", () => {
   comBanco((banco) => {
     const ignoradas = gravarConfiguracaoSdlc(banco, completa);
-    assert.deepEqual(ignoradas.etapas, []);
+    assert.deepEqual(ignoradas.etapas, Projeto.parse(cadastro()).etapas);
+    assert.equal(ignoradas.persona_auditor_automatico, 1);
+    assert.equal(ignoradas.effort_auditor_automatico, "max");
     assert.deepEqual(ignoradas.verificacoes.preparacao, []);
     gravarProjeto(banco, { ...completa, verificacoes: { ...completa.verificacoes, preparacao: ["uv sync"] } });
     const mantidas = gravarConfiguracaoSdlc(banco, ProjetoConfigurado.parse(minima()));
     assert.deepEqual(mantidas.etapas, canonica.etapas);
+    assert.equal(mantidas.persona_auditor_automatico, 2);
+    assert.equal(mantidas.effort_auditor_automatico, "max");
     assert.deepEqual(mantidas.verificacoes.preparacao, ["uv sync"]);
     assert.deepEqual(buscarProjeto(banco, "a")?.etapas, canonica.etapas);
   });
@@ -186,10 +191,10 @@ test("preparação: lida sem SDLC, substituída na ordem 1..n; a inválida não 
 test("etapas: lidas sem SDLC, substituídas; a inválida não altera nada", () => {
   comBanco((banco) => {
     const projetoB = projetoExistente(banco, "b");
-    assert.deepEqual(projetoB.etapas, []);
+    assert.deepEqual(projetoB.etapas, Projeto.parse(cadastro("b")).etapas);
     const etapasB = Projeto.parse({
       ...projetoB,
-      etapas: [{ etapa: "ajustar_resultado", configuracao_agente: { effort: "max" } }],
+      etapas: [{ etapa: "ajustar_resultado", persona_id: 2, effort: "max" }],
     }).etapas;
     gravarProjeto(banco, { ...projetoB, etapas: etapasB });
     assert.deepEqual(projetoExistente(banco, "b").verificacoes.linguagens, []);
@@ -197,7 +202,7 @@ test("etapas: lidas sem SDLC, substituídas; a inválida não altera nada", () =
     gravarCompleta(banco);
     const substituido = Projeto.parse({
       ...completa,
-      etapas: [{ etapa: "entender_e_desenhar", configuracao_agente: { modelo: { provedor: "p", nome: "m" } } }],
+      etapas: [{ etapa: "revisar_demanda", persona_id: 1 }],
     });
     gravarProjeto(banco, substituido);
     assert.deepEqual(buscarProjeto(banco, "a"), { ...canonica, etapas: substituido.etapas });
@@ -207,10 +212,10 @@ test("etapas: lidas sem SDLC, substituídas; a inválida não altera nada", () =
         banco,
         Projeto.parse({
           ...completa,
-          etapas: [{ etapa: "planejar", configuracao_agente: { modelo: { provedor: "p" } } }],
+          etapas: [{ etapa: "planejar", persona_id: 0 }],
         }),
       );
-    }, /nome/);
+    }, /persona_id/);
     assert.deepEqual(fotografarTabelas(banco), antes);
     assert.equal(banco.isTransaction, false);
     assert.deepEqual(projetoExistente(banco, "b").etapas, etapasB);
@@ -237,7 +242,6 @@ test("configuração mínima aplica defaults e trim; opcionais ficam ausentes", 
     gravarProjeto(banco, esperado);
     assert.deepEqual(buscarProjeto(banco, "a"), esperado);
     assert.equal(esperado.verificacoes.fitness[0]?.comando, "npm run f");
-    // A coluna `link_produto` da Simulação, que saiu (ticket 02), fica no banco com o dado antigo e não volta no projeto.
     banco.exec("UPDATE projeto SET link_produto = 'https://produto.exemplo.com'");
     assert.equal(Object.hasOwn(projetoExistente(banco, "a"), "link_produto"), false);
   });
@@ -283,6 +287,8 @@ test("substituição SDLC remove listas opcionais e mantém etapas, preparação
     assert.deepEqual(buscarProjeto(banco, "a"), {
       ...nova,
       etapas: canonica.etapas,
+      persona_auditor_automatico: 2,
+      effort_auditor_automatico: "max",
       verificacoes: {
         ...nova.verificacoes,
         preparacao: canonica.verificacoes.preparacao,

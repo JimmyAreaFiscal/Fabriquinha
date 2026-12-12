@@ -1,6 +1,3 @@
-// I-312: a demanda ou a rodada que espera o humano não segura sandbox do conjunto, no Docker de verdade. O sandbox
-// volta ao conjunto livre e sem ocupante, a worktree fica no host, e o trabalho que volta aloca outro sandbox e segue
-// nela. Pulado sem `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e constrói a imagem na primeira vez.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -49,9 +46,6 @@ const COM_DOCKER = {
 const despachoComVerificacoesReais = despachoDasEtapas({
   implementacao: { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } },
 });
-
-/** O pi do planejamento sai sozinho ao receber o prompt: interrompê-lo por sinal pede o Ambiente do processo. */
-const PLANEJAMENTO_QUE_SAI_SOZINHO: PassoPi = { uso: null, sai: { codigo: 0 } };
 
 /** O cenário com o projeto de teste no container e o conjunto fixo de `capacidade` sandboxes. */
 async function cenarioComConjunto(t: TestContext, capacidade: number) {
@@ -109,13 +103,13 @@ async function planejarAteOGate(c: Cenario, pi: PiFalso): Promise<string> {
     {
       demanda_id: id,
       criterios: ["CA-1"],
+      decisoes: [],
       rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "Rodada 1", e2e: false, criterios: ["CA-1"], depende: [] }],
       tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "Ticket 1.1", descricao: "d" }],
     },
     { tipo: "agente", trabalho_id: "execucao-1" },
   );
   assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
-  // O agente que enviou o plano assenta: é o que faz Sessões ver o pi ocioso com a demanda no gate.
   montarSessoesDeAgente({ banco: c.banco }).mandar(String(execucoesDe(c, ticket).at(-1)?.id), {
     type: "prompt",
     message: "o plano foi enviado",
@@ -137,7 +131,6 @@ test(
     const segunda = await planejarAteOGate(c, pi);
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
-    // A terceira demanda planeja e tem o plano aprovado com as duas primeiras ainda no gate.
     const terceira = await planejarAteOGate(c, pi);
     await decidirGate(
       modulosDoCicloDeTeste(c.banco),
@@ -152,7 +145,6 @@ test(
     const worktreeDaRodada = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: terceira, rodada_id: 1 });
     assert.ok(existsSync(worktreeDaRodada), "o aprovar preparou a worktree da rodada");
 
-    // A rodada começa: recebe um sandbox, sem o erro de conjunto cheio, e segue na worktree que o aprovar preparou.
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     assert.equal(rodadaDe(c, terceira, 1)?.estado, "revisar_rodada");
@@ -177,7 +169,6 @@ test(
     const primeiraExecucao = execucoesDe(c, ticket).at(-1);
     assert.ok(primeiraExecucao);
 
-    // O pi sai e o sandbox volta ao conjunto: a sessão fica sem processo e sem Ambiente, só com a worktree no host.
     await sessoes.encerrar(primeiraExecucao.id);
     await fim;
     for (const { id: ambienteId } of c.banco.prepare("SELECT id FROM ambiente WHERE alocado_para = ?").all(id) as {
@@ -186,7 +177,6 @@ test(
       await gestao.limpar(ambienteId);
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
-    // A mensagem do Auditor aloca outro sandbox e retoma a mesma sessão.
     assert.equal(enviarDemanda(modulosDoCicloDeTeste(c.banco), sessao, "o plano ficou claro?", "prompt"), true);
     await esperar(() => pi.prompts().length === 2 && conversaOciosa(c, sessao), "a resposta do pi retomado");
     assert.deepEqual(ocupantesDoConjunto(c), [id]);
@@ -218,22 +208,19 @@ test(
   async (t) => {
     gh.zerar();
     const { c, pi } = await cenarioComConjunto(t, 1);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }], PLANEJAMENTO_QUE_SAI_SOZINHO);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
-    // Só a rodada trabalha: o Espaço da demanda não está entre os ocupantes do conjunto de uma vaga.
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     assert.equal(rodadaDe(c, id, 1)?.estado, "revisar_rodada");
     assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(id, 1).toString()]);
 
-    // O encerramento aloca de novo e, com o PR esperando o Auditor, devolve.
     await revisar(c, id, { resultado: "aprovado" });
     await encerrar(c, id);
     assert.equal(rodadaDe(c, id, 1)?.estado, "gate_pr");
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
-    // A integração aloca de novo para integrar o PR e devolve.
     await decidirGate(
       modulosDoCicloDeTeste(c.banco),
       "gate_pr",

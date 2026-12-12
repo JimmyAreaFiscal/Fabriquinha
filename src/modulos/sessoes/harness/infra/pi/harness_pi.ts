@@ -111,15 +111,11 @@ const arquivosDaSessaoEm = (dir: string, sessaoPi: string): string[] =>
 /** Como a consulta roda o pi: `executar` do host; os testes trocam. */
 type RodarComando = typeof executar;
 
-/** A linha de comando do ticket, com as skills que o pacote tem e a confiança do `trust.json` já resolvidas. */
+/** A linha de comando do ticket, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
 interface LinhaDeComandoDoTicket extends Pick<LancamentoDoTicket, "raiz" | "sessao" | "modelo" | "effort" | "modo"> {
   skills: readonly string[];
   confianca: boolean | undefined;
 }
-
-/** As skills que existem em `pacote-pi/skills`: o pi ignora em silêncio um `--skill` que não existe (CA-12). */
-const skillsDoPacote = (skills: readonly string[]): string[] =>
-  skills.filter((skill) => existsSync(join(PACOTE, "skills", skill)));
 
 export class HarnessPi implements Harness {
   readonly #rodarComando: RodarComando;
@@ -136,7 +132,7 @@ export class HarnessPi implements Harness {
   }
 
   /**
-   * F4 §6.1: a configuração do Auditor vale inteira; a Fabriquinha só soma as skills da etapa, a guarda, a `perguntar` e o `tempo_limite` do `bash`,
+   * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma as skills entregues, a guarda, a `perguntar` e o `tempo_limite` do `bash`,
    * que toma o lugar da `ask_user_question` (quebrada no modo RPC; o pi não inicia com duas ferramentas de mesmo nome).
    * A consulta (F4 §6.5) copia a sessão principal para a sessão nova `sessaoPi` e tira só as ferramentas embutidas de
    * escrita; além das três da spec, o `powershell`, que o pi 0.84.4 também embute e que altera arquivos se houver `pwsh`.
@@ -151,7 +147,8 @@ export class HarnessPi implements Harness {
       l.sessao,
       ...(l.modelo ? ["--provider", l.modelo.provedor, "--model", l.modelo.nome] : []),
       ...(l.effort ? ["--thinking", l.effort] : []),
-      ...l.skills.flatMap((skill) => ["--skill", join(PACOTE, "skills", skill)]),
+      "--no-skills",
+      ...l.skills.flatMap((caminho) => ["--skill", caminho]),
       "-e",
       join(PACOTE, "extensions", "guarda.ts"),
       "-e",
@@ -164,11 +161,11 @@ export class HarnessPi implements Harness {
     ];
   }
 
-  /** A linha de comando do `lancamento`, com as skills que o pacote tem e a confiança do Auditor no repositório. */
+  /** A linha de comando do `lancamento`, com as skills entregues e a confiança do Auditor no repositório. */
   argumentosDoLancamento(lancamento: LancamentoDoTicket): string[] {
     return this.argumentos({
       ...lancamento,
-      skills: skillsDoPacote(lancamento.skills),
+      skills: lancamento.skills,
       confianca: confianca(lancamento.repositorio),
     });
   }

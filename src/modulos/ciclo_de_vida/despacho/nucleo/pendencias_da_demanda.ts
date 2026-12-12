@@ -1,9 +1,7 @@
-// As Pendências da demanda (CONCEITOS.md §11) com o despacho parado: a única regra que decide o que aguarda o Auditor. O
-// que o estado do desenvolvimento segura vem do Processo; o ticket aberto e elegível com o agendador desligado é a regra
-// do Despacho, que o seleciona como o agendador o selecionaria.
 import { Endereco } from "../../etapas/publico.ts";
 import {
   type ResumoDaDemanda,
+  faseDaEtapa,
   type Pendencia,
   pendenciasDoProcesso,
   type PullRequestDoEspaco,
@@ -38,6 +36,7 @@ export function pendenciasDaDemanda(
       item: Endereco.doTicket(ag.demanda.id, t.ticket_id),
       motivo: "Ticket aberto e elegível, com o agendador desligado",
       acao_esperada: "executar",
+      fase: faseDaEtapa(t.etapa),
       desde: t.estado_alterado_em,
     })),
   ];

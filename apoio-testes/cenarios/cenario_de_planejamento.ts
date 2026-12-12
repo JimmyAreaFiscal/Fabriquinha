@@ -41,6 +41,7 @@ export const CRITERIOS = ["CA-1", "CA-2"];
 export const plano = (criterios = CRITERIOS) => ({
   demanda_id: "I-1",
   criterios,
+  decisoes: [],
   rodadas: [1, 2].map((rodada_id) => ({
     demanda_id: "I-1",
     rodada_id,

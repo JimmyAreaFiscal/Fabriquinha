@@ -8,6 +8,7 @@ import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
 import {
   type Andamento,
   type CicloDeVida,
+  dadosNoFormato,
   Endereco,
   type ResumoDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
@@ -151,6 +152,7 @@ export function consultarDemanda(
         ...(e.ticket_id !== undefined && { ticket: ticket(e.ticket_id) }),
         em: e.em,
         dados: e.dados,
+        no_formato: dadosNoFormato(e.tipo, e.dados),
         // Os anexos da evidência: os do mesmo tipo e do mesmo dono.
         anexos: anexos.map((a) => {
           const dono = new URLSearchParams({ tipo: a.tipo });

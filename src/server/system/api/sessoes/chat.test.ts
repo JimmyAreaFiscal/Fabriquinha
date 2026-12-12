@@ -251,6 +251,7 @@ function configurarProjetoLoja(): void {
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "loja",
+    persona_auditor_automatico: 1,
     raiz_git: join(base, "repo"),
     hospedagem: "github",
     etapas: [],

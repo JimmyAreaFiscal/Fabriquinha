@@ -1,5 +1,3 @@
-// A devolução do Ambiente ocioso (I-312): o gate parado, o Espaço recém-preparado e o ticket falho não seguram sandbox do
-// conjunto, e a retomada aloca de novo na mesma worktree. Banco real, git real, docker falso e conjunto fixo.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +43,6 @@ async function cenarioComConjunto(
 ) {
   const cenario = cenarioDePlanejamento(opcoes);
   const { c, banco } = cenario;
-  // A imagem lê as dependências de origin/<branch_base>: o clone as commita e as publica.
   commitarArquivo(c.repo, "requirements.txt", "requests\n");
   rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
   banco.prepare("UPDATE projeto SET arquivos_de_dependencias = '[\"requirements.txt\"]' WHERE nome = 'loja'").run();
@@ -55,7 +52,7 @@ async function cenarioComConjunto(
     conjunto: "fixo",
     capacidade_do_conjunto: capacidade,
   });
-  const piDoAuditor = join(c.raiz, "pi-do-auditor"); // o container recebe o auth.json do pi do Auditor
+  const piDoAuditor = join(c.raiz, "pi-do-auditor");
   mkdirSync(piDoAuditor);
   writeFileSync(join(piDoAuditor, "auth.json"), "{}");
   const servico = {
@@ -150,7 +147,7 @@ test("CA-9: o sandbox do Espaço sem resposta ao fim da Tentativa sai sujo e a T
   const [semResposta] = listarAmbientes(banco);
   assert.equal(semResposta?.estado, "alocado");
   const falhaDoExec = join(c.raiz, "docker", "falhas", "exec");
-  writeFileSync(falhaDoExec, "container sem resposta"); // o `docker exec ... true` do sandboxCaiu falha, e o limpar também
+  writeFileSync(falhaDoExec, "container sem resposta");
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "sujo", alocado_para: null }]);
   assert.match(
@@ -210,7 +207,7 @@ test("com o conjunto de 2 e a rodada de outra demanda em curso, o Espaço da dem
     criado_em: "2026-01-01T00:00:00.000Z",
   });
   await aprovarGateDoPlanejamento(banco);
-  const { pasta } = await prepararEspacoDoTicket(banco, { rodada_id: 1 }); // a rodada de I-1 trabalha
+  const { pasta } = await prepararEspacoDoTicket(banco, { rodada_id: 1 });
   assert.deepEqual(
     situacaoDoConjunto(banco).map((a) => a.alocado_para),
     ["I-9.R1", "I-1.R1"],
@@ -221,7 +218,7 @@ test("com o conjunto de 2 e a rodada de outra demanda em curso, o Espaço da dem
     situacaoDoConjunto(banco).map((a) => a.alocado_para),
     ["I-9.R1", null],
   );
-  const integracao = await prepararEspacoDoTicket(banco, { rodada_id: 1 }); // a integração do PR aloca de novo
+  const integracao = await prepararEspacoDoTicket(banco, { rodada_id: 1 });
   assert.equal(integracao.pasta, pasta);
   assert.deepEqual(
     situacaoDoConjunto(banco).map((a) => a.alocado_para),
@@ -293,30 +290,21 @@ function planejarComEspiaDaDevolucao(banco: DatabaseSync, minutosDeOciosidade: n
   return { modulos, repositorio, devolvidos, fim };
 }
 
-test("o pi que assenta com a demanda no gate do plano é encerrado e o Espaço devolve o Ambiente", async () => {
-  const { banco, prompts } = cenarioDePlanejamento({ estadoDoTicket: "em_execucao" });
-  // A ociosidade só encerraria o pi em 30 s: o encerramento em segundos tem de vir do gate.
+test("o planejar autônomo que submete o plano termina sozinho e o Espaço devolve o Ambiente", async () => {
+  const { banco, prompts, piFalso } = cenarioDePlanejamento({ estadoDoTicket: "em_execucao" });
+  piFalso.roteirizar([{ eventos: [{ pausaMs: 300 }] }]);
   const { modulos, repositorio, devolvidos, fim } = planejarComEspiaDaDevolucao(banco, 0.5);
   while (prompts().length === 0) await new Promise((acordar) => setTimeout(acordar, 20));
-  await new Promise((acordar) => setTimeout(acordar, 100)); // o pi assenta: ocioso, à espera do Auditor
-  proporPlanoDoAgente(banco, "I-1", plano()); // o plano chega e a demanda vai ao gate
-  const viva = modulos.sessoes.listar({ demandas: ["I-1"] })[0]?.situacao;
-  assert.ok(viva);
   await devolverAmbienteDoEspaco({ ...modulos, repositorio }, { demanda_id: "I-1" });
   assert.deepEqual(devolvidos, [], "com o pi vivo, a devolução não toca o Ambiente");
-  modulos.sessoes.mandar(String(viva.execucao), { type: "prompt", message: "o plano foi enviado" });
-  const encerradoPeloGate = await Promise.race([
-    fim.then(() => true),
-    new Promise((acordar) => setTimeout(acordar, 15_000, false)),
-  ]);
-  assert.equal(encerradoPeloGate, true);
+  proporPlanoDoAgente(banco, "I-1", plano());
   await fim;
   assert.deepEqual(devolvidos, ["I-1"]);
 });
 
-test("o pi que assenta antes do gate do plano segue vivo e o Espaço mantém o Ambiente", async () => {
+test("o planejar autônomo que termina sem o plano devolve o ticket ao agente e o Espaço mantém o Ambiente", async () => {
   const { banco } = cenarioDePlanejamento({ estadoDoTicket: "em_execucao" });
   const { devolvidos, fim } = planejarComEspiaDaDevolucao(banco, 0.05);
-  await fim; // a ociosidade (3 s) encerra o pi; a demanda segue em planejar, sem gate nem falha
+  await fim;
   assert.deepEqual(devolvidos, []);
 });

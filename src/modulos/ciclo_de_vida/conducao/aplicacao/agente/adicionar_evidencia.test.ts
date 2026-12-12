@@ -26,6 +26,7 @@ const abrirBancoTemporario = fabricaDeBancosTemporarios();
 const PLANO = {
   demanda_id: "I-206",
   criterios: ["CA-1"],
+  decisoes: [],
   rodadas: [{ demanda_id: "I-206", rodada_id: 1, titulo: "r1", e2e: false, criterios: ["CA-1"], depende: [] }],
   tickets: [
     { demanda_id: "I-206", ticket_id: 1, rodada_id: 1, titulo: "t", descricao: "d", caminhos: [], depende: [] },

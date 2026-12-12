@@ -1,12 +1,15 @@
-// A migração do catálogo de preços sobre um banco com Uso antigo gravado: o catálogo nasce vazio, o Uso antigo não ganha
-// referência de preço e o custo dele não muda, nem quando o catálogo passa a ter o preço do modelo.
+/**
+ * A migração do catálogo de preços sobre um banco com Uso antigo gravado: o catálogo nasce vazio, o Uso antigo não ganha
+ * referência de preço e o custo dele não muda, nem quando o catálogo passa a ter o preço do modelo. A migração das
+ * personas cria as tabelas e as três personas padrão.
+ */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
 import { lerUsoDasExecucoes } from "../../../modulos/sessoes/metricas_de_execucao/armazenamento/uso_das_execucoes.ts";
 import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazenamento/catalogo_de_precos.ts";
-import { MIGRACOES_DE_SESSOES, VERSAO_DO_CATALOGO_DE_PRECOS } from "./migracoes_de_sessoes.ts";
+import { MIGRACOES_DE_SESSOES, VERSAO_DAS_PERSONAS, VERSAO_DO_CATALOGO_DE_PRECOS } from "./migracoes_de_sessoes.ts";
 
 test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado", () => {
   const banco = new DatabaseSync(":memory:");
@@ -57,7 +60,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
   assert.equal(desconhecido?.custo, undefined, "a execução antiga sem custo segue desconhecida");
   assert.deepEqual(
     MIGRACOES_DE_SESSOES.migracoes.map(({ versao }) => versao),
-    [VERSAO_DO_CATALOGO_DE_PRECOS],
+    [VERSAO_DO_CATALOGO_DE_PRECOS, VERSAO_DAS_PERSONAS],
   );
   banco.close();
 });
@@ -70,5 +73,39 @@ test("a referência do preço só existe com custo: o banco recusa estimativa se
     banco.exec(`INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida,
         tokens_cache_leitura, tokens_cache_escrita, custo, preco_id) VALUES ('E-1', 'a', 'm', 1, 1, 0, 0, NULL, 1)`);
   }, /CHECK constraint failed/);
+  banco.close();
+});
+
+test("a migração das personas cria as três personas padrão e recusa o nome repetido", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_PERSONAS - 1);
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'persona'").get()?.n, 0);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_PERSONAS);
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT nome, autor_nome, autor_email, modelo_provedor, modelo_nome, effort FROM persona ORDER BY id")
+      .all()
+      .map((persona) => ({ ...persona })),
+    [
+      ["Desenvolvimento", "desenvolvimento@fabriquinha.local", "claude-sonnet-5-5", "medium"],
+      ["Revisão", "revisao@fabriquinha.local", "claude-opus-5-5", "medium"],
+      ["Encerramento", "encerramento@fabriquinha.local", "claude-sonnet-5-5", "low"],
+    ].map(([nome, autor_email, modelo_nome, effort]) => ({
+      nome,
+      autor_nome: nome,
+      autor_email,
+      modelo_provedor: "claude-bridge",
+      modelo_nome,
+      effort,
+    })),
+  );
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM persona WHERE length(prompt_base) > 0").get()?.n, 3);
+  assert.throws(() => {
+    banco.exec(
+      "INSERT INTO persona SELECT 9, 'Revisão', papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort FROM persona WHERE id = 2",
+    );
+  }, /UNIQUE constraint failed/);
   banco.close();
 });
