@@ -1,7 +1,3 @@
-// Repositório do agregado da demanda SDLC (comparacao-sdlc §7.2 e §7.4): carrega e grava só a diferença.
-// Não revalida ao gravar: o domínio valida a transição e o banco é a segunda barreira. O estado da demanda fica em
-// `processo_demanda`; o conteúdo do pedido vem de Demandas, como dado, e o Processo não o grava. As tabelas dos itens de
-// Planejamento (rodadas, tickets, vínculos e versões do Plano) passam pela API dele, e as Evidências, pela delas.
 import type { DatabaseSync } from "node:sqlite";
 import { AgregadoDemanda, ResumoDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import { CICLO_DA_DEMANDA, EstadoDemanda } from "../nucleo/ciclos/ciclos.ts";
@@ -51,8 +47,15 @@ import {
 const TABELA_DO_ESTADO_DA_DEMANDA: TabelaDoAgregado<AgregadoDemanda> = {
   nome: "processo_demanda",
   chave: ["demanda_id"],
-  linhas: ({ demanda: { id, estado, estado_alterado_em, branch } }) => [
-    { demanda_id: id, estado, estado_alterado_em, branch },
+  linhas: ({ demanda: { id, estado, estado_alterado_em, branch, partida } }) => [
+    {
+      demanda_id: id,
+      estado,
+      estado_alterado_em,
+      branch,
+      partida_branch: partida?.branch ?? null,
+      partida_commit: partida?.commit ?? null,
+    },
   ],
 };
 
@@ -81,8 +84,9 @@ function gravarDiferenca(banco: DatabaseSync, antes: AgregadoDemanda | undefined
 function demandaLida(linhasDaDemanda: LinhasDoAgregado, pedido: PedidoRecebido | undefined) {
   const [estado] = linhasDaDemanda("processo_demanda");
   if (!estado || !pedido) return undefined;
-  const { estado: estadoDaDemanda, estado_alterado_em, branch } = estado;
-  return { ...pedido, estado: estadoDaDemanda, estado_alterado_em, branch };
+  const { estado: estadoDaDemanda, estado_alterado_em, branch, partida_branch, partida_commit } = estado;
+  const partida = partida_branch === null ? {} : { partida: { branch: partida_branch, commit: partida_commit } };
+  return { ...pedido, estado: estadoDaDemanda, estado_alterado_em, branch, ...partida };
 }
 
 const naoExiste = (id: string) => [`a demanda ${id} não existe`, "confira o id da demanda"] as const;
