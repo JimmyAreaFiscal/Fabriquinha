@@ -1,4 +1,3 @@
-// Worktree de agregação da demanda (comparacao-sdlc-implementacao.md §2.3/4.1).
 import {
   existsSync,
   lstatSync,
@@ -111,7 +110,6 @@ async function verificarCheckout(
   const refs = await exigirGitNoAmbiente(ambiente, repo, "for-each-ref", "--format=%(refname)", ref);
   const existe = refs.split("\n").includes(ref);
   if (!existe && refs !== "") recusar(`outra branch ocupa o prefixo ${ref}`);
-  // A posse mora na config do clone, que o container vê congelada (montagem de arquivo) e só em leitura.
   const posse = (await exigirGit(repo, "config", "--default", "", "--get", `branch.${branch}.fabriquinha`)).replace(
     /\n$/,
     "",
@@ -174,8 +172,9 @@ async function adicionarWorktree(
 type ProjetoWorktree = Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "branch_base" | "verificacoes">;
 
 /**
- * Cria da base configurada; uma branch própria existente nunca é avançada implicitamente. Devolve a pasta e se buscou
- * a base no origin (só na criação da branch), para quem chama varrer os commits humanos depois, fora da fila.
+ * Cria da base configurada ou, com `branchDePartida`, da ponta local dessa branch; uma branch própria existente nunca é
+ * avançada implicitamente. Devolve a pasta, se buscou a base no origin (só na criação da branch), para quem chama varrer
+ * os commits humanos depois, fora da fila, e o commit de que a branch nasceu (só na criação).
  */
 export async function garantirWorktreeDemandaDizendoSeBuscouBase(
   ambiente: Ambiente,
@@ -183,34 +182,40 @@ export async function garantirWorktreeDemandaDizendoSeBuscouBase(
   projeto: ProjetoWorktree,
   demandaId: string,
   log: string,
-): Promise<{ caminho: string; buscouBase: boolean }> {
+  branchDePartida?: string,
+): Promise<{ caminho: string; buscouBase: boolean; commitDePartida?: string }> {
   const caminho = caminhoDaWorktreeDemanda(raiz, projeto.nome, demandaId);
   const branch = branchDemanda(demandaId);
   const chave = `branch.${branch}.fabriquinha`;
   const dono = `demanda:${caminho}`;
-  const { buscouBase, marca } = await naFilaDoProjeto(raiz, projeto.nome, async () => {
+  const { buscouBase, marca, commitDePartida } = await naFilaDoProjeto(raiz, projeto.nome, async () => {
     const existe = await verificarCheckout(ambiente, raiz, projeto.raiz_git, caminho, branch, dono);
-    if (existsSync(caminho)) {
-      // Checkout já validado; conservar o histórico.
-    } else if (existe) {
-      await podarWorktreesNoCore(projeto.raiz_git);
-      await adicionarWorktree(ambiente, projeto.raiz_git, caminho, [caminho, branch]);
-    } else {
-      await exigirGit(
-        projeto.raiz_git,
-        "fetch",
-        "origin",
-        `+refs/heads/${projeto.branch_base}:refs/remotes/origin/${projeto.branch_base}`,
-      );
-      // A config do clone é só leitura no container: a posse da branch é gravada pelo core.
-      await exigirGit(projeto.raiz_git, "config", chave, dono);
-      await adicionarWorktree(ambiente, projeto.raiz_git, caminho, [
-        "--no-track",
-        "-b",
-        branch,
-        caminho,
-        `refs/remotes/origin/${projeto.branch_base}`,
-      ]);
+    let commitDePartida: string | undefined;
+    if (!existsSync(caminho)) {
+      if (existe) {
+        await podarWorktreesNoCore(projeto.raiz_git);
+        await adicionarWorktree(ambiente, projeto.raiz_git, caminho, [caminho, branch]);
+      } else {
+        await exigirGit(
+          projeto.raiz_git,
+          "fetch",
+          "origin",
+          `+refs/heads/${projeto.branch_base}:refs/remotes/origin/${projeto.branch_base}`,
+        );
+        const origem =
+          branchDePartida === undefined
+            ? `refs/remotes/origin/${projeto.branch_base}`
+            : `refs/heads/${branchDePartida}`;
+        commitDePartida = (await exigirGit(projeto.raiz_git, "rev-parse", "--verify", `${origem}^{commit}`)).trim();
+        await exigirGit(projeto.raiz_git, "config", chave, dono);
+        await adicionarWorktree(ambiente, projeto.raiz_git, caminho, [
+          "--no-track",
+          "-b",
+          branch,
+          caminho,
+          commitDePartida,
+        ]);
+      }
     }
     const marca = (
       await exigirGitNoAmbiente(
@@ -222,13 +227,13 @@ export async function garantirWorktreeDemandaDizendoSeBuscouBase(
         "fabriquinha-preparada",
       )
     ).trim();
-    return { buscouBase: !existe, marca };
+    return { buscouBase: !existe, marca, commitDePartida };
   });
   if (!existsSync(marca)) {
     await preparar(ambiente, caminho, projeto.verificacoes, log);
     writeFileSync(marca, "");
   }
-  return { caminho, buscouBase };
+  return { caminho, buscouBase, ...(commitDePartida !== undefined && { commitDePartida }) };
 }
 
 /** Só a pasta da worktree da demanda; quem precisa saber se buscou a base usa a variante que o diz. */
@@ -249,7 +254,6 @@ interface RefRodada {
 export type ResultadoAtualizacao =
   { status: "atualizada" } | { status: "sem_alteracao" } | { status: "conflito"; arquivos: string[] };
 
-// Falhas de disco também precisam orientar o operador, sem mascarar erros de regra/Git.
 async function throwErroComOrientacao<T>(funcaoComComandoGit: () => Promise<T>): Promise<T> {
   try {
     return await funcaoComComandoGit();
@@ -395,7 +399,6 @@ export async function atualizarWorktreeRodada(
       const antes = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim();
       const merge = await gitNoAmbiente(ambiente, caminho, "merge", "--no-edit", sha);
       if (merge.codigo !== 0) {
-        // Ler conflitos antes do abort; mesmo falhando a leitura, restaurar o merge iniciado aqui.
         let arquivos: string[];
         try {
           arquivos = (await exigirGitNoAmbiente(ambiente, caminho, "diff", "--name-only", "--diff-filter=U", "-z"))
