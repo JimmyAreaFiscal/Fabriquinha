@@ -1,4 +1,3 @@
-// CLI externo da demanda (CA-1 a CA-19) contra banco real numa raiz temporária.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,7 +7,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { Readable } from "node:stream";
 import { after, test } from "node:test";
-import { caminhoArquivo, lerLinhas } from "../../../../../apoio-testes/banco/acesso_ao_banco.ts";
+import { lerArquivo, lerLinhas } from "../../../../../apoio-testes/banco/acesso_ao_banco.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
 import { Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -20,7 +19,7 @@ const novoBancoTemporario = fabricaDeBancosTemporarios();
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-demanda-externa-"));
 const pasta = mkdtempSync(join(base, "pasta-"));
 const cwd = process.cwd();
-process.chdir(pasta); // os anexos vêm da pasta do comando
+process.chdir(pasta);
 after(() => {
   process.chdir(cwd);
   rmSync(base, { recursive: true, force: true });
@@ -200,7 +199,7 @@ test("CA-10: evidência com anexo guarda o arquivo por SHA-256 e a demanda a lis
   );
   const b = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
   assert.ok(b);
-  assert.equal(readFileSync(caminhoArquivo(b, ev.arquivos[0]?.sha256 ?? ""), "utf8"), HTML);
+  assert.equal(lerArquivo(b, ev.arquivos[0]?.sha256 ?? "").toString(), HTML);
 });
 
 test("anexo fora da pasta do comando é rejeitado", async () => {
@@ -255,7 +254,6 @@ test("anexo trocado por link durante a submissão nunca guarda o conteúdo de fo
   writeFileSync(segredo, "<!doctype html>SEGREDO");
   arquivo("regular.html", HTML);
   arquivo("troca.html", HTML);
-  // Troca troca.html, atomicamente, entre um arquivo regular e um link para fora.
   const trocador = spawn(
     "/bin/sh",
     [
@@ -271,8 +269,7 @@ test("anexo trocado por link durante a submissão nunca guarda o conteúdo de fo
     for (let i = 0; i < 300; i++) {
       const saida = await cli(env, EVIDENCIA(id, "desenho_solucao", "desenho.json", "troca.html"));
       if (saida.codigo === 0) {
-        for (const { sha256 } of anexosGuardados(env))
-          guardados.add(readFileSync(caminhoArquivo(b, String(sha256)), "utf8"));
+        for (const { sha256 } of anexosGuardados(env)) guardados.add(lerArquivo(b, String(sha256)).toString());
       } else assert.match(saida.err, /troca\.html é um link simbólico/);
     }
   } finally {
@@ -372,7 +369,7 @@ test("uso: falta --dados, JSON inválido, outra sessão antes do envio e demanda
   falha(await cli(outra(env), ["demanda", "uso", id, "--dados", "uso.json"]), 1, /só a ferramenta claude da sessão S1/);
   await completar(env, id);
   json(await cli(env, ["demanda", "enviar", id]));
-  json(await cli(outra(env), ["demanda", "uso", id, "--dados", "uso.json"])); // depois do envio, qualquer sessão
+  json(await cli(outra(env), ["demanda", "uso", id, "--dados", "uso.json"]));
   bancoDaRaiz
     .get(env.FABRIQUINHA_ROOT)
     ?.exec(`UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = '${id}'`);
@@ -400,7 +397,7 @@ test("CA-2: o endereço inválido sai com a mensagem de Endereco.ler e o de roda
 });
 
 test("CA-12: schema do tipo com as regras de arquivo", async () => {
-  const env = novaRaiz(); // sem FABRIQUINHA_ROOT, o CLI abriria o banco real da Fabriquinha
+  const env = novaRaiz();
   const s = jsonSchema(await cli(env, ["demanda", "schema", "criterios_aceite"]));
   assert.ok(s.dados.properties.criterios);
   assert.equal(s.arquivos.max, 0);

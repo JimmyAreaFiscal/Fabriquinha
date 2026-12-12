@@ -1,10 +1,9 @@
-// Preparação da revisão da demanda com git real temporário (I-322 CA-1, CA-3, CA-4, CA-6, CA-7).
 import assert from "node:assert/strict";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { test } from "node:test";
 import { FABRIQUINHA } from "../../../etapas/publico.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
-import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import { caminhoDaWorktreeDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { cenarioRevisao, REF_GLOBAL, REF_RODADA } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
@@ -36,7 +35,7 @@ test("CA-1: a fitness roda na worktree da demanda e a matriz_fitness do ticket l
   const [anexo] = banco.prepare("SELECT caminho, sha256 FROM arquivo_evidencia").all();
   assert.equal(anexo?.caminho, "integracao.log");
   assert.equal(
-    realpathSync(readFileSync(caminhoArquivo(banco, String(anexo.sha256)), "utf8").trim()),
+    realpathSync(lerArquivo(banco, String(anexo.sha256)).toString().trim()),
     realpathSync(worktreeDaDemanda),
   );
 });
@@ -56,7 +55,6 @@ const linhasDaMatriz = (banco: Banco) =>
   (matrizDoRevisor(banco)[0]?.dados as { linhas: { codigoSaida: number | null; estourou: boolean; log: string }[] })
     .linhas;
 
-// A matriz com fitness falhando fica gravada, com o log, e a recusa vem da aprovação (conferirAprovacao).
 for (const [descricao, comando, codigoSaida] of [
   ["sai com código 1", "exit 1", 1],
   ["não existe (código 127)", "comando-que-nao-existe-i322", 127],
