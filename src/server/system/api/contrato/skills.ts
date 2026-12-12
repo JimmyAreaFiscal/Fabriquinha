@@ -21,6 +21,7 @@ export const InstalacaoDeSkill = z.strictObject({
 });
 export const SkillDoCatalogo = z.strictObject({
   nome: z.string(),
+  descricao: z.string().nullable(),
   origem: z.discriminatedUnion("tipo", [
     OrigemGit,
     OrigemPasta,

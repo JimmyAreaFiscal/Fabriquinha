@@ -23,10 +23,12 @@ export type SkillEmbutida = SkillLidaDaPasta;
 /**
  * Uma skill do catálogo. `commitCongelado` é o commit de uma skill Git instalada por tag ou commit; `versao` e `sha256`
  * são os da última versão de uma skill de conteúdo; `sha256` de uma embutida é o da pasta. Git e pasta não guardam o
- * SHA-256: ele é o do que a origem tem a cada execução.
+ * SHA-256: ele é o do que a origem tem a cada execução. `descricao` é a do `SKILL.md` das embutidas e das de conteúdo;
+ * em Git e pasta é `null`, porque só a origem a tem.
  */
 interface SkillDoCatalogo {
   nome: string;
+  descricao: string | null;
   origem: Skill["origem"];
   commitCongelado: string | null;
   versao: number | null;
@@ -64,6 +66,7 @@ interface LinhaDaSkill {
   commit_congelado: string | null;
   versao: number | null;
   sha256: string | null;
+  conteudo: string | null;
 }
 
 const ORIGEM_DA_LINHA: Record<TipoDeOrigemInstalada, (linha: LinhaDaSkill) => Skill["origem"]> = {
@@ -106,7 +109,7 @@ function exigirSkillInstalada(banco: DatabaseSync, nome: string): void {
 }
 
 const SELECIONAR_SKILLS_COM_ULTIMA_VERSAO = `
-  SELECT s.nome, s.origem, s.url, s.ref, s.caminho, s.commit_congelado, v.versao, v.sha256
+  SELECT s.nome, s.origem, s.url, s.ref, s.caminho, s.commit_congelado, v.versao, v.sha256, v.conteudo
   FROM skill s
   LEFT JOIN versao_skill_conteudo v ON v.skill_nome = s.nome
     AND v.versao = (SELECT MAX(versao) FROM versao_skill_conteudo WHERE skill_nome = s.nome)`;
@@ -114,6 +117,7 @@ const SELECIONAR_SKILLS_COM_ULTIMA_VERSAO = `
 function skillDoCatalogoDaLinha(linha: LinhaDaSkill): SkillDoCatalogo {
   return {
     nome: linha.nome,
+    descricao: linha.conteudo === null ? null : lerCabecalhoDoSkillMd(linha.conteudo).description,
     origem: ORIGEM_DA_LINHA[linha.origem](linha),
     commitCongelado: linha.commit_congelado,
     versao: linha.versao,
@@ -127,8 +131,9 @@ export function listarCatalogo(banco: DatabaseSync, embutidas: readonly SkillEmb
   const instaladas = banco
     .prepare(`${SELECIONAR_SKILLS_COM_ULTIMA_VERSAO} WHERE s.origem <> 'embutida'`)
     .all() as unknown as LinhaDaSkill[];
-  const doPacote = embutidas.map(({ nome, sha256 }): SkillDoCatalogo => ({
+  const doPacote = embutidas.map(({ nome, descricao, sha256 }): SkillDoCatalogo => ({
     nome,
+    descricao,
     origem: { tipo: "embutida" },
     commitCongelado: null,
     versao: null,

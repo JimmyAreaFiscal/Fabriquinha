@@ -84,6 +84,7 @@ test("o catálogo lista as embutidas do pacote com o SHA-256 da pasta, e nenhuma
     assert.match(String(skill.sha256), /^[0-9a-f]{64}$/);
     assert.equal(skill.versao, null);
     assert.equal(skill.commitCongelado, null);
+    assert.ok(skill.descricao);
   }
 });
 
@@ -124,6 +125,7 @@ test("instala skill do Git e da pasta, com o commit congelado só quando informa
 
   assert.deepEqual(lerSkillInstalada(banco, "revisao-sql"), {
     nome: "revisao-sql",
+    descricao: null,
     origem: ORIGEM_GIT,
     commitCongelado: null,
     versao: null,
@@ -173,6 +175,7 @@ test("skill de conteúdo: nasce na versão 1, cada save diferente é uma versão
   });
   assert.deepEqual(lerSkillInstalada(banco, "checklist-pr"), {
     nome: "checklist-pr",
+    descricao: "Use para checklist-pr.",
     origem: { tipo: "conteudo" },
     commitCongelado: null,
     versao: 1,
@@ -195,6 +198,7 @@ test("skill de conteúdo: nasce na versão 1, cada save diferente é uma versão
   const noCatalogo = listarCatalogo(banco, EMBUTIDAS).find(({ nome }) => nome === "checklist-pr");
   assert.ok(noCatalogo);
   assert.equal(noCatalogo.versao, 2);
+  assert.equal(noCatalogo.descricao, "Use para checklist-pr.");
   assert.equal(noCatalogo.sha256, sha256(segundo));
   assert.deepEqual(listarVersoesDoConteudo(banco, "sem-versoes"), []);
 });

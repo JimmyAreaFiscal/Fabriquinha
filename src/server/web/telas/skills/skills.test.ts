@@ -22,6 +22,7 @@ const SHA256 = "a".repeat(64);
 
 const EMBUTIDA: Skill = {
   nome: "artefato-plano",
+  descricao: null,
   origem: { tipo: "embutida" },
   commitCongelado: null,
   commit: null,
@@ -30,6 +31,7 @@ const EMBUTIDA: Skill = {
 };
 const GIT: Skill = {
   nome: "revisao-sql",
+  descricao: null,
   origem: { tipo: "git", url: "https://exemplo.com/skills.git", ref: "main", caminho: "skills/revisao-sql" },
   commitCongelado: null,
   commit: COMMIT,
@@ -38,6 +40,7 @@ const GIT: Skill = {
 };
 const PASTA: Skill = {
   nome: "estilo-da-casa",
+  descricao: null,
   origem: { tipo: "pasta", caminho: "/host/estilo" },
   commitCongelado: null,
   commit: null,
@@ -46,6 +49,7 @@ const PASTA: Skill = {
 };
 const CONTEUDO: Skill = {
   nome: "checklist-pr",
+  descricao: null,
   origem: { tipo: "conteudo" },
   commitCongelado: null,
   commit: null,
