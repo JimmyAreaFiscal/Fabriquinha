@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
-import { caminhoArquivo, guardarArquivos, guardarBytes } from "./arquivos.ts";
+import { caminhoArquivo, copiarArquivosParaPasta, guardarArquivos, guardarBytes } from "./arquivos.ts";
 import { raizDo } from "./banco.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -63,7 +63,7 @@ test("raizDo() é a pasta do banco aberto", () => {
 
 test("guardarArquivos grava por SHA-256 em arquivos/<ab>/<hash>, 0600 em pastas 0700, sem sobra de temporário", () => {
   const { raiz, banco, origem } = preparar();
-  const conteudo = "x".repeat(3 * 1024 * 1024 + 7); // mais de um bloco de cópia
+  const conteudo = "x".repeat(3 * 1024 * 1024 + 7);
   const guardado = guardar(banco, origem("log.txt", conteudo));
 
   assert.deepEqual(guardado, { sha256: sha(conteudo), bytes: conteudo.length });
@@ -123,7 +123,6 @@ test("conferir valida a cópia privada antes de ligá-la; uma recusa não guarda
   ]);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), []);
 
-  // O que conferir devolve vai junto do resultado; a cópia começa do byte 0, qualquer que seja a posição do fd.
   const fd = openSync(a, "r");
   readFileSync(fd);
   assert.deepEqual(
@@ -186,5 +185,49 @@ test("guardarBytes propaga a falha ao ligar o arquivo e não deixa temporário",
   assert.throws(() => guardarBytes(banco, Buffer.from("bloqueado")), { code: "EACCES" });
   chmodSync(pasta, 0o700);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), [sha("bloqueado").slice(0, 2)]);
+  banco.close();
+});
+
+test("copiarArquivosParaPasta copia cada conteúdo para <pasta>/<sha256> com o mesmo hash e é idempotente", () => {
+  const { raiz, banco } = preparar();
+  const a = guardarBytes(banco, Buffer.from("log a"));
+  const b = guardarBytes(banco, Buffer.from("log b"));
+  const pasta = join(raiz, "execucao", "anexos");
+
+  assert.deepEqual(copiarArquivosParaPasta(banco, pasta, [a.sha256, b.sha256]), []);
+  assert.equal(sha(readFileSync(join(pasta, a.sha256), "utf8")), a.sha256);
+  assert.equal(readFileSync(join(pasta, b.sha256), "utf8"), "log b");
+
+  const antes = statSync(join(pasta, a.sha256));
+  assert.deepEqual(copiarArquivosParaPasta(banco, pasta, [a.sha256]), []);
+  assert.equal(statSync(join(pasta, a.sha256)).ino, antes.ino);
+  assert.deepEqual(readdirSync(pasta).toSorted(), [a.sha256, b.sha256].toSorted());
+  banco.close();
+});
+
+test("copiarArquivosParaPasta grava um arquivo só para anexos de mesmo conteúdo", () => {
+  const { raiz, banco } = preparar();
+  const { sha256 } = guardarBytes(banco, Buffer.from("igual"));
+  const pasta = join(raiz, "anexos");
+
+  assert.deepEqual(copiarArquivosParaPasta(banco, pasta, [sha256, sha256]), []);
+  assert.deepEqual(readdirSync(pasta), [sha256]);
+  banco.close();
+});
+
+test("copiarArquivosParaPasta informa os ausentes sem lançar erro e copia os demais", () => {
+  const { raiz, banco } = preparar();
+  const { sha256 } = guardarBytes(banco, Buffer.from("presente"));
+  const ausente = sha("nunca guardado");
+  const pasta = join(raiz, "anexos");
+
+  assert.deepEqual(copiarArquivosParaPasta(banco, pasta, [ausente, sha256]), [ausente]);
+  assert.deepEqual(readdirSync(pasta), [sha256]);
+  banco.close();
+});
+
+test("copiarArquivosParaPasta recusa o que não é um SHA-256", () => {
+  const { raiz, banco } = preparar();
+  assert.throws(() => copiarArquivosParaPasta(banco, join(raiz, "anexos"), ["../fora"]), ErroDeRegra);
   banco.close();
 });
