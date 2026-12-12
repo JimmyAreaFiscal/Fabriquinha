@@ -88,7 +88,7 @@ test("a consulta de revisar_rodada traz as ferramentas da etapa e mantém as exc
   assert.deepEqual(flags(args, "--exclude-tools"), ["ask_user_question,edit,write,bash,powershell"]);
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
-    flags(args, "-e").map((e) => e.split("/").at(-1)),
+    flags(args, "-e").map((e) => e.split(/[\\/]/).at(-1)),
     ["guarda.ts", "pergunta.ts", "tempo_limite.ts"],
   );
 });
