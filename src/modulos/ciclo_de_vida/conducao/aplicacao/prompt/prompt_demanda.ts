@@ -34,10 +34,23 @@ const SECAO_ENCERRAR_PROCESSOS = secao(
   ].join("\n"),
 );
 
+const listaDeCaminhos = (caminhos: readonly string[]): string =>
+  caminhos.map((caminho) => `- \`${caminho}\``).join("\n");
+
 const listaDosLogsDaDevolucao = (caminhos: readonly string[]): string =>
   caminhos.length === 0
     ? ""
-    : `\n\nLog completo de cada comando que falhou (leia o do comando que o motivo aponta):\n\n${caminhos.map((caminho) => `- \`${caminho}\``).join("\n")}`;
+    : `\n\nLog completo de cada comando que falhou (leia o do comando que o motivo aponta):\n\n${listaDeCaminhos(caminhos)}`;
+
+const secaoDosLogsDaPrimeiraExecucao = (caminhos: readonly string[]): string[] =>
+  caminhos.length === 0
+    ? []
+    : [
+        secao(
+          "Logs do que falhou",
+          `Log completo do que falhou, para ler antes de corrigir:\n\n${listaDeCaminhos(caminhos)}`,
+        ),
+      ];
 
 export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoPrompt): string {
   const { ag, ticket, retomada, skills, logsDaDevolucao = [] } = c;
@@ -115,7 +128,9 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
       ].join("\n\n"),
     ),
     ...(secaoDoPromptDaEtapa ? [secaoDoPromptDaEtapa] : []),
-    ...(retomada ? [secao(retomada.titulo, retomada.texto + listaDosLogsDaDevolucao(logsDaDevolucao))] : []),
+    ...(retomada
+      ? [secao(retomada.titulo, retomada.texto + listaDosLogsDaDevolucao(logsDaDevolucao))]
+      : secaoDosLogsDaPrimeiraExecucao(logsDaDevolucao)),
     modo.trim() + "\n",
     SECAO_LEITURA_ECONOMICA,
     SECAO_ENCERRAR_PROCESSOS,
