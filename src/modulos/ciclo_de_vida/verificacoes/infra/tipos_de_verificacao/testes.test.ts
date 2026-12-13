@@ -58,7 +58,9 @@ test("CA-2: saída diferente de 0 é reprovação técnica", async () => {
     entrada({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: "exit 1" }] }),
   );
   assert.equal(v.passou, false);
-  assert.deepEqual(v.falhas, [{ classe: "tecnica", motivo: "exit 1 saiu com código 1", comando: "exit 1" }]);
+  assert.deepEqual(v.falhas, [
+    { classe: "tecnica", motivo: "exit 1 saiu com código 1", comando: "exit 1", log: "teste-back.log" },
+  ]);
 });
 
 test("CA-3: comando inexistente é infraestrutura, com o comando e a mensagem do shell", async () => {

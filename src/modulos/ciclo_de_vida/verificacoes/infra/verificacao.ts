@@ -1,5 +1,3 @@
-// A Verificação: uma checagem determinística da worktree, sem banco, com o resultado de três classes. `coletar` guarda
-// o registro completo (falhas, dados e logs) que o fechamento do ticket ainda grava como Evidência; `executar` o reduz.
 import { LIMITE_COMANDO_MS } from "../../../../shared/nucleo/primitivos.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +15,7 @@ import { type Ambiente } from "../../../ambiente/publico.ts";
 
 /** A reprovação técnica volta ao agente; a de infraestrutura leva a causa que a política da Tentativa lê. */
 export type Falha =
-  | { classe: "tecnica"; motivo: string; comando?: string }
+  | { classe: "tecnica"; motivo: string; comando?: string; log?: string }
   | { classe: "infraestrutura"; causa: CausaDeInfraestrutura; motivo: string; comando?: string };
 
 type FalhaDeInfraestrutura = Extract<Falha, { classe: "infraestrutura" }>;
@@ -121,16 +119,23 @@ export function montarVerificacoesDaEtapa<F extends FabricasDeVerificacao>(
     const fabrica = fabricasPorTipo[tipo as TipoVerificacao];
     return fabrica ? [[tipo, fabrica()]] : [];
   });
-  // O cast vale porque cada chave de `montadas` vem de `fabricas`.
   return Object.fromEntries(montadas) as VerificacoesMontadas<F>;
 }
 
-/** Traduz a classificação única para a Falha do ticket; o motivo e a causa de infraestrutura dependem de como o comando falhou. */
-export function classificarComando(comando: string, r: Resultado, codigoDeReprovacao?: number): Falha | undefined {
+/**
+ * Traduz a classificação única para a Falha do ticket; o motivo e a causa de infraestrutura dependem de como o comando
+ * falhou. `nomeDoLog` é o nome do log do comando em `ComandosRodados.logs`, que a falha técnica carrega.
+ */
+export function classificarComando(
+  comando: string,
+  r: Resultado,
+  nomeDoLog: string,
+  codigoDeReprovacao?: number,
+): Falha | undefined {
   const tipo = classificarSaidaDeComando(r, codigoDeReprovacao);
   if (tipo === "passou") return undefined;
   if (tipo === "reprovacao") {
-    return { classe: "tecnica", motivo: `${comando} saiu com código ${String(r.codigo)}`, comando };
+    return { classe: "tecnica", motivo: `${comando} saiu com código ${String(r.codigo)}`, comando, log: nomeDoLog };
   }
   if (r.estourou) {
     return { classe: "infraestrutura", causa: "tempo_limite", motivo: `${comando}: tempo limite`, comando };
