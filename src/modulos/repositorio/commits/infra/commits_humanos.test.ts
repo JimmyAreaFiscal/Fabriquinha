@@ -1,4 +1,3 @@
-// Git dos commits humanos posteriores (F6 §4.2) contra git real: que commits de origem as linhas reescritas tinham.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -6,13 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { linhasReescritasPorCommitDeOrigem } from "./commits_humanos.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-commits-humanos-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
-// git sem a configuração do usuário da máquina.
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -75,7 +74,6 @@ test("blame.ignoreRevsFile da configuração global, sem o arquivo no repositór
   const b = r.commitar({ "a.txt": linhas("B1", "a2") });
   assert.throws(() => git(r.repo, "blame", "HEAD~1", "--", "a.txt"), /could not open object name list/);
   assert.deepEqual(await r.reescritas(b), new Map([[a, 1]]));
-  // Na configuração do próprio repositório, o blame ainda falha, e o erro diz por quê.
   git(r.repo, "config", "blame.ignoreRevsFile", ".git-blame-ignore-revs");
   await assert.rejects(r.reescritas(b), /git blame falhou em .*could not open object name list/);
 });
@@ -96,11 +94,14 @@ test("arquivo binário e submódulo são ignorados", async () => {
   const um = git(sub, "rev-parse", "HEAD");
   git(sub, "commit", "-q", "--allow-empty", "-m", "dois");
   const dois = git(sub, "rev-parse", "HEAD");
-  // Submódulo não populado: a pasta vazia, e o gitlink só no índice.
   mkdirSync(join(r.repo, "sub"));
   git(r.repo, "update-index", "--add", "--cacheinfo", `160000,${um},sub`);
-  // Um textconv do repositório mostraria o binário como texto: as linhas são as do arquivo versionado.
-  git(r.repo, "config", "diff.texto.textconv", "cat");
+  const textconv = instalarProgramaFalsoEmNode(
+    base,
+    `textconv${String(n)}`,
+    'import { readFileSync } from "node:fs";\nprocess.stdout.write(readFileSync(process.argv[2]));',
+  );
+  git(r.repo, "config", "diff.texto.textconv", textconv.replaceAll("\\", "/"));
   r.commitar({ ".gitattributes": "*.bin diff=texto\n", "a.bin": Buffer.from([0, 1, 2, 10, 3, 10]) });
   git(r.repo, "update-index", "--cacheinfo", `160000,${dois},sub`);
   const b = r.commitar({ "a.bin": Buffer.from([0, 9, 9, 10, 3, 10]) });

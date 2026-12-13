@@ -13,11 +13,13 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as dormir } from "node:timers/promises";
@@ -118,8 +120,10 @@ export interface EntradaDoRegistro {
 }
 
 export interface PiFalso {
-  /** O arquivo executável que $FABRIQUINHA_PI aponta. */
+  /** O arquivo do pi falso, para quem o roda com o node. */
   caminho: string;
+  /** O que $FABRIQUINHA_PI aponta: o próprio arquivo no POSIX; no Windows, o `.cmd` que o roda com o node. */
+  lancador: string;
   /** Troca o roteiro (padrão: um passo comum) e zera o registro. */
   roteirizar: (passos?: PassoPi[]) => PiFalso;
   registro: () => EntradaDoRegistro[];
@@ -140,15 +144,37 @@ const lerRegistro = (caminho: string): EntradaDoRegistro[] =>
         .map((linha) => JSON.parse(linha) as EntradaDoRegistro)
     : [];
 
-/** Instala o pi falso: aponta $FABRIQUINHA_PI para este arquivo e o roteiro e o registro para `dir`. */
+let lancadorNoWindows: string | undefined;
+
+/** O `skip` do teste que depende do `pi -p` com prompt de várias linhas, que o `cmd.exe` do `pi.cmd` não aceita como argumento. */
+export const PULAR_CONSULTA_DO_PI_NO_WINDOWS =
+  process.platform === "win32" && "o prompt de várias linhas não passa pelo pi.cmd no Windows";
+
+/** O executável do pi falso: o arquivo (shebang) no POSIX; no Windows, que não executa `.ts`, um `.cmd` que o roda com o node. */
+export function lancadorDoPiFalso(): string {
+  if (process.platform !== "win32") return import.meta.filename;
+  if (lancadorNoWindows === undefined) {
+    const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-pi-falso-"));
+    lancadorNoWindows = join(pasta, "pi.cmd");
+    writeFileSync(lancadorNoWindows, `@node --disable-warning=ExperimentalWarning "${import.meta.filename}" %*\r\n`);
+    process.on("exit", () => {
+      rmSync(pasta, { recursive: true, force: true });
+    });
+  }
+  return lancadorNoWindows;
+}
+
+/** Instala o pi falso: aponta $FABRIQUINHA_PI para ele e o roteiro e o registro para `dir`. */
 export function instalarPiFalso(dir: string): PiFalso {
   const roteiro = join(dir, "pi-roteiro.json");
   const registro = join(dir, "pi-registro.jsonl");
-  process.env.FABRIQUINHA_PI = import.meta.filename;
+  const lancador = lancadorDoPiFalso();
+  process.env.FABRIQUINHA_PI = lancador;
   process.env.FALSO_PI_ROTEIRO = roteiro;
   process.env.FALSO_PI_REGISTRO = registro;
   const piFalso: PiFalso = {
     caminho: import.meta.filename,
+    lancador,
     roteirizar(passos = [{}]) {
       writeFileSync(roteiro, JSON.stringify(passos));
       writeFileSync(registro, "");

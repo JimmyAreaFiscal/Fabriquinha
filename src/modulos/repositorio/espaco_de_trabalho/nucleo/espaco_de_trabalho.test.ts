@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
 import { espacoDaDemanda, espacoDaRodada, espacoDoTicket, EspacoDeTrabalho } from "./espaco_de_trabalho.ts";
 import { EtapaTicket } from "../../../ciclo_de_vida/publico.ts";
@@ -14,14 +15,14 @@ for (const etapa of ETAPAS_COM_ESPACO) {
       dono: { demanda_id: "I-7" },
       branch: "fabriquinha/I-7",
       base: "main",
-      pasta: "/r/worktrees/proj/I-7/demanda",
+      pasta: resolve("/r", "worktrees", "proj", "I-7", "demanda"),
     });
     const comRodada = espacoDoTicket(ag, { rodada_id: 3 }, projeto, "/r");
     assert.deepEqual(comRodada, {
       dono: { demanda_id: "I-7", rodada_id: 3 },
       branch: "fabriquinha/I-7-3",
       base: "fabriquinha/I-7",
-      pasta: "/r/worktrees/proj/I-7/rodadas/3",
+      pasta: resolve("/r", "worktrees", "proj", "I-7", "rodadas", "3"),
     });
     EspacoDeTrabalho.parse(semRodada);
     EspacoDeTrabalho.parse(comRodada);

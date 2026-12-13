@@ -25,10 +25,11 @@ import { gravarAgregadoPronto } from "./cenarios_de_demanda.ts";
 import { instalarPiFalso } from "../falsos/pi_falso.ts";
 import { commitarArquivo, criarRepositorioDeTeste, rodarGit } from "../repositorio_de_teste.ts";
 import { registrarProjeto } from "../demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ajustes-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ajustes-")));
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
 
@@ -58,8 +59,8 @@ export async function cenarioDeAjustes(shell = "") {
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const ticket = (ticket_id: number, etapa: string, status: string) => ({

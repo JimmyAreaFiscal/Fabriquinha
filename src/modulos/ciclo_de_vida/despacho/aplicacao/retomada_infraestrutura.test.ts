@@ -28,6 +28,8 @@ import { reservadoPeloDespacho } from "../../../../../apoio-testes/reserva_do_de
 import { carregarSessoesDoContexto } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { iniciarExecucaoDemanda } from "../../conducao/aplicacao/execucao/execucao_demanda.ts";
 
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
+
 const falhouEm = "2026-01-01T00:00:00.000Z";
 const minutosDepois = (minutos: number) => relogioFixo(new Date(Date.parse(falhouEm) + minutos * 60_000).toISOString());
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -48,17 +50,17 @@ interface TicketDoCenario {
 }
 
 function cenario(tickets: TicketDoCenario[]) {
-  const { banco } = abrirBancoTemporario();
+  const { banco, raiz } = abrirBancoTemporario();
   registrarProjeto(banco, {
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "k",
-    raiz_git: "/nao/existe",
+    raiz_git: join(raiz, "repositorio-inexistente"),
     hospedagem: "github",
     etapas: [{ etapa: "implementar", persona_id: 1 }],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   gravarAgregadoPronto(

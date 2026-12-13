@@ -41,6 +41,21 @@ export interface Plataforma {
    * em arquivo. No Windows, `icacls` sem herança, e o que nasce dentro da pasta herda a restrição. Falha vira `ErroDeRegra`.
    */
   restringirAoUsuario(caminho: string): void;
+  /** Grava no disco a entrada de `caminho` (pasta) que acaba de ganhar um arquivo. O Windows não sincroniza pasta: não faz nada. */
+  sincronizarDiretorio(caminho: string): void;
+  /**
+   * Abre `caminho` para leitura sem seguir link simbólico no último componente e sem esperar por um FIFO. Link vira um
+   * erro com `code` `ELOOP`, como o `open(2)` com `O_NOFOLLOW`.
+   */
+  abrirArquivoSemSeguirLink(caminho: string): number;
+  /** O caminho real do arquivo que `descritor` abriu: no Linux, o do próprio inode (`/proc/self/fd`); no Windows, o de `caminho`, se ele ainda for o mesmo arquivo do descritor (senão `ErroDeRegra`). */
+  caminhoDoArquivoAberto(descritor: number, caminho: string): string;
+  /**
+   * Prepara um arquivo que não é regular e que `abrirArquivoSemSeguirLink` não pode esperar, e devolve o caminho dele. No
+   * POSIX cria o FIFO `caminho`, sem escritor. O Windows não tem FIFO em pasta: devolve o dispositivo `NUL` da pasta de
+   * `caminho`, que também não é arquivo regular, sem criar nada.
+   */
+  criarArquivoEspecialSemEscritor(caminho: string): string;
 }
 
 const PLATAFORMAS: Partial<Record<NodeJS.Platform, Plataforma>> = {
