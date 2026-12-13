@@ -28,6 +28,9 @@ export type FaseDaEtapa = "demanda" | "planejamento" | "desenvolvimento" | "ence
  */
 export type PapelDaEtapa =
   | "planeja_a_demanda"
+  | "implementa_a_rodada"
+  | "revisa_a_rodada"
+  | "revisa_a_demanda"
   | "publica_o_pr_da_rodada"
   | "ajusta_o_pr_reprovado"
   | "integra_a_demanda"
@@ -52,7 +55,7 @@ export interface DefinicaoDaEtapa<NomeDaEtapa extends string = string, NomeDoGat
   evidencias: readonly EvidenciaExigida<NomeDaEtapa>[];
   verificacoes: readonly TipoVerificacao[];
   metricas: readonly TipoMetrica[];
-  capacidades: { skills: readonly string[]; extensoes: readonly string[] };
+  capacidades: { skills: readonly string[]; extensoes: readonly string[]; ferramentas: readonly string[] };
   exibicao: ExibicaoDaEtapa;
   /** O modo de trabalhar da Etapa: o `.md` na pasta dela, lido ao montar o prompt. */
   instrucao?: URL;
@@ -97,4 +100,10 @@ export const evidenciasDeVerificacao = <NomeDaEtapa extends string>(
 
 export const VERIFICACOES_DE_CODIGO: readonly TipoVerificacao[] = ["testes", "fitness", "sonar", "hooks_do_commit"];
 export const EXTENSOES_DO_AGENTE: readonly string[] = ["guarda.ts", "pergunta.ts"];
-export const SEM_CAPACIDADES = { skills: [], extensoes: [] };
+export const FERRAMENTAS_DO_AGENTE: readonly string[] = ["read", "bash", "edit", "write", "perguntar"];
+export const FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES: readonly string[] = [
+  ...FERRAMENTAS_DO_AGENTE,
+  "Agent",
+  "get_subagent_result",
+];
+export const SEM_CAPACIDADES = { skills: [], extensoes: [], ferramentas: [] };

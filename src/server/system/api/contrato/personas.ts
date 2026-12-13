@@ -2,7 +2,7 @@
  * O contrato de `/api/personas`: a persona como a API a lê e o histórico das trocas dela. Só tipos e schemas.
  */
 import { z } from "zod";
-import { Persona } from "../../../../modulos/sessoes/publico.ts";
+import { OrigemDaMemoria, Persona } from "../../../../modulos/sessoes/publico.ts";
 
 const AlteracaoDaPersonaRegistrada = z.object({
   campo: z.enum(["papel", "autor_git", "prompt_base", "modelo", "effort"]),
@@ -18,3 +18,32 @@ export type ListaDePersonas = z.infer<typeof ListaDePersonas>;
 /** `GET /api/personas/:id`: a persona com as trocas dela, da mais antiga à mais recente. */
 export const PersonaComHistorico = Persona.extend({ historico: z.array(AlteracaoDaPersonaRegistrada) });
 export type PersonaComHistorico = z.infer<typeof PersonaComHistorico>;
+
+/** Uma versão de um arquivo da memória da persona; sem `conteudo`, é o apagamento. */
+export const VersaoDoArquivoDaMemoria = z.object({
+  persona_id: z.number(),
+  arquivo: z.string(),
+  versao: z.number(),
+  conteudo: z.string().optional(),
+  origem: OrigemDaMemoria,
+  referencia: z.string().optional(),
+  em: z.string(),
+});
+export type VersaoDoArquivoDaMemoria = z.infer<typeof VersaoDoArquivoDaMemoria>;
+
+/** `GET /api/personas/:id/memoria`: os arquivos atuais da persona, por nome, sem os apagados. */
+export const ListaDaMemoriaDaPersona = z.array(VersaoDoArquivoDaMemoria);
+export type ListaDaMemoriaDaPersona = z.infer<typeof ListaDaMemoriaDaPersona>;
+
+/** `GET /api/personas/:id/memoria/:arquivo/historico`: todas as versões do arquivo, da mais antiga à mais recente. */
+export const HistoricoDoArquivoDaMemoria = z.array(VersaoDoArquivoDaMemoria);
+export type HistoricoDoArquivoDaMemoria = z.infer<typeof HistoricoDoArquivoDaMemoria>;
+
+/** `POST /api/personas/:id/memoria`: o corpo que cria o arquivo. */
+export const NovoArquivoDaMemoria = z.object({ arquivo: z.string(), conteudo: z.string() });
+
+/** `PUT /api/personas/:id/memoria/:arquivo`: o corpo que troca o conteúdo do arquivo. */
+export const EdicaoDoArquivoDaMemoria = z.object({ conteudo: z.string() });
+
+/** `POST /api/personas/:id/memoria/:arquivo/reverter`: a versão cujo conteúdo volta numa versão nova. */
+export const ReversaoDoArquivoDaMemoria = z.object({ versao: z.number().int() });

@@ -1,4 +1,9 @@
-import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import {
+  type DefinicaoDaEtapa,
+  evidenciaExigida,
+  EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
+} from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_PLANEJAR = {
   nome: "planejar",
@@ -9,7 +14,11 @@ export const DEFINICAO_DO_PLANEJAR = {
   evidencias: [evidenciaExigida("planejar", "plano", "agente")],
   verificacoes: [],
   metricas: ["uso", "conformidade_com_o_plano"],
-  capacidades: { skills: ["artefato-plano"], extensoes: EXTENSOES_DO_AGENTE },
+  capacidades: {
+    skills: ["artefato-plano"],
+    extensoes: EXTENSOES_DO_AGENTE,
+    ferramentas: FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
+  },
   exibicao: {
     rotulo: "Planejamento",
     acao: "Planejar",

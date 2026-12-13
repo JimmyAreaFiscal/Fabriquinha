@@ -31,6 +31,8 @@ A comprovação é um **experimento**: você executa cada critério no produto c
 Teste automatizado passando é contexto, e a prova é o produto rodando.
 Quando o critério não pode ser executado (serviço externo fora do ar, dado impossível de montar), ele é "não atendido", e o `comoVerificado` diz o que impediu.
 
+**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental", a lista de `criterios` continua com todos os critérios da demanda, mas só os que o diff da correção afeta são executados de novo, com os passos acima. Para os outros, reaproveite a prova da revisão anterior (os caminhos dos anexos dela estão na seção): `atendido: true` e `comoVerificado` começando com "Prova anterior de <ticket> no commit <commit>:", seguido do que ela mostrou; em `arquivos`, anexe um texto curto (`ca-3-prova-anterior.txt`) em `$FABRIQUINHA_SAIDA` com o ticket, o commit e os caminhos dos anexos da revisão anterior. Critério que o diff afeta não se reaproveita.
+
 ## Estrutura
 
 `criterios`: um item por critério a comprovar (os da rodada ou os da demanda), com o mesmo `id`; se a lista não bater, o erro da submissão diz quais são.
@@ -49,7 +51,7 @@ A Fabriquinha deriva o `veredito` dos dados: `atende` se todos os critérios est
 
 ## Antes de submeter
 
-- [ ] Cada critério a comprovar aparece uma vez, e cada um foi executado nesta execução.
+- [ ] Cada critério a comprovar aparece uma vez, e cada um foi executado nesta execução, ou, no modo incremental e fora do alcance do diff, cita o ticket e o commit da prova anterior.
 - [ ] Todo `atendido: true` tem anexo que mostra o resultado do `entao`.
 - [ ] Todo não atendido diz o esperado e o observado, para o desenvolvedor reproduzir.
 - [ ] Cada nome em `arquivos` é o nome de um arquivo anexado nesta submissão.

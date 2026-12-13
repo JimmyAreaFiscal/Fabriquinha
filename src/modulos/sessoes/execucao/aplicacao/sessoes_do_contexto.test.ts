@@ -1,4 +1,4 @@
-// O Uso em lote (por sessão, contexto e período) e o resumo da sessão, lidos só do banco, sem a conversa.
+/** O Uso em lote (por sessão, contexto e período) e o resumo da sessão, lidos só do banco, sem a conversa. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -77,7 +77,7 @@ test("o Uso em lote filtra por sessão, contexto e período, e os filtros se som
 
 test("as execuções em lote vêm com o contexto e a duração, na ordem do início, e um fim antes do início dura 0", () => {
   const banco = bancoComDuasSessoes();
-  banco.exec(`UPDATE processo_do_trabalho SET fim = '2026-01-10T00:00:01.500Z' WHERE id = 'e1';
+  banco.exec(`UPDATE processo_do_trabalho SET fim = '2026-01-10T00:00:01.500Z', persona_id = 2 WHERE id = 'e1';
     UPDATE processo_do_trabalho SET fim = '2026-02-09T00:00:00.000Z', falha = 1 WHERE id = 'e2';
     UPDATE processo_do_trabalho SET fim = NULL WHERE id = 'e3';`);
   assert.deepEqual(execucoesEmLote(banco, { demandas: ["I-1"] }), [
@@ -88,6 +88,7 @@ test("as execuções em lote vêm com o contexto e a duração, na ordem do iní
       ticket_id: 1,
       inicio: "2026-01-10T00:00:00.000Z",
       falha: false,
+      persona_id: 2,
       duracaoMs: 1500,
     },
     {
@@ -97,6 +98,7 @@ test("as execuções em lote vêm com o contexto e a duração, na ordem do iní
       ticket_id: 1,
       inicio: "2026-02-10T00:00:00.000Z",
       falha: true,
+      persona_id: null,
       duracaoMs: 0,
     },
     {
@@ -106,6 +108,7 @@ test("as execuções em lote vêm com o contexto e a duração, na ordem do iní
       ticket_id: 2,
       inicio: "2026-02-11T00:00:00.000Z",
       falha: false,
+      persona_id: null,
       duracaoMs: 0,
     },
   ]);

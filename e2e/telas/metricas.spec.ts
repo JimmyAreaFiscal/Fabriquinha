@@ -203,9 +203,9 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   await expect(pagina.locator(".tabela-demandas tbody tr", { hasText: "I-1" }).locator("td").nth(posicao)).toHaveText(
     "4",
   );
-  await expect(pagina.getByRole("columnheader", { name: "Reprovações" })).toBeVisible();
+  await expect(pagina.getByRole("columnheader", { name: "Reprovações", exact: true })).toBeVisible();
   await expect(pagina.getByText("nota: média do Gate do PR")).toBeVisible();
-  await expect(pagina.getByText(/Recusad|Devolu/)).toHaveCount(0);
+  await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
 });
 
 test("Projeto com os 5 cards do mês", async ({ pagina, fabriquinha }) => {

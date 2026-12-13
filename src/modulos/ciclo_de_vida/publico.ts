@@ -66,6 +66,7 @@ export {
   type SkillEmbutida,
 } from "./skills/publico.ts";
 export {
+  type MetricasDaPersona,
   type MetricasDoProcesso,
   type OrigemDosFatos,
   type ParteDoFato,

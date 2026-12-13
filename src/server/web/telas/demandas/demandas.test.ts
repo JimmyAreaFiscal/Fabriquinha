@@ -270,6 +270,54 @@ test("só o ticket com sessão leva ao chat dela, inclusive a sessão de ajustes
   assert.match(aberta, /href="\/sessions\/s%2F3">chat →/);
 });
 
+test("a decisão da revisão integral mostra os defeitos e a conferência da revisão seguinte (CA-9)", () => {
+  const html = pagina(
+    dadosDaPagina({
+      rodadas: [],
+      tickets: [
+        { ref: "I-206.T1", etapa: "revisar_demanda", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+        { ref: "I-206.T2", etapa: "revisar_demanda", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+      ],
+      decisoes: [
+        {
+          ticket: "I-206.T1",
+          gate: "revisar_demanda",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "dois defeitos",
+          defeitos: [
+            { id: "D-1", descricao: "fila <trava>", caso_concreto: "src/a.ts:10 devolve 2", criterio: "CA-3" },
+            { id: "D-2", descricao: "sem validação", caso_concreto: "entrada vazia passa" },
+          ],
+          por: "agente",
+        },
+        {
+          ticket: "I-206.T2",
+          gate: "revisar_demanda",
+          em: EM,
+          persona: null,
+          resultado: "aprovado",
+          conferencia: [
+            { id: "D-1", situacao: "corrigido", como_conferido: "rodei o caso de src/a.ts:10" },
+            { id: "D-2", situacao: "persiste", como_conferido: "entrada vazia ainda passa" },
+          ],
+          por: "agente",
+        },
+      ],
+    }),
+  );
+  assert.match(
+    html,
+    /Defeitos<\/strong><ul><li><strong>D-1<\/strong> \(CA-3\): fila &#60;trava&#62;<div class="dm-caso-concreto">Caso concreto: src\/a\.ts:10 devolve 2<\/div><\/li><li><strong>D-2<\/strong>: sem validação<div class="dm-caso-concreto">Caso concreto: entrada vazia passa/,
+  );
+  assert.match(
+    html,
+    /Conferência<\/strong><ul><li><strong>D-1<\/strong> corrigido: rodei o caso de src\/a\.ts:10<\/li>/,
+  );
+  assert.match(html, /<strong>D-2<\/strong> persiste: entrada vazia ainda passa/);
+});
+
 test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereço público, com decisão, motivo e nota (CA-8, CA-9, CA-11)", () => {
   const html = pagina(
     dadosDaPagina({
@@ -374,7 +422,7 @@ test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereç
   assert.match(r1, /Instrução:<\/strong> refaça/);
   assert.match(
     r1,
-    /Reprovado<\/strong> por Agente: falta teste do caminho de erro<\/div><button [^>]*data-expandir>ler tudo/,
+    /Reprovado<\/strong> por Agente <span class="muted">—<\/span>: falta teste do caminho de erro<\/div><button [^>]*data-expandir>ler tudo/,
   );
   assert.match(
     r1,
@@ -1204,4 +1252,113 @@ test("o cartão de demanda cancelada não diz que aguarda a decisão do Auditor"
     trabalho: [],
   });
   assert.doesNotMatch(html, /aguarda você/);
+});
+
+const DESENVOLVIMENTO = { id: 1, nome: "Desenvolvimento" };
+const REVISAO = { id: 2, nome: "Revisão" };
+const ENCERRAMENTO = { id: 3, nome: "Encerramento" };
+
+const seloEm = (persona: { id: number; nome: string }): string =>
+  `<a class="selo-persona" href="/personas/${String(persona.id)}">${persona.nome}</a>`;
+
+const ticketDaEtapa = (
+  ref: string,
+  etapa: PaginaDaDemanda["tickets"][number]["etapa"],
+  rodada?: string,
+): PaginaDaDemanda["tickets"][number] => ({
+  ref,
+  etapa,
+  estado: "concluido",
+  satisfaz_dependencia: true,
+  elegivel: false,
+  ...(rodada !== undefined && { rodada }),
+});
+
+const execucaoDoTicket = (
+  ticket: string,
+  persona: PaginaDaDemanda["execucoes"][number]["persona"],
+  inicio = EM,
+): PaginaDaDemanda["execucoes"][number] => ({ id: `${ticket}-${inicio}`, ticket, inicio, falha: false, persona });
+
+const demandaComAutoria = (comPersona: boolean): PaginaDaDemanda => {
+  const quem = (persona: { id: number; nome: string }) => (comPersona ? persona : null);
+  return dadosDaPagina({
+    rodadas: [
+      {
+        ref: "I-206.R1",
+        titulo: "Rodada",
+        estado: "gate_pr",
+        pr: { id: "7", url: "https://x/7" },
+        ticket_atual_por_etapa: { encerrar_rodada: "I-206.T5" },
+      },
+    ],
+    tickets: [
+      ticketDaEtapa("I-206.T1", "planejar"),
+      ticketDaEtapa("I-206.T2", "revisar_demanda"),
+      ticketDaEtapa("I-206.T3", "implementar", "I-206.R1"),
+      ticketDaEtapa("I-206.T4", "revisar_rodada", "I-206.R1"),
+      ticketDaEtapa("I-206.T5", "encerrar_rodada", "I-206.R1"),
+    ],
+    execucoes: [
+      execucaoDoTicket("I-206.T1", quem(DESENVOLVIMENTO)),
+      execucaoDoTicket("I-206.T2", quem(REVISAO)),
+      execucaoDoTicket("I-206.T3", quem(DESENVOLVIMENTO)),
+      execucaoDoTicket("I-206.T4", quem(REVISAO)),
+      execucaoDoTicket("I-206.T5", quem(ENCERRAMENTO)),
+    ],
+    decisoes: [
+      { ticket: "I-206.T4", gate: "gate_pr", em: EM, resultado: "aprovado", por: "agente", persona: quem(REVISAO) },
+    ],
+  });
+};
+
+test("o cabeçalho da rodada mostra quem planejou, implementou, revisou e encerrou (CA-5)", () => {
+  const html = pagina(demandaComAutoria(true));
+  const rodada = trecho(html, 'id="I-206.R1"');
+  assert.ok(rodada.includes(`planejou ${seloEm(DESENVOLVIMENTO)}`));
+  assert.ok(rodada.includes(`implementou ${seloEm(DESENVOLVIMENTO)}`));
+  assert.ok(rodada.includes(`revisou ${seloEm(REVISAO)}`));
+  assert.ok(rodada.includes(`encerrou ${seloEm(ENCERRAMENTO)}`));
+});
+
+test("o quadro de autoria mostra quem planejou, revisou a demanda e encerrou (CA-6)", () => {
+  const html = pagina(demandaComAutoria(true));
+  const quadroDeAutoria = html.slice(html.indexOf('class="dm-autoria"'), html.indexOf('class="dm-mesa"'));
+  assert.ok(quadroDeAutoria.includes(`planejou ${seloEm(DESENVOLVIMENTO)}`));
+  assert.ok(quadroDeAutoria.includes(`revisou a demanda ${seloEm(REVISAO)}`));
+  assert.ok(quadroDeAutoria.includes(`encerrou ${seloEm(ENCERRAMENTO)}`));
+});
+
+test("o ticket, o PR e a decisão têm o selo da persona, que leva a /personas/:id (CA-7)", () => {
+  const html = pagina(demandaComAutoria(true));
+  const implementar = trecho(html, 'id="I-206.T3"');
+  assert.ok(implementar.includes(seloEm(DESENVOLVIMENTO)));
+  const linhaDoPR = html.slice(html.indexOf("PR #7"), html.indexOf("dm-autoria-rodada"));
+  assert.ok(linhaDoPR.includes(seloEm(ENCERRAMENTO)));
+  const decisaoDaRevisao = trecho(html, 'id="I-206.T4"');
+  assert.ok(decisaoDaRevisao.includes(`por Agente ${seloEm(REVISAO)}`));
+});
+
+test("a persona do ticket é a da última execução e várias personas no mesmo papel saem sem repetição", () => {
+  const p = demandaComAutoria(true);
+  const html = pagina({
+    ...p,
+    tickets: [...p.tickets, ticketDaEtapa("I-206.T6", "implementar", "I-206.R1")],
+    execucoes: [
+      ...p.execucoes,
+      execucaoDoTicket("I-206.T3", REVISAO, "2026-11-06T10:00:00.000Z"),
+      execucaoDoTicket("I-206.T6", REVISAO),
+    ],
+  });
+  assert.ok(trecho(html, 'id="I-206.T3"').includes(seloEm(REVISAO)));
+  assert.ok(html.includes(`implementou ${seloEm(REVISAO)}</span>`));
+});
+
+test("sem persona a página mostra — nos lugares da persona e carrega sem erro (CA-8)", () => {
+  const html = pagina(demandaComAutoria(false));
+  assert.doesNotMatch(html, /selo-persona/);
+  assert.ok(html.includes('planejou <span class="muted">—</span>'));
+  assert.ok(html.includes('encerrou <span class="muted">—</span>'));
+  assert.ok(html.includes('por Agente <span class="muted">—</span>'));
+  assert.doesNotThrow(() => pagina(dadosDaPagina()));
 });

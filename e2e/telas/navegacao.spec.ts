@@ -73,6 +73,7 @@ test("/, /entrar e /demandas levam a /home; o menu com Início, sem Demandas, ab
     "Métricas",
     "Histórico",
     "Ambientes",
+    "Personas",
     "Configuração",
   ]);
   // A Simulação e a Avaliação saíram (ticket 02): os endereços delas não são de nenhuma página.

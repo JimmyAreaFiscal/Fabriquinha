@@ -70,6 +70,18 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     ...(persona?.prompt_base.trim()
       ? [secao("Quem você é", `${persona.nome}, ${persona.papel}\n\n${persona.prompt_base}`)]
       : []),
+    ...(c.memoria && c.memoria.indice.length > 0
+      ? [
+          secao(
+            "Sua memória",
+            [
+              `Seus arquivos de memória, de todos os projetos, estão em ${c.memoria.pasta}. Leia o arquivo quando o tema tocar o trabalho; o que você alterar nessa pasta é descartado.`,
+              "",
+              ...c.memoria.indice.map(({ nome, primeiraLinha }) => `- ${nome} — ${primeiraLinha}`),
+            ].join("\n"),
+          ),
+        ]
+      : []),
     "# Contexto\n",
     [
       `- Projeto: ${c.projeto.nome} (branch base ${c.projeto.branch_base})`,

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { HarnessPi } from "../../apoio-testes/sessoes_de_teste.ts";
 import { PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
+import { CATALOGO_DE_ETAPAS } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
 import { skillsEmbutidasDaEtapa } from "../../src/modulos/ciclo_de_vida/skills/publico.ts";
 import { MotorDasSessoes } from "../../apoio-testes/sessoes_de_teste.ts";
 
@@ -20,6 +21,7 @@ const SONDA = `import { writeFileSync } from "node:fs";
 export default (pi) =>
   pi.on("session_start", (_evento, ctx) => {
     writeFileSync(process.env.FABRIQUINHA_SONDA, ctx.getSystemPrompt());
+    writeFileSync(process.env.FABRIQUINHA_SONDA + ".ferramentas", JSON.stringify(pi.getActiveTools()));
     ctx.shutdown();
   });
 `;
@@ -34,6 +36,7 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       raiz: dir,
       sessao: `fumaca-${etapa}`,
       skills: skillsEmbutidasDaEtapa(etapa).map((skill) => join(PACOTE, "skills", skill)),
+      ferramentas: CATALOGO_DE_ETAPAS[etapa].capacidades.ferramentas,
       modelo: undefined,
       confianca: undefined,
       modo: "autonomo",
@@ -60,6 +63,11 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       assert.ok(sistema.includes(`<name>${skill}</name>`), skill);
       assert.ok(sistema.includes(`<location>${join(PACOTE, "skills", skill, "SKILL.md")}</location>`), skill);
     }
+    const ativas = JSON.parse(readFileSync(`${prompt}.ferramentas`, "utf8")) as string[];
+    const declaradas = CATALOGO_DE_ETAPAS[etapa].capacidades.ferramentas;
+    for (const ferramenta of declaradas) assert.ok(ativas.includes(ferramenta), `${ferramenta} em ${ativas.join()}`);
+    for (const ferramenta of ["Agent", "get_subagent_result", "SubagentWorkflow", "steer_subagent"])
+      assert.equal(ativas.includes(ferramenta), declaradas.includes(ferramenta), `${ferramenta} em ${ativas.join()}`);
   });
 }
 
