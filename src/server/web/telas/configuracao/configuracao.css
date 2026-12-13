@@ -59,25 +59,25 @@
   gap: 2px;
 }
 .menu-config .rotulo {
-  margin: var(--s-3) var(--s-2) var(--s-1);
+  margin: var(--s-4) 10px 6px;
+}
+.menu-config .rotulo:first-child {
+  margin-top: 0;
 }
 .menu-config a {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 7px var(--s-3);
+  gap: var(--s-2);
+  padding: 7px 10px;
   border-radius: var(--r-md);
-  font-size: var(--fs-sm);
-  color: var(--mudo);
+  font-size: var(--fs-ui);
+  color: var(--texto-2);
 }
-.menu-config a:hover {
-  color: var(--texto);
-  background: var(--painel);
-}
+.menu-config a:hover,
 .menu-config a[aria-current="page"] {
   color: var(--texto);
-  background: var(--painel);
-  box-shadow: inset 2px 0 0 var(--acento);
+  background: var(--realce);
 }
 .menu-config .novo {
   color: var(--link);
@@ -98,20 +98,67 @@
   width: 104px;
 }
 .conjunto-ambiente {
-  margin-top: var(--s-5);
+  margin-top: var(--s-6);
+}
+.conjunto-ambiente .tabela :is(th, td) {
+  padding-inline: 5px;
+  white-space: nowrap;
+}
+.conjunto-ambiente .tabela td.corta {
+  max-width: 10ch;
+}
+.conjunto-ambiente .tabela .btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--fs-sm);
+}
+.painel-config .rodape-form {
+  justify-content: flex-end;
+}
+.painel-config .grupo h3 {
+  font-size: var(--fs-sm);
+  color: var(--texto);
+  text-transform: none;
+  letter-spacing: 0;
+  margin-bottom: var(--s-3);
+}
+.painel-config .grupo h3 .nota {
+  color: var(--mudo);
+}
+.painel-config .grupo + .grupo {
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--borda);
+}
+.painel-config .campo > select {
+  max-width: 320px;
 }
 .agendador {
-  display: grid;
-  grid-template-columns: auto repeat(3, auto) minmax(0, 1fr) auto;
-  gap: var(--s-3) var(--s-5);
-  align-items: end;
-  padding: var(--s-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-4) var(--s-5);
+}
+.painel-config .agendador.superficie {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+}
+.agendador .chave {
+  flex-basis: 100%;
+  padding-bottom: var(--s-4);
+  border-bottom: 1px solid var(--borda);
+}
+.agendador .status-ag {
+  flex: 1 0 auto;
+  align-self: center;
+  padding-top: 18px;
 }
 .trilho-chave {
   width: 40px;
   height: 22px;
   border-radius: 11px;
-  background: var(--borda);
+  background: var(--borda-forte);
   position: relative;
   transition: background 0.15s;
   flex: none;
@@ -202,8 +249,7 @@
   color: var(--mudo);
 }
 .modelos-grade select {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
 }
 .modelos-grade select.padrao {
   color: var(--mudo);
@@ -227,14 +273,6 @@
 }
 .num-campo.erro input {
   border-color: var(--perigo);
-}
-@container pagina (max-width: 1100px) {
-  .agendador {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .agendador .chave {
-    grid-column: 1 / -1;
-  }
 }
 @container pagina (max-width: 1052px) {
   .config {
