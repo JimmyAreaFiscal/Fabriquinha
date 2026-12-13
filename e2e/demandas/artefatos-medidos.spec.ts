@@ -179,7 +179,7 @@ test("CA-1 a CA-3: o HTML do desenho abre na caixa; só rolar até o fim marca a
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
   const caixa = pagina.locator("dialog[open]");
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho alto" })).toBeVisible();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(abertura("desenho_solucao", "html"));
 
@@ -187,7 +187,7 @@ test("CA-1 a CA-3: o HTML do desenho abre na caixa; só rolar até o fim marca a
   await expect(caixa).toHaveCount(0);
   expect(eventosGravados(fabriquinha.raiz)).not.toContain(fim("desenho_solucao", "html"));
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect.poll(() => contar(eventosGravados(fabriquinha.raiz), abertura("desenho_solucao", "html"))).toBe(2);
   await caixa.frameLocator("iframe").locator("#fim").scrollIntoViewIfNeeded();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("desenho_solucao", "html"));
@@ -198,7 +198,7 @@ test("CA-4 e CA-8: o HTML que cabe na caixa e os dados que ela rola chegam ao fi
   semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
 
-  await pagina.getByRole("button", { name: "Aula do código · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Aula do código · demanda"]').click();
   await expect
     .poll(() => eventosGravados(fabriquinha.raiz))
     .toEqual(expect.arrayContaining([abertura("aula_codigo", "html"), fim("aula_codigo", "html")]));
@@ -301,11 +301,11 @@ test("CA-1 a CA-7 nas Métricas: o que foi aberto e lido aparece por tipo de art
   projeto(fabriquinha.raiz);
   semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await pagina.locator("dialog[open]").frameLocator("iframe").locator("#fim").scrollIntoViewIfNeeded();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("desenho_solucao", "html"));
   await pagina.keyboard.press("Escape");
-  await pagina.getByRole("button", { name: "Aula do código · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Aula do código · demanda"]').click();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("aula_codigo", "html"));
 
   await pagina.goto(`${fabriquinha.base}/metrics`);
@@ -368,7 +368,7 @@ test("CA-12: com a rota de eventos falhando, o HTML, o vídeo e o PR abrem como 
   await pagina.context().route(ENDERECO_DO_PR, (rota) => rota.fulfill({ status: 200, body: "<p>PR</p>" }));
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   const caixa = pagina.locator("dialog[open]");
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho alto" })).toBeVisible();
   await pagina.keyboard.press("Escape");
@@ -396,7 +396,7 @@ test("CA-13: baixar o HTML da caixa entrega o arquivo original, com o mesmo SHA-
   projeto(fabriquinha.raiz);
   const { shaDoHtmlAlto } = semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect(
     pagina.locator("dialog[open]").frameLocator("iframe").getByRole("heading", { name: "Desenho alto" }),
   ).toBeVisible();
