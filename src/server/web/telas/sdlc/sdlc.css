@@ -66,3 +66,194 @@
     justify-self: start;
   }
 }
+.topo-das-etapas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  margin-bottom: var(--s-6);
+}
+.topo-das-etapas p {
+  margin: 0;
+  font-size: var(--fs-ui);
+}
+.topo-das-etapas [role="status"] {
+  margin-right: auto;
+}
+.legenda-das-skills {
+  display: flex;
+  gap: var(--s-4);
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.legenda-das-skills > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legenda-das-skills i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.amostra-do-padrao {
+  border: 1px solid var(--borda-forte);
+}
+.amostra-do-projeto {
+  background: var(--acento-suave);
+  border: 1px solid var(--acento);
+}
+.cabeca-das-etapas,
+.linha-da-etapa {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  padding: 14px var(--s-5);
+}
+.cabeca-das-etapas {
+  padding-block: 10px;
+  font-size: 12px;
+  font-weight: var(--w-medio);
+  color: var(--mudo);
+  border-bottom: 1px solid var(--borda);
+}
+.cabeca-das-etapas > span:nth-child(1),
+.nome-da-etapa {
+  flex: none;
+  width: 150px;
+}
+.cabeca-das-etapas > span:nth-child(2),
+.persona-da-etapa {
+  flex: none;
+  width: 190px;
+}
+.cabeca-das-etapas > span:nth-child(3),
+.modelo-da-etapa {
+  flex: none;
+  width: 190px;
+}
+.cabeca-das-etapas > span:nth-child(4),
+.skills-da-etapa {
+  flex: 1;
+  min-width: 0;
+}
+.cabeca-das-etapas > span:nth-child(4) {
+  margin-right: 80px;
+}
+.etapa-do-projeto + .etapa-do-projeto {
+  border-top: 1px solid var(--borda);
+}
+.nome-da-etapa {
+  font-weight: var(--w-medio);
+}
+.persona-da-etapa {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--texto);
+}
+a.persona-da-etapa:hover {
+  text-decoration: underline;
+}
+.persona-da-etapa .avatar-persona {
+  width: 24px;
+  height: 24px;
+}
+.modelo-da-etapa {
+  overflow: hidden;
+  font-size: var(--fs-ui);
+  color: var(--texto-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.skills-da-etapa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--fs-ui);
+}
+.chip-da-skill {
+  padding: 3px var(--s-2);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--texto-2);
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--r-sm);
+}
+.chip-da-skill.skill-do-projeto {
+  background: var(--acento-suave);
+  border-color: var(--acento);
+}
+.btn.botao-ajustar {
+  flex: none;
+  height: 30px;
+  padding: 0 var(--s-3);
+  color: var(--texto-2);
+  border-color: var(--borda);
+}
+.btn.botao-ajustar[aria-expanded="true"] {
+  color: var(--texto);
+  background: var(--realce);
+}
+.ajuste-da-etapa {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: 0 var(--s-5) var(--s-4) 186px;
+}
+.ajuste-da-etapa p {
+  margin: 0;
+}
+.ajuste-da-etapa ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--s-1) var(--s-4);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-ui);
+}
+.ajuste-da-etapa label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.ajuste-da-etapa input {
+  margin: 0;
+  accent-color: var(--acento);
+}
+.configuracao-sdlc {
+  margin-top: var(--s-8);
+}
+.configuracao-sdlc > h2 {
+  margin-bottom: var(--s-3);
+}
+@container pagina (max-width: 860px) {
+  .cabeca-das-etapas {
+    display: none;
+  }
+  .linha-da-etapa {
+    flex-wrap: wrap;
+    gap: var(--s-2) var(--s-4);
+  }
+  .nome-da-etapa,
+  .skills-da-etapa {
+    flex-basis: 100%;
+  }
+  .persona-da-etapa,
+  .modelo-da-etapa {
+    width: auto;
+  }
+  .ajuste-da-etapa {
+    padding-left: var(--s-5);
+  }
+}
+.topo-das-etapas,
+.etapas-do-projeto {
+  line-height: normal;
+}

@@ -34,7 +34,7 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
 
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
   await menu.getByRole("link", { name: "loja" }).click();
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Projeto");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await abas.getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(/\/projects\/loja\/heatmap$/);
@@ -42,7 +42,7 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await expect.poll(() => visitasComFim(eventos)).toContain(visitaDaPagina(eventos, "heatmap"));
   await pagina.goBack();
   await expect(pagina).toHaveURL(/\/projects\/loja$/);
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Projeto");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   await menu.getByRole("link", { name: "Métricas" }).click();
   await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
 

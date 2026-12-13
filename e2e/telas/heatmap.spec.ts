@@ -94,7 +94,7 @@ const matiz = async (pagina: Page, caminho: string): Promise<number> => {
   return Number(/hsl\((\d+(?:\.\d+)?)/.exec(estilo ?? "")?.[1]);
 };
 
-test("CA-1 e CA-2: a página Projetos tem as abas Demandas (ativa) e Heatmap, que leva a /projects/fabriquinha/heatmap", async ({
+test("CA-1 e CA-2: a página do projeto tem as abas Demandas (ativa) e Heatmap, que leva a /projects/fabriquinha/heatmap", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -103,7 +103,7 @@ test("CA-1 e CA-2: a página Projetos tem as abas Demandas (ativa) e Heatmap, qu
   await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha" }).click();
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveCount(6);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
 
   await abas.getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
@@ -207,7 +207,7 @@ test("CA-12: a URL do heatmap digitada direto abre a aba Heatmap com a raiz list
   fabriquinhaComHistorico(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
   await expect(pagina.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
-  await expect(pagina.getByLabel("Projeto", { exact: true })).toHaveValue("fabriquinha");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("fabriquinha");
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
 });
 
@@ -242,10 +242,10 @@ test("CA-14: repositório sumido ou sem a branch base mostra o erro com o motivo
 
   await pagina.getByRole("navigation", { name: "Abas do projeto" }).getByRole("link", { name: "Demandas" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sumido`);
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveCount(6);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
 
-  await pagina.goto(`${fabriquinha.base}/projects/sumido/heatmap`);
-  await pagina.getByLabel("Projeto", { exact: true }).selectOption("sem-base");
+  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "sem-base" }).click();
+  await pagina.getByRole("navigation", { name: "Abas do projeto" }).getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sem-base/heatmap`);
   await expect(pagina.getByRole("alert")).toContainText("a branch base main não existe");
 });

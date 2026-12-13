@@ -1,10 +1,12 @@
-// Aba Heatmap da página do projeto (F7 §4.4) como funções puras: o cabeçalho com a janela, a árvore de pastas e arquivos
-// com a cor de calor e o detalhe de cada arquivo. Tudo o que vem do git passa por `escapar`. O DOM e a rede ficam em
-// heatmap-montar.ts.
+/**
+ * Aba Heatmap da página do projeto (F7 §4.4) como funções puras: o cabeçalho com a janela, a árvore de pastas e arquivos
+ * com a cor de calor e o detalhe de cada arquivo. Tudo o que vem do git passa por `escapar`. O DOM e a rede ficam em
+ * heatmap-montar.ts.
+ */
+import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { Heatmap } from "../../../system/api/contrato/projeto.ts";
 import { escapar, plural } from "../../apresentacao/render.ts";
-import type { ProjetoListado } from "../configuracao/configuracao.ts";
-import { abas, caminhoDoProjeto, seletor } from "../projeto/projeto.ts";
+import { topoDoProjeto } from "../projeto/projeto.ts";
 
 type NoDoHeatmap = Heatmap["raiz"];
 type CommitDoHeatmap = Heatmap["commits"][string];
@@ -12,8 +14,6 @@ type CommitDoHeatmap = Heatmap["commits"][string];
 /** Nó que se sabe pasta (tem `filhos`) ou arquivo (tem `commits`). */
 type Pasta = NoDoHeatmap & { filhos: NoDoHeatmap[] };
 type Arquivo = NoDoHeatmap & { commits: string[] };
-
-export const caminhoDoHeatmap = (nome: string): string => `${caminhoDoProjeto(nome)}/heatmap`;
 
 /** De 0 (sem alterações) a 1 (o total do projeto), em escala logarítmica: poucos arquivos quentes não apagam os demais. */
 /** @testes função pura da tela, testada sem montar o DOM */
@@ -69,24 +69,24 @@ export function conteudo(raiz: NoDoHeatmap, caminho: string, total: number, comm
   }</div>`;
 }
 
-/** O seletor e as abas, com a Heatmap ativa: o topo de qualquer estado da aba. */
-export const topoDoHeatmap = (projetos: readonly ProjetoListado[], nome: string): string =>
-  `<div class="seletor-linha"><h1>Projeto</h1>${seletor(projetos, nome)}</div>${abas(nome, "heatmap")}`;
+/** O topo do projeto com a aba Heatmap ativa e o aviso de que o git está sendo lido. */
+export const heatmapEmLeitura = (nome: string, mes: MetricasDoMes): string =>
+  `${topoDoProjeto(nome, mes, "heatmap")}<p class="muted">Lendo o git…</p>`;
 
 /** A aba `/projects/:projeto/heatmap`: o cabeçalho com a janela, a branch e o total, e a raiz do repositório. */
-export function paginaDoHeatmap(projetos: readonly ProjetoListado[], nome: string, heatmap: Heatmap): string {
+export function paginaDoHeatmap(nome: string, mes: MetricasDoMes, heatmap: Heatmap): string {
   const { branch, desde, ate, raiz } = heatmap;
-  return `${topoDoHeatmap(projetos, nome)}
+  return `${topoDoProjeto(nome, mes, "heatmap")}
   <div class="hm-cabeca">
     <span>Janela <strong>${dia(desde)}</strong> a <strong>${dia(ate)}</strong></span>
     <span>branch <strong class="hm-branch">${escapar(branch)}</strong></span>
     <span><strong>${plural(raiz.alteracoes, "alteração", "alterações")}</strong> no projeto</span>
     <span class="hm-legenda">frio <i class="hm-frio"></i><i class="hm-morno"></i><i class="hm-quente"></i> quente</span>
   </div>
-  ${raiz.alteracoes === 0 ? '<p class="muted">Nenhuma alteração nos últimos 12 meses</p>' : ""}
+  ${raiz.alteracoes === 0 ? '<p class="hm-vazio">Nenhuma alteração nos últimos 12 meses</p>' : ""}
   <div class="hm-arvore" data-arvore>${linhas((raiz as Pasta).filhos, raiz.alteracoes)}</div>`;
 }
 
 /** O erro do git (repositório ou branch ausente) sob as abas, com o motivo e o que corrigir como o servidor os mandou. */
-export const erroDoHeatmap = (projetos: readonly ProjetoListado[], nome: string, mensagem: string): string =>
-  `${topoDoHeatmap(projetos, nome)}<div class="hm-erro" role="alert"><strong>Não foi possível montar o heatmap.</strong><p>${escapar(mensagem)}</p></div>`;
+export const erroDoHeatmap = (nome: string, mes: MetricasDoMes, mensagem: string): string =>
+  `${topoDoProjeto(nome, mes, "heatmap")}<div class="hm-erro" role="alert"><strong>Não foi possível montar o heatmap.</strong><p>${escapar(mensagem)}</p></div>`;

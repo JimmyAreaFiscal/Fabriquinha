@@ -1,10 +1,13 @@
-import type { TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { semearDemandaConcluida, semearDemandaOciosa, semearDemandas } from "../demandas-apoio.ts";
 import { PENDENCIAS_ESPERADAS, semearPendencias } from "../pendencias-apoio.ts";
 import { expect, fotografar, projeto, test } from "../apoio.ts";
 
-test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o Arquivar concluídas", async ({
+const filtro = (pagina: Page) => pagina.getByRole("group", { name: "Filtrar demandas" });
+const linhas = (pagina: Page) => pagina.locator("[data-demanda]");
+
+test("a aba Demandas: a lista enxuta com a situação de cada demanda, o filtro lembrado e o Arquivar concluídas", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -20,42 +23,28 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   await pagina.reload();
   await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "loja" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
-  const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
-  await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveCount(6);
-  const contagem = pagina.locator(".contagem");
-  await expect(contagem).toHaveText("3 em andamento · 1 concluída · 0 arquivadas · 0 canceladas");
-
-  const linhas = pagina.locator(".pista-item");
-  await expect(linhas.locator(".titulo")).toHaveText(["Demanda I-208", "Demanda I-207", "Demanda I-206"]);
-  const i208 = pagina.locator('[data-demanda="I-208"]');
-  await expect(i208.getByRole("list", { name: "Fases da demanda I-208" }).locator('[aria-current="step"]')).toHaveText(
-    "Aprovação da demanda",
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveText(
+    /^[A-ZÇ][a-zç]+ · US\$ [\d,.]+ · \d+ PRs? mergeados?$/,
   );
-  await expect(i208).toHaveClass(/aguarda/);
-  const i207 = pagina.locator('[data-demanda="I-207"]');
-  await expect(i207).toHaveClass(/falha/);
-  await expect(i207.locator(".bloqueia")).toHaveText("bloqueada por I-206");
+  await expect(pagina.getByRole("link", { name: "Configurar" })).toHaveAttribute("href", "/config?projeto=loja");
+  const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
+  await expect(abas.getByRole("link")).toHaveText(["Demandas", "Etapas e agentes", "Heatmap"]);
+  await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
+  await expect(filtro(pagina).getByRole("button")).toHaveText(["Em andamento · 3", "Concluídas · 1", "Canceladas · 0"]);
+  await expect(filtro(pagina).getByRole("button", { name: /Em andamento/ })).toHaveAttribute("aria-pressed", "true");
 
-  const i206 = pagina.locator('[data-demanda="I-206"]');
-  const rodadas = i206.locator(".pista-rodada");
-  await expect(rodadas).toHaveCount(2);
-  await expect(rodadas.nth(0)).toContainText("I-206.R1");
-  await expect(rodadas.nth(0).getByRole("link", { name: "PR #7" })).toHaveAttribute("href", "https://exemplo.com/pr/7");
-  await expect(rodadas.nth(0).locator('[aria-current="step"]')).toHaveText("Aprovação do PR");
-  await expect(rodadas.nth(1).locator('[aria-current="step"]')).toHaveText("Desenvolvimento");
-  await expect(rodadas.nth(1).getByRole("list")).toHaveClass(/rodando/);
-
-  const tickets = i206.locator(".gaveta tr");
-  await expect(tickets).toHaveCount(3);
-  await expect(tickets.nth(2)).toContainText("implementação");
-  await expect(tickets.nth(2)).toContainText("I-206.T3");
-  await expect(tickets.nth(2)).toContainText("em execução");
-  await expect(tickets.nth(2)).toContainText("claude-bridge / claude-sonnet-5-5");
-  await i206.locator(".pista-linha .sub").click();
-  await expect(tickets.first()).toBeHidden();
-  await i206.getByRole("button", { name: "Tickets de I-206" }).click();
-  await expect(tickets.first()).toBeVisible();
+  const emAndamento = pagina.getByRole("region", { name: "Em andamento" }).locator("[data-demanda]");
+  await expect(emAndamento.locator(".titulo-da-demanda")).toHaveText([
+    "Demanda I-208",
+    "Demanda I-207",
+    "Demanda I-206",
+  ]);
+  await expect(emAndamento.nth(0).locator(".situacao-da-demanda")).toHaveAttribute("data-pendencia", "gate_humano");
+  await expect(emAndamento.nth(1).locator(".situacao-da-demanda")).toHaveAttribute("data-pendencia", "item_bloqueado");
+  await expect(emAndamento.nth(1).locator(".situacao-da-demanda")).toHaveText(/^Reabrir o ticket T\d/);
+  await expect(emAndamento.nth(2).locator(".progresso-da-demanda")).toHaveText("2/3");
+  await expect(pagina.locator(".concluidas-recentes [data-demanda]")).toHaveText([/I-217/]);
 
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -64,116 +53,111 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
-  await pagina.getByLabel("Mostrar concluídas").check();
-  await expect(linhas).toHaveCount(4);
-  await expect(pagina.locator('[data-demanda="I-217"]')).toContainText(/concluída em \d\d\/\d\d/);
+  await emAndamento.nth(0).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-208`);
+  await pagina.goBack();
+
+  await pagina.getByRole("button", { name: "Ver as 1 →" }).click();
+  await expect(filtro(pagina).getByRole("button", { name: /Concluídas/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(linhas(pagina)).toHaveCount(1);
+  await expect(pagina.locator('[data-demanda="I-217"]')).toContainText(/0 rodadas\s*\d\d\/\d\d/);
   await pagina.reload();
-  await expect(pagina.getByLabel("Mostrar concluídas")).toBeChecked();
-  await expect(linhas).toHaveCount(4);
+  await expect(filtro(pagina).getByRole("button", { name: /Concluídas/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(linhas(pagina)).toHaveCount(1);
 
   await pagina.getByRole("button", { name: "Arquivar concluídas" }).click();
   const caixa = pagina.getByRole("dialog", { name: "Arquivar concluídas" });
   await expect(caixa).toContainText(
-    '1 demanda concluída de loja será arquivada. Ela sai desta lista e continua acessível em "Mostrar arquivadas". Nada é apagado.',
+    '1 demanda concluída de loja será arquivada. Ela sai desta lista e continua acessível em "Arquivadas". Nada é apagado.',
   );
   await caixa.getByRole("button", { name: "Arquivar" }).click();
   await expect(caixa).toBeHidden();
-  await expect(contagem).toHaveText("3 em andamento · 0 concluídas · 1 arquivada · 0 canceladas");
-  await expect(linhas).toHaveCount(3);
+  await expect(filtro(pagina).getByRole("button")).toHaveText([
+    "Em andamento · 3",
+    "Concluídas · 0",
+    "Canceladas · 0",
+    "Arquivadas · 1",
+  ]);
+  await expect(pagina.locator(".lista-vazia-do-projeto")).toHaveText("Nenhuma demanda concluída.");
   await expect(pagina.getByRole("button", { name: "Arquivar concluídas" })).toBeDisabled();
-  await pagina.getByLabel("Mostrar arquivadas").check();
-  await expect(pagina.locator('[data-demanda="I-217"]')).toContainText(/arquivada em \d\d\/\d\d/);
+  await filtro(pagina)
+    .getByRole("button", { name: /Arquivadas/ })
+    .click();
+  await expect(linhas(pagina)).toHaveCount(1);
+  await expect(pagina.locator('[data-demanda="I-217"]')).toBeVisible();
   expect(erros).toEqual([]);
 });
 
-test("ticket sem título mostra a etapa, Ajustes do PR que não houve não quebra a linha, e a lista se atualiza sozinha", async ({
-  pagina,
-  fabriquinha,
-}) => {
+test("a lista se atualiza sozinha e o filtro com o foco o mantém no redesenho", async ({ pagina, fabriquinha }) => {
   projeto(fabriquinha.raiz);
   semearDemandas(fabriquinha.raiz);
-  semearDemandaConcluida(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  const i206 = pagina.locator('[data-demanda="I-206"]');
-  await expect(i206.locator(".gaveta .titulo-cel")).toHaveText(["Implementar", "Encerrar a rodada", "Implementar"]);
-  await expect(pagina.locator("main")).not.toContainText("sem título");
-
-  const ajustes = (linha: string) => pagina.getByRole("list", { name: linha }).getByRole("listitem").nth(8);
-  await expect(ajustes("Fases da rodada I-206.R1")).toHaveClass("passo");
-  await pagina.getByLabel("Mostrar concluídas").check();
-  await expect(ajustes("Fases da demanda I-217")).toHaveClass("passo pulada");
-
-  const linhas = pagina.locator(".pista-item");
-  await expect(linhas).toHaveCount(4);
+  await expect(linhas(pagina)).toHaveCount(3);
+  await filtro(pagina)
+    .getByRole("button", { name: /Em andamento/ })
+    .focus();
   semearDemandaOciosa(fabriquinha.raiz);
-  await expect(linhas).toHaveCount(5, { timeout: 10_000 });
-  await expect(pagina.locator(".contagem")).toHaveText("4 em andamento · 1 concluída · 0 arquivadas · 0 canceladas");
+  await expect(linhas(pagina)).toHaveCount(4, { timeout: 10_000 });
+  await expect(filtro(pagina).getByRole("button", { name: /Em andamento/ })).toHaveText("Em andamento · 4");
+  await expect(filtro(pagina).getByRole("button", { name: /Em andamento/ })).toBeFocused();
 });
 
-test("Mostrar canceladas traz a cancelada, apagada, com as rodadas onde pararam", async ({ pagina, fabriquinha }) => {
+test("Canceladas traz a cancelada, que sai das em andamento", async ({ pagina, fabriquinha }) => {
   projeto(fabriquinha.raiz);
   semearDemandas(fabriquinha.raiz);
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   banco.exec("UPDATE processo_demanda SET estado = 'cancelada' WHERE demanda_id = 'I-207'");
   banco.close();
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".contagem")).toHaveText("2 em andamento · 0 concluídas · 0 arquivadas · 1 cancelada");
-  const i207 = pagina.locator('[data-demanda="I-207"]');
-  await expect(i207).toHaveCount(0);
-  await pagina.getByLabel("Mostrar canceladas").check();
-  await expect(i207).toContainText(/cancelada em \d\d\/\d\d/);
-  await expect(i207).toHaveClass(/cancelada/);
-  await expect(i207.locator(".pista-rodada").getByRole("list")).toHaveClass(/cancelada/);
+  await expect(filtro(pagina).getByRole("button")).toHaveText(["Em andamento · 2", "Concluídas · 0", "Canceladas · 1"]);
+  await expect(pagina.locator('[data-demanda="I-207"]')).toHaveCount(0);
+  await filtro(pagina)
+    .getByRole("button", { name: /Canceladas/ })
+    .click();
+  await expect(linhas(pagina)).toHaveCount(1);
+  await expect(pagina.locator('[data-demanda="I-207"]')).toHaveAttribute("href", "/demandas/I-207");
 });
 
-test("/projects volta ao último visto; o heatmap e a Configuração SDLC abrem", async ({ pagina, fabriquinha }) => {
+test("/projects volta ao último visto; as abas Etapas e agentes e Heatmap abrem", async ({ pagina, fabriquinha }) => {
   projeto(fabriquinha.raiz);
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('site', '/nao/existe/site', 'main', 'github', 'site')`);
   banco.close();
+  const menu = pagina.getByRole("navigation", { name: "Páginas" });
+  const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await pagina.goto(`${fabriquinha.base}/projects`);
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.getByLabel("Projeto", { exact: true })).toHaveValue("loja");
-  await expect(pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "loja" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await expect(pagina.getByRole("button", { name: /Registrar necessidade/ })).toHaveCount(0);
-  await expect(pagina.locator(".vazio")).toHaveText("Nenhuma demanda.");
+  await expect(menu.getByRole("link", { name: "loja" })).toHaveAttribute("aria-current", "page");
+  await expect(pagina.getByRole("button", { name: /Registrar necessidade|Nova demanda/ })).toHaveCount(0);
+  await expect(pagina.locator(".lista-vazia-do-projeto")).toHaveText("Nenhuma demanda em andamento.");
 
-  await pagina.getByLabel("Projeto", { exact: true }).selectOption("site");
+  await menu.getByRole("link", { name: "site" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/site`);
-  await expect(pagina.getByRole("link", { name: "Configuração SDLC", exact: true })).toHaveAttribute(
-    "href",
-    "/projects/site/sdlc",
-  );
+  await expect(abas.getByRole("link", { name: "Etapas e agentes" })).toHaveAttribute("href", "/projects/site/sdlc");
   await pagina.goto(`${fabriquinha.base}/projects`);
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/site`);
-  await pagina.getByLabel("Projeto", { exact: true }).selectOption("loja");
 
-  await expect(pagina.getByRole("link", { name: "Configuração SDLC", exact: true })).toHaveAttribute(
-    "href",
-    "/projects/loja/sdlc",
-  );
-  await pagina.getByRole("link", { name: "Configuração SDLC", exact: true }).click();
+  await menu.getByRole("link", { name: "loja" }).click();
+  await abas.getByRole("link", { name: "Etapas e agentes" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja/sdlc`);
+  await expect(abas.getByRole("link", { name: "Etapas e agentes" })).toHaveAttribute("aria-current", "page");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   await pagina.goBack();
 
-  const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await abas.getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja/heatmap`);
   await expect(pagina.locator("[data-arvore]")).toBeVisible();
 });
 
-test("a página do Projeto mostra as seis Pendências do cenário, cada uma com o mesmo item e o mesmo tipo do Início", async ({
+test("a página do Projeto mostra as Pendências do cenário, uma por demanda, com o mesmo item e o mesmo tipo do Início", async ({
   pagina,
   fabriquinha,
 }) => {
   semearPendencias(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".pendencias li")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  await expect(pagina.locator("[data-pendencia]")).toHaveCount(PENDENCIAS_ESPERADAS.length);
   for (const { item, tipo } of PENDENCIAS_ESPERADAS) {
-    await expect(pagina.locator(`.pendencias li[data-pendencia="${tipo}"][data-item="${item}"]`)).toHaveCount(1);
+    await expect(pagina.locator(`[data-pendencia="${tipo}"][data-item="${item}"]`)).toHaveCount(1);
   }
 });

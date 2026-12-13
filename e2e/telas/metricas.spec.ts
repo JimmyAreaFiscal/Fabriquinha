@@ -196,18 +196,12 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
 });
 
-test("Projeto com os 5 cards do mês", async ({ pagina, fabriquinha }) => {
+test("Projeto com o resumo do mês numa linha: o mês, o custo e os PRs mergeados", async ({ pagina, fabriquinha }) => {
   semear(fabriquinha.raiz);
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveText([
-    /US\$ 60,00\s*1 execução/,
-    /60,5 mil\s*60,0 mil entrada · 500 saída · 0 cache/,
-    /0 \/ 0\s*registradas \/ concluídas/,
-    /0 \/ 0\s*criados \/ concluídos/,
-    /0 \/ 0\s*abertos \/ mergeados/,
-    /0 \/ 0\s*linhas alteradas \/ adicionadas/,
-  ]);
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveText("Outubro · US$ 60,00 · 0 PRs mergeados");
+  await expect(pagina.locator(".kpis-mes")).toHaveCount(0);
 });
 
 test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo texto no card, no nível e na demanda", async ({
