@@ -40,6 +40,7 @@ import { type Heatmap, heatmapDo } from "../../historico/publico.ts";
 import {
   conferirProjeto,
   type LeituraDoPR,
+  lerLogDoCheckFalho,
   lerPR,
   type OpcoesVerificacao,
   type ProblemasDoPR,
@@ -147,10 +148,14 @@ export interface RepositorioDoProjeto {
     pedido: PedidoDeCommit,
     limiteMs?: number,
   ): Promise<Commit>;
-  /** O que o Espaço da rodada mudou contra a branch da demanda, lido no clone (o diff da revisão da rodada). */
+  /**
+   * O que o Espaço mudou contra a branch base dele, lido no clone (o diff da revisão da rodada); com `desde`, contra esse
+   * commit (o diff da revisão integral).
+   */
   alteracoesDoEspaco(
     projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
     espaco: EspacoDeTrabalho,
+    desde?: string,
   ): Promise<AlteracoesDoEspaco>;
   /**
    * Varre os commits humanos (a falha só vai ao `log`) e publica o PR do Espaço para a base dele; o da rodada empurra a
@@ -174,6 +179,15 @@ export interface RepositorioDoProjeto {
     numero: string,
     espera: EsperaDosChecks,
   ): Promise<ProblemasDoPR>;
+  /**
+   * O log dos passos que falharam do check falho do PR `numero`, baixado agora da hospedagem. ErroExterno quando o CLI
+   * não está autenticado, o log ainda não existe ou a hospedagem recusa.
+   */
+  logDoCheckFalho(
+    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    numero: string,
+    check: ProblemasDoPR["checksFalhos"][number],
+  ): Promise<string>;
   /** Integra o PR da rodada na hospedagem e avança a branch local da demanda; o PR final, só o humano integra. */
   integrarPR(projeto: ProjetoDoEspaco, espaco: EspacoDeTrabalho, log: string): Promise<void>;
   /**
@@ -327,10 +341,10 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       noAmbienteDoEspaco(projeto, espaco, (ambiente) =>
         commitarTicket(banco, ambiente, espaco.pasta, projeto, pedido, limiteMs),
       ),
-    async alteracoesDoEspaco(projeto, espaco) {
+    async alteracoesDoEspaco(projeto, espaco, desde) {
       const ponta = async (branch: string) =>
         (await exigirGit(projeto.raiz_git, "rev-parse", `refs/heads/${branch}`)).trim();
-      const base = await ponta(espaco.base);
+      const base = desde ?? (await ponta(espaco.base));
       const head = await ponta(espaco.branch);
       const diff = (formato: string) => exigirGit(projeto.raiz_git, "diff", "-z", "-M", formato, `${base}...${head}`);
       return { base, head, arquivos: arquivosDe(await diff("--name-status"), await diff("--numstat")) };
@@ -361,6 +375,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       relogioOuEspera !== undefined && "log" in relogioOuEspera
         ? verificarPR(projeto, numero, relogioOuEspera.log, relogioOuEspera.opcoes)
         : lerPR(projeto, numero, relogioOuEspera)) as RepositorioDoProjeto["situacaoDoPR"],
+    logDoCheckFalho: lerLogDoCheckFalho,
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) =>
       noAmbienteDoEspaco(projeto, espacoDaDemanda(projeto, demanda.demanda.id, raiz), (ambiente) =>

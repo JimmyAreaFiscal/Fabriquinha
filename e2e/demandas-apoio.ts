@@ -398,8 +398,8 @@ export function semearDemandaConcluida(raiz: string): void {
   banco.close();
 }
 
-/** A I-218 em encerramento com o PR final verificado, à espera do merge humano na plataforma. */
-export function semearDemandaAguardandoMerge(raiz: string): void {
+/** A I-218 em encerramento com o PR final verificado, à espera do merge humano na plataforma; sem `aguardando`, é a base recém-atualizada, com os checks do PR por passar. */
+export function semearDemandaAguardandoMerge(raiz: string, aguardando = true): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   gravarAgregadoPronto(
     banco,
@@ -414,7 +414,7 @@ export function semearDemandaAguardandoMerge(raiz: string): void {
         branch: "fabriquinha/I-218",
         base: "main",
         sha_verificado: "abc123",
-        aguardando_merge_humano: true,
+        ...(aguardando && { aguardando_merge_humano: true as const }),
         limpeza_pendente: [],
       },
       pull_requests: [
@@ -533,7 +533,7 @@ export async function abrirOChatDoPlanejamento(pagina: Page, { base }: Fabriquin
 export async function abrirOChatDaSessaoDeAjustes(pagina: Page, { base }: Fabriquinha, motivo: string): Promise<void> {
   await pagina.goto(`${base}/demandas/I-215`);
   await pagina.getByLabel(/Motivo/).fill(motivo);
-  await pagina.getByRole("button", { name: "Reprovar PR" }).click();
+  await pagina.getByRole("button", { name: "Pedir ajustes" }).click();
   await pagina.locator("#ajustes-I-215\\.R1").getByRole("link", { name: "Abrir a sessão →" }).click();
   await expect(pagina).toHaveTitle("Chat · Fabriquinha");
 }

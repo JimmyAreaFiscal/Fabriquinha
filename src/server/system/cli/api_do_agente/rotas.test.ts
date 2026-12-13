@@ -1,5 +1,7 @@
-// As rotas de /api/agente/* contra o servidor de verdade e banco real: o token do processo é a única credencial, só alcança
-// o ticket do próprio processo, e o pedido recusado não grava.
+/**
+ * As rotas de /api/agente/* contra o servidor de verdade e banco real: o token do processo é a única credencial, só
+ * alcança o ticket do próprio processo, e o pedido recusado não grava.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -199,6 +201,16 @@ test("revisao decidir lê correcoes do corpo: reprovar a revisão de rodada as a
     motivo: "falta",
     correcoes: [{ titulo: "a", descricao: "b" }],
   });
+  const comDefeitosEConferencia = await pedir("POST", "/api/agente/revisoes", {
+    token,
+    corpo: {
+      ...corpo,
+      defeitos: [{ id: "D-1", descricao: "d", caso_concreto: "c" }],
+      conferencia: [{ id: "D-1", situacao: "corrigido", como_conferido: "rodei" }],
+    },
+  });
+  assert.equal(comDefeitosEConferencia.status, 409);
+  assert.match((comDefeitosEConferencia.json as { mensagem: string }).mensagem, /não leva defeitos nem conferência/);
   const reprovada = await pedir("POST", "/api/agente/revisoes", { token, corpo });
   assert.equal(reprovada.status, 200);
   assert.deepEqual(RespostaRevisaoDecidir.parse(reprovada.json), {

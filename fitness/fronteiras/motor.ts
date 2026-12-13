@@ -161,7 +161,7 @@ function julgarPelasRegrasDeDestino(
 export function listarArquivosDeProducao(src: string): string[] {
   return readdirSync(src, { recursive: true, encoding: "utf8" })
     .filter((arquivo) => /\.tsx?$/.test(arquivo) && !/\.test\.tsx?$/.test(arquivo))
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 const lerFonte = (src: string, arquivo: string): ts.SourceFile =>

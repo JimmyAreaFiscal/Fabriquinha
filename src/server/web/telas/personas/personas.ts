@@ -1,13 +1,11 @@
 /**
- * Personas (MELHORIAS §9) como funções puras: a lista com o formulário de criar e editar, e a página de uma persona com o
- * histórico das trocas e as métricas dela. O DOM e a rede ficam em personas-montar.ts.
+ * Personas (MELHORIAS §9) como funções puras: a lista à esquerda e, à direita, o detalhe da persona escolhida ou o
+ * formulário de criar e editar. O detalhe e as abas ficam em detalhe-da-persona.ts; o DOM e a rede, em personas-montar.ts.
  */
 import type { Persona } from "../../../../modulos/sessoes/publico.ts";
-import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
-import type { PersonaComHistorico } from "../../../system/api/contrato/personas.ts";
-import { diaMes, escapar, hora, nomeDoModelo } from "../../apresentacao/render.ts";
+import { escapar } from "../../apresentacao/render.ts";
 import { EFFORTS, type Erros, idDe, marca } from "../configuracao/configuracao.ts";
-import { tabelaPorPersona } from "../metricas/metricas.ts";
+import { avatarDaPersona, type DadosDaPersona, detalheDaPersona, type AbaDaPersona } from "./detalhe-da-persona.ts";
 
 const CAMPOS_DO_RASCUNHO = ["nome", "papel", "autor_nome", "autor_email", "prompt_base", "modelo", "effort"] as const;
 
@@ -61,6 +59,10 @@ interface OpcoesDoFormulario {
   editando?: Persona;
 }
 
+/** O que o painel à direita mostra: o detalhe da persona escolhida, numa aba, ou o formulário. */
+export type PainelDePersonas =
+  { modo: "detalhe"; dados: DadosDaPersona; aba: AbaDaPersona } | ({ modo: "formulario" } & OpcoesDoFormulario);
+
 function campoDeTexto(
   erros: Erros,
   caminho: string,
@@ -79,58 +81,46 @@ function formularioDePersona({ rascunho, erros, editando }: OpcoesDoFormulario):
   const opcoesDeEffort = EFFORTS.map(
     (nivel) => `<option value="${nivel}"${nivel === rascunho.effort ? " selected" : ""}>${nivel}</option>`,
   );
-  const cancelar = editando ? '<button type="button" class="btn" data-cancelar>Cancelar</button>' : "";
-  return `<form class="form" data-persona novalidate>
-    <div class="grade">
-      ${campoDeTexto(erros, "nome", "nome", "Nome", rascunho.nome, editando ? " readonly" : "")}
-      ${campoDeTexto(erros, "papel", "papel", "Papel", rascunho.papel)}
-      ${campoDeTexto(erros, "autor_git.nome", "autor_nome", "Autor Git · nome", rascunho.autor_nome)}
-      ${campoDeTexto(erros, "autor_git.email", "autor_email", "Autor Git · e-mail", rascunho.autor_email)}
-      ${campoDeTexto(erros, "modelo", "modelo", "Modelo (provedor/nome)", rascunho.modelo, ' placeholder="claude-bridge/claude-opus-5-5"')}
-      <div class="campo${effort.classe}"><label for="${idDe("effort")}">Effort</label><select id="${idDe("effort")}" name="effort"${effort.aria}>${opcoesDeEffort.join("")}</select>${effort.msg}</div>
-      <div class="campo largo${prompt.classe}"><label for="${idDe("prompt_base")}">Prompt base</label><textarea id="${idDe("prompt_base")}" name="prompt_base" rows="6"${prompt.aria}>${escapar(rascunho.prompt_base)}</textarea>${prompt.msg}</div>
-    </div>
-    <div class="rodape-form">${cancelar}<button type="submit" class="btn btn-primario">${editando ? "Salvar persona" : "Cadastrar persona"}</button></div>
-  </form>`;
+  const titulo = editando ? `Editar ${escapar(editando.nome)}` : "Nova persona";
+  return `<section class="painel-da-persona superficie" aria-labelledby="titulo-do-formulario-da-persona">
+    <form class="form formulario-da-persona" data-persona novalidate>
+      <h2 id="titulo-do-formulario-da-persona">${titulo}</h2>
+      <div class="grade">
+        ${campoDeTexto(erros, "nome", "nome", "Nome", rascunho.nome, editando ? " readonly" : "")}
+        ${campoDeTexto(erros, "papel", "papel", "Papel", rascunho.papel)}
+        ${campoDeTexto(erros, "autor_git.nome", "autor_nome", "Autor Git · nome", rascunho.autor_nome)}
+        ${campoDeTexto(erros, "autor_git.email", "autor_email", "Autor Git · e-mail", rascunho.autor_email)}
+        ${campoDeTexto(erros, "modelo", "modelo", "Modelo (provedor/nome)", rascunho.modelo, ' placeholder="claude-bridge/claude-opus-5-5"')}
+        <div class="campo${effort.classe}"><label for="${idDe("effort")}">Effort</label><select id="${idDe("effort")}" name="effort"${effort.aria}>${opcoesDeEffort.join("")}</select>${effort.msg}</div>
+        <div class="campo largo${prompt.classe}"><label for="${idDe("prompt_base")}">Prompt base</label><textarea id="${idDe("prompt_base")}" name="prompt_base" rows="6"${prompt.aria}>${escapar(rascunho.prompt_base)}</textarea>${prompt.msg}</div>
+      </div>
+      <div class="rodape-form"><button type="button" class="btn" data-cancelar>Cancelar</button><button type="submit" class="btn btn-primario">${editando ? "Salvar persona" : "Cadastrar persona"}</button></div>
+    </form>
+  </section>`;
 }
 
-function linhaDaPersona(persona: Persona): string {
-  const { id, nome, papel, autor_git, modelo, effort } = persona;
-  return `<tr><td><a href="/personas/${String(id)}">${escapar(nome)}</a></td><td>${escapar(papel)}</td><td>${escapar(autor_git.nome)} &lt;${escapar(autor_git.email)}&gt;</td><td class="mono">${escapar(modelo.provedor)}/${escapar(modelo.nome)}</td><td>${effort}</td><td><button type="button" class="btn" data-editar="${String(id)}">Editar</button></td></tr>`;
+function itemDaLista(persona: Persona, escolhida: number | undefined): string {
+  const atual = persona.id === escolhida ? ' aria-current="true"' : "";
+  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${avatarDaPersona(persona)}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span><span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span></span></a></li>`;
 }
 
-/** A página `/personas`: as personas cadastradas e o formulário de criar ou editar. */
-export function paginaDePersonas(personas: readonly Persona[], formulario: OpcoesDoFormulario): string {
-  const lista =
+/** A persona marcada na lista: a do detalhe, a que se edita ou, ao cadastrar uma nova, nenhuma. */
+function personaEscolhida(painelEscolhido: PainelDePersonas): number | undefined {
+  if (painelEscolhido.modo === "detalhe") return painelEscolhido.dados.persona.id;
+  return painelEscolhido.editando?.id;
+}
+
+/** As páginas `/personas` e `/personas/:id`: as personas à esquerda e o painel à direita. */
+export function paginaDePersonas(personas: readonly Persona[], painelEscolhido: PainelDePersonas): string {
+  const escolhida = personaEscolhida(painelEscolhido);
+  const listaDePersonas =
     personas.length > 0
-      ? `<div class="rola"><table class="tabela tabela-personas"><thead><tr><th>Nome</th><th>Papel</th><th>Autor Git</th><th>Modelo</th><th>Effort</th><th></th></tr></thead><tbody>${personas.map(linhaDaPersona).join("")}</tbody></table></div>`
-      : '<p class="muted">Nenhuma persona cadastrada.</p>';
-  const titulo = formulario.editando ? `Editar ${escapar(formulario.editando.nome)}` : "Nova persona";
-  return `<div class="cabeca-pagina"><h1>Personas</h1><span class="muted">quem planeja, implementa, revisa e encerra</span></div>${lista}<div class="titulo-secao"><h2>${titulo}</h2></div>${formularioDePersona(formulario)}`;
-}
-
-function linhaDoHistorico({
-  campo,
-  valor_anterior,
-  valor_novo,
-  alterada_em,
-}: PersonaComHistorico["historico"][number]) {
-  return `<tr><td><time datetime="${escapar(alterada_em)}">${diaMes(alterada_em)} ${hora(alterada_em)}</time></td><td><code>${campo}</code></td><td class="corta" title="${escapar(valor_anterior)}">${escapar(valor_anterior)}</td><td>→</td><td class="corta" title="${escapar(valor_novo)}">${escapar(valor_novo)}</td></tr>`;
-}
-
-/** A página `/personas/:id`: os dados, o histórico das trocas e as métricas da persona no período. */
-export function paginaDaPersona(
-  persona: PersonaComHistorico,
-  metricas: MetricasPorPersona[number] | undefined,
-  periodo: { de: string; ate: string },
-): string {
-  const historico =
-    persona.historico.length > 0
-      ? `<div class="rola"><table class="tabela tabela-historico-da-persona"><thead><tr><th>Quando</th><th>Campo</th><th>Antes</th><th></th><th>Depois</th></tr></thead><tbody>${persona.historico.map(linhaDoHistorico).join("")}</tbody></table></div>`
-      : '<p class="muted">Nenhuma alteração desde o cadastro.</p>';
-  const metricasDaPersona = metricas ? tabelaPorPersona([metricas]) : '<p class="muted">Sem métricas no período.</p>';
-  return `<div class="cabeca-pagina"><h1>${escapar(persona.nome)}</h1><span class="muted">${escapar(persona.papel)}</span><span class="acoes"><a class="btn" href="/personas">Personas</a></span></div>
-  <dl class="dados-da-persona"><dt>Autor Git</dt><dd>${escapar(persona.autor_git.nome)} &lt;${escapar(persona.autor_git.email)}&gt;</dd><dt>Modelo</dt><dd class="mono">${escapar(nomeDoModelo(persona.modelo))}</dd><dt>Effort</dt><dd>${persona.effort}</dd><dt>Prompt base</dt><dd><pre>${escapar(persona.prompt_base)}</pre></dd></dl>
-  <div class="titulo-secao"><h2>Histórico de alterações</h2></div>${historico}
-  <div class="titulo-secao"><h2>Métricas</h2><span class="muted">${periodo.de} a ${periodo.ate}</span></div>${metricasDaPersona}`;
+      ? `<ul class="lista-de-personas" aria-label="Personas">${personas.map((persona) => itemDaLista(persona, escolhida)).join("")}</ul>`
+      : '<p class="muted lista-de-personas">Nenhuma persona cadastrada.</p>';
+  const conteudoDoPainel =
+    painelEscolhido.modo === "detalhe"
+      ? detalheDaPersona(painelEscolhido.dados, painelEscolhido.aba)
+      : formularioDePersona(painelEscolhido);
+  return `<div class="cabeca-pagina cabeca-de-personas"><div class="titulo-de-personas"><h1>Personas</h1><p class="muted">Quem trabalha nas demandas, com o que sabe e como se sai</p></div><span class="acoes"><button type="button" class="btn btn-primario" data-nova-persona>Nova persona</button></span></div>
+  <div class="personas">${listaDePersonas}${conteudoDoPainel}</div>`;
 }

@@ -34,7 +34,7 @@ import {
   type PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { copiarArquivosParaPasta } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
@@ -43,6 +43,7 @@ import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts"
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
+import { copiarLogsDaDevolucaoParaExecucao } from "../implementar/logs_da_devolucao.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -160,6 +161,16 @@ async function prepararOAgente(
     etapa: c.ticket.etapa,
   });
   const { pasta: worktree, ambiente, ag } = await espacoPreparadoDoTicket(c, log);
+  const anexos = anexosDaDemanda(c.banco, c.ref.demanda_id);
+  const pastaDosAnexos = join(dir, "anexos");
+  const anexosAusentes = new Set(
+    copiarArquivosParaPasta(
+      c.banco,
+      pastaDosAnexos,
+      anexos.map((a) => a.sha256),
+    ),
+  );
+  const logsCopiadosParaAExecucao = copiarLogsDaDevolucaoParaExecucao(raiz, c.ref, dir);
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const personaDoAuditor = encontrado(
@@ -182,14 +193,15 @@ async function prepararOAgente(
       saida: caminhoNoAmbiente(join(dir, "saida")),
       skills: skillsEntregues.map(({ nome, descricao }) => ({ nome, descricao })),
       retomada: opcoes.retomada,
+      logsDaDevolucao: logsCopiadosParaAExecucao.map(caminhoNoAmbiente),
       ...(oAgenteDecideOGate(c.ticket.etapa) &&
         CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
       commitsDosTickets: commitsDosTickets(c),
-      anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
+      anexos: anexos.map((a) => ({
         ...a,
-        caminho: caminhoNoAmbiente(caminhoArquivo(c.banco, a.sha256)),
+        caminho: anexosAusentes.has(a.sha256) ? null : caminhoNoAmbiente(join(pastaDosAnexos, a.sha256)),
       })),
     });
   return {

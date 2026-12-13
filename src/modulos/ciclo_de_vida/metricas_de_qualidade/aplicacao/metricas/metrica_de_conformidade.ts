@@ -1,7 +1,6 @@
-// Conformidade do PR da rodada com o plano aprovado original: Jaccard entre os arquivos planejados e os alterados
-// (comparacao-sdlc-implementacao.md §8).
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { planosDasDemandas } from "../../../planejamento/publico.ts";
+import { porUnidadeDeCodigo } from "../../../../../shared/nucleo/primitivos.ts";
 import { noPeriodo } from "../../nucleo/metrica.ts";
 import { MetricaPorEtapa } from "../calculo_de_metrica.ts";
 import { type EscopoDosFatos, lerCommitsDoEscopo, ticketsCitados } from "../leitura_dos_fatos.ts";
@@ -49,10 +48,6 @@ function conformidadeDe(planejados: string[], arquivos: ArquivoDaRodada[]) {
   return { percentual: (comuns / uniao) * 100, comuns, uniao, ausentes, extras };
 }
 
-/**
- * A chave da rodada, que também a ordena como o SQLite ordenava: a demanda pelo texto (byte a byte, sem o idioma) e, nela,
- * a rodada pelo número.
- */
 interface RodadaComCommits {
   demandaId: string;
   rodadaId: number;
@@ -61,8 +56,16 @@ interface RodadaComCommits {
   commits: ReturnType<typeof lerCommitsDoEscopo>;
 }
 
+/**
+ * A chave da rodada, que também a ordena como o SQLite ordenava: a demanda pelo texto (byte a byte, sem o idioma) e, nela,
+ * a rodada pelo número.
+ */
 const chaveDaRodada = (demandaId: string, rodadaId: number) => `${demandaId}\0${String(rodadaId).padStart(12, "0")}`;
 
+/**
+ * Conformidade do PR da rodada com o plano aprovado original: Jaccard entre os arquivos planejados e os alterados
+ * (comparacao-sdlc-implementacao.md §8).
+ */
 export class MetricaDeConformidade extends MetricaPorEtapa<
   { rodadas: RodadaAComparar[] },
   {
@@ -94,9 +97,12 @@ export class MetricaDeConformidade extends MetricaPorEtapa<
       porRodada.set(chave, rodada);
     }
     const rodadas = [...porRodada.keys()]
-      .sort()
+      .sort(porUnidadeDeCodigo)
       .map((chave) => encontrado(porRodada.get(chave), `a rodada ${chave} sumiu`, "leia as chaves do próprio mapa"))
-      .map((rodada) => ({ ...rodada, ultimoCommit: (rodada.instantes.toSorted().reverse() as [string])[0] }))
+      .map((rodada) => ({
+        ...rodada,
+        ultimoCommit: (rodada.instantes.toSorted(porUnidadeDeCodigo).reverse() as [string])[0],
+      }))
       .filter(({ ultimoCommit }) => noPeriodo(ultimoCommit, escopo.periodo));
     const planos = planosDasDemandas(escopo.banco, [...new Set(rodadas.map((rodada) => rodada.demandaId))]);
     return {
@@ -112,9 +118,11 @@ export class MetricaDeConformidade extends MetricaPorEtapa<
     };
   }
 
+  /**
+   * A referência é o original aprovado: o que as correções acrescentam não está nele e conta como extra. Rodada corretiva
+   * (sem plano original) ou sem caminhos planejados não tem o que comparar.
+   */
   formula({ rodadas: rodadasAComparar }: { rodadas: RodadaAComparar[] }) {
-    // A referência é o original aprovado: o que as correções acrescentam não está nele e conta como extra.
-    // Rodada corretiva (sem plano original) ou sem caminhos planejados não tem o que comparar.
     const rodadas = rodadasAComparar.flatMap(({ demandaId, rodadaId, planejados, arquivos }) =>
       planejados === undefined || planejados.length === 0
         ? []

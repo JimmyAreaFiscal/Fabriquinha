@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { extrairSkillDoGit } from "./origem_git.ts";
+import { extrairSkillDoGit, lerDescricaoDaSkillDoGitEmCache } from "./origem_git.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-origem-git-")));
 after(() => {
@@ -194,5 +194,25 @@ test("extrações simultâneas do mesmo repositório terminam todas", async () =
   assert.deepEqual(
     extraidas.map((extraida) => extraida.commit),
     [commit, commit, commit],
+  );
+});
+
+test("lerDescricaoDaSkillDoGitEmCache: lê só do cache e devolve null quando falta cache, commit, caminho ou description", async () => {
+  const repo = criarRepositorio();
+  const commit = commitar(repo, {
+    "skills/revisao-sql/SKILL.md": SKILL_VALIDA,
+    "skills/sem-description/SKILL.md": skillMd("name: sem-description"),
+  });
+  const raiz = raizDoCache();
+  const origem = { url: repo, ref: "main", caminho: "skills/revisao-sql" };
+  assert.equal(await lerDescricaoDaSkillDoGitEmCache(raiz, origem, commit), null);
+  await extrairSkillDoGit(raiz, origem, destinoDe());
+  assert.equal(await lerDescricaoDaSkillDoGitEmCache(raiz, origem, commit), "Use ao revisar SQL.");
+  assert.equal(await lerDescricaoDaSkillDoGitEmCache(raiz, { ...origem, caminho: "." }, commit), null);
+  assert.equal(await lerDescricaoDaSkillDoGitEmCache(raiz, { ...origem, caminho: "../fora" }, commit), null);
+  assert.equal(await lerDescricaoDaSkillDoGitEmCache(raiz, origem, "0".repeat(40)), null);
+  assert.equal(
+    await lerDescricaoDaSkillDoGitEmCache(raiz, { ...origem, caminho: "skills/sem-description" }, commit),
+    null,
   );
 });

@@ -53,7 +53,7 @@ export const RespostaTicketCriar = z.object({ rodada: z.string(), tickets: z.arr
 export type RespostaTicketCriar = z.infer<typeof RespostaTicketCriar>;
 
 /**
- * `POST /api/agente/revisoes`: o veredito do agente sobre o próprio ticket de revisão. `correcoes` e `plano` chegam já
+ * `POST /api/agente/revisoes`: o veredito do agente sobre o próprio ticket de revisão. `correcoes`, `plano`, `defeitos` e `conferencia` chegam já
  * lidos (o cliente lê o arquivo ou o stdin); só a presença conta na recusa de `aprovar` com opções a mais.
  */
 export const PedidoRevisaoDecidir = z.object({
@@ -62,6 +62,8 @@ export const PedidoRevisaoDecidir = z.object({
   motivo: z.string().optional(),
   correcoes: z.unknown().optional(),
   plano: z.unknown().optional(),
+  defeitos: z.unknown().optional(),
+  conferencia: z.unknown().optional(),
 });
 export type PedidoRevisaoDecidir = z.infer<typeof PedidoRevisaoDecidir>;
 
@@ -74,6 +76,19 @@ export const RespostaRevisaoDecidir = z.object({
   resultado: z.enum(["aprovado", "reprovado"]),
 });
 export type RespostaRevisaoDecidir = z.infer<typeof RespostaRevisaoDecidir>;
+
+/**
+ * `POST /api/agente/memoria`: o aprendizado que a persona do agente registra na própria memória. O `texto` é opcional no
+ * contrato para a rota devolver a mensagem do serviço, que pede o texto, em vez de um erro do schema.
+ */
+export const PedidoMemoriaRegistrar = z.object({ texto: z.string().optional() });
+export type PedidoMemoriaRegistrar = z.infer<typeof PedidoMemoriaRegistrar>;
+
+/**
+ * O aprendizado gravado pelo `PedidoMemoriaRegistrar`.
+ */
+export const RespostaMemoriaRegistrar = z.object({ registrado: z.literal(true) });
+export type RespostaMemoriaRegistrar = z.infer<typeof RespostaMemoriaRegistrar>;
 
 /**
  * `GET /api/agente/evidencias/:tipo/schema`: o schema JSON dos dados do tipo e a regra dos arquivos.

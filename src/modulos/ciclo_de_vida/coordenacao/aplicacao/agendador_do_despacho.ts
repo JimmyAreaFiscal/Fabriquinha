@@ -1,8 +1,9 @@
 /**
  * O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
- * serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho; a etapa despachada que
- * termina antecipa a busca seguinte para a próxima batida. A cada dez minutos recalcula a previsão dos gates. Só a
- * montagem do serviço liga as batidas, e o `parar` as desliga; sem elas, a próxima busca conta da montagem.
+ * serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho e a faxina das demandas
+ * terminais; a etapa despachada que termina antecipa a busca seguinte para a próxima batida. A cada dez minutos
+ * recalcula a previsão dos gates. Só a montagem do serviço liga as batidas, e o `parar` as desliga; sem elas, a próxima
+ * busca conta da montagem.
  */
 import type { DatabaseSync } from "node:sqlite";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
@@ -20,7 +21,8 @@ interface AgendadorDoDespacho {
 }
 
 /**
- * Liga a batida. Nunca lança: qualquer erro do ciclo vai a `registrarErro`, e a batida seguinte roda.
+ * Liga a batida. Nunca lança: qualquer erro do ciclo vai a `registrarErro`, e a batida seguinte roda. `rodarFaxina` nunca
+ * rejeita e roda junto de cada ciclo, sem alimentar `etapaTerminou`.
  * ponytail: o relógio bate de minuto em minuto e cada batida relê a configuração; uma mudança vale em até um minuto.
  */
 export function ligarAgendadorDoDespacho(
@@ -29,6 +31,7 @@ export function ligarAgendadorDoDespacho(
   relogio: Relogio,
   registrarErro: (erro: unknown) => void,
   comBatida: boolean,
+  rodarFaxina: () => Promise<void>,
   recalcularPrevisao: () => void,
 ): AgendadorDoDespacho {
   let minutos = 0;
@@ -48,6 +51,7 @@ export function ligarAgendadorDoDespacho(
       if ((++minutos < c.intervaloMin && !etapaTerminou) || !c.agendadorAtivo) return;
       minutos = 0;
       etapaTerminou = false;
+      void rodarFaxina();
       for (const fim of rodarCiclo())
         void fim.then(() => {
           etapaTerminou = true;

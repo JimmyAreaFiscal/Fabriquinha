@@ -252,7 +252,9 @@ interface RefRodada {
   rodada_id: number;
 }
 export type ResultadoAtualizacao =
-  { status: "atualizada" } | { status: "sem_alteracao" } | { status: "conflito"; arquivos: string[] };
+  | { status: "atualizada"; commitDoMerge?: string }
+  | { status: "sem_alteracao" }
+  | { status: "conflito"; arquivos: string[] };
 
 async function throwErroComOrientacao<T>(funcaoComComandoGit: () => Promise<T>): Promise<T> {
   try {
@@ -382,6 +384,34 @@ async function restaurarMerge(ambiente: Ambiente, caminho: string, antes: string
   await verificarLimpa(ambiente, caminho);
 }
 
+async function mesclarNaWorktreeLimpa(
+  ambiente: Ambiente,
+  caminho: string,
+  alvo: string,
+): Promise<{ status: "conflito"; arquivos: string[] } | { status: "mesclada"; mudouHead: boolean }> {
+  const antes = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim();
+  const merge = await gitNoAmbiente(ambiente, caminho, "merge", "--no-edit", alvo);
+  if (merge.codigo !== 0) {
+    let arquivos: string[];
+    try {
+      arquivos = (await exigirGitNoAmbiente(ambiente, caminho, "diff", "--name-only", "--diff-filter=U", "-z"))
+        .split("\0")
+        .filter(Boolean);
+    } finally {
+      await restaurarMerge(ambiente, caminho, antes);
+    }
+    if (arquivos.length === 0) {
+      throw new ErroDeRegra(
+        `merge falhou: ${merge.saida}${merge.erro}`,
+        "corrija a falha operacional do Git e tente novamente",
+      );
+    }
+    return { status: "conflito", arquivos };
+  }
+  const mudouHead = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim() !== antes;
+  return { status: "mesclada", mudouHead };
+}
+
 export async function atualizarWorktreeRodada(
   ambiente: Ambiente,
   raiz: string,
@@ -396,29 +426,57 @@ export async function atualizarWorktreeRodada(
       const sha = await validarDemanda(ambiente, raiz, projeto, ref);
       await verificarCheckout(ambiente, raiz, projeto.raiz_git, caminho, branch, `rodada:${caminho}`, true);
       await verificarLimpa(ambiente, caminho);
-      const antes = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim();
-      const merge = await gitNoAmbiente(ambiente, caminho, "merge", "--no-edit", sha);
-      if (merge.codigo !== 0) {
-        let arquivos: string[];
-        try {
-          arquivos = (await exigirGitNoAmbiente(ambiente, caminho, "diff", "--name-only", "--diff-filter=U", "-z"))
-            .split("\0")
-            .filter(Boolean);
-        } finally {
-          await restaurarMerge(ambiente, caminho, antes);
-        }
-        if (arquivos.length === 0) {
-          throw new ErroDeRegra(
-            `merge falhou: ${merge.saida}${merge.erro}`,
-            "corrija a falha operacional do Git e tente novamente",
-          );
-        }
-        return { status: "conflito", arquivos };
-      }
-      const mudouHead = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim() !== antes;
+      const mesclagem = await mesclarNaWorktreeLimpa(ambiente, caminho, sha);
+      if (mesclagem.status === "conflito") return mesclagem;
+      const { mudouHead } = mesclagem;
       if (mudouHead) rmSync(await marcaPreparacao(ambiente, caminho), { force: true });
       await verificarLimpa(ambiente, caminho);
       return { status: mudouHead ? "atualizada" : "sem_alteracao" };
+    });
+    if (resultado.status === "atualizada") {
+      await prepararRodada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));
+    }
+    return resultado;
+  });
+}
+
+/**
+ * Traz a ponta atual da base no origin para a branch da demanda: sem conflito, commita o merge e empurra (devolvendo o
+ * SHA do commit); com conflito, deixa a worktree limpa e devolve os arquivos; com a base já contida, não muda nada.
+ */
+export async function atualizarWorktreeDemandaComBase(
+  ambiente: Ambiente,
+  raiz: string,
+  projeto: ProjetoWorktree,
+  demandaId: string,
+  log: string,
+): Promise<ResultadoAtualizacao> {
+  const caminho = caminhoDaWorktreeDemanda(raiz, projeto.nome, demandaId);
+  const branch = branchDemanda(demandaId);
+  return throwErroComOrientacao(async () => {
+    const resultado = await naFilaDoProjeto(raiz, projeto.nome, async (): Promise<ResultadoAtualizacao> => {
+      await verificarCheckout(ambiente, raiz, projeto.raiz_git, caminho, branch, `demanda:${caminho}`, true);
+      await verificarLimpa(ambiente, caminho);
+      const refDaBase = `refs/remotes/origin/${projeto.branch_base}`;
+      await exigirGit(projeto.raiz_git, "fetch", "origin", `+refs/heads/${projeto.branch_base}:${refDaBase}`);
+      const ponta = (await exigirGit(projeto.raiz_git, "rev-parse", "--verify", `${refDaBase}^{commit}`)).trim();
+      const antes = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim();
+      const mesclagem = await mesclarNaWorktreeLimpa(ambiente, caminho, ponta);
+      if (mesclagem.status === "conflito") return mesclagem;
+      if (!mesclagem.mudouHead) {
+        await verificarLimpa(ambiente, caminho);
+        return { status: "sem_alteracao" };
+      }
+      const commitDoMerge = (await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim();
+      try {
+        await exigirGit(projeto.raiz_git, "push", "origin", `refs/heads/${branch}:refs/heads/${branch}`);
+      } catch (erro) {
+        await exigirGitNoAmbiente(ambiente, caminho, "reset", "--hard", antes);
+        throw erro;
+      }
+      rmSync(await marcaPreparacao(ambiente, caminho), { force: true });
+      await verificarLimpa(ambiente, caminho);
+      return { status: "atualizada", commitDoMerge };
     });
     if (resultado.status === "atualizada") {
       await prepararRodada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));

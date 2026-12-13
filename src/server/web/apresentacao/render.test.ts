@@ -11,7 +11,6 @@ import {
   ha,
   hora,
   NAO_ENCONTRADA,
-  navegacao,
   nomeDoModelo,
   pilulaDoEstadoDoTicket,
   plural,
@@ -51,21 +50,13 @@ test("escapar neutraliza HTML vindo do agente", () => {
   assert.equal(escapar(3), "3");
 });
 
-test("navegação fixa marca a página atual e mostra no Início o que aguarda só quando há", () => {
-  const html = navegacao("projeto", 6);
-  assert.match(html, /<a href="\/projects" aria-current="page">Projetos<\/a>/);
-  assert.match(html, /<a href="\/home">Início <span class="contador" title="o que aguarda você">6<\/span><\/a>/);
-  assert.deepEqual(
-    [...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]),
-    ["/home", "/projects", "/metrics", "/history", "/ambientes", "/personas", "/config"],
-  );
-  assert.doesNotMatch(html, /Demandas|Auditoria|Simulação|Avaliaç/);
-  assert.match(navegacao("inicio", 0), /<a href="\/home" aria-current="page">Início<\/a>/);
-  assert.equal(TITULOS.inicio, "Início");
-  assert.match(navegacao("demandas", 0), /<a href="\/projects" aria-current="page">Projetos<\/a>/);
+test("títulos das páginas, caminho da demanda e o status do ticket com a pílula dele", () => {
+  assert.equal(TITULOS.inicio, "Para você");
   assert.equal(TITULOS.demandas, "Demandas");
-  assert.match(navegacao("demanda", 0), /<a href="\/home" aria-current="page">Início<\/a>/);
   assert.equal(TITULOS.demanda, "Demanda");
+  assert.equal(TITULOS.sdlc, "Configuração SDLC");
+  assert.equal(TITULOS.personas, "Personas");
+  assert.equal(TITULOS.skills, "Skills");
   assert.equal(caminhoDaDemanda("I-206"), "/demandas/I-206");
   assert.equal(rotuloDoEstadoDoTicket("em_execucao"), "Em execução (sistema)");
   assert.equal(rotuloDoEstadoDoTicket("em_execucao", true), "Sessão pi ativa");
@@ -73,15 +64,6 @@ test("navegação fixa marca a página atual e mostra no Início o que aguarda s
   assert.equal(pilulaDoEstadoDoTicket("em_execucao"), "pill-rodando sem-pulso");
   assert.equal(pilulaDoEstadoDoTicket("em_execucao", true), "pill-rodando");
   assert.equal(pilulaDoEstadoDoTicket("aberto", true), "pill-neutro");
-  assert.match(navegacao("sdlc", 0), /<a href="\/projects" aria-current="page">Projetos<\/a>/);
-  assert.equal(TITULOS.sdlc, "Configuração SDLC");
-  assert.match(navegacao("heatmap", 0), /<a href="\/projects" aria-current="page">Projetos<\/a>/);
-  assert.doesNotMatch(navegacao("inicio", 0), /contador/);
-  assert.doesNotMatch(navegacao(undefined, 0), /aria-current/);
-  assert.doesNotMatch(navegacao("chat", 0), /aria-current/);
-  assert.match(navegacao("persona", 0), /<a href="\/personas" aria-current="page">Personas<\/a>/);
-  assert.equal(TITULOS.personas, "Personas");
-  assert.match(navegacao("historico", 0), /<a href="\/history" aria-current="page">Histórico<\/a>/);
 });
 
 test("a página não encontrada leva ao Início", () => {

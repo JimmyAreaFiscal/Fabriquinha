@@ -8,9 +8,9 @@ import { ZodError } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeInexistente, ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 import { cursorDaBase } from "../../../../../apoio-testes/repositorio_de_teste.ts";
@@ -443,6 +443,21 @@ test("removerProjeto apaga o projeto e tudo dele, no banco e no disco, e deixa o
   banco.close();
 });
 
+test("removerProjeto apaga também o órfão comprimido e preserva o comprimido que outro projeto usa", async () => {
+  const banco = novoBanco();
+  const orfao = "d".repeat(64);
+  popular(banco, "outro", "e".repeat(64));
+  popular(banco, "demo", orfao);
+  for (const sha of [orfao, SHA_COMPARTILHADO]) {
+    rmSync(caminhoArquivo(banco, sha));
+    writeFileSync(caminhoArquivoComprimido(banco, sha), "z");
+  }
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, orfao)), false);
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, SHA_COMPARTILHADO)), true);
+  banco.close();
+});
+
 test("removerProjeto não apaga o arquivo que um anexo de outro projeto ainda usa", async () => {
   const banco = novoBanco();
   popular(banco, "demo", "f".repeat(64));
@@ -453,6 +468,41 @@ test("removerProjeto não apaga o arquivo que um anexo de outro projeto ainda us
   `);
   await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
   assert.equal(existsSync(caminhoArquivo(banco, "f".repeat(64))), true);
+  banco.close();
+});
+
+test("removerProjeto apaga as imagens que só as conversas do projeto citavam e a conversa comprimida", async () => {
+  const banco = novoBanco();
+  const raiz = raizDo(banco);
+  const so = "1".repeat(64);
+  const deOutraConversa = "2".repeat(64);
+  const deEvidenciaDeOutro = "3".repeat(64);
+  const [demandaDeOutro] = popular(banco, "outro", "e".repeat(64));
+  const [demandaDoDemo] = popular(banco, "demo", "d".repeat(64));
+  banco.exec(`
+    INSERT INTO imagem_da_conversa VALUES ('s${String(demandaDoDemo)}', '${so}'), ('s${String(demandaDoDemo)}', '${deOutraConversa}'), ('s${String(demandaDoDemo)}', '${deEvidenciaDeOutro}');
+    INSERT INTO imagem_da_conversa VALUES ('s${String(demandaDeOutro)}', '${deOutraConversa}');
+    INSERT INTO arquivo_evidencia VALUES ('I-${String(demandaDeOutro)}e', 2, 'b.png', '${deEvidenciaDeOutro}', 'image/png', 1);
+  `);
+  for (const sha of [so, deOutraConversa, deEvidenciaDeOutro]) {
+    mkdirSync(join(caminhoArquivo(banco, sha), ".."), { recursive: true });
+    writeFileSync(caminhoArquivo(banco, sha), "x");
+  }
+  const conversaComprimida = `${sessaoNoDisco(raiz, demandaDoDemo)}.zst`;
+  rmSync(sessaoNoDisco(raiz, demandaDoDemo));
+  writeFileSync(conversaComprimida, "z");
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
+  assert.equal(existsSync(caminhoArquivo(banco, so)), false);
+  assert.equal(existsSync(caminhoArquivo(banco, deOutraConversa)), true);
+  assert.equal(existsSync(caminhoArquivo(banco, deEvidenciaDeOutro)), true);
+  assert.equal(existsSync(conversaComprimida), false);
+  assert.deepEqual(
+    banco
+      .prepare("SELECT sessao FROM imagem_da_conversa")
+      .all()
+      .map((linha) => String(linha.sessao)),
+    [`s${String(demandaDeOutro)}`],
+  );
   banco.close();
 });
 

@@ -9,6 +9,7 @@ import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
   montarSessoesDeAgente,
+  registrarEntradaDaMemoria,
   type RespostaAoDialogo,
   type SessoesDeAgente,
   type SubidaDasSessoes,
@@ -24,6 +25,7 @@ import {
   arquivarConcluidas,
   cancelarDemanda,
   cancelarProcessosEmCascata,
+  carregarDemanda,
   comCampoInvalidoComoErroDeRegra,
   type ContextoDemanda,
   criarProcessoDoPedido,
@@ -69,6 +71,7 @@ import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 import { type CicloDeVidaDoAgente, cicloDeVidaDoAgente } from "./ciclo_de_vida_do_agente.ts";
 import { type LeiturasDoCicloDeVida, leiturasDoCicloDeVida } from "./leituras_do_ciclo_de_vida.ts";
 import { esquecimentoDasDemandas } from "./esquecimento_das_demandas.ts";
+import { faxinaDasDemandasTerminais } from "./faxina_das_demandas_terminais.ts";
 
 /** O que o Ciclo de Vida lê de Demandas como dado (o Ciclo de Vida não importa Demandas), sobre um banco. */
 export interface DemandasDoCicloDeVida {
@@ -160,8 +163,12 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   /** As 4 decisões do Auditor: o Gate da demanda (na transação do cancelamento), o do planejamento, o do PR e os ajustes. */
   decidir(decisao: DecisaoDoGateDaDemanda): CascataDoCancelamento;
   decidir(decisao: DecisaoComEfeitos): Promise<ResultadoDaDecisao>;
-  /** O "Executar agora": a mesma seleção, limite e reserva do ciclo; o que o Despacho recusa volta como motivo. */
-  executarAgora(ticket: RefTicket): MotivoDeRecusa | undefined;
+  /**
+   * O "Executar agora": a mesma seleção, limite e reserva do ciclo; o que o Despacho recusa volta como motivo. No ticket
+   * do encerramento à espera do merge humano volta a promessa da conferência do PR final, que rejeita com o erro da
+   * hospedagem.
+   */
+  executarAgora(ticket: RefTicket): MotivoDeRecusa | Promise<void> | undefined;
   /** Só o Auditor reabre o ticket falho, com a instrução para a sessão que o retomar; devolve o ticket já aberto. */
   reabrir(ticket: RefTicket, instrucao: string): TicketDemanda;
   /** A mensagem do Auditor à sessão do ticket; `false` se o id não é de uma sessão da demanda. */
@@ -245,19 +252,33 @@ function cicloDeVidaMontado(
     get sessoes() {
       return sessoesMontadas ?? (sessoesDoBanco ??= montarSessoesDeAgente({ banco }));
     },
+    registrarEntradaDaMemoria: (entrada) => {
+      registrarEntradaDaMemoria(banco, entrada);
+    },
     emParada: () => emParada,
   };
   const despacho = despachoDasEtapas();
   const previsao = montarPrevisaoDosGates(banco, relogio);
+  const registrarNoLog = erroDaBatida ?? noLog;
+  let faxinaEmCurso: Promise<void> | undefined;
+  const rodarFaxina = (): Promise<void> =>
+    (faxinaEmCurso ??= faxinaDasDemandasTerminais(banco, modulos.sessoes, relogio, registrarNoLog)
+      .then(() => undefined)
+      .catch(registrarNoLog)
+      .finally(() => {
+        faxinaEmCurso = undefined;
+      }));
   const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
   const agendador = ligarAgendadorDoDespacho(
     banco,
     () => cicloDoDespacho(modulos, configuracao(banco), despacho, predecessorasPendentes, relogio),
     relogio,
-    erroDaBatida ?? noLog,
+    registrarNoLog,
     erroDaBatida !== undefined,
+    rodarFaxina,
     previsao.recalcular,
   );
+  if (erroDaBatida) void rodarFaxina();
   const contexto = (): ContextoDemanda => ({ agora: relogio.agora() });
   /** Aplica `transicao` à demanda e, se ela terminou cancelada, cancela os `dependentes` junto. */
   const cancelarEmCascata = (
@@ -314,7 +335,10 @@ function cicloDeVidaMontado(
         predecessorasPendentes,
         relogio,
       );
-      return aceitoOuRecusa instanceof Promise ? undefined : aceitoOuRecusa;
+      if (!(aceitoOuRecusa instanceof Promise)) return aceitoOuRecusa;
+      const aguardaOMergeHumano =
+        carregarDemanda(banco, ticket.demanda_id).encerramento?.aguardando_merge_humano === true;
+      return aguardaOMergeHumano ? aceitoOuRecusa : undefined;
     },
     reabrir: (ticket, instrucao) =>
       reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, AUDITOR, relogio),
@@ -339,7 +363,7 @@ function cicloDeVidaMontado(
     parar() {
       emParada = true;
       agendador.parar();
-      return Promise.resolve();
+      return faxinaEmCurso ?? Promise.resolve();
     },
   };
 }

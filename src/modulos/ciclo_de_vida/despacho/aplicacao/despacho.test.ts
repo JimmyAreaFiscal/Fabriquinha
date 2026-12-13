@@ -10,6 +10,7 @@ import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_te
 import { instalarPiFalso, INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { type AgregadoDemanda, carregarDemanda, type Tentativa } from "../../processo/publico.ts";
+import { comDemanda } from "../../processo/armazenamento/agregado_da_demanda.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { gravarAgregadoPronto } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { falhaPorServicoReiniciado, type ResultadoDaTentativa, Endereco } from "../../etapas/publico.ts";
@@ -20,6 +21,7 @@ import {
   rodarGit,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { garantirWorktreeDemanda } from "../../../../../apoio-testes/repositorio_de_teste.ts";
+import { gravarLogsDaDevolucao } from "../../conducao/aplicacao/implementar/logs_da_devolucao.ts";
 import { conferirPromptComFoto } from "../../conducao/aplicacao/prompt/fotos_retorno/conferir_foto.ts";
 import {
   ConducaoDeImplementar,
@@ -872,6 +874,31 @@ test("CA-3 e CA-4: executar agora no encerrar_demanda reserva sem agente; com o 
   await fim;
 });
 
+test("o executar agora fura a espera do merge humano e devolve a conferência do PR final, que rejeita com o erro dela", async () => {
+  const { banco, config } = await cenario(3);
+  demanda(banco, 2, { estado: "encerrar_demanda", rodadas: ["concluida"], tickets: [encerrar()] });
+  comDemanda(banco, "I-2", (ag) => ({
+    ...ag,
+    encerramento: {
+      demanda_id: "I-2",
+      branch: "fabriquinha/I-2",
+      base: "main",
+      sha_verificado: "abc",
+      aguardando_merge_humano: true,
+      limpeza_pendente: [],
+    },
+  }));
+  const fim = executarAgora(
+    modulosDoCicloDeTeste(banco),
+    { demanda_id: "I-2", ticket_id: 1 },
+    config,
+    despachoDasEtapas(),
+    liberacaoDasDemandas(banco),
+  );
+  assert.ok(fim instanceof Promise);
+  await assert.rejects(fim, /a demanda I-2 não tem PR final/);
+});
+
 test("CA-5: o encerrar_demanda em execução ocupa a vaga do limite 1", async () => {
   const { banco, config } = await cenario(1);
   demanda(banco, 2, { estado: "encerrar_demanda", rodadas: ["concluida"], tickets: [encerrar("em_execucao")] });
@@ -908,6 +935,10 @@ for (const [caso, ticket] of [
     silenciar(t);
     const { c, banco, config } = await cenario(3, true);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [{ ...implementar(1), ...ticket }] });
+    if (caso === "devolucao")
+      gravarLogsDaDevolucao(c.raiz, { demanda_id: "I-2", ticket_id: 1 }, [
+        { nome: "npm-run-check.log", texto: "not ok 1 - falhou" },
+      ]);
     piFalso.roteirizar([{}]);
     await Promise.all(
       cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),

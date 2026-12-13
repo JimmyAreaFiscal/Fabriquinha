@@ -8,12 +8,17 @@ import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
 import type { Ator } from "../../../../../shared/nucleo/demanda/ator.ts";
-import { listarPersonas, montarSessoesDeAgente } from "../../../../../modulos/sessoes/publico.ts";
+import {
+  listarPersonas,
+  listarReprocessamentosDaPersona,
+  montarSessoesDeAgente,
+} from "../../../../../modulos/sessoes/publico.ts";
 import {
   type Andamento,
   type CicloDeVida,
   dadosNoFormato,
   Endereco,
+  etapaDoPapel,
   type PrevisaoDosGates,
   type ResumoDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
@@ -55,15 +60,23 @@ const classeDoMime = (mime: string): "imagem" | "video" | "html" | "texto" | "ou
 /** Os passos do encerramento final: feito o que o progresso já registra. */
 const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["encerramento"] => {
   const e = agregado.encerramento;
+  const ticketDoEncerramento = agregado.tickets.findLast((t) => t.etapa === etapaDoPapel("integra_a_demanda"));
   return {
     passos: [
-      { passo: "verificacao", feito: e?.sha_verificado !== undefined },
+      { passo: "verificacao", feito: e?.aguardando_merge_humano === true || e?.integracao !== undefined },
       { passo: "pr", feito: pr !== undefined },
       { passo: "integracao", feito: e?.integracao !== undefined },
     ],
     limpeza_pendente: e?.limpeza_pendente ?? [],
     ...(e?.falha && { falha: e.falha }),
-    ...(e?.aguardando_merge_humano && pr && { aguardando_merge: { url: pr.url } }),
+    ...(e?.aguardando_merge_humano &&
+      pr &&
+      ticketDoEncerramento && {
+        aguardando_merge: {
+          url: pr.url,
+          ticket: enderecosNaDemanda(agregado.demanda.id).ticket(ticketDoEncerramento.ticket_id),
+        },
+      }),
   };
 };
 
@@ -198,6 +211,19 @@ export function consultarDemanda(
         persona: personaDoTrabalho(r.persona_id),
         em: r.respondida_em,
       })),
+      reprocessamentos: [...personas.values()]
+        .flatMap((persona) =>
+          listarReprocessamentosDaPersona(banco, persona.id)
+            .filter((reprocessamento) => reprocessamento.demanda_id === id)
+            .map(({ id: reprocessamento_id, resultado, motivo, em }) => ({
+              id: reprocessamento_id,
+              persona: { id: persona.id, nome: persona.nome },
+              resultado,
+              ...(motivo !== undefined && { motivo }),
+              em,
+            })),
+        )
+        .sort((a, b) => a.id - b.id),
       evidencias: andamento.evidencias.map(({ evidencia: e, anexos }) => ({
         tipo: e.tipo,
         ...(e.rodada_id !== undefined && { rodada: rodada(e.rodada_id) }),

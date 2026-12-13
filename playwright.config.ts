@@ -1,8 +1,9 @@
 /** Ponta a ponta num navegador real (F7 §7). Cada teste sobe a própria Fabriquinha numa raiz temporária (e2e/apoio.ts). */
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineConfig } from "@playwright/test";
+import { calcularWorkersDoE2e } from "./apoio-testes/paralelismo_do_e2e.ts";
 
 const pastaDaSaida = join(
   tmpdir(),
@@ -14,7 +15,7 @@ export default defineConfig({
   outputDir: pastaDaSaida,
   timeout: 90_000,
   fullyParallel: true,
-  workers: 4,
+  workers: calcularWorkersDoE2e(availableParallelism(), 1),
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: {

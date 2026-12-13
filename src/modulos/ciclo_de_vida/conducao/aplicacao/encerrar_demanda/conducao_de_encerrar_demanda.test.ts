@@ -34,6 +34,23 @@ import {
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { ConducaoDeEncerrarDemanda, type OpcoesDoEncerramentoDaDemanda } from "./conducao_de_encerrar_demanda.ts";
+import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
+import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
+import {
+  carregarSessoesDoContexto,
+  comSessoesDoContexto,
+  criarSessao,
+  iniciarExecucao,
+  pastasDoProcesso,
+} from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import {
+  buscarPersona,
+  listarEntradasDaPersona,
+  listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
+  lerHistoricoDoArquivoDaMemoria,
+  registrarEntradaDaMemoria,
+} from "../../../../sessoes/publico.ts";
 import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { reservarTicketParaAFabriquinha } from "../../../despacho/publico.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
@@ -189,9 +206,13 @@ async function cenario({
 }
 
 /** Conduz o `encerrar_demanda` aberto, como o agendador, e devolve a demanda no fim do que deu para fazer. */
-async function conduzir(banco: DatabaseSync, opcoes: OpcoesDoEncerramentoDaDemanda = {}) {
+async function conduzir(
+  banco: DatabaseSync,
+  opcoes: OpcoesDoEncerramentoDaDemanda = {},
+  deps: Partial<DepsDaConducao> = {},
+) {
   await new ConducaoDeEncerrarDemanda(
-    { ...modulosDoCicloDeTeste(banco), relogio: relogioFixo("2026-01-01T00:00:00.000Z"), registro: anotar },
+    { ...modulosDoCicloDeTeste(banco), relogio: relogioFixo("2026-01-01T00:00:00.000Z"), registro: anotar, ...deps },
     opcoes,
   ).conduzir(reservadoPeloDespacho(banco, Endereco.doTicket(D, 8)));
   return carregarDemanda(banco, D);
@@ -506,6 +527,136 @@ test("leitura do PR que falha na espera devolve o ticket a aberto e sobe o erro,
   assert.equal(c.ag().encerramento?.integracao, undefined);
 });
 
+/** Outro PR foi integrado na base da plataforma: `arquivo` avança `develop` no remoto. */
+function avancarABase(c: Awaited<ReturnType<typeof cenario>>, arquivo: string) {
+  commitarArquivo(c.repo, arquivo, "da base\n");
+  rodarGit(c.repo, "push", "-q", "origin", "develop");
+}
+
+async function conduzirContandoDevolucoesDoAmbiente(banco: DatabaseSync) {
+  const modulos = modulosDoCicloDeTeste(banco);
+  let devolucoes = 0;
+  const repositorio = {
+    ...modulos.repositorio,
+    async devolverAmbiente(...argumentos: Parameters<typeof modulos.repositorio.devolverAmbiente>) {
+      devolucoes += 1;
+      return modulos.repositorio.devolverAmbiente(...argumentos);
+    },
+  };
+  const conducao = new ConducaoDeEncerrarDemanda({
+    ...modulos,
+    repositorio,
+    relogio: relogioFixo("2026-01-01T00:00:00.000Z"),
+    registro: anotar,
+  });
+  const resultado = await conducao.conduzir(reservadoPeloDespacho(banco, Endereco.doTicket(D, 8))).then(
+    () => undefined,
+    (erro: unknown) => erro,
+  );
+  return { devolucoes, erro: resultado };
+}
+
+test("PR final aguardando com a branch já em dia com a base: nada muda, o ticket volta a aberto e o Ambiente é devolvido", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const antes = c.ag().encerramento;
+  const noRemoto = rodarGit(c.bare, "rev-parse", BRANCH_DEMANDA);
+
+  const { devolucoes, erro } = await conduzirContandoDevolucoesDoAmbiente(c.banco);
+
+  assert.equal(erro, undefined);
+  assert.equal(devolucoes, 1);
+  assert.deepEqual(c.ag().encerramento, antes);
+  assert.equal(c.ticket()?.estado, "aberto");
+  assert.equal(rodarGit(c.bare, "rev-parse", BRANCH_DEMANDA), noRemoto);
+});
+
+test("base avançada sem conflito: a branch da demanda recebe o merge, o check_final volta e o PR segue o mesmo", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const shaAnterior = c.ag().encerramento?.sha_verificado;
+  avancarABase(c, "b.txt");
+
+  const atualizada = await conduzir(c.banco);
+
+  const noRemoto = rodarGit(c.bare, "rev-parse", BRANCH_DEMANDA);
+  assert.notEqual(noRemoto, shaAnterior);
+  assert.equal(atualizada.encerramento?.sha_verificado, noRemoto);
+  assert.equal(atualizada.encerramento.aguardando_merge_humano, undefined);
+  assert.equal(c.ticket()?.estado, "aberto");
+  assert.equal(rodarGit(c.bare, "rev-list", "--count", `${BRANCH_DEMANDA}..develop`), "0");
+  assert.equal(rodarGit(c.demanda, "status", "--porcelain"), "");
+
+  const aguardando = await conduzir(c.banco);
+
+  assert.equal(aguardando.encerramento?.aguardando_merge_humano, true);
+  assert.equal(prDaDemanda(aguardando)?.url, URL_PR);
+  assert.equal(hospedagem.prs().length, 1);
+  assert.equal((await integrarComoHumano(c)).demanda.estado, "concluida");
+});
+
+test("base avançada com conflito: cria o resolver_conflito, deixa a branch intacta e, resolvido, volta a aguardar o merge", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const noRemoto = rodarGit(c.bare, "rev-parse", BRANCH_DEMANDA);
+  commitarArquivo(c.repo, "a.txt", "conflito da base\n");
+  rodarGit(c.repo, "push", "-q", "origin", "develop");
+
+  const conflito = await conduzir(c.banco);
+
+  const resolver = conflito.tickets.find((t) => t.etapa === "resolver_conflito");
+  assert.equal(resolver?.estado, "aberto");
+  assert.equal(conflito.encerramento?.conflito_pendente?.ticket_id, resolver.ticket_id);
+  assert.equal(conflito.encerramento.aguardando_merge_humano, undefined);
+  assert.equal(c.ticket()?.estado, "aberto");
+  assert.equal(rodarGit(c.bare, "rev-parse", BRANCH_DEMANDA), noRemoto);
+  assert.equal(rodarGit(c.demanda, "status", "--porcelain"), "");
+
+  rodarGit(c.demanda, "merge", "-q", "-X", "ours", "develop");
+  rodarGit(c.demanda, "push", "-q", "origin", BRANCH_DEMANDA);
+  comDemanda(c.banco, D, (a) =>
+    concluirResolucaoConflito(
+      a,
+      { demanda_id: D, testes: true, fitness: true, sonar: true, sha: rodarGit(c.demanda, "rev-parse", "HEAD") },
+      FABRIQUINHA,
+      { agora: em },
+    ),
+  );
+  const aguardando = await conduzir(c.banco);
+
+  assert.equal(aguardando.encerramento?.aguardando_merge_humano, true);
+  assert.equal(prDaDemanda(aguardando)?.url, URL_PR);
+});
+
+test("PR final já mergeado com a base avançada: segue para a limpeza sem trazer a base para a branch", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const shaVerificado = c.ag().encerramento?.sha_verificado;
+  avancarABase(c, "b.txt");
+
+  const ag = await integrarComoHumano(c);
+
+  assert.equal(ag.encerramento?.sha_verificado, shaVerificado);
+  assert.equal(ag.demanda.estado, "concluida");
+});
+
+test("falha do git ao trazer a base devolve o ticket à espera, devolve o Ambiente e sobe o erro", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  rodarGit(c.repo, "remote", "set-url", "origin", join(temporario, "nao-existe.git"));
+
+  const { devolucoes, erro } = await conduzirContandoDevolucoesDoAmbiente(c.banco);
+
+  assert.ok(erro instanceof ErroDeRegra);
+  assert.equal(devolucoes, 1);
+  assert.equal(c.ticket()?.estado, "aberto");
+  assert.equal(c.ag().encerramento?.aguardando_merge_humano, true);
+  assert.equal(
+    c.ag().tickets.some((t) => t.etapa === "resolver_conflito"),
+    false,
+  );
+});
+
 test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto, só a limpeza pendente roda", async () => {
   const c = await cenario();
   rodarGit(c.repo, "worktree", "lock", c.rodada);
@@ -620,4 +771,128 @@ test("CA-16: fora de encerramento, com o encerrar_demanda já reservado ou ausen
     assert.equal(c.noRemoto(BRANCH_DEMANDA), "");
     assert.equal(existsSync(c.demanda), true);
   }
+});
+
+const DESENVOLVIMENTO = 1;
+const REVISAO = 2;
+
+function personasAtuaramNaDemanda(banco: DatabaseSync, personas: number[]) {
+  for (const persona_id of personas) {
+    comSessoesDoContexto(banco, { demanda_id: D, ticket_id: 3 }, (estado) => {
+      const id = `s-atuou-${String(persona_id)}`;
+      const sessao = { demanda_id: D, ticket_id: 3, id, modo: "autonomo" as const, conversa_referencia: id };
+      const sessoes = criarSessao(estado.sessoes, sessao);
+      const execucao = {
+        id: `e-atuou-${String(persona_id)}`,
+        trabalho_id: id,
+        inicio: em,
+        fim: em,
+        falha: false,
+        persona_id,
+      };
+      return { ...estado, sessoes, execucoes: iniciarExecucao(sessoes, estado.execucoes, execucao) };
+    });
+  }
+}
+
+function entradasPendentesDaPersona(banco: DatabaseSync, persona_id: number, textos: string[]) {
+  for (const texto of textos) {
+    registrarEntradaDaMemoria(banco, { persona_id, fonte: "reprovacao_gate", texto, demanda_id: "I-100", em });
+  }
+}
+
+const execucoesDaPersona = (banco: DatabaseSync, persona_id: number) =>
+  modulosDoCicloDeTeste(banco)
+    .sessoes.listar({ demandas: [D] })
+    .flatMap((sessao) => sessao.execucoes)
+    .filter((execucao) => execucao.persona_id === persona_id && !execucao.id.startsWith("e-atuou"));
+
+test("CA-9, CA-10 e CA-11: depois da integração, só a persona com pendentes reprocessa a memória, com o modelo dela, e a demanda conclui", async () => {
+  const c = await cenario();
+  personasAtuaramNaDemanda(c.banco, [DESENVOLVIMENTO, REVISAO]);
+  entradasPendentesDaPersona(c.banco, DESENVOLVIMENTO, ["a", "b", "c"]);
+  const piFalso = instalarPiFalso(temporario).roteirizar([
+    { escreve: { "memoria/testes.md": "# Testes\n- rode a fitness", "memoria/commits.md": "# Commits" } },
+  ]);
+
+  await conduzir(c.banco);
+  assert.deepEqual(execucoesDaPersona(c.banco, DESENVOLVIMENTO), []);
+  const ag = await integrarComoHumano(c);
+
+  assert.equal(ag.demanda.estado, "concluida");
+  assert.equal(c.ticket()?.estado, "concluido");
+  const [reprocessamento, ...outras] = execucoesDaPersona(c.banco, DESENVOLVIMENTO);
+  const persona = buscarPersona(c.banco, DESENVOLVIMENTO);
+  assert.deepEqual(outras, []);
+  assert.deepEqual(reprocessamento?.configuracao_agente, { modelo: persona?.modelo, effort: persona?.effort });
+  assert.equal(reprocessamento.falha, false);
+  assert.notEqual(reprocessamento.fim, null);
+  assert.deepEqual(execucoesDaPersona(c.banco, REVISAO), []);
+  assert.deepEqual(listarReprocessamentosDaPersona(c.banco, REVISAO), []);
+  const [prompt, ...outrosPrompts] = piFalso.prompts();
+  assert.deepEqual(outrosPrompts, []);
+  assert.equal(prompt?.cwd, pastasDoProcesso(c.raiz, reprocessamento.id).dir);
+  assert.match(prompt.prompt, new RegExp(`${persona?.prompt_base.slice(0, 20) ?? ""}[\\s\\S]*pendentes\\.md`));
+  assert.deepEqual(
+    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo, conteudo }) => [arquivo, conteudo]),
+    [
+      ["commits.md", "# Commits"],
+      ["testes.md", "# Testes\n- rode a fitness"],
+    ],
+  );
+  for (const arquivo of ["testes.md", "commits.md"]) {
+    const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, arquivo).at(-1);
+    assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
+  }
+  assert.deepEqual(
+    listarEntradasDaPersona(c.banco, DESENVOLVIMENTO).map((entrada) => entrada.reprocessamento_id),
+    [1, 1, 1],
+  );
+  assert.equal(listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO)[0]?.execucao_id, reprocessamento.id);
+  assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 1);
+});
+
+test("CA-12: a execução do reprocessamento que falha não impede a conclusão e as entradas seguem pendentes", async () => {
+  const c = await cenario();
+  personasAtuaramNaDemanda(c.banco, [DESENVOLVIMENTO]);
+  entradasPendentesDaPersona(c.banco, DESENVOLVIMENTO, ["a"]);
+  instalarPiFalso(temporario).roteirizar([{ parada: "error", erro: "modelo fora do ar" }]);
+
+  await conduzir(c.banco, {}, { limiteMin: 5 });
+  const ag = await integrarComoHumano(c);
+
+  assert.equal(ag.demanda.estado, "concluida");
+  const [falha] = listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO);
+  assert.deepEqual(
+    [falha?.resultado, falha?.demanda_id, falha?.execucao_id],
+    ["falha", D, execucoesDaPersona(c.banco, DESENVOLVIMENTO)[0]?.id],
+  );
+  assert.match(falha?.motivo ?? "", /modelo fora do ar/);
+  assert.equal(listarEntradasDaPersona(c.banco, DESENVOLVIMENTO)[0]?.reprocessamento_id, undefined);
+  assert.deepEqual(listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO), []);
+});
+
+test("o erro que escapa do reprocessamento vai ao log do encerramento e a demanda conclui", async () => {
+  const c = await cenario();
+  const modulos = modulosDoCicloDeTeste(c.banco);
+  const sessoes = {
+    ...modulos.sessoes,
+    listar: (filtro?: Parameters<typeof modulos.sessoes.listar>[0]) => {
+      if (filtro?.demandas !== undefined) throw new Error("leitura das sessões caiu");
+      return modulos.sessoes.listar(filtro);
+    },
+  };
+
+  await conduzir(c.banco);
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
+  const ag = await conduzir(c.banco, {}, { sessoes });
+
+  assert.equal(ag.demanda.estado, "concluida");
+  assert.match(
+    readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.log"), "utf8"),
+    /reprocessamento da memória falhou: leitura das sessões caiu/,
+  );
 });

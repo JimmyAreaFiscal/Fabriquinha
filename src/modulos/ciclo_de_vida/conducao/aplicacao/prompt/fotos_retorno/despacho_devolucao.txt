@@ -48,13 +48,17 @@ O ticket I-2.T1 foi devolvido a você: a entrega anterior não passou. Corrija o
 
 Motivo: o teste falhou em x.ts
 
+Log completo de cada comando que falhou (leia o do comando que o motivo aponta):
+
+- `<raiz>/execucoes/E-<execucao>/devolucao/npm-run-check.log`
+
 ## Modo de trabalhar: implementar
 
 **Objetivo:** implementar o ticket I-2.T1, e só ele, na rodada I-2.R1 da demanda I-2, seguindo o plano aprovado.
 
 **Passos:**
 
-1. Leia o plano, a descrição do ticket I-2.T1 e os critérios que a rodada I-2.R1 atende.
+1. Leia o plano e o desenho, nas seções "Plano da rodada" e "Desenho aprovado" quando o prompt as traz, a descrição do ticket I-2.T1 e os critérios que a rodada I-2.R1 atende.
 2. Implemente com testes na worktree, só nos arquivos previstos do ticket.
 3. Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.
    Como rodar: use o mesmo executor e as mesmas opções do script de teste do projeto (`package.json`, `pyproject.toml`, `Cargo.toml`), sem as opções de cobertura e só com os arquivos afetados: `node --test <arquivos>`, `pytest <arquivos>`, `cargo test <nome>`.
@@ -85,6 +89,10 @@ Tudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.
 
 Nunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.
 Para encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.
+
+## Aprendizado (opcional)
+
+Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha memoria registrar --texto "<o que você aprendeu>"`. Só registre quando aprendeu algo: o ticket conclui sem o registro.
 
 ## Evidências
 

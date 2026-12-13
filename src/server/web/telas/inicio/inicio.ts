@@ -1,5 +1,6 @@
 import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
+import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { PendenciaDoInicio, PrevisaoAteOGate } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson, RecusaDoDespacho } from "../../../system/api/contrato/despacho.ts";
 import {
@@ -10,10 +11,8 @@ import {
   hora,
   duracao,
   MODO_DA_SESSAO,
-  nomeDoModelo,
-  plural,
-  rotuloDoModelo,
   nomeDoEstadoDoTicket,
+  plural,
 } from "../../apresentacao/render.ts";
 import {
   colunasDoAndamento,
@@ -24,7 +23,6 @@ import {
   rotuloDoGate,
 } from "../../apresentacao/etapas.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
-import { fraseDoMes } from "../metricas/metricas.ts";
 
 /** Cada tipo de Pendência: o título do cartão, a marca no board e o botão que leva aonde se resolve. */
 /** @testes o teste confere os seis tipos; as outras telas das Pendências o importam */
@@ -35,14 +33,6 @@ export const ROTULO_DO_TIPO_DE_PENDENCIA: Record<TipoPendencia, { titulo: string
   revisao_parada: { titulo: "Revisão parada", marca: "revisão parada", acao: "Ver a demanda" },
   acao_externa: { titulo: "Ação externa", marca: "ação externa", acao: "Integrar o PR" },
   despacho_parado: { titulo: "Despacho parado", marca: "despacho parado", acao: "Executar" },
-};
-
-/** A fase da Pendência, no rótulo do cartão. */
-const ROTULO_DA_FASE_DA_PENDENCIA: Record<PendenciaDoInicio["fase"], string> = {
-  demanda: "Demanda",
-  planejamento: "Planejamento",
-  desenvolvimento: "Desenvolvimento",
-  encerramento: "Encerramento",
 };
 
 type CorDaPendencia = "verde" | "amarela" | "vermelha";
@@ -102,39 +92,80 @@ const enderecoDe = (x: { demanda: string; rodada?: string }): string => x.rodada
 const comEnderecosInteiros = (texto: string): string =>
   escapar(texto).replaceAll(/\bI-\d+(?:\.[RT]\d+)?\b/g, '<span class="endereco">$&</span>');
 
-/** Cartão de uma Pendência; o cartão inteiro abre o chat da sessão ou a página da demanda, onde se resolve. */
-function cartaoDaPendencia(p: PendenciaDoInicio, agora: number): string {
-  const rotulo = ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo];
-  const cor = corDaPendencia(p);
-  const destino = p.sessao === undefined ? caminhoDaDemanda(p.demanda) : caminhoDaSessao(p.sessao);
-  const ticket = p.item.includes(".T") ? `<span class="mono">${escapar(p.item)}</span> · ` : "";
-  return `<a class="decisao superficie ${cor}" href="${destino}">
-    <span class="decisao-motivo">${rotulo.titulo} · ${ROTULO_DA_FASE_DA_PENDENCIA[p.fase]}</span><span class="btn${cor === "vermelha" ? "" : " btn-primario"} btn-pequeno">${rotulo.acao} →</span>
-    <span class="decisao-titulo"><span class="id">${escapar(enderecoDe(p))}</span> ${escapar(p.titulo)}</span>
-    <p class="decisao-texto">${escapar(p.motivo)}</p>
-    <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span>${p.destrava > 0 ? `<span class="tag">destrava ${String(p.destrava)}</span>` : ""}<span>${ticket}${ha(p.desde, agora)}</span></div>
+/** O verbo da Pendência de gate em cada fase, como a lista "Para você" o mostra. */
+const DECISAO_DO_GATE_NA_FASE: Record<PendenciaDoInicio["fase"], string> = {
+  demanda: "Aprovar demanda",
+  planejamento: "Aprovar planejamento",
+  desenvolvimento: "Decidir rodada",
+  encerramento: "Decidir encerramento",
+};
+
+/** O que falta fazer na Pendência: o gate pela fase, o merge com o número do PR (quando o motivo o traz) e, nos outros tipos, a ação do tipo. */
+function oQueFaltaFazer(pendencia: PendenciaDoInicio): string {
+  if (pendencia.tipo === "gate_humano") return DECISAO_DO_GATE_NA_FASE[pendencia.fase];
+  const numeroDoPr = pendencia.tipo === "acao_externa" ? /#\d+/.exec(pendencia.motivo)?.[0] : undefined;
+  if (numeroDoPr) return `Integrar PR ${numeroDoPr}`;
+  return ROTULO_DO_TIPO_DE_PENDENCIA[pendencia.tipo].acao;
+}
+
+/** Os tipos cujo motivo diz algo que a ação não diz (a pergunta do agente, a falha, a revisão rejeitada). */
+const TIPOS_COM_MOTIVO_A_LER: ReadonlySet<TipoPendencia> = new Set([
+  "item_bloqueado",
+  "dialogo_do_agente",
+  "revisao_parada",
+]);
+
+/** Há quanto tempo a Pendência espera, na maior medida inteira: agora, há 5 min, há 3 h, há 4 dias. */
+function esperaDesde(desde: string, agora: number): string {
+  const minutos = Math.floor((agora - Date.parse(desde)) / 60_000);
+  if (minutos < 1) return "agora";
+  if (minutos < 60) return `há ${String(minutos)} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `há ${String(horas)} h`;
+  return `há ${plural(Math.floor(horas / 24), "dia", "dias")}`;
+}
+
+const SETA_PARA_A_DIREITA =
+  '<svg class="seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+/** Linha de uma Pendência em "Para você": a linha inteira abre o chat da sessão ou a página da demanda, onde se resolve. */
+function linhaDaPendencia(pendencia: PendenciaDoInicio, agora: number): string {
+  const destino =
+    pendencia.sessao === undefined ? caminhoDaDemanda(pendencia.demanda) : caminhoDaSessao(pendencia.sessao);
+  const contexto = [
+    escapar(pendencia.projeto),
+    ...(TIPOS_COM_MOTIVO_A_LER.has(pendencia.tipo) ? [escapar(pendencia.motivo)] : []),
+    ...(pendencia.destrava > 0 ? [`destrava ${String(pendencia.destrava)}`] : []),
+    esperaDesde(pendencia.desde, agora),
+  ].join(" · ");
+  return `<a class="linha-da-lista pendencia ${corDaPendencia(pendencia)}" href="${destino}">
+    <span class="pendencia-ponto" aria-hidden="true"></span>
+    <span class="id pendencia-item">${escapar(pendencia.item)}</span>
+    <span class="pendencia-texto"><span class="pendencia-titulo">${escapar(pendencia.titulo)}</span><span class="pendencia-contexto">${contexto}</span></span>
+    <span class="pendencia-acao">${escapar(oQueFaltaFazer(pendencia))}</span>
+    ${SETA_PARA_A_DIREITA}
   </a>`;
 }
 
-/** Linha de uma sessão rodando: o que o agente faz, como o processo vivo diz; sem ele, o título ou a etapa do ticket. */
-function linhaDaSessaoRodando(s: SessaoRodando, agora: number): string {
-  return `<a class="rodando-linha" href="${caminhoDaSessao(s.sessao)}">
-    <span class="pill pill-rodando">${MODO_DA_SESSAO[s.modo]}</span>
-    <span class="id">${escapar(s.demanda)}</span>
-    <span class="titulo">${escapar(s.titulo)} <span class="muted">— ${escapar(s.fazendo ?? rotuloDaEtapa(s.etapa))}</span></span>
-    <span class="muted esconde"><span class="mono">${escapar(s.ticket)}</span> · ${nomeDaEtapa(s.etapa)}</span>
-    ${rotuloDoModelo(s.modelo ? nomeDoModelo(s.modelo) : "padrão do pi")}
-    <span class="tempo muted">${ha(s.desde, agora)}</span>
+/** Linha de um agente trabalhando: o ticket, o título da demanda e a etapa; abre o chat da sessão, e o que o agente faz fica no `title`. */
+function linhaDaSessaoRodando(sessaoRodando: SessaoRodando): string {
+  const fazendo = sessaoRodando.fazendo === undefined ? "" : ` title="${escapar(sessaoRodando.fazendo)}"`;
+  return `<a class="rodando-linha" href="${caminhoDaSessao(sessaoRodando.sessao)}"${fazendo}>
+    <span class="rodando-ponto" aria-hidden="true"></span>
+    <span class="id">${escapar(sessaoRodando.ticket)}</span>
+    <span class="rodando-titulo">${escapar(sessaoRodando.titulo)}</span>
+    <span class="rodando-etapa">${nomeDaEtapa(sessaoRodando.etapa)}</span>
   </a>`;
 }
 
 /** Linha de um item parado: o ticket e o motivo de o Despacho não o ter despachado; abre a página da demanda. */
 function linhaDoItemParado({ item, motivo }: RecusaDoDespacho): string {
   const demanda = item.replace(/\..*/, "");
-  return `<a class="rodando-linha" href="${caminhoDaDemanda(demanda)}">
-    <span class="pill pill-neutro">parado</span>
-    <span class="id">${escapar(demanda)}</span>
-    <span class="titulo"><span class="mono">${escapar(item)}</span> — ${escapar(textoDoMotivoDeRecusa(motivo))}</span>
+  return `<a class="rodando-linha parado" href="${caminhoDaDemanda(demanda)}">
+    <span class="rodando-ponto" aria-hidden="true"></span>
+    <span class="id">${escapar(item)}</span>
+    <span class="rodando-titulo">${escapar(textoDoMotivoDeRecusa(motivo))}</span>
+    <span class="rodando-etapa">parado</span>
   </a>`;
 }
 
@@ -224,23 +255,70 @@ function colunasDoBoard(dados: DadosDoInicio, agora: number): string {
   );
 }
 
-/** A página `/home`: a frase do mês, Aguarda você (por demandas destravadas, depois da espera mais antiga), Rodando (com os itens parados) e o board. */
-export function inicio(dados: DadosDoInicio, agora: number, recusas: readonly RecusaDoDespacho[]): string {
-  const { aguarda, rodando } = dados;
-  return `<div class="cabeca-pagina"><h1>Início</h1></div>
-  ${fraseDoMes(dados.mes)}
-  <section class="bloco bloco-aguarda" aria-labelledby="titulo-aguarda">
-    <div class="secao-titulo"><h2 id="titulo-aguarda">Aguarda você</h2>${aguarda.length > 0 ? `<span class="contador">${String(aguarda.length)}</span><span class="muted">por demandas destravadas, depois da mais antiga</span>` : ""}</div>
-    ${aguarda.length > 0 ? `<div class="decisoes">${aguarda.map((p) => cartaoDaPendencia(p, agora)).join("")}</div>` : '<p class="muted vazio">Nada aguarda você agora.</p>'}
-  </section>
-  <section class="bloco bloco-rodando" aria-labelledby="titulo-rodando">
-    <div class="secao-titulo"><h2 id="titulo-rodando">Rodando</h2><span class="muted">${String(rodando.length)}</span></div>
-    ${rodando.length > 0 ? `<div class="rodando-linhas superficie">${rodando.map((s) => linhaDaSessaoRodando(s, agora)).join("")}</div>` : '<p class="muted vazio">Nenhuma sessão rodando.</p>'}
-    ${recusas.length > 0 ? `<div class="rodando-linhas superficie">${recusas.map(linhaDoItemParado).join("")}</div>` : ""}
-  </section>
-  ${blocoDaPrevisao(dados.previsao)}
-  <section class="bloco" aria-labelledby="titulo-board">
-    <div class="secao-titulo"><h2 id="titulo-board">Board</h2><span class="muted">${plural(dados.quantidadeEmAndamento, "demanda", "demandas")} em andamento</span></div>
-    <div class="board-etapas">${colunasDoBoard(dados, agora)}</div>
+const FORMATO_DO_MES_POR_EXTENSO = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+
+/** O resumo do mês numa linha (`Dezembro · US$ 292,95 · 17 demandas concluídas`), que leva às Métricas. */
+function resumoDoMes(metricasDoMes: MetricasDoMes): string {
+  const nome = FORMATO_DO_MES_POR_EXTENSO.format(Date.parse(`${metricasDoMes.mes}-01T12:00:00Z`));
+  return `<a class="inicio-mes" href="/metrics" title="Ver as Métricas">${nome.charAt(0).toUpperCase()}${nome.slice(1)} · ${escapar(metricasDoMes.total.textoDoCusto)} · ${plural(metricasDoMes.demandas.concluidas, "demanda concluída", "demandas concluídas")}</a>`;
+}
+
+/** Quantos itens esperam e há quanto tempo espera o mais antigo; sem nenhum, que nada aguarda. */
+function resumoDaEspera(aguarda: readonly PendenciaDoInicio[], agora: number): string {
+  const desdeDoMaisAntigo = aguarda
+    .map((pendencia) => pendencia.desde)
+    .sort((primeiroInstante, segundoInstante) => Date.parse(primeiroInstante) - Date.parse(segundoInstante))[0];
+  if (desdeDoMaisAntigo === undefined) return "Nada aguarda você agora.";
+  const espera = esperaDesde(desdeDoMaisAntigo, agora);
+  return `${plural(aguarda.length, "item", "itens")} · o mais antigo ${espera === "agora" ? "chegou agora" : `espera ${espera}`}`;
+}
+
+/** "Agentes trabalhando": as sessões que rodam e os itens que o Despacho deixou parados, em duas colunas. */
+function agentesTrabalhando(rodando: readonly SessaoRodando[], recusas: readonly RecusaDoDespacho[]): string {
+  const parados = recusas.length > 0 ? ` · ${plural(recusas.length, "parado", "parados")}` : "";
+  const linhas = [...rodando.map(linhaDaSessaoRodando), ...recusas.map(linhaDoItemParado)].join("");
+  return `<section class="inicio-agentes" aria-labelledby="titulo-agentes">
+    <div class="secao-titulo"><h2 id="titulo-agentes">Agentes trabalhando</h2><span class="muted">${String(rodando.length)} em andamento${parados}</span></div>
+    ${linhas ? `<div class="agentes-grade">${linhas}</div>` : '<p class="muted vazio">Nenhuma sessão rodando.</p>'}
   </section>`;
+}
+
+const SETA_DO_RECOLHIDO =
+  '<svg class="seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+/** O board, recolhido: abre pelo título e mostra as demandas em andamento nas colunas por estado. */
+function boardRecolhido(dadosDoInicio: DadosDoInicio, agora: number, aberto: boolean): string {
+  return `<section class="inicio-board" aria-labelledby="titulo-board">
+    <details data-board${aberto ? " open" : ""}>
+      <summary>${SETA_DO_RECOLHIDO}<h2 id="titulo-board">Board</h2><span class="muted">${plural(dadosDoInicio.quantidadeEmAndamento, "demanda", "demandas")} em andamento</span></summary>
+      <div class="board-etapas">${colunasDoBoard(dadosDoInicio, agora)}</div>
+    </details>
+  </section>`;
+}
+
+/**
+ * A página `/home`: o que espera o Auditor ("Para você", na ordem da API: por demandas destravadas, depois da espera mais
+ * antiga), o mês numa linha, os agentes trabalhando e o board recolhido (aberto quando `boardAberto`).
+ */
+export function inicio(
+  dadosDoInicio: DadosDoInicio,
+  agora: number,
+  recusas: readonly RecusaDoDespacho[],
+  boardAberto = false,
+): string {
+  const { aguarda } = dadosDoInicio;
+  const pendencias =
+    aguarda.length > 0
+      ? `<section class="lista-de-linhas inicio-pendencias" aria-label="Itens que esperam você">${aguarda.map((pendencia) => linhaDaPendencia(pendencia, agora)).join("")}</section>`
+      : "";
+  return `<div class="inicio">
+  <header class="inicio-cabeca">
+    <div><h1>Para você</h1><p class="inicio-espera">${resumoDaEspera(aguarda, agora)}</p></div>
+    ${resumoDoMes(dadosDoInicio.mes)}
+  </header>
+  ${pendencias}
+  ${agentesTrabalhando(dadosDoInicio.rodando, recusas)}
+  ${blocoDaPrevisao(dadosDoInicio.previsao)}
+  ${boardRecolhido(dadosDoInicio, agora, boardAberto)}
+  </div>`;
 }

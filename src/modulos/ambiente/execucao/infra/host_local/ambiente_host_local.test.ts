@@ -285,7 +285,7 @@ test("lancar: saiuOProcesso resolve também quando o programa nem chega a rodar"
     env: envDoServico,
   });
   processo.aoFalhar(() => undefined);
-  await processo.saiuOProcesso;
+  await assert.doesNotReject(processo.saiuOProcesso);
 });
 
 test("lancar: erro do stdin chega a aoFalhar como veio", async () => {

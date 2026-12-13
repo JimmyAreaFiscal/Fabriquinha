@@ -7,6 +7,12 @@ const ALTURA_QUE_CABE_AS_PAGINAS = 4000;
 const linhaDaTela = (pagina: Page, inicio: RegExp) =>
   pagina.getByRole("region", { name: "Telas visitadas" }).getByRole("row").filter({ hasText: inicio });
 
+async function abrirTelasVisitadas(pagina: Page): Promise<void> {
+  await pagina.getByRole("button", { name: "Ver os detalhes do mês" }).click();
+  await pagina.getByRole("tab", { name: "Interação do Auditor" }).click();
+  await expect(pagina.getByRole("region", { name: "Telas visitadas" })).toBeVisible();
+}
+
 const visitaDaPagina = (eventos: EventoDeVisitaMedido[], pagina: string) =>
   eventos.find((evento) => evento.tipo === "visita_de_tela" && evento.pagina === pagina)?.visita;
 
@@ -23,17 +29,18 @@ async function registrarEventosDeVisitaEnviados(pagina: Page): Promise<EventoDeV
 }
 
 test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e os cliques que a tabela de telas mostra", async ({
-  pagina,
+  page: pagina,
   fabriquinha,
 }) => {
   const eventos = await registrarEventosDeVisitaEnviados(pagina);
   projeto(fabriquinha.raiz);
+  await pagina.goto(fabriquinha.link);
   await pagina.setViewportSize({ width: 1440, height: ALTURA_QUE_CABE_AS_PAGINAS });
   const menu = pagina.getByRole("navigation", { name: "Páginas" });
 
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
-  await menu.getByRole("link", { name: "Projetos" }).click();
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Projeto");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
+  await menu.getByRole("link", { name: "loja" }).click();
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await abas.getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(/\/projects\/loja\/heatmap$/);
@@ -41,13 +48,13 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await expect.poll(() => visitasComFim(eventos)).toContain(visitaDaPagina(eventos, "heatmap"));
   await pagina.goBack();
   await expect(pagina).toHaveURL(/\/projects\/loja$/);
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Projeto");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   await menu.getByRole("link", { name: "Métricas" }).click();
-  await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+  await abrirTelasVisitadas(pagina);
 
   await expect(async () => {
     await pagina.reload();
-    await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+    await abrirTelasVisitadas(pagina);
     await expect(linhaDaTela(pagina, /^inicio/)).toHaveText(/inicio\s*1\s*1\s*100% \(1 de 1\)/);
     await expect(linhaDaTela(pagina, /^projeto/)).toHaveText(/projeto\s*2\s*1\s*100% \(2 de 2\)/);
     await expect(linhaDaTela(pagina, /^heatmap/)).toHaveText(/heatmap\s*1\s*0\s*100% \(1 de 1\)/);
@@ -101,7 +108,7 @@ test("CA-10: com a rota de eventos respondendo erro, as páginas abrem e os bot�
     await rota.fulfill({ status: 500, json: { erro: "sem gravar" } });
   });
   const menu = pagina.getByRole("navigation", { name: "Páginas" });
-  const botaoDoTema = pagina.getByRole("button", { name: /^Tema (claro|escuro)$/ });
+  const botaoDoTema = pagina.getByRole("button", { name: "Alternar tema claro e escuro" });
   const temaDaPagina = () => pagina.evaluate(() => document.documentElement.dataset.theme);
 
   await pagina.goto(`${fabriquinha.base}/home`);

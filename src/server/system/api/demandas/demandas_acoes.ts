@@ -59,9 +59,12 @@ function reabertura(pedido: Pedido) {
   return { ticket: pedido.cicloDeVida.reabrir(refDoTicket(pedido), instrucao) };
 }
 
-/** Aceito, responde 204; recusado pelo Despacho, responde o `MotivoDeRecusa`. */
-function executar(pedido: Pedido): unknown {
-  const recusa = pedido.cicloDeVida.executarAgora(refDoTicket(pedido));
+/**
+ * Aceito, responde 204; recusado pelo Despacho, responde o `MotivoDeRecusa`. No ticket do encerramento à espera do merge
+ * ("Atualizar"), responde depois da conferência do PR final e, se a hospedagem falhar, com o erro dela.
+ */
+async function executar(pedido: Pedido): Promise<unknown> {
+  const recusa = await pedido.cicloDeVida.executarAgora(refDoTicket(pedido));
   return recusa && recusaEmJson(recusa);
 }
 

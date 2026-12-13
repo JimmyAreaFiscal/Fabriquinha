@@ -7,6 +7,7 @@ import { gravarEventoDeInteracao, lerEventosDeArtefato } from "../../src/modulos
 import { guardarBytes } from "../../src/shared/armazenamento/arquivos.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 
 const HTML_ALTO = `<!doctype html><html><body><h1>Desenho alto</h1>${"<p>linha</p>".repeat(400)}<p id="fim">fim</p></body></html>`;
 const HTML_CURTO = "<!doctype html><html><body><h1>Aula curta</h1></body></html>";
@@ -179,7 +180,7 @@ test("CA-1 a CA-3: o HTML do desenho abre na caixa; só rolar até o fim marca a
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
   const caixa = pagina.locator("dialog[open]");
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho alto" })).toBeVisible();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(abertura("desenho_solucao", "html"));
 
@@ -187,7 +188,7 @@ test("CA-1 a CA-3: o HTML do desenho abre na caixa; só rolar até o fim marca a
   await expect(caixa).toHaveCount(0);
   expect(eventosGravados(fabriquinha.raiz)).not.toContain(fim("desenho_solucao", "html"));
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect.poll(() => contar(eventosGravados(fabriquinha.raiz), abertura("desenho_solucao", "html"))).toBe(2);
   await caixa.frameLocator("iframe").locator("#fim").scrollIntoViewIfNeeded();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("desenho_solucao", "html"));
@@ -198,7 +199,7 @@ test("CA-4 e CA-8: o HTML que cabe na caixa e os dados que ela rola chegam ao fi
   semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
 
-  await pagina.getByRole("button", { name: "Aula do código · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Aula do código · demanda"]').click();
   await expect
     .poll(() => eventosGravados(fabriquinha.raiz))
     .toEqual(expect.arrayContaining([abertura("aula_codigo", "html"), fim("aula_codigo", "html")]));
@@ -271,6 +272,7 @@ test("CA-6 e CA-10: abrir os dados do vídeo e o visualizador sem tocar não con
   await aba.close();
 
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
   await expect(linhaDaTabela(pagina, /^video_demonstracao/)).toHaveText(/100% \(1 de 1\)\s*0% \(0 de 1\)/);
 });
 
@@ -291,6 +293,7 @@ test("CA-9: abrir o PR grava a abertura do tipo pr, e as Métricas mostram a lei
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toEqual([abertura("pr", "pr")]);
 
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
   await expect(linhaDaTabela(pagina, /^pr(?!_)/)).toHaveText(/pr\s*100% \(1 de 1\)\s*não medido/);
 });
 
@@ -301,14 +304,15 @@ test("CA-1 a CA-7 nas Métricas: o que foi aberto e lido aparece por tipo de art
   projeto(fabriquinha.raiz);
   semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await pagina.locator("dialog[open]").frameLocator("iframe").locator("#fim").scrollIntoViewIfNeeded();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("desenho_solucao", "html"));
   await pagina.keyboard.press("Escape");
-  await pagina.getByRole("button", { name: "Aula do código · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Aula do código · demanda"]').click();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("aula_codigo", "html"));
 
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
   const tabela = pagina.getByRole("region", { name: "Artefatos abertos e lidos" });
   await expect(linhaDaTabela(pagina, /^desenho_solucao/)).toHaveText(/100% \(1 de 1\)\s*100% \(1 de 1\)/);
   await expect(linhaDaTabela(pagina, /^aula_codigo/)).toHaveText(/100% \(1 de 1\)\s*100% \(1 de 1\)/);
@@ -348,6 +352,7 @@ test("CA-10 e CA-11: a linha do tipo mostra as taxas de abertura e de leitura, e
   banco.close();
 
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
   const tabela = pagina.getByRole("region", { name: "Artefatos abertos e lidos" });
   await expect(linhaDaTabela(pagina, /^plano/)).toHaveText(/plano\s*50% \(2 de 4\)\s*50% \(1 de 2\)/);
   await expect(linhaDaTabela(pagina, /^criterios_aceite/)).toHaveText(/criterios_aceite\s*0% \(0 de 1\)\s*sem dados/);
@@ -368,7 +373,7 @@ test("CA-12: com a rota de eventos falhando, o HTML, o vídeo e o PR abrem como 
   await pagina.context().route(ENDERECO_DO_PR, (rota) => rota.fulfill({ status: 200, body: "<p>PR</p>" }));
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
 
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   const caixa = pagina.locator("dialog[open]");
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho alto" })).toBeVisible();
   await pagina.keyboard.press("Escape");
@@ -396,14 +401,14 @@ test("CA-13: baixar o HTML da caixa entrega o arquivo original, com o mesmo SHA-
   projeto(fabriquinha.raiz);
   const { shaDoHtmlAlto } = semearArtefatos(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-301`);
-  await pagina.getByRole("button", { name: "Desenho da solução · HTML", exact: true }).click();
+  await pagina.locator('button[data-evidencia="Desenho da solução · demanda"]').click();
   await expect(
     pagina.locator("dialog[open]").frameLocator("iframe").getByRole("heading", { name: "Desenho alto" }),
   ).toBeVisible();
 
   const [download] = await Promise.all([
     pagina.waitForEvent("download"),
-    pagina.locator("dialog[open]").getByRole("link", { name: "baixar" }).click(),
+    pagina.locator("dialog[open]").getByRole("link", { name: "Baixar" }).click(),
   ]);
   expect(
     createHash("sha256")

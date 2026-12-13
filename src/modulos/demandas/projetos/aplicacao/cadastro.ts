@@ -6,7 +6,7 @@
 import { readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
 import { escrever, raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { ErroDeRegra, ErroExterno, mensagem } from "../../../../shared/nucleo/erros.ts";
@@ -219,15 +219,15 @@ export async function removerProjeto(
 
   const conversas = new Set(sessoes);
   const dirSessoes = join(raiz, "sessoes");
-  const arquivosDeSessao = (await readdir(dirSessoes).catch(() => [])).filter(
-    (arquivo) => arquivo.endsWith(".jsonl") && conversas.has(arquivo.slice(arquivo.indexOf("_") + 1, -".jsonl".length)),
+  const arquivosDeSessao = (await readdir(dirSessoes).catch(() => [])).filter((arquivo) =>
+    conversas.has(arquivo.slice(arquivo.indexOf("_") + 1).replace(/\.jsonl(\.zst)?$/, "")),
   );
   await Promise.all([
     ...execucoes.map((id) => apagar(join(raiz, "execucoes", id.startsWith("E-") ? id : `E-${id}`))),
     ...simuladas.map((id) => apagar(pastaDaExecucaoSimulada(raiz, id))),
     ...arquivosDeSessao.map((arquivo) => apagar(join(dirSessoes, arquivo))),
     ...sessoes.map((conversa) => apagar(join(dirSessoes, conversa))),
-    ...orfaos.map((sha) => apagar(caminhoArquivo(banco, sha))),
+    ...orfaos.flatMap((sha) => [apagar(caminhoArquivo(banco, sha)), apagar(caminhoArquivoComprimido(banco, sha))]),
   ]);
   avisos.push(...(await removerWorktrees()));
   return { projeto: removido, avisos };

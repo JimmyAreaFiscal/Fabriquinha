@@ -206,9 +206,18 @@ test("o ciclo da rodada recusa o Espaço sem PR e o que não é de rodada", asyn
   await assert.rejects(semRodada.atualizarComBase(), ErroDeRegra);
 });
 
-test("o ciclo da demanda não atualiza com a base nem integra: o PR final é do humano", async () => {
-  const { daDemanda } = cenario();
-  await assert.rejects(daDemanda().atualizarComBase(), /não atualiza.*com a base/);
+test("o ciclo da demanda atualiza com a base e não integra: o PR final é do humano", async () => {
+  const { c, daDemanda } = cenario();
+  const { pasta } = await daDemanda().criar();
+  assert.deepEqual(await daDemanda().atualizarComBase(), { status: "sem_alteracao" });
+  const outro = join(c.dir, "outro");
+  rodarGit(c.dir, "clone", "-q", "-b", c.projeto.branch_base, c.bare, outro);
+  commitarArquivo(outro, "base2.txt", "b2\n");
+  rodarGit(outro, "push", "-q", "origin", c.projeto.branch_base);
+  commitarArquivo(pasta, "demanda.txt", "d\n");
+  const atualizada = await daDemanda().atualizarComBase();
+  assert.deepEqual(atualizada, { status: "atualizada", commitDoMerge: rodarGit(pasta, "rev-parse", "HEAD") });
+  assert.equal(readFileSync(join(pasta, "base2.txt"), "utf8"), "b2\n");
   await assert.rejects(daDemanda().integrar(), /não integra o PR final/);
 });
 

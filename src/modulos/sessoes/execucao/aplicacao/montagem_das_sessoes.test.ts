@@ -52,7 +52,7 @@ test("a lista traz o processo vivo de cada sessão que tem um; a sem processo ve
   const situacao = { execucao: "e1", ocupado: true, desde: T, dialogos: [] };
   t.mock.method(motorDoBanco(banco), "situacao", () => situacao);
   assert.deepEqual(sessoes.listar({ abertas: true })[0]?.situacao, situacao);
-  assert.deepEqual(sessoes.esquecer(["I-1"]), { execucoes: ["e1"], sessoes: ["s1"] });
+  assert.deepEqual(sessoes.esquecer(["I-1"]), { execucoes: ["e1"], sessoes: ["s1"], imagens: [] });
   assert.deepEqual(sessoes.listar(), []);
   banco.close();
 });

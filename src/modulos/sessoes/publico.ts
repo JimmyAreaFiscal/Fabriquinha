@@ -5,6 +5,8 @@
  * distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
  */
 export {
+  compactarConversasDasSessoes,
+  comprimirLogsEPromptsDasExecucoes,
   type ContextoDaSessao,
   contextoDaExecucao,
   type ConversaDaSessao,
@@ -17,6 +19,7 @@ export {
   type IdDaSessao,
   type MontagemDasSessoesDeAgente,
   montarSessoesDeAgente,
+  removerSaidasDasExecucoes,
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,
@@ -35,11 +38,16 @@ export {
   criarArquivoDaMemoria,
   editarArquivoDaMemoria,
   entregarMemoriaDaPersona,
+  type ExecucaoDoReprocessamento,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
+  listarEntradasDaPersona,
   listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
   nomeValidoDoArquivoDaMemoria,
   OrigemDaMemoria,
+  registrarEntradaDaMemoria,
+  reprocessarMemoriasDaDemanda,
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
 } from "./memoria/publico.ts";

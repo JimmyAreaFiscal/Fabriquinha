@@ -1,7 +1,7 @@
 /**
  * A API do Despacho (MELHORIAS §11): identifica e reserva os tickets elegíveis, aplica o limite global de paralelismo e
  * os entrega à Condução, no ciclo do agendador e no "Executar agora", pela mesma regra e pela mesma reserva; a
- * configuração do serviço e as Pendências da demanda, com o despacho parado, são dele.
+ * configuração do serviço, as Pendências da demanda, com o despacho parado, e os passos de faxina já feitos são dele.
  */
 export {
   cicloDoDespacho,
@@ -10,6 +10,11 @@ export {
   ultimasRecusas,
 } from "./aplicacao/despacho.ts";
 export { retomarFalhasDeInfraestrutura } from "./aplicacao/retomada_infraestrutura.ts";
+export {
+  apagarPassosDaFaxinaDasDemandas,
+  demandasSemOPassoDaFaxina,
+  registrarPassoDaFaxina,
+} from "./armazenamento/faxina_da_demanda.ts";
 export {
   Configuracao,
   configuracao,

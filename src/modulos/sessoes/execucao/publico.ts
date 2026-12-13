@@ -21,3 +21,5 @@ export {
 } from "./aplicacao/montagem_das_sessoes.ts";
 export type { RespostaAutomaticaDaDemanda } from "./armazenamento/respostas_automaticas.ts";
 export type { PedidoDasMetricasDeUso, UsoPorContexto } from "./aplicacao/uso_das_metricas.ts";
+export { comprimirLogsEPromptsDasExecucoes, removerSaidasDasExecucoes } from "./aplicacao/limpeza_das_execucoes.ts";
+export { compactarConversasDasSessoes } from "./aplicacao/compactacao_das_conversas.ts";

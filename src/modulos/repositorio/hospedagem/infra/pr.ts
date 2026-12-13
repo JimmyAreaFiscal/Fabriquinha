@@ -3,7 +3,7 @@
  * leitura do estado (§5.2) com `gh` ou `az`, no ambiente do serviço, que é o autenticado. Sempre com argumentos em
  * lista: título e corpo nunca viram comando.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,8 +32,10 @@ interface PRNaHospedagem {
 /** O que impede o PR de ir ao gate (F5 §5.1, passo 4): conflito com a base e checks de CI que terminaram falhos. */
 export interface ProblemasDoPR {
   conflito: boolean;
-  checksFalhos: readonly { nome: string; url?: string }[];
+  checksFalhos: ChecksFalhos;
 }
+
+type ChecksFalhos = readonly { nome: string; url?: string }[];
 
 /** Os comandos de PR de uma hospedagem (F5 §5.1), rodados em `repo`, de onde o CLI descobre o repositório remoto. */
 interface CliDePR {
@@ -51,6 +53,8 @@ interface CliDePR {
   /** Pede à hospedagem o merge commit do PR na base. */
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  /** O log dos passos que falharam do check falho `check` do PR `id`. */
+  logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }
 
 /** O conflito do PR com a base e os checks de CI, como a plataforma os informa agora (F5 §5.1, passo 4). */
@@ -72,6 +76,9 @@ export interface LeituraDoPR {
 
 /** O ticket falha, e a próxima execução tenta de novo; o gate do PR lê de novo. */
 const DE_NOVO = "execute o ticket de novo";
+
+/** O log do check falho não baixou: o ticket corretivo nasce só com o link. */
+const BAIXAR_DE_NOVO = "baixe o log do check pela plataforma";
 
 /** Roda o CLI e devolve o stdout; a falha vira ErroExterno com a saída do comando (F3 §6, F5 §5.2). */
 async function rodarCliDaHospedagem(
@@ -284,6 +291,13 @@ const github: CliDePR = {
     });
     return { conflito: estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito"), checks };
   },
+  async logDoCheckFalho(repo, _id, { nome, url }) {
+    const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1];
+    if (job === undefined) {
+      throw new ErroExterno(`o check ${nome} não é de um job do GitHub Actions: ${url ?? "sem link"}`, BAIXAR_DE_NOVO);
+    }
+    return rodarCliDaHospedagem("gh", ["run", "view", "--job", job, "--log-failed"], repo, BAIXAR_DE_NOVO);
+  },
 };
 
 const PrAz = z.object({
@@ -368,16 +382,86 @@ const azure: CliDePR = {
     const checks = politicas
       .filter((p) => POLITICAS_DE_CI.has(p.configuration.type.displayName) && p.status !== "notApplicable")
       .map((p) => ({
-        nome: p.configuration.settings?.displayName ?? p.configuration.type.displayName,
+        nome: nomeDaPolitica(p),
         estado: estadoDe("az", CHECK_AZ, p.status, "estado de política"),
       }));
     return { conflito: estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito"), checks };
   },
+  async logDoCheckFalho(repo, id, { nome }) {
+    const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
+    const { repository } = lerJson(
+      await rodarCliDaHospedagem("az", mostrar, repo, BAIXAR_DE_NOVO),
+      PrAzComProjeto,
+      "az repos pr show",
+      BAIXAR_DE_NOVO,
+    );
+    const listar = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
+    const politicas = lerJson(
+      await rodarCliDaHospedagem("az", listar, repo, BAIXAR_DE_NOVO),
+      PoliticasAz,
+      "az repos pr policy list",
+      BAIXAR_DE_NOVO,
+    );
+    const build = politicas.find(
+      (p) =>
+        POLITICAS_DE_CI.has(p.configuration.type.displayName) &&
+        nomeDaPolitica(p) === nome &&
+        CHECK_AZ.get(p.status) === "falho",
+    )?.context?.buildId;
+    if (build == null) {
+      throw new ErroExterno(`a política ${nome} do PR ${id} não aponta o build que falhou`, BAIXAR_DE_NOVO);
+    }
+    const invocar = (recurso: string, rota: string[], saida: string[]) =>
+      rodarCliDaHospedagem(
+        "az",
+        ["devops", "invoke", "--area", "build", "--resource", recurso, "--api-version", "7.1", "--detect", "true"]
+          .concat(["--route-parameters", `project=${repository.project.name}`, `buildId=${String(build)}`, ...rota])
+          .concat(saida),
+        repo,
+        BAIXAR_DE_NOVO,
+      );
+    const linha = await invocar("timeline", [], ["--output", "json"]);
+    const { records } = lerJson(linha, LinhaDoTempoAz, "az devops invoke timeline", BAIXAR_DE_NOVO);
+    const passosQueFalharam = records.flatMap((r) =>
+      r.type === "Task" && r.result === "failed" && r.log ? [{ nome: r.name, idDoLog: r.log.id }] : [],
+    );
+    const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-log-"));
+    try {
+      const trechos: string[] = [];
+      for (const [i, passo] of passosQueFalharam.entries()) {
+        const arquivo = join(pasta, `${String(i)}.log`);
+        const rota = [`logId=${String(passo.idDoLog)}`];
+        await invocar("logs", rota, ["--accept-media-type", "text/plain", "--out-file", arquivo]);
+        trechos.push(`### ${passo.nome}\n${readFileSync(arquivo, "utf8")}`);
+      }
+      return trechos.join("\n");
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
+  },
 };
+
+/** O nome com que o check aparece: o da configuração da política, ou o do tipo dela. */
+const nomeDaPolitica = (p: z.infer<typeof PoliticasAz>[number]) =>
+  p.configuration.settings?.displayName ?? p.configuration.type.displayName;
+
+const PrAzComProjeto = z.object({ repository: z.object({ project: z.object({ name: z.string() }) }) });
+const LinhaDoTempoAz = z.object({
+  records: z.array(
+    z.object({
+      name: z.string(),
+      type: z.string(),
+      result: z.string().nullish(),
+      log: z.object({ id: z.number() }).nullish(),
+    }),
+  ),
+});
 
 const PoliticasAz = z.array(
   z.object({
     status: z.string(),
+    /** Na política de build, o build que a avaliou. */
+    context: z.object({ buildId: z.number().nullish() }).nullish(),
     configuration: z.object({
       type: z.object({ displayName: z.string() }),
       settings: z.object({ displayName: z.string().nullish() }).nullish(),
@@ -484,6 +568,26 @@ export async function integrarPR(
     );
   }
   return leitura.mergeSha;
+}
+
+/**
+ * O log dos passos que falharam do check `check` do PR `idDoPR` (`gh run view --log-failed` no GitHub; os passos
+ * falhos do build da política no Azure DevOps). Lança ErroExterno quando o CLI falha ou o log vem vazio, o que
+ * acontece enquanto a plataforma ainda não o disponibilizou.
+ */
+export async function lerLogDoCheckFalho(
+  projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+  idDoPR: string,
+  check: ChecksFalhos[number],
+): Promise<string> {
+  const log = await CLIS[projeto.hospedagem].logDoCheckFalho(projeto.raiz_git, idDoPR, check);
+  if (log.trim() === "") {
+    throw new ErroExterno(
+      `a hospedagem não devolveu o log dos passos que falharam do check ${check.nome}`,
+      BAIXAR_DE_NOVO,
+    );
+  }
+  return log;
 }
 
 /**
