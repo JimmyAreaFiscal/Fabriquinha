@@ -14,6 +14,7 @@ import { guardarBytes } from "../src/shared/armazenamento/arquivos.ts";
 import { registrarCorrecoesSessao } from "../src/modulos/ciclo_de_vida/processo/nucleo/transicoes/transicoes_rodada.ts";
 import { comDemanda } from "../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { gravarAgregadoPronto } from "../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { gravarAmostraDoHistorico } from "../apoio-testes/cenarios/cenario_de_previsao.ts";
 import { expect, type Fabriquinha } from "./apoio.ts";
 import { gravarProjeto } from "../apoio-testes/demandas_de_teste.ts";
 
@@ -1034,4 +1035,69 @@ export function semearUmaEvidenciaDeCadaTipo(raiz: string): void {
     ),
   );
   banco.close();
+}
+
+const MINUTO_MS = 60_000;
+
+/** Três tickets concluídos de cada Etapa nas últimas 24 h do projeto `loja`, cada um com o tempo de relógio em minutos. */
+export function semearHistoricoDaPrevisao(raiz: string, minutosPorEtapa: Record<string, number>): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  const concluidoEm = Date.now() - 24 * 60 * MINUTO_MS;
+  for (const [etapa, minutos] of Object.entries(minutosPorEtapa)) {
+    for (let amostra = 0; amostra < 3; amostra++) {
+      const id = gravarAmostraDoHistorico(banco, { projeto: "loja", etapa, minutos });
+      banco
+        .prepare("UPDATE ticket_demanda SET criado_em = ?, concluido_em = ? WHERE demanda_id = ?")
+        .run(new Date(concluidoEm - minutos * MINUTO_MS).toISOString(), new Date(concluidoEm).toISOString(), id);
+    }
+  }
+  banco.close();
+}
+
+const ticketEmExecucaoHaMinutos = (
+  demanda_id: string,
+  ticket_id: number,
+  etapa: string,
+  rodada_id: number,
+  minutos: number,
+) => ({
+  ...ticket(demanda_id, ticket_id, etapa, rodada_id, "em_execucao"),
+  estado_alterado_em: new Date(Date.now() - minutos * MINUTO_MS).toISOString(),
+});
+
+/**
+ * As demandas da previsão: I-240 em `planejar` com o ticket em execução agora; I-241 com as rodadas R1 (implementar em
+ * execução há 15 min) e R2 (implementar aberto), ambas prontas; I-242 com o ticket falho que espera o Auditor; I-243 no
+ * gate da demanda e a I-218 esperando o merge do PR final, as duas já paradas num gate.
+ */
+export function semearDemandasDaPrevisao(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-240", "planejar", {
+      tickets: [{ ...ticketEmExecucaoHaMinutos("I-240", 1, "planejar", 1, 0), rodada_id: undefined }],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-241", "em_execucao", {
+      rodadas: [rodada("I-241", 1, "implementar"), rodada("I-241", 2, "implementar")],
+      tickets: [
+        ticket("I-241", 1, "entender_e_desenhar", 1, "concluido"),
+        ticket("I-241", 2, "planejar", 1, "concluido"),
+        ticketEmExecucaoHaMinutos("I-241", 3, "implementar", 1, 15),
+        ticket("I-241", 4, "implementar", 2, "aberto"),
+      ],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-242", "em_execucao", {
+      rodadas: [rodada("I-242", 1, "implementar")],
+      tickets: [ticket("I-242", 1, "implementar", 1, "falhou")],
+    }),
+  );
+  gravarAgregadoPronto(banco, comTicketDeDemanda("I-243"));
+  banco.close();
+  semearDemandaAguardandoMerge(raiz);
 }
