@@ -4114,3 +4114,32 @@ svg.barras :not(.hit) {
   white-space: pre-wrap;
   font-family: inherit;
 }
+.tabela-memoria td.corta {
+  max-width: 40ch;
+}
+.pagina form[data-memoria-editar],
+.pagina form[data-memoria-novo] {
+  max-width: 56rem;
+}
+.historico-da-memoria,
+.entradas-da-memoria {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.versao-da-memoria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.historico-da-memoria pre,
+.entradas-da-memoria pre {
+  margin: var(--s-1) 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.entradas-incorporadas {
+  margin-top: var(--s-4);
+}

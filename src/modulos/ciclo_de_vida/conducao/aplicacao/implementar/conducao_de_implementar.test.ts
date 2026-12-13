@@ -139,10 +139,15 @@ test("CA-1 e CA-6: a reprovação traz o que falhou, nunca o log do que passou, 
 
 test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, na persona da execução", async () => {
   const c = await cenarioDeImplementacao();
+  const enorme = `test at src/g.test.ts:1:1\n✖ gigante\n${"y".repeat(5000)}`;
+  const texto = ["✖ failing tests:", "", enorme, "ℹ tests 1"].join("\n");
   await conduzir(
     c,
     1,
-    coletor([verif("execucao_testes", false, "npm test saiu com código 1"), ...todas(true).slice(1)]),
+    coletor([
+      reprovadaPorComando("execucao_testes", [{ nome: "g.log", texto }], ["npm test"]),
+      ...todas(true).slice(1),
+    ]),
   );
   const entradas = listarEntradasDaPersona(c.banco, 1);
   assert.equal(entradas.length, 1);
@@ -152,7 +157,9 @@ test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, n
     ["reprovacao_tecnica", DEMANDA, 1, 1, undefined],
   );
   assert.equal(entrada.texto.length, 2000);
-  assert.ok(entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\n\n"));
+  assert.ok(
+    entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\ntest at src/g.test.ts:1:1\n✖ gigante\n"),
+  );
   assert.equal(
     entrada.execucao_id,
     c.banco.prepare("SELECT id FROM processo_do_trabalho WHERE persona_id = 1").get()?.id,

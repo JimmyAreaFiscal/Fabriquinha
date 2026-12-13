@@ -137,7 +137,16 @@ function consultarArtefatos(
     .toSorted((a, b) => a.tipo.localeCompare(b.tipo));
 }
 
-const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = ["inicio", "metricas", "historico", "ambientes", "configuracao"];
+const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
+  "inicio",
+  "metricas",
+  "historico",
+  "ambientes",
+  "configuracao",
+  "skills",
+  "personas",
+  "persona",
+];
 
 function telasVisitadas(banco: DatabaseSync, { de, ate, projeto }: { de: string; ate: string; projeto?: string }) {
   const eventos = lerEventosDeVisita(banco, { projeto, de, ate: "9999-12-31T00:00:00.000Z" });

@@ -14,6 +14,9 @@ export const PAGINAS_VISITAVEIS = [
   "ambientes",
   "chat",
   "configuracao",
+  "skills",
+  "personas",
+  "persona",
   "visualizador",
 ] as const;
 /** @testes os consumidores entram nos tickets seguintes */
@@ -65,7 +68,16 @@ interface EventoDeFimDaVisita extends ContextoDaVisita {
 
 export type EventoDeVisita = EventoDeVisitaDeTela | EventoDeCliqueNaVisita | EventoDeFimDaVisita;
 
-const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = ["inicio", "metricas", "historico", "ambientes", "configuracao"];
+const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
+  "inicio",
+  "metricas",
+  "historico",
+  "ambientes",
+  "configuracao",
+  "skills",
+  "personas",
+  "persona",
+];
 const PAGINAS_DE_PROJETO: readonly PaginaVisitavel[] = ["heatmap", "sdlc", "demandas"];
 
 /**

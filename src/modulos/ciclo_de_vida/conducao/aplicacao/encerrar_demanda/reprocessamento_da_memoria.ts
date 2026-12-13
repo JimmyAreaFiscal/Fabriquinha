@@ -10,7 +10,7 @@ import {
   type PreparoDoLancamento,
   reprocessarMemoriasDaDemanda,
 } from "../../../../sessoes/publico.ts";
-import type { Endereco } from "../../../etapas/publico.ts";
+import { CATALOGO_DE_ETAPAS, type Endereco } from "../../../etapas/publico.ts";
 import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
@@ -47,6 +47,7 @@ async function executarAPersonaSobreAMemoria(
         sessao: sessao.id,
         dir,
         skills: [],
+        ferramentas: CATALOGO_DE_ETAPAS.encerrar_demanda.capacidades.ferramentas,
         modelo: persona.modelo,
         effort: persona.effort,
         modo: "autonomo",
