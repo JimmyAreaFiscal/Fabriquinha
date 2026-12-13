@@ -69,6 +69,7 @@ import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 import { type CicloDeVidaDoAgente, cicloDeVidaDoAgente } from "./ciclo_de_vida_do_agente.ts";
 import { type LeiturasDoCicloDeVida, leiturasDoCicloDeVida } from "./leituras_do_ciclo_de_vida.ts";
 import { esquecimentoDasDemandas } from "./esquecimento_das_demandas.ts";
+import { faxinaDasDemandasTerminais } from "./faxina_das_demandas_terminais.ts";
 
 /** O que o Ciclo de Vida lê de Demandas como dado (o Ciclo de Vida não importa Demandas), sobre um banco. */
 export interface DemandasDoCicloDeVida {
@@ -249,14 +250,25 @@ function cicloDeVidaMontado(
     emParada: () => emParada,
   };
   const despacho = despachoDasEtapas();
+  const registrarNoLog = erroDaBatida ?? noLog;
+  let faxinaEmCurso: Promise<void> | undefined;
+  const rodarFaxina = (): Promise<void> =>
+    (faxinaEmCurso ??= faxinaDasDemandasTerminais(banco, modulos.sessoes, relogio, registrarNoLog)
+      .then(() => undefined)
+      .catch(registrarNoLog)
+      .finally(() => {
+        faxinaEmCurso = undefined;
+      }));
   const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
   const agendador = ligarAgendadorDoDespacho(
     banco,
     () => cicloDoDespacho(modulos, configuracao(banco), despacho, predecessorasPendentes, relogio),
     relogio,
-    erroDaBatida ?? noLog,
+    registrarNoLog,
     erroDaBatida !== undefined,
+    rodarFaxina,
   );
+  if (erroDaBatida) void rodarFaxina();
   const contexto = (): ContextoDemanda => ({ agora: relogio.agora() });
   /** Aplica `transicao` à demanda e, se ela terminou cancelada, cancela os `dependentes` junto. */
   const cancelarEmCascata = (
@@ -337,7 +349,7 @@ function cicloDeVidaMontado(
     parar() {
       emParada = true;
       agendador.parar();
-      return Promise.resolve();
+      return faxinaEmCurso ?? Promise.resolve();
     },
   };
 }

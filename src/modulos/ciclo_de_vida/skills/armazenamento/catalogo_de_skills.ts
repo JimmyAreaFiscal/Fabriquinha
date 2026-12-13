@@ -5,6 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import type { EtapaTicket } from "../../etapas/publico.ts";
 import { lerSkillDaPasta, type SkillLidaDaPasta } from "../infra/origem_pasta.ts";
 import { exigirSkillRetiravelDaEtapa } from "../nucleo/atribuicao_por_etapa.ts";
@@ -22,10 +23,12 @@ export type SkillEmbutida = SkillLidaDaPasta;
 /**
  * Uma skill do catálogo. `commitCongelado` é o commit de uma skill Git instalada por tag ou commit; `versao` e `sha256`
  * são os da última versão de uma skill de conteúdo; `sha256` de uma embutida é o da pasta. Git e pasta não guardam o
- * SHA-256: ele é o do que a origem tem a cada execução.
+ * SHA-256: ele é o do que a origem tem a cada execução. `descricao` é a do `SKILL.md` das embutidas e das de conteúdo;
+ * em Git e pasta é `null`, porque só a origem a tem.
  */
 interface SkillDoCatalogo {
   nome: string;
+  descricao: string | null;
   origem: Skill["origem"];
   commitCongelado: string | null;
   versao: number | null;
@@ -37,6 +40,7 @@ interface VersaoDoConteudo {
   versao: number;
   conteudo: string;
   sha256: string;
+  salva_em: Instante;
 }
 
 /** O que a execução recebeu de uma skill: a origem e a versão exata (commit para Git; SHA-256 para as demais). */
@@ -62,6 +66,7 @@ interface LinhaDaSkill {
   commit_congelado: string | null;
   versao: number | null;
   sha256: string | null;
+  conteudo: string | null;
 }
 
 const ORIGEM_DA_LINHA: Record<TipoDeOrigemInstalada, (linha: LinhaDaSkill) => Skill["origem"]> = {
@@ -104,7 +109,7 @@ function exigirSkillInstalada(banco: DatabaseSync, nome: string): void {
 }
 
 const SELECIONAR_SKILLS_COM_ULTIMA_VERSAO = `
-  SELECT s.nome, s.origem, s.url, s.ref, s.caminho, s.commit_congelado, v.versao, v.sha256
+  SELECT s.nome, s.origem, s.url, s.ref, s.caminho, s.commit_congelado, v.versao, v.sha256, v.conteudo
   FROM skill s
   LEFT JOIN versao_skill_conteudo v ON v.skill_nome = s.nome
     AND v.versao = (SELECT MAX(versao) FROM versao_skill_conteudo WHERE skill_nome = s.nome)`;
@@ -112,6 +117,7 @@ const SELECIONAR_SKILLS_COM_ULTIMA_VERSAO = `
 function skillDoCatalogoDaLinha(linha: LinhaDaSkill): SkillDoCatalogo {
   return {
     nome: linha.nome,
+    descricao: linha.conteudo === null ? null : lerCabecalhoDoSkillMd(linha.conteudo).description,
     origem: ORIGEM_DA_LINHA[linha.origem](linha),
     commitCongelado: linha.commit_congelado,
     versao: linha.versao,
@@ -125,8 +131,9 @@ export function listarCatalogo(banco: DatabaseSync, embutidas: readonly SkillEmb
   const instaladas = banco
     .prepare(`${SELECIONAR_SKILLS_COM_ULTIMA_VERSAO} WHERE s.origem <> 'embutida'`)
     .all() as unknown as LinhaDaSkill[];
-  const doPacote = embutidas.map(({ nome, sha256 }): SkillDoCatalogo => ({
+  const doPacote = embutidas.map(({ nome, descricao, sha256 }): SkillDoCatalogo => ({
     nome,
+    descricao,
     origem: { tipo: "embutida" },
     commitCongelado: null,
     versao: null,
@@ -174,12 +181,20 @@ export function instalarSkillDaPasta(
   });
 }
 
-function gravarVersaoDoConteudo(banco: DatabaseSync, nome: string, versao: number, conteudo: string): VersaoDoConteudo {
+function gravarVersaoDoConteudo(
+  banco: DatabaseSync,
+  nome: string,
+  versao: number,
+  conteudo: string,
+  salvaEm: Instante,
+): VersaoDoConteudo {
   const sha256 = calcularSha256DoConteudo(conteudo);
   banco
-    .prepare("INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256) VALUES (?, ?, ?, ?)")
-    .run(nome, versao, conteudo, sha256);
-  return { versao, conteudo, sha256 };
+    .prepare(
+      "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em) VALUES (?, ?, ?, ?, ?)",
+    )
+    .run(nome, versao, conteudo, sha256, salvaEm);
+  return { versao, conteudo, sha256, salva_em: salvaEm };
 }
 
 /** Cria a skill de conteúdo na versão 1: o nome é o `name` do `SKILL.md`, que também precisa de `description`. */
@@ -188,12 +203,13 @@ export function criarSkillDeConteudo(
   banco: DatabaseSync,
   conteudo: string,
   embutidas: readonly SkillEmbutida[],
+  salvaEm: Instante,
 ): { nome: string; versao: VersaoDoConteudo } {
   const nome = lerCabecalhoDoSkillMd(conteudo).name;
   return escrever(banco, () => {
     exigirNomeLivreNoCatalogo(banco, nome, embutidas);
     banco.prepare("INSERT INTO skill (nome, origem) VALUES (?, 'conteudo')").run(nome);
-    return { nome, versao: gravarVersaoDoConteudo(banco, nome, 1, conteudo) };
+    return { nome, versao: gravarVersaoDoConteudo(banco, nome, 1, conteudo, salvaEm) };
   });
 }
 
@@ -201,9 +217,11 @@ export function criarSkillDeConteudo(
 /** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): VersaoDoConteudo[] {
   const linhas = banco
-    .prepare("SELECT versao, conteudo, sha256 FROM versao_skill_conteudo WHERE skill_nome = ? ORDER BY versao")
+    .prepare(
+      "SELECT versao, conteudo, sha256, salva_em FROM versao_skill_conteudo WHERE skill_nome = ? ORDER BY versao",
+    )
     .all(nome) as unknown as VersaoDoConteudo[];
-  return linhas.map(({ versao, conteudo, sha256 }) => ({ versao, conteudo, sha256 }));
+  return linhas.map(({ versao, conteudo, sha256, salva_em }) => ({ versao, conteudo, sha256, salva_em }));
 }
 
 /**
@@ -211,7 +229,12 @@ export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): Vers
  * seguinte. Conteúdo igual ao último não cria versão e devolve a última.
  */
 /** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function salvarConteudoDaSkill(banco: DatabaseSync, nome: string, conteudo: string): VersaoDoConteudo {
+export function salvarConteudoDaSkill(
+  banco: DatabaseSync,
+  nome: string,
+  conteudo: string,
+  salvaEm: Instante,
+): VersaoDoConteudo {
   const nomeNoConteudo = lerCabecalhoDoSkillMd(conteudo).name;
   if (nomeNoConteudo !== nome) {
     throw new ErroDeRegra(`SKILL.md com name ${nomeNoConteudo}, mas a skill é ${nome}`);
@@ -220,7 +243,7 @@ export function salvarConteudoDaSkill(banco: DatabaseSync, nome: string, conteud
     const ultima = listarVersoesDoConteudo(banco, nome).at(-1);
     if (ultima === undefined) throw new ErroDeInexistente(`skill de conteúdo ${nome} não encontrada`);
     if (ultima.sha256 === calcularSha256DoConteudo(conteudo)) return ultima;
-    return gravarVersaoDoConteudo(banco, nome, ultima.versao + 1, conteudo);
+    return gravarVersaoDoConteudo(banco, nome, ultima.versao + 1, conteudo, salvaEm);
   });
 }
 

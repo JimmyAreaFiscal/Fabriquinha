@@ -4,6 +4,7 @@ import type {
   InteracaoDoAuditor,
   MetricasDasDemandas,
   MetricasDoMes,
+  MetricasPorPersona,
   ValorDaMetricaDoTipo,
 } from "../../../system/api/contrato/metricas.ts";
 import { caminhoDaDemanda, compacto, custo, duracao, escapar, plural as pluralDe } from "../../apresentacao/render.ts";
@@ -107,6 +108,8 @@ export interface DadosDasMetricas {
   meses: readonly MetricasMes[];
   demandas: readonly MetricasDaDemandaNoPeriodo[];
   interacao: InteracaoDoAuditor;
+  /** Uma linha por persona cadastrada no período (`GET /api/metricas/personas`). */
+  personas: MetricasPorPersona;
   /** O Uso somado das `demandas`, com a conformidade e a nota do período, que o servidor entrega para o rodapé da tabela. */
   totalDasDemandas: MetricasDasDemandas["total"];
   /** O mês corrente: o último que os filtros oferecem. */
@@ -722,6 +725,25 @@ function porDemanda(dados: Pick<DadosDasMetricas, "demandas" | "totalDasDemandas
     ${corpo}</section>`;
 }
 
+export function tabelaPorPersona(personas: MetricasPorPersona): string {
+  const linhas = personas.map(
+    (p) => `<tr><td><a href="/personas/${String(p.persona_id)}">${escapar(p.nome)}</a></td>
+      <td class="muted">${escapar(p.papel)}</td>
+      <td class="num">${notaEmTexto(p.media_das_notas_do_pr)}</td><td class="num">${qtd(p.prs_reprovados)}</td>
+      <td class="num">${qtd(p.reprovacoes_no_planejamento)}</td><td class="num">${qtd(p.reprovacoes_tecnicas)}</td>
+      <td class="num">${qtd(p.devolucoes_do_auditor)}</td>
+      <td class="num">${compacto(p.uso.tokens.total)}</td><td class="num">${p.uso.textoDoCusto}</td></tr>`,
+  );
+  return `<div class="rola"><table class="tabela tabela-personas"><thead><tr><th>Persona</th><th>Papel</th><th class="num">Nota média do PR</th><th class="num">PRs reprovados</th><th class="num">Reprovações no planejamento</th><th class="num">Reprovações técnicas</th><th class="num">Devoluções do Auditor</th><th class="num">Tokens</th><th class="num">Custo</th></tr></thead>
+    <tbody>${linhas.join("")}</tbody></table></div>`;
+}
+
+function porPersona(personas: MetricasPorPersona, e: EstadoDasMetricas): string {
+  const corpo = personas.length > 0 ? tabelaPorPersona(personas) : '<p class="muted">Nenhuma persona cadastrada.</p>';
+  return `<section class="grafico superficie"><div class="grafico-cabeca"><h3>Personas no período</h3><span class="sub">${rotuloMes(e.de)} a ${rotuloMes(e.ate)} · nota e reprovação do PR contam para cada persona que atuou na rodada · execução sem persona fica de fora</span></div>
+    ${corpo}</section>`;
+}
+
 const PERCENTUAL_SEM_DADOS = "sem dados";
 
 const taxaDaInteracao = (percentual: number | null, parte: number, total: number): string =>
@@ -813,6 +835,8 @@ export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas):
   ${porModelo(atual)}
   <div class="titulo-secao"><h2>Por demanda</h2></div>
   ${porDemanda(dados, e)}
+  <div class="titulo-secao"><h2>Por persona</h2></div>
+  ${porPersona(dados.personas, e)}
   <div class="titulo-secao"><h2>Interação do Auditor</h2><span class="muted">${rotuloMes(e.de)} a ${rotuloMes(e.ate)} · só números, contados desde a entrega da medição</span></div>
   ${interacaoDoAuditor(dados.interacao)}
   <div class="dica" data-dica hidden></div>`;

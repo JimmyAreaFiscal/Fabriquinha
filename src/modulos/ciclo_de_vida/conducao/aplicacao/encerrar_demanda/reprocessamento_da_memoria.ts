@@ -47,6 +47,7 @@ async function executarAPersonaSobreAMemoria(
         sessao: sessao.id,
         dir,
         skills: [],
+        ferramentas: ["read", "bash", "edit", "write"],
         modelo: persona.modelo,
         effort: persona.effort,
         modo: "autonomo",

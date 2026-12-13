@@ -118,7 +118,7 @@ CREATE TABLE versao_memoria_persona (
  * estrangeira: esquecer a demanda não apaga o que a persona aprendeu nela.
  */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DAS_ENTRADAS_DA_MEMORIA = 73;
+export const VERSAO_DAS_ENTRADAS_DA_MEMORIA = 76;
 
 const MIGRACAO_DAS_ENTRADAS_DA_MEMORIA = `
 CREATE TABLE reprocessamento_memoria (

@@ -1,6 +1,13 @@
-// A montagem do Ciclo de Vida: o "Executar agora" com a liberação de Demandas, a montagem sem a gestão de Ambientes e a
-// subida, que mata os processos da instância anterior pelas Sessões antes de falhar os tickets sem processo.
+/**
+ * A montagem do Ciclo de Vida: o "Executar agora" com a liberação de Demandas, a montagem sem a gestão de Ambientes, a
+ * subida, que mata os processos da instância anterior pelas Sessões antes de falhar os tickets sem processo, e a faxina
+ * das demandas terminais, que a subida e a batida do agendador rodam.
+ */
 import assert from "node:assert/strict";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
+import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -13,14 +20,19 @@ import { cicloDeVidaDeTeste } from "../../../../../apoio-testes/falsos/ambiente_
 import { comSessoesDoContexto, motorDoBanco } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { recuperarAposReinicio } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { demandasDoCicloDeVida, montarCicloDeVidaDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { montarRepositorio } from "../../../repositorio/publico.ts";
+import { montarSessoesDeAgente, type SessoesDeAgente } from "../../../sessoes/publico.ts";
 import { Endereco } from "../../etapas/publico.ts";
+import { Configuracao, salvarConfiguracao } from "../../despacho/publico.ts";
+import { montarCicloDeVida } from "./ciclo_de_vida.ts";
 
 test("o Executar agora só aceita o planejar do pedido cujas predecessoras concluíram", () => {
   const { banco } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);
-  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "gate_planejamento")); // sem ticket aberto
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "gate_planejamento"));
   gravarAgregadoPronto(banco, agregadoNoEstado("I-2", "planejar"));
-  banco.prepare("UPDATE demanda SET enviada = 0 WHERE id = 'I-2'").run(); // a dependência só se registra antes do envio
+  banco.prepare("UPDATE demanda SET enviada = 0 WHERE id = 'I-2'").run();
   registrarDependencia(banco, "I-2", "I-1");
   banco.prepare("UPDATE demanda SET enviada = 1 WHERE id = 'I-2'").run();
   assert.deepEqual(demandasDoCicloDeVida(banco).predecessorasPendentes(["I-2"]), new Map([["I-2", ["I-1"]]]));
@@ -73,5 +85,82 @@ test("os estados vêm na ordem pedida, sem as demandas que não têm processo", 
       ["I-1", "planejar"],
     ],
   );
+  banco.close();
+});
+
+function saidaDaDemandaConcluida(banco: DatabaseSync, raiz: string): string {
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "concluida"));
+  const ref = { demanda_id: "I-1", ticket_id: 1 };
+  comSessoesDoContexto(banco, ref, (x) => ({
+    ...x,
+    sessoes: [{ id: "s1", ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    execucoes: [
+      {
+        id: "e1",
+        trabalho_id: "s1",
+        inicio: "2026-01-01T00:00:00.000Z",
+        fim: "2026-01-01T00:00:00.000Z",
+        falha: false,
+      },
+    ],
+  }));
+  const saida = join(raiz, "execucoes", "E-e1", "saida");
+  mkdirSync(saida, { recursive: true });
+  writeFileSync(join(saida, "lib.rlib"), "1234");
+  return saida;
+}
+
+async function subirComALog(
+  banco: DatabaseSync,
+  erros: unknown[],
+  antesDeServir: (sessoes: SessoesDeAgente) => void = () => undefined,
+) {
+  const { ambientes } = modulosDoCicloDeTeste(banco);
+  return montarCicloDeVida({
+    banco,
+    demandas: demandasDoCicloDeVida,
+    repositorio: montarRepositorio({ banco }),
+    ambientes,
+    registrarErro: (erro) => erros.push(erro),
+    subirSessoes: async (subida) => {
+      const sessoes = await montarSessoesDeAgente({ banco, ambientes, subida });
+      antesDeServir(sessoes);
+      return sessoes;
+    },
+  });
+}
+
+test("a batida do agendador roda a faxina das demandas terminais junto do ciclo", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { banco, raiz } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const erros: unknown[] = [];
+  const ciclo = await subirComALog(banco, erros);
+  await setImmediate();
+  const saida = saidaDaDemandaConcluida(banco, raiz);
+  salvarConfiguracao(banco, Configuracao.parse({ agendadorAtivo: true, intervaloMin: 1 }));
+  t.mock.timers.tick(60_000);
+  await ciclo.parar();
+  assert.equal(existsSync(saida), false);
+  assert.deepEqual(erros, ["faxina das demandas terminais: 1 demandas limpas (I-1), 4 bytes liberados"]);
+  banco.close();
+});
+
+test("a falha da leitura da faxina vai ao log do serviço sem derrubar a subida", async (t) => {
+  const { banco, raiz } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const saida = saidaDaDemandaConcluida(banco, raiz);
+  const erros: unknown[] = [];
+  const ciclo = await subirComALog(banco, erros, (sessoes) => {
+    t.mock.method(sessoes, "listar", () => {
+      throw new Error("leitura indisponível");
+    });
+  });
+  await ciclo.parar();
+  assert.deepEqual(
+    erros.map((erro) => (erro as Error).message),
+    ["leitura indisponível"],
+  );
+  assert.equal(existsSync(saida), true);
   banco.close();
 });

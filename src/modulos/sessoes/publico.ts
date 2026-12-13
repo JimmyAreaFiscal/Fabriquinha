@@ -17,6 +17,7 @@ export {
   type IdDaSessao,
   type MontagemDasSessoesDeAgente,
   montarSessoesDeAgente,
+  removerSaidasDasExecucoes,
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,

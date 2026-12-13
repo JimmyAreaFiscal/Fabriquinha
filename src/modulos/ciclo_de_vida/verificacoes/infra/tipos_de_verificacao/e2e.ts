@@ -1,4 +1,3 @@
-// O E2E de uma linguagem do projeto: build e execução, na pasta dela. Só o `codigo_falha` reprova; outra saída é infraestrutura.
 import { join } from "node:path";
 import type { ConfiguracaoE2E } from "../../nucleo/projeto_a_verificar.ts";
 import {
@@ -33,13 +32,13 @@ export class VerificacaoE2E extends VerificacaoComRegistro {
     const logDoBuild = `${nome}-build.log`;
     comandos.push({ ...linhaDoComando(comando_build, build, logDoBuild), caminho });
     logs.push({ nome: logDoBuild, texto: build.log });
-    const falhaDoBuild = classificarComando(comando_build, build);
+    const falhaDoBuild = classificarComando(comando_build, build, logDoBuild);
     if (falhaDoBuild) return { comandos, logs, falhas: [falhaDoBuild] };
     const execucao = await rodar(comando_execucao, cwd);
     const logDaExecucao = `${nome}.log`;
     comandos.push({ ...linhaDoComando(comando_execucao, execucao, logDaExecucao), caminho });
     logs.push({ nome: logDaExecucao, texto: execucao.log });
-    const falhaDaExecucao = classificarComando(comando_execucao, execucao, codigo_falha);
+    const falhaDaExecucao = classificarComando(comando_execucao, execucao, logDaExecucao, codigo_falha);
     return { comandos, logs, falhas: falhaDaExecucao ? [falhaDaExecucao] : [] };
   }
 

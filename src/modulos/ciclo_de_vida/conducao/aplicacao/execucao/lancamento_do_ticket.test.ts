@@ -55,6 +55,44 @@ test("o pi roda sem a descoberta de skills e só com as entregues, uma por --ski
   assert.deepEqual(flags(args, "--skill"), skills);
 });
 
+test("as ferramentas vão ao pi por etapa, sem SubagentWorkflow nem steer_subagent (CA-1, CA-2)", () => {
+  const semSubagentes = "read,bash,edit,write,perguntar";
+  const comSubagentes = `${semSubagentes},Agent,get_subagent_result`;
+  const esperado = {
+    encerrar_rodada: semSubagentes,
+    ajustar_resultado: semSubagentes,
+    resolver_conflito: semSubagentes,
+    planejar: comSubagentes,
+    implementar: comSubagentes,
+    revisar_rodada: comSubagentes,
+    revisar_demanda: comSubagentes,
+  } as const;
+  for (const [etapa, ferramentas] of Object.entries(esperado)) {
+    const args = argumentosDoAgenteDoTicket({
+      ...base,
+      ticket: ticket({ etapa: etapa as EtapaTicket }),
+      etapasDoProjeto: [],
+    });
+    assert.deepEqual(flags(args, "--tools"), [ferramentas], etapa);
+  }
+});
+
+test("a consulta de revisar_rodada traz as ferramentas da etapa e mantém as exclusões (CA-4, CA-5)", () => {
+  const args = argumentosDoAgenteDoTicket({
+    ...base,
+    modo: "consulta",
+    ticket: ticket({ etapa: "revisar_rodada" }),
+    etapasDoProjeto: [],
+  });
+  assert.deepEqual(flags(args, "--tools"), ["read,bash,edit,write,perguntar,Agent,get_subagent_result"]);
+  assert.deepEqual(flags(args, "--exclude-tools"), ["ask_user_question,edit,write,bash,powershell"]);
+  assert.ok(args.includes("--no-skills"));
+  assert.deepEqual(
+    flags(args, "-e").map((e) => e.split(/[\\/]/).at(-1)),
+    ["guarda.ts", "pergunta.ts", "tempo_limite.ts"],
+  );
+});
+
 test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4 a CA-6)", () => {
   const doTicket = ticket({ configuracao_agente: { modelo: { provedor: "p1", nome: "m1" }, effort: "high" } });
   const a = argumentosDoAgenteDoTicket({ ...base, ticket: doTicket, etapasDoProjeto: [daEtapa] });
