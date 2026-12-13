@@ -1,7 +1,9 @@
-// A mecânica comum dos pontos em que o SDLC só avança depois de uma Decisão: cada Gate decide pelo mesmo caminho (valida a
-// entrada → localiza o ticket âncora → monta a Decisão → aprova ou reprova). Decidir o gate é do Processo; aceitar a
-// evidência que o gate lê é de Evidências. Os efeitos de cada Gate ficam no `gate.ts` da Etapa dona dele.
-// Funções puras (estado, endereço, entrada, ator, contexto) → estado; o estado de entrada nunca é mutado.
+/**
+ * A mecânica comum dos pontos em que o SDLC só avança depois de uma Decisão: cada Gate decide pelo mesmo caminho (valida a
+ * entrada → localiza o ticket âncora → monta a Decisão → aprova ou reprova). Decidir o gate é do Processo; aceitar a
+ * evidência que o gate lê é de Evidências. Os efeitos de cada Gate ficam no `gate.ts` da Etapa dona dele.
+ * Funções puras (estado, endereço, entrada, ator, contexto) → estado; o estado de entrada nunca é mutado.
+ */
 import { z } from "zod";
 import {
   Ator,
@@ -15,7 +17,38 @@ import { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { Id, Instante, Motivo } from "../../../../shared/nucleo/primitivos.ts";
 
-/** A Decisão sabe de qual gate é: o resultado, a nota e o motivo que o decisor informou. */
+const DEFEITO_INCOMPLETO = "cada defeito exige id (D-<n>), descricao e caso_concreto";
+const CONFERENCIA_INCOMPLETA =
+  "cada item da conferência exige id (D-<n>), situacao (corrigido ou persiste) e como_conferido";
+const IdDoDefeito = z.string({ error: DEFEITO_INCOMPLETO }).regex(/^D-[1-9]\d*$/, "o id do defeito é D-<n>, como D-1");
+const textoObrigatorio = (mensagem: string) =>
+  z.string({ error: mensagem }).trim().min(1, mensagem).max(2000, mensagem);
+
+/** Um defeito que a revisão integral reprovou: o caso concreto é o que a revisão seguinte confere. */
+const Defeito = z.strictObject({
+  id: IdDoDefeito,
+  descricao: textoObrigatorio(DEFEITO_INCOMPLETO),
+  caso_concreto: textoObrigatorio(DEFEITO_INCOMPLETO),
+  criterio: z
+    .string()
+    .regex(/^CA-[1-9]\d*$/, "o critério do defeito é CA-<n>")
+    .optional(),
+});
+
+/** Como a revisão seguinte conferiu um defeito da reprovação anterior. */
+const ConferenciaDoDefeito = z.strictObject({
+  id: IdDoDefeito,
+  situacao: z.enum(["corrigido", "persiste"], { error: CONFERENCIA_INCOMPLETA }),
+  como_conferido: textoObrigatorio(CONFERENCIA_INCOMPLETA),
+});
+
+const ListaDeDefeitos = z
+  .array(Defeito, { error: "defeitos é uma lista de defeitos" })
+  .min(1, "informe ao menos um defeito")
+  .refine((lista) => new Set(lista.map(({ id }) => id)).size === lista.length, "os ids dos defeitos se repetem");
+const ListaDeConferencias = z.array(ConferenciaDoDefeito, { error: "conferencia é uma lista de itens" });
+
+/** A Decisão sabe de qual gate é: o resultado, a nota e o motivo que o decisor informou; a revisão integral grava defeitos e conferência. */
 export const Decisao = z.object({
   demanda_id: DemandaId,
   ticket_id: Id,
@@ -24,6 +57,8 @@ export const Decisao = z.object({
   resultado: z.enum(["aprovado", "reprovado"]),
   nota: z.number().int().min(1).max(5).optional(),
   motivo: Motivo.optional(),
+  defeitos: z.array(Defeito).optional(),
+  conferencia: z.array(ConferenciaDoDefeito).optional(),
   por: Ator,
   em: Instante,
 });
@@ -33,12 +68,14 @@ const NOTA = "a nota vai de 1 a 5";
 const Nota = z.number({ error: NOTA }).int(NOTA).min(1, NOTA).max(5, NOTA);
 const MOTIVO_OBRIGATORIO = "informe o motivo da reprovação";
 
-/** O que o decisor informa: o resultado, a nota e o motivo; as correções só a reprovação de uma revisão traz. */
+/** O que o decisor informa: o resultado, a nota e o motivo; as correções só a reprovação de uma revisão traz; defeitos e conferência, só a revisão integral. */
 const EntradaDoGate = z.discriminatedUnion("resultado", [
   z.strictObject({
     resultado: z.literal("aprovado"),
     nota: Nota.optional(),
     motivo: Motivo.optional(),
+    defeitos: ListaDeDefeitos.optional(),
+    conferencia: ListaDeConferencias.optional(),
   }),
   z.strictObject({
     resultado: z.literal("reprovado"),
@@ -48,8 +85,9 @@ const EntradaDoGate = z.discriminatedUnion("resultado", [
       .trim()
       .min(1, MOTIVO_OBRIGATORIO)
       .max(2000, "o motivo passa de 2000 caracteres"),
-    // Os tickets corretivos da rodada (revisão da rodada) ou o plano das rodadas corretivas (revisão da demanda).
     correcoes: z.unknown().optional(),
+    defeitos: ListaDeDefeitos.optional(),
+    conferencia: ListaDeConferencias.optional(),
   }),
 ]);
 export type EntradaDoGate = z.infer<typeof EntradaDoGate>;
@@ -92,6 +130,13 @@ export abstract class Gate<Estado extends EstadoQueOGateDecide, Ticket extends T
   /** O que a reprovação faz, com a Decisão já gravada em `estado`. */
   protected abstract aoReprovar(estado: Estado, ticket: Ticket, decisao: Decisao, entrada: EntradaReprovada): Estado;
 
+  /** Confere defeitos e conferência contra o estado; só a revisão integral os leva, e cada gate dela diz o que exige. */
+  protected conferirEntrada(_estado: Estado, _ticket: Ticket, { defeitos, conferencia }: EntradaDoGate): void {
+    if (defeitos !== undefined || conferencia !== undefined) {
+      throw new ErroDeRegra(`o ${this.nome} não leva defeitos nem conferência`, "omita --defeitos e --conferencia");
+    }
+  }
+
   protected exigirDecisor(ator: Ator): void {
     exigirAtor(ator, `decidir o ${this.nome}`, this.decisor);
   }
@@ -116,6 +161,7 @@ export abstract class Gate<Estado extends EstadoQueOGateDecide, Ticket extends T
   decidir(estado: Estado, endereco: Endereco, entrada: unknown, ator: Ator, ctx: { readonly agora: Instante }): Estado {
     const e = this.validarEntrada(entrada, ator);
     const ticket = this.ancora(estado, endereco);
+    this.conferirEntrada(estado, ticket, e);
     const decisao: Decisao = {
       demanda_id: estado.demanda.id,
       ticket_id: ticket.ticket_id,
@@ -124,6 +170,8 @@ export abstract class Gate<Estado extends EstadoQueOGateDecide, Ticket extends T
       resultado: e.resultado,
       ...(e.nota !== undefined && { nota: e.nota }),
       ...(e.motivo !== undefined && { motivo: e.motivo }),
+      ...(e.defeitos !== undefined && { defeitos: e.defeitos }),
+      ...(e.conferencia !== undefined && { conferencia: e.conferencia }),
       por: ator,
       em: ctx.agora,
     };

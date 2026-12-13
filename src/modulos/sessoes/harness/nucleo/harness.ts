@@ -26,6 +26,8 @@ export interface LancamentoDoTicket {
   dir: string;
   /** Os caminhos das pastas das skills entregues ao pi, uma por `--skill`. */
   skills: readonly string[];
+  /** As ferramentas que o pi declara ao modelo, na allowlist do `--tools`. */
+  ferramentas: readonly string[];
   modelo: Modelo | undefined;
   effort?: Effort;
   modo: ModoTrabalho;

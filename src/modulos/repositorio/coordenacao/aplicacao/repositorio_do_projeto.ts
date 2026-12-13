@@ -147,10 +147,14 @@ export interface RepositorioDoProjeto {
     pedido: PedidoDeCommit,
     limiteMs?: number,
   ): Promise<Commit>;
-  /** O que o Espaço da rodada mudou contra a branch da demanda, lido no clone (o diff da revisão da rodada). */
+  /**
+   * O que o Espaço mudou contra a branch base dele, lido no clone (o diff da revisão da rodada); com `desde`, contra esse
+   * commit (o diff da revisão integral).
+   */
   alteracoesDoEspaco(
     projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
     espaco: EspacoDeTrabalho,
+    desde?: string,
   ): Promise<AlteracoesDoEspaco>;
   /**
    * Varre os commits humanos (a falha só vai ao `log`) e publica o PR do Espaço para a base dele; o da rodada empurra a
@@ -327,10 +331,10 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       noAmbienteDoEspaco(projeto, espaco, (ambiente) =>
         commitarTicket(banco, ambiente, espaco.pasta, projeto, pedido, limiteMs),
       ),
-    async alteracoesDoEspaco(projeto, espaco) {
+    async alteracoesDoEspaco(projeto, espaco, desde) {
       const ponta = async (branch: string) =>
         (await exigirGit(projeto.raiz_git, "rev-parse", `refs/heads/${branch}`)).trim();
-      const base = await ponta(espaco.base);
+      const base = desde ?? (await ponta(espaco.base));
       const head = await ponta(espaco.branch);
       const diff = (formato: string) => exigirGit(projeto.raiz_git, "diff", "-z", "-M", formato, `${base}...${head}`);
       return { base, head, arquivos: arquivosDe(await diff("--name-status"), await diff("--numstat")) };

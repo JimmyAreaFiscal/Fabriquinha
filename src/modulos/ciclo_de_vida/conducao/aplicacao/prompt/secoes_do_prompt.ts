@@ -13,6 +13,8 @@ export const juntarSecoes = (secoes: readonly string[]): string => secoes.filter
 export const linhaDoAnexo = (a: AnexoNoDisco): string => `- \`${a.nome}\`: \`${a.caminho}\``;
 
 export interface ArquivosAlterados {
+  base: string;
+  head: string;
   arquivos: {
     caminho: string;
     status: string;
