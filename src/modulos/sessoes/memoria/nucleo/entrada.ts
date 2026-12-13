@@ -22,3 +22,14 @@ export type NovaEntradaDaMemoria = z.infer<typeof NovaEntradaDaMemoria>;
 
 /** Uma entrada gravada; `reprocessamento_id` ausente é a entrada pendente. */
 export type EntradaDaMemoria = NovaEntradaDaMemoria & { id: number; reprocessamento_id?: number };
+
+/** Um reprocessamento da memória da persona; a falha traz o motivo, e o sucesso não. */
+export interface ReprocessamentoDaMemoria {
+  id: number;
+  persona_id: number;
+  demanda_id: string;
+  execucao_id?: string;
+  resultado: "sucesso" | "falha";
+  motivo?: string;
+  em: string;
+}

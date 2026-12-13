@@ -4,7 +4,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
-import type { EntradaDaMemoria, NovaEntradaDaMemoria } from "../nucleo/entrada.ts";
+import type { EntradaDaMemoria, NovaEntradaDaMemoria, ReprocessamentoDaMemoria } from "../nucleo/entrada.ts";
 
 interface LinhaDaEntrada {
   id: number;
@@ -56,3 +56,28 @@ export const listarEntradasDaPersona = (banco: DatabaseSync, personaId: number):
   instrucaoPreparada(banco, "SELECT * FROM entrada_memoria_persona WHERE persona_id = ? ORDER BY id")
     .all(personaId)
     .map((linha) => entradaDaLinha(linha as unknown as LinhaDaEntrada));
+
+/** Todos os reprocessamentos da persona, do mais antigo ao mais recente. */
+export const listarReprocessamentosDaPersona = (banco: DatabaseSync, personaId: number): ReprocessamentoDaMemoria[] =>
+  instrucaoPreparada(banco, "SELECT * FROM reprocessamento_memoria WHERE persona_id = ? ORDER BY id")
+    .all(personaId)
+    .map((linha) => {
+      const { id, persona_id, demanda_id, execucao_id, resultado, motivo, em } = linha as unknown as {
+        id: number;
+        persona_id: number;
+        demanda_id: string;
+        execucao_id: string | null;
+        resultado: ReprocessamentoDaMemoria["resultado"];
+        motivo: string | null;
+        em: string;
+      };
+      return {
+        id,
+        persona_id,
+        demanda_id,
+        ...(execucao_id === null ? {} : { execucao_id }),
+        resultado,
+        ...(motivo === null ? {} : { motivo }),
+        em,
+      };
+    });

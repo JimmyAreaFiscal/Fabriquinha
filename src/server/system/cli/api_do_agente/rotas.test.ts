@@ -1,5 +1,7 @@
-// As rotas de /api/agente/* contra o servidor de verdade e banco real: o token do processo é a única credencial, só alcança
-// o ticket do próprio processo, e o pedido recusado não grava.
+/**
+ * As rotas de /api/agente/* contra o servidor de verdade e banco real: o token do processo é a única credencial, só
+ * alcança o ticket do próprio processo, e o pedido recusado não grava.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

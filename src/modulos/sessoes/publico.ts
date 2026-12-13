@@ -39,6 +39,7 @@ export {
   lerHistoricoDoArquivoDaMemoria,
   listarEntradasDaPersona,
   listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
   nomeValidoDoArquivoDaMemoria,
   OrigemDaMemoria,
   registrarEntradaDaMemoria,

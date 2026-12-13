@@ -8,10 +8,10 @@ import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import type { SessoesDeAgente } from "../../../sessoes/publico.ts";
 
-/** O que a condução registra na memória de uma persona: a reprovação que ela sofreu, com o endereço de onde veio. */
+/** O que a condução registra na memória de uma persona: a reprovação que ela sofreu ou o aprendizado que registrou, com o endereço de onde veio. */
 interface EntradaParaAMemoriaDaPersona {
   persona_id: number;
-  fonte: "reprovacao_gate" | "reprovacao_tecnica";
+  fonte: "reprovacao_gate" | "reprovacao_tecnica" | "aprendizado";
   texto: string;
   demanda_id: string;
   rodada_id?: number;
