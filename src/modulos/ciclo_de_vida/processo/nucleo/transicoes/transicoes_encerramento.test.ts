@@ -122,6 +122,17 @@ test("tentativa aceita limpa conflito_pendente e falha de check_final, mas mant�
   );
 });
 
+test("a tentativa tira a espera do merge humano: a verificação só volta a valer quando o check_final passar", () => {
+  const novo = registrarTentativaEncerramento(
+    comProgresso({ aguardando_merge_humano: true }, "em_execucao"),
+    tentativa({ sha: "s2" }),
+    FABRIQUINHA,
+    c,
+  );
+  assert.equal(novo.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(novo.encerramento?.sha_verificado, "s2");
+});
+
 test("tentativa recusa quando podeTentarEncerramento é falso, outro ator, outra demanda e estado errado", () => {
   regra(() => registrarTentativaEncerramento(emConflito("aberto"), tentativa(), FABRIQUINHA, c));
   regra(() => registrarTentativaEncerramento(montar({}, "falhou"), tentativa(), FABRIQUINHA, c));

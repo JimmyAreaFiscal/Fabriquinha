@@ -113,7 +113,7 @@ export function registrarTentativaEncerramento(
       "reaproveite o PR e a base gravados",
     );
   }
-  const { conflito_pendente: _, falha, ...resto } = enc ?? { limpeza_pendente: [] };
+  const { conflito_pendente: _, aguardando_merge_humano: __, falha, ...resto } = enc ?? { limpeza_pendente: [] };
   return AgregadoDemanda.parse({
     ...ag,
     encerramento: {

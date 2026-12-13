@@ -579,7 +579,19 @@ test("CA-10: Atualizar o PR final sem a hospedagem mostra o erro e a demanda seg
   await expect(pagina.locator("[data-aviso]")).not.toBeEmpty();
   await expect(encerramento.locator("li", { hasText: "Integração" })).toContainText("Aguardando você");
   await expect(encerramento.getByRole("button", { name: "Atualizar" })).toHaveCount(1);
-  await expect(pagina.locator(".dm-ticket", { hasText: "resolver_conflito" })).toHaveCount(0);
+  await expect(pagina.locator(".dm-ticket", { hasText: "Resolução de conflito" })).toHaveCount(0);
+});
+
+test("com a base recém-atualizada, a Verificação volta a pendente até os checks do PR final passarem", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearDemandaAguardandoMerge(fabriquinha.raiz, false);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-218`);
+  const encerramento = pagina.getByRole("region", { name: "Encerramento final" });
+  await expect(encerramento.locator("li", { hasText: "Verificação" })).toContainText("Pendente");
+  await expect(encerramento.getByRole("button", { name: "Atualizar" })).toHaveCount(0);
 });
 
 test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a rodada em ajustes e a dependência", async ({

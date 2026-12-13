@@ -58,7 +58,7 @@ const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["enc
   const ticketDoEncerramento = agregado.tickets.findLast((t) => t.etapa === etapaDoPapel("integra_a_demanda"));
   return {
     passos: [
-      { passo: "verificacao", feito: e?.sha_verificado !== undefined },
+      { passo: "verificacao", feito: e?.aguardando_merge_humano === true || e?.integracao !== undefined },
       { passo: "pr", feito: pr !== undefined },
       { passo: "integracao", feito: e?.integracao !== undefined },
     ],

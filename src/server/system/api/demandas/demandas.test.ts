@@ -464,6 +464,7 @@ test("CA-10: o progresso do encerramento com os passos feitos e o pendente", asy
       branch: "fabriquinha/I-206",
       base: "main",
       sha_verificado: "abc",
+      aguardando_merge_humano: true,
       limpeza_pendente: [],
       falha: { etapa: "integracao", motivo: "conflito" },
     },
@@ -510,6 +511,7 @@ test("o PR final à espera do merge humano vem no encerramento e é Pendência d
   }));
   const { encerramento, tickets } = (await pedir("/api/demandas/I-206")).json<Pagina>();
   assert.deepEqual(encerramento.aguardando_merge, { url: "https://pr/9", ticket: "I-206.T99" });
+  assert.equal(encerramento.passos[0]?.feito, true);
   // A seleção o escolheria, mas ele pede o merge na plataforma, não a execução.
   assert.equal(tickets.find((t) => t.etapa === "encerrar_demanda")?.elegivel, false);
   const { demandas } = (await pedir("/api/demandas")).json<Board>();
@@ -520,6 +522,27 @@ test("o PR final à espera do merge humano vem no encerramento e é Pendência d
     [["I-206", "integrar_na_plataforma"]],
   );
   assert.deepEqual(acoesExternas("I-207"), []);
+});
+
+test("a verificação fica pendente com o SHA gravado e o PR final ainda sem o check_final aprovado", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  comDemanda(banco, "I-206", (ag) => ({
+    ...ag,
+    demanda: { ...ag.demanda, estado: "encerrar_demanda" },
+    encerramento: {
+      demanda_id: "I-206",
+      branch: "fabriquinha/I-206",
+      base: "main",
+      sha_verificado: "abc",
+      limpeza_pendente: [],
+    },
+    pull_requests: [prFinal],
+  }));
+  const { encerramento } = (await pedir("/api/demandas/I-206")).json<Pagina>();
+  assert.deepEqual(
+    encerramento.passos.map((p) => p.feito),
+    [false, true, false],
+  );
 });
 
 test("sem encerramento, todos os passos estão pendentes", async () => {
