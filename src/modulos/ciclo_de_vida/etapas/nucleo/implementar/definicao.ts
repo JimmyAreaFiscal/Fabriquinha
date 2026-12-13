@@ -28,5 +28,6 @@ export const DEFINICAO_DO_IMPLEMENTAR = {
     },
   },
   instrucao: new URL("implementar.md", import.meta.url),
+  papel: "implementa_a_rodada",
   devolveAoAgente: true,
 } as const satisfies DefinicaoDaEtapa;
