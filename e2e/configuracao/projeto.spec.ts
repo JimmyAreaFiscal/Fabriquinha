@@ -139,6 +139,7 @@ test("/projects volta ao último visto; as abas Etapas e agentes e Heatmap abrem
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/site`);
 
   await menu.getByRole("link", { name: "loja" }).click();
+  await expect(abas.getByRole("link", { name: "Etapas e agentes" })).toHaveAttribute("href", "/projects/loja/sdlc");
   await abas.getByRole("link", { name: "Etapas e agentes" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja/sdlc`);
   await expect(abas.getByRole("link", { name: "Etapas e agentes" })).toHaveAttribute("aria-current", "page");
