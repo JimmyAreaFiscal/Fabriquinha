@@ -308,3 +308,8 @@ export function apagarSessoesDasDemandas(
   apagarUsoDeclaradoDasDemandas(banco, demandas);
   return { execucoes, sessoes };
 }
+
+/** Registra que a conversa da `sessao` cita a imagem guardada em `arquivos/` com esse `sha256`; repetir não duplica. */
+export function registrarImagemDaConversa(banco: DatabaseSync, sessao: string, sha256: string): void {
+  banco.prepare("INSERT OR IGNORE INTO imagem_da_conversa (sessao, sha256) VALUES (?, ?)").run(sessao, sha256);
+}
