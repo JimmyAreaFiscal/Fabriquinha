@@ -45,7 +45,9 @@ const MOTIVO_RODADAS_EM_CADEIA =
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
 const MOTIVO_SO_OS_TESTES_AFETADOS =
-  "I-316 e I-374: o agente roda só os testes afetados pelo diff, sem as opções de cobertura; a suíte inteira, as fitness e o e2e inteiro ficam com a Fabriquinha";
+  "I-316 e I-374: o agente roda só os testes afetados pelo diff, sem as opções de cobertura; a suíte inteira e o e2e inteiro ficam com a Fabriquinha";
+const MOTIVO_FITNESS_ANTES_DE_ENTREGAR =
+  "I-380: o agente roda as fitness functions do projeto que rodam sem a suíte de testes antes de entregar, em vez de descobrir a reprovação só na verificação";
 const LINHA_DE_TESTES_DO_AGENTE = "Rode os testes e as verificações do projeto até passarem.\n";
 const LINHAS_DE_SO_OS_TESTES_AFETADOS =
   "Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.\n" +
@@ -308,6 +310,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     de: LINHA_DE_TESTES_DO_AGENTE,
     para: LINHAS_DE_SO_OS_TESTES_AFETADOS,
     motivo: MOTIVO_SO_OS_TESTES_AFETADOS,
+  })),
+  ...["implementar", "resolver_conflito"].flatMap(emPromptETexto).map((arquivo) => ({
+    arquivo,
+    de: "nem as fitness functions, nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n",
+    para: "nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n   Antes de entregar, rode as fitness functions do projeto que rodam sem a suíte de testes (na Fabriquinha, `npm run fitness`) e corrija o que falhar.\n",
+    motivo: MOTIVO_FITNESS_ANTES_DE_ENTREGAR,
   })),
   ...emPromptETexto("revisar_rodada").flatMap((arquivo) => [
     {
