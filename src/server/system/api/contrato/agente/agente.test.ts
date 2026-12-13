@@ -34,6 +34,11 @@ test("os pedidos exigem o endereço e trazem os anexos com o caminho e o SHA-256
     PedidoRevisaoDecidir.parse({ ticket: "I-1.T2", veredito: "reprovar", plano: [] }).plano?.constructor,
     Array,
   );
+  const conferencia = [{ id: "D-1", situacao: "corrigido", como_conferido: "rodei" }];
+  assert.deepEqual(
+    PedidoRevisaoDecidir.parse({ ticket: "I-1.T2", veredito: "aprovar", defeitos: [], conferencia }).conferencia,
+    conferencia,
+  );
   assert.deepEqual(PedidoEvidenciaAdd.parse({ ticket: "I-1.T2", tipo: "comportamento" }).anexos, []);
   const anexo = { caminho: "/w/a.txt", sha256: "a".repeat(64) };
   assert.deepEqual(PedidoEvidenciaAdd.parse({ ticket: "I-1.T2", tipo: "comportamento", anexos: [anexo] }).anexos, [

@@ -9,8 +9,18 @@ import {
 import { FABRIQUINHA } from "../../../etapas/publico.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
-import { caminhoDaWorktreeDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
-import { cenarioRevisao, REF_GLOBAL, REF_RODADA } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import {
+  caminhoDaWorktreeDemanda,
+  commitarArquivo,
+  rodarGit,
+} from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
+import {
+  cenarioRevisao,
+  montarTicket,
+  REF_GLOBAL,
+  REF_RODADA,
+} from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { buscarProjeto, gravarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
 import { prepararRevisaoDemanda } from "./revisao_demanda.ts";
@@ -111,4 +121,117 @@ test("recusa ticket inexistente", async () => {
     prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), { ...REF_RODADA, ticket_id: 99 }),
     /I-1.T99 não existe/,
   );
+});
+
+interface ArquivosAlteradosGravados {
+  base: string;
+  head: string;
+  arquivos: { caminho: string; status: string; adicionadas: number; removidas: number }[];
+}
+
+const alteradosDoRevisor = (banco: Banco, ticket_id: number) =>
+  carregarDemanda(banco, "I-1").evidencias.find((e) => e.ticket_id === ticket_id && e.tipo === "arquivos_alterados")
+    ?.dados as unknown as ArquivosAlteradosGravados | undefined;
+
+const caminhos = (alterados?: ArquivosAlteradosGravados) => alterados?.arquivos.map((a) => a.caminho);
+
+function reprovarIntegralAnterior(banco: Banco, evidencia?: { head: string }) {
+  comDemanda(banco, "I-1", (ag) => ({
+    ...ag,
+    tickets: [
+      ...ag.tickets.map((t) => (t.ticket_id === 3 ? { ...t, estado: "concluido" } : t)),
+      montarTicket("I-1", 4, "revisar_demanda"),
+    ] as never,
+    decisoes: [
+      {
+        demanda_id: "I-1",
+        ticket_id: 3,
+        decisao_id: 1,
+        gate: "gate_revisao_demanda",
+        resultado: "reprovado",
+        motivo: "m",
+        defeitos: [{ id: "D-1", descricao: "d", caso_concreto: "c" }],
+        por: { tipo: "auditor" },
+        em: "2026-01-01T00:00:00.000Z",
+      },
+    ] as never,
+    evidencias: [
+      ...ag.evidencias,
+      ...(evidencia
+        ? [
+            {
+              demanda_id: "I-1",
+              ticket_id: 3,
+              tipo: "arquivos_alterados",
+              autor: FABRIQUINHA,
+              dados: { base: evidencia.head, head: evidencia.head, arquivos: [], previstosNaoTocados: [] },
+              em: "2026-01-01T00:00:00.000Z",
+            },
+          ]
+        : []),
+    ] as never,
+  }));
+}
+
+test("CA-1: a primeira revisão grava o arquivos_alterados da demanda, da base ao commit revisado", async () => {
+  const { c, banco } = await cenarioRevisao({ integral: true });
+  const worktree = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
+  const inicio = rodarGit(worktree, "rev-parse", "HEAD");
+  const commitado = commitarArquivo(worktree, "feature.ts", "export {};\n");
+  await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
+  const alterados = alteradosDoRevisor(banco, 3);
+  assert.deepEqual([alterados?.base, alterados?.head], [inicio, commitado]);
+  assert.deepEqual(alterados?.arquivos, [
+    { caminho: "feature.ts", status: "A", adicionadas: 1, removidas: 0, previsto: null },
+  ]);
+});
+
+test("CA-1: a base é o início da demanda mesmo se a base publicada avançou depois", async () => {
+  const { c, banco } = await cenarioRevisao({ integral: true });
+  const worktree = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
+  const inicio = rodarGit(worktree, "rev-parse", "HEAD");
+  commitarArquivo(worktree, "feature.ts", "export {};\n");
+  commitarArquivo(c.repo, "outra.txt", "outra\n");
+  rodarGit(c.repo, "push", "-q", "origin", "integracao");
+  await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
+  const alterados = alteradosDoRevisor(banco, 3);
+  assert.equal(alterados?.base, inicio);
+  assert.deepEqual(caminhos(alterados), ["feature.ts"]);
+});
+
+test("CA-2: a revisão seguinte parte do commit que a revisão anterior revisou", async () => {
+  const { c, banco } = await cenarioRevisao({ integral: true });
+  const worktree = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
+  const revisado = commitarArquivo(worktree, "feature.ts", "export {};\n");
+  reprovarIntegralAnterior(banco, { head: revisado });
+  const corrigido = commitarArquivo(worktree, "correcao.ts", "export {};\n");
+  await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), { ...REF_GLOBAL, ticket_id: 4 });
+  const alterados = alteradosDoRevisor(banco, 4);
+  assert.deepEqual([alterados?.base, alterados?.head], [revisado, corrigido]);
+  assert.deepEqual(caminhos(alterados), ["correcao.ts"]);
+});
+
+test("revisão anterior que não gravou o arquivos_alterados deixa a seguinte partir do início da demanda", async () => {
+  const { c, banco } = await cenarioRevisao({ integral: true });
+  const worktree = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
+  const inicio = rodarGit(worktree, "rev-parse", "HEAD");
+  commitarArquivo(worktree, "feature.ts", "export {};\n");
+  reprovarIntegralAnterior(banco);
+  await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), { ...REF_GLOBAL, ticket_id: 4 });
+  assert.equal(alteradosDoRevisor(banco, 4)?.base, inicio);
+});
+
+test("demanda que partiu da branch de uma predecessora mede o diff a partir do commit de partida", async () => {
+  const { c, banco } = await cenarioRevisao({ integral: true });
+  const worktree = caminhoDaWorktreeDemanda(c.raiz, "loja", "I-1");
+  const partida = commitarArquivo(worktree, "da_predecessora.ts", "export {};\n");
+  commitarArquivo(worktree, "feature.ts", "export {};\n");
+  comDemanda(banco, "I-1", (ag) => ({
+    ...ag,
+    demanda: { ...ag.demanda, partida: { branch: "fabriquinha/I-0", commit: partida } },
+  }));
+  await prepararRevisaoDemanda(modulosDoCicloDeTeste(banco), REF_GLOBAL);
+  const alterados = alteradosDoRevisor(banco, 3);
+  assert.equal(alterados?.base, partida);
+  assert.deepEqual(caminhos(alterados), ["feature.ts"]);
 });

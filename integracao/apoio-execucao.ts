@@ -333,7 +333,7 @@ export async function revisaoIntegral(
         modulosDoCicloDeTeste(c.banco),
         "gate_revisao_demanda",
         Endereco.daDemanda(id),
-        { resultado: "aprovado" },
+        { resultado: "aprovado", conferencia: conferenciaDosDefeitosAnteriores(c, id) },
         agenteDoTicket,
       );
     } else {
@@ -341,13 +341,34 @@ export async function revisaoIntegral(
         modulosDoCicloDeTeste(c.banco),
         "gate_revisao_demanda",
         Endereco.daDemanda(id),
-        { resultado: "reprovado", motivo: decisao.motivo, correcoes: planoCorretivo(id) },
+        {
+          resultado: "reprovado",
+          motivo: decisao.motivo,
+          defeitos: DEFEITOS_DA_REVISAO_INTEGRAL,
+          correcoes: planoCorretivo(id),
+        },
         agenteDoTicket,
       );
     }
   });
   return revisor;
 }
+
+const DEFEITOS_DA_REVISAO_INTEGRAL = [
+  { id: "D-1", descricao: "a integração falha", caso_concreto: "src/a.ts:1 devolve vazio" },
+];
+
+/** A conferência que dá como corrigido cada defeito da última reprovação da revisão integral (vazia sem reprovação anterior). */
+const conferenciaDosDefeitosAnteriores = (c: Cenario, id: string) => {
+  const anterior = demanda(c, id)
+    .decisoes.filter((d) => d.gate === "gate_revisao_demanda")
+    .at(-1);
+  return (anterior?.defeitos ?? []).map(({ id: defeito }) => ({
+    id: defeito,
+    situacao: "corrigido" as const,
+    como_conferido: "reexecutei o caso concreto",
+  }));
+};
 
 /** O plano de uma rodada corretiva para o critério CA-1. */
 const planoCorretivo = (id: string) => ({
@@ -392,6 +413,7 @@ export async function revisaoIntegralComFitnessQuebrada(
     await decidir({
       resultado: "reprovado",
       motivo: "a fitness integracao quebra com as rodadas juntas",
+      defeitos: DEFEITOS_DA_REVISAO_INTEGRAL,
       correcoes: planoCorretivo(id),
     });
   });

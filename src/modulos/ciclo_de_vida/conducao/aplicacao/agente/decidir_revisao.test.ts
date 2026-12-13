@@ -1,5 +1,7 @@
-// A decisão do agente sobre o próprio ticket de revisão, contra banco real: aprovar exige as evidências, reprovar traz o
-// motivo e as correções (rodada) ou o plano (demanda), e o que não vale é recusado antes de ler o JSON ou gravar.
+/**
+ * A decisão do agente sobre o próprio ticket de revisão, contra banco real: aprovar exige as evidências, reprovar traz o
+ * motivo e as correções (rodada) ou o plano (demanda), e o que não vale é recusado antes de ler o JSON ou gravar.
+ */
 import assert from "node:assert/strict";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -22,6 +24,13 @@ import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/amb
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
 const lerJson = (valor: string) => Promise.resolve(JSON.parse(valor) as unknown);
+
+const DEFEITOS = [
+  { id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio", criterio: "CA-1" },
+  { id: "D-2", descricao: "vaza", caso_concreto: "src/b.ts:2 imprime o token" },
+];
+const conferenciaDe = (...situacoes: string[]) =>
+  JSON.stringify(situacoes.map((situacao, i) => ({ id: `D-${String(i + 1)}`, situacao, como_conferido: "rodei" })));
 
 /** I-206 em `estado`, a rodada 2 em `faseDaRodada` e o ticket T9 de `etapa` (da rodada 2 se `naRodada`) com a execução aberta. */
 function cenario(estado: string, faseDaRodada: string, etapa: string, naRodada = true) {
@@ -161,18 +170,125 @@ test("reprovar a revisão integral registra a decisão com o motivo e lê o plan
     rodadas: [{ demanda_id: "I-206", rodada_id: 1, titulo: "corrige", e2e: false }],
     tickets: [{ demanda_id: "I-206", ticket_id: 1, rodada_id: 1, titulo: "t", descricao: "d" }],
   };
-  const resposta = await decidirRevisao(
-    modulosDoCicloDeTeste(banco),
-    processo,
-    { ticket: "I-206.T9", veredito: "reprovar", motivo: "falta", plano: JSON.stringify(plano) },
-    lerJson,
-  );
+  const pedido = {
+    ticket: "I-206.T9",
+    veredito: "reprovar",
+    motivo: "falta",
+    plano: JSON.stringify(plano),
+    defeitos: JSON.stringify(DEFEITOS),
+  };
+  const resposta = await decidirRevisao(modulosDoCicloDeTeste(banco), processo, pedido, lerJson);
   assert.deepEqual(resposta, { ticket: "I-206.T9", resultado: "reprovado" });
   assert.deepEqual(
-    decisoes(banco).map((d) => [d.ticket_id, d.resultado, d.motivo]),
-    [[9, "reprovado", "falta"]],
+    decisoes(banco).map((d) => [d.ticket_id, d.resultado, d.motivo, d.defeitos]),
+    [[9, "reprovado", "falta", DEFEITOS]],
   );
   assert.equal(carregarDemanda(banco, "I-206").rodadas.length, 2);
+});
+
+test("CA-5: reprovar a revisão integral sem defeitos ou com defeito incompleto não grava nada", async () => {
+  const { banco, processo } = cenario("revisar_demanda", "concluida", "revisar_demanda", false);
+  const reprovar = (defeitos?: unknown) =>
+    decidirRevisao(
+      modulosDoCicloDeTeste(banco),
+      processo,
+      {
+        ticket: "I-206.T9",
+        veredito: "reprovar",
+        motivo: "falta",
+        plano: "[]",
+        ...(defeitos !== undefined && { defeitos: JSON.stringify(defeitos) }),
+      },
+      lerJson,
+    );
+  await assert.rejects(reprovar(), /reprovar a revisão integral exige --defeitos \(passe --defeitos com a lista/);
+  await assert.rejects(reprovar([{ id: "D-1", descricao: "falha" }]), /defeitos\.0\.caso_concreto/);
+  assert.deepEqual(decisoes(banco), []);
+});
+
+/** A revisão integral T9 depois de uma reprovação com D-1 e D-2 na T5, já concluída. */
+function cenarioDaSegundaRevisaoIntegral() {
+  const { banco, processo } = cenario("revisar_demanda", "concluida", "revisar_demanda", false);
+  comDemanda(banco, "I-206", (ag) => ({
+    ...ag,
+    tickets: [...ag.tickets, montarTicket("I-206", 5, "revisar_demanda", { estado: "concluido" }) as never],
+  }));
+  const { trabalho_id } = abrirTrabalhoDoAgente(banco, { demanda_id: "I-206", ticket_id: 5 });
+  comDemanda(banco, "I-206", (ag) => ({
+    ...ag,
+    decisoes: [
+      {
+        demanda_id: "I-206",
+        ticket_id: 5,
+        decisao_id: 1,
+        gate: "gate_revisao_demanda",
+        resultado: "reprovado",
+        motivo: "falta",
+        defeitos: DEFEITOS,
+        por: { tipo: "agente", trabalho_id },
+        em,
+      },
+    ],
+  }));
+  evidenciar(banco, EVIDENCIAS_INTEGRAL);
+  return { banco, processo };
+}
+
+test("CA-6 e CA-7: a decisão seguinte confere todos os defeitos e só aprova sem nenhum que persiste", async () => {
+  const { banco, processo } = cenarioDaSegundaRevisaoIntegral();
+  const decidir = (veredito: string, extra: object = {}) =>
+    decidirRevisao(modulosDoCicloDeTeste(banco), processo, { ticket: "I-206.T9", veredito, ...extra }, lerJson);
+  await assert.rejects(decidir("aprovar"), /a conferência não cita D-1, D-2 \(passe --conferencia/);
+  await assert.rejects(decidir("aprovar", { conferencia: conferenciaDe("corrigido") }), /a conferência não cita D-2/);
+  await assert.rejects(
+    decidir("aprovar", { conferencia: conferenciaDe("corrigido", "persiste") }),
+    /não aprova com D-2 que persiste/,
+  );
+  assert.equal(decisoes(banco).length, 1);
+  await decidir("aprovar", { conferencia: conferenciaDe("corrigido", "corrigido") });
+  assert.equal(estadoDa(banco).demanda, "encerrar_demanda");
+  assert.equal(decisoes(banco).length, 2);
+});
+
+test("CA-7: reprovar com D-n que persiste é aceito e grava a conferência com os novos defeitos", async () => {
+  const { banco, processo } = cenarioDaSegundaRevisaoIntegral();
+  const plano = {
+    demanda_id: "I-206",
+    criterios: [],
+    rodadas: [{ demanda_id: "I-206", rodada_id: 1, titulo: "corrige", e2e: false }],
+    tickets: [{ demanda_id: "I-206", ticket_id: 1, rodada_id: 1, titulo: "t", descricao: "d" }],
+  };
+  await decidirRevisao(
+    modulosDoCicloDeTeste(banco),
+    processo,
+    {
+      ticket: "I-206.T9",
+      veredito: "reprovar",
+      motivo: "D-2 persiste",
+      plano: JSON.stringify(plano),
+      defeitos: JSON.stringify([DEFEITOS[1]]),
+      conferencia: conferenciaDe("corrigido", "persiste"),
+    },
+    lerJson,
+  );
+  const gravada = decisoes(banco).at(-1);
+  assert.deepEqual(gravada?.defeitos, [DEFEITOS[1]]);
+  assert.deepEqual(gravada.conferencia, JSON.parse(conferenciaDe("corrigido", "persiste")));
+});
+
+test("CA-10: a revisão de rodada não leva defeitos nem conferência", async () => {
+  const { banco, processo } = cenario("em_execucao", "revisar_rodada", "revisar_rodada");
+  const correcoes = JSON.stringify([{ titulo: "a", descricao: "b" }]);
+  const reprovar = (extra: object) =>
+    decidirRevisao(
+      modulosDoCicloDeTeste(banco),
+      processo,
+      { ticket: "I-206.T9", veredito: "reprovar", motivo: "falta", correcoes, ...extra },
+      lerJson,
+    );
+  await assert.rejects(reprovar({ defeitos: JSON.stringify(DEFEITOS) }), /não leva defeitos nem conferência/);
+  await assert.rejects(reprovar({ conferencia: conferenciaDe("corrigido") }), /não leva defeitos nem conferência/);
+  assert.deepEqual(decisoes(banco), []);
 });
 
 test("veredito fora de aprovar|reprovar, opção que falta ou sobra e ticket alheio não gravam nada", async () => {

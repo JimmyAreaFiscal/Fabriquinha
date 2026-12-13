@@ -162,6 +162,8 @@ export const PaginaDaDemanda = z.object({
       resultado: z.enum(["aprovado", "reprovado"]),
       nota: z.number().optional(),
       motivo: z.string().optional(),
+      defeitos: Decisao.shape.defeitos,
+      conferencia: Decisao.shape.conferencia,
       /** O tipo do Ator: a tela mostra o texto. */
       por: z.string(),
       persona: PersonaDoTrabalho,

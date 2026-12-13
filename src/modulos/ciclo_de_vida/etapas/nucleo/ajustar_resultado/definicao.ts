@@ -1,4 +1,4 @@
-import { type DefinicaoDaEtapa, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import { type DefinicaoDaEtapa, EXTENSOES_DO_AGENTE, FERRAMENTAS_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_AJUSTAR_RESULTADO = {
   nome: "ajustar_resultado",
@@ -9,7 +9,7 @@ export const DEFINICAO_DO_AJUSTAR_RESULTADO = {
   evidencias: [],
   verificacoes: [],
   metricas: ["uso"],
-  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE },
+  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE, ferramentas: FERRAMENTAS_DO_AGENTE },
   exibicao: {
     rotulo: "Sessão em aberto",
     acao: "Sessão em aberto",

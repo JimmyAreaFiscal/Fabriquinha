@@ -67,17 +67,30 @@ interface PersonaDoAuditorAutomatico {
   modelo: Modelo;
   effort: Effort;
   prompt_base: string;
+  /** Os arquivos da memória da persona: a triagem roda sem ferramentas e recebe o conteúdo inteiro. */
+  memoria?: readonly { arquivo: string; conteudo: string }[];
 }
 
-/** O prompt da triagem: o prompt base da persona, se há, as regras, o ticket e a pergunta com as opções. */
+/** O prompt da triagem: o prompt base da persona, se há, a memória dela, as regras, o ticket e a pergunta com as opções. */
 /** @testes o teste exercita direto; a produção a usa só dentro do módulo */
-export function promptDaTriagem(contexto: ContextoDaPergunta, p: PerguntaDoAgente, promptBase = ""): string {
+export function promptDaTriagem(
+  contexto: ContextoDaPergunta,
+  p: PerguntaDoAgente,
+  promptBase = "",
+  memoria: PersonaDoAuditorAutomatico["memoria"] = [],
+): string {
   const opcoes =
     p.opcoes.length > 0
       ? p.opcoes.map((o, i) => (p.descricoes?.[i] ? `- ${o}: ${p.descricoes[i]}` : `- ${o}`)).join("\n")
       : "(sem opções: resposta em texto livre)";
   return [
     ...(promptBase.trim() ? [promptBase.trim()] : []),
+    ...(memoria.length > 0
+      ? [
+          "Sua memória (aplique-a na triagem):\n\n" +
+            memoria.map(({ arquivo, conteudo }) => `### ${arquivo}\n\n${conteudo}`).join("\n\n"),
+        ]
+      : []),
     REGRAS,
     `Ticket ${contexto.ticket}, etapa ${contexto.etapa}, da demanda "${contexto.demanda}".`,
     `Pergunta: ${p.pergunta}`,
@@ -139,7 +152,7 @@ export async function triarPergunta(
   execucaoQuePerguntou?: string,
 ): Promise<RespostaAPergunta | undefined> {
   const saida = await sessoes.consultar({
-    prompt: promptDaTriagem(contexto, p, persona.prompt_base),
+    prompt: promptDaTriagem(contexto, p, persona.prompt_base, persona.memoria),
     modelo: persona.modelo,
     effort: persona.effort,
     limiteMs: LIMITE_TRIAGEM_MS,
