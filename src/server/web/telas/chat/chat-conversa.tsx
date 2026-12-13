@@ -1,15 +1,10 @@
-// A conversa do chat com o assistant-ui: a lista que rola sozinha (o Viewport segue o fim só quando o Auditor está
-// nele), os balões do Auditor e do agente, as linhas do sistema e a área de envio. O estado vem de chat-montar.ts,
-// que redesenha com `desenharConversa` a cada mudança; o servidor entrega este arquivo empacotado pelo esbuild.
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
   MessagePrimitive,
-  type ReasoningMessagePartProps,
   type TextMessagePartProps,
   type ThreadMessageLike,
   ThreadPrimitive,
-  type ToolCallMessagePartProps,
   useAuiEvent,
   useAuiState,
   useExternalStoreRuntime,
@@ -18,7 +13,8 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { markdown } from "../../apresentacao/markdown.ts";
-import { type Bloco, comCursor, corpoDaFerramenta, type Envio, type MensagemPi } from "./chat.ts";
+import { gruposDaMensagem, type ParteDaMensagem, type PassoDaAtividade, resumoDaAtividade } from "./chat-atividade.ts";
+import { comCursor, corpoDaFerramenta, type Envio } from "./chat.ts";
 
 interface PropsDaConversa {
   mensagens: readonly ThreadMessageLike[];
@@ -31,49 +27,102 @@ interface PropsDaConversa {
 
 const html = (h: string) => ({ __html: h });
 
-const useNoFluxo = () => useAuiState((s) => s.message.id === "fluxo");
+const useNoFluxo = () => useAuiState((s) => s.message.metadata.custom.emFluxo === true);
 
-function Texto({ text }: TextMessagePartProps) {
-  const fluxo = useNoFluxo();
+function TextoDoAgente({ texto, comOCursor }: Readonly<{ texto: string; comOCursor: boolean }>) {
   return (
-    <div className="balao md" dangerouslySetInnerHTML={html(fluxo ? comCursor(markdown(text)) : markdown(text))} />
-  );
-}
-
-function Raciocinio({ text }: ReasoningMessagePartProps) {
-  return (
-    <details className="pensando">
-      <summary>{useNoFluxo() ? "raciocínio…" : "raciocínio"}</summary>
-      <p>{text}</p>
-    </details>
-  );
-}
-
-/** O `open` do `<details>` fica com o navegador: o resultado que chega troca só o conteúdo. */
-function Ferramenta({ artifact }: ToolCallMessagePartProps) {
-  const { chamada, resultado } = artifact as { chamada: Bloco; resultado?: MensagemPi };
-  return (
-    <details
-      className="ferramenta"
-      data-chamada={chamada.id}
-      dangerouslySetInnerHTML={html(corpoDaFerramenta(chamada, resultado))}
+    <div
+      className="texto-do-agente md"
+      dangerouslySetInnerHTML={html(comOCursor ? comCursor(markdown(texto)) : markdown(texto))}
     />
   );
 }
 
-const PARTES = { Text: Texto, Reasoning: Raciocinio, tools: { Fallback: Ferramenta } };
+/** O raciocínio numa linha, que abre o texto inteiro. */
+function Raciocinio({ texto }: Readonly<{ texto: string }>) {
+  return (
+    <details className="pensando">
+      <summary>
+        <span className="nome-f">pensou</span>
+        <span className="args">{texto}</span>
+      </summary>
+    </details>
+  );
+}
+
+/** O `open` dos `<details>` fica com o navegador: o que chega troca só o conteúdo. */
+function Atividade({ passos, emFluxo }: Readonly<{ passos: readonly PassoDaAtividade[]; emFluxo: boolean }>) {
+  const { texto, comErro } = resumoDaAtividade(passos, emFluxo);
+  return (
+    <details className="atividade">
+      <summary>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+          <path d="m8 9 3 3-3 3M13 15h3" />
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+        </svg>
+        <span>{texto}</span>
+        {comErro > 0 && <span className="erros-da-atividade">· {comErro} com erro</span>}
+        <svg
+          className="seta-da-atividade"
+          width="13"
+          height="13"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          aria-hidden
+        >
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      </summary>
+      <div className="passos-da-atividade">
+        {passos.map((passo, posicao) =>
+          passo.tipo === "raciocinio" ? (
+            <Raciocinio key={`raciocinio-${String(posicao)}`} texto={passo.texto} />
+          ) : (
+            <details
+              key={String(passo.chamada.id)}
+              className="ferramenta"
+              data-chamada={passo.chamada.id}
+              dangerouslySetInnerHTML={html(corpoDaFerramenta(passo.chamada, passo.resultado))}
+            />
+          ),
+        )}
+      </div>
+    </details>
+  );
+}
+
+const TextoDoAuditor = ({ text }: TextMessagePartProps) => (
+  <div className="balao md" dangerouslySetInnerHTML={html(markdown(text))} />
+);
+
+const PARTES_DO_AUDITOR = { Text: TextoDoAuditor };
 
 const DoAuditor = () => (
   <MessagePrimitive.Root className="msg voce">
-    <MessagePrimitive.Parts components={PARTES} />
+    <MessagePrimitive.Parts components={PARTES_DO_AUDITOR} />
   </MessagePrimitive.Root>
 );
 
-const DoAgente = () => (
-  <MessagePrimitive.Root className={useNoFluxo() ? "msg agente fluxo" : "msg agente"}>
-    <MessagePrimitive.Parts components={PARTES} />
-  </MessagePrimitive.Root>
-);
+/** A mensagem do agente: o texto corrido e, entre os textos, cada atividade recolhida numa linha. */
+function DoAgente() {
+  const partes = useAuiState((s) => s.message.content) as readonly ParteDaMensagem[];
+  const noFluxo = useNoFluxo();
+  const grupos = gruposDaMensagem(partes);
+  return (
+    <MessagePrimitive.Root className={noFluxo ? "msg agente fluxo" : "msg agente"}>
+      {grupos.map((grupo, posicao) => {
+        const ultimoNoFluxo = noFluxo && posicao === grupos.length - 1;
+        return grupo.tipo === "texto" ? (
+          <TextoDoAgente key={grupo.chave} texto={grupo.texto} comOCursor={ultimoNoFluxo} />
+        ) : (
+          <Atividade key={grupo.chave} passos={grupo.passos} emFluxo={ultimoNoFluxo} />
+        );
+      })}
+    </MessagePrimitive.Root>
+  );
+}
 
 function DoSistema() {
   const h = useAuiState((s) => String(s.message.metadata.custom.html));
@@ -125,7 +174,7 @@ function Conversa({ mensagens, envio, aoEnviar, aoVazio }: Readonly<PropsDaConve
             <div className="envio-fixo" dangerouslySetInnerHTML={html(envio.html)} />
           ) : (
             <ComposerPrimitive.Root
-              className="compositor"
+              className="caixa-de-mensagem"
               data-envio
               onSubmit={() => {
                 if (aoVazio && !runtime.thread.composer.getState().text.trim()) aoVazio();
@@ -147,7 +196,7 @@ function Conversa({ mensagens, envio, aoEnviar, aoVazio }: Readonly<PropsDaConve
 
 const raizes = new WeakMap<Element, Root>();
 
-/** Desenha (ou redesenha) a conversa em `alvo`, já no DOM ao voltar (o seletor de modelo procura nele); o React só troca o que mudou. */
+/** Desenha (ou redesenha) a conversa em `alvo`, já no DOM ao voltar; o React só troca o que mudou. */
 export function desenharConversa(alvo: Element, props: PropsDaConversa): void {
   let raiz = raizes.get(alvo);
   if (!raiz) {
