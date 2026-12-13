@@ -9,11 +9,11 @@ import type {
 import { api, mostrarErro } from "../../dom.ts";
 import type { ProjetoListado } from "../configuracao/configuracao.ts";
 import {
+  type AbaDosDetalhes,
   type Coluna,
   type DadosDasMetricas,
   dica,
   type EstadoDasMetricas,
-  evolucao,
   focoNoPeriodo,
   type Metrica,
   mesDe,
@@ -23,7 +23,16 @@ import {
 } from "./metricas.ts";
 
 /** Os controles que voltam a ter o foco do teclado depois de um redesenho. */
-const FOCAVEIS = ["data-mes", "data-metrica", "data-ordem", "data-tabela", "data-filtro", "data-padrao"];
+const FOCAVEIS = [
+  "data-mes",
+  "data-metrica",
+  "data-ordem",
+  "data-tabela",
+  "data-filtro",
+  "data-padrao",
+  "data-detalhes",
+  "data-aba",
+];
 
 /** A página `/metrics`; os ouvintes saem com `signal`, quando o Auditor sai dela. */
 export function montarMetricas(main: HTMLElement, _params: Parametros, signal: AbortSignal): void {
@@ -34,15 +43,12 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
     metrica: "custo",
     ordem: ["custo", -1],
     tabela: false,
+    detalhes: false,
+    aba: "etapa",
   };
   let dados: DadosDasMetricas | undefined;
   let projetos: Promise<ProjetoListado[]> | undefined;
   let pedido = 0;
-
-  function grafico(): void {
-    const area = main.querySelector<HTMLElement>("[data-evolucao]");
-    if (dados && area && !estado.tabela) area.innerHTML = evolucao(dados.meses, estado, area.clientWidth);
-  }
 
   function desenhar(): void {
     if (!dados) return;
@@ -50,7 +56,6 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
     const chave = ativo && main.contains(ativo) ? FOCAVEIS.find((a) => ativo.hasAttribute(a)) : undefined;
     const seletor = chave && `[${chave}="${ativo?.getAttribute(chave) ?? ""}"]`;
     main.innerHTML = paginaDeMetricas(dados, estado);
-    grafico();
     if (seletor) main.querySelector<HTMLElement>(seletor)?.focus();
   }
 
@@ -77,12 +82,15 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
 
   function aoClicar(evento: Event): void {
     const alvo = evento.target instanceof Element ? evento.target : null;
-    const mes = alvo?.closest<HTMLElement | SVGElement>("[data-mes]")?.dataset.mes;
+    const mes = alvo?.closest<HTMLElement>("[data-mes]")?.dataset.mes;
     const metrica = alvo?.closest<HTMLElement>("[data-metrica]")?.dataset.metrica as Metrica | undefined;
     const ordem = alvo?.closest<HTMLElement>("[data-ordem]")?.dataset.ordem as Coluna | undefined;
+    const aba = alvo?.closest<HTMLElement>("[data-aba]")?.dataset.aba as AbaDosDetalhes | undefined;
     if (mes) estado.foco = mes;
     else if (metrica) estado.metrica = metrica;
     else if (ordem) estado.ordem = proximaOrdem(estado.ordem, ordem);
+    else if (aba) estado.aba = aba;
+    else if (alvo?.closest("[data-detalhes]")) estado.detalhes = !estado.detalhes;
     else if (alvo?.closest("[data-tabela]")) estado.tabela = !estado.tabela;
     else if (alvo?.closest("[data-padrao]")) {
       Object.assign(estado, periodoPadrao(atual));
@@ -101,16 +109,16 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
     recarregar();
   }
 
-  /** A dica do mês sob o ponteiro, montada com `textContent`. */
-  function aoMover(evento: PointerEvent): void {
+  /** A dica do mês sob o ponteiro ou com o foco do teclado, montada com `textContent`, logo acima da coluna dele. */
+  function mostrarDica(evento: Event): void {
     const caixa = main.querySelector<HTMLElement>("[data-dica]");
-    const hit = evento.target instanceof Element ? evento.target.closest<SVGElement>(".hit") : null;
+    const coluna = evento.target instanceof Element ? evento.target.closest<HTMLElement>(".coluna-do-mes") : null;
     if (!caixa) return;
-    if (!dados || !hit?.dataset.mes) {
+    if (!dados || !coluna?.dataset.mes) {
       caixa.hidden = true;
       return;
     }
-    const { titulo, linhas } = dica(dados.meses, estado, hit.dataset.mes);
+    const { titulo, linhas } = dica(dados.meses, estado, coluna.dataset.mes);
     const t = document.createElement("div");
     t.className = "t";
     t.textContent = titulo;
@@ -130,22 +138,23 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
       }),
     );
     caixa.hidden = false;
-    caixa.style.left = `${String(Math.min(evento.pageX + 14, scrollX + innerWidth - caixa.offsetWidth - 8))}px`;
-    caixa.style.top = `${String(evento.pageY + 14)}px`;
+    const daColuna = coluna.getBoundingClientRect();
+    const topoDaBarra = coluna.querySelector(".barra-do-mes")?.getBoundingClientRect().top ?? daColuna.bottom;
+    const esquerda = daColuna.left + daColuna.width / 2 - caixa.offsetWidth / 2;
+    caixa.style.left = `${String(Math.max(8, Math.min(esquerda, innerWidth - caixa.offsetWidth - 8)))}px`;
+    caixa.style.top = `${String(Math.max(8, topoDaBarra - caixa.offsetHeight - 10))}px`;
   }
 
-  let espera: ReturnType<typeof setTimeout> | undefined;
-  const aoRedimensionar = (): void => {
-    clearTimeout(espera);
-    espera = setTimeout(grafico, 120);
-  };
+  function esconderDica(): void {
+    const caixa = main.querySelector<HTMLElement>("[data-dica]");
+    if (caixa) caixa.hidden = true;
+  }
 
   main.addEventListener("click", aoClicar, { signal });
   main.addEventListener("change", aoMudar, { signal });
-  main.addEventListener("pointermove", aoMover, { signal });
-  addEventListener("resize", aoRedimensionar, { signal });
-  signal.addEventListener("abort", () => {
-    clearTimeout(espera);
-  });
+  main.addEventListener("pointerover", mostrarDica, { signal });
+  main.addEventListener("focusin", mostrarDica, { signal });
+  main.addEventListener("focusout", esconderDica, { signal });
+  main.addEventListener("pointerleave", esconderDica, { signal });
   recarregar();
 }

@@ -1,9 +1,18 @@
+import type { Page } from "@playwright/test";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, SECOES_DE_ETAPA, test } from "../apoio.ts";
 
 /** O agora do navegador, fixo em outubro de 2026: o mês corrente é M0, e o período padrão vai de nov/25 a out/26. */
 const AGORA = new Date(2026, 9, 15, 12, 0);
 const [M2, M1, M0] = ["2026-08", "2026-09", "2026-10"];
+
+/** Abre os detalhes do mês, se ainda fechados, e escolhe a aba. */
+async function abrirAba(pagina: Page, aba: string): Promise<void> {
+  const detalhes = pagina.locator("[data-detalhes]");
+  if ((await detalhes.getAttribute("aria-expanded")) === "false") await detalhes.click();
+  await pagina.getByRole("tab", { name: aba }).click();
+  await expect(pagina.getByRole("tab", { name: aba })).toHaveAttribute("aria-selected", "true");
+}
 
 /** O dia 1º do mês ao meio-dia, no fuso local (o do serviço), como o banco grava: em UTC. */
 const em = (mes: string) => new Date(`${mes}-01T12:00:00`).toISOString();
@@ -44,20 +53,21 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
 
   const resumo = pagina.locator(".resumo");
   const custo = pagina.locator('[data-metrica="custo"]');
-  await expect(resumo).toHaveText("comparando out/26 com a média de 11 meses (nov/25 a set/26)");
+  await expect(resumo).toHaveText("out/26 comparado com a média dos 11 meses anteriores (nov/25 a set/26)");
   await expect(custo).toContainText("US$ 65,00");
   await expect(custo).toContainText("média US$ 2,73");
 
   await pagina.getByLabel("De", { exact: true }).selectOption(M2);
-  await expect(resumo).toHaveText("comparando out/26 com a média de 2 meses (ago/26 a set/26)");
+  await expect(resumo).toHaveText("out/26 comparado com a média dos 2 meses anteriores (ago/26 a set/26)");
   await expect(custo).toHaveText(/US\$ 65,00\s*média US\$ 15,00\s*▲ 333%/);
 
   await pagina.getByRole("group", { name: "Mês em foco" }).getByRole("button", { name: "set/26" }).click();
-  await expect(resumo).toHaveText("comparando set/26 com a média de 1 mês (ago/26)");
+  await expect(resumo).toHaveText("set/26 comparado com o mês anterior (ago/26)");
   await expect(custo).toHaveText(/US\$ 20,00\s*média US\$ 10,00\s*▲ 100%/);
-  await expect(pagina.getByRole("heading", { level: 2, name: "set/26", exact: true })).toBeVisible();
+  await expect(pagina.locator('.coluna-do-mes[aria-pressed="true"]')).toHaveAttribute("data-mes", M1);
+  await expect(pagina.locator(".legenda-do-grafico")).toContainText("set/26");
 
-  const colunas = pagina.locator("svg.barras .hit");
+  const colunas = pagina.locator(".coluna-do-mes");
   await expect(colunas).toHaveCount(3);
   await colunas.nth(1).hover();
   const dica = pagina.locator("[data-dica]");
@@ -76,6 +86,7 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
   await pagina.getByRole("button", { name: "ver gráfico" }).click();
   await expect(colunas).toHaveCount(3);
 
+  await abrirAba(pagina, "Por demanda");
   const demandas = pagina.locator(".tabela-demandas");
   await expect(demandas.locator("tbody tr")).toHaveCount(2);
   await expect(demandas.locator('tbody tr:has-text("I-1")')).toContainText(
@@ -149,6 +160,7 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   semearMetricasDeSucesso(fabriquinha.raiz);
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAba(pagina, "Por etapa");
 
   await expect(pagina.locator("section.etapa-metricas")).toHaveCount(SECOES_DE_ETAPA.length);
   const secao = (titulo: string) => pagina.getByRole("region", { name: titulo, exact: true });
@@ -186,6 +198,9 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
 
   await expect(pagina.getByText("Reprovações no Gate")).toBeVisible();
   await expect(pagina.getByText("3 reprovações", { exact: true }).first()).toBeVisible();
+  await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
+
+  await abrirAba(pagina, "Por demanda");
   const colunaReprovacoes = pagina.locator(".tabela-demandas th", { hasText: /^Reprovações/ });
   const posicao = await colunaReprovacoes.evaluate((th) => [...(th.parentElement?.children ?? [])].indexOf(th));
   await expect(pagina.locator(".tabela-demandas tbody tr", { hasText: "I-1" }).locator("td").nth(posicao)).toHaveText(
@@ -193,7 +208,6 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   );
   await expect(pagina.getByRole("columnheader", { name: "Reprovações", exact: true })).toBeVisible();
   await expect(pagina.getByText("nota: média do Gate do PR")).toBeVisible();
-  await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
 });
 
 test("Projeto com o resumo do mês numa linha: o mês, o custo e os PRs mergeados", async ({ pagina, fabriquinha }) => {
@@ -228,7 +242,9 @@ test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo tex
   await pagina.goto(`${fabriquinha.base}/metrics`);
   const texto = "≥ US$ 4,20 (1 sessão sem custo)";
   await expect(pagina.locator('[data-metrica="custo"] .kpi-valor')).toHaveText(texto);
+  await abrirAba(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
+  await abrirAba(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
   await expect(pagina.getByText("custo incompleto")).toHaveCount(0);
 });
@@ -267,18 +283,21 @@ test("o custo estimado pelo catálogo: marcado no card, na Etapa, no nível, no 
   const card = pagina.locator('[data-metrica="custo"] .kpi-valor');
   await expect(card).toHaveText(texto);
   await expect(card.locator("small.estimado")).toHaveText("(estimado em 1 sessão)");
+  await abrirAba(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
   await expect(
     pagina.getByText(
       "estimado: o pi não informou o custo de 1 sessão; ele foi estimado pelo preço do catálogo de modelos.",
     ),
   ).toBeVisible();
+  await abrirAba(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
-  const haiku = pagina.locator(".modelos .uso-modelo", { hasText: "claude-haiku-5-5" });
+  await abrirAba(pagina, "Por modelo");
+  const haiku = pagina.locator(".lista-de-modelos .uso-modelo", { hasText: "claude-haiku-5-5" });
   await expect(haiku.locator(".vals b")).toHaveText("US$ 3,00 estimado");
-  await expect(pagina.locator(".modelos .uso-modelo", { hasText: "claude-sonnet-5-5" }).locator(".vals b")).toHaveText(
-    "US$ 4,20",
-  );
+  await expect(
+    pagina.locator(".lista-de-modelos .uso-modelo", { hasText: "claude-sonnet-5-5" }).locator(".vals b"),
+  ).toHaveText("US$ 4,20");
   const corDoEstimado = await card.locator("small.estimado").evaluate((e) => getComputedStyle(e).color);
   expect(corDoEstimado).toBe("rgb(169, 180, 255)");
   await pagina.screenshot({ path: info.outputPath("custo-estimado-metricas-1440.png"), fullPage: true });
@@ -327,8 +346,8 @@ test("cards do mês: cada legenda inteira ao lado do valor e nenhum card órfão
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/metrics`);
   const cards = pagina.locator(".kpis .kpi");
+  await expect(cards).toHaveCount(4);
   await expect(cards.first()).toContainText("≥ US$ 1.351,76 (1 sessão sem custo)");
-  await expect(cards.last()).toContainText("24.929 de 289.424 adicionadas");
 
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -349,4 +368,6 @@ test("cards do mês: cada legenda inteira ao lado do valor e nenhum card órfão
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await pagina.locator(".kpis").screenshot({ path: info.outputPath(`cards-${String(largura)}.png`) });
   }
+  await abrirAba(pagina, "Outros indicadores");
+  await expect(pagina.locator('[data-metrica="alteracoes"]')).toContainText("24.929 de 289.424 adicionadas");
 });

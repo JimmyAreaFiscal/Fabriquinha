@@ -7,6 +7,12 @@ const ALTURA_QUE_CABE_AS_PAGINAS = 4000;
 const linhaDaTela = (pagina: Page, inicio: RegExp) =>
   pagina.getByRole("region", { name: "Telas visitadas" }).getByRole("row").filter({ hasText: inicio });
 
+async function abrirTelasVisitadas(pagina: Page): Promise<void> {
+  await pagina.getByRole("button", { name: "Ver os detalhes do mês" }).click();
+  await pagina.getByRole("tab", { name: "Interação do Auditor" }).click();
+  await expect(pagina.getByRole("region", { name: "Telas visitadas" })).toBeVisible();
+}
+
 const visitaDaPagina = (eventos: EventoDeVisitaMedido[], pagina: string) =>
   eventos.find((evento) => evento.tipo === "visita_de_tela" && evento.pagina === pagina)?.visita;
 
@@ -44,11 +50,11 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await expect(pagina).toHaveURL(/\/projects\/loja$/);
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   await menu.getByRole("link", { name: "Métricas" }).click();
-  await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+  await abrirTelasVisitadas(pagina);
 
   await expect(async () => {
     await pagina.reload();
-    await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+    await abrirTelasVisitadas(pagina);
     await expect(linhaDaTela(pagina, /^inicio/)).toHaveText(/inicio\s*1\s*1\s*100% \(1 de 1\)/);
     await expect(linhaDaTela(pagina, /^projeto/)).toHaveText(/projeto\s*2\s*1\s*100% \(2 de 2\)/);
     await expect(linhaDaTela(pagina, /^heatmap/)).toHaveText(/heatmap\s*1\s*0\s*100% \(1 de 1\)/);
