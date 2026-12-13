@@ -1,6 +1,7 @@
 /**
- * As rotas da memória da persona: listar, ler, criar, editar, apagar, ver o histórico e reverter um arquivo de tema. A
- * regra é do subdomínio Memória; a rota só traduz o nome inválido e o corpo inválido em 400 e grava com origem `usuario`.
+ * As rotas da memória da persona: listar, ler, criar, editar, apagar, ver o histórico e reverter um arquivo de tema, e
+ * listar as entradas e os reprocessamentos. A regra é do subdomínio Memória; a rota só traduz o nome inválido e o corpo
+ * inválido em 400 e grava com origem `usuario`.
  */
 import { z } from "zod";
 import {
@@ -9,7 +10,9 @@ import {
   editarArquivoDaMemoria,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
+  listarEntradasDaPersona,
   listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
   nomeValidoDoArquivoDaMemoria,
   reverterArquivoDaMemoria,
 } from "../../../../modulos/sessoes/publico.ts";
@@ -18,6 +21,8 @@ import {
   EdicaoDoArquivoDaMemoria,
   HistoricoDoArquivoDaMemoria,
   ListaDaMemoriaDaPersona,
+  ListaDeEntradasDaMemoria,
+  ListaDeReprocessamentosDaMemoria,
   NovoArquivoDaMemoria,
   ReversaoDoArquivoDaMemoria,
   VersaoDoArquivoDaMemoria,
@@ -59,6 +64,18 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
         return criarArquivoDaMemoria(banco, IdDoCaminho.parse(params.id), arquivo, conteudo, relogio.agora());
       }),
     resposta: VersaoDoArquivoDaMemoria,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/personas/:id/memoria/entradas",
+    tratar: ({ banco, params }) => listarEntradasDaPersona(banco, IdDoCaminho.parse(params.id)),
+    resposta: ListaDeEntradasDaMemoria,
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/personas/:id/memoria/reprocessamentos",
+    tratar: ({ banco, params }) => listarReprocessamentosDaPersona(banco, IdDoCaminho.parse(params.id)),
+    resposta: ListaDeReprocessamentosDaMemoria,
   },
   {
     metodo: "GET",

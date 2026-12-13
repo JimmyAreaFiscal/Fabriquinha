@@ -8,6 +8,7 @@ export { adicionarEvidenciaComAnexosEnviados, tipoDoAgente } from "./aplicacao/a
 export { verDemanda, verProjeto, verTicket } from "./aplicacao/agente/consultas.ts";
 export { criarTicketCorretivo } from "./aplicacao/agente/criar_ticket_corretivo.ts";
 export { decidirRevisao } from "./aplicacao/agente/decidir_revisao.ts";
+export { registrarAprendizado } from "./aplicacao/agente/registrar_aprendizado.ts";
 export {
   type EscopoDoAgente,
   exigirDemandaPropria,

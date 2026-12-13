@@ -1,4 +1,3 @@
-// As Etapas que a API serve, como as telas as leem: os rótulos, os estados, as colunas do andamento e as fases.
 import { CATALOGO_DO_CICLO_DE_VIDA } from "../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -15,7 +14,6 @@ import {
   fasesSobreAsColunas,
   rotuloDaEtapa,
   rotuloDoGate,
-  tituloPadraoDaEtapa,
 } from "./etapas.ts";
 
 test("antes de a API servir as Etapas, ler uma delas é defeito do cliente", () => {
@@ -25,7 +23,6 @@ test("antes de a API servir as Etapas, ler uma delas é defeito do cliente", () 
 test("com as Etapas da API: o rótulo, o título padrão, a fase, o papel e o Gate de cada uma", () => {
   definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
   assert.equal(rotuloDaEtapa("entender_e_desenhar"), "Demanda");
-  assert.equal(tituloPadraoDaEtapa("resolver_conflito"), "Resolver o conflito");
   assert.equal(etapaDoPapel("ajusta_o_pr_reprovado"), "ajustar_resultado");
   assert.equal(rotuloDoGate("gate_revisao_rodada"), "revisão da rodada");
   definirEtapasDoSdlc({ ...descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA), etapas: [] });

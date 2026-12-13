@@ -239,3 +239,42 @@ test("a página traz a persona de cada execução, decisão, evidência, commit 
   ]);
   assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
+
+test("CA-8: a página traz os reprocessamentos da demanda, com a persona e o motivo da falha, e só os dela", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-1", "concluida"));
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-2", "concluida"));
+  const desenvolvimento = Number(banco.prepare("SELECT id FROM persona WHERE nome = 'Desenvolvimento'").get()?.id);
+  const gravar = banco.prepare(
+    "INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, motivo, em) VALUES (?, ?, ?, ?, ?)",
+  );
+  gravar.run(desenvolvimento, "I-1", "falha", "a execução caiu", "2026-01-01T00:03:00.000Z");
+  gravar.run(desenvolvimento, "I-2", "sucesso", null, "2026-01-01T00:04:00.000Z");
+  const outraPersona = banco.prepare("SELECT id, nome FROM persona WHERE id <> ? ORDER BY id").get(desenvolvimento);
+  gravar.run(Number(outraPersona?.id), "I-1", "sucesso", null, "2026-01-01T00:05:00.000Z");
+  const pagina = (id: string) =>
+    consultarDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), id, relogio, semSessaoViva);
+  const daDemanda = pagina("I-1");
+  assert.equal(daDemanda.demanda.estado, "concluida");
+  assert.deepEqual(daDemanda.reprocessamentos, [
+    {
+      id: 1,
+      persona: { id: desenvolvimento, nome: "Desenvolvimento" },
+      resultado: "falha",
+      motivo: "a execução caiu",
+      em: "2026-01-01T00:03:00.000Z",
+    },
+    {
+      id: 3,
+      persona: { id: Number(outraPersona?.id), nome: String(outraPersona?.nome) },
+      resultado: "sucesso",
+      em: "2026-01-01T00:05:00.000Z",
+    },
+  ]);
+  assert.deepEqual(PaginaDaDemanda.parse(daDemanda), daDemanda);
+  assert.deepEqual(
+    pagina("I-2").reprocessamentos.map((r) => [r.resultado, r.motivo]),
+    [["sucesso", undefined]],
+  );
+});

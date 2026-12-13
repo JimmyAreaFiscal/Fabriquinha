@@ -15,6 +15,7 @@ import {
   VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
+  VERSAO_DAS_ENTRADAS_DA_MEMORIA,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
 } from "./migracoes_de_sessoes.ts";
@@ -74,6 +75,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_ATRIBUICAO_POR_PERSONA,
       VERSAO_DA_PERSONA_NO_COMMIT,
       VERSAO_DA_MEMORIA_DA_PERSONA,
+      VERSAO_DAS_ENTRADAS_DA_MEMORIA,
       VERSAO_DA_IMAGEM_DA_CONVERSA,
     ],
   );
@@ -192,6 +194,48 @@ test("a migração da memória da persona cria as versões por arquivo, com a ve
   assert.throws(() => {
     banco.exec(`INSERT INTO versao_memoria_persona VALUES (99, 'testes.md', 1, 'x', 'usuario', NULL, '${T}')`);
   }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração das entradas da memória cria entradas pendentes e reprocessamentos com a persona existente", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_ENTRADAS_DA_MEMORIA);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, em)
+    VALUES (1, 'aprendizado', 'rode a fitness', 'I-1', '${T}')`);
+  assert.equal(banco.prepare("SELECT reprocessamento_id FROM entrada_memoria_persona").get()?.reprocessamento_id, null);
+  banco.exec(`INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, motivo, em)
+    VALUES (1, 'I-1', 'falha', 'o pi caiu', '${T}')`);
+  banco.exec(`INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, em)
+    VALUES (1, 'I-1', 'sucesso', '${T}')`);
+  const recusas: [string, RegExp][] = [
+    [
+      `INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, em) VALUES (1, 'feedback', 'x', 'I-1', '${T}')`,
+      /CHECK constraint failed/,
+    ],
+    [
+      `INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, em) VALUES (1, 'aprendizado', '', 'I-1', '${T}')`,
+      /CHECK constraint failed/,
+    ],
+    [
+      `INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, em) VALUES (99, 'aprendizado', 'x', 'I-1', '${T}')`,
+      /FOREIGN KEY constraint failed/,
+    ],
+    [
+      `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, em) VALUES (1, 'I-1', 'falha', '${T}')`,
+      /CHECK constraint failed/,
+    ],
+    [
+      `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, motivo, em) VALUES (1, 'I-1', 'sucesso', 'x', '${T}')`,
+      /CHECK constraint failed/,
+    ],
+    ["UPDATE entrada_memoria_persona SET reprocessamento_id = 99", /FOREIGN KEY constraint failed/],
+  ];
+  for (const [instrucao, erro] of recusas) {
+    assert.throws(() => {
+      banco.exec(instrucao);
+    }, erro);
+  }
   banco.close();
 });
 

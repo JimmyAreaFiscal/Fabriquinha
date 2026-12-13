@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { porUnidadeDeCodigo } from "../../../../shared/nucleo/primitivos.ts";
 import { lerCabecalhoDoSkillMd } from "../nucleo/skill.ts";
 
 const NOME_DO_ARQUIVO_DA_SKILL = "SKILL.md";
@@ -31,7 +32,7 @@ async function listarArquivosDaSkill(pasta: string, prefixo = ""): Promise<strin
         return entrada.isFile() ? [caminhoRelativo] : [];
       }),
   );
-  return encontrados.flat().sort();
+  return encontrados.flat().sort(porUnidadeDeCodigo);
 }
 
 async function exigirPastaExistente(caminho: string): Promise<void> {

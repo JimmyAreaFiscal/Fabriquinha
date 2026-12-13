@@ -3,7 +3,8 @@
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
  * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
  * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
- * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança. A imagem da conversa registra
+ * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança. As entradas brutas da memória
+ * guardam o que reprovou ou ensinou a persona até um reprocessamento as incorporar. A imagem da conversa registra
  * o SHA-256 de cada imagem que a compactação do transcript guardou em `arquivos/`.
  */
 
@@ -112,9 +113,44 @@ CREATE TABLE versao_memoria_persona (
   );
 `;
 
+/**
+ * A versão do banco que entrega as entradas brutas da memória da persona e os reprocessamentos que as incorporam; a
+ * entrada pendente tem `reprocessamento_id` nulo. A demanda e a execução de origem são identificadores sem chave
+ * estrangeira: esquecer a demanda não apaga o que a persona aprendeu nela.
+ */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DAS_ENTRADAS_DA_MEMORIA = 76;
+
+const MIGRACAO_DAS_ENTRADAS_DA_MEMORIA = `
+CREATE TABLE reprocessamento_memoria (
+    id           INTEGER PRIMARY KEY,
+    persona_id   INTEGER NOT NULL REFERENCES persona(id),
+    demanda_id   TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    execucao_id  TEXT,
+    resultado    TEXT NOT NULL CHECK (resultado IN ('sucesso', 'falha')),
+    motivo       TEXT CHECK (motivo IS NULL OR length(motivo) > 0),
+    em           TEXT NOT NULL,
+    CHECK ((resultado = 'falha') = (motivo IS NOT NULL))
+  );
+CREATE INDEX reprocessamento_memoria_da_persona ON reprocessamento_memoria (persona_id, id);
+CREATE TABLE entrada_memoria_persona (
+    id                 INTEGER PRIMARY KEY,
+    persona_id         INTEGER NOT NULL REFERENCES persona(id),
+    fonte              TEXT NOT NULL CHECK (fonte IN ('reprovacao_gate', 'reprovacao_tecnica', 'aprendizado')),
+    texto              TEXT NOT NULL CHECK (length(texto) > 0),
+    demanda_id         TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    rodada_id          INTEGER CHECK (rodada_id IS NULL OR rodada_id > 0),
+    ticket_id          INTEGER CHECK (ticket_id IS NULL OR ticket_id > 0),
+    execucao_id        TEXT,
+    em                 TEXT NOT NULL,
+    reprocessamento_id INTEGER REFERENCES reprocessamento_memoria(id)
+  );
+CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, id);
+`;
+
 /** A versão do banco que entrega o registro das imagens que a compactação tirou das conversas, por sessão. */
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_IMAGEM_DA_CONVERSA = 76;
+export const VERSAO_DA_IMAGEM_DA_CONVERSA = 77;
 
 const MIGRACAO_DA_IMAGEM_DA_CONVERSA = `
 CREATE TABLE imagem_da_conversa (
@@ -134,6 +170,7 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_ATRIBUICAO_POR_PERSONA, migracao: MIGRACAO_DA_ATRIBUICAO_POR_PERSONA },
     { versao: VERSAO_DA_PERSONA_NO_COMMIT, migracao: MIGRACAO_DA_PERSONA_NO_COMMIT },
     { versao: VERSAO_DA_MEMORIA_DA_PERSONA, migracao: MIGRACAO_DA_MEMORIA_DA_PERSONA },
+    { versao: VERSAO_DAS_ENTRADAS_DA_MEMORIA, migracao: MIGRACAO_DAS_ENTRADAS_DA_MEMORIA },
     { versao: VERSAO_DA_IMAGEM_DA_CONVERSA, migracao: MIGRACAO_DA_IMAGEM_DA_CONVERSA },
   ],
 };

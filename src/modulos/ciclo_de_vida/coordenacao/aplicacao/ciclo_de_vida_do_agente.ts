@@ -1,5 +1,7 @@
-// O Ciclo de Vida do agente (PROPOSTA §4.2): os casos de uso do agente no escopo que o token resolveu. Cada método confere
-// que o endereço pedido é do ticket do token antes de chamar o caso de uso, que confere de novo.
+/**
+ * O Ciclo de Vida do agente (PROPOSTA §4.2): os casos de uso do agente no escopo que o token resolveu. Cada método confere
+ * que o endereço pedido é do ticket do token antes de chamar o caso de uso, que confere de novo.
+ */
 import { z } from "zod";
 import { ErroDeEscopo } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
@@ -14,6 +16,7 @@ import {
   exigirTicketProprio,
   type ModulosDoCiclo,
   type ProcessoDoAgente,
+  registrarAprendizado,
   tipoDoAgente,
   verDemanda,
   verProjeto,
@@ -48,6 +51,8 @@ export interface CicloDeVidaDoAgente {
     pedido: Parameters<typeof decidirRevisao>[2],
     lerJson: LeitorDoJsonDaOpcao,
   ): ReturnType<typeof decidirRevisao>;
+  /** Registra `texto` como aprendizado na memória da persona da execução do agente. */
+  registrarAprendizado(texto: string): void;
 }
 
 /** A rodada de outra demanda é recusada aqui; o endereço malformado segue para o caso de uso, que mostra a forma certa. */
@@ -109,6 +114,9 @@ export function cicloDeVidaDoAgente(
     decidirRevisao(pedido, lerJson) {
       exigirTicketProprio(escopo, pedido.ticket, true);
       return decidirRevisao(modulos, processo, pedido, lerJson);
+    },
+    registrarAprendizado(texto) {
+      registrarAprendizado(modulos, escopo, texto, relogio);
     },
   };
 }

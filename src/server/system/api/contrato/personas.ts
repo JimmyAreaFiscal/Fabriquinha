@@ -47,3 +47,36 @@ export const EdicaoDoArquivoDaMemoria = z.object({ conteudo: z.string() });
 
 /** `POST /api/personas/:id/memoria/:arquivo/reverter`: a versão cujo conteúdo volta numa versão nova. */
 export const ReversaoDoArquivoDaMemoria = z.object({ versao: z.number().int() });
+
+/** Uma entrada bruta da memória da persona; sem `reprocessamento_id`, ela está pendente. */
+const EntradaDaMemoriaDaPersona = z.object({
+  id: z.number(),
+  persona_id: z.number(),
+  fonte: z.enum(["reprovacao_gate", "reprovacao_tecnica", "aprendizado"]),
+  texto: z.string(),
+  demanda_id: z.string(),
+  rodada_id: z.number().optional(),
+  ticket_id: z.number().optional(),
+  execucao_id: z.string().optional(),
+  em: z.string(),
+  reprocessamento_id: z.number().optional(),
+});
+
+/** `GET /api/personas/:id/memoria/entradas`: as entradas da persona, da mais antiga à mais recente. */
+export const ListaDeEntradasDaMemoria = z.array(EntradaDaMemoriaDaPersona);
+export type ListaDeEntradasDaMemoria = z.infer<typeof ListaDeEntradasDaMemoria>;
+
+/** Um reprocessamento da memória; a falha traz o `motivo`. */
+const ReprocessamentoDaMemoriaDaPersona = z.object({
+  id: z.number(),
+  persona_id: z.number(),
+  demanda_id: z.string(),
+  execucao_id: z.string().optional(),
+  resultado: z.enum(["sucesso", "falha"]),
+  motivo: z.string().optional(),
+  em: z.string(),
+});
+
+/** `GET /api/personas/:id/memoria/reprocessamentos`: os reprocessamentos da persona, do mais antigo ao mais recente. */
+export const ListaDeReprocessamentosDaMemoria = z.array(ReprocessamentoDaMemoriaDaPersona);
+export type ListaDeReprocessamentosDaMemoria = z.infer<typeof ListaDeReprocessamentosDaMemoria>;

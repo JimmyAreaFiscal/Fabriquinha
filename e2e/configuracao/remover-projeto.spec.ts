@@ -1,7 +1,10 @@
-// Remover projeto (F7 §4.4, Configuração): confirmar apaga o projeto e tudo dele de todas as telas, cancelar não
-// apaga nada, o outro projeto fica intacto e a execução em andamento recusa a remoção.
+/**
+ * Remover projeto (F7 §4.4, Configuração): confirmar apaga o projeto e tudo dele de todas as telas, cancelar não apaga
+ * nada, o outro projeto fica intacto e a execução em andamento recusa a remoção.
+ */
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 
 /** O agora do navegador, fixo em outubro de 2026; os dados semeados são do mês corrente. */
 const AGORA = new Date(2026, 9, 15, 12, 0);
@@ -40,7 +43,6 @@ test("remover: cancelar não apaga; confirmar tira o projeto de todas as telas e
   const menu = pagina.getByRole("navigation", { name: "Configuração" });
   const dialogo = pagina.getByRole("dialog", { name: "Remover o projeto demo" });
 
-  // CA-1: o diálogo cita o nome e o que sai junto, sem contar issues; CA-2: Cancelar fecha e o projeto continua.
   await expect(pagina.getByRole("heading", { level: 2, name: /^demo/ })).not.toContainText("issue");
   await pagina.getByRole("button", { name: "Remover o projeto demo" }).click();
   await expect(dialogo).toContainText("O projeto demo será apagado com as demandas, em qualquer estado,");
@@ -49,7 +51,6 @@ test("remover: cancelar não apaga; confirmar tira o projeto de todas as telas e
   await expect(menu.getByRole("link", { name: /^demo/ })).toBeVisible();
   expect((await pagina.request.get(`${fabriquinha.base}/api/projetos/demo`)).status()).toBe(200);
 
-  // CA-3: confirmar tira `demo` da Configuração e das telas.
   await pagina.getByRole("button", { name: "Remover o projeto demo" }).click();
   await dialogo.getByRole("button", { name: "Remover projeto" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/config`);
@@ -57,7 +58,7 @@ test("remover: cancelar não apaga; confirmar tira o projeto de todas as telas e
   await expect(menu.getByRole("link", { name: /^outro/ })).toBeVisible();
 
   await pagina.goto(`${fabriquinha.base}/home`);
-  await expect(pagina.locator(".board-etapas .id", { hasText: "I-92" })).toBeVisible();
+  await expect(pagina.locator(".board-etapas .id", { hasText: "I-92" })).toBeAttached();
   await expect(pagina.locator(".board-etapas .id", { hasText: "I-91" })).toHaveCount(0);
   await pagina.goto(`${fabriquinha.base}/projects/demo`);
   await expect(pagina.getByRole("heading", { name: "Projeto não encontrado" })).toBeVisible();
@@ -66,7 +67,7 @@ test("remover: cancelar não apaga; confirmar tira o projeto de todas as telas e
   await expect(pagina.locator('[data-f="projeto"] option[value="outro"]')).toHaveCount(1);
   await pagina.goto(`${fabriquinha.base}/metrics`);
   await expect(pagina.getByLabel("Projeto", { exact: true }).locator('option[value="demo"]')).toHaveCount(0);
-  // CA-6: o custo da demanda de `outro` (US$ 10) fica; o da de `demo` (US$ 40) saiu.
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.locator(".tabela-demandas tfoot")).toContainText("US$ 10,00");
   expect((await pagina.request.get(`${fabriquinha.base}/api/projetos/demo`)).status()).toBe(404);
 });

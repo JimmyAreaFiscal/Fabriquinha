@@ -39,8 +39,8 @@ const recusa = async (provedor: string, modelo: string, mensagem: string) => {
 };
 
 test("aceita o par listado exatamente", async () => {
-  await conferir({ provedor: "openai-codex", nome: "gpt-6-luna" });
-  await conferir({ provedor: "llamacpp", nome: "qwen3 coder (local)" });
+  await assert.doesNotReject(conferir({ provedor: "openai-codex", nome: "gpt-6-luna" }));
+  await assert.doesNotReject(conferir({ provedor: "llamacpp", nome: "qwen3 coder (local)" }));
 });
 
 test("recusa o que não é o par exato da lista", async () => {

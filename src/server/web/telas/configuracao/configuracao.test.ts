@@ -411,7 +411,7 @@ test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória 
   );
   assert.match(
     html,
-    /<tr data-ambiente="a-livre"><td class="mono">a-livre<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono">fabriquinha\/loja:abc<\/td><td>livre<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-livre" aria-label="Eliminar o container a-livre">Eliminar<\/button>/,
+    /<tr data-ambiente="a-livre"><td class="mono">a-livre<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono corta" title="fabriquinha\/loja:abc">fabriquinha\/loja:abc<\/td><td>livre<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-livre" aria-label="Eliminar o container a-livre">Eliminar<\/button>/,
   );
   assert.match(
     html,
