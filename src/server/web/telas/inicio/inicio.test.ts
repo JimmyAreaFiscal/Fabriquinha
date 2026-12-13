@@ -387,6 +387,10 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
     [],
   );
   assert.match(html, new RegExp(`todas nos gates em ~2 h 10 min · por volta de ${hora(chegaEm)}`));
+  assert.match(
+    html,
+    new RegExp(`<span class="muted previsao-calculada">calculada às ${hora("2026-10-28T11:50:00.000Z")}</span>`),
+  );
   assert.match(html, /gate_planejamento<\/span> ~0 min · por volta de/);
   assert.match(html, /gate_pr<\/span> ~2 h 10 min · por volta de/);
   assert.match(html, /<strong>sem previsão<\/strong> <span class="muted">ticket falho &#60;exige você&#62;<\/span>/);
@@ -397,5 +401,6 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
 test("previsão: sem demanda prevista, o Início diz que não há trabalho até os gates", () => {
   const html = inicio(dados(), agora, []);
   assert.match(html, /nenhum trabalho em andamento até os gates/);
+  assert.match(html, /previsao-calculada">calculada às \d{2}:\d{2}</);
   assert.doesNotMatch(html, /todas nos gates em/);
 });
