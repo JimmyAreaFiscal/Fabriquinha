@@ -203,30 +203,37 @@ test("CA-13: o nome de arquivo inválido falha o reprocessamento inteiro, sem ve
   banco.close();
 });
 
-test("o symlink na pasta da memória falha o reprocessamento inteiro, sem versão e com as entradas pendentes", async () => {
-  const banco = bancoEmMemoria();
-  registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
-  const pastaDoAlvo = mkdtempSync(join(tmpdir(), "alvo-"));
-  pastas.push(pastaDoAlvo);
-  const arquivoForaDaPasta = join(pastaDoAlvo, "segredo.md");
-  writeFileSync(arquivoForaDaPasta, "# conteúdo do host");
+const PULAR_SYMLINK_DE_ARQUIVO_NO_WINDOWS =
+  process.platform === "win32" && "links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows";
 
-  await reprocessar(
-    banco,
-    "I-7",
-    [DESENVOLVIMENTO],
-    personaQueAltera(banco, (pasta) => {
-      symlinkSync(arquivoForaDaPasta, join(pasta, "vazado.md"));
-    }),
-  );
+test(
+  "o symlink na pasta da memória falha o reprocessamento inteiro, sem versão e com as entradas pendentes",
+  { skip: PULAR_SYMLINK_DE_ARQUIVO_NO_WINDOWS },
+  async () => {
+    const banco = bancoEmMemoria();
+    registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+    const pastaDoAlvo = mkdtempSync(join(tmpdir(), "alvo-"));
+    pastas.push(pastaDoAlvo);
+    const arquivoForaDaPasta = join(pastaDoAlvo, "segredo.md");
+    writeFileSync(arquivoForaDaPasta, "# conteúdo do host");
 
-  const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
-  assert.equal(falha?.resultado, "falha");
-  assert.match(falha.motivo ?? "", /"vazado\.md"/);
-  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
-  assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
-  banco.close();
-});
+    await reprocessar(
+      banco,
+      "I-7",
+      [DESENVOLVIMENTO],
+      personaQueAltera(banco, (pasta) => {
+        symlinkSync(arquivoForaDaPasta, join(pasta, "vazado.md"));
+      }),
+    );
+
+    const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
+    assert.equal(falha?.resultado, "falha");
+    assert.match(falha.motivo ?? "", /"vazado\.md"/);
+    assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+    assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
+    banco.close();
+  },
+);
 
 test("a pasta da memória trocada por symlink para um diretório falha o reprocessamento, sem versão e com a entrada pendente", async () => {
   const banco = bancoEmMemoria();
@@ -241,7 +248,7 @@ test("a pasta da memória trocada por symlink para um diretório falha o reproce
     [DESENVOLVIMENTO],
     personaQueAltera(banco, (pasta) => {
       rmSync(pasta, { recursive: true });
-      symlinkSync(pastaDoAlvo, pasta);
+      symlinkSync(pastaDoAlvo, pasta, "junction");
     }),
   );
 
