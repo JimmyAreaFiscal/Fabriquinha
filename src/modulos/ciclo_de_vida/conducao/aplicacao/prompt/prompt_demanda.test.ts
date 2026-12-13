@@ -594,3 +594,23 @@ test("o prompt base vazio ou só de espaços não cria a seção Quem você é (
   }
   assert.doesNotMatch(montar("implementar"), /Quem você é/);
 });
+
+test("a seção Sua memória vem depois de Quem você é, com a pasta e uma linha por arquivo; sem arquivos, sem seção", () => {
+  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
+  const memoria = {
+    pasta: "/e/memoria",
+    indice: [
+      { nome: "testes.md", primeiraLinha: "# Testes" },
+      { nome: "estilo.md", primeiraLinha: "# Estilo" },
+    ],
+  };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria });
+  assert.match(
+    prompt,
+    /Seja direto\.\n\n## Sua memória\n\n.*\/e\/memoria\. Leia o arquivo quando o tema tocar o trabalho.*\n\n- testes\.md — # Testes\n- estilo\.md — # Estilo\n\n# Contexto/,
+  );
+  for (const semArquivos of [undefined, { pasta: "/e/memoria", indice: [] }]) {
+    const semSecao = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria: semArquivos });
+    assert.doesNotMatch(semSecao, /Sua memória/);
+  }
+});

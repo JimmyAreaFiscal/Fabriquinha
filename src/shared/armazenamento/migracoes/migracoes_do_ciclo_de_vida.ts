@@ -87,10 +87,10 @@ CREATE TRIGGER processo_demanda_partida_completa_ao_atualizar BEFORE UPDATE ON p
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DOS_DEFEITOS_DA_DECISAO = 72;
+export const VERSAO_DOS_DEFEITOS_DA_DECISAO = 73;
 
 /**
- * A migração 72, do Ciclo de Vida: os defeitos que a revisão integral reprova e a conferência que a revisão seguinte
+ * A migração 73, do Ciclo de Vida: os defeitos que a revisão integral reprova e a conferência que a revisão seguinte
  * faz deles, em JSON na Decisão. As decisões que existem ficam sem os dois (nulos).
  */
 const MIGRACAO_DOS_DEFEITOS_DA_DECISAO = `

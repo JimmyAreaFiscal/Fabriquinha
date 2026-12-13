@@ -12,6 +12,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
@@ -66,7 +67,13 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
   assert.equal(desconhecido?.custo, undefined, "a execução antiga sem custo segue desconhecida");
   assert.deepEqual(
     MIGRACOES_DE_SESSOES.migracoes.map(({ versao }) => versao),
-    [VERSAO_DO_CATALOGO_DE_PRECOS, VERSAO_DAS_PERSONAS, VERSAO_DA_ATRIBUICAO_POR_PERSONA, VERSAO_DA_PERSONA_NO_COMMIT],
+    [
+      VERSAO_DO_CATALOGO_DE_PRECOS,
+      VERSAO_DAS_PERSONAS,
+      VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+      VERSAO_DA_PERSONA_NO_COMMIT,
+      VERSAO_DA_MEMORIA_DA_PERSONA,
+    ],
   );
   banco.close();
 });
@@ -167,6 +174,21 @@ test("a migração da persona no commit deixa o commit antigo sem persona", () =
   assert.equal(banco.prepare("SELECT persona_id FROM commit_ticket_demanda").get()?.persona_id, null);
   assert.throws(() => {
     banco.exec("UPDATE commit_ticket_demanda SET persona_id = 99");
+  }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da memória da persona cria as versões por arquivo, com a versão única e a persona existente", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_MEMORIA_DA_PERSONA);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 1, '# Testes', 'usuario', NULL, '${T}')`);
+  banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 2, NULL, 'usuario', NULL, '${T}')`);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 2, 'x', 'usuario', NULL, '${T}')`);
+  }, /UNIQUE constraint failed/);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO versao_memoria_persona VALUES (99, 'testes.md', 1, 'x', 'usuario', NULL, '${T}')`);
   }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

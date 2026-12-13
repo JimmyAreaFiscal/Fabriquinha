@@ -38,19 +38,22 @@ const PASSOS_DO_REVISAR_RODADA_DA_BASE =
   "2. Confira o código da worktree contra o plano e contra cada critério citado.\n3. Explique o resultado de cada fitness function, inclusive as que falharam.\n4. Comprove cada critério da rodada com o que você viu no código e nos testes.\n5. Depois";
 const PASSOS_DO_REVISAR_RODADA_COM_REVISOES_ANTERIORES =
   '2. Confira primeiro, na seção "Revisões anteriores da rodada", se cada motivo anterior foi resolvido e se o diff dos tickets corretivos (`git log --grep` do endereço de cada um) regrediu algo. O que uma revisão anterior ou o Auditor já decidiu, inclusive nas respostas às perguntas listadas, não se reabre: não pergunte de novo nem reprove por isso. Isso não impede reprovar de novo um motivo anterior que continua sem correção: se o corretivo não o resolveu, reprove e registre o motivo.\n3. Confira o código da worktree contra o plano e contra cada critério citado.\n4. Explique o resultado de cada fitness function, inclusive as que falharam.\n5. Comprove cada critério da rodada com o que você viu no código e nos testes.\n6. Depois';
-const MOTIVO_ESTRESSE_SO_NA_CARGA = "otimização: `npm run estresse` só roda quando o diff toca carga ou concorrência";
+const MOTIVO_ESTRESSE_DESATIVADO =
+  "estresse desativado por enquanto pelo operador: o agente não roda `npm run estresse` nem exercita carga";
 const MOTIVO_RODADAS_EM_CADEIA =
   "otimização: o plano junta as rodadas em cadeia pura e deixa as independentes em paralelo";
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
 const MOTIVO_SO_OS_TESTES_AFETADOS =
-  "I-316: o agente roda só os testes afetados pelo diff; a suíte inteira e as fitness ficam com a Fabriquinha";
+  "I-316 e I-374: o agente roda só os testes afetados pelo diff, sem as opções de cobertura; a suíte inteira, as fitness e o e2e inteiro ficam com a Fabriquinha";
 const LINHA_DE_TESTES_DO_AGENTE = "Rode os testes e as verificações do projeto até passarem.\n";
 const LINHAS_DE_SO_OS_TESTES_AFETADOS =
   "Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.\n" +
-  "   Não rode a suíte inteira com cobertura nem as fitness functions: a Fabriquinha roda depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.\n";
+  "   Como rodar: use o mesmo executor e as mesmas opções do script de teste do projeto (`package.json`, `pyproject.toml`, `Cargo.toml`), sem as opções de cobertura e só com os arquivos afetados: `node --test <arquivos>`, `pytest <arquivos>`, `cargo test <nome>`.\n" +
+  "   Não rode a suíte inteira, com ou sem cobertura (`npm run check`, `npm test`, `npm run integracao`, `pytest` sem arquivos), nem as fitness functions, nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n" +
+  "   A Fabriquinha roda tudo depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.\n";
 const LINHA_DO_ESTRESSE =
-  "   Só rode o estresse do projeto se o diff tocar carga ou concorrência; na Fabriquinha, `npm run estresse` só roda se o diff tocar `estresse/`, `src/server/system/`, qualquer pasta `armazenamento/` ou `infra/` de `src/` ou os condutores do agendador e das execuções (`src/modulos/ciclo_de_vida/despacho/aplicacao/`, `src/modulos/ciclo_de_vida/conducao/aplicacao/execucao/execucao_demanda.ts`, `src/modulos/ciclo_de_vida/conducao/aplicacao/chat_do_auditor/`, `src/modulos/sessoes/execucao/aplicacao/motor_das_sessoes.ts`).";
+  "   Não rode o estresse do projeto nem exercite carga: o estresse está desativado por enquanto (na Fabriquinha, não rode `npm run estresse`).";
 const USE_AS_VERIFICACOES_JA_FEITAS =
   ' Na seção "Verificações já feitas", veja o que a Fabriquinha já rodou no commit da worktree: código igual ao verificado não roda de novo os mesmos comandos (`npm run check`, integração, e2e).';
 const SECAO_VERIFICACOES_JA_FEITAS =
@@ -331,7 +334,7 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     arquivo,
     de: PERMISSAO_DO_IMPLEMENTAR,
     para: `${PERMISSAO_DO_IMPLEMENTAR}${LINHA_DO_ESTRESSE}\n`,
-    motivo: MOTIVO_ESTRESSE_SO_NA_CARGA,
+    motivo: MOTIVO_ESTRESSE_DESATIVADO,
   })),
   ...emPromptETexto("planejar").map((arquivo) => ({
     arquivo,
@@ -373,7 +376,7 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
       arquivo,
       de: PASSO_3_DO_REVISAR_DEMANDA,
       para: `${PASSO_3_DO_REVISAR_DEMANDA}${LINHA_DO_ESTRESSE} Sem estresse, a evidência vai com \`aplicavel: false\` e a justificativa.\n`,
-      motivo: MOTIVO_ESTRESSE_SO_NA_CARGA,
+      motivo: MOTIVO_ESTRESSE_DESATIVADO,
     },
     {
       arquivo,
@@ -563,6 +566,13 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para,
     motivo: MOTIVO_DECISOES_DO_PLANO,
   })),
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+    de: "refez o trabalho do T8 e do T9.\n",
+    para: "refez o trabalho do T8 e do T9. O export novo e o primeiro consumidor de produção ficam no mesmo ticket: a fitness `sem-export-morto` reprova o export que só testes importam (exemplo: I-366.T3).\n",
+    motivo:
+      "I-381: o export novo e o primeiro consumidor de produção ficam no mesmo ticket, senão o ticket reprova na fitness sem-export-morto",
+  },
   ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
     (
       [

@@ -1,5 +1,5 @@
 /**
- * A migração 72 sobre um banco na versão 71: as decisões que existem ficam sem defeitos e sem conferência, sem perder
+ * A migração 73 sobre um banco na versão 72: as decisões que existem ficam sem defeitos e sem conferência, sem perder
  * linha, e as duas colunas só aceitam JSON.
  */
 import assert from "node:assert/strict";
@@ -33,7 +33,7 @@ function bancoNaVersaoAnterior(): DatabaseSync {
   return banco;
 }
 
-test("a 72 acrescenta defeitos e conferência sem perder linha, nulos nas decisões que existem", () => {
+test("a 73 acrescenta defeitos e conferência sem perder linha, nulos nas decisões que existem", () => {
   const banco = bancoNaVersaoAnterior();
   const antes = decisoes(banco);
 
