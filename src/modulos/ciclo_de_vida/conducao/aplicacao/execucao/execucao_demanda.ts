@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -29,7 +29,7 @@ import type {
   PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { caminhoArquivo, caminhoArquivoComprimido, lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
@@ -111,8 +111,8 @@ function commitsDosTickets({ repositorio, ag }: Conducao): ContextoDoPrompt["com
 }
 
 /**
- * O caminho no host que o agente lê do anexo: o próprio arquivo guardado, ou, se está comprimido, uma cópia
- * descomprimida em `saida/anexos/<nome>` da execução (com o prefixo do SHA-256 se outro anexo já tomou o nome).
+ * O caminho no host que o agente lê do anexo: uma cópia descomprimida em `saida/anexos/<nome>` da execução
+ * (com o prefixo do SHA-256 se outro anexo já tomou o nome).
  */
 function caminhoParaOAgenteLer(
   banco: DatabaseSync,
@@ -120,8 +120,6 @@ function caminhoParaOAgenteLer(
   { nome, sha256 }: { nome: string; sha256: string },
   copiasPorSha256: Map<string, string>,
 ): string {
-  const guardado = caminhoArquivo(banco, sha256);
-  if (existsSync(guardado) || !existsSync(caminhoArquivoComprimido(banco, sha256))) return guardado;
   const jaCopiado = copiasPorSha256.get(sha256);
   if (jaCopiado !== undefined) return jaCopiado;
   const pasta = join(dir, "saida", "anexos");

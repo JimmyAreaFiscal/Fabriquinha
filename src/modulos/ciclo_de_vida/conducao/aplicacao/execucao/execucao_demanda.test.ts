@@ -32,7 +32,7 @@ import {
   type FalhaDaTentativa,
   falhaInterrompidaPeloAuditor,
 } from "../../../etapas/publico.ts";
-import { caminhoArquivoComprimido } from "../../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivoComprimido, guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import {
@@ -1133,7 +1133,7 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
       "INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('manual', 'I-1', 'desenho_solucao', ?, ?)",
     )
     .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
-  const sha = "bb".repeat(32);
+  const { sha256: sha } = guardarBytes(banco, Buffer.from("abc"));
   banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', 1, 'manual.txt', ?, 'text/plain', 3)").run(sha);
   const noAmbiente = (caminhoNoHost: string): string =>
     caminhoNoHost.replace(c.raiz, join(c.raiz, "..", basename(c.raiz)));
@@ -1150,7 +1150,9 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
     const worktree = join(c.raiz, "worktrees", "loja", "I-1", "demanda");
     assert.ok(prompt.includes(`Worktree (diretório de trabalho): ${noAmbiente(worktree)}`));
     assert.ok(prompt.includes(`: ${noAmbiente(join(pastasDoProcesso(c.raiz, id).dir, "saida"))}`));
-    assert.ok(prompt.includes(`\`${noAmbiente(join(c.raiz, "arquivos", sha.slice(0, 2), sha))}\``));
+    const { dir } = pastasDoProcesso(c.raiz, id);
+    assert.ok(prompt.includes(`\`${noAmbiente(join(dir, "saida", "anexos", "manual.txt"))}\``));
+    assert.ok(!prompt.includes(join(c.raiz, "arquivos")));
     assert.ok(!prompt.includes("fabriquinha.db"));
   } finally {
     ligarGestaoDeAmbientesNosModulos();
@@ -1184,6 +1186,12 @@ test("anexo comprimido: o prompt aponta para a cópia descomprimida em saida/ane
   const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
   const prefixado = `${segundo.slice(0, 8)}-d.html`;
   assert.deepEqual(readdirSync(join(dir, "saida", "anexos")).sort(), [prefixado, "d.html"].sort());
+  const sha256DoArquivo = (nome: string) =>
+    createHash("sha256")
+      .update(readFileSync(join(dir, "saida", "anexos", nome)))
+      .digest("hex");
+  assert.equal(sha256DoArquivo("d.html"), primeiro);
+  assert.equal(sha256DoArquivo(prefixado), segundo);
   assert.equal(readFileSync(join(dir, "saida", "anexos", "d.html"), "utf8"), "<html>um</html>");
   assert.equal(readFileSync(join(dir, "saida", "anexos", prefixado), "utf8"), "<html>dois</html>");
   assert.ok(prompt.includes(join(dir, "saida", "anexos", "d.html")));
