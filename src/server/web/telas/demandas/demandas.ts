@@ -105,6 +105,11 @@ const ESTADO_DO_PASSO = {
   falhou: ["Falhou", "pill-falha"],
 } as const;
 
+const RESULTADO_DO_REPROCESSAMENTO = {
+  sucesso: ["Sucesso", "pill-ok"],
+  falha: ["Falhou", "pill-falha"],
+} as const;
+
 type Pagina = PaginaDaDemanda;
 type Evidencia = Pagina["evidencias"][number];
 
@@ -362,14 +367,12 @@ const secao = (id: string, titulo: string, corpo: string): string =>
   `<section class="bloco" aria-labelledby="${id}"><div class="secao-titulo"><h2 id="${id}">${titulo}</h2></div>${corpo}</section>`;
 
 /** O encerramento final (CA-12): só com progresso; integração feita e limpeza falha nunca viram "nada integrado". */
-function encerramento({
-  passos,
-  limpeza_pendente: pendentes,
-  falha,
-  aguardando_merge,
-}: Pagina["encerramento"]): string {
+function encerramento(
+  { passos, limpeza_pendente: pendentes, falha, aguardando_merge }: Pagina["encerramento"],
+  reprocessamentos: Pagina["reprocessamentos"],
+): string {
   const feito = (nome: string) => passos.find((p) => p.passo === nome)?.feito === true;
-  if (!passos.some((p) => p.feito) && !falha && pendentes.length === 0) return "";
+  if (!passos.some((p) => p.feito) && !falha && pendentes.length === 0 && reprocessamentos.length === 0) return "";
   const limpezaFalhou = falha?.etapa === "limpeza" || pendentes.length > 0;
   const estados: [string, keyof typeof ESTADO_DO_PASSO][] = [
     ["Verificação", feito("verificacao") ? "feito" : falha?.etapa === "check_final" ? "falhou" : "pendente"],
@@ -402,8 +405,19 @@ function encerramento({
     feito("integracao") && limpezaFalhou
       ? '<p class="dm-texto dm-falha">Integração concluída. Limpeza falhou: o código já foi integrado, só a limpeza precisa de atenção.</p>'
       : "";
-  return secao("titulo-encerramento", "Encerramento final", `${resumo}<ul class="dm-passos">${itens.join("")}</ul>`);
+  const listaDosReprocessamentos =
+    reprocessamentos.length === 0
+      ? ""
+      : `<h3>Reprocessamentos da memória</h3><ul class="dm-passos">${reprocessamentos.map(reprocessamentoDoEncerramento).join("")}</ul>`;
+  return secao(
+    "titulo-encerramento",
+    "Encerramento final",
+    `${resumo}<ul class="dm-passos">${itens.join("")}</ul>${listaDosReprocessamentos}`,
+  );
 }
+
+const reprocessamentoDoEncerramento = ({ persona, resultado, motivo }: Pagina["reprocessamentos"][number]): string =>
+  `<li class="dm-passo"><strong>${escapar(persona.nome)}</strong> ${pilula(RESULTADO_DO_REPROCESSAMENTO[resultado])}${motivo === undefined ? "" : ` <span class="dm-texto dm-falha">${escapar(motivo)}</span>`}</li>`;
 
 /** Os gates que o estado pede: a rota da decisão e os rótulos dos dois botões. */
 const GATES: Partial<Record<EstadoDemanda, { titulo: string; rota: string; aprovar: string; reprovar: string }>> = {
@@ -760,6 +774,6 @@ export function pagina(p: PaginaDaDemanda): string {
   ${trilhoDeEstados(d.estado)}
   <div class="dm-mesa">
     <aside class="dm-lateral" aria-label="Contexto da demanda">${lateral.join("")}</aside>
-    <div class="dm-principal">${gate(p)}${linhaDoTempo(p)}${encerramento(p.encerramento)}</div>
+    <div class="dm-principal">${gate(p)}${linhaDoTempo(p)}${encerramento(p.encerramento, p.reprocessamentos)}</div>
   </div>`;
 }
