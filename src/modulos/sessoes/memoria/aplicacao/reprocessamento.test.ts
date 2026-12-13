@@ -228,6 +228,31 @@ test("o symlink na pasta da memória falha o reprocessamento inteiro, sem versã
   banco.close();
 });
 
+test("a pasta da memória trocada por symlink para um diretório falha o reprocessamento, sem versão e com a entrada pendente", async () => {
+  const banco = bancoEmMemoria();
+  registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+  const pastaDoAlvo = mkdtempSync(join(tmpdir(), "alvo-"));
+  pastas.push(pastaDoAlvo);
+  writeFileSync(join(pastaDoAlvo, "notas.md"), "# conteúdo do host");
+
+  await reprocessar(
+    banco,
+    "I-7",
+    [DESENVOLVIMENTO],
+    personaQueAltera(banco, (pasta) => {
+      rmSync(pasta, { recursive: true });
+      symlinkSync(pastaDoAlvo, pasta);
+    }),
+  );
+
+  const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
+  assert.equal(falha?.resultado, "falha");
+  assert.match(falha.motivo ?? "", /pasta da memória .*memoria/);
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+  assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
+  banco.close();
+});
+
 test("o arquivo vazio é recusado como o nome inválido: nada é gravado", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");

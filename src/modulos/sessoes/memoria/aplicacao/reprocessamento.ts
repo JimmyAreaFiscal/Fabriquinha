@@ -4,7 +4,7 @@
  * ficam incorporadas, tudo numa transação. A falha, da execução ou do resultado, não grava nada além dela mesma, e as
  * entradas seguem pendentes para o reprocessamento seguinte.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
@@ -39,11 +39,21 @@ interface MudancaNaMemoria {
   conteudo?: string;
 }
 
+function exigirPastaDaMemoriaQueSejaDiretorioReal(pastaDaMemoria: string): void {
+  if (!lstatSync(pastaDaMemoria, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new ErroDeRegra(
+      `a pasta da memória ${JSON.stringify(pastaDaMemoria)} não é um diretório real`,
+      "mantenha memoria/ como pasta comum, sem apagá-la nem trocá-la por link simbólico ou arquivo",
+    );
+  }
+}
+
 function mudancasDaPastaSobreAMemoria(
   banco: DatabaseSync,
   personaId: number,
   pastaDaMemoria: string,
 ): MudancaNaMemoria[] {
+  exigirPastaDaMemoriaQueSejaDiretorioReal(pastaDaMemoria);
   const naPasta = new Map(
     readdirSync(pastaDaMemoria, { withFileTypes: true })
       .filter(({ name }) => name !== ARQUIVO_DAS_PENDENTES)
