@@ -3,6 +3,7 @@ export { conferirProjeto } from "./infra/conferencia_do_projeto.ts";
 export {
   integrarPR,
   type LeituraDoPR,
+  lerLogDoCheckFalho,
   lerPR,
   type OpcoesVerificacao,
   type ProblemasDoPR,

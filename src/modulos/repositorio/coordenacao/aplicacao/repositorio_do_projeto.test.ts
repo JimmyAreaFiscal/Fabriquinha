@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import { AmbienteHostLocal, gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { espacoDaDemanda } from "../../espaco_de_trabalho/publico.ts";
 import { montarRepositorio } from "./repositorio_do_projeto.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
@@ -114,4 +116,24 @@ test("o git do Espaço que ainda tem o Ambiente alocado roda nele, sem alocar ou
   const espaco = { ...espacoDaDemanda(projeto, "I-1", RAIZ_QUE_NAO_EXISTE), pasta: tmpdir() };
   assert.match(await repositorio.gitNoEspaco(projeto, espaco, "--version"), /^git version/);
   assert.deepEqual(pedidosAGestao, []);
+});
+
+test("logDoCheckFalho baixa da hospedagem do projeto o log dos passos que falharam do check", async (t) => {
+  const raizGit = mkdtempSync(join(tmpdir(), "fabriquinha-log-do-check-"));
+  const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-"));
+  t.after(() => {
+    rmSync(pastaDaHospedagem, { recursive: true, force: true });
+    rmSync(raizGit, { recursive: true, force: true });
+  });
+  const hospedagem = hospedagemFalsa(pastaDaHospedagem);
+  hospedagem.zerar();
+  hospedagem.responder("run view 42", "log dos passos que falharam");
+  const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:") });
+
+  const log = await repositorio.logDoCheckFalho({ raiz_git: raizGit, hospedagem: "github" }, "7", {
+    nome: "windows",
+    url: "https://github.com/org/loja/actions/runs/1/job/42",
+  });
+
+  assert.equal(log, "log dos passos que falharam");
 });

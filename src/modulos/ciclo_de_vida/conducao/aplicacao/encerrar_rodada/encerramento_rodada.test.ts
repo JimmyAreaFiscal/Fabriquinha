@@ -1,7 +1,7 @@
 // Encerramento da rodada com banco real, git real, pi falso e hospedagem falsa (CA-2 a CA-12 da I-227).
 import type { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -17,6 +17,7 @@ import { commitarArquivo, rodarGit } from "../../../../../../apoio-testes/reposi
 import { ErroDeRegra, ErroExterno } from "../../../../../shared/nucleo/erros.ts";
 import { cursorDaBase, caminhoDaWorktreeRodada } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { anexosDaDemanda, schemaDoTipo } from "../../../evidencias/publico.ts";
+import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { conferirEncerramentoRodada } from "./encerramento_rodada.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
@@ -217,6 +218,132 @@ test("CA-6: check de CI falho volta a desenvolvimento com uma correção por che
     ag().tickets.find((t) => t.titulo === "Corrigir o check lint do PR da I-206.R2")?.descricao ?? "",
     /https:\/\/ci.exemplo.com\/lint/,
   );
+});
+
+const URL_DO_JOB_WINDOWS = "https://github.com/org/loja/actions/runs/49078478683/job/150967868900";
+const URL_DO_JOB_LINUX = "https://github.com/org/loja/actions/runs/49078478683/job/150967868901";
+const doJob = (job: string, passo: string, ...linhas: string[]) =>
+  linhas.map((linha) => `${job}\t${passo}\t2026-12-13T10:00:00.0000000Z ${linha}`).join("\n");
+
+function abrirPRDaRodadaComChecks(checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"]) {
+  hospedagem.abrirPr({
+    head: BRANCH_RODADA,
+    base: BRANCH_DEMANDA,
+    titulo: "velho",
+    corpo: `${MARCA}\nvelho`,
+    estado: "aberto",
+    checks,
+  });
+}
+
+test("CA-1 e CA-4: cada ticket corretivo recebe só o log dos passos falhos do seu job, e a descrição traz o link e as linhas das falhas", async () => {
+  const { c, banco, ag } = await cenario();
+  abrirPRDaRodadaComChecks([
+    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+    { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
+    { nome: "build", estado: "aprovado" },
+  ]);
+  const logWindows = doJob(
+    "windows",
+    "Testes",
+    "src/a.ts(3,5): error TS2322: tipo errado",
+    "##[error]Process completed.",
+  );
+  const logLinux = doJob("linux", "Lint", "##[error]lint quebrou", "outra linha");
+  hospedagem.responder("run view 150967868900", logWindows);
+  hospedagem.responder("run view 150967868901", logLinux);
+
+  await conferir(banco, REF);
+
+  const corretivo = (nome: string) =>
+    ag().tickets.find((t) => t.titulo === `Corrigir o check ${nome} do PR da I-206.R2`);
+  const [windows, linux] = [corretivo("windows"), corretivo("linux")];
+  const pastaDoLog = (id: number | undefined) => join(c.raiz, "devolucoes", DEMANDA, `T${String(id)}`);
+  assert.deepEqual(readFileSync(join(pastaDoLog(windows?.ticket_id), "ci-windows.log"), "utf8"), logWindows);
+  assert.deepEqual(readFileSync(join(pastaDoLog(linux?.ticket_id), "ci-linux.log"), "utf8"), logLinux);
+  assert.equal(existsSync(join(pastaDoLog(windows?.ticket_id), "ci-linux.log")), false);
+  assert.match(windows?.descricao ?? "", new RegExp(`\\(${URL_DO_JOB_WINDOWS}\\)\\. Corrija a causa`));
+  assert.match(windows?.descricao ?? "", /ci-windows\.log/);
+  assert.match(windows?.descricao ?? "", /```\nsrc\/a\.ts\(3,5\): error TS2322: tipo errado\nProcess completed\.\n```/);
+  assert.doesNotMatch(windows?.descricao ?? "", /lint quebrou/);
+  assert.match(linux?.descricao ?? "", /```\nlint quebrou\n```/);
+  assert.doesNotMatch(linux?.descricao ?? "", /TS2322/);
+});
+
+test("CA-2: no Azure DevOps o log vem dos passos falhos do build da política, e a descrição traz as linhas das falhas", async () => {
+  const { c, banco, ag } = await cenario({ hospedagem: "azure-devops" });
+  abrirPRDaRodadaComChecks([{ nome: "build", estado: "falho", buildId: 77 }]);
+  hospedagem.responder(
+    "devops invoke timeline",
+    JSON.stringify({ records: [{ name: "Testes", type: "Task", result: "failed", log: { id: 5 } }] }),
+  );
+  const logDoPasso = "2026-12-13T10:00:00.0000000Z ##[error]Cmd.exe exited with code '1'.\n";
+  hospedagem.responder("devops invoke logs", logDoPasso);
+
+  await conferir(banco, REF);
+
+  const corretivo = ag().tickets.find((t) => t.titulo === "Corrigir o check build do PR da I-206.R2");
+  const pasta = join(c.raiz, "devolucoes", DEMANDA, `T${String(corretivo?.ticket_id)}`);
+  assert.equal(readFileSync(join(pasta, "ci-build.log"), "utf8"), `### Testes\n${logDoPasso}`);
+  assert.match(corretivo?.descricao ?? "", /```\nCmd\.exe exited with code '1'\.\n```/);
+});
+
+test("CA-5: sem como baixar o log, o ticket corretivo nasce só com o link, o encerramento segue e o motivo vai ao log da operação", async () => {
+  const { c, banco, ag, estado } = await cenario();
+  abrirPRDaRodadaComChecks([
+    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+    { nome: "ci/lint", estado: "falho" },
+  ]);
+  hospedagem.falhar("run view 150967868900", "gh auth login");
+
+  await conferir(banco, REF);
+
+  assert.equal(estado(), "implementar");
+  const corretivos = ag().tickets.filter((t) => t.ticket_id > 8);
+  assert.deepEqual(
+    corretivos.map((t) => t.descricao),
+    [
+      `O check windows falhou no PR https://github.com/org/loja/pull/1 da I-206.R2 (${URL_DO_JOB_WINDOWS}). Corrija a causa.`,
+      "O check ci/lint falhou no PR https://github.com/org/loja/pull/1 da I-206.R2 (https://ci.exemplo.com/ci/lint). Corrija a causa.",
+    ],
+  );
+  assert.equal(existsSync(join(c.raiz, "devolucoes")), false);
+  const operacao = readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.R2.log"), "utf8");
+  assert.match(
+    operacao,
+    /não baixou o log do check windows; o ticket corretivo vai só com o link: .*gh run view saiu com código 1: gh auth login/,
+  );
+  assert.match(operacao, /não baixou o log do check ci\/lint; .*não é de um job do GitHub Actions/);
+});
+
+test("CA-6: as falhas além do limite da descrição ficam de fora, com o aviso de quantas, e o arquivo do log fica completo", async () => {
+  const { c, banco, ag } = await cenario();
+  abrirPRDaRodadaComChecks([
+    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+    { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
+  ]);
+  const erros = Array.from(
+    { length: 500 },
+    (_, i) => `src/m${String(i)}.ts(1,1): error TS2322: tipo errado ${String(i)}`,
+  );
+  const logGrande = doJob("windows", "Types", ...erros);
+  hospedagem.responder("run view 150967868900", logGrande);
+  hospedagem.responder("run view 150967868901", doJob("linux", "Types", "sem formato conhecido"));
+
+  await conferir(banco, REF);
+
+  const windows = ag().tickets.find((t) => t.titulo === "Corrigir o check windows do PR da I-206.R2");
+  const descricao = windows?.descricao ?? "";
+  assert.ok(palavras(descricao) <= 1000, `${String(palavras(descricao))} palavras`);
+  assert.ok(descricao.includes("src/m0.ts(1,1): error TS2322: tipo errado 0\nsrc/m1.ts"));
+  const omitidas = Number(/\((\d+) linhas de falha omitidas: veja o log completo\)/.exec(descricao)?.[1]);
+  const mantidas = descricao.split("\n").filter((linha) => linha.startsWith("src/m")).length;
+  assert.ok(omitidas > 0 && mantidas + omitidas === 500);
+  const pasta = join(c.raiz, "devolucoes", DEMANDA, `T${String(windows?.ticket_id)}`);
+  assert.equal(readFileSync(join(pasta, "ci-windows.log"), "utf8"), logGrande);
+  const linux = ag().tickets.find((t) => t.titulo === "Corrigir o check linux do PR da I-206.R2");
+  assert.doesNotMatch(linux?.descricao ?? "", /Linhas das falhas/);
+  assert.match(linux?.descricao ?? "", /ci-linux\.log, entre os logs da devolução\.$/);
 });
 
 test("o PR de um encerrar_rodada anterior da rodada é conhecido, mesmo sem a marca do ticket atual", async () => {

@@ -1,17 +1,17 @@
 /**
- * Extrai do log de um comando de Verificação o que falhou, nos formatos conhecidos: reporter spec e cobertura do
- * `node --test`, TAP, `tsc`, `eslint`, `prettier`, Playwright e `pytest`. Cada elemento devolvido é uma falha
- * (possivelmente de várias linhas). Devolve lista vazia quando não reconhece nenhum formato; o corte por tamanho é de
- * quem monta o motivo.
+ * Extrai do log de um comando de Verificação, ou de um job de CI (GitHub Actions e Azure DevOps), o que falhou, nos
+ * formatos conhecidos: reporter spec e cobertura do `node --test`, TAP, `tsc`, `eslint`, `prettier`, Playwright,
+ * `pytest` e as linhas `##[error]` da CI. Cada elemento devolvido é uma falha (possivelmente de várias linhas).
+ * Devolve lista vazia quando não reconhece nenhum formato; o corte por tamanho é de quem monta o motivo.
  */
-/** @testes ainda sem consumidor de produção; a condução do implementar passa a usá-la no ticket seguinte */
 export function linhasDeFalha(log: string): string[] {
-  const linhas = log.split(/\r?\n/);
+  const linhas = log.split(/\r?\n/).map((linha) => linha.replace(PREFIXO_DE_LINHA_DA_CI, ""));
   return EXTRATORES_POR_FORMATO.flatMap((extrairFalhasDoFormato) => extrairFalhasDoFormato(linhas));
 }
 
 type ExtratorDeFormato = (linhas: string[]) => string[];
 
+const PREFIXO_DE_LINHA_DA_CI = /^(?:[^\t]*\t[^\t]*\t)?\ufeff?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 const LINHA_DE_PILHA_INTERNA_DO_NODE = /^\s+at .*node:/;
 const PERCENTUAL = /^\d+(?:\.\d+)?$/;
 const LINHA_DE_ERRO_DO_ESLINT = /^\s+\d+:\d+\s{2,}(?:error|warning)\s{2,}\S/;
@@ -101,6 +101,10 @@ function falhasDoPytest(linhas: string[]): string[] {
   return linhas.filter((linha) => /^FAILED \S+::\S+/.test(linha));
 }
 
+function falhasMarcadasPelaCI(linhas: string[]): string[] {
+  return linhas.filter((linha) => linha.startsWith("##[error]")).map((linha) => linha.slice("##[error]".length));
+}
+
 const EXTRATORES_POR_FORMATO: ExtratorDeFormato[] = [
   falhasDoReporterSpec,
   falhasDeCoberturaAbaixoDoMinimo,
@@ -110,4 +114,5 @@ const EXTRATORES_POR_FORMATO: ExtratorDeFormato[] = [
   falhasDoPrettier,
   falhasDoPlaywright,
   falhasDoPytest,
+  falhasMarcadasPelaCI,
 ];
