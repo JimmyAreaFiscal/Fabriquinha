@@ -4,6 +4,7 @@
  * Tentativas da execução dela, e o Uso das execuções. A execução sem persona (anterior à atribuição) fica fora.
  */
 import { Uso } from "../../../../sessoes/publico.ts";
+import type { Tentativa } from "../../../processo/publico.ts";
 import { CATALOGO_DE_ETAPAS, etapaDonaDoGate } from "../../../etapas/publico.ts";
 import { noPeriodo, type Recorte } from "../../nucleo/metrica.ts";
 import {
@@ -121,8 +122,25 @@ function metricasPorPersonaDoEscopo(escopo: EscopoDosFatos): MetricasDaPersona[]
     }
   }
 
-  for (const tentativa of lerTentativasDoEscopo(escopo)) {
-    const personaId = tentativa.processo_id === undefined ? undefined : personaDaExecucao.get(tentativa.processo_id);
+  const tentativas = lerTentativasDoEscopo(escopo);
+  const personaDaExecucaoDaTentativa = (tentativa: Tentativa) =>
+    tentativa.processo_id === undefined ? undefined : personaDaExecucao.get(tentativa.processo_id);
+  const personaDaReaberturaDoAuditor = (reabertura: Tentativa) =>
+    tentativas
+      .filter(
+        (anterior) =>
+          anterior.ticket.demanda_id === reabertura.ticket.demanda_id &&
+          anterior.ticket.ticket_id === reabertura.ticket.ticket_id &&
+          anterior.numero < reabertura.numero &&
+          typeof personaDaExecucaoDaTentativa(anterior) === "number",
+      )
+      .toSorted((a, b) => b.numero - a.numero)
+      .map(personaDaExecucaoDaTentativa)[0];
+  for (const tentativa of tentativas) {
+    const personaId =
+      tentativa.processo_id === undefined && tentativa.instrucao !== undefined
+        ? personaDaReaberturaDoAuditor(tentativa)
+        : personaDaExecucaoDaTentativa(tentativa);
     if (typeof personaId !== "number" || !noPeriodo(tentativa.inicio, escopo.periodo)) continue;
     if (tentativa.resultado?.tipo === "reprovacao") daPersona(personaId).reprovacoes_tecnicas += 1;
     if (tentativa.instrucao !== undefined) daPersona(personaId).devolucoes_do_auditor += 1;
