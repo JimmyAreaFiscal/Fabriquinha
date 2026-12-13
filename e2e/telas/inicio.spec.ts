@@ -372,6 +372,11 @@ test("CA-1, CA-8 e CA-9: o Início prevê o total e cada demanda até o gate, e 
   await page.goto(fabriquinha.link);
   const bloco = page.locator(".bloco-previsao");
   await expect(bloco.locator(".previsao-total")).toHaveText(/^todas nos gates em ~.+ · por volta de \d{2}:\d{2}$/);
+  const calculada = bloco.locator(".previsao-calculada");
+  await expect(calculada).toHaveText(/^calculada às \d{2}:\d{2}$/);
+  const horarioDoCalculo = await calculada.textContent();
+  await page.reload();
+  await expect(page.locator(".bloco-previsao .previsao-calculada")).toHaveText(horarioDoCalculo ?? "");
   const linhas = bloco.locator(".linha-previsao");
   await expect(linhas).toHaveCount(3);
   const linhaDe = (demanda: string) => linhas.filter({ has: page.getByRole("link", { name: demanda, exact: true }) });

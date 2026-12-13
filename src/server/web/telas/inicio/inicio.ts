@@ -193,12 +193,12 @@ function linhaDaPrevisao({
 }
 
 /** A previsão do Início: o total e uma linha por demanda, ou o aviso de que nada anda até os gates. */
-function blocoDaPrevisao({ total, demandas }: DadosDoInicio["previsao"]): string {
+function blocoDaPrevisao({ calculada_em, total, demandas }: DadosDoInicio["previsao"]): string {
   const corpo = total
     ? `<p class="previsao-total">todas nos gates em ${escapar(textoDaPrevisao(total.restante_ms, total.chega_em))}</p>`
     : '<p class="muted vazio">nenhum trabalho em andamento até os gates</p>';
   return `<section class="bloco bloco-previsao" aria-labelledby="titulo-previsao">
-    <div class="secao-titulo"><h2 id="titulo-previsao">Previsão dos gates</h2></div>
+    <div class="secao-titulo"><h2 id="titulo-previsao">Previsão dos gates</h2> <span class="muted previsao-calculada">calculada às ${hora(calculada_em)}</span></div>
     ${corpo}
     ${demandas.length > 0 ? `<div class="rodando-linhas superficie">${demandas.map(linhaDaPrevisao).join("")}</div>` : ""}
   </section>`;
