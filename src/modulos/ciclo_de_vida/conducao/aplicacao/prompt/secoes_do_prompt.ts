@@ -1,5 +1,3 @@
-// As peças de seção do prompt do ticket que mais de uma Etapa usa, sem I/O: a condução de cada Etapa traz as seções que
-// só ela lê, e a montagem (`prompt_demanda.ts`) as junta ao modo de trabalhar.
 import type { AgregadoDemanda } from "../../../processo/publico.ts";
 import type { AnexoNoDisco, ContextoDoPrompt } from "./contexto_do_prompt.ts";
 import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
@@ -8,6 +6,9 @@ import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 export type SecaoDoPrompt = (contexto: ContextoDoPrompt) => string;
 
 export const secao = (titulo: string, texto: string): string => `## ${titulo}\n\n${texto.trim() || "(vazio)"}\n`;
+
+/** Junta as seções da etapa, sem as vazias (peças que a demanda não tem). */
+export const juntarSecoes = (secoes: readonly string[]): string => secoes.filter((s) => s !== "").join("\n");
 
 export const linhaDoAnexo = (a: AnexoNoDisco): string => `- \`${a.nome}\`: \`${a.caminho}\``;
 
@@ -72,7 +73,6 @@ export function secaoVerificacoesJaFeitas({ ag, ticket, anexos, commitsDosTicket
       const evidencia = ag.evidencias.findLast((e) => doTicket(e) && e.tipo === tipo);
       const dados = evidencia?.dados as { comandos?: { comando: string; codigoSaida: number | null }[] } | undefined;
       const comandos = (dados?.comandos ?? []).map((c) => `\`${c.comando}\` saiu com ${String(c.codigoSaida)}`);
-      // O mesmo log pode vir de mais de uma tentativa do ticket: vale o da última, gravada por último.
       const logs = [...new Map(anexos.filter((a) => doTicket(a) && a.tipo === tipo).map((a) => [a.nome, a])).values()];
       return (
         `  - \`${tipo}\`: ${evidencia === undefined ? "sem evidência aceita" : "evidência aceita"}` +
