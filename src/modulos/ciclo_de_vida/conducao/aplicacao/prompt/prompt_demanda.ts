@@ -60,6 +60,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     .filter((d) => d.ticket_id === ticket.ticket_id)
     .map((d) => `- ${endDemanda}.T${String(d.depende_ticket_id)}`);
   const caminhos = ag.caminhos_ticket.filter((x) => x.ticket_id === ticket.ticket_id).map((x) => `- \`${x.caminho}\``);
+  const secaoDoPromptDaEtapa = secaoDaEtapa?.(c) ?? "";
   const catalogo = catalogoDaEtapa(ticket.etapa);
   const doAgente = catalogo.filter((i) => i.produtor === "agente");
   const daFabriquinha = catalogo.filter((i) => i.produtor === "fabriquinha");
@@ -113,7 +114,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
         `Caminhos:\n\n${caminhos.join("\n") || "(nenhum)"}`,
       ].join("\n\n"),
     ),
-    ...(secaoDaEtapa ? [secaoDaEtapa(c)] : []),
+    ...(secaoDoPromptDaEtapa ? [secaoDoPromptDaEtapa] : []),
     ...(retomada ? [secao(retomada.titulo, retomada.texto + listaDosLogsDaDevolucao(logsDaDevolucao))] : []),
     modo.trim() + "\n",
     SECAO_LEITURA_ECONOMICA,

@@ -42,6 +42,8 @@ const ag = {
     },
   ],
   dependencias_rodada: [],
+  arquivos_previstos_rodada: [],
+  versoes_plano: [],
   criterios_citados: [{ demanda_id: "I-206", rodada_id: 2, criterio_id: "CA-2" }],
   dependencias_ticket: [{ demanda_id: "I-206", ticket_id: 3, depende_ticket_id: 1 }],
   caminhos_ticket: [{ demanda_id: "I-206", ticket_id: 3, caminho: "src/a.ts" }],
@@ -589,6 +591,118 @@ test("as revisões recebem o que a Fabriquinha já verificou no último commit d
 
 test("o prompt não leva o caminho do banco: o agente fala com a Fabriquinha pela API", () => {
   for (const etapa of NOVAS) assert.doesNotMatch(montar(etapa), /fabriquinha\.db/);
+});
+
+const planoGravado = {
+  demanda_id: "I-206",
+  criterios: ["CA-1", "CA-2"],
+  decisoes: [
+    { decisao: "Usar índice parcial", motivo: "a busca filtra por estado", alternativas_descartadas: [] },
+    { decisao: "Manter a API", motivo: "os clientes já a usam", alternativas_descartadas: [] },
+  ],
+  arquivos_previstos: ["src/a.ts"],
+  rodadas: [],
+  tickets: [],
+};
+const ticketDoAgregado = (ticket_id: number, rodada_id: number, titulo: string) => ({
+  demanda_id: "I-206",
+  ticket_id,
+  rodada_id,
+  titulo,
+  etapa: "implementar",
+  descricao: `DESCRICAO-LONGA-${titulo}`,
+});
+const agComPlanoEDesenho = {
+  ...ag,
+  tickets: [
+    ticketDoAgregado(1, 1, "Base"),
+    ticketDoAgregado(2, 2, "Índice"),
+    ticketDoAgregado(3, 2, "Fazer"),
+    ticketDoAgregado(4, 3, "Corretivo da revisão integral"),
+  ],
+  rodadas: [
+    ...ag.rodadas,
+    { ...ag.rodadas[0], rodada_id: 1, titulo: "Base" },
+    { ...ag.rodadas[0], rodada_id: 3, titulo: "Correção integral" },
+  ],
+  dependencias_rodada: [{ demanda_id: "I-206", rodada_id: 2, depende_rodada_id: 1 }],
+  arquivos_previstos_rodada: [
+    { demanda_id: "I-206", rodada_id: 2, caminho: "src/a.ts" },
+    { demanda_id: "I-206", rodada_id: 3, caminho: "src/corretiva.ts" },
+  ],
+  versoes_plano: [
+    { demanda_id: "I-206", numero: 1, origem: "aprovacao_do_planejamento", criada_em: AGORA, dados: planoGravado },
+  ],
+  evidencias: [
+    ...ag.evidencias,
+    {
+      demanda_id: "I-206",
+      tipo: "desenho_solucao",
+      em: AGORA,
+      dados: { resumo: "Um índice parcial.", arquivosPrevistos: [], foraDeEscopo: ["Mudar a API", "Migrar dados"] },
+    },
+  ],
+} as unknown as AgregadoDemanda;
+const anexoDoDesenho = { nome: "desenho.html", caminho: "/saida/desenho.html", tipo: "desenho_solucao" };
+const montarComPlanoEDesenho = (etapa: string, campos: Partial<TicketDemanda> = {}) =>
+  promptDaEtapa({ ...base, ag: agComPlanoEDesenho, ticket: ticket(etapa, campos), anexos: [anexoDoDesenho] });
+
+test("o implementar traz o plano da rodada com os outros tickets sem descrição, e a do próprio ticket fica na seção Ticket (I-375 CA-1, CA-2)", () => {
+  const prompt = montarComPlanoEDesenho("implementar");
+  assert.match(prompt, /## Plano da rodada\n\n### I-206\.R2, Índice/);
+  assert.match(prompt, /Critérios citados: CA-2/);
+  assert.match(prompt, /- `src\/a\.ts`/);
+  assert.match(prompt, /- I-206\.R1, Base/);
+  assert.match(prompt, /- I-206\.T2, Índice\n {2}- Caminhos: \(nenhum\)\n {2}- Dependências: \(nenhuma\)/);
+  assert.match(prompt, /- I-206\.T3, Fazer\n {2}- Caminhos: `src\/a\.ts`\n {2}- Dependências: I-206\.T1/);
+  assert.doesNotMatch(prompt, /DESCRICAO-LONGA/);
+  assert.match(prompt, /## Ticket\n\nI-206\.T3, Fazer \(etapa implementar\)\n\nDetalhe\./);
+  assert.doesNotMatch(prompt, /## Plano da demanda/);
+});
+
+test("o ticket sem rodada recebe o plano da demanda inteira", () => {
+  const prompt = montarComPlanoEDesenho("implementar", { rodada_id: undefined });
+  assert.match(prompt, /## Plano da demanda/);
+  assert.doesNotMatch(prompt, /## Plano da rodada/);
+});
+
+test("implementar, resolver_conflito, revisar_rodada, encerrar_rodada e revisar_demanda trazem as decisões e o desenho (I-375 CA-3, CA-4)", () => {
+  for (const etapa of ["implementar", "resolver_conflito", "revisar_rodada", "encerrar_rodada", "revisar_demanda"]) {
+    const prompt = montarComPlanoEDesenho(etapa);
+    assert.match(prompt, /- Usar índice parcial \(motivo: a busca filtra por estado\)/, etapa);
+    assert.match(prompt, /- Manter a API \(motivo: os clientes já a usam\)/, etapa);
+    assert.match(
+      prompt,
+      /## Desenho aprovado\n\nUm índice parcial\.\n\nFora de escopo:\n\n- Mudar a API\n- Migrar dados\n\nO HTML do desenho.*\n\n- `desenho\.html`: `\/saida\/desenho\.html`/,
+      etapa,
+    );
+  }
+});
+
+test("o plano é o da rodada nas etapas da rodada e o da demanda no revisar_demanda, com a rodada corretiva (I-375 CA-5)", () => {
+  for (const etapa of ["resolver_conflito", "revisar_rodada", "encerrar_rodada"])
+    assert.match(montarComPlanoEDesenho(etapa), /## Plano da rodada/, etapa);
+  const prompt = montarComPlanoEDesenho("revisar_demanda", { rodada_id: undefined });
+  assert.match(prompt, /## Plano da demanda/);
+  for (const r of ["R1, Base", "R2, Índice", "R3, Correção integral"])
+    assert.match(prompt, new RegExp(`### I-206\\.${r}`));
+  assert.match(prompt, /- I-206\.T4, Corretivo da revisão integral/);
+  assert.match(prompt, /- `src\/corretiva\.ts`/);
+  assert.doesNotMatch(prompt, /## Plano da rodada/);
+});
+
+test("o ticket corretivo recebe o plano da rodada dele com o arquivo acrescentado (I-375 CA-6)", () => {
+  const corretivo = ticket("implementar", { ticket_id: 4, rodada_id: 3 });
+  const prompt = promptDaEtapa({ ...base, ag: agComPlanoEDesenho, ticket: corretivo });
+  assert.match(prompt, /### I-206\.R3, Correção integral/);
+  assert.match(prompt, /- I-206\.T4, Corretivo da revisão integral/);
+  assert.match(prompt, /- `src\/corretiva\.ts`/);
+});
+
+test("sem plano aprovado e sem desenho, as seções somem e o prompt não ganha linha vazia (I-375 CA-7)", () => {
+  for (const etapa of ["implementar", "revisar_rodada", "encerrar_rodada", "revisar_demanda"])
+    assert.doesNotMatch(montar(etapa), /## Plano da (rodada|demanda)|## Desenho aprovado/, etapa);
+  assert.doesNotMatch(montar("implementar"), /\n\n\n/);
 });
 
 test("o prompt abre com a seção Quem você é, com o nome, o papel e o prompt base da persona (I-344 CA-5)", () => {

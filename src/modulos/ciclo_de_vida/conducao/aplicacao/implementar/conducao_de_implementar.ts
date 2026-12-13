@@ -32,6 +32,7 @@ import {
   type RegistroDaVerificacao,
 } from "../../../verificacoes/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
+import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { buscarPersona } from "../../../../sessoes/publico.ts";
 import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
 import { gravarLogsDaDevolucao, removerLogsDaDevolucao } from "./logs_da_devolucao.ts";
@@ -141,6 +142,8 @@ function relatorioDeReprovacao(recusas: Recusa[]): string {
 }
 
 export class ConducaoDeImplementar extends ConducaoAgentica {
+  protected override readonly secaoDoPrompt = secaoDoPromptDoImplementar;
+
   private readonly opcoes: OpcoesDaImplementacao;
 
   constructor(
