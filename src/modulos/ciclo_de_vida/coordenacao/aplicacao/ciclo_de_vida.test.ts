@@ -1,5 +1,7 @@
-// A montagem do Ciclo de Vida: o "Executar agora" com a liberação de Demandas, a montagem sem a gestão de Ambientes e a
-// subida, que mata os processos da instância anterior pelas Sessões antes de falhar os tickets sem processo.
+/**
+ * A montagem do Ciclo de Vida: o "Executar agora" com a liberação de Demandas, a montagem sem a gestão de Ambientes e a
+ * subida, que mata os processos da instância anterior pelas Sessões antes de falhar os tickets sem processo.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -13,14 +15,16 @@ import { cicloDeVidaDeTeste } from "../../../../../apoio-testes/falsos/ambiente_
 import { comSessoesDoContexto, motorDoBanco } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { recuperarAposReinicio } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { demandasDoCicloDeVida, montarCicloDeVidaDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { Endereco } from "../../etapas/publico.ts";
+import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 
 test("o Executar agora só aceita o planejar do pedido cujas predecessoras concluíram", () => {
   const { banco } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);
-  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "gate_planejamento")); // sem ticket aberto
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "gate_planejamento"));
   gravarAgregadoPronto(banco, agregadoNoEstado("I-2", "planejar"));
-  banco.prepare("UPDATE demanda SET enviada = 0 WHERE id = 'I-2'").run(); // a dependência só se registra antes do envio
+  banco.prepare("UPDATE demanda SET enviada = 0 WHERE id = 'I-2'").run();
   registrarDependencia(banco, "I-2", "I-1");
   banco.prepare("UPDATE demanda SET enviada = 1 WHERE id = 'I-2'").run();
   assert.deepEqual(demandasDoCicloDeVida(banco).predecessorasPendentes(["I-2"]), new Map([["I-2", ["I-1"]]]));
@@ -73,5 +77,50 @@ test("os estados vêm na ordem pedida, sem as demandas que não têm processo", 
       ["I-1", "planejar"],
     ],
   );
+  banco.close();
+});
+
+test("a previsão dos gates sai do Ciclo de Vida e vale até passarem dez minutos", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "planejar"));
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco);
+  const previsao = cicloDeVida.previsaoDosGates();
+  assert.deepEqual(previsao.demandas, [
+    { demanda: "I-1", semPrevisao: "ainda não há histórico de alguma etapa do caminho" },
+  ]);
+  assert.equal(cicloDeVida.previsaoDosGates(), previsao);
+  banco.close();
+});
+
+test("o agendador recalcula a previsão a cada dez minutos, registra o erro do cálculo e para junto com ele", (t) => {
+  const { banco } = abrirBancoTemporario();
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const erros: unknown[] = [];
+  let calculos = 0;
+  const agendador = ligarAgendadorDoDespacho(
+    banco,
+    () => [],
+    relogioFixo("2026-01-01T00:00:00.000Z"),
+    (erro) => erros.push(erro),
+    true,
+    () => {
+      calculos += 1;
+      if (calculos === 2) throw new Error("falhou o cálculo");
+    },
+  );
+  t.mock.timers.tick(9 * 60_000);
+  assert.equal(calculos, 0);
+  t.mock.timers.tick(60_000);
+  assert.equal(calculos, 1);
+  t.mock.timers.tick(10 * 60_000);
+  assert.equal(calculos, 2);
+  assert.deepEqual(
+    erros.map((erro) => (erro as Error).message),
+    ["falhou o cálculo"],
+  );
+  agendador.parar();
+  t.mock.timers.tick(20 * 60_000);
+  assert.equal(calculos, 2);
   banco.close();
 });
