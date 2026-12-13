@@ -15,7 +15,12 @@ import {
   pilulaDoEstadoDoTicket,
   rotuloDoEstadoDoTicket,
 } from "../../apresentacao/render.ts";
-import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import {
+  frasePrevisaoAteOGate,
+  pilulaDaPendencia,
+  textoDaPrevisao,
+  ROTULO_DO_TIPO_DE_PENDENCIA,
+} from "../inicio/inicio.ts";
 import { type ArtefatoMedido, anexoDoLink, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { despachoDaEvidencia } from "./evidencias/despacho.ts";
 
@@ -769,6 +774,13 @@ function linhaDoTempo(p: Pagina): string {
   ].join("");
 }
 
+/** `gate_planejamento em ~2 h · por volta de 16:40`, ou `sem previsão`. */
+function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): string {
+  return "sem_previsao" in previsao
+    ? frasePrevisaoAteOGate(previsao)
+    : `${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+}
+
 /**
  * A página em mesa: a lateral fixa com o que aguarda o Auditor e o contexto da demanda; ao centro, o gate do estado, a
  * linha do tempo e o encerramento. Na aprovação da demanda, o próprio gate já mostra a descrição e os critérios.
@@ -804,6 +816,7 @@ export function pagina(p: PaginaDaDemanda): string {
   <div class="cabeca-pagina dm-cabeca"><h1>${escapar(d.titulo)}</h1>
     <div class="dm-linha"><span class="id">${escapar(d.id)}</span><span class="tag">${escapar(d.projeto)}</span><span class="tag">${escapar(d.tipo)}</span>${pilula(aparenciaDoEstado(d.estado))}<span class="muted">Custo ${escapar(p.uso.textoDoCusto)}</span></div></div>
   ${trilhoDeEstados(d.estado)}
+  ${p.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(p.previsao)}</p>` : ""}
   ${quadroDeAutoria(p)}
   <div class="dm-mesa">
     <aside class="dm-lateral" aria-label="Contexto da demanda">${lateral.join("")}</aside>
