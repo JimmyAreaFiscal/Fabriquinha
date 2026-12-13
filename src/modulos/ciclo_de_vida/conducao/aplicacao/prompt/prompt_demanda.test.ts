@@ -305,7 +305,9 @@ test("as revisões pedem revisao decidir do próprio ticket como último passo (
   assert.match(rodada, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --correcoes/);
   const demanda = montar("revisar_demanda");
   assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 aprovar/);
-  assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --plano/);
+  assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --defeitos <json\|-> --plano/);
+  assert.match(demanda, /--conferencia <json\|->/);
+  assert.match(demanda, /cita o critério ou o defeito material que a justifica\. O defeito é citado pelo `D-n`/);
   assert.ok(!demanda.includes("--correcoes") && !rodada.includes("--plano"));
 });
 

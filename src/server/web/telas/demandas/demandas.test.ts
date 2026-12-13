@@ -270,6 +270,54 @@ test("só o ticket com sessão leva ao chat dela, inclusive a sessão de ajustes
   assert.match(aberta, /href="\/sessions\/s%2F3">chat →/);
 });
 
+test("a decisão da revisão integral mostra os defeitos e a conferência da revisão seguinte (CA-9)", () => {
+  const html = pagina(
+    dadosDaPagina({
+      rodadas: [],
+      tickets: [
+        { ref: "I-206.T1", etapa: "revisar_demanda", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+        { ref: "I-206.T2", etapa: "revisar_demanda", estado: "concluido", satisfaz_dependencia: true, elegivel: false },
+      ],
+      decisoes: [
+        {
+          ticket: "I-206.T1",
+          gate: "revisar_demanda",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "dois defeitos",
+          defeitos: [
+            { id: "D-1", descricao: "fila <trava>", caso_concreto: "src/a.ts:10 devolve 2", criterio: "CA-3" },
+            { id: "D-2", descricao: "sem validação", caso_concreto: "entrada vazia passa" },
+          ],
+          por: "agente",
+        },
+        {
+          ticket: "I-206.T2",
+          gate: "revisar_demanda",
+          em: EM,
+          persona: null,
+          resultado: "aprovado",
+          conferencia: [
+            { id: "D-1", situacao: "corrigido", como_conferido: "rodei o caso de src/a.ts:10" },
+            { id: "D-2", situacao: "persiste", como_conferido: "entrada vazia ainda passa" },
+          ],
+          por: "agente",
+        },
+      ],
+    }),
+  );
+  assert.match(
+    html,
+    /Defeitos<\/strong><ul><li><strong>D-1<\/strong> \(CA-3\): fila &#60;trava&#62;<div class="dm-caso-concreto">Caso concreto: src\/a\.ts:10 devolve 2<\/div><\/li><li><strong>D-2<\/strong>: sem validação<div class="dm-caso-concreto">Caso concreto: entrada vazia passa/,
+  );
+  assert.match(
+    html,
+    /Conferência<\/strong><ul><li><strong>D-1<\/strong> corrigido: rodei o caso de src\/a\.ts:10<\/li>/,
+  );
+  assert.match(html, /<strong>D-2<\/strong> persiste: entrada vazia ainda passa/);
+});
+
 test("a linha do tempo põe os globais antes e depois das rodadas, pelo endereço público, com decisão, motivo e nota (CA-8, CA-9, CA-11)", () => {
   const html = pagina(
     dadosDaPagina({

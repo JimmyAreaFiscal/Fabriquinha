@@ -430,7 +430,12 @@ test("CA-13: percurso completo das rodadas corretivas e só então a revisão in
   const rep = GATES.gate_revisao_demanda.regra.decidir(
     original,
     demandaId,
-    { resultado: "reprovado", motivo: "falta tratar erro", correcoes: corretivo() },
+    {
+      resultado: "reprovado",
+      motivo: "falta tratar erro",
+      defeitos: [{ id: "D-1", descricao: "falta tratar erro", caso_concreto: "src/a.ts:1 devolve 500" }],
+      correcoes: corretivo(),
+    },
     ag3,
     c2,
   );
@@ -472,7 +477,13 @@ test("CA-13: percurso completo das rodadas corretivas e só então a revisão in
   const segunda = iniciarRevisaoDemanda(integrada, { demanda_id: D }, FABRIQUINHA, c2);
   assert.equal(segunda.demanda.estado, "revisar_demanda");
   const ag7: Ator = { tipo: "agente", trabalho_id: "3" };
-  const fim = GATES.gate_revisao_demanda.regra.decidir(segunda, demandaId, { resultado: "aprovado" }, ag7, c2);
+  const fim = GATES.gate_revisao_demanda.regra.decidir(
+    segunda,
+    demandaId,
+    { resultado: "aprovado", conferencia: [{ id: "D-1", situacao: "corrigido", como_conferido: "rodei o caso" }] },
+    ag7,
+    c2,
+  );
   assert.equal(fim.demanda.estado, "encerrar_demanda");
   assert.equal(fim.tickets.at(-1)?.etapa, "encerrar_demanda");
   assert.deepEqual(

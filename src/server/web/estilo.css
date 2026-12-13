@@ -3088,6 +3088,14 @@ svg.barras :not(.hit) {
   flex-direction: column;
   gap: var(--s-1);
 }
+.dm-defeitos ul,
+.dm-conferencia ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
+.dm-caso-concreto {
+  color: var(--muted);
+}
 .dm-autoria,
 .dm-autoria-rodada {
   display: flex;

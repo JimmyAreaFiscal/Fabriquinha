@@ -1,6 +1,8 @@
-// As tabelas do Processo (MELHORIAS §5.1): as Tentativas, as Decisões dos gates, o progresso do encerramento e as
-// históricas da iteração e da proposta. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e
-// grava por aqui, depois dos itens de Planejamento e do PR final, de que dependem.
+/**
+ * As tabelas do Processo (MELHORIAS §5.1): as Tentativas, as Decisões dos gates, o progresso do encerramento e as
+ * históricas da iteração e da proposta. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e
+ * grava por aqui, depois dos itens de Planejamento e do PR final, de que dependem.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type Ator, Endereco, type NomeGate, type ResultadoDaTentativa } from "../../etapas/publico.ts";
@@ -75,6 +77,8 @@ const tentativaDaLinha = (linha: Record<string, unknown>) => ({
   ticket: Endereco.doTicket(String(linha.demanda_id), Number(linha.ticket_id)),
 });
 
+const lerJsonDaColuna = (valor: unknown): unknown => (typeof valor === "string" ? JSON.parse(valor) : null);
+
 /** Decisão do Agente gravada antes da migração 37, sem execução: o `trabalho_id` não existe, mas o Ator exige um. */
 const TRABALHO_ANTERIOR_A_MIGRACAO = "anterior-a-migracao-37";
 
@@ -134,6 +138,8 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
         ...colunasDoAtor("por", por),
         nota: decisao.nota ?? null,
         motivo: decisao.motivo ?? null,
+        defeitos: decisao.defeitos === undefined ? null : JSON.stringify(decisao.defeitos),
+        conferencia: decisao.conferencia === undefined ? null : JSON.stringify(decisao.conferencia),
       })),
   },
 ];
@@ -181,6 +187,8 @@ export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, dema
             ...decisao,
             por_trabalho_id:
               decisao.por_tipo === "agente" ? (decisao.por_trabalho_id ?? TRABALHO_ANTERIOR_A_MIGRACAO) : null,
+            defeitos: lerJsonDaColuna(decisao.defeitos),
+            conferencia: lerJsonDaColuna(decisao.conferencia),
           },
           "por",
         ),
