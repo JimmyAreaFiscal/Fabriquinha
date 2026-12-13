@@ -1,6 +1,11 @@
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
-import type { InteracaoDoAuditor, MetricasDasDemandas, MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
+import type {
+  InteracaoDoAuditor,
+  MetricasDasDemandas,
+  MetricasDoMes,
+  MetricasPorPersona,
+} from "../../../system/api/contrato/metricas.ts";
 import { api, mostrarErro } from "../../dom.ts";
 import type { ProjetoListado } from "../configuracao/configuracao.ts";
 import {
@@ -55,14 +60,15 @@ export function montarMetricas(main: HTMLElement, _params: Parametros, signal: A
     const q = new URLSearchParams({ de: estado.de, ate: estado.ate });
     if (estado.projeto) q.set("projeto", estado.projeto);
     projetos ??= api<ProjetoListado[]>("/api/projetos", { signal });
-    const [lista, meses, { demandas, total: totalDasDemandas }, interacao] = await Promise.all([
+    const [lista, meses, { demandas, total: totalDasDemandas }, interacao, personas] = await Promise.all([
       projetos,
       api<MetricasDoMes[]>(`/api/metricas?${q.toString()}`, { signal }),
       api<MetricasDasDemandas>(`/api/metricas/demandas?${q.toString()}`, { signal }),
       api<InteracaoDoAuditor>(`/api/metricas/interacao-do-auditor?${q.toString()}`, { signal }),
+      api<MetricasPorPersona>(`/api/metricas/personas?${q.toString()}`, { signal }),
     ]);
     if (meu !== pedido) return;
-    dados = { projetos: lista.map((p) => p.nome), meses, demandas, interacao, totalDasDemandas, atual };
+    dados = { projetos: lista.map((p) => p.nome), meses, demandas, interacao, personas, totalDasDemandas, atual };
     desenhar();
   }
   const recarregar = (): void => {

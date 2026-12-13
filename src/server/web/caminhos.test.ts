@@ -14,6 +14,8 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
   assert.deepEqual(rotear("/history"), { pagina: "historico", params: {} });
   assert.deepEqual(rotear("/ambientes"), { pagina: "ambientes", params: {} });
   assert.deepEqual(rotear("/sessions/abc"), { pagina: "chat", params: { sessao: "abc" } });
+  assert.deepEqual(rotear("/personas"), { pagina: "personas", params: {} });
+  assert.deepEqual(rotear("/personas/3"), { pagina: "persona", params: { id: "3" } });
   assert.deepEqual(rotear("/config"), { pagina: "configuracao", params: {} });
   assert.deepEqual(rotear("/skills"), { pagina: "skills", params: {} });
   const urlLegadaDaIssue = `/projects/loja/${"iss" + "ues"}/I-3`;

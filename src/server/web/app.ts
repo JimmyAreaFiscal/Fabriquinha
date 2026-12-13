@@ -21,6 +21,7 @@ import { montarHeatmap } from "./telas/heatmap/heatmap-montar.ts";
 import { montarHistorico } from "./telas/historico/historico-montar.ts";
 import { montarInicio } from "./telas/inicio/inicio-montar.ts";
 import { montarMetricas } from "./telas/metricas/metricas-montar.ts";
+import { montarPersona, montarPersonas } from "./telas/personas/personas-montar.ts";
 import { montarProjeto } from "./telas/projeto/projeto-montar.ts";
 import { montarSdlc } from "./telas/sdlc/sdlc-montar.ts";
 import { montarSkills } from "./telas/skills/skills-montar.ts";
@@ -43,6 +44,8 @@ const MONTAR: Record<Pagina, Montar> = {
   metricas: montarMetricas,
   historico: montarHistorico,
   ambientes: montarAmbientes,
+  personas: montarPersonas,
+  persona: montarPersona,
   chat: montarChat,
   configuracao: montarConfiguracao,
   sdlc: montarSdlc,

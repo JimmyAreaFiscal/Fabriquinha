@@ -132,6 +132,16 @@ test("lê a última decisão válida da saída; escalar, rótulo fora das opçõ
   assert.equal(lerDecisao("não sei", comOpcoes, "implementar"), undefined);
 });
 
+test("o prompt da triagem leva o conteúdo inteiro da memória da persona, entre o prompt base e as regras", () => {
+  const memoria = [{ arquivo: "testes.md", conteudo: "# Testes\n- regra um" }];
+  const prompt = promptDaTriagem(contexto, livre, "Seja cético.", memoria);
+  assert.match(
+    prompt,
+    /^Seja cético\.\n\nSua memória[^\n]*:\n\n### testes\.md\n\n# Testes\n- regra um\n\nVocê é o Auditor automático/,
+  );
+  assert.doesNotMatch(promptDaTriagem(contexto, livre, "", []), /Sua memória/);
+});
+
 test("chama o pi uma vez, sem ferramentas e com o modelo do ticket; código diferente de 0 ou erro escalam", async () => {
   const chamadas: (readonly string[])[] = [];
   const pi =

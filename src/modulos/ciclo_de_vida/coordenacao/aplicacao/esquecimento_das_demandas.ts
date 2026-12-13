@@ -3,6 +3,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { SessoesDeAgente } from "../../../sessoes/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { apagarPassosDaFaxinaDasDemandas } from "../../despacho/publico.ts";
 import { formatarTicketRef } from "../../etapas/publico.ts";
 import { ticketsDasDemandas } from "../../planejamento/publico.ts";
 import { apagarDesenvolvimentoDasDemandas } from "../../processo/publico.ts";
@@ -29,5 +30,8 @@ export function esquecimentoDasDemandas(
       "espere ela terminar ou pare a sessão, e remova de novo",
     );
   }
-  return () => apagarDesenvolvimentoDasDemandas(banco, demandas);
+  return () => {
+    apagarPassosDaFaxinaDasDemandas(banco, demandas);
+    return apagarDesenvolvimentoDasDemandas(banco, demandas);
+  };
 }
