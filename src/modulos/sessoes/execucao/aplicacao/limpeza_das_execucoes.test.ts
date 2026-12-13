@@ -18,7 +18,8 @@ import {
   travarPastaContraEscrita,
 } from "../../../../../apoio-testes/pasta_travada.ts";
 import { pastaDaSaida, pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
-import { removerSaidasDasExecucoes } from "./limpeza_das_execucoes.ts";
+import { lerTextoTalvezComprimido } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { comprimirLogsEPromptsDasExecucoes, removerSaidasDasExecucoes } from "./limpeza_das_execucoes.ts";
 
 const raiz = mkdtempSync(join(tmpdir(), "fabriquinha-limpeza-"));
 after(() => {
@@ -99,3 +100,40 @@ test(
     }
   },
 );
+
+test("comprimirLogsEPromptsDasExecucoes: log e prompt.md viram .zst, o resto fica, e a segunda chamada não libera nada", async () => {
+  const dir = criarExecucao("z1", { "tela.png": "12345" });
+  const texto = "linha do log\n".repeat(300);
+  writeFileSync(join(dir, "log"), texto);
+  writeFileSync(join(dir, "prompt.md"), texto);
+  mkdirSync(pastasDoProcesso(raiz, "z-sem-prompt").dir, { recursive: true });
+  writeFileSync(join(pastasDoProcesso(raiz, "z-sem-prompt").dir, "log"), texto);
+  const bytes = await comprimirLogsEPromptsDasExecucoes(raiz, ["z1", "inexistente", "z-sem-prompt"]);
+  assert.ok(bytes > 3 * (texto.length - 100));
+  for (const arquivo of ["log", "prompt.md"]) {
+    assert.equal(existsSync(join(dir, arquivo)), false);
+    assert.equal(lerTextoTalvezComprimido(join(dir, arquivo)), texto);
+  }
+  assert.equal(existsSync(join(dir, "saida", "tela.png")), true);
+  assert.equal(existsSync(join(pastasDoProcesso(raiz, "z-sem-prompt").dir, "log.zst")), true);
+  assert.equal(await comprimirLogsEPromptsDasExecucoes(raiz, ["z1"]), 0);
+});
+
+test("comprimirLogsEPromptsDasExecucoes: pasta abrigada atrás de link é comprimida no abrigo e recusa pasta fora da raiz", async () => {
+  const abrigo = join(raiz, "ambientes", "e", "execucoes", "E-z2");
+  mkdirSync(abrigo, { recursive: true });
+  writeFileSync(join(abrigo, "log"), "log");
+  symlinkSync(abrigo, pastasDoProcesso(raiz, "z2").dir);
+  await comprimirLogsEPromptsDasExecucoes(raiz, ["z2"]);
+  assert.equal(existsSync(join(abrigo, "log")), false);
+  assert.equal(existsSync(join(abrigo, "log.zst")), true);
+  const fora = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-fora-")));
+  try {
+    writeFileSync(join(fora, "log"), "log");
+    symlinkSync(fora, pastasDoProcesso(raiz, "z3").dir);
+    await assert.rejects(comprimirLogsEPromptsDasExecucoes(raiz, ["z3"]), (erro: Error) => erro.message.includes(fora));
+    assert.equal(existsSync(join(fora, "log")), true);
+  } finally {
+    rmSync(fora, { recursive: true, force: true });
+  }
+});
