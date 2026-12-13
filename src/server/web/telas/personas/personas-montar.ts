@@ -164,6 +164,48 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     desenhar();
   }
 
+  async function recarregarEntradas(): Promise<void> {
+    alterarEdicao({
+      entradas: await api<ListaDeEntradasDaMemoria>(`${caminhoDaMemoria()}/entradas`, { signal }),
+    });
+  }
+
+  async function agirNoFeedback(botao: HTMLButtonElement): Promise<void> {
+    const acao = botao.dataset.feedback;
+    const item = botao.closest<HTMLElement>("[data-entrada]");
+    const formulario = item?.querySelector<HTMLElement>(".feedback-da-persona-form");
+    const campo = formulario?.querySelector("textarea");
+    const caminho = `/api/personas/feedback/${String(item?.dataset.entrada)}`;
+    if (acao === "editar" || acao === "cancelar") {
+      if (formulario) formulario.hidden = acao === "cancelar";
+      if (acao === "editar") campo?.focus();
+      return;
+    }
+    if (acao === "apagar") {
+      if (!window.confirm("Apagar este feedback?")) return;
+      try {
+        await api(caminho, { method: "DELETE", signal });
+      } finally {
+        await recarregarEntradas();
+        desenhar();
+      }
+      return;
+    }
+    const texto = campo?.value.trim() ?? "";
+    const erro =
+      texto === ""
+        ? "O feedback é obrigatório."
+        : await mensagemDaApiQueRecusou(() => api(caminho, { ...comoJson("PATCH", { texto }), signal }));
+    const mensagem = campo?.nextElementSibling;
+    if (erro !== undefined && mensagem instanceof HTMLElement) {
+      mensagem.textContent = erro;
+      mensagem.hidden = false;
+      return;
+    }
+    await recarregarEntradas();
+    desenhar();
+  }
+
   async function criarArquivo(form: HTMLFormElement): Promise<void> {
     const dados = new FormData(form);
     const novo = { arquivo: textoDoCampo(dados, "arquivo"), conteudo: textoDoCampo(dados, "conteudo") };
@@ -221,7 +263,9 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const arquivoParaApagar = alvo?.closest<HTMLElement>("[data-apagar]")?.dataset.apagar;
       const versaoParaReverter = alvo?.closest<HTMLElement>("[data-reverter]")?.dataset.reverter;
       const arquivoAberto = edicaoAtual().aberto?.arquivo;
-      if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
+      const botaoDoFeedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
+      if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
+      else if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
       else if (arquivoParaApagar) apagarArquivo(arquivoParaApagar).catch(mostrarErro);
       else if (versaoParaReverter && arquivoAberto)
         reverterArquivo(arquivoAberto, Number(versaoParaReverter)).catch(mostrarErro);
