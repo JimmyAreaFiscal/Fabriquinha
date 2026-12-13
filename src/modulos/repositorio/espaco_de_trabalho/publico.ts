@@ -13,6 +13,7 @@ export { branchDemanda, branchRodada, ocupanteDoDono } from "./nucleo/nome_do_es
 export { limparDemanda, pendenciasDeLimpeza, pendenciasDoEspaco, sobrasDaDemanda } from "./infra/limpeza_demanda.ts";
 export { descartarAlteracoes, removerWorktrees } from "./infra/worktree.ts";
 export {
+  atualizarWorktreeDemandaComBase,
   atualizarWorktreeRodada,
   garantirWorktreeDemandaDizendoSeBuscouBase,
   garantirWorktreeRodada,
