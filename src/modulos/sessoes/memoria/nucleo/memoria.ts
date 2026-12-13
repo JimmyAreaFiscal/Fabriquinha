@@ -6,7 +6,7 @@
 import { z } from "zod";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 
-export const OrigemDaMemoria = z.enum(["usuario", "reversao"]);
+export const OrigemDaMemoria = z.enum(["usuario", "reversao", "reprocessamento"]);
 export type OrigemDaMemoria = z.infer<typeof OrigemDaMemoria>;
 
 export const ConteudoDoArquivoDaMemoria = z.string().min(1, "o conteúdo do arquivo da memória não pode ser vazio");

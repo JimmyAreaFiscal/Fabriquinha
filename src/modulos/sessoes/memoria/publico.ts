@@ -18,3 +18,4 @@ export {
   reverterArquivoDaMemoria,
 } from "./aplicacao/memoria_da_persona.ts";
 export { entregarMemoriaDaPersona } from "./aplicacao/entrega_da_memoria.ts";
+export { listarEntradasDaPersona, registrarEntradaDaMemoria } from "./aplicacao/registro_de_entradas.ts";
