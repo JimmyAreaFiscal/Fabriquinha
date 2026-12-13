@@ -84,14 +84,22 @@ const cartao = (resto: Partial<CartaoDoBoard> = {}): CartaoDoBoard => ({
 const coluna = (html: string, nome: string): string =>
   html.split(/<div class="coluna(?: coluna-gate)?">/).find((c) => c.includes(`coluna-cabeca">${nome} <`)) ?? "";
 
-test("sem nada em andamento: a frase do mês, nada aguarda, nada roda e as 11 colunas vazias sob as 5 etapas", () => {
+test("sem nada em andamento: o mês numa linha, nada aguarda, nada roda e o board recolhido com as 11 colunas vazias", () => {
   const html = inicio(dados(), agora, []);
-  assert.match(html, /<h1>Início<\/h1>/);
-  assert.doesNotMatch(html, /Registrar necessidade/);
-  assert.match(html, /<p class="frase-mes">Outubro de 2026, todos os projetos:/);
-  assert.match(html, /Aguarda você<\/h2><\/div>\s*<p class="muted vazio">Nada aguarda você agora\.<\/p>/);
-  assert.match(html, /Rodando<\/h2><span class="muted">0<\/span>[\s\S]*Nenhuma sessão rodando\./);
-  assert.match(html, /Board<\/h2><span class="muted">0 demandas em andamento<\/span>/);
+  assert.match(html, /<h1>Início<\/h1><p class="inicio-espera">Nada aguarda você agora\.<\/p>/);
+  assert.doesNotMatch(html, /Itens que esperam você/);
+  assert.match(
+    html,
+    /<a class="inicio-mes" href="\/metrics" title="Ver as Métricas">Outubro · US\$ 0,00 · 0 demandas concluídas<\/a>/,
+  );
+  assert.match(
+    html,
+    /Agentes trabalhando<\/h2><span class="muted">0 em andamento<\/span>[\s\S]*Nenhuma sessão rodando\./,
+  );
+  assert.match(
+    html,
+    /<details data-board>\s*<summary>.*<h2 id="titulo-board">Board<\/h2><span class="muted">0 demandas em andamento<\/span>/,
+  );
   assert.deepEqual(
     [...html.matchAll(/<div class="etapa" style="grid-column: span (\d+)">(\w+)<\/div>/g)].map(
       (m) => `${String(m[2])}:${String(m[1])}`,
@@ -120,77 +128,96 @@ test("sem nada em andamento: a frase do mês, nada aguarda, nada roda e as 11 co
   assert.equal(html.match(/class="coluna coluna-gate"/g)?.length, 3);
 });
 
-test("aguarda você: a marca «destrava N» aparece só com N maior que zero", () => {
-  const html = inicio(
-    dados({ aguarda: [pendencia("gate_humano", { destrava: 2 }), pendencia("gate_humano", { destrava: 0 })] }),
-    agora,
-    [],
-  );
-  const [comMarca, semMarca] = html.split('<a class="decisao').slice(1);
-  assert.match(comMarca ?? "", /<span class="tag">destrava 2<\/span>/);
-  assert.doesNotMatch(semMarca ?? "", /destrava/);
+test("o board fica aberto quando o redesenho pede, e o mês diz uma demanda concluída no singular", () => {
+  const umaConcluida = { ...mes, mes: "2026-12", demandas: { registradas: 1, concluidas: 1 } };
+  const html = inicio(dados({ mes: umaConcluida }), agora, [], true);
+  assert.match(html, /<details data-board open>/);
+  assert.match(html, />Dezembro · US\$ 0,00 · 1 demanda concluída<\/a>/);
 });
 
-test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de cada Pendência, na ordem que veio", () => {
+test("para você: uma linha por Pendência, na ordem que veio, com o item, o título, o contexto e o que falta fazer", () => {
   const html = inicio(
     dados({
       aguarda: [
-        pendencia("gate_humano", { fase: "demanda" }),
+        pendencia("gate_humano", { fase: "demanda", destrava: 2 }),
         pendencia("gate_humano", { item: "I-206.R1", rodada: "I-206.R1", fase: "planejamento" }),
-        pendencia("item_bloqueado", { item: "I-206.T3", rodada: "I-206.R2", motivo: "serviço reiniciado" }),
+        pendencia("gate_humano", { item: "I-206.R2", rodada: "I-206.R2", desde: "2026-10-28T09:30:00.000Z" }),
+        pendencia("gate_humano", { fase: "encerramento" }),
+        pendencia("item_bloqueado", { item: "I-206.T3", rodada: "I-206.R2", motivo: "serviço <reiniciado>" }),
         pendencia("dialogo_do_agente", { item: "I-206.T4", sessao: "s/1", motivo: "O agente pergunta: Qual ordem?" }),
-        pendencia("revisao_parada", { motivo: "A revisão integral foi rejeitada" }),
+        pendencia("revisao_parada", { motivo: "A revisão integral foi rejeitada", desde: "2026-10-27T11:00:00.000Z" }),
         pendencia("acao_externa", { motivo: "Integrar o PR final #9 na plataforma", fase: "encerramento" }),
-        pendencia("despacho_parado", { item: "I-206.T5" }),
+        pendencia("acao_externa", {
+          motivo: "Integrar o PR final na plataforma",
+          fase: "encerramento",
+          desde: "2026-10-28T11:59:30.000Z",
+        }),
+        pendencia("despacho_parado", { item: "I-206.T5", desde: "2026-10-25T11:00:00.000Z" }),
       ],
     }),
     agora,
     [],
   );
-  assert.match(
-    html,
-    /<span class="contador">7<\/span><span class="muted">por demandas destravadas, depois da mais antiga<\/span>/,
-  );
-  const cartoes = html.split('<a class="decisao').slice(1);
-  const rotulo = (c: string) => /decisao-motivo">([^<]+)<\/span><span class="([^"]+)">([^<]+)</.exec(c)?.slice(1);
-  assert.deepEqual(cartoes.map(rotulo), [
-    ["Gate · Demanda", "btn btn-primario btn-pequeno", "Decidir →"],
-    ["Gate · Planejamento", "btn btn-primario btn-pequeno", "Decidir →"],
-    ["Bloqueado · Desenvolvimento", "btn btn-pequeno", "Reabrir o ticket →"],
-    ["Diálogo do agente · Desenvolvimento", "btn btn-primario btn-pequeno", "Responder →"],
-    ["Revisão parada · Desenvolvimento", "btn btn-pequeno", "Ver a demanda →"],
-    ["Ação externa · Encerramento", "btn btn-pequeno", "Integrar o PR →"],
-    ["Despacho parado · Desenvolvimento", "btn btn-pequeno", "Executar →"],
-  ]);
+  assert.match(html, /<p class="inicio-espera">10 itens · o mais antigo espera há 3 dias<\/p>/);
+  assert.match(html, /<section class="lista-de-linhas inicio-pendencias" aria-label="Itens que esperam você">/);
+  const linhas = html.split('<a class="linha-da-lista pendencia').slice(1);
+  const parte = (linha: string, classe: string) => new RegExp(`class="${classe}">([^<]*)<`).exec(linha)?.[1];
   assert.deepEqual(
-    cartoes.map((c) => /decisao-texto">([^<]*)</.exec(c)?.[1]),
+    linhas.map((l) => parte(l, "pendencia-acao")),
     [
-      "motivo de gate_humano",
-      "motivo de gate_humano",
-      "serviço reiniciado",
-      "O agente pergunta: Qual ordem?",
-      "A revisão integral foi rejeitada",
-      "Integrar o PR final #9 na plataforma",
-      "motivo de despacho_parado",
+      "Aprovar demanda",
+      "Aprovar planejamento",
+      "Decidir rodada",
+      "Decidir encerramento",
+      "Reabrir o ticket",
+      "Responder",
+      "Ver a demanda",
+      "Integrar PR #9",
+      "Integrar o PR",
+      "Executar",
     ],
   );
-  // Só o diálogo do agente se responde no chat; o resto se decide na página da demanda.
   assert.deepEqual(
-    cartoes.map((c) => /^[^"]*" href="([^"]+)"/.exec(c)?.[1]),
-    [...Array<string>(3).fill("/demandas/I-206"), "/sessions/s%2F1", ...Array<string>(3).fill("/demandas/I-206")],
+    linhas.map((l) => parte(l, "id pendencia-item")),
+    ["I-206", "I-206.R1", "I-206.R2", "I-206", "I-206.T3", "I-206.T4", "I-206", "I-206", "I-206", "I-206.T5"],
   );
   assert.deepEqual(
-    cartoes.map((c) => /^ superficie (\w+)"/.exec(c)?.[1]),
-    ["verde", "verde", "vermelha", "amarela", "vermelha", "vermelha", "vermelha"],
+    linhas.map((l) => parte(l, "pendencia-contexto")),
+    [
+      "loja · destrava 2 · há 45 min",
+      "loja · há 45 min",
+      "loja · há 2 h",
+      "loja · há 45 min",
+      "loja · serviço &#60;reiniciado&#62; · há 45 min",
+      "loja · O agente pergunta: Qual ordem? · há 45 min",
+      "loja · A revisão integral foi rejeitada · há 1 dia",
+      "loja · há 45 min",
+      "loja · agora",
+      "loja · há 3 dias",
+    ],
   );
-  assert.match(String(cartoes[0]), /<span class="id">I-206<\/span> Busca &#60;rápida&#62;/);
-  assert.match(String(cartoes[1]), /<span class="id">I-206\.R1<\/span>/);
-  // O rodapé cita o ticket quando o item é um; senão, só o projeto e há quanto tempo.
-  assert.match(
-    String(cartoes[2]),
-    /<span class="tag">loja<\/span><span><span class="mono">I-206\.T3<\/span> · há 45\u00a0min</,
+  assert.deepEqual(
+    linhas.map((l) => /^ (\w+)" href="([^"]+)"/.exec(l)?.slice(1).join(" ")),
+    [
+      "verde /demandas/I-206",
+      "verde /demandas/I-206",
+      "amarela /demandas/I-206",
+      "vermelha /demandas/I-206",
+      "vermelha /demandas/I-206",
+      "amarela /sessions/s%2F1",
+      "vermelha /demandas/I-206",
+      "vermelha /demandas/I-206",
+      "vermelha /demandas/I-206",
+      "vermelha /demandas/I-206",
+    ],
   );
-  assert.match(String(cartoes[0]), /<span class="tag">loja<\/span><span>há 45\u00a0min<\/span>/);
+  assert.equal(parte(String(linhas[0]), "pendencia-titulo"), "Busca &#60;rápida&#62;");
+  assert.doesNotMatch(html, /<button/);
+});
+
+test("para você: um item só, no singular, que acabou de chegar", () => {
+  const html = inicio(dados({ aguarda: [pendencia("gate_humano", { desde: "2026-10-28T11:59:30.000Z" })] }), agora, []);
+  assert.match(html, /<p class="inicio-espera">1 item · o mais antigo chegou agora<\/p>/);
 });
 
 test("a cor da Pendência segue a fase; erros e o encerramento da demanda ficam em vermelho", () => {
@@ -213,28 +240,27 @@ test("os rótulos cobrem os seis tipos de Pendência, sem repetir título", () =
   assert.equal(new Set(rotulos.map((r) => r.titulo)).size, 6);
 });
 
-test("rodando: a linha da sessão com o modo, o que o agente faz, o ticket, o modelo e há quanto tempo", () => {
+test("agentes trabalhando: a linha da sessão com o ticket, o título, a etapa e o que o agente faz no title", () => {
   const html = inicio(
     dados({
       rodando: [
-        sessao({ fazendo: "lendo src/<a>.ts", modelo: { provedor: "anthropic", nome: "claude-opus-4-5" } }),
-        sessao({ sessao: "s2", modo: "interativo" }),
+        sessao({ fazendo: "lendo src/<a>.ts", titulo: "Busca <rápida>" }),
+        sessao({ sessao: "s2", ticket: "I-206.T4", etapa: "entender_e_desenhar" }),
       ],
     }),
     agora,
     [],
   );
-  assert.match(html, /Rodando<\/h2><span class="muted">2<\/span>/);
+  assert.match(html, /Agentes trabalhando<\/h2><span class="muted">2 em andamento<\/span>/);
+  assert.match(html, /<div class="agentes-grade">/);
   const [primeira, segunda] = html.split('<a class="rodando-linha"').slice(1);
-  assert.match(String(primeira), /^ href="\/sessions\/s1">/);
-  assert.match(String(primeira), /pill-rodando">autônoma<\/span>\s*<span class="id">I-206<\/span>/);
-  assert.match(String(primeira), /Busca <span class="muted">— lendo src\/&#60;a&#62;\.ts<\/span>/);
-  assert.match(String(primeira), /<span class="mono">I-206\.T3<\/span> · implementação<\/span>/);
-  assert.match(String(primeira), /title="anthropic \/ claude-opus-4-5"/);
-  assert.match(String(primeira), /tempo muted">há menos\u00a0de\u00a01\u00a0min</);
-  assert.match(String(segunda), /pill-rodando">interativa<\/span>/);
-  assert.match(String(segunda), /— Implementação<\/span>/);
-  assert.match(String(segunda), /title="padrão do pi"/);
+  assert.match(String(primeira), /^ href="\/sessions\/s1" title="lendo src\/&#60;a&#62;\.ts">/);
+  assert.match(
+    String(primeira),
+    /<span class="id">I-206\.T3<\/span>\s*<span class="rodando-titulo">Busca &#60;rápida&#62;<\/span>\s*<span class="rodando-etapa">implementação<\/span>/,
+  );
+  assert.match(String(segunda), /^ href="\/sessions\/s2">/);
+  assert.match(String(segunda), /<span class="id">I-206\.T4<\/span>[\s\S]*rodando-etapa">demanda</);
 });
 
 const MOTIVOS_E_TEXTOS: [MotivoDeRecusaEmJson, string][] = [
@@ -259,38 +285,40 @@ test("o texto de cada motivo de recusa", () => {
   );
 });
 
-test("rodando: cada item parado mostra o ticket e o motivo, escapado, e leva à demanda", () => {
+test("agentes trabalhando: cada item parado mostra o ticket e o motivo, escapado, e leva à demanda", () => {
   const html = inicio(dados(), agora, [
     { item: "I-206.T5", motivo: { tipo: "limite_de_paralelismo", em_uso: 2, limite: 2 } },
     { item: "I-207.T1", motivo: { tipo: "bloqueado", motivo: "falhou <b>" } },
   ]);
-  const [limite, bloqueado] = html.split('<a class="rodando-linha"').slice(1);
+  assert.match(html, /0 em andamento · 2 parados<\/span>/);
+  assert.doesNotMatch(html, /Nenhuma sessão rodando/);
+  const [limite, bloqueado] = html.split('<a class="rodando-linha parado"').slice(1);
   assert.match(String(limite), /^ href="\/demandas\/I-206">/);
-  assert.match(String(limite), /pill-neutro">parado<\/span>\s*<span class="id">I-206<\/span>/);
   assert.match(
     String(limite),
-    /<span class="mono">I-206\.T5<\/span> — Limite de paralelismo cheio: 2 de 2 em uso<\/span>/,
+    /<span class="id">I-206\.T5<\/span>\s*<span class="rodando-titulo">Limite de paralelismo cheio: 2 de 2 em uso<\/span>\s*<span class="rodando-etapa">parado<\/span>/,
   );
   assert.match(String(bloqueado), /href="\/demandas\/I-207"/);
-  assert.match(String(bloqueado), /— Bloqueado: falhou &#60;b&#62;<\/span>/);
+  assert.match(String(bloqueado), /rodando-titulo">Bloqueado: falhou &#60;b&#62;<\/span>/);
 });
 
-test("rodando: o encerrar_demanda parado pelo merge da predecessora mostra o PR final que aguarda", () => {
+test("agentes trabalhando: o encerrar_demanda parado pelo merge da predecessora mostra o PR final que aguarda", () => {
   const html = inicio(dados(), agora, [
     { item: "I-2.T7", motivo: { tipo: "aguarda_merge_da_predecessora", aguarda: ["I-1"] } },
   ]);
-  assert.match(html, /<span class="mono">I-2\.T7<\/span> — Aguarda o merge do PR final da I-1<\/span>/);
+  assert.match(html, /0 em andamento · 1 parado<\/span>/);
+  assert.match(html, /rodando-titulo">Aguarda o merge do PR final da I-1<\/span>/);
 });
 
-test("rodando: o item na fila de sandbox livre, sem ticket, leva à demanda do Espaço", () => {
+test("agentes trabalhando: o item na fila de sandbox livre, sem ticket, leva à demanda do Espaço", () => {
   const html = inicio(dados(), agora, [
     { item: "I-206.R1", motivo: { tipo: "aguarda_sandbox_livre", posicao_na_fila: 1 } },
   ]);
   assert.match(
     html,
-    /href="\/demandas\/I-206">\s*<span class="pill pill-neutro">parado<\/span>\s*<span class="id">I-206<\/span>/,
+    /<a class="rodando-linha parado" href="\/demandas\/I-206">\s*<span class="rodando-ponto" aria-hidden="true"><\/span>\s*<span class="id">I-206\.R1<\/span>/,
   );
-  assert.match(html, /<span class="mono">I-206\.R1<\/span> — Aguarda sandbox livre: 1\.º na fila<\/span>/);
+  assert.match(html, /rodando-titulo">Aguarda sandbox livre: 1\.º na fila<\/span>/);
 });
 
 test("board: o cartão na coluna do estado, com o ticket em curso e as marcas de execução, espera e bloqueio", () => {
@@ -300,6 +328,7 @@ test("board: o cartão na coluna do estado, com o ticket em curso e as marcas de
       aguarda: [
         pendencia("item_bloqueado", { item: "I-206.T3", rodada: "I-206.R2" }),
         pendencia("gate_humano", { item: "I-206.R1", rodada: "I-206.R1" }),
+        pendencia("revisao_parada", { item: "I-209", demanda: "I-209", fase: "encerramento" }),
       ],
       rodando: [sessao()],
       board: [
@@ -346,13 +375,12 @@ test("board: o cartão na coluna do estado, com o ticket em curso e as marcas de
     gate,
     /<span class="pill pill-neutro"><span>bloqueada por <span class="mono">I-206<\/span>, <span class="mono">I-205<\/span><\/span>/,
   );
-  // O endereço no título do cartão não quebra no hífen.
   assert.match(
     inicio(dados({ board: [cartao({ titulo: "Corrigir I-206.R1 & I-7" })] }), agora, []),
     /cartao-titulo">Corrigir <span class="endereco">I-206\.R1<\/span> &#38; <span class="endereco">I-7<\/span><\/div>/,
   );
   const revisao = coluna(html, "Revisão da demanda");
-  assert.match(revisao, /<a class="cartao" href="\/demandas\/I-209">/);
-  assert.doesNotMatch(revisao, /cartao-marcas/);
+  assert.match(revisao, /<a class="cartao aguarda" href="\/demandas\/I-209">/);
+  assert.match(revisao, /<span class="pill pill-vermelha"><span>aguarda você · revisão parada<\/span>/);
   assert.equal(html.match(/coluna-vazia/g)?.length, 7);
 });
