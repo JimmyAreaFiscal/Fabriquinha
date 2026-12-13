@@ -11,6 +11,7 @@ import {
   carregarDemanda,
   concluirEncerramentoDaDemanda,
   prDaDemanda,
+  registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
@@ -78,7 +79,8 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou erro da hospedagem falha o ticket;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA e reprocessa a memória das
- *   personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão;
+ *   personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
+ *   branch da demanda: base avançada sem conflito volta ao `check_final`, com conflito cria o `resolver_conflito`;
  * - `limpeza`: sobras falham o ticket e só elas se repetem; sem sobras, grava as evidências e conclui a demanda.
  */
 export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
@@ -187,7 +189,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       return "parar";
     }
     if (leitura.estado !== "mergeado") {
-      devolverParaEspera();
+      await this.trazerBaseParaABranchDaDemanda(endereco, projeto, devolverParaEspera);
       return "parar";
     }
     const sha = existe(
@@ -205,6 +207,46 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     );
     await this.reprocessarMemoriaSemBloquear(endereco, projeto);
     return "seguir";
+  }
+
+  private async trazerBaseParaABranchDaDemanda(
+    endereco: Endereco,
+    projeto: ProjetoConduzido,
+    devolverParaEspera: () => void,
+  ): Promise<void> {
+    const { banco, relogio } = this.deps;
+    const { demanda_id } = endereco;
+    let atualizacao;
+    try {
+      ({ atualizacao } = await this.deps.repositorio.prepararEspaco(
+        projeto,
+        espacoDaDemanda(projeto, demanda_id, raizDo(banco)),
+        this.logDoEncerramento(demanda_id),
+        { atualizarComBase: true },
+      ));
+    } catch (erro) {
+      devolverParaEspera();
+      await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+      throw erro;
+    }
+    const resultado = existe(
+      atualizacao,
+      `a atualização da demanda ${demanda_id} com a base não devolveu resultado`,
+      "confira o repositório do projeto",
+    );
+    if (resultado.status === "conflito") {
+      registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
+    } else if (resultado.status === "atualizada") {
+      const sha = existe(
+        resultado.commitDoMerge,
+        `a atualização da demanda ${demanda_id} não informou o commit do merge`,
+        "confira a branch da demanda",
+      );
+      registrarBaseAtualizadaDoEncerramento(banco, demanda_id, { demanda_id, sha }, FABRIQUINHA, relogio);
+    } else {
+      devolverParaEspera();
+      await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+    }
   }
 
   private async reprocessarMemoriaSemBloquear(endereco: Endereco, projeto: ProjetoConduzido): Promise<void> {

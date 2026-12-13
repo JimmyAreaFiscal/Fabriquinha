@@ -397,8 +397,8 @@ export function semearDemandaConcluida(raiz: string): void {
   banco.close();
 }
 
-/** A I-218 em encerramento com o PR final verificado, à espera do merge humano na plataforma. */
-export function semearDemandaAguardandoMerge(raiz: string): void {
+/** A I-218 em encerramento com o PR final verificado, à espera do merge humano na plataforma; sem `aguardando`, é a base recém-atualizada, com os checks do PR por passar. */
+export function semearDemandaAguardandoMerge(raiz: string, aguardando = true): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   gravarAgregadoPronto(
     banco,
@@ -413,7 +413,7 @@ export function semearDemandaAguardandoMerge(raiz: string): void {
         branch: "fabriquinha/I-218",
         base: "main",
         sha_verificado: "abc123",
-        aguardando_merge_humano: true,
+        ...(aguardando && { aguardando_merge_humano: true as const }),
         limpeza_pendente: [],
       },
       pull_requests: [

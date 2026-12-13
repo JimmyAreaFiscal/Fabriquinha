@@ -6,7 +6,7 @@
  * intacta (I-368 CA-4).
  */
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -25,7 +25,9 @@ import { montarCicloDeVida } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { submeterEvidencia } from "../../src/modulos/ciclo_de_vida/processo/aplicacao/submissao_de_evidencia.ts";
 import { Endereco } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
-import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
+import { type Mensagem, montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
+import { emMarkdown } from "../../src/server/system/api/sessoes/markdown_da_conversa.ts";
+import { lerTextoTalvezComprimido } from "../../src/shared/infra/texto_comprimido.ts";
 import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../src/modulos/sessoes/chat/publico.ts";
 import { demandasDoCicloDeVida } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { createHash } from "node:crypto";
@@ -166,4 +168,61 @@ test("na subida, a saida das demandas terminais antigas some, o vídeo anexado c
   const segundaSubida: string[] = [];
   await subirOServico(banco, segundaSubida);
   assert.deepEqual(segundaSubida, []);
+});
+
+test("na subida, o transcript da demanda terminal perde o base64 e o chat e o historico.md ficam idênticos; o da em andamento fica", async () => {
+  const { banco, raiz } = abrirBanco();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "concluida"));
+  abrirExecucao(banco, "I-1", "e1");
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-2", "em_execucao"));
+  abrirExecucao(banco, "I-2", "e2");
+  const imagem = Buffer.from("screenshot-do-transcript");
+  const sha256 = createHash("sha256").update(imagem).digest("hex");
+  const mensagens = [
+    { type: "message", message: { role: "user", content: [{ type: "text", text: "veja a tela" }] } },
+    {
+      type: "message",
+      message: {
+        role: "toolResult",
+        toolName: "ler",
+        content: [
+          { type: "text", text: "tela capturada" },
+          { type: "image", data: imagem.toString("base64"), mimeType: "image/png" },
+        ],
+      },
+    },
+  ];
+  const gravarTranscript = (sessao: string) => {
+    const pasta = join(raiz, "sessoes", sessao);
+    mkdirSync(pasta, { recursive: true });
+    const arquivo = join(pasta, `2026-01-01T00-00-00-000Z_${sessao}.jsonl`);
+    writeFileSync(arquivo, `${mensagens.map((m) => JSON.stringify(m)).join("\n")}\n{"type":"message","mess`);
+    return arquivo;
+  };
+  const daTerminal = gravarTranscript("s-e1");
+  const daEmAndamento = gravarTranscript("s-e2");
+  const lerChatEHistorico = (sessao: string) => {
+    const conversa = montarSessoesDeAgente({ banco }).conversa(sessao);
+    const doChat = conversa.entradas.map((entrada) => (entrada as { message: Mensagem }).message);
+    const historico = doChat.flatMap((m) => emMarkdown(m, conversa.promptsDoPedido)).join("\n\n");
+    const semOConteudoDasImagens = JSON.stringify(doChat).replace(/"data":"[^"]*"/g, '"data":""');
+    return { doChat: semOConteudoDasImagens, historico };
+  };
+  const antes = lerChatEHistorico("s-e1");
+  assert.equal(antes.doChat.length > 0, true);
+
+  const log: string[] = [];
+  await subirOServico(banco, log);
+
+  assert.equal(existsSync(daTerminal), false);
+  assert.equal(existsSync(`${daTerminal}.zst`), true);
+  const descomprimido = lerTextoTalvezComprimido(daTerminal) ?? "";
+  assert.equal(descomprimido.includes(imagem.toString("base64")), false);
+  assert.match(descomprimido, new RegExp(`"data":"fabriquinha-arquivo:${sha256}"`));
+  assert.deepEqual(readFileSync(join(raiz, "arquivos", sha256.slice(0, 2), sha256)), imagem);
+  assert.deepEqual(lerChatEHistorico("s-e1"), antes);
+  assert.equal(existsSync(daEmAndamento), true);
+  assert.equal((lerTextoTalvezComprimido(daEmAndamento) ?? "").includes(imagem.toString("base64")), true);
+  assert.match(log[0] ?? "", /^faxina das demandas terminais: 1 demandas limpas \(I-1\), [1-9]\d* bytes liberados$/);
 });

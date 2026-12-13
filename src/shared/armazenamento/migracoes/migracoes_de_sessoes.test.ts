@@ -12,6 +12,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_ENTRADAS_DA_MEMORIA,
@@ -76,6 +77,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_PERSONA_NO_COMMIT,
       VERSAO_DA_MEMORIA_DA_PERSONA,
       VERSAO_DAS_ENTRADAS_DA_MEMORIA,
+      VERSAO_DA_IMAGEM_DA_CONVERSA,
       VERSAO_DO_FEEDBACK_NA_MEMORIA,
     ],
   );
@@ -241,7 +243,7 @@ test("a migração das entradas da memória cria entradas pendentes e reprocessa
 
 test("a migração do feedback preserva as entradas e passa a aceitar o feedback com o artefato, e só ele", () => {
   const banco = new DatabaseSync(":memory:");
-  migrarBancoDaFabriquinha(banco, VERSAO_DAS_ENTRADAS_DA_MEMORIA);
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_IMAGEM_DA_CONVERSA);
   const T = "2026-10-01T12:00:00.000Z";
   banco.exec(
     `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, em) VALUES (1, 'I-1', 'sucesso', '${T}')`,
@@ -280,5 +282,22 @@ test("a migração do feedback preserva as entradas e passa a aceitar o feedback
     banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'entrada_memoria_da_persona'").get()?.n,
     1,
   );
+  banco.close();
+});
+
+test("a migração da imagem da conversa registra cada imagem uma vez por sessão, com o SHA-256 completo", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_IMAGEM_DA_CONVERSA);
+  const sha256 = "a".repeat(64);
+  banco.exec(`INSERT INTO imagem_da_conversa VALUES ('pi-1', '${sha256}'), ('pi-2', '${sha256}')`);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO imagem_da_conversa VALUES ('pi-1', '${sha256}')`);
+  }, /UNIQUE constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO imagem_da_conversa VALUES ('pi-1', 'curto')");
+  }, /CHECK constraint failed/);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO imagem_da_conversa VALUES ('', '${sha256}')`);
+  }, /CHECK constraint failed/);
   banco.close();
 });

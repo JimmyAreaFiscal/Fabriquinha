@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { lstat, readdir, realpath, rm } from "node:fs/promises";
 import { join, sep } from "node:path";
-import { comprimirArquivo } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { comprimirArquivo } from "../../../../shared/infra/texto_comprimido.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 
 const PASTAS_QUE_PODEM_ABRIGAR_EXECUCOES = ["execucoes", "ambientes", "espacos"];

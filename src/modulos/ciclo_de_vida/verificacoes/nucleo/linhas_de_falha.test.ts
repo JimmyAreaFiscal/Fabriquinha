@@ -172,6 +172,31 @@ test("pytest: traz a linha FAILED inteira", () => {
   assert.deepEqual(linhasDeFalha(log), ["FAILED tests/test_y.py::test_z - AssertionError: assert 1 == 2"]);
 });
 
+test("log do GitHub Actions (--log-failed): ignora job, passo e data de cada linha e traz as falhas e os ##[error]", () => {
+  const linha = (texto: string) => `windows\tRun tests\t2026-12-13T10:00:00.1234567Z ${texto}`;
+  const log = [
+    linha("ℹ tests 2"),
+    linha("✖ failing tests:"),
+    linha("test at src/x.test.ts:12:3"),
+    linha("✖ confere o total (1.2ms)"),
+    linha("ℹ pass 1"),
+    linha("##[error]Process completed with exit code 1."),
+  ].join("\n");
+  assert.deepEqual(linhasDeFalha(log), [
+    "test at src/x.test.ts:12:3\n✖ confere o total (1.2ms)",
+    "Process completed with exit code 1.",
+  ]);
+});
+
+test("log do Azure DevOps: ignora a data de cada linha e traz as linhas ##[error], inclusive com BOM", () => {
+  const log = [
+    "### Run tests",
+    "﻿2026-12-13T10:00:00.1234567Z src/a.ts(3,5): error TS2322: tipo errado",
+    "2026-12-13T10:00:01.0000000Z ##[error]Cmd.exe exited with code '1'.",
+  ].join("\r\n");
+  assert.deepEqual(linhasDeFalha(log), ["src/a.ts(3,5): error TS2322: tipo errado", "Cmd.exe exited with code '1'."]);
+});
+
 test("formato não reconhecido devolve lista vazia", () => {
   assert.deepEqual(linhasDeFalha("test result: FAILED. 0 passed; 1 failed\r\nerror: test failed"), []);
 });

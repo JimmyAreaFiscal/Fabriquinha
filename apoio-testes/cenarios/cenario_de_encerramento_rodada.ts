@@ -55,6 +55,7 @@ interface Opcoes {
   /** Um `encerrar_rodada` anterior da rodada que já registrou o PR 1. */
   anterior?: boolean;
   descricao?: string;
+  hospedagem?: "github" | "azure-devops";
 }
 
 /** Projeto `loja`, demanda I-206 em execução com a rodada 2 em encerramento, os T3 e T4 commitados e registrados. */
@@ -66,6 +67,7 @@ export async function cenario({
   semTicketEncerrar = false,
   anterior = false,
   descricao = "d",
+  hospedagem: tipoDaHospedagem = "github",
 }: Opcoes = {}) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
@@ -75,7 +77,7 @@ export async function cenario({
     branch_base: "integracao",
     chave_sonarqube: "k",
     raiz_git: c.repo,
-    hospedagem: "github",
+    hospedagem: tipoDaHospedagem,
     etapas: [],
     verificacoes: {
       preparacao: [comandoQueSaiComCodigo(0)],

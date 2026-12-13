@@ -85,6 +85,7 @@ export {
   devolverTicketAoAgente,
   ensaiarConclusaoDaSessaoDeAjustes,
   falharTicketEmExecucao,
+  registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
   registrarCorrecoesDaRodada,
   registrarFalhaDoEncerramento,

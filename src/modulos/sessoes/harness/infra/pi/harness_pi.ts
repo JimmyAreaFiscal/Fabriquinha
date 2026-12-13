@@ -2,19 +2,39 @@
  * O harness pi (F4 §6.1): o binário, a linha de comando e o ambiente de cada modo, o lançamento em modo RPC com o
  * framing do stdout e a parada do grupo de processos, a consulta sem ferramentas, a lista de modelos e o arquivo da sessão.
  */
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { z } from "zod";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { executar } from "../../../../../shared/infra/processo.ts";
+import {
+  comprimirArquivo,
+  gravarSincronizado,
+  lerTextoTalvezComprimido,
+} from "../../../../../shared/infra/texto_comprimido.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { ambienteSemCredenciais, chavesDeProvedorDoLlm } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 import { type Ambiente } from "../../../../ambiente/publico.ts";
 import type { Effort, Modelo, PrecoDoModelo } from "../../../modelos/publico.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
-import type { Harness, LancamentoDoTicket, ProcessoDoAgente, RespostaDaConsulta } from "../../nucleo/harness.ts";
+import type {
+  ConversaCompactada,
+  Harness,
+  LancamentoDoTicket,
+  ProcessoDoAgente,
+  RespostaDaConsulta,
+} from "../../nucleo/harness.ts";
 import type { LinhaDeUso } from "../../nucleo/uso.ts";
 import { type RegistroDoPi, traduzirEventoDoPi } from "./eventos_do_pi.ts";
 import { lerUsoDoPi } from "./leitor_de_uso_pi.ts";
@@ -101,12 +121,52 @@ function objetoJson(linha: string): RegistroDoPi | undefined {
 
 /** O Uso de todos os arquivos do diretório de sessão (o pi só grava os `.jsonl` dela), sem janela: a consulta é um Trabalho só. */
 function usoDaSessaoEm(dir: string): LinhaDeUso[] {
-  return readdirSync(dir).flatMap((nome) => lerUsoDoPi(readFileSync(join(dir, nome), "utf8"), 0, Infinity));
+  return arquivosJsonlEm(dir).flatMap((nome) => {
+    const texto = lerTextoTalvezComprimido(join(dir, nome));
+    return texto === undefined ? [] : lerUsoDoPi(texto, 0, Infinity);
+  });
 }
 
-/** Os arquivos `<instante>_<sessaoPi>.jsonl` de `dir`; `dir` sem a pasta não tem nenhum. */
+/** Os arquivos `<instante>_<sessaoPi>.jsonl[.zst]` de `dir`; `dir` sem a pasta não tem nenhum. */
+const arquivosJsonlEm = (dir: string): string[] =>
+  existsSync(dir)
+    ? [...new Set(readdirSync(dir).map((nome) => nome.replace(/\.zst$/, "")))].filter((nome) => nome.endsWith(".jsonl"))
+    : [];
+
 const arquivosDaSessaoEm = (dir: string, sessaoPi: string): string[] =>
-  existsSync(dir) ? readdirSync(dir).filter((nome) => nome.endsWith(`_${sessaoPi}.jsonl`)) : [];
+  arquivosJsonlEm(dir).filter((nome) => nome.endsWith(`_${sessaoPi}.jsonl`));
+
+const PREFIXO_DA_IMAGEM_GUARDADA = "fabriquinha-arquivo:";
+
+/**
+ * Troca, em `valor` e em tudo o que ele contém, o base64 de cada bloco `type: "image"` pela referência ao SHA-256 que
+ * `guardarImagem` devolve, e põe cada SHA-256 citado em `referencias`. Devolve se trocou alguma.
+ */
+function trocarImagensPorReferencias(
+  valor: unknown,
+  guardarImagem: (bytes: Buffer, mimeType: string) => string,
+  referencias: Set<string>,
+): boolean {
+  if (typeof valor !== "object" || valor === null) return false;
+  const bloco = valor as Record<string, unknown>;
+  if (bloco.type === "image" && typeof bloco.data === "string") {
+    if (bloco.data.startsWith(PREFIXO_DA_IMAGEM_GUARDADA)) {
+      referencias.add(bloco.data.slice(PREFIXO_DA_IMAGEM_GUARDADA.length));
+      return false;
+    }
+    const sha256 = guardarImagem(
+      Buffer.from(bloco.data, "base64"),
+      typeof bloco.mimeType === "string" ? bloco.mimeType : "",
+    );
+    referencias.add(sha256);
+    bloco.data = `${PREFIXO_DA_IMAGEM_GUARDADA}${sha256}`;
+    return true;
+  }
+  return Object.values(bloco).reduce<boolean>(
+    (trocou, filho) => trocarImagensPorReferencias(filho, guardarImagem, referencias) || trocou,
+    false,
+  );
+}
 
 /** Como a consulta roda o pi: `executar` do host; os testes trocam. */
 type RodarComando = typeof executar;
@@ -375,12 +435,40 @@ export class HarnessPi implements Harness {
         "deixe só o arquivo da sessão e apague as cópias",
       );
     }
-    return achados[0];
+    return achados[0]?.replace(/\.zst$/, "");
   }
 
   /** F6 §3: o Uso do JSONL da sessão na janela `[inicio, fim]`. */
   lerUsoDaSessao(raiz: string, sessao: string, inicio: number, fim: number): LinhaDeUso[] {
     const arquivo = this.arquivoDaSessao(raiz, sessao);
-    return arquivo ? lerUsoDoPi(readFileSync(arquivo, "utf8"), inicio, fim) : [];
+    const texto = arquivo ? lerTextoTalvezComprimido(arquivo) : undefined;
+    return texto === undefined ? [] : lerUsoDoPi(texto, inicio, fim);
+  }
+
+  /**
+   * Reescreve o JSONL com as imagens trocadas por referência, trocando o arquivo por rename (as imagens já estão
+   * guardadas antes), e só então o comprime: uma interrupção deixa um JSONL válido, com base64 ou com referências.
+   */
+  compactarConversa(
+    raiz: string,
+    sessao: string,
+    guardarImagem: (bytes: Buffer, mimeType: string) => string,
+  ): ConversaCompactada {
+    const arquivo = this.arquivoDaSessao(raiz, sessao);
+    if (!arquivo || !existsSync(arquivo)) return { referencias: [], bytesLiberados: 0 };
+    const bytesDoOriginal = statSync(arquivo).size;
+    const referencias = new Set<string>();
+    const linhas = readFileSync(arquivo, "utf8")
+      .split("\n")
+      .map((linha) => {
+        const registro = objetoJson(linha);
+        if (!registro || !trocarImagensPorReferencias(registro, guardarImagem, referencias)) return linha;
+        return JSON.stringify(registro);
+      });
+    const temporario = `${arquivo}.compactando`;
+    gravarSincronizado(temporario, Buffer.from(linhas.join("\n")));
+    renameSync(temporario, arquivo);
+    comprimirArquivo(arquivo);
+    return { referencias: [...referencias], bytesLiberados: bytesDoOriginal - statSync(`${arquivo}.zst`).size };
   }
 }

@@ -416,15 +416,28 @@ test("a integração à espera do merge humano: o passo e o link do PR, sem pedi
       encerramento: {
         passos: passos(true, true, false),
         limpeza_pendente: [],
-        aguardando_merge: { url: "https://pr/9" },
+        aguardando_merge: { url: "https://pr/9", ticket: "I-206.T8" },
       },
     }),
   );
   assert.match(
     html,
-    /Integração<\/span><span class="pill pill-aguarda">Aguardando você<\/span><span class="dm-texto"><a class="link" href="https:\/\/pr\/9" target="_blank" rel="noopener">aprove e integre o PR final na plataforma ↗/,
+    /Integração<\/span><span class="pill pill-aguarda">Aguardando você<\/span><span class="dm-texto"><a class="link" href="https:\/\/pr\/9" target="_blank" rel="noopener">aprove e integre o PR final na plataforma ↗<\/a> · <button type="button" class="btn btn-pequeno" data-acao="executar" data-caminho="\/api\/demandas\/tickets\/I-206\.T8\/executar">Atualizar<\/button>/,
   );
   assert.doesNotMatch(html, /Executar agora/);
+});
+
+test("o botão Atualizar não aparece com a verificação falha nem com a integração feita (CA-2)", () => {
+  for (const encerramento of [
+    {
+      passos: passos(false, false, false),
+      limpeza_pendente: [],
+      falha: { etapa: "check_final" as const, motivo: "check falho" },
+    },
+    { passos: passos(true, true, true), limpeza_pendente: [] },
+  ]) {
+    assert.doesNotMatch(pagina(dadosDaPagina({ encerramento })), /Atualizar/);
+  }
 });
 
 test("Cancelar só abre a confirmação, que lista as dependentes que vão junto (CA-27)", () => {

@@ -170,7 +170,7 @@ async function prepararOAgente(
       anexos.map((a) => a.sha256),
     ),
   );
-  const logsCopiadosParaAExecucao = opcoes.retomada ? copiarLogsDaDevolucaoParaExecucao(raiz, c.ref, dir) : [];
+  const logsCopiadosParaAExecucao = copiarLogsDaDevolucaoParaExecucao(raiz, c.ref, dir);
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const personaDoAuditor = encontrado(

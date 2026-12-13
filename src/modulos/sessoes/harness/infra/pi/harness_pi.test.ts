@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -17,6 +18,8 @@ import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { createHash } from "node:crypto";
+import { comprimirArquivo, lerTextoTalvezComprimido } from "../../../../../shared/infra/texto_comprimido.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
 import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
@@ -363,7 +366,9 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
     (codigo: number | null): typeof executar =>
     (_comando, args, opcoes) => {
       chamadas.push({ args, env: opcoes?.env ?? {} });
-      writeFileSync(join(args[args.indexOf("--session-dir") + 1] ?? "", "consulta.jsonl"), sessao + "\n");
+      const dirDaSessao = args[args.indexOf("--session-dir") + 1] ?? "";
+      writeFileSync(join(dirDaSessao, "consulta.jsonl"), sessao + "\n");
+      symlinkSync("inexistente.jsonl", join(dirDaSessao, "ausente.jsonl"));
       return Promise.resolve({ codigo, saida: "resposta", erro: "", limiteEstourado: false });
     };
   try {
@@ -431,6 +436,18 @@ test("a sessão tem pasta própria, e o core a acha pelo caminho de sempre mesmo
     join(raiz, "sessoes", "s-7", "2026-10-11T00-00-00-000Z_s-7.jsonl"),
   );
   assert.equal(harness.pastaDaSessao(raiz, "s-7"), join(raiz, "sessoes", "s-7"));
+});
+
+test("arquivoDaSessao: localiza o nome lógico de transcripts .jsonl.zst", () => {
+  const raiz = join(base, "sessoes-comprimidas");
+  const dir = join(raiz, "sessoes", "s-10");
+  mkdirSync(dir, { recursive: true });
+  const arquivo = join(dir, "2026-10-11T00-00-00-000Z_s-10.jsonl");
+  writeFileSync(arquivo, "{}");
+  comprimirArquivo(arquivo);
+  writeFileSync(arquivo, "{}");
+  assert.equal(harness.arquivoDaSessao(raiz, "s-10"), arquivo);
+  assert.deepEqual(harness.lerUsoDaSessao(raiz, "s-10", 0, Infinity), []);
 });
 
 test("a sessão que já nasceu solta em sessoes/ (antes da pasta própria) continua lá, para o pi retomá-la", () => {
@@ -509,6 +526,31 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
   }
 });
 
+test("lerUsoDaSessao: lê o Uso de um JSONL comprimido", () => {
+  const raiz = join(base, "uso-comprimido-da-sessao");
+  const dir = join(raiz, "sessoes", "s-11");
+  mkdirSync(dir, { recursive: true });
+  const arquivo = join(dir, "2026-10-11T00-00-00-000Z_s-11.jsonl");
+  writeFileSync(
+    arquivo,
+    JSON.stringify({
+      type: "message",
+      timestamp: "2026-10-11T00:00:00.000Z",
+      message: {
+        role: "assistant",
+        provider: "p",
+        model: "m",
+        usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: { total: 0.5 } },
+      },
+    }),
+  );
+  comprimirArquivo(arquivo);
+  assert.deepEqual(
+    harness.lerUsoDaSessao(raiz, "s-11", 0, Infinity).map((linha) => linha.chamadas),
+    [1],
+  );
+});
+
 test("lerUsoDaSessao: o Uso do JSONL da sessão na janela, e nenhum sem o arquivo", () => {
   const raiz = join(base, "uso-da-sessao");
   assert.deepEqual(harness.lerUsoDaSessao(raiz, "s-1", 0, Infinity), []);
@@ -532,4 +574,67 @@ test("lerUsoDaSessao: o Uso do JSONL da sessão na janela, e nenhum sem o arquiv
     harness.lerUsoDaSessao(raiz, "s-1", Date.parse("2026-10-11T12:00:00.000Z"), Infinity).map((l) => l.chamadas),
     [1],
   );
+});
+
+test("compactarConversa: troca o base64 pela referência ao SHA-256, guarda o binário, comprime e mantém a linha incompleta", () => {
+  const raiz = join(base, "compactar-conversa");
+  const pasta = join(raiz, "sessoes", "s-1");
+  mkdirSync(pasta, { recursive: true });
+  const arquivo = join(pasta, "2026-10-11T00-00-00-000Z_s-1.jsonl");
+  const binario = Buffer.from("conteudo-da-imagem");
+  const sha256 = createHash("sha256").update(binario).digest("hex");
+  const texto = { type: "text", text: "olá" };
+  const imagem = { type: "image", data: binario.toString("base64"), mimeType: "image/png" };
+  const linhaSemImagem = JSON.stringify({ type: "message", message: { role: "user", content: [texto] } });
+  const linhaComImagem = JSON.stringify({ type: "message", message: { role: "toolResult", content: [texto, imagem] } });
+  const linhaIncompleta = '{"type":"message","message":{"role":"assi';
+  writeFileSync(arquivo, [linhaSemImagem, "lixo", linhaComImagem, linhaIncompleta].join("\n"));
+  const guardadas: { bytes: Buffer; mimeType: string }[] = [];
+
+  const { referencias, bytesLiberados } = harness.compactarConversa(raiz, "s-1", (bytes, mimeType) => {
+    guardadas.push({ bytes, mimeType });
+    return createHash("sha256").update(bytes).digest("hex");
+  });
+
+  assert.deepEqual(guardadas, [{ bytes: binario, mimeType: "image/png" }]);
+  assert.deepEqual(referencias, [sha256]);
+  assert.ok(bytesLiberados !== 0);
+  assert.deepEqual(readdirSync(pasta), ["2026-10-11T00-00-00-000Z_s-1.jsonl.zst"]);
+  const linhas = lerTextoTalvezComprimido(arquivo)?.split("\n");
+  const referenciada = { ...imagem, data: `fabriquinha-arquivo:${sha256}` };
+  assert.deepEqual(linhas, [
+    linhaSemImagem,
+    "lixo",
+    JSON.stringify({ type: "message", message: { role: "toolResult", content: [texto, referenciada] } }),
+    linhaIncompleta,
+  ]);
+  assert.deepEqual(
+    harness.compactarConversa(raiz, "s-1", () => assert.fail("já compactada")),
+    {
+      referencias: [],
+      bytesLiberados: 0,
+    },
+  );
+});
+
+test("compactarConversa: sem arquivo não faz nada; mantém a referência que já existe e imagem sem mimeType", () => {
+  const raiz = join(base, "compactar-conversa-sem-mime");
+  assert.deepEqual(
+    harness.compactarConversa(raiz, "s-2", () => assert.fail("sem arquivo")),
+    {
+      referencias: [],
+      bytesLiberados: 0,
+    },
+  );
+  const pasta = join(raiz, "sessoes", "s-2");
+  mkdirSync(pasta, { recursive: true });
+  const jaGuardada = JSON.stringify({
+    type: "image",
+    data: `fabriquinha-arquivo:${"a".repeat(64)}`,
+    mimeType: "image/png",
+  });
+  const semMime = JSON.stringify({ type: "image", data: "AAAA" });
+  writeFileSync(join(pasta, "2026-10-11T00-00-00-000Z_s-2.jsonl"), [jaGuardada, semMime].join("\n"));
+  const { referencias } = harness.compactarConversa(raiz, "s-2", (_bytes, mimeType) => `b${mimeType}`);
+  assert.deepEqual(referencias, ["a".repeat(64), "b"]);
 });
