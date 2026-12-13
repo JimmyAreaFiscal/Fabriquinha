@@ -94,6 +94,8 @@ function novoCenario() {
 const versaoRegistrada = (banco: ReturnType<typeof novoCenario>["banco"], execucaoId: string, nome: string) =>
   listarSkillsDaExecucao(banco, execucaoId).find((skill) => skill.nome === nome);
 
+const INSTANTE_DA_VERSAO = "2026-01-01T10:00:00.000Z";
+
 test("embutida: copia a pasta da skill declarada na etapa e registra o SHA-256 da pasta; etapa sem skills não entrega nada", async () => {
   const { banco, entregar } = novoCenario();
   const doPacote = await lerSkillsEmbutidas();
@@ -196,8 +198,8 @@ test("pasta: cada execução registra o SHA-256 atual da pasta, e a edição che
 
 test("conteúdo: entrega a última versão salva e registra o SHA-256 dela", async () => {
   const { banco, entregar } = novoCenario();
-  criarSkillDeConteudo(banco, skillMd("checklist-pr", "um"), []);
-  const dois = salvarConteudoDaSkill(banco, "checklist-pr", skillMd("checklist-pr", "dois"));
+  criarSkillDeConteudo(banco, skillMd("checklist-pr", "um"), [], INSTANTE_DA_VERSAO);
+  const dois = salvarConteudoDaSkill(banco, "checklist-pr", skillMd("checklist-pr", "dois"), INSTANTE_DA_VERSAO);
   acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "checklist-pr");
 
   const { entregues } = await entregar("E-1", "a", "implementar");
@@ -213,8 +215,8 @@ test("conteúdo: entrega a última versão salva e registra o SHA-256 dela", asy
 
 test("atribuição: o projeto que retira e acrescenta recebe o seu conjunto, e o outro segue o padrão global", async () => {
   const { banco, entregar } = novoCenario();
-  criarSkillDeConteudo(banco, skillMd("revisao-sql"), []);
-  criarSkillDeConteudo(banco, skillMd("estilo-da-casa"), []);
+  criarSkillDeConteudo(banco, skillMd("revisao-sql"), [], INSTANTE_DA_VERSAO);
+  criarSkillDeConteudo(banco, skillMd("estilo-da-casa"), [], INSTANTE_DA_VERSAO);
   acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
   ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "implementar", nome: "revisao-sql", acao: "retira" });
   ajustarSkillDaEtapaNoProjeto(banco, {
@@ -248,7 +250,7 @@ test("atribuição: o projeto que retira e acrescenta recebe o seu conjunto, e o
 
 test("git inacessível: lança ErroDeSkillInacessivel com o nome e a URL, e não registra nenhuma skill da execução", async () => {
   const { banco, entregar } = novoCenario();
-  criarSkillDeConteudo(banco, skillMd("checklist-pr"), []);
+  criarSkillDeConteudo(banco, skillMd("checklist-pr"), [], INSTANTE_DA_VERSAO);
   acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "checklist-pr");
   const url = join(base, "repositorio-que-nao-existe");
   instalarSkillDoGit(

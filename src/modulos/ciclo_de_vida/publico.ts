@@ -50,6 +50,7 @@ export {
   instalarSkillDaPasta,
   instalarSkillDoGit,
   lerAtribuicaoGravadaDaEtapa,
+  lerDescricaoDaSkillDoGitEmCache,
   lerSkillDaPasta,
   lerSkillInstalada,
   lerSkillsEmbutidas,

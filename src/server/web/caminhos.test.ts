@@ -15,8 +15,7 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
   assert.deepEqual(rotear("/ambientes"), { pagina: "ambientes", params: {} });
   assert.deepEqual(rotear("/sessions/abc"), { pagina: "chat", params: { sessao: "abc" } });
   assert.deepEqual(rotear("/config"), { pagina: "configuracao", params: {} });
-  // As páginas do fluxo legado saíram: a página da demanda antiga e a Auditoria (CA-4), e a Simulação e a Avaliação (ticket 02). `/demandas` só redireciona ao Início (app.ts).
-  // O segmento legado é montado por concatenação para o `grep` de nomes legados (CA-2) não achá-lo.
+  assert.deepEqual(rotear("/skills"), { pagina: "skills", params: {} });
   const urlLegadaDaIssue = `/projects/loja/${"iss" + "ues"}/I-3`;
   for (const legado of [
     "/demandas",
@@ -28,6 +27,7 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
     "/evaluations",
     "/evaluations/a",
     "/nada",
+    "/skills/x",
   ])
     assert.equal(rotear(legado), undefined);
 });

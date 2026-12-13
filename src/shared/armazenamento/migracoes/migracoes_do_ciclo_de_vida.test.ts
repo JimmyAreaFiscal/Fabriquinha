@@ -1,7 +1,7 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
  * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
- * do catálogo de skills e recusa origem e versão inválidas.
+ * do catálogo de skills e recusa origem e versão inválidas. A 67 dá a data de gravação às versões de conteúdo.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66],
+    [52, 66, 67],
   );
   banco.close();
 });
@@ -71,7 +71,7 @@ test("a 66 cria as tabelas do catálogo de skills", () => {
     "skill_padrao_etapa",
     "versao_skill_conteudo",
   ]);
-  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 66);
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 67);
   banco.close();
 });
 
@@ -97,7 +97,7 @@ test("a 66 recusa versão de conteúdo e SHA-256 inválidos", () => {
   const banco = bancoComSkills();
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('checklist-pr', 'conteudo')");
   const inserir = banco.prepare(
-    "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256) VALUES (?, ?, ?, ?)",
+    "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em) VALUES (?, ?, ?, ?, '2026-01-01T00:00:00.000Z')",
   );
   inserir.run("checklist-pr", 1, "SKILL.md", "a".repeat(64));
   assert.throws(() => inserir.run("checklist-pr", 0, "SKILL.md", "a".repeat(64)), /CHECK/);
@@ -129,5 +129,24 @@ test("a 66 recusa etapa e ação inválidas nas atribuições e versão vazia no
       "INSERT INTO skill_execucao (execucao_id, skill_nome, origem, versao) VALUES ('E-1', 'checklist-pr', 'conteudo', '')",
     );
   }, /CHECK/);
+  banco.close();
+});
+
+test("a 67 dá às versões de conteúdo já salvas o instante da migração e exige a data nas novas", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 66);
+  banco.exec("INSERT INTO skill (nome, origem) VALUES ('checklist-pr', 'conteudo')");
+  banco.exec(
+    `INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256)
+       VALUES ('checklist-pr', 1, 'SKILL.md', '${"a".repeat(64)}')`,
+  );
+  const antes = Date.now();
+
+  migrarBancoDaFabriquinha(banco, 67);
+
+  const { salva_em } = banco.prepare("SELECT salva_em FROM versao_skill_conteudo").get() as { salva_em: string };
+  assert.match(salva_em, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+  assert.ok(Date.parse(salva_em) >= antes - 1000);
   banco.close();
 });

@@ -3978,3 +3978,52 @@ svg.barras :not(.hit) {
 .dialogo-pastas [hidden] {
   display: none;
 }
+.skills-grade {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.skills-grade th,
+.skills-grade td {
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.skills-grade th:first-child,
+.skills-grade td:first-child {
+  text-align: left;
+}
+.skills-grade input:disabled {
+  cursor: not-allowed;
+}
+.skills-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.skills-editor textarea {
+  min-height: 320px;
+  padding: var(--s-3);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  resize: vertical;
+}
+.marca-herdada,
+.marca-embutida {
+  display: inline-block;
+  padding: 0 var(--s-2);
+  font-size: var(--fs-xs);
+  border-radius: var(--r-sm);
+}
+.marca-herdada {
+  color: var(--claimed);
+  background: var(--claimed-bg);
+}
+.marca-embutida {
+  color: var(--muted);
+  background: var(--surface-2);
+}

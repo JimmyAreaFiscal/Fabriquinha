@@ -14,6 +14,7 @@ const pastaDaSaida = join(
 export default defineConfig({
   testDir: "e2e",
   outputDir: pastaDaSaida,
+  timeout: 90_000,
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",

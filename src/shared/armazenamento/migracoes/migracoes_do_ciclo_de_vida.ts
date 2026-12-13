@@ -17,6 +17,8 @@ INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
 
 const VERSAO_DO_CATALOGO_DE_SKILLS = 66;
 
+const VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL = 67;
+
 const ETAPAS_COM_SKILLS = `'planejar','implementar','revisar_rodada','encerrar_rodada','ajustar_resultado','revisar_demanda','encerrar_demanda','resolver_conflito'`;
 
 /**
@@ -67,11 +69,21 @@ CREATE TABLE skill_execucao (
   );
 `;
 
+/**
+ * A migração 67, do Ciclo de Vida: cada versão salva de uma skill de conteúdo guarda o instante em que foi salva
+ * (`salva_em`, ISO). As versões que já existiam recebem o instante da migração.
+ */
+const MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL = `
+ALTER TABLE versao_skill_conteudo ADD COLUMN salva_em TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z' CHECK (length(salva_em) > 0);
+UPDATE versao_skill_conteudo SET salva_em = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
   migracoes: [
     { versao: 52, migracao: MIGRACAO_52_ESTADO_DO_PROCESSO },
     { versao: VERSAO_DO_CATALOGO_DE_SKILLS, migracao: MIGRACAO_DO_CATALOGO_DE_SKILLS },
+    { versao: VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL, migracao: MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL },
   ],
 };
