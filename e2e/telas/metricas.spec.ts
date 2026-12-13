@@ -1,18 +1,10 @@
-import type { Page } from "@playwright/test";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, SECOES_DE_ETAPA, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 
 /** O agora do navegador, fixo em outubro de 2026: o mês corrente é M0, e o período padrão vai de nov/25 a out/26. */
 const AGORA = new Date(2026, 9, 15, 12, 0);
 const [M2, M1, M0] = ["2026-08", "2026-09", "2026-10"];
-
-/** Abre os detalhes do mês, se ainda fechados, e escolhe a aba. */
-async function abrirAba(pagina: Page, aba: string): Promise<void> {
-  const detalhes = pagina.locator("[data-detalhes]");
-  if ((await detalhes.getAttribute("aria-expanded")) === "false") await detalhes.click();
-  await pagina.getByRole("tab", { name: aba }).click();
-  await expect(pagina.getByRole("tab", { name: aba })).toHaveAttribute("aria-selected", "true");
-}
 
 /** O dia 1º do mês ao meio-dia, no fuso local (o do serviço), como o banco grava: em UTC. */
 const em = (mes: string) => new Date(`${mes}-01T12:00:00`).toISOString();
@@ -86,7 +78,7 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
   await pagina.getByRole("button", { name: "ver gráfico" }).click();
   await expect(colunas).toHaveCount(3);
 
-  await abrirAba(pagina, "Por demanda");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   const demandas = pagina.locator(".tabela-demandas");
   await expect(demandas.locator("tbody tr")).toHaveCount(2);
   await expect(demandas.locator('tbody tr:has-text("I-1")')).toContainText(
@@ -160,7 +152,7 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   semearMetricasDeSucesso(fabriquinha.raiz);
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAba(pagina, "Por etapa");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por etapa");
 
   await expect(pagina.locator("section.etapa-metricas")).toHaveCount(SECOES_DE_ETAPA.length);
   const secao = (titulo: string) => pagina.getByRole("region", { name: titulo, exact: true });
@@ -200,7 +192,7 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   await expect(pagina.getByText("3 reprovações", { exact: true }).first()).toBeVisible();
   await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
 
-  await abrirAba(pagina, "Por demanda");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   const colunaReprovacoes = pagina.locator(".tabela-demandas th", { hasText: /^Reprovações/ });
   const posicao = await colunaReprovacoes.evaluate((th) => [...(th.parentElement?.children ?? [])].indexOf(th));
   await expect(pagina.locator(".tabela-demandas tbody tr", { hasText: "I-1" }).locator("td").nth(posicao)).toHaveText(
@@ -242,9 +234,9 @@ test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo tex
   await pagina.goto(`${fabriquinha.base}/metrics`);
   const texto = "≥ US$ 4,20 (1 sessão sem custo)";
   await expect(pagina.locator('[data-metrica="custo"] .kpi-valor')).toHaveText(texto);
-  await abrirAba(pagina, "Por nível");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
-  await abrirAba(pagina, "Por demanda");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
   await expect(pagina.getByText("custo incompleto")).toHaveCount(0);
 });
@@ -283,16 +275,16 @@ test("o custo estimado pelo catálogo: marcado no card, na Etapa, no nível, no 
   const card = pagina.locator('[data-metrica="custo"] .kpi-valor');
   await expect(card).toHaveText(texto);
   await expect(card.locator("small.estimado")).toHaveText("(estimado em 1 sessão)");
-  await abrirAba(pagina, "Por nível");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
   await expect(
     pagina.getByText(
       "estimado: o pi não informou o custo de 1 sessão; ele foi estimado pelo preço do catálogo de modelos.",
     ),
   ).toBeVisible();
-  await abrirAba(pagina, "Por demanda");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
-  await abrirAba(pagina, "Por modelo");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por modelo");
   const haiku = pagina.locator(".lista-de-modelos .uso-modelo", { hasText: "claude-haiku-5-5" });
   await expect(haiku.locator(".vals b")).toHaveText("US$ 3,00 estimado");
   await expect(
@@ -368,6 +360,6 @@ test("cards do mês: cada legenda inteira ao lado do valor e nenhum card órfão
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await pagina.locator(".kpis").screenshot({ path: info.outputPath(`cards-${String(largura)}.png`) });
   }
-  await abrirAba(pagina, "Outros indicadores");
+  await abrirAbaDosDetalhesDoMes(pagina, "Outros indicadores");
   await expect(pagina.locator('[data-metrica="alteracoes"]')).toContainText("24.929 de 289.424 adicionadas");
 });

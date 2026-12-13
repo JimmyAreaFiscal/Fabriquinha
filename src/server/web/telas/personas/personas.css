@@ -132,6 +132,10 @@
 }
 .abas-da-persona {
   margin-bottom: 0;
+  overflow-x: auto;
+}
+.abas-da-persona > button {
+  white-space: nowrap;
 }
 
 .conteudo-da-aba {
@@ -275,4 +279,23 @@
 }
 .formulario-da-persona .rodape-form {
   justify-content: flex-end;
+}
+
+@container pagina (max-width: 652px) {
+  .lista-de-personas {
+    min-width: 0;
+    max-width: none;
+  }
+  .topo-da-persona {
+    padding: var(--s-5) var(--s-4) 0;
+  }
+  .conteudo-da-aba {
+    padding: var(--s-4);
+  }
+  .formulario-da-persona {
+    padding: var(--s-4);
+  }
+  .abas-da-persona {
+    gap: var(--s-5);
+  }
 }

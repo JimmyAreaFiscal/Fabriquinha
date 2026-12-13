@@ -4,6 +4,7 @@
  */
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 
 /** O agora do navegador, fixo em outubro de 2026; os dados semeados são do mês corrente. */
 const AGORA = new Date(2026, 9, 15, 12, 0);
@@ -66,6 +67,7 @@ test("remover: cancelar não apaga; confirmar tira o projeto de todas as telas e
   await expect(pagina.locator('[data-f="projeto"] option[value="outro"]')).toHaveCount(1);
   await pagina.goto(`${fabriquinha.base}/metrics`);
   await expect(pagina.getByLabel("Projeto", { exact: true }).locator('option[value="demo"]')).toHaveCount(0);
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.locator(".tabela-demandas tfoot")).toContainText("US$ 10,00");
   expect((await pagina.request.get(`${fabriquinha.base}/api/projetos/demo`)).status()).toBe(404);
 });

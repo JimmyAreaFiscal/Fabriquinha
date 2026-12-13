@@ -252,7 +252,11 @@ async function medirACaixa(pagina: Page): Promise<MedidasDaCaixa> {
       const percurso = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
       for (let no = percurso.nextNode(); no; no = percurso.nextNode()) {
         if (!no.parentElement) continue;
-        if (contexto) contexto.font = getComputedStyle(no.parentElement).font;
+        const estiloDoTexto = getComputedStyle(no.parentElement);
+        if (contexto) {
+          contexto.font = estiloDoTexto.font;
+          contexto.textRendering = estiloDoTexto.textRendering === "geometricprecision" ? "geometricPrecision" : "auto";
+        }
         for (const palavra of (no.textContent ?? "").split(/[\s-]+/).filter(Boolean))
           maior = Math.max(maior, contexto?.measureText(palavra).width ?? 0);
       }

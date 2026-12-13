@@ -471,7 +471,10 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
 
     await secao.getByRole("link", { name: "Abrir a sessão →" }).click();
     const dialogo = pagina.locator("form.dialogo-ext");
-    await expect(dialogo).toContainText("Qual ordem os cupons devem ter?");
+    await expect(pagina.locator("[data-conversa] .pergunta-do-agente").last()).toHaveText(
+      "Qual ordem os cupons devem ter?",
+    );
+    await expect(dialogo.getByRole("button", { name: "Validade mais próxima" })).toBeVisible();
     const chat = pagina.url();
 
     await pagina.goto(`${fabriquinha.base}/home`);
@@ -482,7 +485,7 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
     await expect(conversa.locator(".msg.agente").last()).toHaveText(
       'Resposta do diálogo: {"value":"Validade mais próxima"}',
     );
-    await expect(pagina.locator(".estado-sessao .pill")).toHaveText("aguarda você · conversa");
+    await expect(pagina.locator(".topo-da-sessao .pill")).toHaveText("aguarda você · conversa");
     await pagina.getByRole("textbox", { name: "Mensagem" }).fill("eco: ajustei o teste de login");
     await pagina.getByRole("button", { name: "Enviar" }).click();
     await expect(conversa.locator(".msg.agente").last()).toHaveText("ajustei o teste de login");
