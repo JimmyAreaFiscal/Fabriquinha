@@ -45,4 +45,5 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
     esperaEmEstadoProprio: false,
     reprovadoVaiPara: "em_execucao",
   },
+  papel: "revisa_a_demanda",
 } as const satisfies DefinicaoDaEtapa;

@@ -28,6 +28,9 @@ export type FaseDaEtapa = "demanda" | "planejamento" | "desenvolvimento" | "ence
  */
 export type PapelDaEtapa =
   | "planeja_a_demanda"
+  | "implementa_a_rodada"
+  | "revisa_a_rodada"
+  | "revisa_a_demanda"
   | "publica_o_pr_da_rodada"
   | "ajusta_o_pr_reprovado"
   | "integra_a_demanda"

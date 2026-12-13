@@ -78,6 +78,9 @@ test("cada papel do motor é de uma Etapa só, e as revisões são as Etapas cuj
   const papeis = Object.values(CATALOGO_DE_ETAPAS).flatMap((d) => (d.papel ? [[d.papel, d.nome] as const] : []));
   assert.deepEqual(Object.fromEntries(papeis), {
     planeja_a_demanda: "planejar",
+    implementa_a_rodada: "implementar",
+    revisa_a_rodada: "revisar_rodada",
+    revisa_a_demanda: "revisar_demanda",
     publica_o_pr_da_rodada: "encerrar_rodada",
     ajusta_o_pr_reprovado: "ajustar_resultado",
     integra_a_demanda: "encerrar_demanda",
