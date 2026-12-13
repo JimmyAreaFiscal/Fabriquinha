@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { encontrado, mensagem } from "../../../../shared/nucleo/erros.ts";
+import { encontrado, ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { motivo } from "../../../../shared/nucleo/primitivos.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, type Persona } from "../../personas/publico.ts";
@@ -45,8 +45,18 @@ function mudancasDaPastaSobreAMemoria(
   pastaDaMemoria: string,
 ): MudancaNaMemoria[] {
   const naPasta = new Map(
-    readdirSync(pastaDaMemoria)
-      .filter((nome) => nome !== ARQUIVO_DAS_PENDENTES)
+    readdirSync(pastaDaMemoria, { withFileTypes: true })
+      .filter(({ name }) => name !== ARQUIVO_DAS_PENDENTES)
+      .map((entrada) => {
+        const nome = entrada.name;
+        if (!entrada.isFile()) {
+          throw new ErroDeRegra(
+            `a entrada ${JSON.stringify(nome)} da pasta da memória não é um arquivo regular`,
+            "deixe só arquivos .md comuns na pasta, sem links simbólicos nem pastas",
+          );
+        }
+        return nome;
+      })
       .map((nome) => [
         nomeValidoDoArquivoDaMemoria(nome),
         ConteudoDoArquivoDaMemoria.parse(readFileSync(join(pastaDaMemoria, nome), "utf8")),
