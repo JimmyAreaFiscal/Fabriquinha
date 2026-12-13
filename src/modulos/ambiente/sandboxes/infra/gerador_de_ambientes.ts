@@ -1,11 +1,13 @@
-// O único lugar da Fabriquinha que chama o `docker` (fitness `sem-docker`): cria, limpa, lista e elimina os containers
-// que servem de Ambiente. Todo container nasce com os rótulos `fabriquinha.ambiente` e `fabriquinha.instancia` e com
-// limite de memória e de CPU, e só os que têm o rótulo da própria instância são listados: o SonarQube, os containers do
-// usuário e os de outra Fabriquinha no mesmo Docker nunca aparecem aqui.
+/**
+ * O único lugar da Fabriquinha que chama o `docker` (fitness `sem-docker`): cria, limpa, lista e elimina os containers
+ * que servem de Ambiente. Todo container nasce com os rótulos `fabriquinha.ambiente` e `fabriquinha.instancia` e com
+ * limite de memória e de CPU, e só os que têm o rótulo da própria instância são listados: o SonarQube, os containers do
+ * usuário e os de outra Fabriquinha no mesmo Docker nunca aparecem aqui.
+ */
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { join, posix } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
@@ -147,19 +149,23 @@ const PACKAGE_LOCK = "package-lock.json";
  */
 const LIMPEZA_DA_CAMADA_DE_ROOT = "rm -rf /var/lib/apt/lists/* /root/.npm /root/.cache /tmp/*";
 
-// shortcut: base única Node com Git (o harness precisa de Node) e o Python do Debian; separar a base por ecossistema
-// quando a versão do Python importar.
 /**
  * O Dockerfile do Ambiente: Git, o procps (o `ps` e o `pkill` que os testes usam), o Python com pip e venv (os agentes
  * rodam código Python em qualquer projeto), o fuso do host, o usuário não-root e as dependências já instaladas em
  * `/dependencias`; com o Playwright no `package.json`, também o Chromium dele.
+ * O usuário `node` ganha o uid e o gid de quem roda a Fabriquinha: sem isso, no Linux o container não escreve nas
+ * pastas do host que monta, nem o host apaga o que o container criou.
+ * shortcut: base única Node com Git (o harness precisa de Node) e o Python do Debian; separar a base por ecossistema
+ * quando a versão do Python importar.
  */
 function dockerfileDasDependencias(nomesDosArquivosDeDependencias: readonly string[]): string {
   const comRequirements = nomesDosArquivosDeDependencias.includes(REQUIREMENTS);
   const comPackageJson = nomesDosArquivosDeDependencias.includes(PACKAGE_JSON);
+  const { uid, gid } = userInfo();
   return [
     "FROM node:22-bookworm-slim",
     "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates procps python3 python3-pip python3-venv \\",
+    `    && groupmod -o -g ${String(gid)} node && usermod -o -u ${String(uid)} node \\`,
     "    && git config --system --add safe.directory '*' \\",
     '    && git config --system user.name "Fabriquinha" \\',
     '    && git config --system user.email "fabriquinha@exemplo.com" \\',
@@ -178,13 +184,11 @@ function dockerfileDasDependencias(nomesDosArquivosDeDependencias: readonly stri
           `COPY ${PACKAGE_JSON} ${PACKAGE_LOCK} ./`,
           `RUN npm ci && ${LIMPEZA_DA_CAMADA_DE_ROOT}`,
           "ENV NODE_PATH=/dependencias/node_modules PATH=/dependencias/node_modules/.bin:$PATH",
-          // O navegador do Playwright e as bibliotecas de sistema dele, na versão do package.json, numa pasta que o node lê.
           "ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright",
           "RUN if [ -x node_modules/.bin/playwright ]; then node_modules/.bin/playwright install --with-deps chromium \\",
           `    && chmod -R a+rX /ms-playwright; fi && ${LIMPEZA_DA_CAMADA_DE_ROOT}`,
         ]
       : []),
-    // O fuso do host: sem ele, os testes de data e hora falham no container.
     "ENV TZ=America/Sao_Paulo",
     "USER node",
     "",
@@ -253,8 +257,6 @@ function argumentosDasMontagens(montagens: Montagens, idDoAmbiente: string): str
   const { pastaDasWorktreesDoProjeto, raiz_git, raiz, pacote, harness } = montagens;
   const { sessoes, execucoes } = pastasDoAmbiente(raiz, idDoAmbiente);
   const gitDoClone = join(raiz_git, ".git");
-  // Só estas pastas do `.git` aceitam escrita; o resto (`commondir`, `config`, `hooks`, `info`, `HEAD`) o git do usuário
-  // e o do core seguem para executar código, então fica só leitura.
   const pastasDoGitComEscrita = ["objects", "refs", "logs", PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA].map((nome) =>
     join(gitDoClone, nome),
   );
@@ -281,7 +283,6 @@ const COMANDO_QUE_TIRA_TOKEN_DO_GITHUB = `{ grep -rIlE '${PADRAO_DE_TOKEN_DO_GIT
  * read it") e o agente do container não precisa deles. Caminhos relativos à raiz da pasta; o que não existe é pulado.
  */
 const CONFIGURACAO_POR_DESTINO = {
-  // npm/ e git/ são os pacotes do `settings.json` (o pi-claude-bridge); bin/ tem o rg e o fd das ferramentas do pi.
   [DIR_DO_PI_NO_HOME]: [
     "settings.json",
     "trust.json",
@@ -313,11 +314,9 @@ function copiarParaOHomeDoContainer(
   limiteMs: number,
 ): Promise<void> {
   const configuracao = CONFIGURACAO_POR_DESTINO[destinoNoHome].filter((item) => existsSync(join(origem, item)));
-  // Sem nada da configuração, não há o que copiar (e o tar recusa criar um arquivo vazio).
   if (configuracao.length === 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const sinal = AbortSignal.timeout(limiteMs);
-    // O tar e o docker vêm do PATH do serviço, como em `executar`; o docker falso dos testes entra assim.
     const argumentosDoTar = ["-C", origem, "-c", "--", ...configuracao];
     const empacotar = spawn("tar", argumentosDoTar, { stdio: ["ignore", "pipe", "pipe"], signal: sinal }); // NOSONAR
     const extrair = spawn(
@@ -335,8 +334,6 @@ function copiarParaOHomeDoContainer(
     let motivo = "";
     let primeiraFalha: string | undefined;
     let processosEncerrados = 0;
-    // A falha de um mata o outro, mas a promessa só se resolve quando os dois fecharam: um `docker exec` que sobra
-    // continuaria mexendo no container depois que o chamador já o eliminou.
     const registrarFalhaEMatarOsProcessos = (erro: unknown) => {
       primeiraFalha ??= String(erro);
       for (const filho of [empacotar, extrair]) filho.kill();
@@ -429,7 +426,6 @@ export class GeradorDeAmbientes {
       const imagem = `fabriquinha/${projeto.nome}:${hashDoContexto.digest("hex")}`;
       const { codigo } = await executar("docker", ["image", "inspect", imagem], { limiteMs: this.#limiteDoComandoMs });
       if (codigo === 0) return imagem;
-      // Quem chegou antes (durante o inspect deste ou já no meio do build) abriu o build: espera o dele em vez de outro.
       const build =
         this.#buildsEmAndamentoPorImagem.get(imagem) ??
         rodarDocker(["build", "-t", imagem, contexto], LIMITE_COMANDO_MS).finally(() => {
@@ -443,12 +439,13 @@ export class GeradorDeAmbientes {
     }
   }
 
-  // shortcut: o `tail` não colhe processos mortos, que ficam zumbis até eliminar o container; `--init` não serve, porque o
-  // `kill -9 -1` da `limpar` derruba o `tail` e o tini sai junto. Trocar por um PID 1 que colha, se os zumbis pesarem.
-  /** O comando do harness (`pi`) no PATH do container, apontando para o executável montado do host. */
+  /**
+   * O comando do harness (`pi`) no PATH do container, apontando para o executável montado do host.
+   * shortcut: o `tail` não colhe processos mortos, que ficam zumbis até eliminar o container; `--init` não serve, porque o
+   * `kill -9 -1` da `limpar` derruba o `tail` e o tini sai junto. Trocar por um PID 1 que colha, se os zumbis pesarem.
+   */
   async #instalarComandoDoHarness(containerId: string, { comando, executavel }: InstalacaoDoHarness): Promise<void> {
     await rodarDocker(
-      // Como root: a imagem pode rodar com usuário sem escrita em /usr/local/bin; a mínima (busybox) nem tem a pasta.
       [
         "exec",
         "-u",
@@ -492,7 +489,6 @@ export class GeradorDeAmbientes {
         `${String(limites.memoria_maxima_mb)}m`,
         "--cpus",
         String(limites.cpus),
-        // O Chromium do e2e cai ("Page crashed") com os 64 MB padrão do /dev/shm do container.
         "--shm-size",
         TAMANHO_DO_SHM,
         "--workdir",
@@ -514,7 +510,7 @@ export class GeradorDeAmbientes {
       if (montagens) await this.#instalarComandoDoHarness(containerId, montagens.harness);
       if (copias) await copiarParaOContainer(containerId, copias);
     } catch (erro) {
-      await this.eliminar({ id, container_id: containerId }); // sem a regra, o container alcançaria todas as portas do host
+      await this.eliminar({ id, container_id: containerId });
       throw erro;
     }
     return { id, container_id: containerId, slot };

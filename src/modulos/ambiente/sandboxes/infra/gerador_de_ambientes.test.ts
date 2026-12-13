@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
 import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
@@ -181,6 +181,7 @@ for (const [arquivoDeDependencias, comPlaywright] of [
       'git config --system user.email "fabriquinha@exemplo.com"',
       "mkdir -p /fabriquinha/pids",
       "chown node:node /fabriquinha/pids",
+      `groupmod -o -g ${String(userInfo().gid)} node && usermod -o -u ${String(userInfo().uid)} node`,
     ])
       assert.ok(camadaDaBase.includes(trecho), `falta ${trecho} em: ${camadaDaBase}`);
     for (const camada of camadasDeRoot) assert.match(camada, /rm -rf [^&;]* \/tmp\/\*$/);
