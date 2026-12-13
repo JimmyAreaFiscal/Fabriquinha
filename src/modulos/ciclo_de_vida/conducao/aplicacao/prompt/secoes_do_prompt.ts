@@ -12,6 +12,9 @@ export const caminhoDoAnexoNoPrompt = (a: AnexoNoDisco): string =>
 
 export const linhaDoAnexo = (a: AnexoNoDisco): string => `- \`${a.nome}\`: ${caminhoDoAnexoNoPrompt(a)}`;
 
+/** Junta as seções da etapa, sem as vazias (peças que a demanda não tem). */
+export const juntarSecoes = (secoes: readonly string[]): string => secoes.filter((s) => s !== "").join("\n");
+
 export interface ArquivosAlterados {
   base: string;
   head: string;

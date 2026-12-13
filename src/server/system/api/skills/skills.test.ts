@@ -85,12 +85,14 @@ function novaPasta() {
 test("GET /api/skills lista embutidas e POST instala conteúdo sem perder as embutidas", async () => {
   const antes = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
   assert.ok(antes.some((skill) => skill.nome === "artefato-plano" && skill.origem.tipo === "embutida"));
+  assert.ok(antes.every((skill) => skill.descricao));
   const instalada = await instalarConteudo("checklist-pr");
+  assert.equal(instalada.descricao, "Use checklist-pr.");
   assert.equal(instalada.versao, 1);
   assert.equal(instalada.origem.tipo, "conteudo");
   const depois = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
   assert.equal(depois.length, antes.length + 1);
-  assert.ok(depois.some((skill) => skill.nome === "checklist-pr"));
+  assert.equal(depois.find((skill) => skill.nome === "checklist-pr")?.descricao, "Use checklist-pr.");
 });
 
 test("POST valida cabeçalho e duplicatas antes de escrever", async () => {
@@ -115,6 +117,7 @@ test("PUT /api/skills/:nome cria versões apenas para conteúdo diferente e GET 
   );
   assert.equal(segunda.versao, 2);
   assert.notEqual(segunda.sha256, primeira.sha256);
+  assert.ok(Date.parse(primeira.salva_em) <= Date.parse(segunda.salva_em));
   assert.deepEqual(VersoesDoConteudo.parse(await chamar("GET", `${caminho}/versoes`)), [primeira, segunda]);
   await recusa("PUT", caminho, { conteudo: skillMd("outro") }, "mas a skill é checklist-pr");
   await recusa("PUT", caminho, { conteudo: "inválido" }, "SKILL.md sem name");
@@ -138,6 +141,7 @@ test("POST pasta valida a pasta e SKILL.md, preserva a origem e recusa duplicata
   writeFileSync(join(caminho, "SKILL.md"), skillMd("estilo-da-casa"));
   const instalada = SkillDoCatalogo.parse(await chamar("POST", "/api/skills", { origem: { tipo: "pasta", caminho } }));
   assert.deepEqual(instalada.origem, { tipo: "pasta", caminho });
+  assert.equal(instalada.descricao, "Use estilo-da-casa.");
   assert.equal(instalada.sha256, (await lerSkillDaPasta(caminho)).sha256);
   await recusa("POST", "/api/skills", { origem: { tipo: "pasta", caminho } }, "já existe");
   await recusa("PUT", "/api/skills/estilo-da-casa", { conteudo: skillMd("estilo-da-casa") });
@@ -152,12 +156,14 @@ test("GET /api/skills mostra o SHA-256 atual da pasta e ele muda quando o SKILL.
   const antes = await ler();
   assert.deepEqual(antes?.origem, { tipo: "pasta", caminho });
   assert.equal(antes.sha256, (await lerSkillDaPasta(caminho)).sha256);
+  assert.equal(antes.descricao, "Use estilo-da-casa.");
   writeFileSync(join(caminho, "SKILL.md"), skillMd("estilo-da-casa", "editado"));
   const depois = await ler();
   assert.equal(depois?.sha256, (await lerSkillDaPasta(caminho)).sha256);
   assert.notEqual(depois.sha256, antes.sha256);
   rmSync(caminho, { recursive: true, force: true });
   assert.equal((await ler())?.sha256, null);
+  assert.equal((await ler())?.descricao, null);
 });
 
 test("GET /api/skills lista as embutidas e a skill Git de branch com commit null quando o repositório sumiu", async () => {
@@ -173,6 +179,7 @@ test("GET /api/skills lista as embutidas e a skill Git de branch com commit null
   rmSync(repositorio, { recursive: true, force: true });
   const catalogo = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
   assert.equal(catalogo.find((skill) => skill.nome === "git-fora")?.commit, null);
+  assert.equal(catalogo.find((skill) => skill.nome === "git-fora")?.descricao, null);
   assert.ok(catalogo.some((skill) => skill.nome === "artefato-plano" && skill.origem.tipo === "embutida"));
 });
 
@@ -199,9 +206,13 @@ test("POST Git usa a raiz do serviço e congela tag e commit, mas não branch", 
     assert.equal(instalada.commitCongelado, congelado);
     assert.deepEqual(instalada.origem, origem);
     assert.equal(instalada.commit, commit);
+    assert.equal(instalada.descricao, `Use ${nome}.`);
   }
   const catalogo = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
   assert.equal(catalogo.find((skill) => skill.nome === "git-branch")?.commit, commit);
+  for (const nome of ["git-branch", "git-tag", "git-commit"]) {
+    assert.equal(catalogo.find((skill) => skill.nome === nome)?.descricao, `Use ${nome}.`);
+  }
   await recusa(
     "POST",
     "/api/skills",

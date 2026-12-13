@@ -28,6 +28,8 @@ export interface ContextoDoPrompt {
   /** Todas as skills entregues ao pi nesta execução: as da etapa, as do padrão global e as do ajuste do projeto. */
   skills: readonly SkillNoPrompt[];
   retomada?: RetornoAoAgente;
+  /** Os caminhos, vistos do ambiente do agente, dos logs completos dos comandos que falharam na verificação da devolução. */
+  logsDaDevolucao?: readonly string[];
   /** Os anexos das evidências da demanda: a seção da etapa dá o caminho dos que o agente precisa ler. */
   anexos: readonly AnexoNoDisco[];
   /** As perguntas respondidas na sessão de cada ticket (por `ticket_id`); a seção de revisões anteriores as lista. */

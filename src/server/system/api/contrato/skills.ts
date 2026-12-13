@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 const NomesDeSkills = z.array(z.string().min(1));
 const OrigemGit = z.strictObject({
@@ -20,6 +21,7 @@ export const InstalacaoDeSkill = z.strictObject({
 });
 export const SkillDoCatalogo = z.strictObject({
   nome: z.string(),
+  descricao: z.string().nullable(),
   origem: z.discriminatedUnion("tipo", [
     OrigemGit,
     OrigemPasta,
@@ -31,12 +33,15 @@ export const SkillDoCatalogo = z.strictObject({
   versao: z.number().int().positive().nullable(),
   sha256: z.string().nullable(),
 });
+export type SkillDoCatalogo = z.infer<typeof SkillDoCatalogo>;
 export const CatalogoDeSkills = z.array(SkillDoCatalogo);
 export const VersaoDoConteudo = z.strictObject({
   versao: z.number().int().positive(),
   conteudo: z.string(),
   sha256: z.string(),
+  salva_em: Instante,
 });
+export type VersaoDoConteudo = z.infer<typeof VersaoDoConteudo>;
 export const VersoesDoConteudo = z.array(VersaoDoConteudo);
 export const AtribuicoesGlobais = z.strictObject({ etapas: z.partialRecord(EtapaTicket, NomesDeSkills) });
 const AjusteDoProjeto = z.strictObject({ acrescentar: NomesDeSkills, retirar: NomesDeSkills });
