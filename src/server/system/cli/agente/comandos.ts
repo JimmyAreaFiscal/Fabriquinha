@@ -1,15 +1,18 @@
-// Os sete comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
-// e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
+/**
+ * Os oito comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
+ * e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
+ */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
 import type {
   PedidoEvidenciaAdd,
+  PedidoMemoriaRegistrar,
   PedidoRevisaoDecidir,
   PedidoTicketCriar,
   RespostaAnexoEnviado,
 } from "../../api/contrato/agente/agente.ts";
-import { type Comando, ErroDoComando, frase, lerJsonDoArquivo, mensagem } from "./comando.ts";
+import { type Comando, ErroDeUso, ErroDoComando, frase, lerJsonDoArquivo, mensagem } from "./comando.ts";
 
 const caminhoDaApi = (...partes: string[]): string => `/api/agente/${partes.map(encodeURIComponent).join("/")}`;
 
@@ -56,16 +59,19 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
   {
     nome: "revisao decidir",
     posicionais: ["I-<n>.T<m>", "aprovar|reprovar"],
-    opcoesDeUso: "[--motivo <texto>] [--correcoes <json|->] [--plano <json|->]",
+    opcoesDeUso:
+      "[--motivo <texto>] [--correcoes <json|->] [--plano <json|->] [--defeitos <json|->] [--conferencia <json|->]",
     argumentos: {
       options: {
         motivo: { type: "string" },
         correcoes: { type: "string" },
         plano: { type: "string" },
+        defeitos: { type: "string" },
+        conferencia: { type: "string" },
       },
     },
     executar: async ({ posicionais, opcoes }, api, stdin) => {
-      const lerOpcao = async (opcao: "correcoes" | "plano") =>
+      const lerOpcao = async (opcao: "correcoes" | "plano" | "defeitos" | "conferencia") =>
         opcoes[opcao] === undefined ? undefined : lerJsonDoArquivo(String(opcoes[opcao]), stdin, `--${opcao}`);
       const pedido: PedidoRevisaoDecidir = {
         ticket: String(posicionais[0]),
@@ -73,8 +79,21 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
         motivo: opcoes.motivo as string | undefined,
         correcoes: await lerOpcao("correcoes"),
         plano: await lerOpcao("plano"),
+        defeitos: await lerOpcao("defeitos"),
+        conferencia: await lerOpcao("conferencia"),
       };
       return api.post(caminhoDaApi("revisoes"), pedido);
+    },
+  },
+  {
+    nome: "memoria registrar",
+    posicionais: [],
+    opcoesDeUso: "--texto <o que você aprendeu>",
+    argumentos: { options: { texto: { type: "string" } } },
+    executar: ({ opcoes }, api) => {
+      if (opcoes.texto === undefined) throw new ErroDeUso("falta --texto <o que você aprendeu>");
+      const pedido: PedidoMemoriaRegistrar = { texto: String(opcoes.texto) };
+      return api.post(caminhoDaApi("memoria"), pedido);
     },
   },
   {
@@ -93,7 +112,6 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
       const dados = opcoes.dados === undefined ? undefined : await lerJsonDoArquivo(String(opcoes.dados), stdin);
       const lidos: { arquivo: string; anexo: RespostaAnexoEnviado }[] = [];
       for (const arquivo of arquivos) lidos.push({ arquivo, anexo: await lerAnexo(arquivo) });
-      // Cada anexo vai em pedido próprio, em fluxo; só depois a evidência o cita pelo caminho e pelo SHA-256.
       for (const { arquivo, anexo } of lidos) {
         await api.postArquivo(`${caminhoDaApi("anexos")}?${new URLSearchParams(anexo).toString()}`, arquivo);
       }

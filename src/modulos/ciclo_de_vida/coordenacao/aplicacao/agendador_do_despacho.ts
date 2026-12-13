@@ -1,7 +1,9 @@
-// O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
-// serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho; a etapa despachada que
-// termina antecipa a busca seguinte para a próxima batida. Só a montagem do serviço liga a batida, e o `parar` a desliga;
-// sem ela, a próxima busca conta da montagem.
+/**
+ * O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
+ * serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho e a faxina das demandas
+ * terminais; a etapa despachada que termina antecipa a busca seguinte para a próxima batida. Só a montagem do serviço
+ * liga a batida, e o `parar` a desliga; sem ela, a próxima busca conta da montagem.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { instanteDepois, type Relogio } from "../../../../shared/nucleo/relogio.ts";
@@ -17,7 +19,8 @@ interface AgendadorDoDespacho {
 }
 
 /**
- * Liga a batida. Nunca lança: qualquer erro do ciclo vai a `registrarErro`, e a batida seguinte roda.
+ * Liga a batida. Nunca lança: qualquer erro do ciclo vai a `registrarErro`, e a batida seguinte roda. `rodarFaxina` nunca
+ * rejeita e roda junto de cada ciclo, sem alimentar `etapaTerminou`.
  * ponytail: o relógio bate de minuto em minuto e cada batida relê a configuração; uma mudança vale em até um minuto.
  */
 export function ligarAgendadorDoDespacho(
@@ -26,6 +29,7 @@ export function ligarAgendadorDoDespacho(
   relogio: Relogio,
   registrarErro: (erro: unknown) => void,
   comBatida: boolean,
+  rodarFaxina: () => Promise<void>,
 ): AgendadorDoDespacho {
   let minutos = 0;
   /** A última batida do relógio (ou a subida): a próxima busca conta a partir dela. */
@@ -41,10 +45,10 @@ export function ligarAgendadorDoDespacho(
     batida = relogio.agora();
     try {
       const c = configuracao(banco);
-      // Desligado, o contador continua: ligado depois do intervalo, o primeiro ciclo vem na batida seguinte.
       if ((++minutos < c.intervaloMin && !etapaTerminou) || !c.agendadorAtivo) return;
       minutos = 0;
       etapaTerminou = false;
+      void rodarFaxina();
       for (const fim of rodarCiclo())
         void fim.then(() => {
           etapaTerminou = true;
@@ -55,7 +59,6 @@ export function ligarAgendadorDoDespacho(
   }
   const intervaloDaBatida = comBatida ? setInterval(baterORelogio, 60_000) : undefined;
   return {
-    // A batida em que `minutos` chega ao intervalo; desligado além dele, o ciclo roda na batida seguinte.
     proximaBusca: () =>
       instanteDepois(batida, Math.max(1, etapaTerminou ? 1 : configuracao(banco).intervaloMin - minutos) * 60_000),
     parar: () => {

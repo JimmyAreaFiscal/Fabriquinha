@@ -1,7 +1,6 @@
 /**
- * Peças comuns do cliente (F7 §4.4) como funções puras que devolvem HTML: a navegação fixa, a página não encontrada e
- * os formatos que mais de uma tela usa (rótulos, caminhos, datas, números). O texto que vem do servidor passa sempre
- * por `escapar`.
+ * Peças comuns do cliente (F7 §4.4) como funções puras que devolvem HTML: a página não encontrada e os formatos que
+ * mais de uma tela usa (rótulos, caminhos, datas, números). O texto que vem do servidor passa sempre por `escapar`.
  */
 import type { EstadoTicket } from "../../../modulos/ciclo_de_vida/publico.ts";
 import type { Instante } from "../../../shared/nucleo/primitivos.ts";
@@ -105,40 +104,20 @@ export function ha(desde: Instante, agora: number | Date): string {
   return `há ${tempo.replaceAll(" ", "\u00a0")}`;
 }
 
-/** Navegação fixa: caminho, rótulo e as páginas em que o item fica marcado; a demanda se abre pelo board do Início. */
-const NAVEGACAO: readonly (readonly [string, string, readonly Pagina[]])[] = [
-  ["/home", "Início", ["inicio", "demanda"]],
-  ["/projects", "Projetos", ["projeto", "heatmap", "sdlc", "demandas"]],
-  ["/metrics", "Métricas", ["metricas"]],
-  ["/history", "Histórico", ["historico"]],
-  ["/ambientes", "Ambientes", ["ambientes"]],
-  ["/config", "Configuração", ["configuracao"]],
-];
-
-/** O conteúdo de `<header class="nav">`: a marca e os itens, com o número do que aguarda o Auditor no Início. */
-export function navegacao(pagina: Pagina | undefined, aguardando: number): string {
-  const itens = NAVEGACAO.map(([href, rotulo, paginas]) => {
-    const atual = pagina !== undefined && paginas.includes(pagina) ? ' aria-current="page"' : "";
-    const contador =
-      href === "/home" && aguardando > 0
-        ? ` <span class="contador" title="o que aguarda você">${String(aguardando)}</span>`
-        : "";
-    return `<a href="${href}"${atual}>${rotulo}${contador}</a>`;
-  });
-  return `<span class="marca">Fabriquinha</span><nav aria-label="Páginas">${itens.join("")}</nav>`;
-}
-
-/** O título de cada página, no cabeçalho e no `<title>`. */
+/** O título de cada página, no `<title>`. */
 export const TITULOS: Record<Pagina, string> = {
-  inicio: "Início",
+  inicio: "Para você",
   projeto: "Projetos",
   heatmap: "Heatmap",
   metricas: "Métricas",
   historico: "Histórico",
   ambientes: "Ambientes",
+  personas: "Personas",
+  persona: "Persona",
   chat: "Chat",
   configuracao: "Configuração",
   sdlc: "Configuração SDLC",
+  skills: "Skills",
   demandas: "Demandas",
   demanda: "Demanda",
 };

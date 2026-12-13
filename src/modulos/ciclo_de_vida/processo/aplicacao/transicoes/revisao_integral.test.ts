@@ -1,4 +1,6 @@
-// Revisão integral com git real temporário e pi falso (CA-9 a CA-17).
+/**
+ * Revisão integral com git real temporário e pi falso (CA-9 a CA-17).
+ */
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -152,6 +154,9 @@ test("CA-17: reprovada volta a execucao com rodada corretiva nova e a concluída
   await decidir(banco, {
     resultado: "reprovado",
     motivo: "falta tratar erro",
+    defeitos: [
+      { id: "D-1", descricao: "falta tratar erro", caso_concreto: "src/a.ts:1 devolve 500", criterio: "CA-2" },
+    ],
     correcoes: {
       demanda_id: "I-1",
       criterios: ["CA-2"],
@@ -162,6 +167,12 @@ test("CA-17: reprovada volta a execucao com rodada corretiva nova e a concluída
   const e = estado(banco);
   assert.equal(e.estado, "em_execucao");
   assert.deepEqual(e.rodadas, ["concluida", "implementar"]);
+});
+
+test("CA-5: reprovar sem defeitos recusa e a demanda segue em revisar_demanda", async () => {
+  const { banco } = await cenarioRevisao({ integral: true });
+  await assert.rejects(decidir(banco, { resultado: "reprovado", motivo: "falta", correcoes: [] }), /exige --defeitos/);
+  assert.equal(estado(banco).estado, "revisar_demanda");
 });
 
 test("I-266: a decisão do agente com o trabalho de outro ticket é reprovada e nada é gravado", async () => {

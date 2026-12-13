@@ -162,6 +162,8 @@ export const PaginaDaDemanda = z.object({
       resultado: z.enum(["aprovado", "reprovado"]),
       nota: z.number().optional(),
       motivo: z.string().optional(),
+      defeitos: Decisao.shape.defeitos,
+      conferencia: Decisao.shape.conferencia,
       /** O tipo do Ator: a tela mostra o texto. */
       por: z.string(),
       persona: PersonaDoTrabalho,
@@ -191,6 +193,16 @@ export const PaginaDaDemanda = z.object({
       pergunta: z.string(),
       resposta: z.string(),
       persona: PersonaDoTrabalho,
+      em: Instante,
+    }),
+  ),
+  /** Os reprocessamentos da memória que o encerramento da demanda disparou, com a persona e o resultado; a falha traz o `motivo`. */
+  reprocessamentos: z.array(
+    z.object({
+      id: z.number(),
+      persona: z.object({ id: z.number(), nome: z.string() }),
+      resultado: z.enum(["sucesso", "falha"]),
+      motivo: z.string().optional(),
       em: Instante,
     }),
   ),

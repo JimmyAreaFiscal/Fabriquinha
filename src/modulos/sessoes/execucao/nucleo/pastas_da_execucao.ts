@@ -6,3 +6,9 @@ export const pastasDoProcesso = (raiz: string, id: string | number): { dir: stri
   const dir = join(raiz, "execucoes", `E-${String(id)}`);
   return { dir, log: join(dir, "log") };
 };
+
+/** `<raiz>/execucoes/E-<id>/saida`: onde o agente deixa o que quer anexar (`$FABRIQUINHA_SAIDA`).
+ * @testes a limpeza resolve a `saida/` a partir da pasta real da execução; só os testes a usam
+ */
+export const pastaDaSaida = (raiz: string, id: string | number): string =>
+  join(pastasDoProcesso(raiz, id).dir, "saida");

@@ -1,0 +1,126 @@
+/**
+ * Personas (MELHORIAS §9) como funções puras: a lista à esquerda e, à direita, o detalhe da persona escolhida ou o
+ * formulário de criar e editar. O detalhe e as abas ficam em detalhe-da-persona.ts; o DOM e a rede, em personas-montar.ts.
+ */
+import type { Persona } from "../../../../modulos/sessoes/publico.ts";
+import { escapar } from "../../apresentacao/render.ts";
+import { EFFORTS, type Erros, idDe, marca } from "../configuracao/configuracao.ts";
+import { avatarDaPersona, type DadosDaPersona, detalheDaPersona, type AbaDaPersona } from "./detalhe-da-persona.ts";
+
+const CAMPOS_DO_RASCUNHO = ["nome", "papel", "autor_nome", "autor_email", "prompt_base", "modelo", "effort"] as const;
+
+/** O que o formulário tem: um texto por campo, com o modelo como `provedor/nome`. */
+type RascunhoDaPersona = Record<(typeof CAMPOS_DO_RASCUNHO)[number], string>;
+
+export const RASCUNHO_VAZIO: RascunhoDaPersona = {
+  nome: "",
+  papel: "",
+  autor_nome: "",
+  autor_email: "",
+  prompt_base: "",
+  modelo: "",
+  effort: "medium",
+};
+
+/** O formulário de edição começa com os valores gravados da persona. */
+export const rascunhoDaPersona = (persona: Persona): RascunhoDaPersona => ({
+  nome: persona.nome,
+  papel: persona.papel,
+  autor_nome: persona.autor_git.nome,
+  autor_email: persona.autor_git.email,
+  prompt_base: persona.prompt_base,
+  modelo: `${persona.modelo.provedor}/${persona.modelo.nome}`,
+  effort: persona.effort,
+});
+
+/** Lê os campos do formulário (um `FormData`), na ordem do rascunho. */
+export const rascunhoDoFormulario = (dados: Pick<FormData, "get">): RascunhoDaPersona =>
+  Object.fromEntries(
+    CAMPOS_DO_RASCUNHO.map((campo) => [campo, (dados.get(campo) as string | null) ?? ""]),
+  ) as RascunhoDaPersona;
+
+/** O corpo da API: o modelo vira `{ provedor, nome }`, partido na primeira barra; sem barra, o nome fica vazio e a API recusa. */
+export function corpoDaPersona(rascunho: RascunhoDaPersona) {
+  const [provedor = "", ...restoDoModelo] = rascunho.modelo.trim().split("/");
+  return {
+    nome: rascunho.nome,
+    papel: rascunho.papel,
+    autor_git: { nome: rascunho.autor_nome, email: rascunho.autor_email },
+    prompt_base: rascunho.prompt_base,
+    modelo: { provedor, nome: restoDoModelo.join("/") },
+    effort: rascunho.effort,
+  };
+}
+
+interface OpcoesDoFormulario {
+  rascunho: RascunhoDaPersona;
+  erros: Erros;
+  /** A persona em edição; sem ela, o formulário cadastra uma nova. */
+  editando?: Persona;
+}
+
+/** O que o painel à direita mostra: o detalhe da persona escolhida, numa aba, ou o formulário. */
+export type PainelDePersonas =
+  { modo: "detalhe"; dados: DadosDaPersona; aba: AbaDaPersona } | ({ modo: "formulario" } & OpcoesDoFormulario);
+
+function campoDeTexto(
+  erros: Erros,
+  caminho: string,
+  campo: keyof RascunhoDaPersona,
+  rotulo: string,
+  valor: string,
+  atributos = "",
+): string {
+  const m = marca(erros, caminho);
+  return `<div class="campo${m.classe}"><label for="${idDe(caminho)}">${rotulo}</label><input type="text" id="${idDe(caminho)}" name="${campo}" value="${escapar(valor)}"${atributos}${m.aria}>${m.msg}</div>`;
+}
+
+function formularioDePersona({ rascunho, erros, editando }: OpcoesDoFormulario): string {
+  const prompt = marca(erros, "prompt_base");
+  const effort = marca(erros, "effort");
+  const opcoesDeEffort = EFFORTS.map(
+    (nivel) => `<option value="${nivel}"${nivel === rascunho.effort ? " selected" : ""}>${nivel}</option>`,
+  );
+  const titulo = editando ? `Editar ${escapar(editando.nome)}` : "Nova persona";
+  return `<section class="painel-da-persona superficie" aria-labelledby="titulo-do-formulario-da-persona">
+    <form class="form formulario-da-persona" data-persona novalidate>
+      <h2 id="titulo-do-formulario-da-persona">${titulo}</h2>
+      <div class="grade">
+        ${campoDeTexto(erros, "nome", "nome", "Nome", rascunho.nome, editando ? " readonly" : "")}
+        ${campoDeTexto(erros, "papel", "papel", "Papel", rascunho.papel)}
+        ${campoDeTexto(erros, "autor_git.nome", "autor_nome", "Autor Git · nome", rascunho.autor_nome)}
+        ${campoDeTexto(erros, "autor_git.email", "autor_email", "Autor Git · e-mail", rascunho.autor_email)}
+        ${campoDeTexto(erros, "modelo", "modelo", "Modelo (provedor/nome)", rascunho.modelo, ' placeholder="claude-bridge/claude-opus-5-5"')}
+        <div class="campo${effort.classe}"><label for="${idDe("effort")}">Effort</label><select id="${idDe("effort")}" name="effort"${effort.aria}>${opcoesDeEffort.join("")}</select>${effort.msg}</div>
+        <div class="campo largo${prompt.classe}"><label for="${idDe("prompt_base")}">Prompt base</label><textarea id="${idDe("prompt_base")}" name="prompt_base" rows="6"${prompt.aria}>${escapar(rascunho.prompt_base)}</textarea>${prompt.msg}</div>
+      </div>
+      <div class="rodape-form"><button type="button" class="btn" data-cancelar>Cancelar</button><button type="submit" class="btn btn-primario">${editando ? "Salvar persona" : "Cadastrar persona"}</button></div>
+    </form>
+  </section>`;
+}
+
+function itemDaLista(persona: Persona, escolhida: number | undefined): string {
+  const atual = persona.id === escolhida ? ' aria-current="true"' : "";
+  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${avatarDaPersona(persona)}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span><span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span></span></a></li>`;
+}
+
+/** A persona marcada na lista: a do detalhe, a que se edita ou, ao cadastrar uma nova, nenhuma. */
+function personaEscolhida(painelEscolhido: PainelDePersonas): number | undefined {
+  if (painelEscolhido.modo === "detalhe") return painelEscolhido.dados.persona.id;
+  return painelEscolhido.editando?.id;
+}
+
+/** As páginas `/personas` e `/personas/:id`: as personas à esquerda e o painel à direita. */
+export function paginaDePersonas(personas: readonly Persona[], painelEscolhido: PainelDePersonas): string {
+  const escolhida = personaEscolhida(painelEscolhido);
+  const listaDePersonas =
+    personas.length > 0
+      ? `<ul class="lista-de-personas" aria-label="Personas">${personas.map((persona) => itemDaLista(persona, escolhida)).join("")}</ul>`
+      : '<p class="muted lista-de-personas">Nenhuma persona cadastrada.</p>';
+  const conteudoDoPainel =
+    painelEscolhido.modo === "detalhe"
+      ? detalheDaPersona(painelEscolhido.dados, painelEscolhido.aba)
+      : formularioDePersona(painelEscolhido);
+  return `<div class="cabeca-pagina cabeca-de-personas"><div class="titulo-de-personas"><h1>Personas</h1><p class="muted">Quem trabalha nas demandas, com o que sabe e como se sai</p></div><span class="acoes"><button type="button" class="btn btn-primario" data-nova-persona>Nova persona</button></span></div>
+  <div class="personas">${listaDePersonas}${conteudoDoPainel}</div>`;
+}

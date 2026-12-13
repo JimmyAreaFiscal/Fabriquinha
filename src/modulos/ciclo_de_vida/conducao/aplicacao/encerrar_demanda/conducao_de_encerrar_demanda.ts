@@ -21,13 +21,14 @@ import {
   submeterEvidencia,
 } from "../../../processo/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
-import { encontrado, existe } from "../../../../../shared/nucleo/erros.ts";
+import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import { espacoDaDemanda, type OpcoesVerificacao } from "../../../../repositorio/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { logDaOperacao } from "../../../../../shared/infra/registro.ts";
+import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import { ConferenciaDoPR, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
+import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
 import { devolverAmbienteDoEspaco } from "../devolucao_do_ambiente.ts";
 import {
   ConducaoDeterministica,
@@ -77,8 +78,9 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
  *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou erro da hospedagem falha o ticket;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
- *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA; aberto, traz a base para a branch da
- *   demanda: base avançada sem conflito volta ao `check_final`, com conflito cria o `resolver_conflito`;
+ *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA e reprocessa a memória das
+ *   personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
+ *   branch da demanda: base avançada sem conflito volta ao `check_final`, com conflito cria o `resolver_conflito`;
  * - `limpeza`: sobras falham o ticket e só elas se repetem; sem sobras, grava as evidências e conclui a demanda.
  */
 export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
@@ -203,6 +205,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       FABRIQUINHA,
       relogio,
     );
+    await this.reprocessarMemoriaSemBloquear(endereco, projeto);
     return "seguir";
   }
 
@@ -243,6 +246,14 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     } else {
       devolverParaEspera();
       await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+    }
+  }
+
+  private async reprocessarMemoriaSemBloquear(endereco: Endereco, projeto: ProjetoConduzido): Promise<void> {
+    try {
+      await reprocessarMemoriaDasPersonasDaDemanda(this.deps, endereco, projeto);
+    } catch (erro) {
+      anotar(this.logDoEncerramento(endereco.demanda_id), `reprocessamento da memória falhou: ${mensagem(erro)}`);
     }
   }
 

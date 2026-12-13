@@ -1,7 +1,6 @@
-// Métricas (F7 §4.4, §7), lidas das tabelas da demanda: mudar o mês em foco faz a média usar só os meses anteriores a ele; o gráfico mostra a dica
-// e troca o foco no clique; o Início mostra a frase do mês e o Projeto, os 5 cards do mês.
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, SECOES_DE_ETAPA, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 
 /** O agora do navegador, fixo em outubro de 2026: o mês corrente é M0, e o período padrão vai de nov/25 a out/26. */
 const AGORA = new Date(2026, 9, 15, 12, 0);
@@ -46,24 +45,21 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
 
   const resumo = pagina.locator(".resumo");
   const custo = pagina.locator('[data-metrica="custo"]');
-  // Padrão: os 11 meses anteriores mais o corrente; a média divide por 11, com os meses vazios.
-  await expect(resumo).toHaveText("comparando out/26 com a média de 11 meses (nov/25 a set/26)");
+  await expect(resumo).toHaveText("out/26 comparado com a média dos 11 meses anteriores (nov/25 a set/26)");
   await expect(custo).toContainText("US$ 65,00");
   await expect(custo).toContainText("média US$ 2,73");
 
-  // Período dos três meses: a média é a dos dois anteriores ao corrente.
   await pagina.getByLabel("De", { exact: true }).selectOption(M2);
-  await expect(resumo).toHaveText("comparando out/26 com a média de 2 meses (ago/26 a set/26)");
+  await expect(resumo).toHaveText("out/26 comparado com a média dos 2 meses anteriores (ago/26 a set/26)");
   await expect(custo).toHaveText(/US\$ 65,00\s*média US\$ 15,00\s*▲ 333%/);
 
-  // Foco no mês anterior, pela régua: a média passa a ser só a do primeiro mês.
   await pagina.getByRole("group", { name: "Mês em foco" }).getByRole("button", { name: "set/26" }).click();
-  await expect(resumo).toHaveText("comparando set/26 com a média de 1 mês (ago/26)");
+  await expect(resumo).toHaveText("set/26 comparado com o mês anterior (ago/26)");
   await expect(custo).toHaveText(/US\$ 20,00\s*média US\$ 10,00\s*▲ 100%/);
-  await expect(pagina.getByRole("heading", { level: 2, name: "set/26", exact: true })).toBeVisible();
+  await expect(pagina.locator('.coluna-do-mes[aria-pressed="true"]')).toHaveAttribute("data-mes", M1);
+  await expect(pagina.locator(".legenda-do-grafico")).toContainText("set/26");
 
-  // No gráfico: a dica do mês sob o ponteiro e o clique que leva o foco ao primeiro mês, que não tem média.
-  const colunas = pagina.locator("svg.barras .hit");
+  const colunas = pagina.locator(".coluna-do-mes");
   await expect(colunas).toHaveCount(3);
   await colunas.nth(1).hover();
   const dica = pagina.locator("[data-dica]");
@@ -73,7 +69,6 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
   await expect(resumo).toHaveText("ago/26 é o primeiro mês do período: sem média para comparar");
   await expect(custo).toHaveText(/US\$ 10,00\s*sem meses anteriores/);
 
-  // Ver tabela troca o gráfico pela tabela, com os mesmos números.
   await pagina.getByRole("button", { name: "ver tabela" }).click();
   await expect(pagina.locator("[data-evolucao] tbody tr")).toHaveText([
     "ago/26 · em focoUS$ 10,00",
@@ -83,7 +78,7 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
   await pagina.getByRole("button", { name: "ver gráfico" }).click();
   await expect(colunas).toHaveCount(3);
 
-  // Por demanda, de todos os projetos, com o total; o projeto filtra tudo.
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   const demandas = pagina.locator(".tabela-demandas");
   await expect(demandas.locator("tbody tr")).toHaveCount(2);
   await expect(demandas.locator('tbody tr:has-text("I-1")')).toContainText(
@@ -94,7 +89,6 @@ test("mudar o mês em foco: a média passa a usar só os meses anteriores a ele"
   );
   await expect(demandas.locator("tfoot")).toContainText("2 demandas");
   await expect(demandas.locator("tfoot")).toContainText("US$ 95,00");
-  // O foco continua no primeiro mês, que o período ainda contém (metricas-foco.spec.ts).
   await pagina.getByLabel("Projeto", { exact: true }).selectOption("loja");
   await expect(demandas.locator("tbody tr")).toHaveCount(1);
   await expect(demandas.locator("tfoot")).toContainText("US$ 90,00");
@@ -158,6 +152,7 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   semearMetricasDeSucesso(fabriquinha.raiz);
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/metrics`);
+  await abrirAbaDosDetalhesDoMes(pagina, "Por etapa");
 
   await expect(pagina.locator("section.etapa-metricas")).toHaveCount(SECOES_DE_ETAPA.length);
   const secao = (titulo: string) => pagina.getByRole("region", { name: titulo, exact: true });
@@ -166,7 +161,6 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
     await expect(secao(titulo).locator(".rotulo")).toHaveText(rotulos);
   }
 
-  // O valor, a média e a fonte de cada Métrica de Sucesso, e o Uso da Etapa.
   const metrica = (titulo: string, rotulo: string) => secao(titulo).locator(".metrica-sucesso", { hasText: rotulo });
   await expect(metrica("Entender e desenhar", "Reprovações no Gate")).toHaveText(
     /Reprovações no Gate\s*1 de 2 Gates · 1 aprovação\s*média [\s\S]*Gate da demanda/,
@@ -194,32 +188,26 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   await expect(secao("Encerrar demanda")).toContainText("Só Uso: o catálogo não declara outra Métrica.");
   await expect(secao("Implementar").locator(".uso-etapa")).toContainText(/Uso\s*US\$ 65,00\s*média US\$ 2,73/);
 
-  // O vocabulário: Reprovação e Gate, nunca Recusado nem Devolução.
   await expect(pagina.getByText("Reprovações no Gate")).toBeVisible();
   await expect(pagina.getByText("3 reprovações", { exact: true }).first()).toBeVisible();
-  // A Reprovação do Gate da demanda, a devolução e as Decisões reprovadas das revisões e do PR: 1 + 1 + 1 + 1.
+  await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
+
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   const colunaReprovacoes = pagina.locator(".tabela-demandas th", { hasText: /^Reprovações/ });
   const posicao = await colunaReprovacoes.evaluate((th) => [...(th.parentElement?.children ?? [])].indexOf(th));
   await expect(pagina.locator(".tabela-demandas tbody tr", { hasText: "I-1" }).locator("td").nth(posicao)).toHaveText(
     "4",
   );
-  await expect(pagina.getByRole("columnheader", { name: "Reprovações" })).toBeVisible();
+  await expect(pagina.getByRole("columnheader", { name: "Reprovações", exact: true })).toBeVisible();
   await expect(pagina.getByText("nota: média do Gate do PR")).toBeVisible();
-  await expect(pagina.getByText(/Recusad|Devolu/)).toHaveCount(0);
 });
 
-test("Projeto com os 5 cards do mês", async ({ pagina, fabriquinha }) => {
+test("Projeto com o resumo do mês numa linha: o mês, o custo e os PRs mergeados", async ({ pagina, fabriquinha }) => {
   semear(fabriquinha.raiz);
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveText([
-    /US\$ 60,00\s*1 execução/,
-    /60,5 mil\s*60,0 mil entrada · 500 saída · 0 cache/,
-    /0 \/ 0\s*registradas \/ concluídas/,
-    /0 \/ 0\s*criados \/ concluídos/,
-    /0 \/ 0\s*abertos \/ mergeados/,
-    /0 \/ 0\s*linhas alteradas \/ adicionadas/,
-  ]);
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveText("Outubro · US$ 60,00 · 0 PRs mergeados");
+  await expect(pagina.locator(".kpis-mes")).toHaveCount(0);
 });
 
 test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo texto no card, no nível e na demanda", async ({
@@ -246,7 +234,9 @@ test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo tex
   await pagina.goto(`${fabriquinha.base}/metrics`);
   const texto = "≥ US$ 4,20 (1 sessão sem custo)";
   await expect(pagina.locator('[data-metrica="custo"] .kpi-valor')).toHaveText(texto);
+  await abrirAbaDosDetalhesDoMes(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
   await expect(pagina.getByText("custo incompleto")).toHaveCount(0);
 });
@@ -255,12 +245,10 @@ test("o custo estimado pelo catálogo: marcado no card, na Etapa, no nível, no 
   pagina,
   fabriquinha,
 }, info) => {
-  // A subida leu o catálogo de preços do pi (o falso declara o opus e o sonnet).
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   await expect
     .poll(() => banco.prepare("SELECT count(*) AS n FROM preco_do_modelo WHERE origem = 'pi'").get()?.n)
     .toBe(2);
-  // Como Sessões grava no fim da execução: a xc com o custo informado pelo pi; a xe sem ele, estimada pelo preço do haiku.
   banco.exec(`
     INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
       VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
@@ -287,22 +275,23 @@ test("o custo estimado pelo catálogo: marcado no card, na Etapa, no nível, no 
   const card = pagina.locator('[data-metrica="custo"] .kpi-valor');
   await expect(card).toHaveText(texto);
   await expect(card.locator("small.estimado")).toHaveText("(estimado em 1 sessão)");
+  await abrirAbaDosDetalhesDoMes(pagina, "Por nível");
   await expect(pagina.getByRole("row", { name: /^Sessão \d/ })).toContainText(texto);
   await expect(
     pagina.getByText(
       "estimado: o pi não informou o custo de 1 sessão; ele foi estimado pelo preço do catálogo de modelos.",
     ),
   ).toBeVisible();
+  await abrirAbaDosDetalhesDoMes(pagina, "Por demanda");
   await expect(pagina.getByRole("row", { name: /^I-1 / })).toContainText(texto);
-  // O modelo estimado leva a marca; o informado, não.
-  const haiku = pagina.locator(".modelos .uso-modelo", { hasText: "claude-haiku-5-5" });
+  await abrirAbaDosDetalhesDoMes(pagina, "Por modelo");
+  const haiku = pagina.locator(".lista-de-modelos .uso-modelo", { hasText: "claude-haiku-5-5" });
   await expect(haiku.locator(".vals b")).toHaveText("US$ 3,00 estimado");
-  await expect(pagina.locator(".modelos .uso-modelo", { hasText: "claude-sonnet-5-5" }).locator(".vals b")).toHaveText(
-    "US$ 4,20",
-  );
-  // Os tons: o estimado não usa o aviso do custo que falta.
+  await expect(
+    pagina.locator(".lista-de-modelos .uso-modelo", { hasText: "claude-sonnet-5-5" }).locator(".vals b"),
+  ).toHaveText("US$ 4,20");
   const corDoEstimado = await card.locator("small.estimado").evaluate((e) => getComputedStyle(e).color);
-  expect(corDoEstimado).toBe("rgb(142, 188, 233)");
+  expect(corDoEstimado).toBe("rgb(169, 180, 255)");
   await pagina.screenshot({ path: info.outputPath("custo-estimado-metricas-1440.png"), fullPage: true });
 
   await pagina.goto(`${fabriquinha.base}/demandas/I-1`);
@@ -349,29 +338,28 @@ test("cards do mês: cada legenda inteira ao lado do valor e nenhum card órfão
   await pagina.clock.setFixedTime(AGORA);
   await pagina.goto(`${fabriquinha.base}/metrics`);
   const cards = pagina.locator(".kpis .kpi");
+  await expect(cards).toHaveCount(4);
   await expect(cards.first()).toContainText("≥ US$ 1.351,76 (1 sessão sem custo)");
-  await expect(cards.last()).toContainText("24.929 de 289.424 adicionadas");
 
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     const { linhas, legendasQuebradas, larguraDaGrade } = await pagina.locator(".kpis").evaluate((grade) => {
       const caixas = [...grade.querySelectorAll(".kpi")].map((c) => c.getBoundingClientRect());
-      // Cada linha da grade: a soma das larguras dos cards e dos vãos entre eles.
       const porLinha = Map.groupBy(caixas, (c) => Math.round(c.top));
       return {
         linhas: [...porLinha.values()].map(
           (cs) => Math.max(...cs.map((c) => c.right)) - Math.min(...cs.map((c) => c.left)),
         ),
-        // A legenda inline que quebra vira mais de um retângulo.
         legendasQuebradas: [...grade.querySelectorAll(".kpi-valor small")].filter((s) => s.getClientRects().length > 1)
           .length,
         larguraDaGrade: grade.getBoundingClientRect().width,
       };
     });
-    // Toda linha ocupa a largura inteira: nenhum card sobra sozinho com espaço vazio ao lado.
     for (const ocupada of linhas) expect(ocupada, `${String(largura)} px`).toBeCloseTo(larguraDaGrade, 0);
     expect(legendasQuebradas, `${String(largura)} px`).toBe(0);
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await pagina.locator(".kpis").screenshot({ path: info.outputPath(`cards-${String(largura)}.png`) });
   }
+  await abrirAbaDosDetalhesDoMes(pagina, "Outros indicadores");
+  await expect(pagina.locator('[data-metrica="alteracoes"]')).toContainText("24.929 de 289.424 adicionadas");
 });

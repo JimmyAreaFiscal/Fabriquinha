@@ -17,6 +17,7 @@ import type { Relogio } from "../../../shared/nucleo/relogio.ts";
 import { casar } from "../../web/compartilhado/caminhos.ts";
 import { autenticarAgente } from "../cli/api_do_agente/autenticacao.ts";
 import { rotasDeEvidenciaAdd } from "../cli/api_do_agente/evidencia.ts";
+import { rotasDeMemoriaRegistrar } from "../cli/api_do_agente/memoria.ts";
 import {
   erroDaApiDoAgente,
   PREFIXO_DA_API_DO_AGENTE,
@@ -36,6 +37,8 @@ import { ROTAS_DO_INICIO } from "./inicio/inicio.ts";
 import { ROTAS_DA_INTERACAO } from "./interacao/eventos.ts";
 import { ROTAS_DAS_PASTAS } from "./pastas/pastas.ts";
 import { ROTAS_DAS_METRICAS } from "./metricas/metricas.ts";
+import { ROTAS_DAS_METRICAS_POR_PERSONA } from "./metricas/metricas_por_persona.ts";
+import { ROTAS_DA_MEMORIA_DAS_PERSONAS } from "./personas/memoria.ts";
 import { ROTAS_DAS_PERSONAS } from "./personas/personas.ts";
 import { ROTAS_DO_PROJETO } from "./projeto/projeto.ts";
 import { ROTAS_DA_CONFIGURACAO_SDLC } from "./projeto/sdlc.ts";
@@ -55,12 +58,14 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DA_INTERACAO,
   ...ROTAS_DO_PROJETO,
   ...ROTAS_DAS_METRICAS,
+  ...ROTAS_DAS_METRICAS_POR_PERSONA,
   ...ROTAS_DAS_PERSONAS,
+  ...ROTAS_DA_MEMORIA_DAS_PERSONAS,
   ...ROTAS_DAS_PASTAS,
   ...ROTAS_DAS_SKILLS,
 ];
 
-const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd()];
+const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd(), ...rotasDeMemoriaRegistrar()];
 
 const CLIENTE = join(import.meta.dirname, "../../web");
 const COOKIE = "fabriquinha";
@@ -72,6 +77,7 @@ const TIPOS: Record<string, string> = {
   ".tsx": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
 };
 
 const ESTATICOS = new Map([

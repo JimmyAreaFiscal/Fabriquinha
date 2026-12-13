@@ -73,3 +73,10 @@ export function visualizador({ nome, link, artefato }: PedidoDeVisualizacao): st
       : '<pre class="dm-dados" data-texto></pre>';
   return `<div class="cabeca-pagina"><h1>${escapar(nome)}</h1><div class="acoes"><a class="btn" href="${escapar(`${link}&baixar`)}" download>Baixar original</a></div></div>${conteudo}`;
 }
+
+/** A mensagem do campo `erro` do corpo JSON da resposta que falhou; sem ele, a genérica com o status. */
+export async function mensagemDaFalhaDoAnexo(resposta: Response): Promise<string> {
+  const corpo: unknown = await resposta.json().catch(() => undefined);
+  const erro = typeof corpo === "object" && corpo !== null ? (corpo as { erro?: unknown }).erro : undefined;
+  return typeof erro === "string" && erro !== "" ? erro : `Não foi possível abrir o anexo (${String(resposta.status)})`;
+}

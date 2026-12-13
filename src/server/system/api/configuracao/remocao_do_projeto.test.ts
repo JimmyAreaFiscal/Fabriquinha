@@ -12,6 +12,7 @@ import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.
 import { FABRIQUINHA } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { registrarDemanda } from "../../../../modulos/ciclo_de_vida/processo/nucleo/transicoes/transicoes_demanda.ts";
 import { iniciarTentativaDoTicket } from "../../../../modulos/ciclo_de_vida/processo/nucleo/transicoes_do_ticket/inicio_da_execucao.ts";
+import { registrarPassoDaFaxina } from "../../../../modulos/ciclo_de_vida/despacho/publico.ts";
 import { Projeto } from "../../../../modulos/demandas/publico.ts";
 import { removerProjetoComOQueDependeDele } from "./remocao_do_projeto.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
@@ -112,6 +113,24 @@ test("recusa enquanto um ticket do projeto executa e, sem execução, apaga tudo
   );
   for (const pasta of ["execucoes/E-execucao", "sessoes/conversa", "simulacoes/1"])
     assert.equal(existsSync(join(raiz, pasta)), false, pasta);
+  fechar();
+});
+
+test("apaga os passos da faxina das demandas do projeto removido e mantém os de outro projeto", async () => {
+  const { banco, fechar } = cenario();
+  banco.exec("UPDATE processo_do_trabalho SET fim = '2026-01-01T00:01:00.000Z'");
+  for (const demanda of ["I-1", "I-2"]) registrarPassoDaFaxina(banco, demanda, "saida_removida", "agora");
+
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "a");
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT demanda_id FROM faxina_demanda")
+      .all()
+      .map((linha) => linha.demanda_id),
+    ["I-2"],
+  );
+  assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
   fechar();
 });
 

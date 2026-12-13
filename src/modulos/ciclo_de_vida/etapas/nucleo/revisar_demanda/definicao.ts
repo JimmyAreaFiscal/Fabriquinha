@@ -12,6 +12,7 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
   fase: "encerramento",
   executor: "agente_autonomo",
   evidencias: [
+    evidenciaExigida("revisar_demanda", "arquivos_alterados", "fabriquinha", false),
     evidenciaExigida("revisar_demanda", "matriz_fitness", "fabriquinha"),
     evidenciaExigida("revisar_demanda", "comprovacao_criterios", "agente", true, "criterios_demanda_atendidos"),
     evidenciaExigida("revisar_demanda", "testes_estresse", "agente"),
@@ -44,4 +45,5 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
     esperaEmEstadoProprio: false,
     reprovadoVaiPara: "em_execucao",
   },
+  papel: "revisa_a_demanda",
 } as const satisfies DefinicaoDaEtapa;

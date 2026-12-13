@@ -54,6 +54,12 @@ test("só o codigo_falha reprova a execução; outro código é falha de infraes
   });
 });
 
+test("a falha da execução aponta o log da execução", async () => {
+  const registro = await e2e("true", "exit 7").coletar({ ambiente, worktree });
+
+  assert.equal(registro.falhas[0]?.classe === "tecnica" && registro.falhas[0].log, "e2e-back.log");
+});
+
 test("build com saída diferente de 0 reprova e a execução não roda; o tipo é e2e", async () => {
   const verificacao = e2e(comandoQueSaiComCodigo(2), comandoQueEscreveTextoNaSaida("rodou"));
   const registro = await verificacao.coletar({ ambiente, worktree });
@@ -62,4 +68,5 @@ test("build com saída diferente de 0 reprova e a execução não roda; o tipo �
   assert.equal(registro.tipo, "execucao_testes");
   assert.equal(registro.passou, false);
   assert.equal(registro.logs.length, 1);
+  assert.equal(registro.falhas[0]?.classe === "tecnica" && registro.falhas[0].log, "e2e-back-build.log");
 });

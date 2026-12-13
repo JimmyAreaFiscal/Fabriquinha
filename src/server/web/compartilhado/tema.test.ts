@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { alternarTema, aplicarTema, CHAVE_DO_TEMA, lerTemaSalvo } from "./tema.ts";
+import { alternarTema, aplicarTema, caminhoDoIconeDaMarca, CHAVE_DO_TEMA, lerTemaSalvo } from "./tema.ts";
 
 function armazenamentoEmMemoria(inicial: Record<string, string> = {}) {
   const guardado = new Map(Object.entries(inicial));
@@ -47,4 +47,9 @@ test("sem armazenamento disponível, lê o escuro e ainda alterna na página", (
   assert.equal(lerTemaSalvo(armazenamentoQuebrado), "dark");
   assert.equal(alternarTema(armazenamentoQuebrado, raiz), "light");
   assert.equal(raiz.dataset.theme, "light");
+});
+
+test("o ícone da marca segue o tema: o escuro com fundo #7C8CFF, o claro com fundo #4F5BD5", () => {
+  assert.equal(caminhoDoIconeDaMarca("dark"), "/static/marca/fabriquinha-icone-escuro.svg");
+  assert.equal(caminhoDoIconeDaMarca("light"), "/static/marca/fabriquinha-icone-claro.svg");
 });

@@ -8,10 +8,16 @@ import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra, existe, mensagem } from "../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../shared/nucleo/relogio.ts";
 import { abrirBancoDaFabriquinha, demandasDoCicloDeVida, montarDemandasDoBanco } from "./banco_da_fabriquinha.ts";
+import { comprimirAnexosAntigos } from "../../shared/armazenamento/compressao_dos_anexos_antigos.ts";
 import { garantirPacoteDoAgente } from "./pacote_do_agente.ts";
 import { noLog } from "../../shared/infra/registro.ts";
 import { servirWeb } from "./api/servidor.ts";
-import { type CicloDeVida, montarCicloDeVida, type MotivoDeRecusa } from "../../modulos/ciclo_de_vida/publico.ts";
+import {
+  anexosDeTexto,
+  type CicloDeVida,
+  montarCicloDeVida,
+  type MotivoDeRecusa,
+} from "../../modulos/ciclo_de_vida/publico.ts";
 import { montarSessoesDeAgente, type SessoesDeAgente } from "../../modulos/sessoes/publico.ts";
 import { montarRepositorio, type RepositorioDoProjeto } from "../../modulos/repositorio/publico.ts";
 import type { AmbientesDoServico } from "./api/rotas.ts";
@@ -143,6 +149,21 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
   const cicloDeVida = cicloMontado;
   // As Sessões da subida: o `parar` delas espera a gravação do catálogo de preços.
   const sessoes = existe(sessoesDaSubida, "a subida não montou as Sessões", "confira a montagem");
+  const interrupcaoDaCompressao = new AbortController();
+  const compressaoDosAnexosAntigos = comprimirAnexosAntigos(
+    banco,
+    anexosDeTexto(banco),
+    noLogDoServico,
+    interrupcaoDaCompressao.signal,
+  )
+    .then(({ convertidos, bytesLiberados }) => {
+      if (convertidos > 0) {
+        noLogDoServico(
+          `anexos de texto convertidos para zstd: ${String(convertidos)} arquivos, ${String(bytesLiberados)} bytes liberados`,
+        );
+      }
+    })
+    .catch(noLogDoServico);
 
   // Síncrono até a reserva: a recusa do Despacho volta como motivo, o erro de regra vira rejeição e a etapa segue em segundo plano.
   function executarAgoraDaDemanda(ref: { demanda_id: string; ticket_id: number }): Promise<MotivoDeRecusa | undefined> {
@@ -162,6 +183,7 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
     async parar() {
       // Antes de qualquer `await`: a condução que falhar daqui em diante falha como "serviço reiniciado", e o condutor
       // que acordar depois não lança pi novo.
+      interrupcaoDaCompressao.abort();
       const paradaDoCiclo = cicloDeVida.parar();
       const paradaDasSessoes = sessoes.parar();
       const fechou = new Promise((pronto) => web.close(pronto));
@@ -174,6 +196,7 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
       await ambientes.parar();
       await paradaDoCiclo;
       await paradaDasSessoes;
+      await compressaoDosAnexosAntigos;
       banco.close();
     },
   };

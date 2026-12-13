@@ -1,5 +1,3 @@
-// Os testes de cada linguagem do projeto em `join(worktree, caminho)` e, se a rodada pede e algum arquivo casa, o E2E dela:
-// um só registro `execucao_testes`.
 import { join, matchesGlob } from "node:path";
 import type { ProjetoAVerificar } from "../../nucleo/projeto_a_verificar.ts";
 import { VerificacaoE2E } from "./e2e.ts";
@@ -45,7 +43,7 @@ export class VerificacaoDeTestes extends VerificacaoComRegistro {
         const nomeDoLog = `teste-${caminho}.log`;
         comandos.push({ ...linhaDoComando(comando, r, nomeDoLog), caminho });
         logs.push({ nome: nomeDoLog, texto: r.log });
-        const falha = classificarComando(comando, r);
+        const falha = classificarComando(comando, r, nomeDoLog);
         if (falha) falhas.push(falha);
       }
       aoTerminarAsLinguagens?.();

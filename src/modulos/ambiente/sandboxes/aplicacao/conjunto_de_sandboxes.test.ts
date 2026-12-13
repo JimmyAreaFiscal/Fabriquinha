@@ -859,9 +859,12 @@ function criarPortaFechada() {
   return { aberta, soltar };
 }
 
+const PRAZO_PARA_A_CONDICAO_CHEGAR_MESMO_COM_A_MAQUINA_CARREGADA_MS = 10_000;
+
 async function esperarAte(condicao: () => boolean): Promise<void> {
-  for (let tentativa = 0; !condicao(); tentativa++) {
-    assert.ok(tentativa < 2000, "a condição não chegou");
+  const prazo = performance.now() + PRAZO_PARA_A_CONDICAO_CHEGAR_MESMO_COM_A_MAQUINA_CARREGADA_MS;
+  while (!condicao()) {
+    assert.ok(performance.now() < prazo, "a condição não chegou");
     await new Promise((resolver) => setTimeout(resolver, 5));
   }
 }

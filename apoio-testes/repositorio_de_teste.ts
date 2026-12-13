@@ -1,4 +1,3 @@
-// Git real e isolado do git do operador: cada repositório de teste leva o seu próprio diretório e a sua identidade.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,7 +5,6 @@ import { join } from "node:path";
 import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
-// Os testes não precisam chamar `fechar()`: o que sobrar é apagado ao fim do processo de teste.
 process.on("exit", () => {
   for (const dir of diretoriosAbertos) rmSync(dir, { recursive: true, force: true });
 });
@@ -85,8 +83,6 @@ export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], bra
   };
 }
 
-// O apoio de teste do Repositório: as worktrees, os commits e os PRs como o cenário os monta, sem passar pela
-// interface `RepositorioDoProjeto` (que aloca o Ambiente e varre a base), e o git do clone que lança na falha.
 export {
   gravarCommitDemanda,
   commitDoTicketDemanda,

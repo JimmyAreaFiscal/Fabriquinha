@@ -5,6 +5,7 @@
  * distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
  */
 export {
+  comprimirLogsEPromptsDasExecucoes,
   type ContextoDaSessao,
   contextoDaExecucao,
   type ConversaDaSessao,
@@ -17,6 +18,7 @@ export {
   type IdDaSessao,
   type MontagemDasSessoesDeAgente,
   montarSessoesDeAgente,
+  removerSaidasDasExecucoes,
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,
@@ -29,6 +31,25 @@ export {
   type UsoPorContexto,
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
+export {
+  type ArquivoAtualDaMemoria,
+  apagarArquivoDaMemoria,
+  criarArquivoDaMemoria,
+  editarArquivoDaMemoria,
+  entregarMemoriaDaPersona,
+  type ExecucaoDoReprocessamento,
+  lerArquivoDaMemoria,
+  lerHistoricoDoArquivoDaMemoria,
+  listarEntradasDaPersona,
+  listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
+  nomeValidoDoArquivoDaMemoria,
+  OrigemDaMemoria,
+  registrarEntradaDaMemoria,
+  reprocessarMemoriasDaDemanda,
+  reverterArquivoDaMemoria,
+  type VersaoDaMemoria,
+} from "./memoria/publico.ts";
 export { ConfiguracaoDoModelo, Effort, Modelo } from "./modelos/publico.ts";
 export {
   AlteracaoDaPersona,

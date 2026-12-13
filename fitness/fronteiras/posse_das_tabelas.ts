@@ -18,6 +18,9 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   preco_do_modelo: "sessoes/modelos",
   persona: "sessoes/personas",
   alteracao_persona: "sessoes/personas",
+  versao_memoria_persona: "sessoes/memoria",
+  entrada_memoria_persona: "sessoes/memoria",
+  reprocessamento_memoria: "sessoes/memoria",
 
   eventos_de_interacao: "interacao/auditor",
   inicio_da_medicao: "interacao/auditor",
@@ -45,6 +48,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   proposta_demanda: "ciclo_de_vida/processo",
   encerramento_demanda: "ciclo_de_vida/processo",
   limpeza_pendente_encerramento: "ciclo_de_vida/processo",
+  faxina_demanda: "ciclo_de_vida/despacho",
   skill: "ciclo_de_vida/skills",
   versao_skill_conteudo: "ciclo_de_vida/skills",
   skill_padrao_etapa: "ciclo_de_vida/skills",

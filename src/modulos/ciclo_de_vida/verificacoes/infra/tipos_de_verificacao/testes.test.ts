@@ -80,7 +80,9 @@ test("CA-2: saída diferente de 0 é reprovação técnica", async () => {
     entrada({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: SAIDA_UM }] }),
   );
   assert.equal(v.passou, false);
-  assert.deepEqual(v.falhas, [{ classe: "tecnica", motivo: `${SAIDA_UM} saiu com código 1`, comando: SAIDA_UM }]);
+  assert.deepEqual(v.falhas, [
+    { classe: "tecnica", motivo: `${SAIDA_UM} saiu com código 1`, comando: SAIDA_UM, log: "teste-back.log" },
+  ]);
 });
 
 test("CA-3: comando que o shell não acha é classificado pelo código real do shell, com o comando e a mensagem dele", async () => {
