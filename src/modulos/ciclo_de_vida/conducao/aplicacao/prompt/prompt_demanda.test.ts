@@ -226,10 +226,12 @@ test("a devolução lista os logs completos ao fim da seção e não lista nada 
     /Motivo: testes falharam\n\nLog completo de cada comando que falhou[^\n]*\n\n- `\/e\/devolucao\/e2e\.log`\n\n## /,
   );
   assert.doesNotMatch(montar("implementar", {}, retomada), /Log completo de cada comando/);
-  assert.doesNotMatch(
-    promptDaEtapa({ ...base, ticket: ticket("implementar"), logsDaDevolucao: ["/e/devolucao/e2e.log"] }),
-    /e2e\.log/,
-  );
+});
+
+test("a primeira execução lista os logs da devolução em seção própria (I-383 CA-3)", () => {
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), logsDaDevolucao: ["/e/devolucao/ci.log"] });
+  assert.match(prompt, /## Logs do que falhou\n\nLog completo do que falhou[^\n]*\n\n- `\/e\/devolucao\/ci\.log`\n\n/);
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /Logs do que falhou/);
 });
 
 test("o ticket devolvido por falta de alteração traz o motivo no prompt (I-295 CA-3)", () => {

@@ -40,6 +40,7 @@ import { type Heatmap, heatmapDo } from "../../historico/publico.ts";
 import {
   conferirProjeto,
   type LeituraDoPR,
+  lerLogDoCheckFalho,
   lerPR,
   type OpcoesVerificacao,
   type ProblemasDoPR,
@@ -178,6 +179,15 @@ export interface RepositorioDoProjeto {
     numero: string,
     espera: EsperaDosChecks,
   ): Promise<ProblemasDoPR>;
+  /**
+   * O log dos passos que falharam do check falho do PR `numero`, baixado agora da hospedagem. ErroExterno quando o CLI
+   * não está autenticado, o log ainda não existe ou a hospedagem recusa.
+   */
+  logDoCheckFalho(
+    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    numero: string,
+    check: ProblemasDoPR["checksFalhos"][number],
+  ): Promise<string>;
   /** Integra o PR da rodada na hospedagem e avança a branch local da demanda; o PR final, só o humano integra. */
   integrarPR(projeto: ProjetoDoEspaco, espaco: EspacoDeTrabalho, log: string): Promise<void>;
   /**
@@ -365,6 +375,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       relogioOuEspera !== undefined && "log" in relogioOuEspera
         ? verificarPR(projeto, numero, relogioOuEspera.log, relogioOuEspera.opcoes)
         : lerPR(projeto, numero, relogioOuEspera)) as RepositorioDoProjeto["situacaoDoPR"],
+    logDoCheckFalho: lerLogDoCheckFalho,
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) =>
       noAmbienteDoEspaco(projeto, espacoDaDemanda(projeto, demanda.demanda.id, raiz), (ambiente) =>
