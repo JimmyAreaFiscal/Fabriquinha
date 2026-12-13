@@ -66,6 +66,17 @@ test("ticket criar manda a rodada e o título (ou só a rodada)", async () => {
   assert.deepEqual((await rodar(["ticket", "criar", "I-206.R2"])).pedidos[0]?.corpo, { rodada: "I-206.R2" });
 });
 
+test("CA-5 e CA-7: memoria registrar manda o texto; sem --texto sai com código 2, pede o texto e não chama a API", async () => {
+  assert.deepEqual((await rodar(["memoria", "registrar", "--texto", "rode a fitness antes de concluir"])).pedidos, [
+    { metodo: "POST", caminho: "/api/agente/memoria", corpo: { texto: "rode a fitness antes de concluir" } },
+  ]);
+  const semTexto = await rodar(["memoria", "registrar"]);
+  assert.equal(semTexto.codigo, 2);
+  assert.equal(semTexto.out, "");
+  assert.ok(semTexto.err.startsWith("falta --texto <o que você aprendeu>"), semTexto.err);
+  assert.deepEqual(semTexto.pedidos, []);
+});
+
 test("revisao decidir lê --correcoes do argumento e --plano do stdin e os manda já lidos", async () => {
   const { pedidos } = await rodar(
     [
@@ -241,10 +252,10 @@ test("uso inválido (comando, argumento ou opção) dá código 2 e a ajuda do g
   assert.match(semComando.err, /^falta o comando\n\nUso:\n\nAgente de uma execução/);
 });
 
-test("--help e -h mostram os sete comandos do agente (ou só os do grupo) e saem com 0", async () => {
+test("--help e -h mostram os oito comandos do agente (ou só os do grupo) e saem com 0", async () => {
   const todos = await rodar(["--help"]);
   assert.equal(todos.codigo, 0);
-  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 7);
+  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 8);
   assert.equal((await rodar(["ticket", "-h"])).out.match(/^ {2}fabriquinha /gm)?.length, 2);
 });
 

@@ -1,9 +1,9 @@
 import type { AgregadoDemanda, RetornoAoAgente, TicketDemanda } from "../../../processo/publico.ts";
 
-/** Um anexo de evidência da demanda com o caminho do arquivo no disco, que o agente lê direto. */
+/** Um anexo de evidência da demanda com o caminho da cópia na pasta da execução, que o agente lê direto; `null` se o arquivo falta no armazenamento. */
 export interface AnexoNoDisco {
   nome: string;
-  caminho: string;
+  caminho: string | null;
   tipo: string;
   rodada_id?: number;
   ticket_id?: number;

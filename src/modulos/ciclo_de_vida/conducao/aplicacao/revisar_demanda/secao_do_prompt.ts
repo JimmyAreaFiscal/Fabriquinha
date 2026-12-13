@@ -1,4 +1,4 @@
-import { arquivosAlteradosDoRevisor, secao } from "../prompt/secoes_do_prompt.ts";
+import { arquivosAlteradosDoRevisor, caminhoDoAnexoNoPrompt, secao } from "../prompt/secoes_do_prompt.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { decidirModoDaRevisao, type ModoDaRevisao, reprovacaoDaRevisaoIntegralAnterior } from "./modo_da_revisao.ts";
 
@@ -77,7 +77,7 @@ export function secaoRevisoesIntegraisAnteriores({ ag, ticket, anexos }: Context
     .map((e) => {
       const caminhos = anexos
         .filter((a) => a.ticket_id === reprovacao.ticket_id && a.tipo === e.tipo)
-        .map((a) => entreCrases(a.caminho));
+        .map(caminhoDoAnexoNoPrompt);
       return `- ${entreCrases(e.tipo)}: ${caminhos.join(", ") || "(sem anexos)"}`;
     });
   return secao(

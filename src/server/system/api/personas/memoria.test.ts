@@ -1,6 +1,6 @@
 /**
  * As rotas da memória da persona: criar, listar, editar, apagar, histórico e reversão, e as recusas de nome inválido
- * (400) e de versão inexistente (404).
+ * (400) e de versão inexistente (404), e a leitura das entradas e dos reprocessamentos.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -9,6 +9,8 @@ import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import {
   HistoricoDoArquivoDaMemoria,
   ListaDaMemoriaDaPersona,
+  ListaDeEntradasDaMemoria,
+  ListaDeReprocessamentosDaMemoria,
   VersaoDoArquivoDaMemoria,
 } from "../contrato/personas.ts";
 
@@ -105,4 +107,43 @@ test("criar arquivo repetido responde 409 e persona inexistente responde 404", a
   const repetido = await pedir(MEMORIA, { metodo: "POST", corpo: { arquivo: "testes.md", conteudo: "x" } });
   assert.equal(repetido.status, 409);
   assert.equal((await pedir("/api/personas/99/memoria")).status, 404);
+});
+
+test("GET entradas e reprocessamentos listam o que a persona registrou; persona inexistente é 404", async () => {
+  const { banco } = abrirBancoTemporario();
+  const { pedir } = await servir(banco);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, rodada_id, em)
+    VALUES (1, 'reprovacao_gate', 'faltou teste de borda', 'I-9', 1, '${T}')`);
+  banco.exec(`INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, motivo, em)
+    VALUES (1, 'I-9', 'falha', 'nome inválido', '${T}')`);
+  banco.exec(`INSERT INTO reprocessamento_memoria (persona_id, demanda_id, execucao_id, resultado, em)
+    VALUES (1, 'I-10', 'e-1', 'sucesso', '${T}')`);
+  const entradas = ListaDeEntradasDaMemoria.parse((await pedir(`${MEMORIA}/entradas`)).json());
+  assert.deepEqual(
+    entradas.map(({ fonte, texto, demanda_id, rodada_id, reprocessamento_id }) => [
+      fonte,
+      texto,
+      demanda_id,
+      rodada_id,
+      reprocessamento_id,
+    ]),
+    [["reprovacao_gate", "faltou teste de borda", "I-9", 1, undefined]],
+  );
+  const reprocessamentos = ListaDeReprocessamentosDaMemoria.parse((await pedir(`${MEMORIA}/reprocessamentos`)).json());
+  assert.deepEqual(
+    reprocessamentos.map(({ resultado, motivo, demanda_id, execucao_id }) => [
+      resultado,
+      motivo,
+      demanda_id,
+      execucao_id,
+    ]),
+    [
+      ["falha", "nome inválido", "I-9", undefined],
+      ["sucesso", undefined, "I-10", "e-1"],
+    ],
+  );
+  assert.equal((await pedir("/api/personas/999/memoria/entradas")).status, 404);
+  assert.equal((await pedir("/api/personas/999/memoria/reprocessamentos")).status, 404);
+  assert.equal((await pedir(`${MEMORIA}/entradas`, { cookie: false })).status, 401);
 });

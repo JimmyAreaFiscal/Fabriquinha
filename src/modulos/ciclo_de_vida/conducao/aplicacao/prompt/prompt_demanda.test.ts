@@ -747,3 +747,13 @@ test("a seção Sua memória vem depois de Quem você é, com a pasta e uma linh
     assert.doesNotMatch(semSecao, /Sua memória/);
   }
 });
+
+test("a persona recebe a orientação do aprendizado opcional; sem persona, a seção não existe", () => {
+  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona });
+  assert.match(
+    prompt,
+    /## Aprendizado \(opcional\)\n\n.*fabriquinha memoria registrar --texto.*o ticket conclui sem o registro/,
+  );
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /Aprendizado/);
+});
