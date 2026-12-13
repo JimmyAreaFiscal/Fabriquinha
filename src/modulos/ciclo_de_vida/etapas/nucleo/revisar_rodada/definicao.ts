@@ -33,4 +33,5 @@ export const DEFINICAO_DO_REVISAR_RODADA = {
     esperaEmEstadoProprio: false,
     reprovadoVaiPara: "implementar",
   },
+  papel: "revisa_a_rodada",
 } as const satisfies DefinicaoDaEtapa;
