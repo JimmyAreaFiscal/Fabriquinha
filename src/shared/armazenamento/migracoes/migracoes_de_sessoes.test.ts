@@ -15,6 +15,7 @@ import {
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_ENTRADAS_DA_MEMORIA,
+  VERSAO_DO_FEEDBACK_NA_MEMORIA,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
 } from "./migracoes_de_sessoes.ts";
@@ -75,6 +76,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_PERSONA_NO_COMMIT,
       VERSAO_DA_MEMORIA_DA_PERSONA,
       VERSAO_DAS_ENTRADAS_DA_MEMORIA,
+      VERSAO_DO_FEEDBACK_NA_MEMORIA,
     ],
   );
   banco.close();
@@ -234,5 +236,49 @@ test("a migração das entradas da memória cria entradas pendentes e reprocessa
       banco.exec(instrucao);
     }, erro);
   }
+  banco.close();
+});
+
+test("a migração do feedback preserva as entradas e passa a aceitar o feedback com o artefato, e só ele", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_ENTRADAS_DA_MEMORIA);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(
+    `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, em) VALUES (1, 'I-1', 'sucesso', '${T}')`,
+  );
+  banco.exec(`INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, rodada_id, em, reprocessamento_id)
+    VALUES (1, 'aprendizado', 'rode a fitness', 'I-1', 2, '${T}', 1)`);
+  const antes = banco
+    .prepare("SELECT * FROM entrada_memoria_persona")
+    .all()
+    .map((linha) => ({ ...linha }));
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_FEEDBACK_NA_MEMORIA);
+  assert.deepEqual(
+    banco
+      .prepare("SELECT * FROM entrada_memoria_persona")
+      .all()
+      .map((linha) => ({ ...linha })),
+    [{ ...antes[0], artefato_tipo: null, artefato_id: null }],
+  );
+  const entrada = (campos: string, valores: string) =>
+    `INSERT INTO entrada_memoria_persona (persona_id, texto, demanda_id, em, ${campos}) VALUES (1, 'x', 'I-1', '${T}', ${valores})`;
+  banco.exec(entrada("fonte, artefato_tipo, artefato_id", "'feedback', 'commit', 'abc123'"));
+  const recusas = [
+    entrada("fonte", "'feedback'"),
+    entrada("fonte, artefato_tipo, artefato_id", "'aprendizado', 'commit', 'abc123'"),
+    entrada("fonte, artefato_tipo", "'feedback', 'commit'"),
+    entrada("fonte, artefato_tipo, artefato_id", "'feedback', 'pr', 'abc123'"),
+    entrada("fonte, artefato_tipo, artefato_id", "'feedback', 'commit', ''"),
+  ];
+  for (const instrucao of recusas) {
+    assert.throws(() => {
+      banco.exec(instrucao);
+    }, /CHECK constraint failed/);
+  }
+  assert.equal(
+    banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'entrada_memoria_da_persona'").get()?.n,
+    1,
+  );
   banco.close();
 });

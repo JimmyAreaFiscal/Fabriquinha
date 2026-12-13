@@ -48,16 +48,22 @@ export const EdicaoDoArquivoDaMemoria = z.object({ conteudo: z.string() });
 /** `POST /api/personas/:id/memoria/:arquivo/reverter`: a versão cujo conteúdo volta numa versão nova. */
 export const ReversaoDoArquivoDaMemoria = z.object({ versao: z.number().int() });
 
-/** Uma entrada bruta da memória da persona; sem `reprocessamento_id`, ela está pendente. */
-const EntradaDaMemoriaDaPersona = z.object({
+/**
+ * Uma entrada bruta da memória da persona; sem `reprocessamento_id`, ela está pendente. O feedback traz o tipo e o id
+ * do artefato: o sha do commit, ou `<ticket>@<em>` da decisão, `<tipo>@<em>` da evidência e `<execucao>@<em>` da
+ * resposta automática, como a página da demanda os lista.
+ */
+export const EntradaDaMemoriaDaPersona = z.object({
   id: z.number(),
   persona_id: z.number(),
-  fonte: z.enum(["reprovacao_gate", "reprovacao_tecnica", "aprendizado"]),
+  fonte: z.enum(["reprovacao_gate", "reprovacao_tecnica", "aprendizado", "feedback"]),
   texto: z.string(),
   demanda_id: z.string(),
   rodada_id: z.number().optional(),
   ticket_id: z.number().optional(),
   execucao_id: z.string().optional(),
+  artefato_tipo: z.enum(["commit", "decisao", "evidencia", "resposta"]).optional(),
+  artefato_id: z.string().optional(),
   em: z.string(),
   reprocessamento_id: z.number().optional(),
 });
@@ -80,3 +86,15 @@ const ReprocessamentoDaMemoriaDaPersona = z.object({
 /** `GET /api/personas/:id/memoria/reprocessamentos`: os reprocessamentos da persona, do mais antigo ao mais recente. */
 export const ListaDeReprocessamentosDaMemoria = z.array(ReprocessamentoDaMemoriaDaPersona);
 export type ListaDeReprocessamentosDaMemoria = z.infer<typeof ListaDeReprocessamentosDaMemoria>;
+
+/** `POST /api/personas/feedback`: o feedback ao artefato da demanda, que vai para a memória da persona autora. */
+export const NovoFeedbackDaPersona = z.object({
+  demanda_id: z.string(),
+  artefato_tipo: z.enum(["commit", "decisao", "evidencia", "resposta"]),
+  artefato_id: z.string(),
+  texto: z.string(),
+});
+export type NovoFeedbackDaPersona = z.infer<typeof NovoFeedbackDaPersona>;
+
+/** `PATCH /api/personas/feedback/:id`: o corpo que troca o texto do feedback pendente. */
+export const EdicaoDoFeedbackDaPersona = z.object({ texto: z.string() });

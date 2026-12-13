@@ -3,6 +3,7 @@ import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { gravarEventoDeInteracao } from "../../src/modulos/interacao/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
+import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
 import { abrirOChatDoPlanejamento, semearPlanejamento, semearPlanejamentoComPi } from "../demandas-apoio.ts";
 
 const PERGUNTA = "Qual ordem os cupons devem ter?";
@@ -57,7 +58,7 @@ test("CA-14: sem nenhum evento, cada taxa da seção Interação do Auditor most
   fabriquinha,
 }) => {
   await pagina.goto(`${fabriquinha.base}/metrics`);
-  await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
   const porEtapa = pagina.getByRole("region", { name: "Perguntas por Etapa" });
   const porGate = pagina.getByRole("region", { name: "Decisões por Gate" });
   await expect(porEtapa.locator("tbody tr")).toHaveCount(9);
@@ -81,7 +82,7 @@ test.describe("pergunta recomendada respondida no chat e gates decididos", () =>
 
     await abrirOChatDoPlanejamento(pagina, fabriquinha);
     const dialogo = pagina.locator("form.dialogo-ext");
-    await expect(dialogo).toContainText(PERGUNTA);
+    await expect(pagina.locator("[data-conversa] .pergunta-do-agente").last()).toHaveText(PERGUNTA);
     await expect(dialogo.locator(".opcao-recomendada")).toHaveCount(1);
     await dialogo.getByRole("button", { name: "Validade mais próxima" }).click();
     await expect(dialogo).toHaveCount(0);
@@ -97,7 +98,7 @@ test.describe("pergunta recomendada respondida no chat e gates decididos", () =>
     await expect(pagina.getByRole("button", { name: "Aprovar planejamento" })).toHaveCount(0);
 
     await pagina.goto(`${fabriquinha.base}/metrics`);
-    await expect(pagina.getByRole("heading", { level: 2, name: "Interação do Auditor" })).toBeVisible();
+    await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
     await expect(linhaDaTabela(pagina, "Perguntas por Etapa", /^Planejar/)).toHaveText(/Planejar\s*75% \(3 de 4\)/);
     await expect(linhaDaTabela(pagina, "Decisões por Gate", /^gate_planejamento/)).toHaveText(
       /gate_planejamento\s*2\s*50% \(1 de 2\)\s*1\s*0\s*0\s*0/,

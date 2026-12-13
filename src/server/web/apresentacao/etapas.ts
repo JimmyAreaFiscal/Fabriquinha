@@ -1,6 +1,8 @@
-// As Etapas do SDLC como a API as serve (`GET /api/etapas`): o app.ts as carrega antes da primeira página, e as telas
-// leem daqui o rótulo, a ordem, os estados e o papel de cada Etapa, sem citá-las pelo nome. Acrescentar uma Etapa ao
-// catálogo a faz aparecer nas telas sem mexer na web.
+/**
+ * As Etapas do SDLC como a API as serve (`GET /api/etapas`): o app.ts as carrega antes da primeira página, e as telas
+ * leem daqui o rótulo, a ordem, os estados e o papel de cada Etapa, sem citá-las pelo nome. Acrescentar uma Etapa ao
+ * catálogo a faz aparecer nas telas sem mexer na web.
+ */
 import type { EtapaDoSdlc, EtapasDoSdlc } from "../../system/api/contrato/etapas.ts";
 import type {
   EstadoDemanda,
@@ -40,7 +42,7 @@ export function etapaDoPapel(papel: PapelDaEtapa): EtapaTicket {
 export const rotuloDaEtapa = (nome: EtapaTicket): string => etapaDoSdlc(nome).exibicao.rotulo;
 
 /** O título do ticket que não tem um: o que a Etapa faz. */
-export const tituloPadraoDaEtapa = (nome: EtapaTicket): string => etapaDoSdlc(nome).exibicao.tituloPadrao;
+const tituloPadraoDaEtapa = (nome: EtapaTicket): string => etapaDoSdlc(nome).exibicao.tituloPadrao;
 
 /** O nome da fase do processo (Registrar, Planejar, Implementar, Revisar, Encerrar) que a Etapa abre: o verbo do título dela. */
 const faseDoProcesso = (nome: EtapaTicket): string => tituloPadraoDaEtapa(nome).replace(/ .*/, "");
@@ -81,7 +83,7 @@ export function aparenciaDoEstado(estado: EstadoDemanda | EstadoRodada): readonl
 export const ESTADO_DA_EXECUCAO = "em_execucao";
 
 /** Uma coluna do andamento: um estado de uma Etapa ou de um Gate que espera o Auditor, com os rótulos das telas. */
-export interface ColunaDoAndamento {
+interface ColunaDoAndamento {
   estado: EstadoDemanda | EstadoRodada;
   de: "demanda" | "rodada";
   gate: boolean;

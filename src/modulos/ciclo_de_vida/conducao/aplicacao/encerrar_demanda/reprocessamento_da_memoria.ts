@@ -10,7 +10,7 @@ import {
   type PreparoDoLancamento,
   reprocessarMemoriasDaDemanda,
 } from "../../../../sessoes/publico.ts";
-import { CATALOGO_DE_ETAPAS, type Endereco } from "../../../etapas/publico.ts";
+import type { Endereco } from "../../../etapas/publico.ts";
 import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
@@ -21,6 +21,7 @@ const promptDoReprocessamento = (persona: Persona, demandaId: string, pastaDaMem
     persona.prompt_base,
     `A demanda ${demandaId} acaba de ser integrada. Reprocesse a sua memória, na pasta ${pastaDaMemoria}: ela traz um arquivo markdown por tema e o \`pendentes.md\`, com as entradas que ainda não entraram na memória.`,
     "- Incorpore ao arquivo do tema certo o que as entradas pendentes ensinam; crie arquivos de tema novos quando precisar.",
+    "- Cada entrada `feedback` é uma instrução do usuário sobre um artefato seu: estruture-a, no arquivo do tema certo, em regra, porquê e como aplicar.",
     "- Junte as duplicatas, resolva as contradições e apague o que ficou obsoleto.",
     "- O nome de cada arquivo usa só letras minúsculas, dígitos e hífen, terminado em .md (por exemplo, testes.md); qualquer outro nome falha o reprocessamento e nada é gravado.",
     "- Edite, crie e apague os arquivos direto na pasta. Não crie subpastas nem mexa em nada fora dela. O `pendentes.md` não faz parte da memória: pode deixá-lo.",
@@ -47,7 +48,7 @@ async function executarAPersonaSobreAMemoria(
         sessao: sessao.id,
         dir,
         skills: [],
-        ferramentas: CATALOGO_DE_ETAPAS.encerrar_demanda.capacidades.ferramentas,
+        ferramentas: ["read", "bash", "edit", "write"],
         modelo: persona.modelo,
         effort: persona.effort,
         modo: "autonomo",

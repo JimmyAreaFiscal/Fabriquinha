@@ -1,10 +1,14 @@
 /**
- * Configuração SDLC do projeto (comparacao-sdlc §7.1) como funções puras: o `Estado` do formulário em texto, a
- * conversão de ida e volta com o contrato `Projeto` e o HTML dos grupos. O DOM e a rede ficam em sdlc-montar.ts.
+ * Aba Etapas e agentes do projeto (comparacao-sdlc §7.1) como funções puras: quem faz cada etapa e com quais skills, o
+ * `Estado` do formulário da configuração SDLC em texto, a conversão de ida e volta com o contrato `Projeto` e o HTML
+ * dos grupos. O DOM e a rede ficam em sdlc-montar.ts.
  */
 import type { Projeto } from "../../../../modulos/demandas/publico.ts";
-import { escapar } from "../../apresentacao/render.ts";
+import type { Persona } from "../../../../modulos/sessoes/publico.ts";
+import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
+import { escapar, nomeDoModelo } from "../../apresentacao/render.ts";
 import { type Erros, errosDoZod, idDe, marca } from "../configuracao/configuracao.ts";
+import { topoDoProjeto } from "../projeto/projeto.ts";
 
 /** Uma linha do formulário: todo campo é o texto digitado. */
 export type Linha = Record<string, string>;
@@ -178,12 +182,13 @@ function lista(g: (typeof GRUPOS)[number], e: Estado, erros: Erros): string {
   return `<section class="grupo" data-grupo="${g.chave}" aria-label="${g.titulo}">${cabecalhoDoGrupo(g.titulo, g.nota, erros, g.chave)}${linhas.join("")}<button type="button" class="link" data-adicionar="${g.chave}">Adicionar</button></section>`;
 }
 
-const cabecalho = (nome: string): string =>
-  `<div class="cabeca-pagina"><h1>Configuração SDLC <span class="muted">${escapar(nome)}</span></h1><a class="link" href="/config?projeto=${encodeURIComponent(nome)}">Cadastro do projeto</a></div>`;
+/** A aba `/projects/:projeto/sdlc`: o topo do projeto, o lugar das etapas e o da configuração SDLC. */
+export const paginaDeEtapas = (nome: string, mes: MetricasDoMes | undefined): string =>
+  `${topoDoProjeto(nome, mes, "etapas")}<div data-etapas-e-agentes></div><section class="configuracao-sdlc" aria-labelledby="titulo-configuracao-sdlc"><h2 id="titulo-configuracao-sdlc">Configuração SDLC</h2><div data-configuracao-sdlc></div></section>`;
 
 /** O projeto sem configuração SDLC gravada: a mensagem e o botão que abre os grupos. */
 export const vazio = (nome: string): string =>
-  `${cabecalho(nome)}<div class="vazio-sdlc superficie"><p>O projeto ${escapar(nome)} ainda não tem configuração SDLC.</p><button type="button" class="btn btn-primario" data-criar>Criar configuração</button></div>`;
+  `<div class="vazio-sdlc superficie"><p>O projeto ${escapar(nome)} ainda não tem configuração SDLC.</p><button type="button" class="btn btn-primario" data-criar>Criar configuração</button></div>`;
 
 /** A configuração de partida do vazio: uma fitness function e uma linguagem em branco, que o domínio exige. */
 export const estadoInicial = (rascunho: Estado): Estado => adicionar(adicionar(rascunho, "fitness"), "linguagens");
@@ -195,8 +200,8 @@ interface OpcoesDoFormulario {
   salvo?: boolean;
 }
 
-/** A página com todos os grupos da seção 7.1 e o Salvar. */
-export function formulario(nome: string, e: Estado, { erros, falha, salvo }: OpcoesDoFormulario): string {
+/** O formulário com todos os grupos da seção 7.1 e o Salvar. */
+export function formulario(estadoDoFormulario: Estado, { erros, falha, salvo }: OpcoesDoFormulario): string {
   const contagem =
     erros.size > 0
       ? `<span class="msg-erro">${String(erros.size)} ${erros.size === 1 ? "campo" : "campos"} com erro</span>`
@@ -205,8 +210,10 @@ export function formulario(nome: string, e: Estado, { erros, falha, salvo }: Opc
     (falha ? `<span class="msg-erro falha" role="alert">${escapar(falha)}</span>` : "") +
     (salvo ? '<span class="ajuda" role="status">Configuração salva.</span>' : "") +
     contagem;
-  const corpo = [projeto(e, erros), ...GRUPOS.map((g) => lista(g, e, erros))].join("");
-  return `${cabecalho(nome)}<form class="form painel-config superficie" data-sdlc novalidate>${corpo}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form>`;
+  const corpo = [projeto(estadoDoFormulario, erros), ...GRUPOS.map((g) => lista(g, estadoDoFormulario, erros))].join(
+    "",
+  );
+  return `<form class="form painel-config superficie" data-sdlc novalidate>${corpo}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form>`;
 }
 
 interface SkillsDaEtapaNoProjeto {
@@ -257,19 +264,89 @@ function skillNaEtapa(
   return `<li data-situacao="${escapar(situacao)}"${dica}><label>${controle} <span class="mono">${nome}</span></label> <span class="ajuda">${escapar(situacao)}</span></li>`;
 }
 
-/** O grupo Skills por etapa: cada skill do catálogo por etapa, marcada se efetiva, com a origem da marca (padrão global, acréscimo ou retirada). */
-export function skillsPorEtapa(
-  skills: readonly SkillParaAtribuir[],
+/** A persona alocada à etapa neste projeto e o effort com que ela roda: o da etapa ou, sem ele, o da persona. */
+interface PersonaAlocada {
+  persona: Persona;
+  effort: string;
+}
+
+interface AgenteDaEtapa extends EtapaParaAtribuir {
+  alocada?: PersonaAlocada;
+}
+
+/** Cada etapa com a persona da alocação do projeto; a persona que não existe mais fica de fora. */
+export function agentesDasEtapas(
   etapas: readonly EtapaParaAtribuir[],
+  alocacoes: Projeto["etapas"],
+  personas: readonly Persona[],
+): AgenteDaEtapa[] {
+  return etapas.map((etapa) => {
+    const alocacao = alocacoes.find((alocacaoDaEtapa) => alocacaoDaEtapa.etapa === etapa.nome);
+    const persona = personas.find((personaAlocada) => personaAlocada.id === alocacao?.persona_id);
+    return persona ? { ...etapa, alocada: { persona, effort: alocacao?.effort ?? persona.effort } } : etapa;
+  });
+}
+
+/** A cor do avatar das três personas padrão, pelo id que a migração lhes deu; as demais ficam neutras. */
+const AVATAR_DA_PERSONA_PADRAO: Readonly<Record<number, string>> = {
+  1: "avatar-desenvolvimento",
+  2: "avatar-revisao",
+  3: "avatar-encerramento",
+};
+
+/** A persona com o avatar, que leva à página dela, e o modelo com o effort; sem persona, o aviso. */
+function quemFazAEtapa(alocada: PersonaAlocada | undefined): string {
+  if (!alocada) return '<span class="persona-da-etapa muted">sem persona</span><span class="modelo-da-etapa"></span>';
+  const { persona, effort } = alocada;
+  const avatar = AVATAR_DA_PERSONA_PADRAO[persona.id] ?? "";
+  return `<a class="persona-da-etapa" href="/personas/${String(persona.id)}"><span class="avatar-persona ${avatar}" aria-hidden="true">${escapar(persona.nome.slice(0, 2))}</span>${escapar(persona.nome)}</a><span class="modelo-da-etapa" title="${escapar(nomeDoModelo(persona.modelo))}">${escapar(persona.modelo.nome)} <span class="muted">· ${escapar(effort)}</span></span>`;
+}
+
+/** As skills que valem na etapa: as do padrão global com borda, as só deste projeto em destaque. */
+function skillsEfetivas(skillsDaEtapa: SkillsDaEtapaNoProjeto | undefined): string {
+  const efetivas = skillsDaEtapa?.efetivas ?? [];
+  if (efetivas.length === 0) return '<span class="skills-da-etapa"><span class="muted">nenhuma</span></span>';
+  const chips = efetivas.map((skill) => {
+    const origem = skillsDaEtapa?.acrescentar.includes(skill) ? "skill-do-projeto" : "skill-do-padrao";
+    return `<span class="chip-da-skill ${origem}">${escapar(skill)}</span>`;
+  });
+  return `<span class="skills-da-etapa">${chips.join("")}</span>`;
+}
+
+interface OpcoesDasEtapas {
+  /** A etapa com o ajuste das skills aberto. */
+  aberta?: string;
+  salvo?: boolean;
+}
+
+/** A linha da etapa e, sob ela, o ajuste das skills do projeto, que o Ajustar abre. */
+function linhaDaEtapa(
+  agente: AgenteDaEtapa,
+  skills: readonly SkillParaAtribuir[],
   skillsDoProjeto: SkillsDoProjetoPorEtapa,
-  { salvo }: { salvo?: boolean } = {},
+  aberta: boolean,
 ): string {
-  const blocos = etapas.map(
-    ({ nome, rotulo }) =>
-      `<div data-etapa-skills="${escapar(nome)}"><h4>${escapar(rotulo)} <span class="nota mono">${escapar(nome)}</span></h4><ul>${skills.map((skill) => skillNaEtapa(skill, nome, skillsDoProjeto[nome])).join("")}</ul></div>`,
-  );
-  const rodape = salvo ? '<span class="ajuda" role="status">Skills salvas.</span>' : "";
-  return `<section data-secao="skills-projeto" aria-label="Skills por etapa"><form class="form superficie" data-skills-projeto novalidate><h3>Skills por etapa <span class="nota">· o que vem do padrão global, o que este projeto acrescenta e o que retira</span></h3>${blocos.join("")}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form></section>`;
+  const nome = escapar(agente.nome);
+  const rotulo = escapar(agente.rotulo);
+  const skillsDaEtapa = skillsDoProjeto[agente.nome];
+  const ajustar = `<button type="button" class="btn botao-ajustar" data-ajustar="${nome}" aria-expanded="${String(aberta)}" aria-controls="ajuste-${nome}" aria-label="Ajustar as skills de ${rotulo}">Ajustar</button>`;
+  const ajuste = `<div class="ajuste-da-etapa" id="ajuste-${nome}"${aberta ? "" : " hidden"}><p class="ajuda">O que vem do padrão global, o que este projeto acrescenta e o que retira.</p><ul>${skills.map((skill) => skillNaEtapa(skill, agente.nome, skillsDaEtapa)).join("")}</ul><button type="submit" class="btn btn-primario btn-pequeno">Salvar</button></div>`;
+  return `<div class="etapa-do-projeto" data-etapa-skills="${nome}"><div class="linha-da-etapa"><span class="nome-da-etapa">${rotulo}</span>${quemFazAEtapa(agente.alocada)}${skillsEfetivas(skillsDaEtapa)}${ajustar}</div>${ajuste}</div>`;
+}
+
+/** Quem faz cada etapa neste projeto, com o modelo, o effort e as skills, e o ajuste das skills do projeto por etapa. */
+export function etapasEAgentes(
+  agentes: readonly AgenteDaEtapa[],
+  skills: readonly SkillParaAtribuir[],
+  skillsDoProjeto: SkillsDoProjetoPorEtapa,
+  { aberta, salvo }: OpcoesDasEtapas = {},
+): string {
+  const legenda = `<span class="legenda-das-skills"><span><i class="amostra-do-padrao"></i>do padrão global</span><span><i class="amostra-do-projeto"></i>só deste projeto</span></span>`;
+  const status = salvo ? '<span class="ajuda" role="status">Skills salvas.</span>' : "";
+  const cabeca =
+    '<div class="cabeca-das-etapas" aria-hidden="true"><span>Etapa</span><span>Persona</span><span>Modelo · esforço</span><span>Skills</span></div>';
+  const linhas = agentes.map((agente) => linhaDaEtapa(agente, skills, skillsDoProjeto, agente.nome === aberta));
+  return `<div class="topo-das-etapas"><p class="muted">Quem faz cada etapa neste projeto e com quais skills.</p>${status}${legenda}</div><form class="lista-de-linhas etapas-do-projeto" data-skills-projeto aria-label="Etapas e agentes" novalidate>${cabeca}${linhas.join("")}</form>`;
 }
 
 /** O corpo do `PUT /api/projects/:projeto/skills`: toda etapa entra, mesmo sem ajuste, para o ajuste desfeito ser gravado. */

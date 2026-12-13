@@ -1,18 +1,21 @@
 /**
  * Entrada do cliente (F7 §4.4): escolhe a página pelo caminho, troca de página pela History API sem recarregar (os
- * links são `<a href>` de verdade, que também abrem em outra aba) e desenha a navegação fixa com quem aguarda. As Etapas do
- * SDLC vêm da API antes da primeira página: as telas as desenham sem citá-las pelo nome.
+ * links são `<a href>` de verdade, que também abrem em outra aba) e desenha o menu lateral com quem aguarda e os
+ * projetos cadastrados. As Etapas do SDLC vêm da API antes da primeira página: as telas as desenham sem citá-las pelo
+ * nome.
  */
+import type { ProjetoCadastrado } from "../system/api/contrato/configuracao.ts";
 import type { EtapasDoSdlc } from "../system/api/contrato/etapas.ts";
 import type { QuantidadeDePendencias } from "../system/api/contrato/inicio.ts";
 import type { Parametros } from "./compartilhado/caminhos.ts";
 import { medirVisita } from "./compartilhado/medicao.ts";
-import { alternarTema } from "./compartilhado/tema.ts";
+import { alternarTema, caminhoDoIconeDaMarca, type Tema } from "./compartilhado/tema.ts";
 import { gerarIdDaVisita, iniciarVisitas } from "./compartilhado/visitas.ts";
 import { type Pagina, rotear } from "./caminhos.ts";
 import { definirEtapasDoSdlc } from "./apresentacao/etapas.ts";
 import { api, avisar, elemento, mostrarErro, MUDOU } from "./dom.ts";
-import { NAO_ENCONTRADA, navegacao, TITULOS } from "./apresentacao/render.ts";
+import { menuLateral } from "./apresentacao/menu.ts";
+import { NAO_ENCONTRADA, TITULOS } from "./apresentacao/render.ts";
 import { montarAmbientes } from "./telas/ambientes/ambientes-montar.ts";
 import { montarChat } from "./telas/chat/chat-montar.ts";
 import { montarConfiguracao } from "./telas/configuracao/configuracao-montar.ts";
@@ -54,35 +57,47 @@ const MONTAR: Record<Pagina, Montar> = {
   demanda: montarDemanda,
 };
 
-const cabeca = elemento("[data-navegacao]", HTMLElement);
+const menu = elemento("[data-navegacao]", HTMLElement);
 const main = elemento("main", HTMLElement);
 let aguardando = 0;
+let projetosDoMenu: readonly string[] = [];
 /** O da página na tela; trocar de página o aborta. */
 let pagina = new AbortController();
 
-/** O botão que alterna o tema claro/escuro; o tema já foi aplicado no `<head>` do index.html antes da primeira pintura. */
-function botaoDoTema(): HTMLButtonElement {
-  const botao = document.createElement("button");
-  botao.type = "button";
-  botao.className = "btn";
-  botao.style.marginLeft = "auto";
-  botao.textContent = document.documentElement.dataset.theme === "light" ? "Tema escuro" : "Tema claro";
-  botao.addEventListener("click", () => {
-    botao.textContent = alternarTema(localStorage, document.documentElement) === "light" ? "Tema escuro" : "Tema claro";
+const temaAplicado = (): Tema => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+
+/** Desenha o menu lateral para o caminho atual: a página de projeto que trocou o endereço sozinha também se marca. */
+function desenharNavegacao(): void {
+  const rota = rotear(location.pathname);
+  menu.innerHTML = menuLateral({
+    pagina: rota?.pagina,
+    projetoAtual: rota?.params.projeto,
+    aguardando,
+    projetos: projetosDoMenu,
+    tema: temaAplicado(),
   });
-  return botao;
 }
 
-/** Desenha a navegação (e o botão de tema, que o `navegacao` não conhece) no cabeçalho. */
-function desenharNavegacao(paginaAtual: Pagina | undefined): void {
-  cabeca.innerHTML = navegacao(paginaAtual, aguardando);
-  cabeca.append(botaoDoTema());
-}
+/** O botão do tema, no rodapé do menu: troca o tema, o favicon e o ícone do botão. */
+menu.addEventListener("click", (evento) => {
+  if (!(evento.target instanceof Element) || !evento.target.closest("[data-alternar-tema]")) return;
+  const tema = alternarTema(localStorage, document.documentElement);
+  elemento("[data-icone-da-marca]", HTMLLinkElement).href = caminhoDoIconeDaMarca(tema);
+  desenharNavegacao();
+  menu.querySelector<HTMLElement>("[data-alternar-tema]")?.focus();
+});
 
-/** Redesenha a navegação com quanto aguarda o Auditor, no contador do Início. */
+/** Redesenha o menu com quanto aguarda o Auditor, no contador do Para você. */
 function desenharOQueAguarda(quantidade: number): void {
   aguardando = quantidade;
-  desenharNavegacao(rotear(location.pathname)?.pagina);
+  desenharNavegacao();
+}
+
+/** Pede os projetos cadastrados para o menu: ao trocar de página e quando uma ação do Auditor muda algo. */
+async function carregarProjetosDoMenu(): Promise<void> {
+  const projetos = await api<Pick<ProjetoCadastrado, "nome">[]>("/api/projetos");
+  projetosDoMenu = projetos.map((projeto) => projeto.nome);
+  desenharNavegacao();
 }
 
 /** Pede ao servidor quanto aguarda o Auditor, pela consulta leve do contador. */
@@ -107,7 +122,8 @@ function desenhar(): void {
     : noVisualizador
       ? "Visualizador · Fabriquinha"
       : "Fabriquinha";
-  desenharNavegacao(rota?.pagina);
+  desenharNavegacao();
+  carregarProjetosDoMenu().catch(mostrarErro);
   avisar();
   pagina.abort();
   pagina = new AbortController();
@@ -118,6 +134,7 @@ function desenhar(): void {
       mostrarErro,
     );
   } else main.innerHTML = NAO_ENCONTRADA;
+  desenhada.then(desenharNavegacao).catch(mostrarErro);
   const paginaVisitada = rota?.pagina ?? (noVisualizador ? "visualizador" : undefined);
   if (paginaVisitada) {
     abrirVisita({ pagina: paginaVisitada, projeto: rota?.params.projeto, demanda: rota?.params.demanda }, desenhada);
@@ -160,7 +177,7 @@ caixa.addEventListener("click", (evento) => {
 /** As páginas que se redesenham sozinhas (F7 §4.4). */
 const ATUALIZAM: ReadonlySet<Pagina> = new Set(["inicio", "demandas", "projeto", "ambientes"]);
 
-/** A cada 5 s com a aba visível, e ao voltar a ela: o contador da navegação e a página, se ela se atualiza. */
+/** A cada 5 s com a aba visível, e ao voltar a ela: o contador do menu e a página, se ela se atualiza. */
 function atualizar(): void {
   if (document.visibilityState !== "visible") return;
   const rota = rotear(location.pathname);
@@ -172,6 +189,7 @@ function atualizar(): void {
 setInterval(atualizar, 5000);
 addEventListener(MUDOU, () => {
   contar().catch(mostrarErro);
+  carregarProjetosDoMenu().catch(mostrarErro);
 });
 document.addEventListener("visibilitychange", atualizar);
 

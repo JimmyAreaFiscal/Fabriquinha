@@ -1,5 +1,6 @@
 /**
- * A entrada bruta da memória: o texto vem sem as bordas em branco, e a fonte e o texto vazio são recusados.
+ * A entrada bruta da memória: o texto vem sem as bordas em branco, e a fonte e o texto vazio são recusados; só o
+ * feedback leva o artefato de origem, e leva o tipo e o id.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -14,8 +15,22 @@ test("a entrada vale com o mínimo, o texto sem as bordas e os endereços de ori
   assert.deepEqual(NovaEntradaDaMemoria.parse(completa), completa);
 });
 
-test("a fonte fora das três, o texto vazio e a persona inválida são recusados", () => {
-  for (const invalida of [{ fonte: "feedback" }, { texto: "  " }, { persona_id: 0 }, { demanda_id: "" }]) {
+test("a fonte desconhecida, o texto vazio e a persona inválida são recusados", () => {
+  for (const invalida of [{ fonte: "opiniao" }, { texto: "  " }, { persona_id: 0 }, { demanda_id: "" }]) {
     assert.throws(() => NovaEntradaDaMemoria.parse({ ...entrada, ...invalida }));
   }
+});
+
+test("o feedback vale com o tipo e o id do artefato, e só ele", () => {
+  const feedback = { ...entrada, fonte: "feedback", artefato_tipo: "commit", artefato_id: "abc123" };
+  assert.deepEqual(NovaEntradaDaMemoria.parse(feedback), feedback);
+  const invalidas = [
+    { ...entrada, fonte: "feedback" },
+    { ...feedback, artefato_id: undefined },
+    { ...feedback, artefato_tipo: undefined },
+    { ...feedback, artefato_tipo: "pr" },
+    { ...feedback, artefato_id: "" },
+    { ...entrada, artefato_tipo: "commit", artefato_id: "abc123" },
+  ];
+  for (const invalida of invalidas) assert.throws(() => NovaEntradaDaMemoria.parse(invalida), /artefato|invalid/i);
 });

@@ -6,6 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import {
+  apagarEntradaDaMemoria,
+  atualizarTextoDaEntradaDaMemoria,
+  buscarEntradaDaMemoria,
   incorporarEntradasDaMemoria,
   inserirEntradaDaMemoria,
   inserirReprocessamentoDaMemoria,
@@ -109,5 +112,27 @@ test("só as entradas pedidas ficam incorporadas pelo reprocessamento", () => {
     ],
   );
   assert.equal(segunda?.texto, "b");
+  banco.close();
+});
+
+test("o feedback guarda o artefato de origem, e a entrada é buscada, reescrita e apagada pelo número", () => {
+  const banco = bancoEmMemoria();
+  const feedback = inserirEntradaDaMemoria(banco, {
+    persona_id: 1,
+    fonte: "feedback",
+    texto: "commits no imperativo",
+    demanda_id: "I-1",
+    artefato_tipo: "commit",
+    artefato_id: "abc123",
+    em: T,
+  });
+  assert.deepEqual(buscarEntradaDaMemoria(banco, feedback.id), feedback);
+  assert.deepEqual(listarEntradasDaPersona(banco, 1), [feedback]);
+  assert.equal(buscarEntradaDaMemoria(banco, 99), undefined);
+
+  atualizarTextoDaEntradaDaMemoria(banco, feedback.id, "commits no imperativo e curtos");
+  assert.equal(buscarEntradaDaMemoria(banco, feedback.id)?.texto, "commits no imperativo e curtos");
+  apagarEntradaDaMemoria(banco, feedback.id);
+  assert.deepEqual(listarEntradasDaPersona(banco, 1), []);
   banco.close();
 });

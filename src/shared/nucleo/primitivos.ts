@@ -1,11 +1,12 @@
-// Primitivos técnicos (F1 §3.1), sem conceito de domínio. Fonte única: o schema gera o tipo e valida em runtime (D2).
 import { z } from "zod";
 
-// As mensagens do zod em português, como o resto da Fabriquinha: o web as mostra ao lado de cada campo (F7 §4.4).
 z.config(z.locales.ptBR());
 
 /** F3 §6 e F5 §3.2: limite de cada comando configurado pelo Auditor, no host e no Ambiente do Espaço. */
 export const LIMITE_COMANDO_MS = 30 * 60_000;
+
+/** Ordena como o `sort()` sem argumento, pela unidade de código UTF-16, mas com a comparação explícita. */
+export const porUnidadeDeCodigo = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 export const palavras = (texto: string): number => texto.match(/\S+/g)?.length ?? 0;
 

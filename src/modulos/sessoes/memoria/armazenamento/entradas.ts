@@ -17,6 +17,8 @@ interface LinhaDaEntrada {
   execucao_id: string | null;
   em: string;
   reprocessamento_id: number | null;
+  artefato_tipo: EntradaDaMemoria["artefato_tipo"] | null;
+  artefato_id: string | null;
 }
 
 const entradaDaLinha = (linha: LinhaDaEntrada): EntradaDaMemoria => ({
@@ -28,6 +30,8 @@ const entradaDaLinha = (linha: LinhaDaEntrada): EntradaDaMemoria => ({
   ...(linha.rodada_id === null ? {} : { rodada_id: linha.rodada_id }),
   ...(linha.ticket_id === null ? {} : { ticket_id: linha.ticket_id }),
   ...(linha.execucao_id === null ? {} : { execucao_id: linha.execucao_id }),
+  ...(linha.artefato_tipo === null ? {} : { artefato_tipo: linha.artefato_tipo }),
+  ...(linha.artefato_id === null ? {} : { artefato_id: linha.artefato_id }),
   em: linha.em,
   ...(linha.reprocessamento_id === null ? {} : { reprocessamento_id: linha.reprocessamento_id }),
 });
@@ -36,8 +40,8 @@ const entradaDaLinha = (linha: LinhaDaEntrada): EntradaDaMemoria => ({
 export function inserirEntradaDaMemoria(banco: DatabaseSync, nova: NovaEntradaDaMemoria): EntradaDaMemoria {
   const { lastInsertRowid } = instrucaoPreparada(
     banco,
-    `INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, rodada_id, ticket_id, execucao_id, em)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO entrada_memoria_persona (persona_id, fonte, texto, demanda_id, rodada_id, ticket_id, execucao_id, artefato_tipo, artefato_id, em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     nova.persona_id,
     nova.fonte,
@@ -46,9 +50,27 @@ export function inserirEntradaDaMemoria(banco: DatabaseSync, nova: NovaEntradaDa
     nova.rodada_id ?? null,
     nova.ticket_id ?? null,
     nova.execucao_id ?? null,
+    nova.artefato_tipo ?? null,
+    nova.artefato_id ?? null,
     nova.em,
   );
   return { ...nova, id: Number(lastInsertRowid) };
+}
+
+/** A entrada de número `id`, ou `undefined` se não existe. */
+export function buscarEntradaDaMemoria(banco: DatabaseSync, id: number): EntradaDaMemoria | undefined {
+  const linha = instrucaoPreparada(banco, "SELECT * FROM entrada_memoria_persona WHERE id = ?").get(id);
+  return linha === undefined ? undefined : entradaDaLinha(linha as unknown as LinhaDaEntrada);
+}
+
+/** Troca o texto da entrada `id`; quem chama garante que ela existe e está pendente. */
+export function atualizarTextoDaEntradaDaMemoria(banco: DatabaseSync, id: number, texto: string): void {
+  instrucaoPreparada(banco, "UPDATE entrada_memoria_persona SET texto = ? WHERE id = ?").run(texto, id);
+}
+
+/** Apaga a entrada `id`; quem chama garante que ela existe e está pendente. */
+export function apagarEntradaDaMemoria(banco: DatabaseSync, id: number): void {
+  instrucaoPreparada(banco, "DELETE FROM entrada_memoria_persona WHERE id = ?").run(id);
 }
 
 /** Todas as entradas da persona, da mais antiga à mais recente, as incorporadas inclusive. */

@@ -1,0 +1,139 @@
+.hm-cabeca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-5);
+  margin-bottom: var(--s-4);
+  font-size: var(--fs-ui);
+  color: var(--mudo);
+}
+.hm-cabeca strong {
+  color: var(--texto);
+}
+.hm-branch {
+  font-family: var(--mono);
+}
+.hm-legenda {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+}
+.hm-legenda i {
+  width: 18px;
+  height: 10px;
+  border-radius: 3px;
+}
+.hm-frio {
+  background: hsl(220 70% 50%);
+}
+.hm-morno {
+  background: hsl(120 70% 50%);
+}
+.hm-quente {
+  background: hsl(0 70% 50%);
+}
+.hm-filhos {
+  padding-left: var(--s-6);
+}
+.hm-linha {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 56px minmax(120px, 220px);
+  align-items: center;
+  gap: var(--s-3);
+  padding: 6px var(--s-3);
+  border-radius: var(--r-md);
+  cursor: pointer;
+  list-style: none;
+}
+.hm-linha::-webkit-details-marker {
+  display: none;
+}
+.hm-linha:hover,
+.hm-arquivo[open] > .hm-linha {
+  background: var(--realce);
+}
+.hm-cor {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+.hm-nome {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  overflow-wrap: anywhere;
+}
+.hm-pasta > .hm-linha .hm-nome::before {
+  content: "▸ ";
+  color: var(--mudo);
+}
+.hm-pasta[open] > .hm-linha .hm-nome::before {
+  content: "▾ ";
+}
+.hm-total {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hm-barra {
+  height: 8px;
+  background: var(--trilho);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.hm-barra i {
+  display: block;
+  height: 100%;
+}
+.hm-detalhe {
+  padding: var(--s-3) var(--s-4) var(--s-4) var(--s-8);
+}
+.hm-metrica {
+  margin-bottom: var(--s-3);
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.hm-metrica strong {
+  color: var(--texto);
+}
+.hm-commits {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.hm-commits th,
+.hm-commits td {
+  padding: var(--s-2);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--borda);
+}
+.hm-hash,
+.hm-data,
+.hm-pr {
+  color: var(--mudo);
+  white-space: nowrap;
+}
+.hm-hash {
+  font-family: var(--mono);
+}
+.hm-erro {
+  padding: var(--s-3) var(--s-4);
+  color: var(--texto);
+  background: var(--perigo-suave);
+  border: 1px solid var(--perigo);
+  border-radius: var(--r-lg);
+}
+.hm-arvore {
+  padding: var(--s-2);
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-lg);
+}
+.hm-arvore:empty {
+  display: none;
+}
+.hm-vazio {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-ui);
+  color: var(--mudo);
+}

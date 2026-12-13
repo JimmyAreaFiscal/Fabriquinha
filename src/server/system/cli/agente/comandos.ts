@@ -1,5 +1,5 @@
 /**
- * Os sete comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
+ * Os oito comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
  * e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
  */
 import { createHash } from "node:crypto";

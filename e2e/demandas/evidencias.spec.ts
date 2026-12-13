@@ -12,9 +12,9 @@ const CAIXA = "dialog[open]";
 
 async function abrirEvidenciaNaCaixa(pagina: Page, base: string, demanda: string, chip: string): Promise<Locator> {
   await pagina.goto(`${base}/demandas/${demanda}`);
-  await pagina.getByRole("button", { name: chip, exact: true }).first().click();
+  await pagina.locator(`.dm-artefatos button[data-titulo="${chip}"]`).click();
   const caixa = pagina.locator(CAIXA);
-  await expect(caixa.locator("[data-caixa-titulo]")).toContainText(chip);
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText(chip);
   return caixa;
 }
 
@@ -22,9 +22,19 @@ const abrirOPlano = (pagina: Page, base: string, demanda: string): Promise<Locat
   abrirEvidenciaNaCaixa(pagina, base, demanda, "Plano");
 
 async function abrirChipDaEvidenciaDaDemanda(pagina: Page, nome: string): Promise<Locator> {
-  await pagina.locator(`[data-evidencia="${nome} · demanda"]`).click();
+  await pagina.locator(`.dm-artefatos [data-evidencia="${nome} · demanda"]`).click();
   const caixa = pagina.locator(CAIXA);
-  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText(`${nome} · demanda`);
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText(nome);
+  await expect(caixa.locator(".caixa-origem")).toHaveText(/^Da demanda · /);
+  return caixa;
+}
+
+async function abrirOsDadosDaLimpeza(pagina: Page): Promise<Locator> {
+  await pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]').click();
+  const caixa = pagina.locator(CAIXA);
+  await caixa.getByRole("button", { name: "Dados" }).click();
+  await expect(caixa.getByRole("button", { name: "Dados" })).toHaveAttribute("aria-pressed", "true");
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText("demonstracao limpeza");
   return caixa;
 }
 
@@ -179,9 +189,7 @@ test("CA-8: o plano antigo e o tipo sem visualização própria abrem na visuali
   await pagina.keyboard.press("Escape");
   await expect(pagina.locator(CAIXA)).toHaveCount(0);
 
-  await pagina.getByRole("button", { name: "demonstracao limpeza", exact: true }).click();
-  const limpeza = pagina.locator(CAIXA);
-  await expect(limpeza.locator("[data-caixa-titulo]")).toHaveText("demonstracao limpeza · demanda");
+  const limpeza = await abrirOsDadosDaLimpeza(pagina);
   const generica = limpeza.locator(".dm-evidencia-generica");
   await expect(generica.locator("dt").first()).toHaveText("removidas");
   await expect(generica.locator("dt", { hasText: "sobras" })).toBeVisible();
@@ -201,8 +209,7 @@ test("CA-9: a lista de anexos fica acima da visualização, a imagem abre na cai
   semearEvidenciasSemVisualizacaoPropria(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-222`);
 
-  await pagina.getByRole("button", { name: "demonstracao limpeza", exact: true }).click();
-  const caixa = pagina.locator(CAIXA);
+  const caixa = await abrirOsDadosDaLimpeza(pagina);
   const anexos = caixa.locator(".dm-anexos");
   await expect(anexos.getByRole("link", { name: "notas.txt" })).toBeVisible();
   await expect(anexos.getByRole("link", { name: "print.png" })).toBeVisible();
@@ -211,17 +218,44 @@ test("CA-9: a lista de anexos fica acima da visualização, a imagem abre na cai
   const caixaDaVisualizacao = await caixa.locator(".dm-dados").boundingBox();
   expect(caixaDosAnexos?.y).toBeLessThan(caixaDaVisualizacao?.y ?? 0);
   await expect(caixa.locator(".dm-evidencia-generica")).toBeVisible();
+
+  await anexos.getByRole("link", { name: "print.png" }).click();
+  await expect(caixa.locator("img")).toBeVisible();
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText("print.png");
+  await expect(caixa.getByRole("button", { name: "Dados" })).toHaveCount(0);
   await pagina.keyboard.press("Escape");
 
-  await pagina.getByRole("link", { name: "print.png" }).click();
-  await expect(pagina.locator(`${CAIXA} img`)).toBeVisible();
-  await expect(pagina.locator(`${CAIXA} [data-caixa-titulo]`)).toHaveText("print.png");
-  await pagina.keyboard.press("Escape");
+  await pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]').click();
+  await expect(caixa.getByRole("button", { name: "Documento" })).toHaveAttribute("aria-pressed", "true");
+  await expect(caixa.getByRole("link", { name: "Abrir em nova aba" })).toHaveAttribute("href", /resumo|anexos/);
+  await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Resumo da limpeza" })).toBeVisible();
+});
 
-  await pagina.getByRole("button", { name: "demonstracao limpeza · HTML" }).click();
-  await expect(
-    pagina.locator(CAIXA).frameLocator("iframe").getByRole("heading", { name: "Resumo da limpeza" }),
-  ).toBeVisible();
+test("o seletor Documento | Dados sai da janela quando ela fecha e quando o Auditor volta para a página anterior", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearEvidenciasSemVisualizacaoPropria(fabriquinha.raiz);
+  const seletor = pagina.locator("[data-caixa] [data-seletor-de-visao]");
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await pagina.evaluate(() => {
+    history.pushState(null, "", "/demandas/I-222");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const chipDaLimpeza = pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]');
+
+  await chipDaLimpeza.click();
+  await expect(seletor).toHaveCount(1);
+  await pagina.keyboard.press("Escape");
+  await expect(pagina.locator(CAIXA)).toHaveCount(0);
+  await expect(seletor).toHaveCount(0);
+
+  await chipDaLimpeza.click();
+  await expect(seletor).toHaveCount(1);
+  await pagina.goBack();
+  await expect(pagina).toHaveURL(/\/home$/);
+  await expect(seletor).toHaveCount(0);
 });
 
 interface MedidasDaCaixa {
@@ -245,7 +279,11 @@ async function medirACaixa(pagina: Page): Promise<MedidasDaCaixa> {
       const percurso = document.createTreeWalker(celula, NodeFilter.SHOW_TEXT);
       for (let no = percurso.nextNode(); no; no = percurso.nextNode()) {
         if (!no.parentElement) continue;
-        if (contexto) contexto.font = getComputedStyle(no.parentElement).font;
+        const estiloDoTexto = getComputedStyle(no.parentElement);
+        if (contexto) {
+          contexto.font = estiloDoTexto.font;
+          contexto.textRendering = estiloDoTexto.textRendering === "geometricprecision" ? "geometricPrecision" : "auto";
+        }
         for (const palavra of (no.textContent ?? "").split(/[\s-]+/).filter(Boolean))
           maior = Math.max(maior, contexto?.measureText(palavra).width ?? 0);
       }
@@ -332,7 +370,7 @@ test("CA-10: a caixa do plano grande, do plano antigo e do tipo genérico rola d
     await conferirEFotografar(pagina, info, `plano-antigo-${sufixo}`, { conteudoLongo: false, matrizLarga: false });
     await pagina.keyboard.press("Escape");
 
-    await pagina.getByRole("button", { name: "demonstracao limpeza", exact: true }).click();
+    await abrirOsDadosDaLimpeza(pagina);
     await expect(pagina.locator(`${CAIXA} .dm-evidencia-generica`)).toBeVisible();
     await conferirEFotografar(pagina, info, `demonstracao-limpeza-${sufixo}`, {
       conteudoLongo: false,

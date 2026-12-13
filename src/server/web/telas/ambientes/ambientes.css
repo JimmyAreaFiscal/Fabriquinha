@@ -1,0 +1,139 @@
+.cabeca-dos-ambientes {
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.cabeca-dos-ambientes .titulo-e-resumo {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.cabeca-dos-ambientes .titulo-e-resumo .muted {
+  font-size: var(--fs-ui);
+}
+.imagem-dos-slots {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 5px 10px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--texto-2);
+  background: var(--realce);
+  border-radius: 999px;
+}
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+.slot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+  padding: var(--s-4);
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-xl);
+}
+.cabeca-do-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.cabeca-do-slot h2 {
+  font-size: var(--fs-ui);
+}
+.recursos-do-slot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-4);
+}
+.recursos-do-slot .sem-medida {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+.recurso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.recurso-rotulo {
+  font-size: 12px;
+  color: var(--mudo);
+}
+.recurso-medida {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.recurso-medida strong {
+  font-size: 26px;
+  font-weight: var(--w-strong);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+.rodape-do-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: var(--s-3);
+  font-size: 12px;
+  color: var(--mudo);
+  border-top: 1px solid var(--borda);
+}
+.demanda-do-slot {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  color: var(--mudo);
+}
+.demanda-do-slot .id {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--texto-2);
+}
+.demanda-do-slot .corta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.demanda-do-slot:hover .corta {
+  color: var(--link);
+}
+.recurso .barra-recurso {
+  margin-top: 2px;
+}
+.sessao-do-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.etapa-do-slot {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-2);
+}
+.sessao-do-slot a {
+  flex: none;
+  color: var(--link);
+  white-space: nowrap;
+}
