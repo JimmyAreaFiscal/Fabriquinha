@@ -1,4 +1,6 @@
-// Condução do revisar_demanda com pi falso e git real temporário (concluir, falhar).
+/**
+ * Condução do revisar_demanda com pi falso e git real temporário (concluir, falhar).
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Endereco } from "../../../etapas/publico.ts";
@@ -79,7 +81,6 @@ test("pi com falha deixa o ticket falhou e a demanda em revisar_demanda", async 
 
 test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
   const { banco, piFalso } = await cenarioRevisao({ integral: true });
-  // O pi falso decide pelo cliente empacotado, que fala com a API sobre o mesmo banco.
   const { porta } = await servir(abrirBancoDaFabriquinha(raizDo(banco)));
   motorDoBanco(banco).urlDaApi = `http://127.0.0.1:${String(porta)}`;
   comDemanda(banco, "I-1", (ag) => ({
@@ -101,10 +102,14 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
     rodadas: [{ demanda_id: "I-1", rodada_id: 1, titulo: "corrige", e2e: false, criterios: ["CA-2"] }],
     tickets: [{ demanda_id: "I-1", ticket_id: 1, titulo: "c", descricao: "d", rodada_id: 1 }],
   };
+  const defeitos = [{ id: "D-1", descricao: "falta tratar erro", caso_concreto: "src/a.ts:1 devolve 500" }];
   piFalso.roteirizar([
     {
       cli: [
-        ["revisao", "decidir", "I-1.T3", "reprovar", "--motivo", "falta tratar erro", "--plano", JSON.stringify(plano)],
+        [
+          ...["revisao", "decidir", "I-1.T3", "reprovar", "--motivo", "falta tratar erro"],
+          ...["--plano", JSON.stringify(plano), "--defeitos", JSON.stringify(defeitos)],
+        ],
       ],
     },
   ]);
