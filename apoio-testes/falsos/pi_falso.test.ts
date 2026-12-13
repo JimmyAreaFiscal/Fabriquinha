@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { comandoQueEscreveArquivo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
+import { rodandoNoWindows } from "../rodando_no_windows.ts";
 import { instalarPiFalso, type PassoPi } from "./pi_falso.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-pi-falso-"));
@@ -290,29 +291,43 @@ test("RPC: sai com código e stderr no prompt, ao iniciar (com sessão) ou antes
   assert.equal(readdirSync(sessoes).length, 1);
 });
 
-test("RPC: SIGTERM mata o pi, ou assenta e sai com 0 quando o passo manda", async () => {
+const MOTIVO_SEM_SIGTERM_NO_WINDOWS = "o Windows encerra o filho à força no kill, sem entregar SIGTERM ao handler";
+
+test("RPC: SIGTERM mata o pi", async () => {
   const mata = subir([{ termina: "nunca" }]);
   mata.enviar({ type: "prompt", message: "x" });
   await mata.esperarEvento("agent_start");
   mata.filho.kill("SIGTERM");
   assert.equal((await mata.saida).sinal, "SIGTERM");
-
-  const assenta = subir([{ termina: "nunca", sigterm: "assenta" }]);
-  assenta.enviar({ type: "prompt", message: "x" });
-  await assenta.esperarEvento("agent_start");
-  assenta.filho.kill("SIGTERM");
-  assert.deepEqual(await assenta.saida, { codigo: 0, sinal: null });
-  assert.equal(assenta.tipos().at(-1), "agent_settled");
-
-  const ignora = subir([{ termina: "trava", sigterm: "ignora" }]);
-  ignora.enviar({ type: "prompt", message: "x" });
-  await ignora.esperarEvento("agent_start");
-  ignora.filho.kill("SIGTERM");
-  await new Promise((p) => setTimeout(p, 300));
-  assert.equal(ignora.filho.exitCode, null);
-  ignora.filho.kill("SIGKILL");
-  assert.equal((await ignora.saida).sinal, "SIGKILL");
 });
+
+test(
+  "RPC: SIGTERM assenta e sai com 0 quando o passo manda",
+  { skip: rodandoNoWindows && MOTIVO_SEM_SIGTERM_NO_WINDOWS },
+  async () => {
+    const assenta = subir([{ termina: "nunca", sigterm: "assenta" }]);
+    assenta.enviar({ type: "prompt", message: "x" });
+    await assenta.esperarEvento("agent_start");
+    assenta.filho.kill("SIGTERM");
+    assert.deepEqual(await assenta.saida, { codigo: 0, sinal: null });
+    assert.equal(assenta.tipos().at(-1), "agent_settled");
+  },
+);
+
+test(
+  "RPC: SIGTERM é ignorado quando o passo manda; só o SIGKILL encerra",
+  { skip: rodandoNoWindows && MOTIVO_SEM_SIGTERM_NO_WINDOWS },
+  async () => {
+    const ignora = subir([{ termina: "trava", sigterm: "ignora" }]);
+    ignora.enviar({ type: "prompt", message: "x" });
+    await ignora.esperarEvento("agent_start");
+    ignora.filho.kill("SIGTERM");
+    await new Promise((p) => setTimeout(p, 300));
+    assert.equal(ignora.filho.exitCode, null);
+    ignora.filho.kill("SIGKILL");
+    assert.equal((await ignora.saida).sinal, "SIGKILL");
+  },
+);
 
 /** Com a regressão, o pi não sai: o limite reprova o teste e o SIGKILL do `after` impede que ele trave o `node --test`. */
 test("RPC: o pi que trava sai sozinho quando a pasta do teste que o instalou some", { timeout: 5000 }, async (t) => {
