@@ -87,6 +87,24 @@ interface ConteudoDaCaixa {
   estreita?: boolean;
   /** Chamado uma vez quando o conteúdo rolou até o fim ou coube na caixa sem rolar. */
   aoChegarAoFim?: () => void;
+  /** HTML dos controles do conteúdo no cabeçalho, antes do **abrir em nova aba**; saem com o conteúdo. */
+  controles?: string;
+}
+
+const MARCA_DOS_CONTROLES_DA_CAIXA = "data-controle-da-caixa";
+const caixasQueLimpamOsControles = new WeakSet<HTMLDialogElement>();
+
+/** Tira do cabeçalho os controles do conteúdo: ao fechar a caixa, ao trocar o conteúdo e quando a página sai. */
+export function removerControlesDaCaixa(): void {
+  for (const controle of document.querySelectorAll(`[data-caixa] [${MARCA_DOS_CONTROLES_DA_CAIXA}]`)) controle.remove();
+}
+
+/** Põe os controles do conteúdo no começo do cabeçalho, marcados para sair com ele. */
+function colocarControlesDaCaixa(caixa: HTMLDialogElement, controles: string): void {
+  const modelo = document.createElement("template");
+  modelo.innerHTML = controles;
+  for (const controle of modelo.content.children) controle.setAttribute(MARCA_DOS_CONTROLES_DA_CAIXA, "");
+  caixa.querySelector(".caixa-cabeca .direita")?.prepend(modelo.content);
 }
 
 let vigiaDoFimDaCaixa: AbortController | undefined;
@@ -139,6 +157,7 @@ export function abrirCaixa({
   baixar,
   estreita = false,
   aoChegarAoFim,
+  controles,
 }: ConteudoDaCaixa): void {
   elemento("[data-caixa-titulo]", HTMLElement).textContent = titulo;
   elemento("[data-caixa-meta]", HTMLElement).textContent = meta ?? "";
@@ -159,6 +178,12 @@ export function abrirCaixa({
   corpoDaCaixa.innerHTML = corpo;
   corpoDaCaixa.scrollTop = 0;
   const caixa = elemento("[data-caixa]", HTMLDialogElement);
+  if (!caixasQueLimpamOsControles.has(caixa)) {
+    caixa.addEventListener("close", removerControlesDaCaixa);
+    caixasQueLimpamOsControles.add(caixa);
+  }
+  removerControlesDaCaixa();
+  if (controles !== undefined) colocarControlesDaCaixa(caixa, controles);
   caixa.classList.toggle("estreita", estreita);
   caixa.showModal();
   if (aoChegarAoFim) vigiarFimDaCaixa(caixa, corpoDaCaixa, aoChegarAoFim);

@@ -64,7 +64,7 @@ test("abre a configuração sem as etapas, adiciona e remove linhas, salva a bra
   for (const grupo of ["Projeto", "Fitness", "Linguagens", "E2E", "Globs"])
     await expect(pagina.getByRole("region", { name: grupo })).toBeVisible();
   await expect(pagina.locator("[data-grupo]")).toHaveCount(5);
-  await expect(pagina.locator("main")).not.toContainText(/Etapas|Preparação|tela legada/);
+  await expect(pagina.locator("form[data-sdlc]")).not.toContainText(/Etapas|Preparação|tela legada/);
   await expect(pagina.locator("main select")).toHaveCount(0);
   await expect(pagina.getByRole("region", { name: "Projeto" })).toContainText(
     "A branch base é a do cadastro do projeto, na Configuração: mudar aqui muda lá. O repositório, a hospedagem, a preparação da worktree e o modelo e o effort de cada etapa só se editam no cadastro.",
@@ -145,6 +145,23 @@ test("o erro aparece sob o controle sem deslocar a linha", async ({ pagina, fabr
   expect(await codigo.evaluate((el) => el.getBoundingClientRect().height)).toBe(34);
 });
 
+test("a aba Etapas e agentes mostra a persona, o modelo e o esforço de cada etapa, com o esforço da etapa no lugar do da persona", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  configurar(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/projects/loja/sdlc`);
+  const planejar = pagina.locator('[data-etapa-skills="planejar"] .linha-da-etapa');
+  await expect(planejar.locator(".nome-da-etapa")).toHaveText("Planejamento");
+  await expect(planejar.getByRole("link", { name: "Revisão" })).toHaveAttribute("href", "/personas/2");
+  await expect(planejar.locator(".avatar-persona")).toHaveClass(/avatar-revisao/);
+  await expect(planejar.locator(".modelo-da-etapa")).toHaveText(/ · high$/);
+  const implementar = pagina.locator('[data-etapa-skills="implementar"] .linha-da-etapa');
+  await expect(implementar.getByRole("link", { name: "Desenvolvimento" })).toHaveAttribute("href", "/personas/1");
+  await expect(pagina.locator("[data-etapa-skills]")).toHaveCount(7);
+});
+
 test("o projeto sem configuração SDLC mostra a mensagem e o botão que abre os grupos", async ({
   pagina,
   fabriquinha,
@@ -216,7 +233,7 @@ test("a branch base é a mesma na configuração SDLC e no cadastro do projeto, 
   await pagina.getByLabel("Branch base").fill("release");
   await pagina.locator("form[data-sdlc]").getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.getByText("Configuração salva.")).toBeVisible();
-  await pagina.getByRole("link", { name: "Cadastro do projeto" }).click();
+  await pagina.getByRole("link", { name: "Configurar" }).click();
   await expect(pagina.getByRole("heading", { level: 2, name: /^loja/ })).toBeVisible();
   await expect(pagina.getByLabel("Branch base")).toHaveValue("release");
 
@@ -270,6 +287,6 @@ test("a preparação salva no cadastro do projeto é a que o fluxo da demanda ro
   await expect(pagina.getByText("Configuração salva.")).toBeVisible();
   expect(preparacaoDoFluxo()).toEqual(doPainel);
 
-  await pagina.getByRole("link", { name: "Cadastro do projeto" }).click();
+  await pagina.getByRole("link", { name: "Configurar" }).click();
   await expect(pagina.getByLabel("Preparação da worktree: comando 2")).toHaveValue("uv sync");
 });

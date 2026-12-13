@@ -1,0 +1,301 @@
+.cabeca-de-personas {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+}
+.titulo-de-personas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.titulo-de-personas p {
+  margin: 0;
+  font-size: var(--fs-ui);
+}
+
+.personas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-6);
+}
+
+.lista-de-personas {
+  flex: 1 1 240px;
+  max-width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item-da-persona {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  color: var(--texto);
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+}
+.item-da-persona:hover {
+  background: var(--realce);
+}
+.item-da-persona[aria-current="true"] {
+  background: var(--realce);
+  border-color: var(--borda-forte);
+}
+.identificacao-do-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  line-height: normal;
+}
+.nome-do-item {
+  font-weight: var(--w-strong);
+}
+.papel-do-item {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.avatar-na-lista {
+  width: 34px;
+  height: 34px;
+  font-size: var(--fs-sm);
+}
+.avatar-no-detalhe {
+  width: 48px;
+  height: 48px;
+  font-size: 16px;
+}
+
+.painel-da-persona {
+  flex: 999 1 480px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.topo-da-persona {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  padding: var(--s-6) var(--s-6) 0;
+}
+.identidade-da-persona {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+}
+.nome-e-papel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  line-height: normal;
+}
+.nome-e-papel h2,
+.formulario-da-persona h2 {
+  font-size: 18px;
+}
+.papel-da-persona {
+  color: var(--texto-2);
+}
+.dados-da-persona {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: normal;
+}
+.dados-da-persona div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3em;
+}
+.dados-da-persona dt {
+  color: var(--mudo);
+}
+.dados-da-persona dd {
+  margin: 0;
+  color: var(--texto);
+}
+.dados-da-persona dd.mono {
+  font-size: 12px;
+}
+.abas-da-persona {
+  margin-bottom: 0;
+  overflow-x: auto;
+}
+.abas-da-persona > button {
+  white-space: nowrap;
+}
+
+.conteudo-da-aba {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6) var(--s-6);
+}
+.conteudo-da-aba p {
+  margin: 0;
+}
+.conteudo-da-aba:focus-visible {
+  outline-offset: -2px;
+}
+.conteudo-da-aba p.muted,
+.explicacao-da-aba {
+  font-size: var(--fs-ui);
+  color: var(--mudo);
+}
+
+.memoria-da-persona,
+.onde-atua {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.memoria-da-persona {
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.linha-da-memoria {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: var(--s-3) var(--s-4);
+}
+.linha-da-memoria + .linha-da-memoria {
+  border-top: 1px solid var(--borda);
+}
+.icone-do-arquivo {
+  flex: none;
+  color: var(--mudo);
+}
+.nome-do-arquivo {
+  flex: none;
+  width: 200px;
+  font-family: var(--mono);
+  font-size: var(--fs-ui);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.resumo-do-arquivo {
+  flex: 1;
+  min-width: 0;
+  color: var(--texto-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.versao-do-arquivo {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+  white-space: nowrap;
+}
+
+.linha-onde-atua {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+  padding: 10px 0;
+}
+.linha-onde-atua + .linha-onde-atua {
+  border-top: 1px solid var(--borda);
+}
+.projeto-onde-atua {
+  flex: none;
+  width: 140px;
+  font-weight: var(--w-medio);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.projeto-onde-atua:hover {
+  color: var(--link);
+}
+.etapas-onde-atua {
+  color: var(--texto-2);
+}
+
+.metricas-da-persona {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+}
+.metrica-da-persona {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--borda);
+  border-radius: 10px;
+  line-height: normal;
+}
+.metrica-da-persona dt {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.metrica-da-persona dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--w-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.prompt-da-persona {
+  margin: 0;
+  padding: 14px var(--s-4);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--texto-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--fundo);
+  border-radius: 10px;
+}
+
+.tabela-historico-da-persona td.corta {
+  max-width: 28ch;
+}
+.tabela-historico-da-persona .seta {
+  width: 3em;
+  text-align: center;
+  color: var(--mudo);
+}
+
+.formulario-da-persona {
+  padding: var(--s-6);
+}
+.formulario-da-persona .rodape-form {
+  justify-content: flex-end;
+}
+
+@container pagina (max-width: 652px) {
+  .lista-de-personas {
+    min-width: 0;
+    max-width: none;
+  }
+  .topo-da-persona {
+    padding: var(--s-5) var(--s-4) 0;
+  }
+  .conteudo-da-aba {
+    padding: var(--s-4);
+  }
+  .formulario-da-persona {
+    padding: var(--s-4);
+  }
+  .abas-da-persona {
+    gap: var(--s-5);
+  }
+}

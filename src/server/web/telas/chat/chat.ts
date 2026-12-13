@@ -1,12 +1,7 @@
-// Chat da sessão de ticket da demanda (F7 §4.4; F4 §5.4; D09): a barra de estado, a conversa do JSONL com as linhas
-// do sistema e o erro da falha, as peças que chegam ao vivo e o envio conforme o estado, como funções puras que
-// devolvem HTML. O texto de agente passa sempre pelo `markdown-it` com `html: false`; o resto, por `escapar`.
 import type { ThreadMessageLike } from "@assistant-ui/react";
 import type { DadosDoChatDemanda } from "../../../system/api/contrato/sessoes/chat.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
-import { escapar, MODO_DA_SESSAO, nomeDoModelo, plural, rotuloDoModelo } from "../../apresentacao/render.ts";
-import { rotuloDaEtapa } from "../../apresentacao/etapas.ts";
-import { ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { duracao, escapar, nomeDoModelo, plural } from "../../apresentacao/render.ts";
 
 export type Dados = DadosDoChatDemanda;
 export type Cabecalho = Omit<Dados, "conversa">;
@@ -15,10 +10,10 @@ export type Entrada = Dados["conversa"][number];
 export type Dialogo = Dados["sessao"]["dialogos"][number];
 type ExecucaoDoChat = Dados["execucoes"][number];
 
-const caminhoDaPaginaDaDemanda = (id: string): string => `/demandas/${encodeURIComponent(id)}`;
+export const caminhoDaPaginaDaDemanda = (id: string): string => `/demandas/${encodeURIComponent(id)}`;
 
 /** O começo do uuid da execução. */
-const rotuloDaExecucao = (id: string): string => `E-${id.slice(0, 8)}`;
+export const rotuloDaExecucao = (id: string): string => `E-${id.slice(0, 8)}`;
 
 /** Um bloco do `content` de uma mensagem do pi. */
 export interface Bloco {
@@ -49,39 +44,16 @@ export interface Item {
   html: string;
 }
 
-export const blocos = (m: MensagemPi): Bloco[] =>
-  typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content ?? []);
+const blocos = (mensagemDoPi: MensagemPi): Bloco[] =>
+  typeof mensagemDoPi.content === "string"
+    ? [{ type: "text", text: mensagemDoPi.content }]
+    : (mensagemDoPi.content ?? []);
 
-export const textoDe = (m: MensagemPi): string =>
-  blocos(m)
+const textoDe = (mensagemDoPi: MensagemPi): string =>
+  blocos(mensagemDoPi)
     .filter((b) => b.type === "text")
     .map((b) => String(b.text))
     .join("\n");
-
-/** O estado da sessão (F4 §5.2) como etiqueta: azul rodando, âmbar aguardando, vermelho na falha. */
-/** @testes função pura da tela, testada sem montar o DOM */
-export function etiquetaDoEstado({
-  estado,
-  pendencia,
-  dialogos,
-}: Pick<Cabecalho["sessao"], "estado" | "pendencia" | "dialogos">): string {
-  if (estado === "rodando") return '<span class="pill pill-rodando">rodando</span>';
-  if (estado === "terminada") return '<span class="pill pill-neutro">terminada</span>';
-  const tipo = pendencia?.tipo;
-  const classe = tipo === "item_bloqueado" ? "pill-falha" : "pill-aguarda";
-  // No chat, a conversa e o bloqueio têm o nome de sempre; o diálogo aberto, o do agente; o resto, o da tabela de tipos.
-  const marca =
-    tipo === "item_bloqueado"
-      ? "falha"
-      : tipo === "dialogo_do_agente"
-        ? dialogos.length > 0
-          ? "diálogo"
-          : "conversa"
-        : tipo
-          ? ROTULO_DO_TIPO_DE_PENDENCIA[tipo].marca
-          : "";
-  return `<span class="pill ${classe}">aguarda você · ${marca}</span>`;
-}
 
 /** O modelo da última resposta do agente na conversa, ou o padrão do pi enquanto ele não respondeu. */
 function modeloDaConversa(conversa: readonly unknown[]): string {
@@ -97,47 +69,16 @@ function modeloDaConversa(conversa: readonly unknown[]): string {
 export const modeloDe = (c: Cabecalho, conversa: readonly Entrada[]): string =>
   c.sessao.modelo ? nomeDoModelo(c.sessao.modelo) : modeloDaConversa(conversa);
 
-/** **Exportar histórico** (F4 §6.8): o Markdown da sessão, baixado. */
-const exportar = (sessao: string, classe: string, rotulo = "Exportar"): string =>
-  `<a class="${classe}" href="/api/sessoes/${encodeURIComponent(sessao)}/historico.md" download>${rotulo}</a>`;
+const sistema = (html: string): string => `<div class="sistema"><span>${html}</span></div>`;
 
-/** As Pendências da demanda que o servidor mandou no cabeçalho: tipo pelo rótulo da tabela, item e motivo. */
-function pendenciasDaDemandaNaBarra({ pendencias }: Pick<Cabecalho, "pendencias">): string {
-  if (pendencias.length === 0) return "";
-  const itens = pendencias.map(
-    (p) =>
-      `<span class="pendencia-do-chat" data-tipo="${p.tipo}" data-item="${escapar(p.item)}">` +
-      `<span class="tag">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].titulo}</span> <span class="id">${escapar(p.item)}</span> ` +
-      `<span class="muted">${escapar(p.motivo)}</span></span>`,
-  );
-  return `<span class="muted">Aguarda você:</span>${itens.join("")}`;
-}
-
-/** A barra de estado (D09): demanda, rodada se houver, ticket, etapa e modo, estado, modelo, execução e Exportar. */
-export function barraDeEstado(c: Cabecalho, modelo: string): string {
-  const { sessao, demanda, rodada, ticket, etapa: e } = c;
-  return (
-    `<div class="estado-sessao">` +
-    `<a class="demanda" href="${caminhoDaPaginaDaDemanda(demanda)}"><span class="id">${escapar(demanda)}</span></a>` +
-    (rodada === undefined ? "" : `<span class="sep">│</span><span class="id">${escapar(rodada)}</span>`) +
-    `<span class="sep">│</span><span class="id">${escapar(ticket)}</span>` +
-    `<span class="muted">${escapar(rotuloDaEtapa(e))} · ${MODO_DA_SESSAO[sessao.modo]}</span>${etiquetaDoEstado(sessao)}` +
-    rotuloDoModelo(modelo) +
-    pendenciasDaDemandaNaBarra(c) +
-    `<div class="direita"><span class="muted pequeno">${rotuloDaExecucao(sessao.execucao)}</span>` +
-    `${exportar(sessao.sessao, "link")}</div></div>`
-  );
-}
-
-const sistema = (html: string): string => `<div class="sistema">${html}</div>`;
-
-/** As linhas do sistema de uma execução: quando começou e, se já terminou, como terminou. */
+/** As linhas do sistema de uma execução: quando começou e, se já terminou, como terminou e quanto durou. */
 export function linhasDaExecucao(e: ExecucaoDoChat): (Item & { em: string })[] {
   const n = rotuloDaExecucao(e.id);
   const inicio = { chave: `inicio-${n}`, em: e.inicio, html: sistema(`Execução ${n} iniciada`) };
   if (e.fim == null) return [inicio];
   const porque = e.motivo === undefined ? "" : `: ${escapar(e.motivo)}`;
-  const fim = e.falha ? `Execução ${n} falhou${porque}` : `Execução ${n} encerrada`;
+  const tempo = duracao(Date.parse(e.fim) - Date.parse(e.inicio));
+  const fim = e.falha ? `Execução ${n} falhou${porque}` : `Execução ${n} encerrada · ${tempo}`;
   return [inicio, { chave: `fim-${n}`, em: e.fim, html: sistema(fim) }];
 }
 
@@ -158,10 +99,33 @@ export function erroDaFalha(c: Cabecalho): Item[] {
   ];
 }
 
-/** Uma linha por diálogo de extensão aberto pelo agente. */
-export const linhaDoDialogo = (d: Dialogo): Item => ({
-  chave: `dialogo-${String(d.id)}`,
-  html: sistema(`o agente abriu um diálogo: ${markdownEmLinha(String(d.title))}`),
+/** A pergunta do diálogo aberto pelo agente, no texto da conversa: o título e, se houver, a explicação. */
+export const linhaDoDialogo = (dialogoPendente: Dialogo): Item => ({
+  chave: `dialogo-${String(dialogoPendente.id)}`,
+  html:
+    `<div class="pergunta-do-agente"><p class="pergunta-do-agente-titulo">${markdownEmLinha(String(dialogoPendente.title))}</p>` +
+    `${typeof dialogoPendente.message === "string" ? `<div class="md">${markdown(dialogoPendente.message)}</div>` : ""}</div>`,
+});
+
+const ICONE_DO_PROMPT =
+  '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+
+/** A primeira linha com texto do prompt, sem as marcas de título do Markdown. */
+const primeiraLinha = (texto: string): string =>
+  texto
+    .split("\n")
+    .map((linha) => linha.replace(/^#+\s*/, "").trim())
+    .find(Boolean) ?? "";
+
+/** O prompt que a Fabriquinha montou (F4 §6.3), recolhido num balão à direita que abre o texto inteiro. */
+/** @testes função pura da tela, testada sem montar o DOM */
+export const promptDaFabriquinha = (chave: string, texto: string): Item => ({
+  chave: `prompt-${chave}`,
+  html:
+    `<details class="prompt-da-fabriquinha"><summary>${ICONE_DO_PROMPT}<span class="prompt-da-fabriquinha-rotulo">` +
+    `<span class="prompt-da-fabriquinha-titulo">Prompt da Fabriquinha</span>` +
+    `<span class="prompt-da-fabriquinha-resumo">${escapar(primeiraLinha(texto))}</span></span></summary>` +
+    `<div class="md">${markdown(texto)}</div></details>`,
 });
 
 /** O que a chamada recebeu, numa linha: o comando, o caminho ou os argumentos em JSON. */
@@ -202,10 +166,6 @@ export function corpoDaFerramenta(chamada: Bloco, resultado?: MensagemPi): strin
   return `<summary><span class="nome-f">${escapar(chamada.name)}</span><span class="args">${escapar(argumentos(chamada.arguments))}</span>${resumo}</summary>${saida}`;
 }
 
-/** A chamada recolhível inteira, como a prévia do Histórico a desenha; no chat, o `<details>` é do componente. */
-export const ferramenta = (chamada: Bloco, resultado?: MensagemPi): string =>
-  `<details class="ferramenta" data-chamada="${escapar(chamada.id)}">${corpoDaFerramenta(chamada, resultado)}</details>`;
-
 type Parte = Exclude<ThreadMessageLike["content"], string>[number];
 
 /** Uma linha do sistema como mensagem do assistant-ui: o HTML, já escapado, vai em `metadata.custom.html`. */
@@ -231,6 +191,7 @@ const parteDaChamada = (b: Bloco, resultado?: MensagemPi): Parte => ({
  * chamadas na ordem em que vieram, mais a linha do sistema quando ele parou. O resultado de uma ferramenta não aparece
  * sozinho: ele completa a chamada (`resultados`, por id).
  */
+/** @testes função pura da tela, testada sem montar o DOM */
 export function mensagem(m: MensagemPi, resultados: ReadonlyMap<string, MensagemPi> = new Map()): ThreadMessageLike[] {
   const id = chaveDa(m);
   if (m.role === "user") return [{ id, role: "user", content: [{ type: "text", text: textoDe(m) }] }];
@@ -265,32 +226,76 @@ export function comResultado(m: ThreadMessageLike, resultado: MensagemPi): Threa
   return { ...m, content };
 }
 
-/** A chave de uma mensagem: o papel e o instante dela no pi, que o JSONL e o `message_end` repetem. */
-export const chaveDa = (m: MensagemPi): string => `${String(m.role)}-${String(m.timestamp)}`;
+const partesDaMensagem = (mensagemDaThread: ThreadMessageLike): readonly Parte[] =>
+  typeof mensagemDaThread.content === "string"
+    ? [{ type: "text", text: mensagemDaThread.content }]
+    : mensagemDaThread.content;
 
 /**
- * A conversa inteira (F7 §4.4, item 2): as mensagens do JSONL e as linhas das execuções, por instante, e no fim o
- * erro da falha e os diálogos abertos. O prompt montado pela Fabriquinha não aparece.
+ * As mensagens do agente seguidas numa só, com o id da primeira: as chamadas de ferramenta de várias voltas do pi ficam
+ * juntas e a tela as resume numa linha. A marca de fluxo, quando a última a traz, vale para a mensagem junta.
+ */
+export function juntarMensagensDoAgente(mensagens: readonly ThreadMessageLike[]): ThreadMessageLike[] {
+  const juntas: ThreadMessageLike[] = [];
+  for (const atual of mensagens) {
+    const anterior = juntas.at(-1);
+    if (anterior?.role !== "assistant" || atual.role !== "assistant") {
+      juntas.push(atual);
+      continue;
+    }
+    juntas[juntas.length - 1] = {
+      ...anterior,
+      content: [...partesDaMensagem(anterior), ...partesDaMensagem(atual)],
+      ...(atual.metadata && { metadata: atual.metadata }),
+    };
+  }
+  return juntas;
+}
+
+/** A chave de uma mensagem: o papel e o instante dela no pi, que o JSONL e o `message_end` repetem. */
+export const chaveDa = (mensagemDoPi: MensagemPi): string =>
+  `${String(mensagemDoPi.role)}-${String(mensagemDoPi.timestamp)}`;
+
+/** O prompt montado pela Fabriquinha como balão recolhido; a mensagem do pi, como o assistant-ui a desenha. */
+export const mensagemDaConversa = (
+  mensagemDoPi: MensagemPi,
+  fabriquinha: boolean | undefined,
+  resultados?: ReadonlyMap<string, MensagemPi>,
+): ThreadMessageLike[] =>
+  fabriquinha
+    ? [doSistema(promptDaFabriquinha(chaveDa(mensagemDoPi), textoDe(mensagemDoPi)))]
+    : mensagem(mensagemDoPi, resultados);
+
+/**
+ * A conversa inteira (F7 §4.4, item 2): o prompt da Fabriquinha recolhido, as mensagens do JSONL e as linhas das
+ * execuções, por instante, com as do agente seguidas juntas, e no fim o erro da falha e as perguntas abertas.
  */
 export function conversa(c: Cabecalho, entradas: readonly Entrada[]): ThreadMessageLike[] {
   const mensagens = entradas.flatMap((e) =>
     e.type === "message" ? [{ em: String(e.timestamp), m: e.message as MensagemPi, fabriquinha: e.fabriquinha }] : [],
   );
   const resultados = new Map(
-    mensagens.filter(({ m }) => m.role === "toolResult").map(({ m }) => [String(m.toolCallId), m] as const),
+    mensagens
+      .filter(({ m: mensagemDoPi }) => mensagemDoPi.role === "toolResult")
+      .map(({ m: mensagemDoPi }) => [String(mensagemDoPi.toolCallId), mensagemDoPi] as const),
   );
   const itens = [
-    ...mensagens.map(({ em, m, fabriquinha }) => ({ em, lista: fabriquinha ? [] : mensagem(m, resultados) })),
-    ...c.execucoes.flatMap(linhasDaExecucao).map((l) => ({ em: l.em, lista: [doSistema(l)] })),
+    ...mensagens.map(({ em, m: mensagemDoPi, fabriquinha }) => ({
+      em,
+      lista: mensagemDaConversa(mensagemDoPi, fabriquinha, resultados),
+    })),
+    ...c.execucoes
+      .flatMap(linhasDaExecucao)
+      .map((linhaDaExecucao) => ({ em: linhaDaExecucao.em, lista: [doSistema(linhaDaExecucao)] })),
   ].toSorted((a, b) => a.em.localeCompare(b.em));
-  return [
+  return juntarMensagensDoAgente([
     ...itens.flatMap(({ lista }) => lista),
     ...erroDaFalha(c).map(doSistema),
     ...c.sessao.dialogos.map(linhaDoDialogo).map(doSistema),
-  ];
+  ]);
 }
 
-/** A mensagem do agente chegando em fluxo: id `fluxo`, que o componente desenha com o cursor no fim do texto. */
+/** A mensagem do agente chegando em fluxo, marcada em `metadata.custom.emFluxo`: o componente põe o cursor no fim. */
 export const emFluxo = (texto: string, raciocinio: string): ThreadMessageLike => ({
   id: "fluxo",
   role: "assistant",
@@ -298,6 +303,7 @@ export const emFluxo = (texto: string, raciocinio: string): ThreadMessageLike =>
     ...(raciocinio ? [{ type: "reasoning" as const, text: raciocinio }] : []),
     { type: "text" as const, text: texto },
   ],
+  metadata: { custom: { emFluxo: true } },
 });
 
 /** O Markdown do texto com o cursor piscando no fim, dentro do último parágrafo. */
@@ -309,122 +315,142 @@ export function comCursor(html: string): string {
 
 export type ModoEnvio = "steer" | "follow_up";
 
-const DICA = '<span class="dica-tecla">Enter envia · Shift+Enter quebra linha</span>';
+const DICA_DO_MODO: Record<ModoEnvio, string> = {
+  steer: "Interrompe e redireciona agora",
+  follow_up: "Entrega quando o agente terminar o passo",
+};
 
-/** Os itens numerados do `select`, sem nada pré-marcado: botões de um clique ou, na múltipla escolha, caixas; «Outros» no fim, na pergunta da `perguntar`. */
-function itens(d: Dialogo): string {
-  const descricoes = (d.descricoes ?? []) as (string | undefined)[];
-  const lista = ((d.options ?? []) as string[]).map((rotulo, i) => {
-    const seloRecomendada = i === d.recommendedOption ? ' <span class="opcao-recomendada">Recommended</span>' : "";
-    const texto = `<span class="opcao-rotulo">${String(i + 1)}. ${escapar(rotulo)}${seloRecomendada}</span>`;
-    const descricao = descricoes[i] ? `<span class="opcao-descricao">${escapar(descricoes[i])}</span>` : "";
-    return d.multiSelect
-      ? `<label class="opcao"><input type="checkbox" name="opcao" value="${escapar(rotulo)}"><span>${texto}${descricao}</span></label>`
-      : `<button type="button" class="opcao" data-opcao="${escapar(rotulo)}">${texto}${descricao}</button>`;
+const dicaDeTecla = (texto: string): string => (texto ? `<span class="dica-tecla">${texto}</span>` : "");
+
+const BOTAO_DE_ENVIAR = (rotulo: string, dica: string): string =>
+  `<button class="botao-redondo botao-de-enviar" aria-label="${rotulo}" title="${dica}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>`;
+
+const BOTAO_DE_ABORTAR =
+  '<button type="button" class="botao-redondo botao-de-abortar" data-abortar aria-label="Abortar o agente" title="Abortar o agente"><span aria-hidden="true"></span></button>';
+
+const numeroDaOpcao = (posicao: number): string => `<span class="opcao-numero">${String(posicao + 1)}</span>`;
+
+/** O rótulo da opção com a descrição embaixo, se houver, e o selo da recomendada. */
+function textoDaOpcao(rotulo: string, descricao: string | undefined, recomendada: boolean): string {
+  const textoDaDescricao = descricao ? `<span class="opcao-descricao">${escapar(descricao)}</span>` : "";
+  const selo = recomendada ? '<span class="opcao-recomendada">Recomendada</span>' : "";
+  return `<span class="opcao-texto"><span class="opcao-rotulo">${escapar(rotulo)}</span>${textoDaDescricao}</span>${selo}`;
+}
+
+/** Os itens numerados do `select`, sem nada pré-marcado: botões de um clique ou, na múltipla escolha, caixas. */
+function opcoesDoSelect(dialogo: Dialogo): string {
+  const descricoes = (dialogo.descricoes ?? []) as (string | undefined)[];
+  const opcoes = ((dialogo.options ?? []) as string[]).map((rotulo, posicao) => {
+    const conteudo = `${numeroDaOpcao(posicao)}${textoDaOpcao(rotulo, descricoes[posicao], posicao === dialogo.recommendedOption)}`;
+    return dialogo.multiSelect
+      ? `<label class="opcao"><input type="checkbox" name="opcao" value="${escapar(rotulo)}">${conteudo}</label>`
+      : `<button type="button" class="opcao" data-opcao="${escapar(rotulo)}">${conteudo}</button>`;
   });
-  if (d.pergunta) {
-    lista.push(
-      d.multiSelect
-        ? '<label class="opcao"><input type="checkbox" data-outros><span class="opcao-rotulo">Outros</span></label>'
-        : '<button type="button" class="opcao" data-outros><span class="opcao-rotulo">Outros</span></button>',
-    );
+  return `<div class="opcoes" role="group" aria-label="Opções">${opcoes.join("")}</div>`;
+}
+
+/** O Sim e o Não do `confirm`, com o Sim marcado. */
+const OPCOES_DO_CONFIRM =
+  '<div class="opcoes" role="radiogroup" aria-label="Opções">' +
+  `<label class="opcao"><input type="radio" name="valor" value="sim" checked>${numeroDaOpcao(0)}${textoDaOpcao("Sim", undefined, false)}</label>` +
+  `<label class="opcao"><input type="radio" name="valor" value="nao">${numeroDaOpcao(1)}${textoDaOpcao("Não", undefined, false)}</label></div>`;
+
+/** O campo da caixa do diálogo, conforme o método: a outra resposta da `perguntar`, o texto ou a área de texto. */
+function campoDoDialogo(dialogo: Dialogo): string {
+  if (dialogo.method === "select") {
+    const obrigatorio = dialogo.multiSelect ? "" : " required";
+    return dialogo.pergunta
+      ? `<textarea name="outro" rows="2" aria-label="Outros" placeholder="Ou escreva outra resposta…"${obrigatorio}></textarea>`
+      : "";
   }
-  const outro = d.pergunta
-    ? '<textarea name="outro" rows="3" aria-label="Outros" required hidden disabled></textarea>'
-    : "";
-  return `<div class="opcoes" role="group" aria-label="Opções">${lista.join("")}</div>${outro}`;
+  if (dialogo.method === "input")
+    return `<input name="valor" aria-label="Resposta" placeholder="${escapar(dialogo.placeholder ?? "")}" autocomplete="off">`;
+  if (dialogo.method === "editor")
+    return `<textarea name="valor" rows="6" aria-label="Resposta">${escapar(dialogo.prefill ?? "")}</textarea>`;
+  if (dialogo.method === "confirm") return "";
+  return `<p class="muted">A Fabriquinha não sabe responder a este pedido (${escapar(dialogo.method)}); cancele para o agente seguir.</p>`;
 }
 
-/** O `valor` do `select`: o texto de «Outros» na escolha única, o JSON da lista (marcadas, depois «Outros») na múltipla; `undefined` sem escolha. */
-export function valorDoSelect(multipla: boolean, marcadas: readonly string[], outro: string): string | undefined {
-  const texto = outro.trim();
-  if (!multipla) return texto || undefined;
-  const lista = texto ? [...marcadas, texto] : [...marcadas];
-  return lista.length > 0 ? JSON.stringify(lista) : undefined;
-}
+const METODOS_CONHECIDOS = new Set(["select", "confirm", "input", "editor"]);
 
-/** O pedido do agente (F4 §5.4) com o formulário do método: lista de opções, Sim/Não, texto ou área de texto. */
-function dialogo(d: Dialogo): string {
-  const opcoes = (valores: [string, string][]) =>
-    `<div class="opcoes" role="radiogroup" aria-label="Opções">${valores
-      .map(
-        ([valor, rotulo], i) =>
-          `<label><input type="radio" name="valor" value="${escapar(valor)}"${i === 0 ? " checked" : ""}> ${escapar(rotulo)}</label>`,
-      )
-      .join("")}</div>`;
-  const campos: Record<string, () => string> = {
-    select: () => itens(d),
-    confirm: () =>
-      opcoes([
-        ["sim", "Sim"],
-        ["nao", "Não"],
-      ]),
-    input: () =>
-      `<input name="valor" aria-label="Resposta" placeholder="${escapar(d.placeholder ?? "")}" autocomplete="off">`,
-    editor: () => `<textarea name="valor" rows="6" aria-label="Resposta">${escapar(d.prefill ?? "")}</textarea>`,
-  };
-  const detalhe = typeof d.message === "string" ? `<div class="muted md">${markdown(d.message)}</div>` : "";
-  const campo = campos[String(d.method)];
-  // Só os 4 métodos chegam (P1 §2.1); outro, o Auditor só pode cancelar.
-  const corpo = campo
-    ? campo()
-    : `<p class="muted">A Fabriquinha não sabe responder a este pedido (${escapar(d.method)}); cancele para o agente seguir.</p>`;
-  const select = d.method === "select";
-  // No select de escolha única o clique já responde: Responder só vale para «Outros», escondido até clicá-lo.
-  const unica = select && !d.multiSelect;
-  const escondido = unica ? " hidden data-responder-outros" : "";
+/**
+ * O pedido do agente (F4 §5.4) como a caixa de mensagem: as opções numeradas logo acima e, na caixa, o campo do método,
+ * Cancelar e Responder. No `select` de escolha única o clique já responde, e Responder só vale para a outra resposta.
+ */
+function dialogo(dialogoPendente: Dialogo): string {
+  const select = dialogoPendente.method === "select";
+  const opcoes = select
+    ? opcoesDoSelect(dialogoPendente)
+    : dialogoPendente.method === "confirm"
+      ? OPCOES_DO_CONFIRM
+      : "";
+  const soCliques = select && !dialogoPendente.multiSelect && !dialogoPendente.pergunta;
   const responder =
-    !campo || (unica && !d.pergunta) ? "" : `<button class="btn btn-primario"${escondido}>Responder</button>`;
+    METODOS_CONHECIDOS.has(String(dialogoPendente.method)) && !soCliques
+      ? BOTAO_DE_ENVIAR("Responder", "Responder")
+      : "";
+  const dica = select
+    ? dialogoPendente.pergunta
+      ? "Escolha uma opção ou escreva outra resposta"
+      : "Escolha uma das opções"
+    : "";
   return (
-    `<form class="dialogo-ext" data-dialogo="${escapar(d.id)}" data-metodo="${escapar(d.method)}"${select && d.multiSelect ? " data-multipla" : ""}>` +
-    `<span class="rotulo">O agente pergunta</span><div>${markdownEmLinha(String(d.title))}</div>${detalhe}${corpo}` +
-    `<div class="botoes"><button type="button" class="btn" data-cancelar>Cancelar</button>${responder}</div></form>`
+    `<form class="dialogo-ext" data-dialogo="${escapar(dialogoPendente.id)}" data-metodo="${escapar(dialogoPendente.method)}"${select && dialogoPendente.multiSelect ? " data-multipla" : ""}>` +
+    `${opcoes}<div class="caixa-de-mensagem">${campoDoDialogo(dialogoPendente)}<div class="linha-1">${dicaDeTecla(dica)}` +
+    `<button type="button" class="btn btn-fantasma btn-pequeno" data-cancelar>Cancelar</button>${responder}</div></div></form>`
   );
 }
 
 /** O corpo de `POST /api/sessoes/:sessao/dialogos/:id` para o valor escolhido no formulário do diálogo. */
-export const respostaDoDialogo = (metodo: string, valor: string): { valor: string } | { confirmado: boolean } =>
-  metodo === "confirm" ? { confirmado: valor === "sim" } : { valor };
+export const respostaDoDialogo = (
+  metodo: string,
+  valorRespondido: string,
+): { valor: string } | { confirmado: boolean } =>
+  metodo === "confirm" ? { confirmado: valorRespondido === "sim" } : { valor: valorRespondido };
 
-const fim = (texto: string, botoes = ""): string =>
-  `<div class="fim">${texto}${botoes && '<div class="botoes">' + botoes + "</div>"}</div>`;
+/** O `valor` do `select`: a outra resposta na escolha única, o JSON da lista (marcadas, depois a outra) na múltipla; `undefined` sem escolha. */
+export function valorDoSelect(multipla: boolean, marcadas: readonly string[], outro: string): string | undefined {
+  const texto = outro.trim();
+  if (!multipla) return texto || undefined;
+  const escolhidas = texto ? [...marcadas, texto] : [...marcadas];
+  return escolhidas.length > 0 ? JSON.stringify(escolhidas) : undefined;
+}
+
+const avisoDaSessao = (texto: string): string => `<p class="aviso-da-sessao">${texto}</p>`;
 
 /**
  * A área de envio (F7 §4.4, item 3), conforme o estado: rodando, redirecionar ou enfileirar e abortar; diálogo, o
- * formulário dele; conversa, enviar; na falha e no gate, o caminho para a página da demanda; terminada, só o aviso.
+ * formulário dele; conversa, enviar; na falha e no gate, o aviso de decidir na página da demanda; terminada, só leitura.
  */
 export type Envio = { html: string } | { placeholder: string; linha: string };
 
 export function envio(c: Cabecalho, modo: ModoEnvio): Envio {
   const { sessao } = c;
-  const paginaDaDemanda = (aviso: string): Envio => ({
-    html: fim(aviso, `<a class="btn btn-primario" href="${caminhoDaPaginaDaDemanda(c.demanda)}">Abrir a demanda</a>`),
-  });
   const [pendente] = sessao.dialogos;
   if (pendente) return { html: dialogo(pendente) };
-  if (sessao.estado === "terminada") {
+  if (sessao.estado === "terminada")
+    return { html: avisoDaSessao("Sessão terminada. A conversa fica só para leitura.") };
+  if (sessao.pendencia?.tipo === "item_bloqueado") {
     return {
-      html: fim(
-        "Sessão terminada; a conversa fica só para leitura.",
-        exportar(sessao.sessao, "btn", "Exportar histórico"),
-      ),
+      html: avisoDaSessao("O ticket falhou; reabra-o na página da demanda, com a instrução para a próxima tentativa."),
     };
   }
-  if (sessao.pendencia?.tipo === "item_bloqueado") {
-    return paginaDaDemanda("O ticket falhou; reabra-o na página da demanda, com a instrução para a próxima tentativa.");
-  }
   if (sessao.pendencia?.tipo === "gate_humano") {
-    return paginaDaDemanda(`${escapar(sessao.pendencia.motivo)}; decida na página da demanda.`);
+    return { html: avisoDaSessao(`${escapar(sessao.pendencia.motivo)}; decida na página da demanda.`) };
   }
-  const rodando = sessao.estado === "rodando";
-  const segmento = rodando
-    ? '<div class="segmento" role="group" aria-label="Como enviar">' +
-      `<button type="button" data-modo="steer" aria-pressed="${String(modo === "steer")}" title="Interrompe e redireciona agora">Redirecionar</button>` +
-      `<button type="button" data-modo="follow_up" aria-pressed="${String(modo === "follow_up")}" title="Entrega quando o agente terminar o passo">Enfileirar</button></div>`
-    : "";
-  const abortar = rodando ? '<button type="button" class="btn btn-perigo" data-abortar>Abortar</button>' : "";
+  const enviar = BOTAO_DE_ENVIAR("Enviar", "Enviar (Enter)");
+  if (sessao.estado !== "rodando") {
+    return {
+      placeholder: "Responda ao agente",
+      linha: `${dicaDeTecla("Enter envia · Shift+Enter quebra linha")}${enviar}`,
+    };
+  }
+  const botaoDoModo = (modoDoBotao: ModoEnvio, rotulo: string) =>
+    `<button type="button" data-modo="${modoDoBotao}" aria-pressed="${String(modo === modoDoBotao)}" title="${DICA_DO_MODO[modoDoBotao]}">${rotulo}</button>`;
   return {
-    placeholder: rodando ? "Mensagem para o agente enquanto ele trabalha" : "Responda ao agente",
-    linha: `${segmento}${DICA}<div class="direita">${abortar}<button class="btn btn-primario">Enviar</button></div>`,
+    placeholder: "Mensagem para o agente enquanto ele trabalha",
+    linha:
+      `<div class="segmentado" role="group" aria-label="Como enviar">${botaoDoModo("steer", "Redirecionar")}${botaoDoModo("follow_up", "Enfileirar")}</div>` +
+      `${dicaDeTecla(DICA_DO_MODO[modo])}${BOTAO_DE_ABORTAR}${enviar}`,
   };
 }

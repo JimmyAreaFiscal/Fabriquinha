@@ -1,4 +1,3 @@
-// Como cada Métrica é mostrada e recortada: as de Sucesso que as Etapas declaram (CONCEITOS.md §16) e as do SDLC inteiro.
 import type { TipoMetrica } from "../../etapas/publico.ts";
 
 /** Como uma Métrica é mostrada: o rótulo da tela e de onde ela deriva; o tipo da de uma Etapa é o que a Etapa declara. */

@@ -1,8 +1,8 @@
 /**
- * Início (comparacao-sdlc §9.1, "Board com demanda"): a frase do mês, o que aguarda o Auditor, o que roda e o board só com
- * as demandas em andamento, com as colunas por estado da demanda e, na execução, por estado da rodada; prints a 1440 e
- * 375 px, sem rolagem horizontal da página (abaixo de 1320 px o board rola dentro dele). As Pendências têm a cor da fase
- * ou do erro, com contraste legível nos dois temas.
+ * Início (comparacao-sdlc §9.1, "Board com demanda"): o mês numa linha, "Para você" com o que falta fazer em cada item, os
+ * agentes trabalhando e o board recolhido só com as demandas em andamento, com as colunas por estado da demanda e, na
+ * execução, por estado da rodada; prints a 1440 e 375 px, sem rolagem horizontal da página (o board, mais largo que a
+ * página de 1180 px, rola dentro dele). As Pendências têm a cor da fase ou do erro, com contraste legível nos dois temas.
  */
 import type { Locator, Page } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
@@ -34,10 +34,16 @@ function sessaoRodando(raiz: string): void {
   banco.close();
 }
 
+const abrirOBoard = async (pagina: Page): Promise<void> => {
+  const board = pagina.locator("details[data-board]");
+  await board.locator("summary").click();
+  await expect(board).toHaveAttribute("open", "");
+};
+
 const coluna = (pagina: Page, nome: string): Locator =>
   pagina.locator(".coluna", { has: pagina.locator(".coluna-cabeca", { hasText: new RegExp(`^${nome} \\d`) }) });
 
-test("o Início mostra o que aguarda, o que roda e o board das demandas em andamento, e se atualiza sozinho", async ({
+test("o Início mostra o que aguarda, os agentes trabalhando e o board das demandas em andamento, e se atualiza sozinho", async ({
   pagina,
   fabriquinha,
 }, info) => {
@@ -52,30 +58,36 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   sessaoRodando(fabriquinha.raiz);
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   await nav.getByRole("link", { name: "Métricas" }).click();
-  await nav.getByRole("link", { name: /^Início/ }).click();
+  await nav.getByRole("link", { name: /^Para você/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
-  await expect(pagina.locator(".frase-mes")).toContainText("todos os projetos:");
-  await expect(pagina.locator(".frase-mes").getByRole("link", { name: "Métricas →" })).toHaveAttribute(
-    "href",
-    "/metrics",
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
+  await expect(pagina.locator(".inicio-mes")).toHaveText(
+    /^\p{Lu}\p{Ll}+ · US\$ \d+,\d{2} · \d+ demandas? concluídas?$/u,
   );
+  await expect(pagina.locator(".inicio-mes")).toHaveAttribute("href", "/metrics");
 
-  const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
-  await expect(aguarda.locator(".contador")).toHaveText("3");
-  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("3");
-  await expect(aguarda.locator(".decisao-motivo")).toHaveText([/^Gate · /, /^Bloqueado · /, /^Gate · /]);
-  await expect(aguarda.locator(".decisao").first()).toContainText("PR #7 da rodada aguarda decisão");
-  await expect(aguarda).toContainText("por demandas destravadas, depois da mais antiga");
-  await expect(aguarda.locator(".decisao").first().locator(".tag", { hasText: "destrava" })).toHaveText("destrava 1");
-  await expect(aguarda.locator(".tag", { hasText: "destrava" })).toHaveCount(1);
+  const aguarda = pagina.getByRole("region", { name: "Itens que esperam você" });
+  await expect(pagina.locator(".inicio-espera")).toHaveText(/^3 itens · o mais antigo espera há /);
+  await expect(nav.getByRole("link", { name: /^Para você/ }).locator(".contador")).toHaveText("3");
+  await expect(aguarda.locator(".pendencia-acao")).toHaveText([
+    "Decidir rodada",
+    "Reabrir o ticket",
+    "Aprovar demanda",
+  ]);
+  await expect(aguarda.locator(".pendencia").first()).toContainText("I-206.R1");
+  await expect(aguarda.locator("button")).toHaveCount(0);
+  await expect(aguarda.locator(".pendencia").first().locator(".pendencia-contexto")).toContainText("destrava 1");
+  await expect(aguarda.locator(".pendencia-contexto", { hasText: "destrava" })).toHaveCount(1);
 
-  const rodando = pagina.getByRole("region", { name: "Rodando" });
-  await expect(rodando.locator(".rodando-linha")).toHaveCount(1);
-  await expect(rodando.locator(".rodando-linha")).toContainText("I-206.T3");
+  const agentes = pagina.getByRole("region", { name: "Agentes trabalhando" });
+  await expect(agentes).toContainText("1 em andamento");
+  await expect(agentes.locator(".rodando-linha")).toHaveCount(1);
+  await expect(agentes.locator(".rodando-linha")).toContainText("I-206.T3");
 
   const regiaoDoBoard = pagina.getByRole("region", { name: "Board" });
   await expect(regiaoDoBoard).toContainText("3 demandas em andamento");
+  await expect(regiaoDoBoard.locator(".board-etapas")).toBeHidden();
+  await abrirOBoard(pagina);
   await expect(regiaoDoBoard).not.toContainText("I-217");
   const pr = coluna(pagina, "Aprovação do PR");
   await expect(pr.locator(".cartao")).toHaveCount(1);
@@ -93,34 +105,23 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   await expect(coluna(pagina, "Aprovação da demanda").locator(".cartao")).toContainText("aguarda você · gate");
   await expect(pagina.locator(".coluna-gate")).toHaveCount(3);
 
-  for (const largura of [1440, 1320, 375]) {
+  for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     const medidas = await pagina.evaluate(() => {
       const etapas = document.querySelector(".board-etapas");
-      const ultima = [...(etapas?.querySelectorAll(".coluna") ?? [])].find((c) =>
-        c.querySelector(".coluna-cabeca")?.textContent.startsWith("Encerramento da demanda "),
-      );
-      if (!etapas || !ultima) throw new Error("o board ou a coluna do encerramento não está na página");
+      if (!etapas) throw new Error("o board não está na página");
       return {
         paginaRola: document.documentElement.scrollWidth > innerWidth,
         boardRola: etapas.scrollWidth > etapas.clientWidth,
-        ultimaColunaCabe: ultima.getBoundingClientRect().right <= etapas.getBoundingClientRect().right,
-        textosCortados: [...etapas.querySelectorAll("*")]
-          .filter((e) => e.scrollWidth > e.clientWidth)
-          .map((e) => `${e.className} ${String(e.scrollWidth)}/${String(e.clientWidth)}`),
         enderecosQuebrados: [...etapas.querySelectorAll(".id, .mono, .endereco")]
           .filter((e) => e.getClientRects().length > 1)
           .map((e) => e.textContent),
       };
     });
     expect(medidas.paginaRola).toBe(false);
-    expect(medidas.boardRola, `o board rola a ${String(largura)} px`).toBe(largura < 1320);
-    if (largura >= 1320) {
-      expect(medidas.ultimaColunaCabe).toBe(true);
-      expect(medidas.textosCortados, "texto cortado no board").toEqual([]);
-    }
+    expect(medidas.boardRola, `o board rola dentro dele a ${String(largura)} px`).toBe(true);
     expect(medidas.enderecosQuebrados, "endereço quebrado no board").toEqual([]);
-    if (largura !== 1320) await fotografar(pagina, info, `inicio-${String(largura)}`);
+    await fotografar(pagina, info, `inicio-${String(largura)}`);
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
@@ -128,17 +129,18 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   await expect(regiaoDoBoard).toContainText("4 demandas em andamento", { timeout: 10_000 });
   await expect(coluna(pagina, "Aprovação da demanda").locator(".cartao .id")).toHaveText(["I-208", "I-209"]);
 
-  await aguarda.getByRole("link", { name: /PR #7 da rodada aguarda decisão/ }).click();
+  await aguarda.getByRole("link", { name: /Decidir rodada/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-206`);
-  await expect(nav.getByRole("link", { name: /^Início/ })).toHaveAttribute("aria-current", "page");
-  await pagina.getByRole("link", { name: "← Início" }).click();
+  await expect(nav.getByRole("link", { name: /^Para você/ })).toHaveAttribute("aria-current", "page");
+  await pagina.getByRole("link", { name: "← Para você" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
+  await abrirOBoard(pagina);
   await coluna(pagina, "Desenvolvimento").locator(".cartao").last().click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-207`);
   expect(erros).toEqual([]);
 });
 
-test("a frase do mês mostra o custo com ≥ e o aviso quando uma sessão não trouxe custo", async ({
+test("o mês numa linha mostra o custo com ≥ e o aviso quando uma sessão não trouxe custo", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -156,15 +158,29 @@ test("a frase do mês mostra o custo com ≥ e o aviso quando uma sessão não t
   `);
   banco.close();
   await pagina.goto(`${fabriquinha.base}/home`);
-  await expect(pagina.locator(".frase-mes b").first()).toHaveText("≥ US$ 4,20 (1 sessão sem custo)");
+  await expect(pagina.locator(".inicio-mes")).toContainText(" · ≥ US$ 4,20 (1 sessão sem custo) · ");
 });
 
 test("sem nada em andamento, o Início diz que nada aguarda nem roda e mostra as colunas vazias", async ({ pagina }) => {
   await expect(pagina.getByText("Nada aguarda você agora.")).toBeVisible();
+  await expect(pagina.getByRole("region", { name: "Itens que esperam você" })).toHaveCount(0);
   await expect(pagina.getByText("Nenhuma sessão rodando.")).toBeVisible();
   await expect(pagina.getByRole("region", { name: "Board" })).toContainText("0 demandas em andamento");
+  await abrirOBoard(pagina);
   await expect(pagina.locator(".coluna-vazia")).toHaveCount(11);
 });
+
+/** O que falta fazer em cada Pendência do cenário, como "Para você" o diz. */
+const O_QUE_FALTA_FAZER: Readonly<Record<string, string>> = {
+  "I-301": "Aprovar planejamento",
+  "I-302.T1": "Reabrir o ticket",
+  "I-303.R1": "Responder",
+  "I-304": "Ver a demanda",
+  "I-305": "Integrar PR #12",
+  "I-306.T1": "Executar",
+  "I-307": "Aprovar demanda",
+  "I-308.R1": "Decidir rodada",
+};
 
 test("o Início lista uma Pendência de cada fase e de cada erro, inclusive o merge final, e a navegação conta as oito", async ({
   pagina,
@@ -173,27 +189,23 @@ test("o Início lista uma Pendência de cada fase e de cada erro, inclusive o me
   semearPendencias(fabriquinha.raiz);
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   await nav.getByRole("link", { name: "Métricas" }).click();
-  await nav.getByRole("link", { name: /^Início/ }).click();
-  const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
-  await expect(aguarda.locator(".contador")).toHaveText("8");
-  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("8");
-  await expect(aguarda.locator(".decisao-motivo")).toHaveText(
-    PENDENCIAS_ESPERADAS.map((p) => aparenciaDe(p.item).rotulo),
+  await nav.getByRole("link", { name: /^Para você/ }).click();
+  const aguarda = pagina.getByRole("region", { name: "Itens que esperam você" });
+  await expect(pagina.locator(".inicio-espera")).toHaveText(/^8 itens · /);
+  await expect(nav.getByRole("link", { name: /^Para você/ }).locator(".contador")).toHaveText("8");
+  await expect(aguarda.locator(".pendencia-acao")).toHaveText(
+    PENDENCIAS_ESPERADAS.map((pendenciaEsperada) => O_QUE_FALTA_FAZER[pendenciaEsperada.item] ?? ""),
   );
   for (const [i, { item }] of PENDENCIAS_ESPERADAS.entries()) {
-    await expect(aguarda.locator(".decisao").nth(i)).toContainText(item);
+    await expect(aguarda.locator(".pendencia").nth(i)).toContainText(item);
   }
-  await expect(aguarda.locator(".decisao", { hasText: "Ação externa" })).toContainText(
-    "Integrar o PR final #12 na plataforma",
-  );
 });
 
-interface CartaoMedido {
+interface LinhaMedida {
   ref: string;
-  rotulo: string;
+  acao: string;
   cor: string | undefined;
-  borda: string;
-  corDoRotulo: string;
+  corDaAcao: string;
   fundo: string;
 }
 
@@ -201,8 +213,8 @@ const COR_DAS_PENDENCIAS: readonly CorDaPendencia[] = ["verde", "amarela", "verm
 
 const demandaDoItem = (item: string): string => /^I-\d+/.exec(item)?.[0] ?? item;
 
-/** Mede todos os cartões do "Aguarda você" numa avaliação só: o Início se redesenha a cada 5 s e troca os nós. */
-const medirCartoesDoAguarda = (pagina: Page, cores: readonly CorDaPendencia[]): Promise<CartaoMedido[]> =>
+/** Mede todas as linhas de "Para você" numa avaliação só: o Início se redesenha a cada 5 s e troca os nós. */
+const medirLinhasDasPendencias = (pagina: Page, cores: readonly CorDaPendencia[]): Promise<LinhaMedida[]> =>
   pagina.evaluate((nomesDeCor) => {
     const fundoDe = (no: Element | null): string => {
       for (let atual = no; atual; atual = atual.parentElement) {
@@ -211,15 +223,14 @@ const medirCartoesDoAguarda = (pagina: Page, cores: readonly CorDaPendencia[]): 
       }
       return "rgb(255, 255, 255)";
     };
-    return [...document.querySelectorAll(".bloco-aguarda .decisao")].map((cartao) => {
-      const rotulo = cartao.querySelector(".decisao-motivo");
+    return [...document.querySelectorAll(".inicio-pendencias .pendencia")].map((linha) => {
+      const acao = linha.querySelector(".pendencia-acao");
       return {
-        ref: cartao.querySelector(".id")?.textContent ?? "",
-        rotulo: rotulo?.textContent ?? "",
-        cor: nomesDeCor.find((nome) => cartao.classList.contains(nome)),
-        borda: getComputedStyle(cartao).borderLeftColor,
-        corDoRotulo: rotulo ? getComputedStyle(rotulo).color : "",
-        fundo: fundoDe(cartao),
+        ref: linha.querySelector(".pendencia-item")?.textContent ?? "",
+        acao: acao?.textContent ?? "",
+        cor: nomesDeCor.find((nome) => linha.classList.contains(nome)),
+        corDaAcao: acao ? getComputedStyle(acao).color : "",
+        fundo: fundoDe(acao),
       };
     });
   }, cores);
@@ -247,30 +258,30 @@ function contraste(texto: string, fundo: string): number {
   return ((maisClara ?? 0) + 0.05) / ((maisEscura ?? 0) + 0.05);
 }
 
-test("cada Pendência tem o rótulo «tipo · fase» e a cor da fase ou do erro, igual no cartão, no board, no quadro e no Projeto", async ({
+test("cada Pendência tem o que falta fazer na cor da fase ou do erro, igual em Para você, no board, no quadro e no Projeto", async ({
   pagina,
   fabriquinha,
 }) => {
   semearPendencias(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/home`);
-  await expect(pagina.getByRole("region", { name: "Aguarda você" }).locator(".decisao")).toHaveCount(
+  await expect(pagina.getByRole("region", { name: "Itens que esperam você" }).locator(".pendencia")).toHaveCount(
     PENDENCIAS_ESPERADAS.length,
   );
-  const cartoes = await medirCartoesDoAguarda(pagina, COR_DAS_PENDENCIAS);
-  const corDoCartaoPorItem = new Map<string, string>();
+  const linhas = await medirLinhasDasPendencias(pagina, COR_DAS_PENDENCIAS);
+  const corDaLinhaPorItem = new Map<string, string>();
   for (const { item } of PENDENCIAS_ESPERADAS) {
-    const { rotulo, cor } = aparenciaDe(item);
+    const { cor } = aparenciaDe(item);
     const token = await corDoToken(pagina, TOKEN_DA_COR[cor]);
-    const cartao = cartoes.find((c) => demandaDoItem(c.ref) === demandaDoItem(item));
-    expect(cartao, item).toMatchObject({ rotulo, cor, borda: token, corDoRotulo: token });
-    corDoCartaoPorItem.set(item, token);
+    const linha = linhas.find((linhaMedida) => linhaMedida.ref === item);
+    expect(linha, item).toMatchObject({ acao: O_QUE_FALTA_FAZER[item], cor, corDaAcao: token });
+    corDaLinhaPorItem.set(item, token);
   }
 
   const marcasDoBoard = await medirMarcasDoBoard(pagina);
   expect(marcasDoBoard).toHaveLength(PENDENCIAS_ESPERADAS.length);
   for (const marca of marcasDoBoard) {
-    const cartao = cartoes.find((c) => c.ref === marca.ref);
-    expect(marca.cor, `a marca do board de ${marca.ref}`).toBe(cartao?.corDoRotulo);
+    const linha = linhas.find((linhaMedida) => demandaDoItem(linhaMedida.ref) === demandaDoItem(marca.ref));
+    expect(marca.cor, `a marca do board de ${marca.ref}`).toBe(linha?.corDaAcao);
   }
 
   await pagina.goto(`${fabriquinha.base}/projects/loja/demandas`);
@@ -283,15 +294,15 @@ test("cada Pendência tem o rótulo «tipo · fase» e a cor da fase ou do erro,
       .map((marca) => ({ texto: marca.textContent, cor: getComputedStyle(marca).color })),
   );
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".pendencias li")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  await expect(pagina.locator("[data-pendencia]")).toHaveCount(PENDENCIAS_ESPERADAS.length);
   const marcasDoProjeto = await pagina.evaluate(() =>
-    [...document.querySelectorAll(".pendencias li")].map((linha) => ({
-      item: linha.getAttribute("data-item"),
-      cor: getComputedStyle(linha.querySelector(".pill") ?? linha).color,
+    [...document.querySelectorAll("[data-pendencia]")].map((situacao) => ({
+      item: situacao.getAttribute("data-item"),
+      cor: getComputedStyle(situacao).color,
     })),
   );
   for (const { item } of PENDENCIAS_ESPERADAS) {
-    const esperada = corDoCartaoPorItem.get(item);
+    const esperada = corDaLinhaPorItem.get(item);
     expect(marcasDoQuadro.find((m) => m.texto.endsWith(` · ${item}`))?.cor, `o quadro de ${item}`).toBe(esperada);
     expect(marcasDoProjeto.find((m) => m.item === item)?.cor, `o Projeto de ${item}`).toBe(esperada);
   }
@@ -302,31 +313,31 @@ const TEMAS = [
   { tema: "light", nome: "claro" },
 ] as const;
 
-test("o rótulo de cada cor tem contraste de ao menos 4,5:1 contra o cartão nos temas claro e escuro, e cada cor tem print", async ({
+test("o que falta fazer, em cada cor, tem contraste de ao menos 4,5:1 contra a linha nos temas claro e escuro, e cada cor tem print", async ({
   pagina,
   fabriquinha,
 }, info) => {
   semearPendencias(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/home`);
-  const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
-  await expect(aguarda.locator(".decisao")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  const aguarda = pagina.getByRole("region", { name: "Itens que esperam você" });
+  await expect(aguarda.locator(".pendencia")).toHaveCount(PENDENCIAS_ESPERADAS.length);
   for (const { tema, nome } of TEMAS) {
     await pagina.evaluate((aplicado) => {
       document.documentElement.dataset.theme = aplicado;
     }, tema);
     await expect(pagina.locator("html")).toHaveAttribute("data-theme", tema);
-    const cartoes = await medirCartoesDoAguarda(pagina, COR_DAS_PENDENCIAS);
+    const linhas = await medirLinhasDasPendencias(pagina, COR_DAS_PENDENCIAS);
     for (const cor of COR_DAS_PENDENCIAS) {
-      const daCor = cartoes.filter((c) => c.cor === cor);
-      expect(daCor.length, `cartões ${cor}`).toBeGreaterThan(0);
-      for (const cartao of daCor) {
+      const daCor = linhas.filter((linhaMedida) => linhaMedida.cor === cor);
+      expect(daCor.length, `linhas ${cor}`).toBeGreaterThan(0);
+      for (const linha of daCor) {
         expect(
-          contraste(cartao.corDoRotulo, cartao.fundo),
-          `${cartao.rotulo} (${cor}) no tema ${nome}`,
+          contraste(linha.corDaAcao, linha.fundo),
+          `${linha.acao} (${cor}) no tema ${nome}`,
         ).toBeGreaterThanOrEqual(4.5);
       }
       const caminho = info.outputPath(`pendencia-${cor}-${nome}.png`);
-      await aguarda.locator(`.decisao.${cor}`).first().screenshot({ path: caminho });
+      await aguarda.locator(`.pendencia.${cor}`).first().screenshot({ path: caminho });
       await info.attach(`pendencia-${cor}-${nome}`, { path: caminho, contentType: "image/png" });
     }
   }
@@ -336,7 +347,7 @@ const roteiroDoPiParado: PassoPi[] = [{ termina: "trava" }];
 
 test.describe("I-281 CA-3", () => {
   test.use({ roteiroDoPi: roteiroDoPiParado });
-  test("a seção Rodando do Início mostra por que o ticket parado não foi despachado", async ({
+  test("os agentes trabalhando do Início mostram por que o ticket parado não foi despachado", async ({
     pagina,
     fabriquinha,
   }) => {
@@ -351,7 +362,9 @@ test.describe("I-281 CA-3", () => {
     );
 
     await pagina.goto(`${fabriquinha.base}/home`);
-    const parado = pagina.getByRole("region", { name: "Rodando" }).locator(".rodando-linha", { hasText: "parado" });
+    const parado = pagina
+      .getByRole("region", { name: "Agentes trabalhando" })
+      .locator(".rodando-linha", { hasText: "parado" });
     await expect(parado).toContainText("I-216.T1", { timeout: 90_000 });
     await expect(parado).toContainText("Limite de paralelismo cheio: 1 de 1 em uso");
   });

@@ -42,6 +42,7 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
 
   const r1 = pagina.locator("#I-210\\.R1");
   await expect(r1).toContainText("Aprovação do PR");
+  await expect(r1).toHaveAttribute("open");
   await expect(r1).toContainText("nota 4");
   await expect(r1.getByRole("link", { name: "PR #7 ↗", exact: true })).toHaveAttribute(
     "href",
@@ -53,12 +54,12 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
   await expect(r2).toContainText("Sessão de ajustes");
   await expect(r2.locator("li", { hasText: "I-210.T5" })).toContainText("Falhou");
   await expect(r2).toContainText("o teste de erro não passou");
-  await expect(pagina.getByRole("region", { name: "Depois das rodadas" })).toContainText("I-210.T6");
-  await expect(pagina.getByRole("region", { name: "Depois das rodadas" })).not.toContainText("I-210.T1");
+  await expect(pagina.locator("#depois-das-rodadas")).toContainText("I-210.T6");
+  await expect(pagina.locator("#depois-das-rodadas")).not.toContainText("I-210.T1");
   await expect(pagina.locator("main")).not.toContainText(/\bT-\d+\b/);
 
-  const dependencias = pagina.getByRole("region", { name: "Dependências" });
-  await expect(dependencias).toContainText("Execução");
+  const dependencias = pagina.locator(".dm-fatos .dm-dependencia");
+  await expect(dependencias).toContainText("execução");
   await expect(dependencias.getByRole("link", { name: "I-211" })).toHaveAttribute("href", "/demandas/I-211");
 
   const encerramento = pagina.getByRole("region", { name: "Encerramento final" });
@@ -80,12 +81,16 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
   await expect(falho).toBeInViewport();
   await expect(falho).toHaveAttribute("data-marca", "antes do clique");
 
-  await pagina.locator("#pr-I-210\\.R1").getByRole("button", { name: "PR aberto" }).click();
-  await expect(pagina.locator("dialog[open] [data-caixa-titulo]")).toHaveText("PR aberto · I-210.T3");
+  await r1
+    .locator("li", { hasText: "I-210.T3" })
+    .getByRole("button", { name: /PR aberto/ })
+    .click();
+  await expect(pagina.locator("dialog[open] [data-caixa-titulo]")).toHaveText("PR aberto");
+  await expect(pagina.locator("dialog[open] .caixa-origem")).toHaveText(/^Da rodada R1 · I-210\.T3 · /);
   await expect(pagina.locator("dialog[open] .dm-dados")).toContainText("https://exemplo.com/pr/7");
   await pagina.keyboard.press("Escape");
 
-  await pagina.locator("li", { hasText: "I-210.T3" }).getByRole("link", { name: "print.png" }).click();
+  await r1.locator("li", { hasText: "I-210.T3" }).getByRole("link", { name: "print.png" }).click();
   await expect(pagina.locator("dialog[open] img")).toBeVisible();
   await pagina.keyboard.press("Escape");
 
@@ -117,7 +122,7 @@ test("CA-14 a CA-16: o gate da demanda aprova, recusa sem motivo não envia e re
   semearGateDaDemanda(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-214`);
   await pagina.setViewportSize({ width: 1440, height: 900 });
-  await expect(pagina.locator(".dm-gate-titulo", { hasText: "Aprovação da demanda" })).toBeVisible();
+  await expect(pagina.locator("#gate h2")).toHaveText("Aprovação da demanda");
   await info.attach("gate-1440", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
   await pagina.setViewportSize({ width: 375, height: 900 });
   await expect(pagina.getByRole("button", { name: "Aprovar" })).toBeVisible();
@@ -135,27 +140,33 @@ test("CA-14 a CA-16: o gate da demanda aprova, recusa sem motivo não envia e re
   await expect(estado(pagina)).not.toHaveText("Aprovação da demanda");
 });
 
-test("o gate da demanda mostra a descrição, os critérios e o desenho, que abre na caixa", async ({
+test("o gate da demanda mostra a descrição e o resumo do desenho; os indicadores abrem o comportamento, os critérios, o impacto e o desenho na caixa", async ({
   pagina,
   fabriquinha,
 }, info) => {
   projeto(fabriquinha.raiz);
   semearGateDaDemanda(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-214`);
-  const gate = pagina.locator(".dm-gate", { hasText: "Aprovação da demanda" });
-  await expect(gate.locator(".fatos")).toContainText("funcionalidade");
-  await expect(gate.locator(".fatos strong", { hasText: "perde" })).toBeVisible();
-  await expect(gate.locator(".fatos")).toContainText("Hoje o cupom some no F5.");
-  const criterio = gate.getByRole("row", { name: /CA-1/ });
-  await expect(criterio).toContainText("um cupom aplicado");
-  await expect(criterio).toContainText("o cliente recarrega");
-  await expect(criterio).toContainText("o cupom continua");
-  await expect(gate.locator(".numero", { hasText: "arquivo previsto" })).toContainText("1");
-  await expect(gate.locator(".numero", { hasText: "acoplamento novo" })).toContainText("1");
-  await expect(gate.locator(".numero .impacto-medio")).toHaveText("médio");
+  await expect(pagina.locator(".dm-sobre strong", { hasText: "perde" })).toBeVisible();
+  const gate = pagina.locator("#gate");
   await expect(gate).toContainText("Guardar o cupom na sessao");
-  await expect(gate.getByRole("row", { name: /src\/carrinho\.ts/ })).toContainText("ler o cupom da sessão");
-  await expect(gate).toContainText("cupons expirados");
+  const caixa = pagina.locator("dialog[open]");
+  const abrirIndicador = async (nome: string) => {
+    await gate.locator(".dm-indicador", { hasText: nome }).click();
+    await expect(caixa).toBeVisible();
+  };
+  await abrirIndicador("Comportamento");
+  await expect(caixa.locator(".dm-dados")).toContainText("Hoje o cupom some no F5.");
+  await pagina.keyboard.press("Escape");
+  await abrirIndicador("Critérios");
+  await expect(caixa.locator(".dm-dados")).toContainText("um cupom aplicado");
+  await expect(caixa.locator(".dm-dados")).toContainText("o cliente recarrega");
+  await expect(caixa.locator(".dm-dados")).toContainText("o cupom continua");
+  await pagina.keyboard.press("Escape");
+  await expect(gate.locator(".dm-indicador", { hasText: "Impacto" })).toContainText("médio");
+  await abrirIndicador("Impacto");
+  await expect(caixa.locator(".dm-dados")).toContainText("carrinho");
+  await pagina.keyboard.press("Escape");
 
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -166,11 +177,17 @@ test("o gate da demanda mostra a descrição, os critérios e o desenho, que abr
     });
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
-  await gate.getByRole("button", { name: /Desenho da solução/ }).click();
-  const caixa = pagina.locator("dialog[open]");
+  await expect(gate.locator(".dm-indicador", { hasText: "Desenho" })).toContainText("1 arquivo");
+  await abrirIndicador("Desenho");
   await expect(caixa.locator("[data-caixa-titulo]")).toHaveText("Desenho da solução");
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho do cupom" })).toBeVisible();
   await info.attach("gate-desenho-caixa", { body: await pagina.screenshot(), contentType: "image/png" });
+  await caixa.getByRole("button", { name: "Dados" }).click();
+  await expect(caixa.getByRole("button", { name: "Dados" })).toHaveAttribute("aria-pressed", "true");
+  await expect(caixa.getByRole("row", { name: /src\/carrinho\.ts/ })).toContainText("ler o cupom da sessão");
+  await expect(caixa.locator(".dm-dados")).toContainText("cupons expirados");
+  await caixa.getByRole("button", { name: "Documento" }).click();
+  await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Desenho do cupom" })).toBeVisible();
 });
 
 function registrarDecisoesDoPlano(raiz: string, demanda: string, decisoes: object[]): void {
@@ -281,15 +298,14 @@ test("CA-20 e CA-21: aprovar o PR pede a nota e, com a nota, mostra-a na rodada"
   semearPrDaRodada(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
   await pagina.setViewportSize({ width: 1440, height: 900 });
-  await expect(pagina.locator(".dm-rodada .dm-tickets ~ .dm-gate")).toHaveCount(2);
-  await expect(pagina.locator(".dm-gate-titulo", { hasText: "Aprovação do PR" })).toBeVisible();
+  await expect(pagina.locator(".dm-painel-decisao")).toHaveCount(1);
+  await expect(pagina.locator("#pr-I-215\\.R1 .dm-painel-origem")).toContainText("I-215.R1");
   await info.attach("gate-pr-1440", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
   await pagina.setViewportSize({ width: 375, height: 900 });
   await expect(pagina.getByRole("button", { name: "Aprovar PR" })).toBeVisible();
-  await expect(pagina.getByRole("button", { name: "Reprovar PR" })).toBeVisible();
-  const reprovacao = pagina.locator(".dm-gate", { has: pagina.getByRole("button", { name: "Reprovar PR" }) });
-  await expect(reprovacao.getByLabel(/Motivo/)).toBeVisible();
-  await expect(reprovacao.locator("select")).toHaveCount(0);
+  await expect(pagina.getByRole("button", { name: "Pedir ajustes" })).toBeVisible();
+  await expect(pagina.locator("#pr-I-215\\.R1").getByLabel(/Motivo/)).toBeVisible();
+  await expect(pagina.locator("#pr-I-215\\.R1").getByLabel(/Nota/)).toBeVisible();
   expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await info.attach("gate-pr-375", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
 
@@ -310,17 +326,17 @@ test("CA-22 e CA-23: reprovar o PR pede o motivo e, com ele, abre a sessão de a
   projeto(fabriquinha.raiz);
   semearPrDaRodada(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
-  await pagina.getByRole("button", { name: "Reprovar PR" }).click();
+  await pagina.getByRole("button", { name: "Pedir ajustes" }).click();
   await expect(pagina.locator("#motivo-I-215\\.R1-erro")).toHaveText("O motivo é obrigatório para reprovar.");
-  await expect(pagina.getByRole("button", { name: "Reprovar PR" })).toBeVisible();
+  await expect(pagina.getByRole("button", { name: "Pedir ajustes" })).toBeVisible();
 
   await pagina.getByLabel(/Motivo/).fill("falta teste");
-  await pagina.getByRole("button", { name: "Reprovar PR" }).click();
+  await pagina.getByRole("button", { name: "Pedir ajustes" }).click();
   await expect(pagina.locator("#ajustes-I-215\\.R1").getByRole("link", { name: "Abrir a sessão →" })).toHaveAttribute(
     "href",
     /^\/sessions\//,
   );
-  await expect(pagina.getByRole("button", { name: "Reprovar PR" })).toHaveCount(0);
+  await expect(pagina.getByRole("button", { name: "Pedir ajustes" })).toHaveCount(0);
 });
 
 test("CA-24 e CA-25: reabrir o ticket em falha pede a instrução e, com ela, tira o ticket da falha", async ({
@@ -331,7 +347,7 @@ test("CA-24 e CA-25: reabrir o ticket em falha pede a instrução e, com ela, ti
   semearDemandas(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/demandas/I-207`);
   await pagina.setViewportSize({ width: 1440, height: 900 });
-  await expect(pagina.locator(".dm-gate-titulo", { hasText: "Reabrir I-207.T1" })).toBeVisible();
+  await expect(pagina.locator(".dm-acao-titulo", { hasText: "Reabrir I-207.T1" })).toBeVisible();
   await info.attach("reabrir-1440", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
   await pagina.setViewportSize({ width: 375, height: 900 });
   await expect(pagina.getByRole("button", { name: "Reabrir" })).toBeVisible();
@@ -384,7 +400,7 @@ test.describe("CA-26", () => {
       .toContain("I-216.T1");
     await pagina
       .getByRole("navigation", { name: "Páginas" })
-      .getByRole("link", { name: /^Início/ })
+      .getByRole("link", { name: /^Para você/ })
       .click();
     await expect(pagina.locator(".rodando-linha")).toContainText("I-216.T1");
   });
@@ -447,7 +463,7 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
     semearPrDaRodada(fabriquinha.raiz);
     await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
     await pagina.getByLabel(/Motivo/).fill("pergunte perguntar");
-    await pagina.getByRole("button", { name: "Reprovar PR" }).click();
+    await pagina.getByRole("button", { name: "Pedir ajustes" }).click();
     const secao = pagina.locator("#ajustes-I-215\\.R1");
     await expect(
       pagina.locator(".dm-ticket", { hasText: "Sessão em aberto" }).getByRole("link", { name: "chat →" }),
@@ -455,7 +471,10 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
 
     await secao.getByRole("link", { name: "Abrir a sessão →" }).click();
     const dialogo = pagina.locator("form.dialogo-ext");
-    await expect(dialogo).toContainText("Qual ordem os cupons devem ter?");
+    await expect(pagina.locator("[data-conversa] .pergunta-do-agente").last()).toHaveText(
+      "Qual ordem os cupons devem ter?",
+    );
+    await expect(dialogo.getByRole("button", { name: "Validade mais próxima" })).toBeVisible();
     const chat = pagina.url();
 
     await pagina.goto(`${fabriquinha.base}/home`);
@@ -466,7 +485,7 @@ test.describe("CA-14: conversar e concluir a sessão de ajustes", () => {
     await expect(conversa.locator(".msg.agente").last()).toHaveText(
       'Resposta do diálogo: {"value":"Validade mais próxima"}',
     );
-    await expect(pagina.locator(".estado-sessao .pill")).toHaveText("aguarda você · conversa");
+    await expect(pagina.locator(".topo-da-sessao .pill")).toHaveText("aguarda você · conversa");
     await pagina.getByRole("textbox", { name: "Mensagem" }).fill("eco: ajustei o teste de login");
     await pagina.getByRole("button", { name: "Enviar" }).click();
     await expect(conversa.locator(".msg.agente").last()).toHaveText("ajustei o teste de login");
