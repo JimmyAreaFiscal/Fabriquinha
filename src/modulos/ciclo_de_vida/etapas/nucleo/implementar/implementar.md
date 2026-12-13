@@ -4,7 +4,7 @@
 
 **Passos:**
 
-1. Leia o plano, a descrição do ticket {ticket} e os critérios que a rodada {rodada} atende.
+1. Leia o plano e o desenho, nas seções "Plano da rodada" e "Desenho aprovado" quando o prompt as traz, a descrição do ticket {ticket} e os critérios que a rodada {rodada} atende.
 2. Implemente com testes na worktree, só nos arquivos previstos do ticket.
 3. Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.
    Não rode a suíte inteira com cobertura nem as fitness functions: a Fabriquinha roda depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.
