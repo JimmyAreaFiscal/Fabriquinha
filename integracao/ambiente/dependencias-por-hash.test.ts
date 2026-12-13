@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSy
 import { join } from "node:path";
 import { test } from "node:test";
 import type { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { rodarGit } from "../../apoio-testes/repositorio_de_teste.ts";
 import { preparar } from "../../src/modulos/repositorio/espaco_de_trabalho/infra/worktree.ts";
 import {
   COM_DOCKER,
@@ -45,6 +46,7 @@ async function cenarioEsm(nomeDoProjeto: string, dependenciasIniciais: Record<st
   function criarRodada(numero: number, dependencia: string, dependenciasDaRodada?: Record<string, string>): string {
     const pasta = join(raiz, "worktrees", nomeDoProjetoNoDocker, `rodada-${String(numero)}`);
     mkdirSync(pasta, { recursive: true });
+    rodarGit(pasta, "init", "-q");
     if (dependenciasDaRodada) {
       writeFileSync(join(pasta, "package.json"), packageJsonEsm(dependenciasDaRodada));
       gerarPackageLock(pasta);

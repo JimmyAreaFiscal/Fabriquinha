@@ -79,10 +79,10 @@ async function prepararGestaoComCredenciais(t: TestContext) {
     mkdirSync(dirname(join(raiz, noHost)), { recursive: true });
     writeFileSync(join(raiz, noHost), arquivo("antigo"));
   }
-  const configuracao = { atual: ConfiguracaoDoAmbiente.parse({}) };
+  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 512, cpus: 0.5 });
   const gestao = await montarGestaoDeAmbientes({
     banco,
-    configuracao: () => configuracao.atual,
+    configuracao: () => configuracao,
     servico: {
       raiz,
       porta_da_api: 1,
@@ -93,7 +93,6 @@ async function prepararGestaoComCredenciais(t: TestContext) {
     },
     registrarErro: noLog,
   });
-  configuracao.atual = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 512, cpus: 0.5 });
   const containersCriados: string[] = [];
   t.after(async () => {
     await gestao.parar();

@@ -8,7 +8,7 @@ import { tmpdir, userInfo } from "node:os";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, type TestContext } from "node:test";
 import { instalarProgramaFalsoEmNode } from "../src/modulos/programa_falso_para_teste.ts";
 import { hospedagemFalsa } from "../apoio-testes/falsos/hospedagem_falsa.ts";
@@ -48,6 +48,16 @@ export function ghFalso(dir: string) {
 /** Onde, na raiz do cenário, mora a instalação do harness do container: o pi falso, que a Fabriquinha monta em leitura. */
 export const pastaDoPiFalsoNoContainer = (raiz: string) => join(raiz, "pi-falso");
 
+/** O pi falso e o que ele importa, com o mesmo layout do repositório: no container, os imports relativos só resolvem assim. */
+const ARQUIVOS_DO_PI_FALSO = [
+  "apoio-testes/falsos/pi_falso.ts",
+  "apoio-testes/rodando_no_windows.ts",
+  "src/shared/infra/plataforma/plataforma.ts",
+  "src/shared/infra/plataforma/posix.ts",
+  "src/shared/infra/plataforma/windows.ts",
+  "src/shared/nucleo/erros.ts",
+];
+
 /**
  * A instalação do harness do container de teste: um `pi` que roda o pi falso, já que a imagem gerada só traz Node e Git.
  * Roteiro e registro ficam em `.git/objects/pi-falso`, a única parte gravável do `.git` que o container monta.
@@ -55,13 +65,16 @@ export const pastaDoPiFalsoNoContainer = (raiz: string) => join(raiz, "pi-falso"
 function instalarPiFalsoNoContainer(raiz: string): InstalacaoDoHarness {
   const pasta = pastaDoPiFalsoNoContainer(raiz);
   mkdirSync(pasta, { recursive: true });
-  copyFileSync(join(import.meta.dirname, "..", "apoio-testes", "falsos", "pi_falso.ts"), join(pasta, "pi_falso.ts"));
+  for (const arquivo of ARQUIVOS_DO_PI_FALSO) {
+    mkdirSync(dirname(join(pasta, arquivo)), { recursive: true });
+    copyFileSync(join(import.meta.dirname, "..", arquivo), join(pasta, arquivo));
+  }
   const executavel = join(pasta, "pi");
   writeFileSync(
     executavel,
     `#!/usr/bin/env sh
 pasta=$(git rev-parse --path-format=absolute --git-common-dir)/objects/pi-falso || exit 1
-FALSO_PI_ROTEIRO="$pasta/pi-roteiro.json" FALSO_PI_REGISTRO="$pasta/pi-registro.jsonl" exec node ${pasta}/pi_falso.ts "$@"
+FALSO_PI_ROTEIRO="$pasta/pi-roteiro.json" FALSO_PI_REGISTRO="$pasta/pi-registro.jsonl" exec node ${pasta}/apoio-testes/falsos/pi_falso.ts "$@"
 `,
     { mode: 0o755 },
   );
