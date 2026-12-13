@@ -1,6 +1,5 @@
-// O lado do processo na Gestão de Demandas em banco temporário real: evidência, arquivamento e reabertura (CA-8 a CA-29).
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -8,7 +7,7 @@ import { after, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { AUDITOR } from "../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { lerArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { carregarDemanda } from "../armazenamento/agregado_da_demanda.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import * as gestao from "./gestao_do_processo.ts";
@@ -119,7 +118,7 @@ test("CA-11: o anexo fica no armazenamento pelo SHA-256 e a evidência o guarda"
   };
   assert.equal(linha.caminho, "d.html");
   assert.equal(linha.bytes, HTML.length);
-  assert.equal(readFileSync(caminhoArquivo(b, linha.sha256)).toString(), HTML);
+  assert.equal(lerArquivo(b, linha.sha256).toString(), HTML);
 });
 
 test("anexos: quantidade, repetido, classe, tamanho e temClasse seguem o schema do tipo", () => {

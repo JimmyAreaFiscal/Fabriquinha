@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { zstdCompressSync } from "node:zlib";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
@@ -33,11 +34,13 @@ import {
   carregarDemanda,
 } from "../../../processo/publico.ts";
 import {
+  CATALOGO_DE_ETAPAS,
   type ConfiguracaoAgente,
   Endereco,
   type FalhaDaTentativa,
   falhaInterrompidaPeloAuditor,
 } from "../../../etapas/publico.ts";
+import { caminhoArquivoComprimido, guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import {
@@ -47,6 +50,7 @@ import {
   listarSkillsDaExecucao,
 } from "../../../skills/publico.ts";
 import { ConducaoDeImplementar } from "../implementar/conducao_de_implementar.ts";
+import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import {
   commitarArquivo,
@@ -321,6 +325,15 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
   );
 });
 
+test("CA-7: o argv do pi do implementar traz as ferramentas da etapa", async () => {
+  const { banco, registro } = await cenario({});
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  assert.equal(
+    valorDe(registro()[0]?.argv ?? [], "--tools"),
+    CATALOGO_DE_ETAPAS.implementar.capacidades.ferramentas.join(","),
+  );
+});
+
 test(
   "a execução da persona recebe memoria/ e a seção Sua memória; sem memória, nem pasta nem seção; a triagem leva a memória inteira",
   { skip: PULAR_CONSULTA_DO_PI_NO_WINDOWS },
@@ -561,6 +574,43 @@ test("CA-7: devolução e reabertura levam o motivo ao prompt", async () => {
   assert.doesNotMatch(primeiro ?? "", /Motivo:/);
   assert.match(devolucao ?? "", /## Devolução[\s\S]*Motivo: testes falharam/);
   assert.match(reabertura ?? "", /## Reabertura[\s\S]*Motivo: faltou X/);
+});
+
+test("CA-8: a devolução copia os logs completos para <execução>/devolucao/ antes do pi e o prompt lista os caminhos", async () => {
+  const { c, banco, registro } = await cenario();
+  const logCompleto = "linha do log\n".repeat(5000);
+  gravarLogsDaDevolucao(c.raiz, { demanda_id: "I-1", ticket_id: 1 }, [
+    { nome: "npm-run-check.log", texto: logCompleto },
+  ]);
+  const retomada = montarRetornoAoAgente(
+    tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao: "testes falharam" }),
+  );
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+    retomada,
+  }).fim;
+  const [primeiro, devolucao] = registro()
+    .filter((r) => r.comando?.type === "prompt")
+    .map((r) => r.comando?.message ?? "");
+  assert.doesNotMatch(primeiro ?? "", /npm-run-check\.log/);
+  const [, caminhoNoPrompt] = /## Devolução[\s\S]*?\n- `(.*npm-run-check\.log)`/.exec(devolucao ?? "") ?? [];
+  assert.match(caminhoNoPrompt ?? "", /[\\/]execucoes[\\/]E-[^\\/]+[\\/]devolucao[\\/]npm-run-check\.log$/);
+  assert.equal(readFileSync(caminhoNoPrompt ?? "", "utf8"), logCompleto);
+});
+
+test("CA-8: a devolução sem logs na pasta do ticket não lista nenhum log", async () => {
+  const { banco, registro } = await cenario();
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+    retomada: montarRetornoAoAgente(
+      tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao: "testes falharam" }),
+    ),
+  }).fim;
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message ?? "";
+  assert.doesNotMatch(prompt, /Log completo de cada comando/);
 });
 
 test("a opção mensagem é o prompt da retomada, sem remontar o contexto", async () => {
@@ -1335,7 +1385,7 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
       "INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('manual', 'I-1', 'desenho_solucao', ?, ?)",
     )
     .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
-  const sha = "bb".repeat(32);
+  const { sha256: sha } = guardarBytes(banco, Buffer.from("abc"));
   banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', 1, 'manual.txt', ?, 'text/plain', 3)").run(sha);
   const noAmbiente = (caminhoNoHost: string): string =>
     caminhoNoHost.replace(c.raiz, join(c.raiz, "..", basename(c.raiz)));
@@ -1352,9 +1402,50 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
     const worktree = join(c.raiz, "worktrees", "loja", "I-1", "demanda");
     assert.ok(prompt.includes(`Worktree (diretório de trabalho): ${noAmbiente(worktree)}`));
     assert.ok(prompt.includes(`: ${noAmbiente(join(pastasDoProcesso(c.raiz, id).dir, "saida"))}`));
-    assert.ok(prompt.includes(`\`${noAmbiente(join(c.raiz, "arquivos", sha.slice(0, 2), sha))}\``));
+    const { dir } = pastasDoProcesso(c.raiz, id);
+    assert.ok(prompt.includes(`\`${noAmbiente(join(dir, "saida", "anexos", "manual.txt"))}\``));
+    assert.ok(!prompt.includes(join(c.raiz, "arquivos")));
     assert.ok(!prompt.includes("fabriquinha.db"));
   } finally {
     ligarGestaoDeAmbientesNosModulos();
   }
+});
+
+test("anexo comprimido: o prompt aponta para a cópia descomprimida em saida/anexos, e o nome repetido leva o prefixo do SHA-256", async () => {
+  const { c, banco } = await cenario();
+  banco
+    .prepare(
+      "INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('manual', 'I-1', 'desenho_solucao', ?, ?)",
+    )
+    .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
+  const guardarComprimido = (conteudo: string) => {
+    const sha = createHash("sha256").update(conteudo).digest("hex");
+    mkdirSync(join(caminhoArquivoComprimido(banco, sha), ".."), { recursive: true });
+    writeFileSync(caminhoArquivoComprimido(banco, sha), zstdCompressSync(conteudo));
+    return sha;
+  };
+  const [primeiro, segundo] = [guardarComprimido("<html>um</html>"), guardarComprimido("<html>dois</html>")];
+  const insere = banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', ?, ?, ?, 'text/html', 3)");
+  insere.run(1, "d.html", primeiro);
+  insere.run(2, "igual.html", primeiro);
+  insere.run(3, "d.html", segundo);
+  const { id, fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  });
+  await fim;
+  const { dir } = pastasDoProcesso(c.raiz, id);
+  const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
+  const prefixado = `${segundo.slice(0, 8)}-d.html`;
+  assert.deepEqual(readdirSync(join(dir, "saida", "anexos")).sort(), [prefixado, "d.html"].sort());
+  const sha256DoArquivo = (nome: string) =>
+    createHash("sha256")
+      .update(readFileSync(join(dir, "saida", "anexos", nome)))
+      .digest("hex");
+  assert.equal(sha256DoArquivo("d.html"), primeiro);
+  assert.equal(sha256DoArquivo(prefixado), segundo);
+  assert.equal(readFileSync(join(dir, "saida", "anexos", "d.html"), "utf8"), "<html>um</html>");
+  assert.equal(readFileSync(join(dir, "saida", "anexos", prefixado), "utf8"), "<html>dois</html>");
+  assert.ok(prompt.includes(join(dir, "saida", "anexos", "d.html")));
+  assert.ok(prompt.includes(join(dir, "saida", "anexos", prefixado)));
 });

@@ -1,12 +1,12 @@
-// As seções do prompt que só o `revisar_rodada` lê: as revisões anteriores, o diff e a matriz que a Fabriquinha apurou
-// antes do agente, e as verificações já feitas no último commit da rodada.
 import {
   arquivosAlteradosDoRevisor,
   type ArquivosAlterados,
+  juntarSecoes,
   secao,
   secaoMatrizFitness,
   secaoVerificacoesJaFeitas,
 } from "../prompt/secoes_do_prompt.ts";
+import { secaoDoDesenhoAprovado, secaoDoPlanoDaRodada } from "../prompt/secoes_do_plano.ts";
 import { type ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 
 /** Revisar rodada: o diff da rodada que a Fabriquinha apurou antes do pi, cada arquivo com o caminho do plano que casou. */
@@ -64,9 +64,11 @@ function secaoRevisoesAnteriores({ ag, ticket, perguntasDasRevisoesAnteriores }:
 }
 
 export const secaoDoPromptDoRevisarRodada = (contexto: ContextoDoPrompt): string =>
-  [
+  juntarSecoes([
+    secaoDoPlanoDaRodada(contexto),
+    secaoDoDesenhoAprovado(contexto),
     secaoRevisoesAnteriores(contexto),
     secaoArquivosAlterados(contexto),
     secaoMatrizFitness(contexto),
     secaoVerificacoesJaFeitas(contexto),
-  ].join("\n");
+  ]);

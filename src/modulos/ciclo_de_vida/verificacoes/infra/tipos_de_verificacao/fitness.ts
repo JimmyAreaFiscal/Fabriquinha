@@ -1,4 +1,3 @@
-// Um comando por fitness function do projeto, com cwd na worktree.
 import type { ProjetoAVerificar } from "../../nucleo/projeto_a_verificar.ts";
 import {
   aprovacao,
@@ -30,7 +29,7 @@ export class VerificacaoDeFitness extends VerificacaoComRegistro {
         const nomeDoLog = `${f.nome}.log`;
         linhas.push({ ...f, ...linhaDoComando(f.comando, r, nomeDoLog) });
         logs.push({ nome: nomeDoLog, texto: r.log });
-        const falha = classificarComando(f.comando, r);
+        const falha = classificarComando(f.comando, r, nomeDoLog);
         if (falha) falhas.push(falha);
       }
       return { tipo: "matriz_fitness", passou: aprovacao(falhas), falhas, dados: { linhas }, logs };

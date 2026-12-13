@@ -5,6 +5,7 @@
  * distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
  */
 export {
+  comprimirLogsEPromptsDasExecucoes,
   type ContextoDaSessao,
   contextoDaExecucao,
   type ConversaDaSessao,
@@ -17,6 +18,7 @@ export {
   type IdDaSessao,
   type MontagemDasSessoesDeAgente,
   montarSessoesDeAgente,
+  removerSaidasDasExecucoes,
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,

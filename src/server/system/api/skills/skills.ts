@@ -12,6 +12,7 @@ import {
   instalarSkillDaPasta,
   instalarSkillDoGit,
   lerAtribuicaoGravadaDaEtapa,
+  lerDescricaoDaSkillDoGitEmCache,
   lerSkillDaPasta,
   lerSkillInstalada,
   lerSkillsEmbutidas,
@@ -74,24 +75,29 @@ function exigirSkillNoCatalogo(nomesDoCatalogo: Set<string>, nome: string): void
   if (!nomesDoCatalogo.has(nome)) throw new ErroDeInexistente(`skill ${nome} não está no catálogo`);
 }
 
+async function resolverCommitDaBranch(raiz: string, origem: Extract<SkillDoCatalogo["origem"], { tipo: "git" }>) {
+  await mkdir(join(raiz, "skills"), { recursive: true });
+  const temporaria = await mkdtemp(join(raiz, "skills/consulta-"));
+  try {
+    const extraida = await extrairSkillDoGit(raiz, origem, join(temporaria, "skill")).catch(() => null);
+    return extraida?.commit ?? null;
+  } finally {
+    await rm(temporaria, { recursive: true, force: true });
+  }
+}
+
 async function listarSkillsComCommit(banco: DatabaseSync, raiz: string) {
   const skills = listarCatalogo(banco, await lerSkillsEmbutidas());
   return Promise.all(
     skills.map(async (skill) => {
       if (skill.origem.tipo === "pasta") {
         const lida = await lerSkillDaPasta(skill.origem.caminho).catch(() => null);
-        return { ...skill, sha256: lida?.sha256 ?? null, commit: null };
+        return { ...skill, descricao: lida?.descricao ?? null, sha256: lida?.sha256 ?? null, commit: null };
       }
       if (skill.origem.tipo !== "git") return { ...skill, commit: null };
-      if (skill.commitCongelado !== null) return { ...skill, commit: skill.commitCongelado };
-      await mkdir(join(raiz, "skills"), { recursive: true });
-      const temporaria = await mkdtemp(join(raiz, "skills/consulta-"));
-      try {
-        const extraida = await extrairSkillDoGit(raiz, skill.origem, join(temporaria, "skill")).catch(() => null);
-        return { ...skill, commit: extraida?.commit ?? null };
-      } finally {
-        await rm(temporaria, { recursive: true, force: true });
-      }
+      const commit = skill.commitCongelado ?? (await resolverCommitDaBranch(raiz, skill.origem));
+      const descricao = commit === null ? null : await lerDescricaoDaSkillDoGitEmCache(raiz, skill.origem, commit);
+      return { ...skill, descricao, commit };
     }),
   );
 }
@@ -114,18 +120,20 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/skills",
-    tratar: async ({ banco, ambientes, corpo }) => {
+    tratar: async ({ banco, ambientes, corpo, relogio }) => {
       const { origem } = InstalacaoDeSkill.parse(corpo);
       const embutidas = await lerSkillsEmbutidas();
       let nome: string;
       let commit: string | null = null;
       let sha256DaPasta: string | null = null;
+      let descricaoDaOrigem: string | null = null;
       if (origem.tipo === "conteudo") {
-        nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas).nome;
+        nome = criarSkillDeConteudo(banco, origem.conteudo, embutidas, relogio.agora()).nome;
       } else if (origem.tipo === "pasta") {
         const lida = await lerSkillDaPasta(origem.caminho);
         nome = lida.nome;
         sha256DaPasta = lida.sha256;
+        descricaoDaOrigem = lida.descricao;
         instalarSkillDaPasta(banco, { nome, origem }, embutidas);
       } else {
         const pastaDeSkills = join(ambientes.raiz, "skills");
@@ -135,6 +143,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
           const extraida = await extrairSkillDoGit(ambientes.raiz, origem, join(temporaria, "skill"));
           nome = extraida.nome;
           commit = extraida.commit;
+          descricaoDaOrigem = extraida.descricao;
           instalarSkillDoGit(
             banco,
             {
@@ -149,7 +158,14 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
         }
       }
       const instalada = lerSkillInstalada(banco, nome);
-      return instalada && { ...instalada, sha256: sha256DaPasta ?? instalada.sha256, commit };
+      return (
+        instalada && {
+          ...instalada,
+          descricao: instalada.descricao ?? descricaoDaOrigem,
+          sha256: sha256DaPasta ?? instalada.sha256,
+          commit,
+        }
+      );
     },
     resposta: SkillDoCatalogo,
   },
@@ -188,9 +204,9 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "PUT",
     caminho: "/api/skills/:nome",
-    tratar: ({ banco, params, corpo }) => {
+    tratar: ({ banco, params, corpo, relogio }) => {
       const { conteudo } = ConteudoDaSkill.parse(corpo);
-      return salvarConteudoDaSkill(banco, String(params.nome), conteudo);
+      return salvarConteudoDaSkill(banco, String(params.nome), conteudo, relogio.agora());
     },
     resposta: VersaoDoConteudo,
   },

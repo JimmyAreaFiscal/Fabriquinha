@@ -189,6 +189,22 @@ test("foto revisao decidir: veredito inválido é recusado; reprovar com correç
   });
 });
 
+test("foto revisao decidir da revisão integral: sem defeitos é recusada; com a lista válida registra a decisão", async () => {
+  const { env } = await cenario("revisar_demanda", [], [ticket(9, "revisar_demanda", "em_execucao")]);
+  const plano = JSON.stringify({ demanda_id: "I-206", criterios: [], rodadas: [], tickets: [] });
+  const reprovar = (...extra: string[]) =>
+    cli(env, ["revisao", "decidir", "I-206.T9", "reprovar", "--motivo", "falta", "--plano", plano, ...extra]);
+  const semDefeitos = await reprovar();
+  assert.equal(semDefeitos.codigo, 1);
+  assert.match(semDefeitos.err, /^reprovar a revisão integral exige --defeitos \(passe --defeitos com a lista/);
+  const incompleto = await reprovar("--defeitos", JSON.stringify([{ id: "D-1", descricao: "falha" }]));
+  assert.equal(incompleto.codigo, 1);
+  assert.match(
+    incompleto.err,
+    /defeitos\.0\.caso_concreto: cada defeito exige id \(D-<n>\), descricao e caso_concreto/,
+  );
+});
+
 test("foto evidencia schema e add: schema do tipo; tipo desconhecido; dados inválidos não gravam; plano válido grava", async () => {
   const { raiz, env } = await cenario("planejar", [], [ticket(9, "planejar", "em_execucao")]);
   foto(await cli(env, ["evidencia", "schema", "testes_estresse"]), {

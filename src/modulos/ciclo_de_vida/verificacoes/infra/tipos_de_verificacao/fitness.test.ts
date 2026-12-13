@@ -53,7 +53,9 @@ test("fitness com saída 1 reprova tecnicamente", async () => {
   const ruim = await verificacao([{ nome: "a", comando: comandoQueSaiComCodigo(1) }]).coletar({ ambiente, worktree });
 
   assert.equal(ruim.passou, false);
-  assert.equal(ruim.falhas[0]?.classe, "tecnica");
+  assert.deepEqual(ruim.falhas, [
+    { classe: "tecnica", motivo: "exit 1 saiu com código 1", comando: "exit 1", log: "a.log" },
+  ]);
 });
 
 test("executar: fitness reprovada devolve reprovacao com o motivo e o log; o tipo é fitness", async () => {

@@ -73,6 +73,8 @@ test("/, /entrar e /demandas levam a /home; o menu com Início, sem Demandas, ab
     "Métricas",
     "Histórico",
     "Ambientes",
+    "Skills",
+    "Personas",
     "Configuração",
   ]);
   // A Simulação e a Avaliação saíram (ticket 02): os endereços delas não são de nenhuma página.
@@ -82,7 +84,7 @@ test("/, /entrar e /demandas levam a /home; o menu com Início, sem Demandas, ab
   }
   for (const largura of [1440, 375]) {
     await page.setViewportSize({ width: largura, height: 900 });
-    for (const item of ["Início", "Métricas", "Histórico", "Ambientes", "Projetos", "Configuração"]) {
+    for (const item of ["Início", "Métricas", "Histórico", "Ambientes", "Projetos", "Skills", "Configuração"]) {
       await nav.getByRole("link", { name: item }).click();
       await expect(nav.getByRole("link", { name: item })).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();

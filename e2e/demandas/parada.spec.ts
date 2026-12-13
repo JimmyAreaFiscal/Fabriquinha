@@ -1,6 +1,6 @@
 // Parar o serviço com um ticket de demanda em execução (I-246, CA-1 a CA-3): o systemd manda o SIGTERM ao cgroup
 // inteiro, então o serviço e o pi recebem o sinal juntos. A parada sai limpa e o ticket falha com "serviço reiniciado".
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -67,7 +67,15 @@ test.describe("I-246 CA-4", () => {
   });
 });
 
-/** Executa o ticket e espera o grupo do pi gravado. */
+const piRecebeuOPrompt = (raiz: string, sessao: string): boolean => {
+  const pasta = join(raiz, "sessoes", sessao);
+  if (!existsSync(pasta)) return false;
+  return readdirSync(pasta)
+    .filter((arquivo) => arquivo.endsWith(".jsonl"))
+    .some((arquivo) => readFileSync(join(pasta, arquivo), "utf8").includes('"role":"user"'));
+};
+
+/** Executa o ticket e espera o grupo do pi gravado e o prompt já recebido por ele (a mensagem "user" na sessão): antes disso o pi falso ainda não está no passo que trava e sai sozinho quando o serviço cai. */
 async function executarEEsperarPi(pagina: Page, raiz: string, base: string): Promise<number> {
   await pagina.goto(`${base}/demandas/I-216`);
   await pagina.getByRole("button", { name: "Executar agora" }).click();
@@ -75,11 +83,14 @@ async function executarEEsperarPi(pagina: Page, raiz: string, base: string): Pro
     /Sessão pi ativa|Em execução \(sistema\)/,
   );
   let pgid: number | null = null;
-  while (pgid === null) {
+  let sessao = "";
+  while (pgid === null || !piRecebeuOPrompt(raiz, sessao)) {
     await dormir(50);
     const banco = abrirBancoDaFabriquinha(raiz);
-    pgid = carregarSessoesDoContexto(banco, { demanda_id: "I-216", ticket_id: 1 }).execucoes[0]?.grupo_processo ?? null;
+    const execucao = carregarSessoesDoContexto(banco, { demanda_id: "I-216", ticket_id: 1 }).execucoes[0];
     banco.close();
+    pgid = execucao?.grupo_processo ?? null;
+    sessao = execucao?.trabalho_id ?? "";
   }
   return pgid;
 }

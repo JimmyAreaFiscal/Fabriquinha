@@ -66,7 +66,7 @@ A Fabriquinha rodou cada fitness function na worktree antes desta execução:
 
 Os logs, em arquivos que você lê:
 
-- `f.log`: `<raiz>/arquivos/e3/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+- `f.log`: `<raiz>/execucoes/E-<execucao>/saida/anexos/f.log`
 
 ## Verificações já feitas
 
@@ -86,7 +86,7 @@ Motivo: refaça com atenção
 
 **Passos:**
 
-1. Leia o plano, os critérios da rodada I-1.R1 e o que a Fabriquinha coletou: os arquivos alterados e a matriz de fitness functions, nas seções "Arquivos alterados" e "Matriz de fitness functions", esta com o arquivo do log de cada linha.
+1. Leia o plano e o desenho, nas seções "Plano da rodada" e "Desenho aprovado" quando o prompt as traz, os critérios da rodada I-1.R1 e o que a Fabriquinha coletou: os arquivos alterados e a matriz de fitness functions, nas seções "Arquivos alterados" e "Matriz de fitness functions", esta com o arquivo do log de cada linha.
 2. Confira primeiro, na seção "Revisões anteriores da rodada", se cada motivo anterior foi resolvido e se o diff dos tickets corretivos (`git log --grep` do endereço de cada um) regrediu algo. O que uma revisão anterior ou o Auditor já decidiu, inclusive nas respostas às perguntas listadas, não se reabre: não pergunte de novo nem reprove por isso. Isso não impede reprovar de novo um motivo anterior que continua sem correção: se o corretivo não o resolveu, reprove e registre o motivo.
 3. Confira o código da worktree contra o plano e contra cada critério citado. Na seção "Verificações já feitas", veja o que a Fabriquinha já rodou no commit da worktree: código igual ao verificado não roda de novo os mesmos comandos (`npm run check`, integração, e2e).
 4. Explique o resultado de cada fitness function, inclusive as que falharam.

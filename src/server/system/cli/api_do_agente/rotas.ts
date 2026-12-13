@@ -1,6 +1,8 @@
-// As rotas de /api/agente/*: uma por comando do agente (`projeto ver`, `demanda ver`, `ticket ver`, `ticket criar`,
-// `revisao decidir`, `evidencia schema`; o `evidencia add` é de evidencia.ts). Cada rota confere que o endereço pedido é do ticket do token
-// antes de chamar o caso de uso de `aplicacao/agente`, que confere de novo; nenhuma regra mora aqui.
+/**
+ * As rotas de /api/agente/*: uma por comando do agente (`projeto ver`, `demanda ver`, `ticket ver`, `ticket criar`,
+ * `revisao decidir`, `evidencia schema`; o `evidencia add` é de evidencia.ts). Cada rota confere que o endereço pedido é do ticket do token
+ * antes de chamar o caso de uso de `aplicacao/agente`, que confere de novo; nenhuma regra mora aqui.
+ */
 import type { z } from "zod";
 import type { CicloDeVidaDoAgente } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { Parametros } from "../../../web/compartilhado/caminhos.ts";
@@ -94,13 +96,20 @@ export function rotasDoAgente(): RotaDoAgente[] {
       resposta: RespostaRevisaoDecidir,
       tratar: ({ agente, corpo }) => {
         const pedido = PedidoRevisaoDecidir.parse(corpo);
-        const { correcoes, plano } = pedido;
-        const jsonPorOpcao: Record<string, unknown> = { "--correcoes": correcoes, "--plano": plano };
+        const { correcoes, plano, defeitos, conferencia } = pedido;
+        const jsonPorOpcao: Record<string, unknown> = {
+          "--correcoes": correcoes,
+          "--plano": plano,
+          "--defeitos": defeitos,
+          "--conferencia": conferencia,
+        };
         return agente.decidirRevisao(
           {
             ...pedido,
             correcoes: correcoes === undefined ? undefined : PRESENTE,
             plano: plano === undefined ? undefined : PRESENTE,
+            defeitos: defeitos === undefined ? undefined : PRESENTE,
+            conferencia: conferencia === undefined ? undefined : PRESENTE,
           },
           (_, opcao) => Promise.resolve(jsonPorOpcao[String(opcao)]),
         );

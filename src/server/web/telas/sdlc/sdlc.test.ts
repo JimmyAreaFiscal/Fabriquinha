@@ -4,6 +4,7 @@ import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import { errosDoZod } from "../configuracao/configuracao.ts";
 import {
   adicionar,
+  corpoDoAjusteDeSkills,
   doProjeto,
   errosDoServidor,
   estadoInicial,
@@ -11,6 +12,7 @@ import {
   linhaEmBranco,
   paraProjeto,
   remover,
+  skillsPorEtapa,
   vazio,
 } from "./sdlc.ts";
 
@@ -158,4 +160,78 @@ test("errosDoServidor remove só o prefixo verificacoes e mantém caminhos sem p
 test("formulario trata a linha com campo ausente como vazio", () => {
   const estado = { ...doProjeto(FABRIQUINHA), fitness: [{ nome: "x" }] };
   assert.match(formulario("f", estado, { erros: new Map() }), /data-campo="comando" value=""/);
+});
+
+const ETAPAS = [
+  { nome: "planejar", rotulo: "Planejar" },
+  { nome: "implementar", rotulo: "Implementar" },
+];
+const SKILLS = [
+  { nome: "artefato-plano", embutida: true },
+  { nome: "revisao-sql", embutida: false },
+  { nome: "estilo-da-casa", embutida: false },
+];
+const SKILLS_DO_PROJETO = {
+  planejar: {
+    herdadas: ["artefato-plano"],
+    acrescentar: [],
+    retirar: [],
+    efetivas: ["artefato-plano"],
+  },
+  implementar: {
+    herdadas: ["revisao-sql"],
+    acrescentar: ["estilo-da-casa"],
+    retirar: [],
+    efetivas: ["revisao-sql", "estilo-da-casa"],
+  },
+};
+
+const blocoDaEtapa = (html: string, etapa: string): string =>
+  html.split(`data-etapa-skills="${etapa}"`)[1]?.split("data-etapa-skills")[0] ?? "";
+
+test("skillsPorEtapa: a skill do padrão global aparece marcada como herdada e a acrescentada como acrescentada", () => {
+  const implementar = blocoDaEtapa(skillsPorEtapa(SKILLS, ETAPAS, SKILLS_DO_PROJETO), "implementar");
+  assert.match(implementar, /data-skill="revisao-sql" data-etapa="implementar" data-herdada="true"[^>]* checked/);
+  assert.match(implementar, /herdada do padrão global/);
+  assert.match(implementar, /data-skill="estilo-da-casa" data-etapa="implementar" data-herdada="false"[^>]* checked/);
+  assert.match(implementar, /acrescentada/);
+});
+
+test("skillsPorEtapa: a skill retirada aparece desmarcada e rotulada", () => {
+  const html = skillsPorEtapa(SKILLS, ETAPAS, {
+    implementar: { herdadas: ["revisao-sql"], acrescentar: [], retirar: ["revisao-sql"], efetivas: [] },
+  });
+  const implementar = blocoDaEtapa(html, "implementar");
+  assert.doesNotMatch(implementar, /data-skill="revisao-sql"[^>]* checked/);
+  assert.match(implementar, /<span class="ajuda">retirada<\/span>/);
+});
+
+test("skillsPorEtapa: a embutida da etapa vem marcada, desabilitada e com a dica, sem controle de retirar", () => {
+  const planejar = blocoDaEtapa(skillsPorEtapa(SKILLS, ETAPAS, SKILLS_DO_PROJETO), "planejar");
+  assert.match(planejar, /data-skill="artefato-plano"[^>]* checked disabled title="embutida e obrigatória"/);
+  assert.doesNotMatch(
+    blocoDaEtapa(skillsPorEtapa(SKILLS, ETAPAS, SKILLS_DO_PROJETO), "implementar"),
+    /artefato-plano"[^>]* checked/,
+  );
+});
+
+test("skillsPorEtapa: o nome da skill é escapado e o aviso de salvo aparece só depois do PUT", () => {
+  const html = skillsPorEtapa([{ nome: "<x>", embutida: false }], ETAPAS, {}, { salvo: true });
+  assert.doesNotMatch(html, /<x>/);
+  assert.match(html, /Skills salvas/);
+  assert.doesNotMatch(skillsPorEtapa(SKILLS, ETAPAS, {}), /Skills salvas/);
+});
+
+test("corpoDoAjusteDeSkills: acrescenta o que foi marcado fora do padrão, retira o desmarcado do padrão e leva toda etapa", () => {
+  const corpo = corpoDoAjusteDeSkills(ETAPAS, [
+    { skill: "revisao-sql", etapa: "implementar", marcada: false, herdada: true },
+    { skill: "estilo-da-casa", etapa: "implementar", marcada: true, herdada: false },
+    { skill: "estilo-da-casa", etapa: "planejar", marcada: false, herdada: false },
+  ]);
+  assert.deepEqual(corpo, {
+    etapas: {
+      planejar: { acrescentar: [], retirar: [] },
+      implementar: { acrescentar: ["estilo-da-casa"], retirar: ["revisao-sql"] },
+    },
+  });
 });

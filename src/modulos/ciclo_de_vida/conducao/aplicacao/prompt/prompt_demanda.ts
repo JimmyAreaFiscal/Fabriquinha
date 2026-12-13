@@ -34,8 +34,13 @@ const SECAO_ENCERRAR_PROCESSOS = secao(
   ].join("\n"),
 );
 
+const listaDosLogsDaDevolucao = (caminhos: readonly string[]): string =>
+  caminhos.length === 0
+    ? ""
+    : `\n\nLog completo de cada comando que falhou (leia o do comando que o motivo aponta):\n\n${caminhos.map((caminho) => `- \`${caminho}\``).join("\n")}`;
+
 export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoPrompt): string {
-  const { ag, ticket, retomada, skills } = c;
+  const { ag, ticket, retomada, skills, logsDaDevolucao = [] } = c;
   const { demanda } = ag;
   const endDemanda = demanda.id;
   const rodada = ag.rodadas.find((r) => r.rodada_id === ticket.rodada_id);
@@ -55,6 +60,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     .filter((d) => d.ticket_id === ticket.ticket_id)
     .map((d) => `- ${endDemanda}.T${String(d.depende_ticket_id)}`);
   const caminhos = ag.caminhos_ticket.filter((x) => x.ticket_id === ticket.ticket_id).map((x) => `- \`${x.caminho}\``);
+  const secaoDoPromptDaEtapa = secaoDaEtapa?.(c) ?? "";
   const catalogo = catalogoDaEtapa(ticket.etapa);
   const doAgente = catalogo.filter((i) => i.produtor === "agente");
   const daFabriquinha = catalogo.filter((i) => i.produtor === "fabriquinha");
@@ -108,8 +114,8 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
         `Caminhos:\n\n${caminhos.join("\n") || "(nenhum)"}`,
       ].join("\n\n"),
     ),
-    ...(secaoDaEtapa ? [secaoDaEtapa(c)] : []),
-    ...(retomada ? [secao(retomada.titulo, retomada.texto)] : []),
+    ...(secaoDoPromptDaEtapa ? [secaoDoPromptDaEtapa] : []),
+    ...(retomada ? [secao(retomada.titulo, retomada.texto + listaDosLogsDaDevolucao(logsDaDevolucao))] : []),
     modo.trim() + "\n",
     SECAO_LEITURA_ECONOMICA,
     SECAO_ENCERRAR_PROCESSOS,

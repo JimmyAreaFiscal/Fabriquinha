@@ -118,9 +118,29 @@ const DECISAO = { aprovado: ["Aprovado", "pill-ok"], reprovado: ["Reprovado", "p
 /** O botão que solta o texto recolhido logo antes dele; o montar o esconde quando o texto já cabe. */
 const LER_TUDO = '<button type="button" class="link dm-ler-tudo" data-expandir>ler tudo</button>';
 
-/** A decisão do ticket: resultado, nota e motivo (CA-11); o motivo longo fica recolhido em três linhas. */
+const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"]): string =>
+  defeitos === undefined
+    ? ""
+    : `<div class="dm-defeitos"><strong>Defeitos</strong><ul>${defeitos
+        .map(
+          (d) =>
+            `<li><strong>${escapar(d.id)}</strong>${d.criterio === undefined ? "" : ` (${escapar(d.criterio)})`}: ${escapar(d.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(d.caso_concreto)}</div></li>`,
+        )
+        .join("")}</ul></div>`;
+
+const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferencia"]): string =>
+  conferencia === undefined
+    ? ""
+    : `<div class="dm-conferencia"><strong>Conferência</strong><ul>${conferencia
+        .map(
+          (c) =>
+            `<li><strong>${escapar(c.id)}</strong> ${c.situacao === "corrigido" ? "corrigido" : "persiste"}: ${escapar(c.como_conferido)}</li>`,
+        )
+        .join("")}</ul></div>`;
+
+/** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
 const decisao = (d: Pagina["decisoes"][number]): string =>
-  `<li class="dm-decisao dm-decisao-${d.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[d.resultado][0]}</strong> por ${escapar(d.por.charAt(0).toUpperCase() + d.por.slice(1))}${d.nota === undefined ? "" : ` · nota ${String(d.nota)}`}${d.motivo === undefined ? "" : `: ${escapar(d.motivo)}`}</div>${d.motivo === undefined ? "" : LER_TUDO}</li>`;
+  `<li class="dm-decisao dm-decisao-${d.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[d.resultado][0]}</strong> por ${escapar(d.por.charAt(0).toUpperCase() + d.por.slice(1))}${d.por === "agente" || d.persona !== null ? ` ${selosDasPersonas([d.persona])}` : ""}${d.nota === undefined ? "" : ` · nota ${String(d.nota)}`}${d.motivo === undefined ? "" : `: ${escapar(d.motivo)}`}</div>${d.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(d.defeitos)}${conferenciaDaDecisao(d.conferencia)}</li>`;
 
 /**
  * O resumo da evidência no chip: o resultado, nos tipos que a própria Fabriquinha gera; nos demais, o tipo legível.
@@ -231,6 +251,46 @@ function acaoDoTicket({ ref, estado, elegivel }: Pagina["tickets"][number]): str
   );
 }
 
+type PersonaDoTrabalho = Pagina["execucoes"][number]["persona"];
+
+const SEM_PERSONA = '<span class="muted">—</span>';
+
+const seloDaPersona = (persona: NonNullable<PersonaDoTrabalho>): string =>
+  `<a class="selo-persona" href="/personas/${String(persona.id)}">${escapar(persona.nome)}</a>`;
+
+/** Os selos das personas, cada uma uma vez só; sem nenhuma, o traço. */
+function selosDasPersonas(personas: readonly PersonaDoTrabalho[]): string {
+  const distintas = new Map(personas.flatMap((persona) => (persona === null ? [] : [[persona.id, persona] as const])));
+  return distintas.size > 0 ? [...distintas.values()].map(seloDaPersona).join(" ") : SEM_PERSONA;
+}
+
+/** A persona da última execução do ticket; sem execução, ou anterior à atribuição por persona, `null`. */
+const personaDoTicket = (ref: string, p: Pagina): PersonaDoTrabalho =>
+  p.execucoes
+    .filter((e) => e.ticket === ref)
+    .sort((a, b) => a.inicio.localeCompare(b.inicio))
+    .at(-1)?.persona ?? null;
+
+const personasDaEtapa = (etapa: EtapaTicket, tickets: Pagina["tickets"], p: Pagina): PersonaDoTrabalho[] =>
+  tickets.filter((t) => t.etapa === etapa).map((t) => personaDoTicket(t.ref, p));
+
+const autoria = (itens: readonly (readonly [papel: string, personas: readonly PersonaDoTrabalho[]])[]): string =>
+  itens.map(([papel, personas]) => `<span class="dm-autor">${papel} ${selosDasPersonas(personas)}</span>`).join("");
+
+/** O quadro de autoria no topo: quem planejou, quem revisou a demanda e quem encerrou (o `encerrar_rodada` da última rodada). */
+function quadroDeAutoria(p: Pagina): string {
+  const ultimaRodada = p.rodadas.at(-1)?.ref;
+  const daUltimaRodada = p.tickets.filter((t) => t.rodada === ultimaRodada);
+  return `<section class="dm-autoria" aria-label="Autoria da demanda">${autoria([
+    ["planejou", personasDaEtapa(etapaDoPapel("planeja_a_demanda"), p.tickets, p)],
+    ["revisou a demanda", personasDaEtapa(etapaDoPapel("revisa_a_demanda"), p.tickets, p)],
+    [
+      "encerrou",
+      ultimaRodada === undefined ? [] : personasDaEtapa(etapaDoPapel("publica_o_pr_da_rodada"), daUltimaRodada, p),
+    ],
+  ])}</section>`;
+}
+
 /**
  * O ticket na linha do tempo. No ticket concluído e decidido, a decisão toma o lugar do "Concluído": a revisão reprovada
  * não pode parecer sucesso. O marco da linha leva a mesma cor.
@@ -245,7 +305,7 @@ function ticket(t: Pagina["tickets"][number], p: Pagina): string {
   const chat = t.sessao === undefined ? "" : ` <a class="link" href="${caminhoDaSessao(t.sessao)}">chat →</a>`;
   const marco = decidido ?? (t.estado === "aberto" && t.elegivel ? "elegivel" : t.estado);
   return `<li class="dm-ticket dm-marco-${marco}" id="${escapar(t.ref)}"><div class="dm-no">
-    <div class="dm-no-cabeca"><span class="id">${escapar(t.ref)}</span> <strong>${rotuloDaEtapa(t.etapa)}</strong>${t.titulo === undefined ? "" : ` <span>${escapar(t.titulo)}</span>`}<span class="dm-no-estado">${estado}${chat}</span></div>
+    <div class="dm-no-cabeca"><span class="id">${escapar(t.ref)}</span> <strong>${rotuloDaEtapa(t.etapa)}</strong>${t.titulo === undefined ? "" : ` <span>${escapar(t.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(t.ref, p)])}<span class="dm-no-estado">${estado}${chat}</span></div>
     ${t.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(t.instrucao)}</p>`}
     ${t.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(t.motivo)}</p>`}
     ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map(decisao).join("")}</ul>` : ""}
@@ -340,7 +400,13 @@ function rodadaDaPagina(r: Pagina["rodadas"][number], p: Pagina): string {
   const { pr } = r;
   return `<section class="bloco dm-rodada" id="${escapar(r.ref)}" aria-labelledby="titulo-${escapar(r.ref)}">
     <div class="secao-titulo"><h2 id="titulo-${escapar(r.ref)}"><span class="id">${escapar(r.ref)}</span> ${escapar(r.titulo)}</h2></div>
-    <div class="dm-linha">${pilula(aparenciaDoEstado(r.estado))}${nota === undefined ? "" : ` <span class="tag">nota ${String(nota)}</span>`}${pr === undefined ? "" : ` ${linkExterno(pr.url, `PR #${escapar(pr.id)}`)}`}</div>
+    <div class="dm-linha">${pilula(aparenciaDoEstado(r.estado))}${nota === undefined ? "" : ` <span class="tag">nota ${String(nota)}</span>`}${pr === undefined ? "" : ` ${linkExterno(pr.url, `PR #${escapar(pr.id)}`)} ${selosDasPersonas([encerra === undefined ? null : personaDoTicket(encerra.ref, p)])}`}</div>
+    <div class="dm-linha dm-autoria-rodada">${autoria([
+      ["planejou", personasDaEtapa(etapaDoPapel("planeja_a_demanda"), p.tickets, p)],
+      ["implementou", personasDaEtapa(etapaDoPapel("implementa_a_rodada"), meus, p)],
+      ["revisou", personasDaEtapa(etapaDoPapel("revisa_a_rodada"), meus, p)],
+      ["encerrou", personasDaEtapa(etapaDoPapel("publica_o_pr_da_rodada"), meus, p)],
+    ])}</div>
     ${chipsDasEvidencias(
       p.evidencias.filter((e) => e.rodada === r.ref && e.ticket === undefined),
       criteriosDaDemanda(p),
@@ -772,6 +838,7 @@ export function pagina(p: PaginaDaDemanda): string {
   <div class="cabeca-pagina dm-cabeca"><h1>${escapar(d.titulo)}</h1>
     <div class="dm-linha"><span class="id">${escapar(d.id)}</span><span class="tag">${escapar(d.projeto)}</span><span class="tag">${escapar(d.tipo)}</span>${pilula(aparenciaDoEstado(d.estado))}<span class="muted">Custo ${escapar(p.uso.textoDoCusto)}</span></div></div>
   ${trilhoDeEstados(d.estado)}
+  ${quadroDeAutoria(p)}
   <div class="dm-mesa">
     <aside class="dm-lateral" aria-label="Contexto da demanda">${lateral.join("")}</aside>
     <div class="dm-principal">${gate(p)}${linhaDoTempo(p)}${encerramento(p.encerramento, p.reprocessamentos)}</div>
