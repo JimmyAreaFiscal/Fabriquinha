@@ -12,6 +12,7 @@ const execucao = (id: string, ticket_id: number) => ({
   ticket_id,
   inicio: "2026-01-01T10:00:00Z",
   falha: false,
+  persona_id: null,
   duracaoMs: 0,
 });
 const linha = (tokens_entrada: number, custo: number | null, modelo = "p/m"): LinhaDeUso => ({
