@@ -40,8 +40,6 @@ const agenteDoTrabalho = (numeroDoTrabalho: number): Ator => ({
 });
 const criteriosDaDefinicao = { criterios: [{ id: "CA-1" }, { id: "CA-2" }] };
 
-// Construtores de agregado ---------------------------------------------------------------------------------------
-
 const demandaRegistrada = (): AgregadoDemanda =>
   registrarDemanda({ id: DEMANDA, projeto: "p", titulo: "t", tipo: "funcionalidade", descricao: "d" }, autora, {
     agora: t0,
@@ -204,6 +202,15 @@ const planoCorretivo = (sobrescrito: Record<string, unknown> = {}) => ({
   tickets: [{ demanda_id: DEMANDA, ticket_id: 1, titulo: "c", descricao: "d", rodada_id: 1 }],
   ...sobrescrito,
 });
+const DEFEITOS = [
+  {
+    id: "D-1",
+    descricao: "falta tratar erro",
+    caso_concreto: "src/a.ts:10 devolve 500 com entrada vazia",
+    criterio: "CA-1",
+  },
+  { id: "D-2", descricao: "vaza o token", caso_concreto: "o log imprime o token em src/b.ts:3" },
+];
 const reprovacaoGravada = (ticket_id: number, decisao_id: number, motivo: string, gate: Decisao["gate"]): Decisao => ({
   demanda_id: DEMANDA,
   ticket_id,
@@ -224,8 +231,6 @@ const semTicketsDaEtapa = (agregado: AgregadoDemanda, etapa: string): AgregadoDe
   ...agregado,
   tickets: agregado.tickets.filter((t) => t.etapa !== etapa),
 });
-
-// Verificação do ensaio contra a decisão ---------------------------------------------------------------------------
 
 interface TentativaDeDecisao {
   readonly gate: Gate;
@@ -263,8 +268,6 @@ function exigirMesmaRejeicaoNoEnsaioENaDecisao(
   assert.equal(erroDaDecisao.message, erroDoEnsaio.message);
   if (trechoDaMensagem) assert.match(erroDoEnsaio.message, trechoDaMensagem);
 }
-
-// Cenários: um por gate, com o agregado na etapa âncora e as entradas válidas -------------------------------------
 
 interface CenarioDoGate {
   readonly gate: Gate;
@@ -326,7 +329,12 @@ const CENARIOS: CenarioDoGate[] = [
     agregadoNaEtapaAncora: demandaEmRevisaoIntegral,
     agregadoForaDaEtapaAncora: demandaEmExecucaoComRevisaoIntegral,
     aprovacao: { resultado: "aprovado" },
-    reprovacao: { resultado: "reprovado", motivo: "falta tratar erro", correcoes: planoCorretivo() },
+    reprovacao: {
+      resultado: "reprovado",
+      motivo: "falta tratar erro",
+      defeitos: DEFEITOS,
+      correcoes: planoCorretivo(),
+    },
   },
 ];
 
@@ -354,8 +362,6 @@ test("cada gate declara o nome, o decisor e a etapa âncora", () => {
     ],
   );
 });
-
-// D03: validação da entrada e rejeições, gate a gate -----------------------------------------------------------------
 
 for (const cenario of CENARIOS) {
   const { gate } = cenario;
@@ -517,8 +523,6 @@ for (const cenario of CENARIOS) {
   });
 }
 
-// gate_pr: nota e a aprovação automática ----------------------------------------------------------------------------
-
 const cenarioDoPr = CENARIOS.find((c) => c.gate.nome === "gate_pr");
 if (cenarioDoPr === undefined) throw new Error("falta o cenário do gate_pr");
 
@@ -618,7 +622,6 @@ test("gate_pr: aprovar com nota grava a decisão, conclui o ticket e a rodada", 
         em: t2,
       },
     ]);
-    // repetir depois da conclusão não duplica a decisão
     exigirMesmaRejeicaoNoEnsaioENaDecisao(
       {
         gate: GATES.gate_pr.regra,
@@ -694,8 +697,6 @@ test("gate_pr: reprovar grava a decisão sem nota, conclui o gate e abre a sess�
   ]);
 });
 
-// gate_demanda ---------------------------------------------------------------------------------------------------
-
 test("gate_demanda: aprovar grava a decisão, conclui o ticket e abre planejar", () => {
   const agregado = demandaEnviada();
   const agregadoAntes = clonarAgregadoDemanda(agregado);
@@ -768,8 +769,6 @@ test("gate_demanda: reprovar grava o motivo, cancela a demanda e o ticket, sem n
   assert.deepEqual(decidido.tentativas.at(-1)?.resultado, { tipo: "interrompida", por: AUDITOR });
 });
 
-// gate_planejamento ----------------------------------------------------------------------------------------------
-
 test("gate_planejamento: reprovar volta a planejar mantendo o ticket, o plano e as evidências", () => {
   const agregado = demandaComPlanoSubmetido();
   const agregadoAntes = clonarAgregadoDemanda(agregado);
@@ -794,7 +793,6 @@ test("gate_planejamento: reprovar volta a planejar mantendo o ticket, o plano e 
   });
   assert.deepEqual(decidido.tickets, agregado.tickets);
   assert.deepEqual(decidido.evidencias, agregado.evidencias);
-  // a mesma sessão retoma e resubmete, substituindo o plano
   const resubmetido = comPlanoSubmetido(decidido, planoDe(), agenteDoTrabalho(1), contexto.agora);
   assert.equal(resubmetido.evidencias.filter((e) => e.tipo === "plano").length, 1);
 });
@@ -928,7 +926,6 @@ test("gate_planejamento: aprovar materializa rodadas, tickets renumerados, camin
   );
   assert.deepEqual(decidido.dependencias_rodada, [{ demanda_id: DEMANDA, rodada_id: 2, depende_rodada_id: 1 }]);
   assert.deepEqual(decidido.criterios_citados, [{ demanda_id: DEMANDA, rodada_id: 1, criterio_id: "CA-1" }]);
-  // IDs do plano (4, 5, 6, 7) são renumerados depois dos existentes (1, 2), na mesma ordem
   assert.deepEqual(
     decidido.tickets
       .slice(2)
@@ -1005,8 +1002,6 @@ test("gate_planejamento: o decisao_id é local ao ticket e avança a cada reprov
     ],
   );
 });
-
-// gate_revisao_rodada --------------------------------------------------------------------------------------------
 
 const reprovacaoDaRevisaoDaRodada = (motivo: string, correcoes: unknown = [correcaoDaRodada()]) => ({
   resultado: "reprovado" as const,
@@ -1125,7 +1120,6 @@ test("gate_revisao_rodada: com uma reprovação anterior na rodada, reprovar ain
 });
 
 test("gate_revisao_rodada: a terceira reprovação da rodada falha o ticket, sem corretivos, com os três motivos", () => {
-  // duas reprovações em revisores anteriores da rodada e a terceira no atual
   const agregado = rodadaComRevisoresAnteriores();
   const agregadoAntes = clonarAgregadoDemanda(agregado);
   const decidido = decidirRevisaoDaRodada(agregado, reprovacaoDaRevisaoDaRodada("terceiro"), agenteDoTrabalho(7));
@@ -1170,7 +1164,7 @@ test("gate_revisao_rodada: reaberto pelo Auditor, o mesmo ticket aprova ou falha
 });
 
 test("gate_revisao_rodada: a quarta reprovação com motivos longos mantém o prefixo e a demanda carregável", () => {
-  const motivoLongo = (letra: string) => `${letra} `.repeat(999).trim(); // 999 palavras: o Motivo aceita até 2.000 caracteres
+  const motivoLongo = (letra: string) => `${letra} `.repeat(999).trim();
   const agregado = comDecisoes(
     rodadaEmRevisao(),
     reprovacaoGravada(3, 1, motivoLongo("a"), "gate_revisao_rodada"),
@@ -1206,8 +1200,6 @@ test("gate_revisao_rodada: motivos curtos de mais de três reprovações cabem i
     `${PREFIXO_TERCEIRA_REPROVACAO}\n- a\n- b\n- c\n- d`,
   );
 });
-
-// gate_revisao_demanda -------------------------------------------------------------------------------------------
 
 test("gate_revisao_demanda: aprovar conclui a revisão, abre encerrar_demanda e vai a encerrar_demanda", () => {
   const agregado = demandaEmRevisaoIntegral();
@@ -1251,7 +1243,7 @@ test("gate_revisao_demanda: reprovar cria só rodadas novas, preserva as integra
   const decidido = GATES.gate_revisao_demanda.regra.decidir(
     agregado,
     enderecoDaDemanda,
-    { resultado: "reprovado", motivo: "falta tratar erro", correcoes: planoCorretivo() },
+    { resultado: "reprovado", motivo: "falta tratar erro", defeitos: DEFEITOS, correcoes: planoCorretivo() },
     agenteRevisor,
     contexto,
   );
@@ -1282,6 +1274,7 @@ test("gate_revisao_demanda: reprovar cria só rodadas novas, preserva as integra
       gate: "gate_revisao_demanda",
       resultado: "reprovado",
       motivo: "falta tratar erro",
+      defeitos: DEFEITOS,
       por: agenteRevisor,
       em: t2,
     },
@@ -1307,13 +1300,148 @@ for (const [rotulo, correcoes] of [
         gate: GATES.gate_revisao_demanda.regra,
         agregado: demandaEmRevisaoIntegral(),
         endereco: enderecoDaDemanda,
-        entrada: { resultado: "reprovado", motivo: "falta tratar erro", correcoes },
+        entrada: { resultado: "reprovado", motivo: "falta tratar erro", defeitos: DEFEITOS, correcoes },
         ator: agenteDoTrabalho(3),
       },
       ErroDeRegra,
     );
   });
 }
+
+const reprovacaoComDefeitos = (): Decisao => ({
+  ...reprovacaoGravada(3, 1, "falta tratar erro", "gate_revisao_demanda"),
+  defeitos: DEFEITOS,
+});
+const decidirRevisaoIntegral = (entrada: unknown, decisoesAnteriores: Decisao[] = [reprovacaoComDefeitos()]) =>
+  GATES.gate_revisao_demanda.regra.decidir(
+    comDecisoes(
+      montarAgregado(
+        "revisar_demanda",
+        ["concluida"],
+        [
+          ticketDaRodada(2, "implementar", "concluido"),
+          ticketDe(3, "revisar_demanda", "concluido", undefined),
+          ticketDe(4, "revisar_demanda", "concluido", undefined),
+          ticketDe(5, "revisar_demanda", "em_execucao", undefined),
+        ],
+      ),
+      ...decisoesAnteriores,
+    ),
+    enderecoDaDemanda,
+    entrada,
+    agenteDoTrabalho(5),
+    contexto,
+  );
+const conferenciaDe = (...situacoes: ("corrigido" | "persiste")[]) =>
+  situacoes.map((situacao, i) => ({ id: `D-${String(i + 1)}`, situacao, como_conferido: "rodei o caso concreto" }));
+
+for (const [rotulo, defeitos, mensagem] of [
+  ["sem defeitos", undefined, /exige --defeitos/],
+  ["com lista vazia", [], /informe ao menos um defeito/],
+  ["com defeito sem id", [{ ...DEFEITOS[0], id: undefined }], /defeitos\.0\.id: cada defeito exige id/],
+  ["com id fora de D-<n>", [{ ...DEFEITOS[0], id: "X-1" }], /o id do defeito é D-<n>/],
+  ["com defeito sem descrição", [{ ...DEFEITOS[0], descricao: " " }], /defeitos\.0\.descricao: cada defeito exige/],
+  ["com defeito sem caso concreto", [{ ...DEFEITOS[0], caso_concreto: undefined }], /defeitos\.0\.caso_concreto/],
+  ["com critério fora de CA-<n>", [{ ...DEFEITOS[0], criterio: "x" }], /o critério do defeito é CA-<n>/],
+  ["com ids repetidos", [DEFEITOS[0], DEFEITOS[0]], /os ids dos defeitos se repetem/],
+] as const) {
+  test(`gate_revisao_demanda: CA-5 recusa reprovar ${rotulo}`, () => {
+    assert.throws(
+      () => decidirRevisaoIntegral({ resultado: "reprovado", motivo: "m", defeitos, correcoes: planoCorretivo() }, []),
+      mensagem,
+    );
+  });
+}
+
+test("gate_revisao_demanda: aprovar não leva --defeitos", () => {
+  assert.throws(
+    () => decidirRevisaoIntegral({ resultado: "aprovado", defeitos: DEFEITOS }, []),
+    /aprovar não leva --defeitos/,
+  );
+});
+
+test("gate_revisao_demanda: CA-6 a decisão seguinte confere cada defeito da reprovação anterior", () => {
+  for (const resultado of ["aprovado", "reprovado"]) {
+    const entrada = { resultado, motivo: "m", defeitos: DEFEITOS, correcoes: planoCorretivo() };
+    const semDefeitos = resultado === "aprovado" ? { resultado } : entrada;
+    assert.throws(() => decidirRevisaoIntegral(semDefeitos), /a conferência não cita D-1, D-2/);
+    assert.throws(
+      () => decidirRevisaoIntegral({ ...semDefeitos, conferencia: conferenciaDe("corrigido") }),
+      /a conferência não cita D-2/,
+    );
+    assert.throws(
+      () => decidirRevisaoIntegral({ ...semDefeitos, conferencia: [{ id: "D-1", situacao: "corrigido" }] }),
+      /conferencia\.0\.como_conferido/,
+    );
+  }
+});
+
+test("gate_revisao_demanda: a conferência recusa D-n que a reprovação anterior não tem", () => {
+  const conferencia = [...conferenciaDe("corrigido", "corrigido"), { ...conferenciaDe("corrigido")[0], id: "D-7" }];
+  assert.throws(
+    () => decidirRevisaoIntegral({ resultado: "aprovado", conferencia }),
+    /cita D-7, que a reprovação anterior não tem/,
+  );
+  assert.throws(
+    () => decidirRevisaoIntegral({ resultado: "aprovado", conferencia: conferenciaDe("corrigido") }, []),
+    /cita D-1, que a reprovação anterior não tem \(confira só nenhum defeito\)/,
+  );
+});
+
+test("gate_revisao_demanda: aprova com tudo corrigido e grava a conferência na decisão", () => {
+  const conferencia = conferenciaDe("corrigido", "corrigido");
+  const decidido = decidirRevisaoIntegral({ resultado: "aprovado", conferencia });
+  assert.deepEqual(decidido.decisoes.at(-1)?.conferencia, conferencia);
+  assert.equal(decidido.demanda.estado, "encerrar_demanda");
+});
+
+test("gate_revisao_demanda: CA-7 recusa aprovar com D-n que persiste; reprovar com a mesma conferência é aceito", () => {
+  const conferencia = conferenciaDe("corrigido", "persiste");
+  assert.throws(
+    () => decidirRevisaoIntegral({ resultado: "aprovado", conferencia }),
+    /não aprova com D-2 que persiste/,
+  );
+  const decidido = decidirRevisaoIntegral({
+    resultado: "reprovado",
+    motivo: "D-2 persiste",
+    defeitos: [DEFEITOS[1]],
+    conferencia,
+    correcoes: planoCorretivo(),
+  });
+  assert.deepEqual(decidido.decisoes.at(-1)?.conferencia, conferencia);
+  assert.deepEqual(decidido.decisoes.at(-1)?.defeitos, [DEFEITOS[1]]);
+});
+
+test("gate_revisao_demanda: a conferência segue a última reprovação; aprovada sem defeitos anteriores não exige conferência", () => {
+  const maisRecente: Decisao = {
+    ...reprovacaoGravada(4, 1, "outra", "gate_revisao_demanda"),
+    defeitos: [{ id: "D-1", descricao: "d", caso_concreto: "c" }],
+  };
+  const decidido = decidirRevisaoIntegral({ resultado: "aprovado", conferencia: conferenciaDe("corrigido") }, [
+    reprovacaoComDefeitos(),
+    maisRecente,
+  ]);
+  assert.equal(decidido.demanda.estado, "encerrar_demanda");
+  const semDefeitosAnteriores = reprovacaoGravada(3, 1, "legada", "gate_revisao_demanda");
+  assert.equal(
+    decidirRevisaoIntegral({ resultado: "aprovado" }, [semDefeitosAnteriores]).demanda.estado,
+    "encerrar_demanda",
+  );
+});
+
+test("CA-10: os outros gates não levam defeitos nem conferência", () => {
+  assert.throws(
+    () =>
+      GATES.gate_revisao_rodada.regra.decidir(
+        rodadaEmRevisao(),
+        enderecoDaRodada,
+        { resultado: "reprovado", motivo: "m", correcoes: [correcaoDaRodada()], defeitos: DEFEITOS },
+        agenteDoTrabalho(3),
+        contexto,
+      ),
+    /não leva defeitos nem conferência/,
+  );
+});
 
 for (const [rotulo, agregado] of [
   ["rodada ainda em revisão", demandaEmRevisaoIntegral([], ["concluida", "revisar_rodada"])],

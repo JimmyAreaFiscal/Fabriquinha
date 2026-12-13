@@ -113,9 +113,29 @@ const DECISAO = { aprovado: ["Aprovado", "pill-ok"], reprovado: ["Reprovado", "p
 /** O botão que solta o texto recolhido logo antes dele; o montar o esconde quando o texto já cabe. */
 const LER_TUDO = '<button type="button" class="link dm-ler-tudo" data-expandir>ler tudo</button>';
 
-/** A decisão do ticket: resultado, nota e motivo (CA-11); o motivo longo fica recolhido em três linhas. */
+const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"]): string =>
+  defeitos === undefined
+    ? ""
+    : `<div class="dm-defeitos"><strong>Defeitos</strong><ul>${defeitos
+        .map(
+          (d) =>
+            `<li><strong>${escapar(d.id)}</strong>${d.criterio === undefined ? "" : ` (${escapar(d.criterio)})`}: ${escapar(d.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(d.caso_concreto)}</div></li>`,
+        )
+        .join("")}</ul></div>`;
+
+const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferencia"]): string =>
+  conferencia === undefined
+    ? ""
+    : `<div class="dm-conferencia"><strong>Conferência</strong><ul>${conferencia
+        .map(
+          (c) =>
+            `<li><strong>${escapar(c.id)}</strong> ${c.situacao === "corrigido" ? "corrigido" : "persiste"}: ${escapar(c.como_conferido)}</li>`,
+        )
+        .join("")}</ul></div>`;
+
+/** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
 const decisao = (d: Pagina["decisoes"][number]): string =>
-  `<li class="dm-decisao dm-decisao-${d.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[d.resultado][0]}</strong> por ${escapar(d.por.charAt(0).toUpperCase() + d.por.slice(1))}${d.nota === undefined ? "" : ` · nota ${String(d.nota)}`}${d.motivo === undefined ? "" : `: ${escapar(d.motivo)}`}</div>${d.motivo === undefined ? "" : LER_TUDO}</li>`;
+  `<li class="dm-decisao dm-decisao-${d.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[d.resultado][0]}</strong> por ${escapar(d.por.charAt(0).toUpperCase() + d.por.slice(1))}${d.nota === undefined ? "" : ` · nota ${String(d.nota)}`}${d.motivo === undefined ? "" : `: ${escapar(d.motivo)}`}</div>${d.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(d.defeitos)}${conferenciaDaDecisao(d.conferencia)}</li>`;
 
 /**
  * O resumo da evidência no chip: o resultado, nos tipos que a própria Fabriquinha gera; nos demais, o tipo legível.

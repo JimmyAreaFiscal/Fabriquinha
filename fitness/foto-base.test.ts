@@ -59,6 +59,10 @@ const MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA =
   "I-322: a revisar_demanda recebe a matriz de fitness rodada na worktree da demanda, e matriz com falha impede aprovar";
 const SECAO_MATRIZ_SEM_LINHAS =
   "## Matriz de fitness functions\n\nA Fabriquinha rodou cada fitness function na worktree antes desta execução:\n\n(nenhuma)\n\nOs logs, em arquivos que você lê:\n\n(nenhum)\n\n";
+const MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS =
+  "I-371: a revisar_demanda recebe a seção das revisões integrais anteriores com o modo da revisão";
+const SECAO_PRIMEIRA_REVISAO_INTEGRAL =
+  "## Revisões integrais anteriores\n\nModo desta revisão: **completo** (primeira revisão integral da demanda). A Fabriquinha decidiu o modo antes desta execução; você não o muda.\nCommit revisado agora: `(não registrado)`.\nNão há revisão integral anterior: revise a demanda inteira, como o modo da etapa descreve.\n\n";
 const PASSO_4_DO_PLANEJAR =
   "4. Monte o plano: rodadas com os critérios que cada uma atende, tickets de implementação com dependências e caminhos.\n";
 const PERMISSAO_DO_IMPLEMENTAR =
@@ -67,6 +71,44 @@ const PASSO_3_DO_REVISAR_DEMANDA =
   "3. Exercite o que a demanda entrega sob carga e entradas extremas e registre o que quebrou ou aguentou.\n";
 const MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA =
   "I-364: a demanda que parte da branch da predecessora tem o diff da revisão integral medido a partir do commit de partida";
+const MOTIVO_MODO_INCREMENTAL_NA_REVISAO_DA_DEMANDA =
+  "I-371: a revisar_demanda ganha os passos do modo incremental, --defeitos ao reprovar e --conferencia quando há defeitos anteriores";
+const PASSO_3_DO_MODO_INCREMENTAL =
+  '3. Leia a seção "Revisões integrais anteriores": a Fabriquinha decidiu o modo antes desta execução (completo ou incremental) e o motivo, e você não o muda. Sem revisão anterior, ou no modo completo, siga os passos 4 a 6 sobre a demanda inteira e, se a seção traz defeitos de uma revisão anterior, confira cada um deles. No modo incremental, siga o passo 7.';
+const PASSOS_7_E_8_DO_MODO_INCREMENTAL =
+  '7. Modo incremental (da segunda revisão integral em diante, quando a seção diz "incremental"): faça só isto.\n   1. Confira cada defeito `D-n` da revisão anterior, um a um, contra o caso concreto dele, e marque cada um como corrigido ou persiste, dizendo como o conferiu (comando, entrada ou arquivo:linha e o resultado).\n   2. Revise a fundo o diff do commit revisado da vez anterior até o commit desta revisão, que a seção lista, incluindo quem chama o que mudou (procure os chamadores de cada função, tipo ou contrato alterado).\n   3. Prove de novo só os critérios que o diff afeta. Para os outros, reaproveite a prova da revisão anterior, citando em `comoVerificado` o ticket e o commit dela.\n   4. Analise a segurança só do diff dessa correção.\n   5. Rode o estresse só se a seção mandar (o diff tocou os caminhos do passo 5); senão, registre `testes_estresse` reaproveitando a evidência anterior, citando o ticket e o commit em que ela valeu.\n8. Depois das evidências aceitas, registre a decisão como último passo:\n   - Reprovar: `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --defeitos <json|-> --plano <json|->`. `--defeitos` é a lista de defeitos materiais, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` (entrada, comando ou arquivo:linha e o resultado errado) e, quando houver, `criterio` (`CA-n`); `--plano` leva o plano de correção da demanda, em JSON. Cada correção do plano cita o critério ou o defeito material que a justifica. O defeito é citado pelo `D-n` que a correção corrige.\n   - Aprovar: `fabriquinha revisao decidir {ticket} aprovar`, se a demanda não tem defeito material.\n   - Quando a seção traz defeitos de uma revisão anterior, aprovar ou reprovar leva também `--conferencia <json|->`, com todos os `D-n` anteriores: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a decisão que deixa algum `D-n` de fora e recusa aprovar com algum `D-n` que persiste. Um `D-n` que persiste entra de novo na lista de `--defeitos`.';
+const PASSO_6_ANTES_DO_MODO_INCREMENTAL =
+  "6. Depois das evidências aceitas, registre a decisão como último passo com `fabriquinha revisao decidir {ticket} aprovar` se a demanda não tem defeito material, ou com `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --plano <json|->` se tem; `--plano` leva o plano de correção da demanda, em JSON. Cada correção do plano cita o critério ou o defeito material que a justifica.";
+const comOTicketDoArquivo = (arquivo: string, texto: string): string =>
+  arquivo.startsWith("prompts/") ? texto.replaceAll("{ticket}", "I-206.T3") : texto;
+const MOTIVO_SKILLS_NO_MODO_INCREMENTAL =
+  "I-371: as skills de estresse, comprovação e segurança dizem o que fazer na revisão integral incremental";
+const SKILLS_NO_MODO_INCREMENTAL = [
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-testes-estresse/SKILL.md.txt",
+    paragrafo:
+      '**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental" e manda reaproveitar o estresse, não rode nada: submeta `aplicavel: true` com os cenários da evidência `testes_estresse` da revisão anterior, cada `observado` iniciando com "Reaproveitado de <ticket> no commit <commit>: " seguido do que foi observado lá. Se a evidência anterior era `aplicavel: false`, repita-a com a `justificativa` citando o ticket e o commit. Quando a seção manda rodar o estresse, siga os passos acima sobre o diff da correção e registre os cenários novos normalmente.',
+    antes: "- [ ] Se `aplicavel` é false,",
+    depois:
+      "- [ ] Num estresse reaproveitado, cada cenário cita o ticket e o commit em que valeu, e nada foi rodado de novo.\n- [ ] Se `aplicavel` é false,",
+  },
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-comprovacao-criterios/SKILL.md.txt",
+    paragrafo:
+      '**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental", a lista de `criterios` continua com todos os critérios da demanda, mas só os que o diff da correção afeta são executados de novo, com os passos acima. Para os outros, reaproveite a prova da revisão anterior (os caminhos dos anexos dela estão na seção): `atendido: true` e `comoVerificado` começando com "Prova anterior de <ticket> no commit <commit>:", seguido do que ela mostrou; em `arquivos`, anexe um texto curto (`ca-3-prova-anterior.txt`) em `$FABRIQUINHA_SAIDA` com o ticket, o commit e os caminhos dos anexos da revisão anterior. Critério que o diff afeta não se reaproveita.',
+    antes: "- [ ] Cada critério a comprovar aparece uma vez, e cada um foi executado nesta execução.",
+    depois:
+      "- [ ] Cada critério a comprovar aparece uma vez, e cada um foi executado nesta execução, ou, no modo incremental e fora do alcance do diff, cita o ticket e o commit da prova anterior.",
+  },
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-analise-seguranca/SKILL.md.txt",
+    paragrafo:
+      '**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental", a análise cobre só o diff da correção (do commit revisado da vez anterior ao desta revisão), incluindo quem chama o que mudou; o resto da demanda já foi analisado na revisão anterior. A regra da severidade é a mesma: achado `alta` ou `critica` reprova, e a revisão seguinte volta ao modo completo.',
+    antes: "- [ ] A análise cobre o diff inteiro da demanda, não só o último ticket.",
+    depois:
+      "- [ ] A análise cobre o diff inteiro da demanda, não só o último ticket; no modo incremental, o diff inteiro da correção.",
+  },
+] as const;
 const emPromptETexto = (etapa: string) => [`prompts/${etapa}.txt`, `textos/src/execucao/etapas/${etapa}.md.txt`];
 const MOTIVO_CORRECAO_MUDA_ARQUIVO =
   "I-295: cada correção do --correcoes pede mudança em arquivos da worktree, pois o implementar sem alteração é devolvido";
@@ -352,6 +394,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: `${SECAO_MATRIZ_SEM_LINHAS}${SECAO_VERIFICACOES_JA_FEITAS}`,
     motivo: MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA,
   },
+  {
+    arquivo: "prompts/revisar_demanda.txt",
+    de: SECAO_MATRIZ_SEM_LINHAS,
+    para: `${SECAO_PRIMEIRA_REVISAO_INTEGRAL}${SECAO_MATRIZ_SEM_LINHAS}`,
+    motivo: MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS,
+  },
   ...emPromptETexto("revisar_demanda").map((arquivo) => ({
     arquivo,
     de: ", o plano e o resultado de cada rodada.\n2. Confira",
@@ -363,6 +411,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     de: "A Fabriquinha não produz evidência nesta etapa.\n\n",
     para: "A Fabriquinha produz:\n\n- `matriz_fitness`\n\n",
     motivo: MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA,
+  },
+  {
+    arquivo: "prompts/revisar_demanda.txt",
+    de: "- `matriz_fitness`\n\n",
+    para: "- `arquivos_alterados` (opcional)\n- `matriz_fitness`\n\n",
+    motivo: MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS,
   },
   ...(
     [
@@ -522,6 +576,30 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
       ] as const
     ).map(([de, para]) => ({ arquivo, de, para, motivo: MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA })),
   ),
+  ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
+    (
+      [
+        ["\n5. Analise", "\n6. Analise"],
+        ["\n4. Exercite", "\n5. Exercite"],
+        ["\n3. Confira o código integrado", `\n${PASSO_3_DO_MODO_INCREMENTAL}\n4. Confira o código integrado`],
+        [PASSO_6_ANTES_DO_MODO_INCREMENTAL, PASSOS_7_E_8_DO_MODO_INCREMENTAL],
+      ] as const
+    ).map(([de, para]) => ({
+      arquivo,
+      de: comOTicketDoArquivo(arquivo, de),
+      para: comOTicketDoArquivo(arquivo, para),
+      motivo: MOTIVO_MODO_INCREMENTAL_NA_REVISAO_DA_DEMANDA,
+    })),
+  ),
+  ...SKILLS_NO_MODO_INCREMENTAL.flatMap(({ arquivo, paragrafo, antes, depois }) => [
+    {
+      arquivo,
+      de: "\n## Estrutura\n",
+      para: `\n${paragrafo}\n\n## Estrutura\n`,
+      motivo: MOTIVO_SKILLS_NO_MODO_INCREMENTAL,
+    },
+    { arquivo, de: antes, para: depois, motivo: MOTIVO_SKILLS_NO_MODO_INCREMENTAL },
+  ]),
 ];
 
 function listarArquivos(pasta: string): string[] {
