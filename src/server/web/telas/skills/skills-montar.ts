@@ -1,27 +1,26 @@
 /**
- * Página /skills no DOM: lê as rotas /api/skills, desenha com as funções puras de skills.ts, atualiza só a seção que
- * mudou (sem recarregar) e mostra o texto de erro da API ao lado do formulário, sem perder o digitado. Os testes de
- * ponta a ponta (e2e/) o exercitam no navegador.
+ * Página /skills no DOM: lê as rotas /api/skills, desenha com as funções puras de skills.ts e skills-nova.ts, troca só
+ * a coluna que mudou (sem recarregar) e mostra o texto de erro da API ao lado do formulário, sem perder o digitado. Os
+ * testes de ponta a ponta (e2e/) a exercitam no navegador.
  */
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { api, ErroDaApi, mostrarErro } from "../../dom.ts";
 import {
-  cabecalhoDaPagina,
+  type AbaDaSkill,
   catalogoDeSkills,
+  corpoDaAtribuicaoDaSkill,
+  detalheDaSkill,
+  detalheSemSkill,
+  etapasComRotulo,
   colunasDaGrade,
-  corpoDasAtribuicoesGlobais,
-  editorDeSkill,
-  type EstadoDoEditor,
-  gradeDoPadraoGlobal,
-  INSTALACAO_POR_GIT_EM_BRANCO,
-  instalacaoPorGit,
-  instalacaoPorPasta,
-  SKILL_MD_MODELO,
+  type FiltroDeOrigem,
+  janelaDeAtribuicao,
   type Skill,
   type SkillsPorEtapa,
   type VersaoDaSkill,
 } from "./skills.ts";
+import { editorDaNovaSkill, instalacaoPorGit, instalacaoPorPasta, painelDaNovaSkill } from "./skills-nova.ts";
 
 const caminhoDaSkill = (nome: string): string => `/api/skills/${encodeURIComponent(nome)}`;
 
@@ -57,70 +56,108 @@ async function bloquearBotaoEnquanto(formulario: HTMLFormElement, trabalho: () =
   }
 }
 
+interface EstadoDaTela {
+  skills: readonly Skill[];
+  atribuicoes: SkillsPorEtapa;
+  filtro: FiltroDeOrigem;
+  escolhida: string | null;
+  aba: AbaDaSkill;
+  versoes: readonly VersaoDaSkill[];
+  edicao?: { conteudo: string; erro?: string };
+  aviso?: string;
+}
+
 export async function montarSkills(main: HTMLElement, _params: Parametros, signal: AbortSignal): Promise<void> {
   const [skillsIniciais, globais] = await Promise.all([
     api<Skill[]>("/api/skills", { signal }),
     api<{ etapas: SkillsPorEtapa }>("/api/skills/atribuicoes", { signal }),
   ]);
-  let skills = skillsIniciais;
-  let atribuicoes = globais.etapas;
-  let editor: EstadoDoEditor | undefined;
-  const colunas = colunasDaGrade(etapasDoSdlc().etapas);
+  const etapasDoCatalogo = etapasDoSdlc().etapas;
+  const etapasDaJanela = colunasDaGrade(etapasDoCatalogo);
+  const etapasDoUso = etapasComRotulo(etapasDoCatalogo);
   if (signal.aborted) return;
 
-  main.innerHTML = `<div data-skills>${cabecalhoDaPagina()}${catalogoDeSkills(skills)}${editorDeSkill(undefined)}${instalacaoPorGit(INSTALACAO_POR_GIT_EM_BRANCO)}${instalacaoPorPasta("")}${gradeDoPadraoGlobal(skills, colunas, atribuicoes)}</div>`;
+  const tela: EstadoDaTela = {
+    skills: skillsIniciais,
+    atribuicoes: globais.etapas,
+    filtro: "todas",
+    escolhida: skillsIniciais[0]?.nome ?? null,
+    aba: "conteudo",
+    versoes: [],
+  };
+  main.innerHTML = `<div class="skills" data-skills>${catalogoDeSkills(tela.skills, tela.filtro, tela.escolhida)}${detalheSemSkill()}<dialog class="skills-janela" aria-label="Atribuir skill" data-janela-de-atribuicao></dialog></div>`;
   const raiz = main.querySelector<HTMLElement>("[data-skills]");
-  if (!raiz) return;
+  const janela = main.querySelector<HTMLDialogElement>("[data-janela-de-atribuicao]");
+  if (!raiz || !janela) return;
+
+  const skillEscolhida = (): Skill | undefined => tela.skills.find(({ nome }) => nome === tela.escolhida);
 
   const trocarSecao = (secao: string, html: string): void => {
     const atual = raiz.querySelector(`[data-secao="${secao}"]`);
     if (atual) atual.outerHTML = html;
   };
 
-  const lerAtribuicoesMarcadasNaGrade = (): SkillsPorEtapa => {
-    const marcadas = [...raiz.querySelectorAll<HTMLInputElement>("[data-grade] input:checked")].map((marca) => ({
-      skill: marca.dataset.skill ?? "",
-      etapa: marca.dataset.etapa ?? "",
-    }));
-    return corpoDasAtribuicoesGlobais(colunas, marcadas).etapas;
+  const desenharLista = (): void => {
+    const rolagemDaLista = raiz.querySelector(".skills-lista")?.scrollTop ?? 0;
+    trocarSecao("lista", catalogoDeSkills(tela.skills, tela.filtro, tela.escolhida));
+    raiz.querySelector(".skills-lista")?.scrollTo({ top: rolagemDaLista });
   };
 
-  const abrirEditor = (estado: EstadoDoEditor | undefined): void => {
-    editor = estado;
-    trocarSecao("editor", editorDeSkill(estado));
+  const desenharDetalhe = (): void => {
+    const skill = skillEscolhida();
+    const { aba, versoes, atribuicoes, edicao, aviso } = tela;
+    tela.aviso = undefined;
+    trocarSecao(
+      "detalhe",
+      skill === undefined
+        ? detalheSemSkill()
+        : detalheDaSkill({ skill, aba, versoes, etapas: etapasDoUso, atribuicoes, edicao, aviso }),
+    );
+  };
+
+  const lerVersoes = async (skill: Skill | undefined): Promise<VersaoDaSkill[]> =>
+    skill?.origem.tipo === "conteudo" ? api<VersaoDaSkill[]>(`${caminhoDaSkill(skill.nome)}/versoes`, { signal }) : [];
+
+  const escolherSkill = async (nome: string | null, aviso?: string): Promise<void> => {
+    tela.escolhida = nome;
+    const versoes = await lerVersoes(skillEscolhida());
+    if (signal.aborted || tela.escolhida !== nome) return;
+    tela.aba = "conteudo";
+    tela.versoes = versoes;
+    tela.edicao = undefined;
+    tela.aviso = aviso;
+    desenharLista();
+    desenharDetalhe();
   };
 
   const recarregarCatalogo = async (): Promise<void> => {
-    const novoCatalogo = await api<Skill[]>("/api/skills", { signal });
-    if (signal.aborted) return;
-    skills = novoCatalogo;
-    atribuicoes = lerAtribuicoesMarcadasNaGrade();
-    trocarSecao("catalogo", catalogoDeSkills(skills));
-    trocarSecao("grade", gradeDoPadraoGlobal(skills, colunas, atribuicoes));
+    tela.skills = await api<Skill[]>("/api/skills", { signal });
   };
 
-  const editarSkill = async (nome: string): Promise<void> => {
-    const versoes = await api<VersaoDaSkill[]>(`${caminhoDaSkill(nome)}/versoes`, { signal });
-    abrirEditor({ nomeDaSkill: nome, conteudo: versoes.at(-1)?.conteudo ?? "", versoes });
-  };
-
-  const salvarEditor = async (formulario: HTMLFormElement): Promise<void> => {
+  const salvarVersao = async (formulario: HTMLFormElement): Promise<void> => {
     const conteudo = textoDoCampo(lerCampos(formulario), "conteudo");
-    const nomeAnterior = editor?.nomeDaSkill ?? null;
-    const versoesAnteriores = editor?.versoes ?? [];
+    const nome = tela.escolhida ?? "";
     try {
-      let nome = nomeAnterior;
-      if (nome === null) {
-        nome = (await api<Skill>("/api/skills", comJson("POST", { origem: { tipo: "conteudo", conteudo } }))).nome;
-      } else {
-        await api(caminhoDaSkill(nome), comJson("PUT", { conteudo }));
-      }
-      const versoes = await api<VersaoDaSkill[]>(`${caminhoDaSkill(nome)}/versoes`, { signal });
-      abrirEditor({ nomeDaSkill: nome, conteudo, versoes, salvo: true });
+      const salva = await api<VersaoDaSkill>(caminhoDaSkill(nome), comJson("PUT", { conteudo }));
       await recarregarCatalogo();
+      await escolherSkill(nome, `Versão ${String(salva.versao)} salva.`);
     } catch (erro) {
       mostrarFalhaAoLadoDoFormulario(erro, (texto) => {
-        abrirEditor({ nomeDaSkill: nomeAnterior, conteudo, versoes: versoesAnteriores, erro: texto });
+        tela.edicao = { conteudo, erro: texto };
+        desenharDetalhe();
+      });
+    }
+  };
+
+  const criarSkill = async (formulario: HTMLFormElement): Promise<void> => {
+    const conteudo = textoDoCampo(lerCampos(formulario), "conteudo");
+    try {
+      const criada = await api<Skill>("/api/skills", comJson("POST", { origem: { tipo: "conteudo", conteudo } }));
+      await recarregarCatalogo();
+      await escolherSkill(criada.nome, "Versão 1 salva.");
+    } catch (erro) {
+      mostrarFalhaAoLadoDoFormulario(erro, (texto) => {
+        trocarSecao("conteudo", editorDaNovaSkill(conteudo, texto));
       });
     }
   };
@@ -130,41 +167,90 @@ export async function montarSkills(main: HTMLElement, _params: Parametros, signa
     const caminho = textoDoCampo(campos, "caminho");
     const valoresGit = { url: textoDoCampo(campos, "url"), ref: textoDoCampo(campos, "ref"), caminho };
     const origem = tipo === "git" ? { tipo, ...valoresGit } : { tipo, caminho };
-    const desenharFormulario = (valores: typeof valoresGit, erro?: string): void => {
-      if (tipo === "git") trocarSecao("git", instalacaoPorGit(valores, erro));
-      else trocarSecao("pasta", instalacaoPorPasta(valores.caminho, erro));
-    };
     try {
-      await api("/api/skills", comJson("POST", { origem }));
-      desenharFormulario(INSTALACAO_POR_GIT_EM_BRANCO);
+      const instalada = await api<Skill>("/api/skills", comJson("POST", { origem }));
       await recarregarCatalogo();
+      await escolherSkill(instalada.nome, "Skill instalada.");
     } catch (erro) {
       mostrarFalhaAoLadoDoFormulario(erro, (texto) => {
-        desenharFormulario(valoresGit, texto);
+        if (tipo === "git") trocarSecao("git", instalacaoPorGit(valoresGit, texto));
+        else trocarSecao("pasta", instalacaoPorPasta(caminho, texto));
       });
     }
   };
 
-  const salvarPadraoGlobal = async (): Promise<void> => {
-    const corpo = { etapas: lerAtribuicoesMarcadasNaGrade() };
+  const abrirAtribuicao = (): void => {
+    const skill = skillEscolhida();
+    if (skill === undefined) return;
+    janela.innerHTML = janelaDeAtribuicao(skill, etapasDaJanela, tela.atribuicoes);
+    janela.showModal();
+  };
+
+  const salvarAtribuicao = async (formulario: HTMLFormElement): Promise<void> => {
+    const skill = skillEscolhida();
+    if (skill === undefined) return;
+    const etapasMarcadas = [...formulario.querySelectorAll<HTMLInputElement>("[data-etapa]:checked")].map(
+      (marca) => marca.dataset.etapa ?? "",
+    );
+    const corpo = corpoDaAtribuicaoDaSkill(etapasDaJanela, tela.atribuicoes, skill.nome, etapasMarcadas);
     try {
       const gravado = await api<{ etapas: SkillsPorEtapa }>("/api/skills/atribuicoes", comJson("PUT", corpo));
-      atribuicoes = gravado.etapas;
-      trocarSecao("grade", gradeDoPadraoGlobal(skills, colunas, atribuicoes, { salvo: true }));
+      tela.atribuicoes = gravado.etapas;
+      tela.aviso = "Atribuição salva.";
+      janela.close();
+      desenharDetalhe();
+      raiz.querySelector<HTMLElement>("[data-atribuir]")?.focus();
     } catch (erro) {
-      atribuicoes = corpo.etapas;
       mostrarFalhaAoLadoDoFormulario(erro, (texto) => {
-        trocarSecao("grade", gradeDoPadraoGlobal(skills, colunas, atribuicoes, { erro: texto }));
+        const marcadasNaJanela = { ...tela.atribuicoes, ...corpo.etapas };
+        janela.innerHTML = janelaDeAtribuicao(skill, etapasDaJanela, marcadasNaJanela, texto);
       });
+    }
+  };
+
+  const mostrarModoDaNovaSkill = (modo: string): void => {
+    for (const botao of raiz.querySelectorAll<HTMLElement>("[data-modo]")) {
+      botao.setAttribute("aria-selected", String(botao.dataset.modo === modo));
+    }
+    for (const painel of raiz.querySelectorAll<HTMLElement>("[data-painel-da-nova]")) {
+      painel.hidden = painel.dataset.painelDaNova !== modo;
+    }
+  };
+
+  const iniciarEdicao = (): void => {
+    if (skillEscolhida()?.origem.tipo !== "conteudo") return;
+    tela.aba = "conteudo";
+    tela.edicao = { conteudo: tela.versoes.at(-1)?.conteudo ?? "" };
+    desenharDetalhe();
+    raiz.querySelector<HTMLTextAreaElement>("[data-editor] textarea")?.focus();
+  };
+
+  const tratarClique = (alvo: Element): void => {
+    const nomeDaSkill = alvo.closest<HTMLElement>("[data-skill]")?.dataset.skill;
+    const filtro = alvo.closest<HTMLElement>("[data-filtro]")?.dataset.filtro;
+    const aba = alvo.closest<HTMLElement>("[data-aba]")?.dataset.aba;
+    const modo = alvo.closest<HTMLElement>("[data-modo]")?.dataset.modo;
+    if (nomeDaSkill !== undefined) escolherSkill(nomeDaSkill).catch(mostrarErro);
+    else if (filtro !== undefined) {
+      tela.filtro = filtro as FiltroDeOrigem;
+      desenharLista();
+    } else if (aba !== undefined) {
+      tela.aba = aba as AbaDaSkill;
+      tela.edicao = undefined;
+      desenharDetalhe();
+    } else if (modo !== undefined) mostrarModoDaNovaSkill(modo);
+    else if (alvo.closest("[data-nova]")) trocarSecao("detalhe", painelDaNovaSkill());
+    else if (alvo.closest("[data-editar]")) iniciarEdicao();
+    else if (alvo.closest("[data-atribuir]")) abrirAtribuicao();
+    else if (alvo.closest("[data-fechar-atribuicao]")) janela.close();
+    else if (alvo.closest("[data-cancelar-edicao], [data-cancelar-nova]")) {
+      tela.edicao = undefined;
+      desenharDetalhe();
     }
   };
 
   raiz.addEventListener("click", (evento) => {
-    const alvo = evento.target instanceof Element ? evento.target : null;
-    const nomeParaEditar = alvo?.closest<HTMLElement>("[data-editar]")?.dataset.editar;
-    if (alvo?.closest("[data-nova]")) abrirEditor({ nomeDaSkill: null, conteudo: SKILL_MD_MODELO, versoes: [] });
-    else if (nomeParaEditar !== undefined) editarSkill(nomeParaEditar).catch(mostrarErro);
-    else if (alvo?.closest("[data-fechar-editor]")) abrirEditor(undefined);
+    if (evento.target instanceof Element) tratarClique(evento.target);
   });
 
   raiz.addEventListener("submit", (evento) => {
@@ -172,12 +258,16 @@ export async function montarSkills(main: HTMLElement, _params: Parametros, signa
     const formulario = evento.target instanceof HTMLFormElement ? evento.target : null;
     if (!formulario) return;
     const tipoDaInstalacao = formulario.dataset.instalar;
-    let trabalho = salvarPadraoGlobal;
+    let trabalho = () => salvarAtribuicao(formulario);
     if (tipoDaInstalacao === "git" || tipoDaInstalacao === "pasta") {
       trabalho = () => instalarSkill(tipoDaInstalacao, formulario);
-    } else if (formulario.matches("[data-editor]")) {
-      trabalho = () => salvarEditor(formulario);
+    } else if (formulario.dataset.editor === "nova") {
+      trabalho = () => criarSkill(formulario);
+    } else if (formulario.dataset.editor === "versao") {
+      trabalho = () => salvarVersao(formulario);
     }
     bloquearBotaoEnquanto(formulario, trabalho).catch(mostrarErro);
   });
+
+  await escolherSkill(tela.escolhida);
 }
