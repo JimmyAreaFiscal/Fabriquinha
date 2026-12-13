@@ -509,6 +509,13 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para,
     motivo: MOTIVO_DECISOES_DO_PLANO,
   })),
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+    de: "refez o trabalho do T8 e do T9.\n",
+    para: "refez o trabalho do T8 e do T9. O export novo e o primeiro consumidor de produção ficam no mesmo ticket: a fitness `sem-export-morto` reprova o export que só testes importam (exemplo: I-366.T3).\n",
+    motivo:
+      "I-381: o export novo e o primeiro consumidor de produção ficam no mesmo ticket, senão o ticket reprova na fitness sem-export-morto",
+  },
   ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
     (
       [
