@@ -36,7 +36,7 @@
     "format": "prettier --write .",
     "test": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning apoio-testes/testes_com_cobertura.ts",
     "fitness": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./apoio-testes/reporter_de_anotacoes_do_github.ts --test-reporter-destination=stderr \"fitness/*.test.ts\" \"apoio-testes/**/*.test.ts\"",
-    "integracao": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning --import ./apoio-testes/harness_do_teste.ts --test \"integracao/*.test.ts\" \"integracao/sdlc/*.test.ts\" \"integracao/ambiente/*.test.ts\" \"integracao/agente/*.test.ts\" \"integracao/uso/*.test.ts\"",
+    "integracao": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning --import ./apoio-testes/harness_do_teste.ts --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./apoio-testes/reporter_de_anotacoes_do_github.ts --test-reporter-destination=stderr \"integracao/*.test.ts\" \"integracao/sdlc/*.test.ts\" \"integracao/ambiente/*.test.ts\" \"integracao/agente/*.test.ts\" \"integracao/uso/*.test.ts\"",
     "check": "npm run types && npm run lint && npm run format:check && npm test && npm run fitness",
     "e2e": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning node_modules/@playwright/test/cli.js test",
     "estresse": "npm run empacotar-cli-agente && node --disable-warning=ExperimentalWarning estresse/estresse.ts",

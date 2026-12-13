@@ -206,6 +206,19 @@ test("garantirImagem explica a falha do build", async () => {
   rmSync(join(base, "docker", "falhas", "build"));
 });
 
+test("criar pedido ao mesmo tempo por vários tickets constrói a imagem das regras de rede uma vez só", async () => {
+  const criados = await Promise.all(
+    [proximoSlot(), proximoSlot(), proximoSlot()].map((slot) =>
+      gerador.criar("node:22-alpine", limites, PORTA_DA_API, slot),
+    ),
+  );
+  for (const criado of criados) await gerador.eliminar(criado);
+  const builds = docker
+    .registro()
+    .filter(([comando, , tag]) => comando === "build" && tag === "fabriquinha/regras-de-rede:1");
+  assert.equal(builds.length, 1);
+});
+
 test("criar sobe o container com nome do slot da instância, rótulos, memória e CPUs, e o ambiente volta com o id do rótulo e o slot", async () => {
   const criado = await gerador.criar("node:22-alpine", limites, PORTA_DA_API, 7);
   const [container] = docker.containers();

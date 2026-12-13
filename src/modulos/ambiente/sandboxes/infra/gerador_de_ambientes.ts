@@ -376,8 +376,7 @@ async function copiarParaOContainer(containerId: string, { dir_do_pi, home_do_us
     await copiarParaOHomeDoContainer(containerId, origem, destinoNoHome, LIMITE_COMANDO_MS);
 }
 
-/** Constrói a imagem das regras de rede, se ela ainda não está na máquina. */
-async function garantirImagemDasRegrasDeRede(limiteMs: number): Promise<void> {
+async function construirImagemDasRegrasDeRedeSeFaltar(limiteMs: number): Promise<void> {
   const { codigo } = await executar("docker", ["image", "inspect", IMAGEM_DAS_REGRAS_DE_REDE], { limiteMs });
   if (codigo === 0) return;
   const contexto = mkdtempSync(join(tmpdir(), "fabriquinha-regras-de-rede-"));
@@ -387,6 +386,19 @@ async function garantirImagemDasRegrasDeRede(limiteMs: number): Promise<void> {
   } finally {
     rmSync(contexto, { recursive: true, force: true });
   }
+}
+
+let construcaoDaImagemDasRegrasDeRedeEmAndamento: Promise<void> | undefined;
+
+/**
+ * Constrói a imagem das regras de rede, se ela ainda não está na máquina. Os containers criados ao mesmo tempo esperam a
+ * mesma construção: dois `docker build` da mesma tag disputam o nome e um falha com "already exists".
+ */
+function garantirImagemDasRegrasDeRede(limiteMs: number): Promise<void> {
+  construcaoDaImagemDasRegrasDeRedeEmAndamento ??= construirImagemDasRegrasDeRedeSeFaltar(limiteMs).finally(() => {
+    construcaoDaImagemDasRegrasDeRedeEmAndamento = undefined;
+  });
+  return construcaoDaImagemDasRegrasDeRedeEmAndamento;
 }
 
 export class GeradorDeAmbientes {
