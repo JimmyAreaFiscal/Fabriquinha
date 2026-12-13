@@ -1,6 +1,8 @@
-// Serviço Encerramento da rodada (comparacao-sdlc-implementacao.md §§4 e 6): o que a `ConducaoDeEncerrarRodada` faz depois do
-// agente (documentação) até o gate do PR: relatório de produtividade, ponta da demanda (D04), PR da rodada, `pr_aberto` e
-// conferência. A decisão do Auditor sobre o PR fica fora. Tickets e rodadas só pelo endereço público (D09).
+/**
+ * Serviço Encerramento da rodada (comparacao-sdlc-implementacao.md §§4 e 6): o que a `ConducaoDeEncerrarRodada` faz depois do
+ * agente (documentação) até o gate do PR: relatório de produtividade, ponta da demanda (D04), PR da rodada, `pr_aberto` e
+ * conferência. A decisão do Auditor sobre o PR fica fora. Tickets e rodadas só pelo endereço público (D09).
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { FABRIQUINHA, formatarRodadaRef, formatarTicketRef, Endereco } from "../../../etapas/publico.ts";
 import {
@@ -11,17 +13,17 @@ import {
   submeterEvidencia,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
-import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
+import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
-import { montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
+import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
 import { produtividadeDaRodada } from "../../../metricas_de_qualidade/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import { ConferenciaDoPR, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
-import type { SessoesDeAgente } from "../../../../sessoes/publico.ts";
+import { buscarPersona, type SessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { execucoesDoTicket } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { projetosCadastrados } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -173,6 +175,22 @@ export async function conferirEncerramentoRodada(
   return publicarEConferir(modulos, relogio, ag, ref, rodada.branch, ticket);
 }
 
+/** A persona e o modelo e o effort da última execução do ticket; `undefined` na execução anterior às personas. */
+function autoriaDaUltimaExecucao(
+  banco: DatabaseSync,
+  sessoes: SessoesDeAgente,
+  ticket: TicketDemanda,
+): AutoriaDoPR | undefined {
+  const execucao = execucoesDoTicket(sessoes, ticket).at(-1);
+  if (execucao?.persona_id === undefined) return undefined;
+  const persona = encontrado(
+    buscarPersona(banco, execucao.persona_id),
+    `a persona ${String(execucao.persona_id)} da execução ${execucao.id} não existe`,
+    "confira o banco",
+  );
+  return { persona, configuracao_agente: execucao.configuracao_agente };
+}
+
 async function publicarEConferir(
   { banco, repositorio, sessoes }: Pick<ModulosDoCiclo, "banco" | "repositorio" | "sessoes">,
   relogio: Relogio,
@@ -194,7 +212,6 @@ async function publicarEConferir(
   const espaco = espacoDoTicket(ag, { rodada_id: ref.rodada_id }, projeto, raiz);
   const { atualizacao } = await repositorio.prepararEspaco(projeto, espaco, log, { atualizarComBase: true });
   if (atualizacao?.status === "conflito") {
-    // Um merge, um corretivo: quem resolve um arquivo resolve o merge inteiro, e um por arquivo rodava os outros à toa.
     const arquivosEmConflito = atualizacao.arquivos.join(", ");
     const correcoes = [
       correcao(
@@ -227,6 +244,7 @@ async function publicarEConferir(
       }
       return resumo;
     },
+    autoriaDaUltimaExecucao(banco, sessoes, ticket),
   );
   const recusarCommitOrfao = (orfao: string) =>
     new ErroDeRegra(
@@ -235,7 +253,6 @@ async function publicarEConferir(
       `desfaça com git -C ${espaco.pasta} reset --hard HEAD~1, repetindo até a HEAD ` +
         "ser um commit de ticket da Fabriquinha, e reabra o ticket",
     );
-  // Os PRs que os `encerrar_rodada` anteriores da rodada já registraram; a marca cobre o que a queda deixou sem registro.
   const anteriores = new Set<number | undefined>(
     doRodada.filter((t) => t.etapa === "encerrar_rodada" && t.ticket_id < ticket.ticket_id).map((t) => t.ticket_id),
   );
@@ -262,7 +279,6 @@ async function publicarEConferir(
     corpoCompleto: pr.completo,
     condensado: pr.completo !== pr.publicado,
   });
-  // O PR do Espaço da rodada acompanha a evidência; a queda entre os dois é refeita na repetição do ticket, que adota o PR.
   registrarPRDaRodada(banco, demanda.id, ref.rodada_id, {
     numero: Number(publicado.id),
     url: publicado.url,

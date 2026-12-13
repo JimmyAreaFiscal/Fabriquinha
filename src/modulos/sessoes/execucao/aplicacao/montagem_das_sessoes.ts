@@ -1,9 +1,11 @@
-// A montagem de Sessões de IA e a interface `SessoesDeAgente` (MELHORIAS §9): a única entrada de fora do módulo. Abre,
-// lança, interrompe e encerra as execuções do pi, faz a consulta ao modelo, transmite mensagens e eventos, lista as
-// sessões com o processo vivo de cada uma, devolve a conversa guardada, informa os modelos e guarda o Uso declarado. O
-// motor que guarda os pi vivos é um por arquivo do banco: toda montagem sobre ele, de qualquer conexão, fala com o mesmo, e no máximo um pi roda
-// por sessão. O harness pi, o catálogo de preços, o encerramento da execução órfã e o fim dos processos da instância
-// anterior são internos: a montagem do serviço os liga, e `parar` espera o que ficou em curso.
+/**
+ * A montagem de Sessões de IA e a interface `SessoesDeAgente` (MELHORIAS §9): a única entrada de fora do módulo. Abre,
+ * lança, interrompe e encerra as execuções do pi, faz a consulta ao modelo, transmite mensagens e eventos, lista as
+ * sessões com o processo vivo de cada uma, devolve a conversa guardada, informa os modelos e guarda o Uso declarado. O
+ * motor que guarda os pi vivos é um por arquivo do banco: toda montagem sobre ele, de qualquer conexão, fala com o mesmo, e no máximo um pi roda
+ * por sessão. O harness pi, o catálogo de preços, o encerramento da execução órfã e o fim dos processos da instância
+ * anterior são internos: a montagem do serviço os liga, e `parar` espera o que ficou em curso.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
 import { existe } from "../../../../shared/nucleo/erros.ts";
@@ -15,7 +17,11 @@ import type { EventoDaSessao, Situacao } from "../../chat/publico.ts";
 import type { Harness } from "../../harness/publico.ts";
 import { type ConversaDaSessao, conversaDaSessao } from "./conversa_da_sessao.ts";
 import { gravarUsoDeclarado, type UsoDeclarado } from "../../metricas_de_execucao/publico.ts";
-import { gravarCatalogoDePrecos, type Modelo } from "../../modelos/publico.ts";
+import { type Effort, gravarCatalogoDePrecos, type Modelo } from "../../modelos/publico.ts";
+import {
+  type RespostaAutomaticaDaDemanda,
+  respostasAutomaticasDaDemanda,
+} from "../armazenamento/respostas_automaticas.ts";
 import {
   apagarSessoesDasDemandas,
   contextoDaExecucao,
@@ -43,7 +49,6 @@ const motoresPorConexao = new WeakMap<DatabaseSync, MotorDasSessoes>();
 export function motorDoBanco(banco: DatabaseSync): MotorDasSessoes {
   const daConexao = motoresPorConexao.get(banco);
   if (daConexao) return daConexao;
-  // Sem SQL: o caminho vem da conexão; o banco em memória não tem arquivo, e os de memória dividem um motor.
   const arquivo = banco.location() ?? ":memory:";
   const motor = motoresPorArquivo.get(arquivo) ?? new MotorDasSessoes();
   motoresPorArquivo.set(arquivo, motor);
@@ -67,6 +72,7 @@ interface MensagemAoAgente {
 interface PedidoDeConsulta {
   prompt: string;
   modelo?: Modelo;
+  effort?: Effort;
   limiteMs: number;
   execucao?: IdDaExecucao;
 }
@@ -107,6 +113,8 @@ export interface SessoesDeAgente {
   modelos(): Promise<Modelo[]>;
   /** Guarda o Uso que uma sessão externa declara; a sessão já declarada por outra demanda fica com a dona. */
   declararUso(uso: UsoDeclarado): { demandaDona: string };
+  /** As respostas que o Auditor automático deu aos agentes da demanda, com a persona que respondeu. */
+  respostasAutomaticas(demanda: DemandaId): RespostaAutomaticaDaDemanda[];
   /** A métrica "uso": o Uso de cada execução do período e de cada sessão externa declarada das demandas. */
   metricas(pedido: PedidoDasMetricasDeUso): UsoPorContexto;
   /** Apaga as sessões das `demandas`, as execuções e o Uso; devolve o que sobra no disco (execuções e conversas). */
@@ -145,7 +153,6 @@ function interromperOrfa(banco: DatabaseSync, motor: MotorDasSessoes, execucao: 
   );
   if (aberta.grupo_processo !== undefined) {
     const ambiente = orfa.ambiente();
-    // O host local sinaliza na hora; o encerramento abaixo não depende da resposta.
     ambiente.sinalizar({ ambiente_id: ambiente.id, grupo_processo: aberta.grupo_processo }, "SIGKILL").catch(noLog);
   }
   const contexto = { demanda_id: resumo.demanda_id, ticket_id: resumo.ticket_id };
@@ -156,7 +163,6 @@ function interromperOrfa(banco: DatabaseSync, motor: MotorDasSessoes, execucao: 
 }
 
 function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>): SessoesDeAgente {
-  // O motor só é procurado quando a operação precisa dele: as leituras do banco não pagam a consulta do arquivo.
   const motor = (): MotorDasSessoes => motorDoBanco(banco);
   return {
     lancar: (pedido) => lancarExecucaoDoPedido(banco, motor(), pedido),
@@ -170,8 +176,8 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
       motor().encerrar(execucao);
       await motor().aguardarFim(execucao);
     },
-    async consultar({ prompt, modelo, limiteMs, execucao }) {
-      const resposta = await motor().consultar(prompt, modelo, limiteMs);
+    async consultar({ prompt, modelo, effort, limiteMs, execucao }) {
+      const resposta = await motor().consultar(prompt, modelo, limiteMs, effort);
       if (resposta && execucao !== undefined) {
         const contexto = existe(
           contextoDaExecucao(banco, execucao),
@@ -205,6 +211,7 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     },
     modelos: () => motor().harness.listarModelos(),
     declararUso: (uso) => gravarUsoDeclarado(banco, uso),
+    respostasAutomaticas: (demanda) => respostasAutomaticasDaDemanda(banco, demanda),
     metricas: (pedido) => usoDasMetricas(banco, pedido),
     esquecer: (demandas) => apagarSessoesDasDemandas(banco, demandas),
     async parar() {

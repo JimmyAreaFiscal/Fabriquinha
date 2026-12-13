@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { zstdCompressSync } from "node:zlib";
 import type { DatabaseSync } from "node:sqlite";
@@ -93,7 +94,7 @@ test("CA-3: dois anexos viram ordem 1 e 2, cada um com arquivo do mesmo tamanho 
     { ordem: 1, caminho: "a.txt", sha256: a.sha256, mime: "text/plain", bytes: 2 },
     { ordem: 2, caminho: "c.txt", sha256: c.sha256, mime: "text/plain", bytes: 5 },
   ]);
-  assert.equal(caminhoArquivo(b, a.sha256).includes(`arquivos/${a.sha256.slice(0, 2)}/${a.sha256}`), true);
+  assert.equal(caminhoArquivo(b, a.sha256).includes(join("arquivos", a.sha256.slice(0, 2), a.sha256)), true);
   assert.equal(lerAnexo(b, chave, c.sha256).conteudo.toString(), "dois!");
 });
 

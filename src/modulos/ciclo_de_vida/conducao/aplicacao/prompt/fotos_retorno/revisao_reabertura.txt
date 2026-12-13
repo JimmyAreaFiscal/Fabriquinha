@@ -1,3 +1,9 @@
+## Quem você é
+
+Revisão, Revisa as rodadas e as demandas contra os critérios de aceite
+
+Você é a pessoa de Revisão: confere o que foi feito contra os critérios de aceite e aponta o que falta ou sobra.
+
 # Contexto
 
 - Projeto: loja (branch base integracao)
@@ -56,7 +62,7 @@ Caminhos do plano que a rodada não tocou:
 
 A Fabriquinha rodou cada fitness function na worktree antes desta execução:
 
-- **f** (d): `true` saiu com código 0; log `f.log`
+- **f** (d): `exit 0` saiu com código 0; log `f.log`
 
 Os logs, em arquivos que você lê:
 

@@ -5,13 +5,8 @@ import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 import { mensagem } from "../nucleo/erros.ts";
-import {
-  caminhoArquivo,
-  caminhoArquivoComprimido,
-  gravarSincronizado,
-  OPCOES_ZSTD,
-  sincronizarDiretorio,
-} from "./arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido, gravarSincronizado, OPCOES_ZSTD } from "./arquivos.ts";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { raizDo } from "./banco.ts";
 
 interface ResumoDaCompressao {
@@ -66,9 +61,9 @@ function comprimirUm(banco: DatabaseSync, pasta: string, sha256: string): number
   } finally {
     rmSync(temporario, { force: true });
   }
-  sincronizarDiretorio(dirname(comprimido));
+  plataformaDoSistema().sincronizarDiretorio(dirname(comprimido));
   const liberados = conteudo.length - statSync(comprimido).size;
   rmSync(cru);
-  sincronizarDiretorio(dirname(cru));
+  plataformaDoSistema().sincronizarDiretorio(dirname(cru));
   return liberados;
 }

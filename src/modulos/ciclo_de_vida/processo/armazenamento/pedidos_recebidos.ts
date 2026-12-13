@@ -1,10 +1,10 @@
-// O conteúdo dos pedidos, que o Processo recebe como dado (MELHORIAS §11, regra 2): o projeto, o título, o tipo, a
-// descrição, quem o registrou e se já foi enviado são de Demandas, e o Ciclo de Vida não importa Demandas. A composição
-// liga aqui a leitura deles; o agregado da demanda junta esse conteúdo ao estado do desenvolvimento, que é do Processo.
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 
-/** O pedido como o Processo o lê: o conteúdo, o Ator externo que o registrou e se ele já foi enviado. */
+/**
+ * O pedido como o Processo o lê: o conteúdo, o Ator externo que o registrou, se ele já foi enviado e as predecessoras
+ * dele que ainda não concluíram.
+ */
 export interface PedidoRecebido {
   readonly id: string;
   readonly projeto: string;
@@ -13,6 +13,7 @@ export interface PedidoRecebido {
   readonly descricao: string;
   readonly criada_por: { readonly tipo: "externo"; readonly ferramenta: string; readonly sessao: string };
   readonly enviada: boolean;
+  readonly predecessorasPendentes?: readonly string[];
 }
 
 /** A leitura dos pedidos que a composição liga. */

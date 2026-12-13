@@ -45,11 +45,52 @@ const viva = (atividade?: string) => ({
   ...(atividade && { atividade }),
 });
 
-test("aguarda: as Pendências da regra única, da mais antiga para a mais nova", () => {
+test("aguarda: as Pendências da regra única, das que destravam mais demandas e, no empate, da mais antiga", () => {
   const { aguarda } = consultarInicioDoCenario();
-  const comum = (id: string) => ({ demanda: id, projeto: "loja", titulo: `demanda ${id}` });
+  const comum = (id: string, destrava = 0) => ({ demanda: id, projeto: "loja", titulo: `demanda ${id}`, destrava });
   const inicioDosTempos = "2026-01-01T00:00:00.000Z";
   assert.deepEqual(aguarda, [
+    {
+      tipo: "gate_humano",
+      item: "I-303.R2",
+      motivo: "PR #7 da rodada aguarda decisão",
+      acao_esperada: "decidir_gate",
+      fase: "desenvolvimento",
+      desde: inicioDosTempos,
+      ...comum("I-303", 1),
+      rodada: "I-303.R2",
+    },
+    {
+      tipo: "gate_humano",
+      item: "I-303.R5",
+      motivo: "PR da rodada aguarda decisão",
+      acao_esperada: "decidir_gate",
+      fase: "desenvolvimento",
+      desde: inicioDosTempos,
+      ...comum("I-303", 1),
+      rodada: "I-303.R5",
+    },
+    {
+      tipo: "item_bloqueado",
+      item: "I-303.T6",
+      motivo: "Tentativas esgotadas: testes falharam",
+      acao_esperada: "reabrir_com_instrucao",
+      fase: "desenvolvimento",
+      desde: em(6),
+      ...comum("I-303", 1),
+      rodada: "I-303.R4",
+    },
+    {
+      tipo: "dialogo_do_agente",
+      item: "I-303.T3",
+      motivo: "A conversa da sessão aguarda o Auditor",
+      acao_esperada: "responder",
+      fase: "desenvolvimento",
+      desde: em(41),
+      ...comum("I-303", 1),
+      rodada: "I-303.R3",
+      sessao: "s-ajustes",
+    },
     {
       tipo: "gate_humano",
       item: "I-301",
@@ -67,36 +108,6 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       fase: "planejamento",
       desde: inicioDosTempos,
       ...comum("I-302"),
-    },
-    {
-      tipo: "gate_humano",
-      item: "I-303.R2",
-      motivo: "PR #7 da rodada aguarda decisão",
-      acao_esperada: "decidir_gate",
-      fase: "desenvolvimento",
-      desde: inicioDosTempos,
-      ...comum("I-303"),
-      rodada: "I-303.R2",
-    },
-    {
-      tipo: "gate_humano",
-      item: "I-303.R5",
-      motivo: "PR da rodada aguarda decisão",
-      acao_esperada: "decidir_gate",
-      fase: "desenvolvimento",
-      desde: inicioDosTempos,
-      ...comum("I-303"),
-      rodada: "I-303.R5",
-    },
-    {
-      tipo: "item_bloqueado",
-      item: "I-303.T6",
-      motivo: "Tentativas esgotadas: testes falharam",
-      acao_esperada: "reabrir_com_instrucao",
-      fase: "desenvolvimento",
-      desde: em(6),
-      ...comum("I-303"),
-      rodada: "I-303.R4",
     },
     {
       tipo: "item_bloqueado",
@@ -135,17 +146,6 @@ test("aguarda: as Pendências da regra única, da mais antiga para a mais nova",
       desde: em(40),
       ...comum("I-300"),
       sessao: "s-conversa",
-    },
-    {
-      tipo: "dialogo_do_agente",
-      item: "I-303.T3",
-      motivo: "A conversa da sessão aguarda o Auditor",
-      acao_esperada: "responder",
-      fase: "desenvolvimento",
-      desde: em(41),
-      ...comum("I-303"),
-      rodada: "I-303.R3",
-      sessao: "s-ajustes",
     },
   ]);
 });

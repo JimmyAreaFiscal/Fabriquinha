@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
@@ -8,9 +9,10 @@ import { espacoDaDemanda } from "../../espaco_de_trabalho/publico.ts";
 import { montarRepositorio } from "./repositorio_do_projeto.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
+const RAIZ_QUE_NAO_EXISTE = join(tmpdir(), "fabriquinha-repositorio-que-nao-existe");
+
 test("sem a varredura, o Repositório não lê o banco em segundo plano e parar resolve na hora", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  // O banco sem tabelas: qualquer leitura da varredura lançaria.
   const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:") });
   t.mock.timers.tick(60_000);
   await assert.doesNotReject(repositorio.parar());
@@ -26,7 +28,6 @@ test("a varredura diária segue a cadência do agendador: varre a cada intervalo
   const repositorio = montarRepositorio({
     banco,
     varredura: {
-      // Cada varredura lê a lista dos projetos uma vez: a contagem diz quantas rodaram.
       projetos: () => {
         varreduras++;
         return [];
@@ -74,12 +75,16 @@ test("devolverAmbiente limpa só o Ambiente do dono do Espaço e deixa a worktre
   const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:"), ambientes: gestao });
   const projeto = {
     nome: "loja",
-    raiz_git: "/nao-existe",
+    raiz_git: RAIZ_QUE_NAO_EXISTE,
     branch_base: "main",
     hospedagem: "github" as const,
     verificacoes: { preparacao: [], instalacao: [] },
   };
-  await repositorio.devolverAmbiente(projeto, espacoDaDemanda(projeto, "I-1", "/nao-existe"), "/nao-existe/log");
+  await repositorio.devolverAmbiente(
+    projeto,
+    espacoDaDemanda(projeto, "I-1", RAIZ_QUE_NAO_EXISTE),
+    join(RAIZ_QUE_NAO_EXISTE, "log"),
+  );
   assert.deepEqual(limpos, ["sandbox-1"]);
 });
 
@@ -101,12 +106,12 @@ test("o git do Espaço que ainda tem o Ambiente alocado roda nele, sem alocar ou
   const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:"), ambientes: gestao });
   const projeto = {
     nome: "loja",
-    raiz_git: "/nao-existe",
+    raiz_git: RAIZ_QUE_NAO_EXISTE,
     branch_base: "main",
     hospedagem: "github" as const,
     verificacoes: { preparacao: [], instalacao: [] },
   };
-  const espaco = { ...espacoDaDemanda(projeto, "I-1", "/nao-existe"), pasta: tmpdir() };
+  const espaco = { ...espacoDaDemanda(projeto, "I-1", RAIZ_QUE_NAO_EXISTE), pasta: tmpdir() };
   assert.match(await repositorio.gitNoEspaco(projeto, espaco, "--version"), /^git version/);
   assert.deepEqual(pedidosAGestao, []);
 });

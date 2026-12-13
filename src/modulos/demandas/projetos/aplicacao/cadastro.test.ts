@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { ZodError } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeInexistente, ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
+import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 import { cursorDaBase } from "../../../../../apoio-testes/repositorio_de_teste.ts";
@@ -370,7 +372,7 @@ function popular(banco: DatabaseSync, nome: string, shaProprio: string): [number
       INSERT INTO proposta_demanda (demanda_id, ticket_id, titulo, mensagem, arquivos, status, demanda_criada_id, em, decidida_em)
         VALUES ('${d}', 1, 't', 'm', 31, 'aceita', '${d}', 't', 't');
       INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, nota, motivo, por_tipo, em) VALUES ('${d}', 1, 1, 'gate_demanda', 'aprovado', NULL, NULL, 'auditor', 't');
-      INSERT INTO commit_ticket_demanda VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
+      INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${n.padStart(40, "b")}', '${d}', 1, 'm', 't');
       INSERT INTO arquivo_commit_demanda (sha, caminho, status) VALUES ('${n.padStart(40, "b")}', 'f', 'A');
       INSERT INTO commit_humano_posterior VALUES ('${n.padStart(40, "d")}', '${d}', NULL, 'x', 1, 1, NULL);
     `);
@@ -568,11 +570,13 @@ test("removerProjeto apaga as worktrees do projeto e avisa quando o prune do rep
   banco.close();
 });
 
-test("removerProjeto: falha ao apagar no disco vira aviso e não desfaz o banco", async () => {
+test("removerProjeto: falha ao apagar no disco vira aviso e não desfaz o banco", async (t) => {
   const banco = novoBanco();
   const raiz = raizDo(banco);
   popular(banco, "demo", "f".repeat(64));
-  chmodSync(join(raiz, "execucoes"), 0o500);
+  const travas = readdirSync(join(raiz, "execucoes")).map((pastaDaExecucao) =>
+    travarArquivoNaRemocao(t, join(raiz, "execucoes", pastaDaExecucao, "log")),
+  );
   try {
     const { avisos } = await removerProjetoComOQueDependeDele(
       banco,
@@ -583,7 +587,7 @@ test("removerProjeto: falha ao apagar no disco vira aviso e não desfaz o banco"
     assert.equal(semAvisoDoGit(avisos).length, 4);
     for (const aviso of semAvisoDoGit(avisos)) assert.match(aviso, /^não foi possível apagar .*E-[\w-]+: /);
   } finally {
-    chmodSync(join(raiz, "execucoes"), 0o700);
+    for (const trava of travas) trava.soltar();
   }
   assert.equal(buscarProjeto(banco, "demo"), undefined);
   assert.deepEqual(
@@ -665,7 +669,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('${d}x1', '${d}s', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('${d}x1', 'p', 'm', 1, 1, 0, 0, NULL);
     INSERT INTO uso_modelo_historico VALUES ('${d}x1', 'p', 'm', 1);
-    INSERT INTO commit_ticket_demanda VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha1}', '${d}', 1, 'm', 't'), ('${sha2}', '${d}', 2, 'm', 't');
     INSERT INTO arquivo_commit_demanda VALUES ('${sha1}', 'f', NULL, 'A', 1, 0);
     INSERT INTO commit_humano_posterior VALUES ('${sha2}', '${d}', 2, NULL, 1, 1, '${d}');
     INSERT INTO avaliacao (id, projeto, de, ate, pedido, criada_em) VALUES ('${d}av', '${nome}', '2026-01-01', '2026-01-02', 'p', 't');
@@ -691,7 +695,7 @@ test("removerProjeto apaga as tabelas da demanda do projeto sem erro de chave es
   banco.close();
 });
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -701,9 +705,8 @@ process.env.GIT_CONFIG_GLOBAL = gitconfig;
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 const bin = join(base, "bin");
 mkdirSync(bin);
-writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n");
-chmodSync(join(bin, "gh"), 0o755);
-process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+instalarProgramaFalsoEmNode(bin, "gh", "process.exit(0);");
+process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
 

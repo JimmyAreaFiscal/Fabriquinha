@@ -49,6 +49,7 @@ const pendencia = (tipo: TipoPendencia, resto: Partial<PendenciaDoInicio> = {}):
   projeto: "loja",
   titulo: "Busca <rápida>",
   desde: "2026-10-28T11:15:00.000Z",
+  destrava: 0,
   ...resto,
 });
 
@@ -119,6 +120,17 @@ test("sem nada em andamento: a frase do mês, nada aguarda, nada roda e as 11 co
   assert.equal(html.match(/class="coluna coluna-gate"/g)?.length, 3);
 });
 
+test("aguarda você: a marca «destrava N» aparece só com N maior que zero", () => {
+  const html = inicio(
+    dados({ aguarda: [pendencia("gate_humano", { destrava: 2 }), pendencia("gate_humano", { destrava: 0 })] }),
+    agora,
+    [],
+  );
+  const [comMarca, semMarca] = html.split('<a class="decisao').slice(1);
+  assert.match(comMarca ?? "", /<span class="tag">destrava 2<\/span>/);
+  assert.doesNotMatch(semMarca ?? "", /destrava/);
+});
+
 test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de cada Pendência, na ordem que veio", () => {
   const html = inicio(
     dados({
@@ -135,7 +147,10 @@ test("aguarda você: o contador, o título, o botão, o motivo e o rodapé de ca
     agora,
     [],
   );
-  assert.match(html, /<span class="contador">7<\/span><span class="muted">da mais antiga para a mais nova<\/span>/);
+  assert.match(
+    html,
+    /<span class="contador">7<\/span><span class="muted">por demandas destravadas, depois da mais antiga<\/span>/,
+  );
   const cartoes = html.split('<a class="decisao').slice(1);
   const rotulo = (c: string) => /decisao-motivo">([^<]+)<\/span><span class="([^"]+)">([^<]+)</.exec(c)?.slice(1);
   assert.deepEqual(cartoes.map(rotulo), [
@@ -225,6 +240,7 @@ test("rodando: a linha da sessão com o modo, o que o agente faz, o ticket, o mo
 const MOTIVOS_E_TEXTOS: [MotivoDeRecusaEmJson, string][] = [
   [{ tipo: "limite_de_paralelismo", em_uso: 4, limite: 4 }, "Limite de paralelismo cheio: 4 de 4 em uso"],
   [{ tipo: "dependencia_pendente", aguarda: ["I-1.T1", "I-2.R1"] }, "Aguarda I-1.T1, I-2.R1"],
+  [{ tipo: "aguarda_merge_da_predecessora", aguarda: ["I-1", "I-3"] }, "Aguarda o merge do PR final da I-1, I-3"],
   [{ tipo: "gate_aguardando", gate: "gate_pr" }, "Aguarda a aprovação do PR"],
   [{ tipo: "ocupado", por: "I-3.T2" }, "Ocupado por I-3.T2"],
   [{ tipo: "bloqueado", motivo: "Tentativas esgotadas" }, "Bloqueado: Tentativas esgotadas"],
@@ -257,6 +273,13 @@ test("rodando: cada item parado mostra o ticket e o motivo, escapado, e leva à 
   );
   assert.match(String(bloqueado), /href="\/demandas\/I-207"/);
   assert.match(String(bloqueado), /— Bloqueado: falhou &#60;b&#62;<\/span>/);
+});
+
+test("rodando: o encerrar_demanda parado pelo merge da predecessora mostra o PR final que aguarda", () => {
+  const html = inicio(dados(), agora, [
+    { item: "I-2.T7", motivo: { tipo: "aguarda_merge_da_predecessora", aguarda: ["I-1"] } },
+  ]);
+  assert.match(html, /<span class="mono">I-2\.T7<\/span> — Aguarda o merge do PR final da I-1<\/span>/);
 });
 
 test("rodando: o item na fila de sandbox livre, sem ticket, leva à demanda do Espaço", () => {

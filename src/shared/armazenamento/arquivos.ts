@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
 import { ErroDeRegra } from "../nucleo/erros.ts";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { raizDo } from "./banco.ts";
 
 const BLOCO = 1 << 20;
@@ -33,15 +34,6 @@ export function caminhoArquivo(banco: DatabaseSync, sha256: string): string {
 /** Caminho no disco do arquivo comprimido com esse hash: o mesmo de `caminhoArquivo`, com `.zst`. */
 export function caminhoArquivoComprimido(banco: DatabaseSync, sha256: string): string {
   return `${caminhoArquivo(banco, sha256)}${EXTENSAO_COMPRIMIDO}`;
-}
-
-export function sincronizarDiretorio(diretorio: string): void {
-  const fd = openSync(diretorio, "r");
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
 }
 
 export function gravarSincronizado(caminho: string, conteudo: Buffer): void {
@@ -73,8 +65,8 @@ function ligar(banco: DatabaseSync, pasta: string, temporario: string, sha256: s
       if (comprimir) rmSync(origem, { force: true });
     }
   }
-  sincronizarDiretorio(dirname(cru));
-  sincronizarDiretorio(pasta);
+  plataformaDoSistema().sincronizarDiretorio(dirname(cru));
+  plataformaDoSistema().sincronizarDiretorio(pasta);
 }
 
 /**

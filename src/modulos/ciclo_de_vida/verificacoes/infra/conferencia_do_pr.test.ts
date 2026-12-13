@@ -11,7 +11,7 @@ import { montarRepositorio } from "../../../repositorio/publico.ts";
 
 const REPOSITORIO = montarRepositorio({ banco: new DatabaseSync(":memory:") });
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-conferencia-pr-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-conferencia-pr-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
