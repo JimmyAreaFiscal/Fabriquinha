@@ -1,6 +1,3 @@
-// O Despacho (MELHORIAS §11, regras 4 a 6, e §5.2, regra 6): a cada ciclo do agendador e no "Executar agora", escolhe o
-// trabalho pela mesma regra (o agente não escolhe), reserva o ticket na mesma transação e o entrega à Condução da Etapa
-// dele. pi, git e testes ficam fora da transação: rodam em segundo plano, depois dela.
 import type { DatabaseSync } from "node:sqlite";
 import {
   type AgregadoDemanda,
@@ -22,7 +19,11 @@ import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { Endereco, exigirEtapaConduzida, formatarTicketRef } from "../../etapas/publico.ts";
 import { ocupanteDoDono } from "../../../repositorio/publico.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { agregadosParaDespacho, trabalhosVivos } from "../armazenamento/despacho_demanda.ts";
+import {
+  agregadosParaDespacho,
+  demandasComRevisaoIntegralAprovada,
+  trabalhosVivos,
+} from "../armazenamento/despacho_demanda.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import { anotar, noLog } from "../../../../shared/infra/registro.ts";
 import { type Configuracao, limiteParalelismo } from "../armazenamento/configuracao_do_servico.ts";
@@ -41,7 +42,9 @@ const agregadosDespachados = (banco: DatabaseSync): AgregadoDemanda[] =>
   agregadosParaDespacho(banco, ESTADOS_DESPACHADOS);
 
 /**
- * As demandas que o Despacho avalia, cada uma com as predecessoras pendentes que `predecessorasPendentes` informa.
+ * As demandas que o Despacho avalia, cada uma com as predecessoras não concluídas que `predecessorasPendentes` informa.
+ * A demanda com no máximo uma não concluída, de revisão integral aprovada, está liberada: parte da branch dela
+ * (`partida`) e só encerra depois do merge do PR final dela (`por_integrar`); com duas ou mais, ou sem a aprovação, espera.
  * @testes o teste confere os estados lidos e as predecessoras; a produção a usa só dentro do módulo
  */
 export function demandasParaDespacho(
@@ -49,11 +52,22 @@ export function demandasParaDespacho(
   predecessorasPendentes: PredecessorasPendentes,
 ): DemandaParaDespacho[] {
   const agregados = agregadosDespachados(banco);
-  const pendentes = predecessorasPendentes(agregados.map((agregado) => agregado.demanda.id));
-  return agregados.map((agregado) => ({
-    agregado,
-    predecessoras_pendentes: pendentes.get(agregado.demanda.id) ?? [],
-  }));
+  const naoConcluidas = predecessorasPendentes(agregados.map((agregado) => agregado.demanda.id));
+  const comRevisaoIntegralAprovada = demandasComRevisaoIntegralAprovada(banco, [
+    ...new Set([...naoConcluidas.values()].flat()),
+  ]);
+  return agregados.map((agregado) => {
+    const predecessoras = naoConcluidas.get(agregado.demanda.id) ?? [];
+    const [liberadora] = predecessoras;
+    const liberadaPelaRevisaoIntegral =
+      predecessoras.length === 1 && liberadora !== undefined && comRevisaoIntegralAprovada.has(liberadora);
+    return {
+      agregado,
+      predecessoras_pendentes: liberadaPelaRevisaoIntegral ? [] : predecessoras,
+      por_integrar: predecessoras,
+      ...(liberadaPelaRevisaoIntegral && { partida: liberadora }),
+    };
+  });
 }
 
 /** Espera a etapa em segundo plano; o erro vai ao log, então a promessa devolvida nunca rejeita. */
@@ -99,7 +113,8 @@ const selecionarNoLimiteGlobal = (banco: DatabaseSync, situacao: SituacaoDoDespa
 
 /**
  * A reserva do ticket aberto para a Fabriquinha, a mesma do ciclo e do "Executar agora": o Despacho precisa selecioná-lo
- * (`predecessorasSatisfeitas` diz se a demanda está liberada). Atômica: a unidade de trabalho do agregado pega o lock de
+ * (`predecessorasSatisfeitas` diz se a demanda está liberada; `porIntegrar`, as predecessoras sem o PR final integrado,
+ * que seguram o encerramento). Atômica: a unidade de trabalho do agregado pega o lock de
  * escrita antes de ler o ticket, então de duas reservas simultâneas a segunda o encontra já em execução e é recusada.
  */
 export const reservarTicketParaAFabriquinha = (
@@ -107,9 +122,10 @@ export const reservarTicketParaAFabriquinha = (
   { demanda_id, ticket_id }: { demanda_id: string; ticket_id: number },
   relogio: Relogio,
   predecessorasSatisfeitas: boolean,
+  porIntegrar: readonly string[] = [],
 ): AgregadoDemanda =>
   reservarTicketSelecionado(banco, { demanda_id, ticket_id }, relogio, (ag, ticket) => {
-    exigirSelecaoDoDespacho(ag, ticket, predecessorasSatisfeitas);
+    exigirSelecaoDoDespacho(ag, ticket, predecessorasSatisfeitas, porIntegrar);
   });
 
 /**
@@ -120,13 +136,15 @@ export const reservarTicketParaAFabriquinha = (
 function entregarAConducao(
   modulos: ModulosDoCiclo,
   c: Configuracao,
-  predecessorasSatisfeitas: boolean,
+  { predecessoras_pendentes, por_integrar }: DemandaParaDespacho,
   t: TicketDemanda,
   deps: DepsDespacho,
   relogio: Relogio,
 ): Promise<unknown> {
   exigirEtapaConduzida(t.etapa);
-  if (t.estado === "aberto") reservarTicketParaAFabriquinha(modulos.banco, t, relogio, predecessorasSatisfeitas);
+  if (t.estado === "aberto") {
+    reservarTicketParaAFabriquinha(modulos.banco, t, relogio, predecessoras_pendentes.length === 0, por_integrar);
+  }
   const conducaoDaEtapa = deps.montarConducoes(depsDaConducaoDe(modulos, c, relogio))[t.etapa];
   return conducaoDaEtapa.conduzir(Endereco.doTicket(t.demanda_id, t.ticket_id));
 }
@@ -177,9 +195,15 @@ export function cicloDoDespacho(
   const situacao = situacaoDoDespacho(modulos, predecessorasPendentes);
   const { prontos, recusas } = selecionarNoLimiteGlobal(banco, situacao);
   recusasDoUltimoCiclo = recusas;
-  const liberada = (t: TicketDemanda) =>
-    situacao.demandas.some((d) => d.agregado.demanda.id === t.demanda_id && d.predecessoras_pendentes.length === 0);
-  return prontos.flatMap((t) => disparar(banco, () => entregarAConducao(modulos, c, liberada(t), t, deps, relogio)));
+  const demandaDoTicket = (t: TicketDemanda) =>
+    existe(
+      situacao.demandas.find((d) => d.agregado.demanda.id === t.demanda_id),
+      `a demanda ${t.demanda_id} não foi lida pelo ciclo`,
+      "o pronto sai das demandas lidas",
+    );
+  return prontos.flatMap((t) =>
+    disparar(banco, () => entregarAConducao(modulos, c, demandaDoTicket(t), t, deps, relogio)),
+  );
 }
 
 /**
@@ -198,11 +222,12 @@ export function executarAgora(
   const { banco } = modulos;
   return escrever(banco, () => {
     const situacao = situacaoDoDespacho(modulos, predecessorasPendentes);
-    const { agregado, predecessoras_pendentes } = existe(
+    const demanda = existe(
       situacao.demandas.find((d) => d.agregado.demanda.id === ref.demanda_id),
       `a demanda ${ref.demanda_id} não está em planejamento, execução, revisão da demanda nem encerramento`,
       "só se executa agora o ticket de uma demanda dessas estados",
     );
+    const { agregado } = demanda;
     const ticket = existe(
       agregado.tickets.find((t) => t.ticket_id === ref.ticket_id),
       `o ticket ${formatarTicketRef(ref)} não existe`,
@@ -216,10 +241,7 @@ export function executarAgora(
     }
     const { recusas } = selecionarNoLimiteGlobal(banco, situacao);
     const recusa = motivoDeRecusaDoItem(recusas, Endereco.doTicket(ref.demanda_id, ref.ticket_id));
-    // Os outros prontos disputam as vagas livres no ciclo; quem executa agora só esbarra no limite cheio de execuções.
     if (recusa && !(recusa.tipo === "limite_de_paralelismo" && recusa.em_uso < recusa.limite)) return recusa;
-    // Sem recusa, a reserva ainda diz por que a seleção não escolheria o ticket (outro aberto vem antes, etapa fora do
-    // estado): ela lança, e a transação desfaz tudo.
-    return acompanhar(entregarAConducao(modulos, c, predecessoras_pendentes.length === 0, ticket, deps, relogio));
+    return acompanhar(entregarAConducao(modulos, c, demanda, ticket, deps, relogio));
   });
 }

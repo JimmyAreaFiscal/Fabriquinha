@@ -4,10 +4,11 @@
  * novo (CA-8).
  */
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { destravarPastaParaEscrita, travarPastaContraEscrita } from "../../../../../apoio-testes/pasta_travada.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   agregadoNoEstado,
@@ -116,7 +117,7 @@ test("a falha ao apagar vai ao log com o caminho, as outras demandas são limpas
   demandaComExecucoes(c, "I-1", "concluida", { e1: {} });
   demandaComExecucoes(c, "I-2", "concluida", { e2: {} });
   const travada = join(saida(c.raiz, "e1"), "build");
-  chmodSync(travada, 0o500);
+  travarPastaContraEscrita(travada);
   const log: string[] = [];
   const registrar = (texto: string) => log.push(texto);
   try {
@@ -130,7 +131,7 @@ test("a falha ao apagar vai ao log com o caminho, as outras demandas são limpas
       ["I-2"],
     );
   } finally {
-    chmodSync(travada, 0o700);
+    destravarPastaParaEscrita(travada);
   }
   const segunda = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, registrar);
   assert.equal(segunda.demandasLimpas.join(), "I-1");

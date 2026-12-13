@@ -168,7 +168,8 @@ export interface LeiturasDoCicloDeVida {
   estados(demandas?: readonly string[]): ReadonlyMap<string, { estado: EstadoDemanda; estadoAlteradoEm: Instante }>;
   /**
    * As Pendências das `demandas`, na ordem delas, pela regra única do núcleo, com o agendador da configuração do serviço
-   * (lida uma vez); `predecessorasSatisfeitas` diz, pelo id, se a demanda não está bloqueada.
+   * (lida uma vez); `predecessorasSatisfeitas` diz, pelo id, se a demanda não está bloqueada, e `porIntegrar`, quais
+   * predecessoras dela ainda esperam o merge do PR final.
    */
   pendencias(
     demandas: readonly ResumoDaDemanda[],
@@ -176,6 +177,7 @@ export interface LeiturasDoCicloDeVida {
       vivos: readonly TrabalhoVivo[];
       agora: Instante;
       predecessorasSatisfeitas: (demanda: string) => boolean;
+      porIntegrar: (demanda: string) => readonly string[];
     },
   ): Pendencia[];
   /** A sessão do ticket da `demanda`, no estado que o chat e o Histórico mostram; recusa a de ticket que ela não tem. */
@@ -238,12 +240,13 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
         }),
       );
     },
-    pendencias(demandas, { vivos, agora, predecessorasSatisfeitas }) {
+    pendencias(demandas, { vivos, agora, predecessorasSatisfeitas, porIntegrar }) {
       const agendadorLigado = configuracao(banco).agendadorAtivo;
       return demandas.flatMap((demanda) =>
         pendenciasDaDemanda(demanda, vivos, demanda.pull_requests, agendadorLigado, {
           agora,
           predecessorasSatisfeitas: predecessorasSatisfeitas(demanda.demanda.id),
+          porIntegrar: porIntegrar(demanda.demanda.id),
         }),
       );
     },

@@ -18,7 +18,7 @@ export const AUTORA_DOS_PEDIDOS = { tipo: "externo" as const, ferramenta: "claud
 export const OUTRA_SESSAO = { tipo: "externo" as const, ferramenta: "claude", sessao: "S2" };
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
-const pastaDosAnexos = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-pedidos-de-teste-")));
+const pastaDosAnexos = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pedidos-de-teste-")));
 after(() => {
   rmSync(pastaDosAnexos, { recursive: true, force: true });
 });

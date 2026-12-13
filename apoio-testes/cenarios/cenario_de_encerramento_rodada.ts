@@ -18,10 +18,11 @@ import { hospedagemFalsa } from "../falsos/hospedagem_falsa.ts";
 import { criarRepositorioDeTeste, commitarArquivo, rodarGit } from "../repositorio_de_teste.ts";
 import { AmbienteHostLocal } from "../falsos/ambiente_falso.ts";
 import { registrarProjeto } from "../demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-")));
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
 // A credencial do serviço, que os comandos de PR precisam ver.
@@ -77,9 +78,9 @@ export async function cenario({
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      preparacao: ["true"],
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      preparacao: [comandoQueSaiComCodigo(0)],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const ticket = (ticket_id: number, etapa: string, status: string, extra: object = {}) => ({

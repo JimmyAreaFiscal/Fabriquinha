@@ -23,6 +23,11 @@ const triarCom = (rodar: typeof executar, ...argumentos: ArgumentosDaTriagem) =>
 const triarNoBanco = (banco: DatabaseSync, rodar: typeof executar, ...argumentos: ArgumentosDaTriagem) =>
   triarPergunta(montarSessoesDeAgente({ banco, harness: new HarnessPi(rodar) }), ...argumentos);
 
+const AUDITOR = {
+  modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+  effort: "low" as const,
+  prompt_base: "",
+};
 const contexto = { ticket: "I-7.T3", etapa: "implementar" as const, demanda: "Cadastro" };
 const comOpcoes = { pergunta: "Corrijo a issue S6328?", detalhes: "no a.ts:7", opcoes: ["Sim", "Não"] };
 const livre = { pergunta: "Qual handle uso?", opcoes: [] };
@@ -38,6 +43,11 @@ test("o prompt traz as regras, o ticket, a pergunta, os detalhes e as opções",
     promptDaTriagem(contexto, livre),
     /Pergunta: Qual handle uso\?\n\nOpções:\n\(sem opções: resposta em texto livre\)$/,
   );
+});
+
+test("o prompt base da persona abre o prompt da triagem, e o vazio não deixa linha em branco", () => {
+  assert.match(promptDaTriagem(contexto, livre, "  Seja cético.  "), /^Seja cético\.\n\nVocê é o Auditor automático/);
+  assert.match(promptDaTriagem(contexto, livre, "  "), /^Você é o Auditor automático/);
 });
 
 test("o prompt da etapa de revisão lista o que fica fora da revisão; deploy de teste não é banal e oferta de acesso escala", () => {
@@ -132,13 +142,17 @@ test("chama o pi uma vez, sem ferramentas e com o modelo do ticket; código dife
     };
   const decisao = '{"decisao":"responder","resposta":"Sim","justificativa":"Sonar se corrige"}';
 
-  const modelo = { provedor: "claude-bridge", nome: "claude-sonnet-5-5" };
-  assert.deepEqual(await triarCom(pi(decisao), modelo, contexto, comOpcoes), {
+  const auditor = {
+    modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+    effort: "high" as const,
+    prompt_base: "Seja cético.",
+  };
+  assert.deepEqual(await triarCom(pi(decisao), auditor, contexto, comOpcoes), {
     resposta: "Sim",
     justificativa: "Sonar se corrige",
   });
   // O 3º argumento é o diretório temporário da sessão, que muda a cada chamada.
-  assert.deepEqual(chamadas[0]?.toSpliced(2, 1).slice(0, 9), [
+  assert.deepEqual(chamadas[0]?.toSpliced(2, 1).slice(0, 11), [
     "-p",
     "--session-dir",
     "--no-tools",
@@ -148,11 +162,13 @@ test("chama o pi uma vez, sem ferramentas e com o modelo do ticket; código dife
     "--no-mcp",
     "--model",
     "claude-bridge/claude-sonnet-5-5",
+    "--thinking",
+    "high",
   ]);
-  assert.equal(await triarCom(pi(decisao, 1), undefined, contexto, comOpcoes), undefined);
-  assert.ok(!chamadas[1]?.includes("--model"));
+  assert.match(String(chamadas[0].at(-1)), /^Seja cético\.\n\nVocê é o Auditor automático/);
+  assert.equal(await triarCom(pi(decisao, 1), auditor, contexto, comOpcoes), undefined);
   const quebra = (() => Promise.reject(new Error("spawn pi ENOENT"))) as unknown as typeof executar;
-  assert.equal(await triarCom(quebra, modelo, contexto, comOpcoes), undefined);
+  assert.equal(await triarCom(quebra, auditor, contexto, comOpcoes), undefined);
 });
 
 test("o Uso da consulta é somado à execução do ticket que perguntou, e a consulta sem resposta não grava nada", async () => {
@@ -187,11 +203,11 @@ test("o Uso da consulta é somado à execução do ticket que perguntou, e a con
       writeFileSync(join(String(args[args.indexOf("--session-dir") + 1]), "s.jsonl"), `${JSON.stringify(entrada)}\n`);
       return Promise.resolve({ codigo, saida: decisao, erro: "", limiteEstourado: false });
     };
-  assert.equal(await triarNoBanco(banco, pi(1), undefined, contexto, comOpcoes, "e1"), undefined);
+  assert.equal(await triarNoBanco(banco, pi(1), AUDITOR, contexto, comOpcoes, "e1"), undefined);
   assert.deepEqual(carregarSessoesDoContexto(banco, ticket).usos, []);
 
-  await triarNoBanco(banco, pi(0), undefined, contexto, comOpcoes, "e1");
-  await triarNoBanco(banco, pi(0), undefined, contexto, comOpcoes, "e1");
+  await triarNoBanco(banco, pi(0), AUDITOR, contexto, comOpcoes, "e1");
+  await triarNoBanco(banco, pi(0), AUDITOR, contexto, comOpcoes, "e1");
   assert.deepEqual(carregarSessoesDoContexto(banco, ticket).usos, [
     {
       execucao_id: "e1",

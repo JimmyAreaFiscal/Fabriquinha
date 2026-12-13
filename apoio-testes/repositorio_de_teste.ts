@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
 // Os testes não precisam chamar `fechar()`: o que sobrar é apagado ao fim do processo de teste.
@@ -16,14 +17,20 @@ const IDENTIDADE_DE_TESTE = ["user.name=Teste", "user.email=teste@exemplo.com"];
 export const AMBIENTE_GIT_ISOLADO = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } as const;
 
 /** Roda o git em `cwd`, com a identidade de teste e sem o gitconfig do operador; devolve a saída sem a quebra final. */
-export const rodarGit = (cwd: string, ...args: string[]): string =>
-  execFileSync("/usr/bin/git", [...IDENTIDADE_DE_TESTE.flatMap((c) => ["-c", c]), ...args], {
+export const rodarGit = (cwd: string, ...args: string[]): string => {
+  const { programa, argumentos } = plataformaDoSistema().resolverExecutavel(
+    "git",
+    [...IDENTIDADE_DE_TESTE.flatMap((c) => ["-c", c]), ...args],
+    process.env,
+  );
+  return execFileSync(programa, argumentos, {
     cwd,
     stdio: "pipe",
     env: { ...process.env, ...AMBIENTE_GIT_ISOLADO },
   })
     .toString()
     .trim();
+};
 
 /** Grava `arquivo` em `repo`, faz o commit e devolve o SHA. */
 export function commitarArquivo(repo: string, arquivo: string, conteudo: string): string {
@@ -39,7 +46,7 @@ export function commitarArquivo(repo: string, arquivo: string, conteudo: string)
  * código de produção, que roda o git com o ambiente do processo, também consegue commitar.
  */
 export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], branchBase = "integracao") {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-repositorio-")));
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-repositorio-")));
   diretoriosAbertos.add(dir);
   const bare = join(dir, "origin.git");
   const repo = join(dir, "repo");

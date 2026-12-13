@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { destravarPastaParaEscrita, travarPastaContraEscrita } from "../../../../../apoio-testes/pasta_travada.ts";
 import { pastaDaSaida, pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import { removerSaidasDasExecucoes } from "./limpeza_das_execucoes.ts";
 
@@ -77,11 +78,11 @@ test(
     const dir = criarExecucao("c", { "x.txt": "1" });
     const travada = join(dir, "saida", "build");
     writeFileSync(join(travada, "preso.so"), "1");
-    chmodSync(travada, 0o500);
+    travarPastaContraEscrita(travada);
     try {
       await assert.rejects(removerSaidasDasExecucoes(raiz, ["c"]), (erro: Error) => erro.message.includes(travada));
     } finally {
-      chmodSync(travada, 0o700);
+      destravarPastaParaEscrita(travada);
     }
   },
 );

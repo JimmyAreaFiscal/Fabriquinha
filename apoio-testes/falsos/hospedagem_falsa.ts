@@ -1,6 +1,7 @@
 /** `gh` e `az` falsos para a frente do PATH (F5 §9), usados pelos testes de PR; o teste próprio confere o formato de cada CLI. */
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 
 /** Um PR guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
 export interface PRFalso {
@@ -30,8 +31,7 @@ interface Estado {
 }
 
 /** O PR guardado como cada CLI o mostra; `az repos pr update` recusa PR fechado e a API REST do gh, não, como o PR real. */
-const SCRIPT = `#!/usr/bin/env node
-import { execFileSync } from "node:child_process";
+const SCRIPT = `import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -200,10 +200,7 @@ console.log(resposta);
 export function hospedagemFalsa(dir: string) {
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
-  for (const cli of ["gh", "az"]) {
-    writeFileSync(join(bin, cli), SCRIPT);
-    chmodSync(join(bin, cli), 0o755);
-  }
+  for (const cli of ["gh", "az"]) instalarProgramaFalsoEmNode(bin, cli, SCRIPT);
   const arquivo = join(dir, "hospedagem.json");
   const ler = (): Estado => JSON.parse(readFileSync(arquivo, "utf8")) as Estado;
   const gravar = (estado: Estado) => {

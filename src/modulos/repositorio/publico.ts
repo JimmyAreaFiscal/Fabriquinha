@@ -1,5 +1,6 @@
 export type {
   Commit,
+  CommitDaDemanda,
   MetricasDoRepositorio,
   PedidoDasMetricasDoRepositorio,
   PedidoDeCommit,

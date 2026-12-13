@@ -1,4 +1,3 @@
-// Agregado puro da demanda SDLC (comparacao-sdlc-implementacao.md §7.2 e §7.4).
 import { z } from "zod";
 import {
   Ator,
@@ -26,16 +25,13 @@ export const TicketDemanda = z.object({
   etapa: EtapaTicket,
   estado: EstadoTicket,
   estado_alterado_em: Instante,
-  // Quem criou o ticket; o `externo` não se grava (o banco guarda só o tipo e o trabalho).
   criado_por: Ator.refine((ator): boolean => ator.tipo !== "externo", {
     message: "o ticket não é criado por um ator externo",
   }),
-  // Só os tickets criados pelo plano os têm (§7.2); os de demanda e planejamento nascem sem eles.
   rodada_id: Id.optional(),
   titulo: Titulo.optional(),
   descricao: Markdown.optional(),
   configuracao_agente: ConfiguracaoAgente.optional(),
-  // Instrução do Auditor ao reabrir um ticket falho; a sessão que o retomar a lê (§4.2).
   instrucao: Markdown.optional(),
 });
 
@@ -63,13 +59,15 @@ const VersaoPlano = z.object({
   numero: Id,
   origem: OrigemDaVersao,
   autor: Ator,
-  // A rodada que a correção atinge; ausente na aprovação e nas rodadas corretivas novas.
   rodada_id: Id.optional(),
   criada_em: Instante,
   dados: z.record(z.string(), z.json()),
 });
 
 export const TipoDemanda = z.enum(["funcionalidade", "problema"]);
+
+/** De onde a branch da demanda partiu quando foi a ponta da branch de uma predecessora, e não `origin/<branch_base>`. */
+const PartidaDaDemanda = z.object({ branch: z.string().min(1), commit: z.string().min(1) });
 
 export const Demanda = z
   .object({
@@ -83,6 +81,7 @@ export const Demanda = z
     criada_por: AtorExterno,
     enviada: z.boolean(),
     branch: z.string(),
+    partida: PartidaDaDemanda.optional(),
   })
   .refine((d) => d.branch === branchDemanda(d.id), {
     message: "a branch da demanda é fabriquinha/{id}",
@@ -108,17 +107,14 @@ export const AgregadoDemanda = z
     tickets: z.array(TicketDemanda),
     decisoes: z.array(Decisao),
     evidencias: z.array(EvidenciaDemanda),
-    // Estado materializado pela aprovação do planejamento e pelas correções (`materializar`, em `plano.ts`).
     rodadas: z.array(RodadaDemanda).default([]),
     dependencias_rodada: z.array(DependenciaRodada).default([]),
     criterios_citados: z.array(CriterioCitadoRodada).default([]),
     dependencias_ticket: z.array(DependenciaTicket).default([]),
     caminhos_ticket: z.array(CaminhoDoTicket).default([]),
-    // Os arquivos previstos dos outros dois níveis (CONCEITOS.md §10), com Ticket ⊆ Rodada ⊆ Demanda.
     arquivos_previstos_rodada: z.array(ArquivoPrevistoRodada).default([]),
     arquivos_previstos_demanda: z.array(ArquivoPrevistoDemanda).default([]),
     versoes_plano: z.array(VersaoPlano).default([]),
-    // As execuções das etapas, na ordem; os limites e a retomada derivam delas (D05).
     tentativas: z.array(Tentativa).default([]),
     encerramento: ProgressoEncerramento.optional(),
     pull_requests: z.array(PullRequestDoEspaco).default([]),

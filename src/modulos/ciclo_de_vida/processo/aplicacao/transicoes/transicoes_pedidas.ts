@@ -1,6 +1,3 @@
-// As transições que a Condução e o Despacho pedem ao Processo (MELHORIAS §11, regra 1): cada uma abre a unidade de
-// trabalho da demanda, aplica a transição do agregado no instante do relógio e grava; quem pede só diz qual transição e
-// com que dados, e o Processo é o único que grava o estado do desenvolvimento.
 import type { DatabaseSync } from "node:sqlite";
 import type { Modelo } from "../../../../sessoes/publico.ts";
 import { type Relogio, relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
@@ -55,8 +52,6 @@ const pedidoDa =
   (transicao: TransicaoDoAgregado) =>
   (banco: DatabaseSync, demandaId: string, entrada: unknown, ator: Ator, relogio: Relogio): AgregadoDemanda =>
     comDemanda(banco, demandaId, (ag) => transicao(ag, entrada, ator, { agora: relogio.agora() }));
-
-// O ticket.
 
 /**
  * Reserva o ticket aberto para a Fabriquinha: vai a `em_execucao` só se `exigirSelecao` (a seleção do Despacho) o deixa,
@@ -148,8 +143,6 @@ export const concluirTicketDeImplementacao = (
       : ag;
   });
 
-// A rodada.
-
 /** Os fatos da conferência do PR da rodada: volta a implementar com as correções ou vai ao gate. */
 export const conferirPRDaRodada = pedidoDa(conferirPullRequestRodada);
 
@@ -160,6 +153,13 @@ export const registrarPRDaRodada = (
   rodadaId: number,
   pr: Omit<PullRequestDoEspaco, "rodada_id">,
 ): AgregadoDemanda => comDemanda(banco, demandaId, (ag) => ({ ...ag, pull_requests: comPrDaRodada(ag, rodadaId, pr) }));
+
+/** Grava de onde a branch da demanda partiu: a branch da predecessora e o commit que era a ponta dela. */
+export const registrarPartidaDaDemanda = (
+  banco: DatabaseSync,
+  demandaId: string,
+  partida: NonNullable<AgregadoDemanda["demanda"]["partida"]>,
+): AgregadoDemanda => comDemanda(banco, demandaId, (ag) => ({ ...ag, demanda: { ...ag.demanda, partida } }));
 
 /** O ticket corretivo que o agente da rodada registra. */
 export const registrarCorrecoesDaRodada = pedidoDa(registrarCorrecoesSessao);
@@ -181,8 +181,6 @@ export const ensaiarConclusaoDaSessaoDeAjustes = (
   });
 };
 
-// O encerramento da demanda.
-
 export const registrarTentativaDoEncerramento = pedidoDa(registrarTentativaEncerramento);
 export const registrarConflitoDoEncerramento = pedidoDa(registrarConflitoEncerramento);
 export const concluirResolucaoDoConflito = pedidoDa(concluirResolucaoConflito);
@@ -190,8 +188,6 @@ export const solicitarIntegracaoFinal = pedidoDa(solicitarIntegracao);
 export const registrarIntegracaoFinal = pedidoDa(registrarIntegracao);
 export const registrarFalhaDoEncerramento = pedidoDa(registrarFalhaEncerramento);
 export const concluirEncerramentoDaDemanda = pedidoDa(concluirEncerramento);
-
-// Os gates.
 
 /** O que quem pede a decisão confere no ticket âncora, na mesma unidade de trabalho: antes e depois de a regra decidir. */
 interface ConferenciasDaDecisao {
