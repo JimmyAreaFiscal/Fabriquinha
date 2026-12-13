@@ -25,6 +25,7 @@ import { schemaDoTipo } from "../nucleo/formatos.ts";
 import type { TipoEvidencia } from "../../etapas/publico.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import { type AnexoEnviado, guardarAnexos, guardarAnexosEnviados } from "./guarda_dos_anexos.ts";
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -110,7 +111,7 @@ function criarLinkDeArquivo(t: TestContext, alvo: string, link: string): boolean
     symlinkSync(alvo, link, "file");
     return true;
   } catch (erro) {
-    if (process.platform !== "win32" || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
+    if (!rodandoNoWindows || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
     t.skip("links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows");
     return false;
   }
@@ -261,7 +262,7 @@ async function corrida(
   vezes: number,
   guardado: (anexo: { conteudo: string; mime: string }) => string,
 ): Promise<Map<string, number>> {
-  const descritoresAntes = process.platform === "linux" ? readdirSync("/proc/self/fd").length : undefined;
+  const descritoresAntes = existsSync("/proc/self/fd") ? readdirSync("/proc/self/fd").length : undefined;
   const trocador = spawn(process.execPath, ["-e", script], { cwd: c.worktree, stdio: "ignore" });
   const fim = once(trocador, "close");
   await once(trocador, "spawn");
@@ -326,7 +327,7 @@ while (true) {
   );
   const trocaDetectada = `ErroDeRegra: ${join(c.worktree, "x.txt")} mudou durante a abertura (não troque o arquivo enquanto ele é anexado e tente de novo)`;
   const aceitos = [linkRejeitado, `${TEXTO} inocente\n`];
-  if (process.platform === "win32") {
+  if (rodandoNoWindows) {
     const foraDaOrigem = `ErroDeRegra: ${join(c.worktree, "x.txt")} está fora `;
     const recusaDoSistemaDeArquivos = /^Error: (EPERM|EBUSY|EACCES|UNKNOWN):/;
     for (const desfecho of desfechos.keys()) {

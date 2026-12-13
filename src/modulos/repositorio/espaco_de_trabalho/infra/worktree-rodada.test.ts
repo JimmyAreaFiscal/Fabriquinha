@@ -25,6 +25,8 @@ import {
 } from "../../../comandos_de_shell_para_teste.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
+
 const ambiente = new AmbienteHostLocal();
 
 const ref = { demanda_id: "D-1", rodada_id: 1 };
@@ -299,7 +301,7 @@ process.exit(7);`;
 });
 
 test("conflitos com espaços, acentos e newline retornam nomes exatos e abort conservador", async () => {
-  const arquivos = ["ação.txt", "com espaço.txt", ...(process.platform === "win32" ? [] : ["linha\nnova.txt"])];
+  const arquivos = ["ação.txt", "com espaço.txt", ...(rodandoNoWindows ? [] : ["linha\nnova.txt"])];
   const c = await divergente(arquivos);
   const antes = git(c.rodada, "rev-parse", "HEAD");
   assert.deepEqual(await atualizar(c), { status: "conflito", arquivos });

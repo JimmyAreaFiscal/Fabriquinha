@@ -18,6 +18,7 @@ import { ErroDeRegra, ErroDeReprovacao, ErroExterno } from "../../../../shared/n
 import { AmbienteHostLocal, AmbienteContainer } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { arquivosDe, commitar } from "./commit.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -54,7 +55,7 @@ function criarLinkDeArquivo(t: TestContext, alvo: string, link: string): boolean
     symlinkSync(alvo, link, "file");
     return true;
   } catch (erro) {
-    if (process.platform !== "win32" || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
+    if (!rodandoNoWindows || (erro as NodeJS.ErrnoException).code !== "EPERM") throw erro;
     t.skip("links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows");
     return false;
   }
@@ -85,7 +86,7 @@ function cenario(hooks: Record<string, string> = {}) {
   return { worktree, head: () => git(worktree, "rev-parse", "HEAD").trim() };
 }
 
-const ARQUIVO_COM_CARACTERE_ESPECIAL = process.platform === "win32" ? "xtab.txt" : "tab\tx.txt";
+const ARQUIVO_COM_CARACTERE_ESPECIAL = rodandoNoWindows ? "xtab.txt" : "tab\tx.txt";
 
 test("commita com os hooks, sem credenciais, e as listas do git dão cada arquivo mudado", async (t) => {
   const env = join(base, "env-do-hook");

@@ -23,6 +23,7 @@ import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
 import { HarnessPi, divisorJsonl } from "./harness_pi.ts";
 import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
+import { rodandoNoWindows } from "../../../../../../apoio-testes/rodando_no_windows.ts";
 
 const harness = new HarnessPi();
 
@@ -237,7 +238,7 @@ test("parar: o processo que já saiu ainda recebe SIGTERM e SIGKILL no grupo, qu
 
 const PI_QUE_SAI_COM_UM_NETO = `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'inherit' }).unref()`;
 const NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS =
-  process.platform === "win32" &&
+  rodandoNoWindows &&
   "no Windows o close não espera o neto órfão, e o taskkill /T não alcança neto cujo pai já morreu (aceito na demanda)";
 
 test(

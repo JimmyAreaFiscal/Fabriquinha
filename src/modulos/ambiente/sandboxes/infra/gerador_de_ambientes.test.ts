@@ -19,11 +19,12 @@ import { plataformaDoSistema } from "../../../../shared/infra/plataforma/platafo
 import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { GeradorDeAmbientes } from "./gerador_de_ambientes.ts";
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-gerador-"));
 const caminhoOriginal = process.env.PATH;
 const docker = instalarDockerFalso(join(base, "docker"));
-const NO_WINDOWS = process.platform === "win32";
+const NO_WINDOWS = rodandoNoWindows;
 const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
   void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
 };

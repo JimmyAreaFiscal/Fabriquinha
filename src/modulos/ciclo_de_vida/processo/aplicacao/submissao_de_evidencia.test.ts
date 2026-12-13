@@ -20,6 +20,7 @@ import type { SubmissaoDeEvidencia } from "../../evidencias/publico.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { carregarDemanda } from "../armazenamento/agregado_da_demanda.ts";
 import { submeterEvidencia } from "./submissao_de_evidencia.ts";
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -170,7 +171,7 @@ test("a evidência aceita leva o instante do relógio", () => {
 
 test(
   "erro que não é de regra na guarda dos anexos sobe",
-  { skip: process.platform === "win32" && "o Windows dá ENOENT, e não ENOTDIR, para um arquivo usado como pasta" },
+  { skip: rodandoNoWindows && "o Windows dá ENOENT, e não ENOTDIR, para um arquivo usado como pasta" },
   () => {
     const { banco, origens, arquivo } = cenario(emRevisaoDaRodada());
     const naoEPasta = join(arquivo("x.txt", "x"), "tela.webm");

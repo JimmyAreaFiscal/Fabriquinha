@@ -5,7 +5,7 @@ import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_pa
 import { plataformaDoSistema } from "../../src/shared/infra/plataforma/plataforma.ts";
 import { rodandoNoWindows } from "../rodando_no_windows.ts";
 
-/** O programa que a Plataforma lança para abrir uma URL: `xdg-open` no Linux, `open` no macOS, `cmd.exe` no Windows. */
+/** O programa que a Plataforma lança para abrir uma URL: o abridor de URL do sistema (variável por sistema operacional). */
 export const programaQueAbreUrl = (): string => plataformaDoSistema().comandoQueAbreUrl("").programa;
 
 /**

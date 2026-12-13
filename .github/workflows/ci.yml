@@ -8,6 +8,7 @@ on:
 jobs:
   ubuntu:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,14 +16,15 @@ jobs:
           node-version: "22.20"
           cache: npm
       - run: npm ci
-      - run: npm run types
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run fitness
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npm run integracao
+      - run: npm run e2e
+      - run: npm run estresse:referencia
 
   windows:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,14 +32,8 @@ jobs:
           node-version: "22.20"
           cache: npm
       - run: npm ci
-      - run: npm run empacotar-cli-agente
-      - name: Testes da Plataforma, de processo.ts e de src/modulos
-        run: >-
-          node --disable-warning=ExperimentalWarning
-          --import ./apoio-testes/harness_do_teste.ts
-          --test --test-force-exit --test-timeout=600000
-          --test-reporter=spec --test-reporter-destination=stdout
-          --test-reporter=./apoio-testes/reporter_de_anotacoes_do_github.ts --test-reporter-destination=stderr
-          "src/shared/infra/plataforma/*.test.ts"
-          "src/shared/infra/processo.test.ts"
-          "src/modulos/**/*.test.ts"
+      - run: npx playwright install chromium
+      - run: npm run check
+      - run: npm run integracao
+      - run: npm run e2e
+      - run: npm run estresse:referencia

@@ -5,6 +5,7 @@ import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { comoEntrarNoHost, credenciaisParaOContainer, renovarNoHost } from "./credenciais_dos_agentes.ts";
+import { rodandoNoWindows } from "../../../../../apoio-testes/rodando_no_windows.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-credenciais-"));
 after(() => {
@@ -167,7 +168,7 @@ const bin = join(base, "bin");
 const registro = join(base, "registro.jsonl");
 mkdirSync(bin);
 const registrarChamada = `require("node:fs").appendFileSync(${JSON.stringify(registro)}, JSON.stringify({ argumentos: process.argv.slice(2), HOME: process.env.HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR, CODEX_HOME: process.env.CODEX_HOME, GH_TOKEN: process.env.GH_TOKEN }) + "\\n");`;
-const NO_WINDOWS = process.platform === "win32";
+const NO_WINDOWS = rodandoNoWindows;
 function instalarAgenteFalso(nome: string, corpo: string): string {
   const caminho = join(bin, nome);
   writeFileSync(caminho, `#!/usr/bin/env node\n${registrarChamada}\n${corpo}\n`);

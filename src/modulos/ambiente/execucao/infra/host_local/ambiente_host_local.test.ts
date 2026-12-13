@@ -10,6 +10,7 @@ import type { ComandoNoAmbiente } from "../ambiente.ts";
 import { hostLocalComPidDoWindows } from "../../../../../../apoio-testes/falsos/host_local_com_pid_do_windows.ts";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { AmbienteHostLocal } from "./ambiente_host_local.ts";
+import { rodandoNoWindows } from "../../../../../../apoio-testes/rodando_no_windows.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-")));
 after(() => {
@@ -36,9 +37,9 @@ const nodeNoShell = (script: string): string => `node -e "${script}"`;
 
 const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\n");
 
-const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
+const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = !rodandoNoWindows;
 
-const ULTIMOS_DEZ_BYTES_ESPERADOS = process.platform === "win32" ? /^é{3,4}a$/ : /^ééééa$/;
+const ULTIMOS_DEZ_BYTES_ESPERADOS = rodandoNoWindows ? /^é{3,4}a$/ : /^ééééa$/;
 
 const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
   const linhas = normalizarQuebras(texto).split("\n");
@@ -79,7 +80,7 @@ test("passado o limite, mata a árvore inteira, não só o processo lançado", a
 });
 
 const NETO_ORFAO_NAO_SEGURA_O_STDOUT_NO_WINDOWS =
-  process.platform === "win32" &&
+  rodandoNoWindows &&
   "no Windows o close não espera o neto órfão, e o taskkill /T não alcança neto cujo pai já morreu (aceito na demanda)";
 
 test(
@@ -98,7 +99,7 @@ test(
 
 test(
   "filho fora do grupo (setsid) não derruba o limite: o kill sem alvo é ignorado e o close vem quando ele sai",
-  { skip: process.platform === "win32" },
+  { skip: rodandoNoWindows },
   async () => {
     const saida = await ambiente.executar(
       comandoNode(PAI_QUE_SAI_COM_UM_FILHO_FORA_DO_GRUPO_QUE_SEGURA_O_STDOUT, { limiteMs: 1500 }),
@@ -133,7 +134,7 @@ test("noShell: shell da plataforma no cwd, stdout e stderr intercalados na saíd
 test("noShell: comando não encontrado vai para a saída com o nome dele", async () => {
   const r = await ambiente.executar(comandoNoShell("comando-que-nao-existe-na-fabriquinha"));
   assert.notEqual(r.codigo, 0);
-  if (process.platform === "win32") {
+  if (rodandoNoWindows) {
     assert.match(r.saida, /comando-que-nao-existe-na-fabriquinha/);
   } else {
     assert.equal(r.codigo, 127);
@@ -147,7 +148,7 @@ test("noShell: passado o limite, o código é null e estourou", async () => {
   );
   const { saida, ...resto } = semDuracao(r);
   assert.deepEqual(resto, { codigo: null, erro: "", limiteEstourado: true });
-  if (process.platform === "win32") {
+  if (rodandoNoWindows) {
     assert.match(saida, /antes/);
   } else {
     assert.equal(saida, "antes\n");
@@ -171,7 +172,7 @@ test("noShell: erro de sintaxe, que impede o shell de rodar a linha, também vai
   for (const linha of ["npm test (", 'echo "sem fim', "true &&"]) {
     const r = await ambiente.executar(comandoNoShell(linha));
     assert.notEqual(r.codigo, 0, linha);
-    if (process.platform === "win32") {
+    if (rodandoNoWindows) {
       assert.match(r.saida, /\S/, linha);
     } else {
       assert.equal(r.codigo, 2, linha);
@@ -303,7 +304,7 @@ test("sinalizar: o sinal chega à árvore inteira do processo lançado", async (
   const processo = ambiente.lancar(comandoNode(PAI_QUE_SEGURA_O_STDOUT_COM_UM_FILHO));
   await ambiente.sinalizar(processo.identificador, "SIGKILL");
   const saiu = await processo.saiu;
-  if (process.platform === "win32") assert.notEqual(saiu, 0);
+  if (rodandoNoWindows) assert.notEqual(saiu, 0);
   else assert.equal(saiu, null);
 });
 
