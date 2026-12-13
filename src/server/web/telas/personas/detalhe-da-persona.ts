@@ -9,6 +9,7 @@ import type { ListaDaMemoriaDaPersona, PersonaComHistorico } from "../../../syst
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { compacto, diaMes, escapar, hora } from "../../apresentacao/render.ts";
 import { rotuloMes } from "../metricas/metricas.ts";
+import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
 export const ABAS_DA_PERSONA = ["memoria", "atua", "metricas", "prompt", "historico"] as const;
 export type AbaDaPersona = (typeof ABAS_DA_PERSONA)[number];
@@ -25,6 +26,7 @@ const ROTULO_DA_ABA: Record<AbaDaPersona, string> = {
 export interface DadosDaPersona {
   persona: PersonaComHistorico;
   memoria: ListaDaMemoriaDaPersona;
+  edicaoDaMemoria?: EdicaoDaMemoria;
   projetos: readonly Pick<ProjetoCadastrado, "nome" | "etapas" | "persona_auditor_automatico">[];
   metricas: MetricasPorPersona[number] | undefined;
   periodo: { de: string; ate: string };
@@ -46,30 +48,6 @@ export function avatarDaPersona(
     .join("");
   const cor = CLASSE_DO_AVATAR_DAS_PERSONAS_PADRAO[persona.id] ?? "";
   return `<span class="avatar-persona avatar-${tamanho}${cor}" aria-hidden="true">${escapar(sigla)}</span>`;
-}
-
-const ICONE_DE_ARQUIVO =
-  '<svg class="icone-do-arquivo" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
-
-const ROTULO_DA_ORIGEM: Record<ListaDaMemoriaDaPersona[number]["origem"], string> = {
-  usuario: "usuário",
-  reversao: "reversão",
-  reprocessamento: "reprocessamento",
-};
-
-/** A primeira linha com texto do arquivo, sem as marcas de título do Markdown. */
-const resumoDoArquivo = (conteudo = ""): string =>
-  (conteudo.split("\n").find((linha) => linha.trim() !== "") ?? "").replace(/^\s*#+\s*/, "").trim();
-
-function abaDaMemoria(memoria: ListaDaMemoriaDaPersona): string {
-  const explicacao =
-    '<p class="explicacao-da-aba">Arquivos por tema, entregues em toda execução desta persona, em qualquer projeto</p>';
-  if (memoria.length === 0) return `${explicacao}<p class="muted">Nenhum arquivo na memória.</p>`;
-  const linhas = memoria.map(
-    ({ arquivo, versao, origem, conteudo }) =>
-      `<li class="linha-da-memoria">${ICONE_DE_ARQUIVO}<span class="nome-do-arquivo">${escapar(arquivo)}</span><span class="resumo-do-arquivo">${escapar(resumoDoArquivo(conteudo))}</span><span class="versao-do-arquivo">versão ${String(versao)} · ${ROTULO_DA_ORIGEM[origem]}</span></li>`,
-  );
-  return `${explicacao}<ul class="memoria-da-persona">${linhas.join("")}</ul>`;
 }
 
 /** As ações das Etapas em que a persona está alocada no projeto, na ordem do SDLC, e o Auditor automático por último. */
@@ -133,7 +111,8 @@ function abaDoHistorico(historico: PersonaComHistorico["historico"]): string {
 
 function conteudoDaAba(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
   const { persona } = dadosDaPersona;
-  if (aba === "memoria") return abaDaMemoria(dadosDaPersona.memoria);
+  if (aba === "memoria")
+    return abaDaMemoria(persona.nome, dadosDaPersona.memoria, dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO);
   if (aba === "atua") return abaOndeAtua(persona.id, dadosDaPersona.projetos);
   if (aba === "metricas") return abaDeMetricas(dadosDaPersona.metricas, dadosDaPersona.periodo);
   if (aba === "prompt") return `<pre class="prompt-da-persona">${escapar(persona.prompt_base)}</pre>`;

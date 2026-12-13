@@ -106,12 +106,13 @@ test("as abas são Memória, Onde atua, Métricas, Prompt base e Histórico, e s
   assert.match(html, /role="tabpanel" id="painel-da-aba-da-persona" aria-labelledby="aba-da-persona-atua"/);
 });
 
-test("a memória lista cada arquivo com a primeira linha, a versão e a origem", () => {
+test("a memória lista cada arquivo com a primeira linha, a versão, a origem e o instante", () => {
   const html = detalheDaPersona(dadosDaPersona, "memoria");
   assert.match(html, /Arquivos por tema, entregues em toda execução desta persona/);
-  assert.match(texto(html), /testes\.md Testes &#60;rápidos&#62; versão 2 · usuário/);
-  assert.match(html, /<span class="resumo-do-arquivo"><\/span><span class="versao-do-arquivo">versão 3 · reversão/);
-  assert.match(html, /versão 4 · reprocessamento/);
+  assert.match(html, /data-abrir="testes.md"/);
+  assert.match(html, /<td>2<\/td><td>usuario<\/td><td><time datetime="2026-12-10T12:30:00.000Z">/);
+  assert.match(html, /<td>3<\/td><td>reversao<\/td>/);
+  assert.match(html, /<td>4<\/td><td>reprocessamento<\/td>/);
 });
 
 test("sem arquivo na memória, a aba diz que não há", () => {

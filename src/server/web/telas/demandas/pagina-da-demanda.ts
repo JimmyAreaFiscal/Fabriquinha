@@ -285,7 +285,7 @@ export function pagina(paginaDaDemanda: Pagina): string {
   ${progresso(paginaDaDemanda)}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
-    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento)}</div>
+    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>
     <aside class="dm-lateral" aria-label="Detalhes da demanda">${lateral.join("")}</aside>
   </div>`;
 }

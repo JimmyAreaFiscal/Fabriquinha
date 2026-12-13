@@ -320,15 +320,22 @@ const ESTADO_DO_PASSO = {
   falhou: ["Falhou", "pill-falha"],
 } as const;
 
+const RESULTADO_DO_REPROCESSAMENTO = {
+  sucesso: ["Sucesso", "pill-ok"],
+  falha: ["Falhou", "pill-falha"],
+} as const;
+
+const reprocessamentoDoEncerramento = ({ persona, resultado, motivo }: Pagina["reprocessamentos"][number]): string =>
+  `<li class="dm-passo"><strong>${escapar(persona.nome)}</strong> ${pilula(RESULTADO_DO_REPROCESSAMENTO[resultado])}${motivo === undefined ? "" : ` <span class="dm-texto dm-falha">${escapar(motivo)}</span>`}</li>`;
+
 /** O encerramento final (CA-12): só com progresso; integração feita e limpeza falha nunca viram "nada integrado". */
-export function encerramento({
-  passos,
-  limpeza_pendente: pendentes,
-  falha,
-  aguardando_merge,
-}: Pagina["encerramento"]): string {
+export function encerramento(
+  { passos, limpeza_pendente: pendentes, falha, aguardando_merge }: Pagina["encerramento"],
+  reprocessamentos: Pagina["reprocessamentos"],
+): string {
   const feito = (nome: string) => passos.find((passoDoPr) => passoDoPr.passo === nome)?.feito === true;
-  if (!passos.some((passoDoPr) => passoDoPr.feito) && !falha && pendentes.length === 0) return "";
+  if (!passos.some((passoDoPr) => passoDoPr.feito) && !falha && pendentes.length === 0 && reprocessamentos.length === 0)
+    return "";
   const limpezaFalhou = falha?.etapa === "limpeza" || pendentes.length > 0;
   const integracao = (): keyof typeof ESTADO_DO_PASSO => {
     if (feito("integracao")) return "feito";
@@ -357,5 +364,9 @@ export function encerramento({
     feito("integracao") && limpezaFalhou
       ? '<p class="dm-texto dm-falha">Integração concluída. Limpeza falhou: o código já foi integrado, só a limpeza precisa de atenção.</p>'
       : "";
-  return `<section class="dm-encerramento" aria-labelledby="titulo-encerramento"><h2 id="titulo-encerramento">Encerramento final</h2>${resumo}<ul class="dm-passos">${itens.join("")}</ul></section>`;
+  const listaDosReprocessamentos =
+    reprocessamentos.length === 0
+      ? ""
+      : `<h3>Reprocessamentos da memória</h3><ul class="dm-passos">${reprocessamentos.map(reprocessamentoDoEncerramento).join("")}</ul>`;
+  return `<section class="dm-encerramento" aria-labelledby="titulo-encerramento"><h2 id="titulo-encerramento">Encerramento final</h2>${resumo}<ul class="dm-passos">${itens.join("")}</ul>${listaDosReprocessamentos}</section>`;
 }

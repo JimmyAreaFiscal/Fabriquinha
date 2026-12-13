@@ -65,6 +65,7 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   execucoes: [],
   commits: [],
   respostas_automaticas: [],
+  reprocessamentos: [],
   evidencias: [],
   encerramento: { passos: [], limpeza_pendente: [] },
   dependencias: [],
@@ -317,6 +318,31 @@ const passos = (verificacao: boolean, pr: boolean, integracao: boolean): PaginaD
 ];
 
 const comEncerramento = (encerramento: PaginaDaDemanda["encerramento"]) => pagina(dadosDaPagina({ encerramento }));
+
+test("o encerramento lista cada reprocessamento com a persona e o resultado, e a falha com o motivo (CA-8)", () => {
+  const persona = { id: 2, nome: "Desenvolvimento" };
+  const html = pagina(
+    dadosDaPagina({
+      reprocessamentos: [
+        { id: 1, persona, resultado: "sucesso", em: "2026-01-01T00:00:00.000Z" },
+        {
+          id: 2,
+          persona: { id: 3, nome: "Revisão" },
+          resultado: "falha",
+          motivo: "modelo <fora>",
+          em: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  assert.match(html, /Reprocessamentos da memória/);
+  assert.match(html, /Desenvolvimento<\/strong> <span class="pill pill-ok">Sucesso/);
+  assert.match(
+    html,
+    /Revisão<\/strong> <span class="pill pill-falha">Falhou<\/span> <span class="dm-texto dm-falha">modelo &#60;fora&#62;/,
+  );
+  assert.doesNotMatch(pagina(dadosDaPagina()), /Reprocessamentos da memória/);
+});
 
 test("o encerramento só aparece com progresso, passo a passo", () => {
   assert.doesNotMatch(
