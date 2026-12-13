@@ -8,10 +8,10 @@ import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { Endereco, type PrevisaoDosGates } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { motorDoBanco } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { relogioDoSistema, relogioFixo } from "../../../../shared/nucleo/relogio.ts";
-import type { DadosDoInicio } from "../contrato/inicio.ts";
+import { DadosDoInicio } from "../contrato/inicio.ts";
 import type { SessaoDeDemanda } from "../sessoes/historico_demanda.ts";
 import { consultarInicio } from "./consulta_inicio.ts";
 import { trabalhoVivoDaSessao } from "../demandas/leituras/pendencias.ts";
@@ -333,4 +333,64 @@ test("board: um cartão por demanda fora da execução e um por rodada aberta ne
     outros: 0,
     bloqueios: [],
   });
+});
+
+test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e sem a que parou num gate (CA-1, CA-8, CA-9)", () => {
+  const banco = cenario();
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco);
+  const previsaoCalculada: PrevisaoDosGates = {
+    calculadaEm: em(5),
+    total: { restanteMs: 7_200_000, chegaEm: em(59) },
+    demandas: [
+      { demanda: "I-300", chegada: { gate: "gate_demanda", restanteMs: 1_800_000, chegaEm: em(35) } },
+      { demanda: "I-303", chegada: { gate: "gate_pr", restanteMs: 7_200_000, chegaEm: em(59) } },
+      { demanda: "I-304", semPrevisao: "o ticket falhou e espera o Auditor" },
+      { demanda: "I-306", chegada: { gate: "gate_pr", restanteMs: 60_000, chegaEm: em(6) } },
+    ],
+  };
+  const dados = consultarInicio(
+    banco,
+    { ...cicloDeVida, previsaoDosGates: () => previsaoCalculada },
+    montarDemandasDoBanco(banco),
+    relogioDoSistema,
+    () => undefined,
+  );
+  assert.deepEqual(dados.previsao, {
+    calculada_em: em(5),
+    total: { restante_ms: 7_200_000, chega_em: em(59) },
+    demandas: [
+      {
+        demanda: "I-300",
+        projeto: "loja",
+        titulo: "demanda I-300",
+        previsao: { gate: "gate_demanda", restante_ms: 1_800_000, chega_em: em(35) },
+      },
+      {
+        demanda: "I-303",
+        projeto: "loja",
+        titulo: "demanda I-303",
+        previsao: { gate: "gate_pr", restante_ms: 7_200_000, chega_em: em(59) },
+      },
+      {
+        demanda: "I-304",
+        projeto: "loja",
+        titulo: "demanda I-304",
+        previsao: { sem_previsao: "o ticket falhou e espera o Auditor" },
+      },
+    ],
+  });
+  assert.deepEqual(DadosDoInicio.parse(dados), dados);
+});
+
+test("previsao: sem demanda prevista, a lista vem vazia e sem total (CA-11)", () => {
+  const banco = cenario();
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco);
+  const { previsao } = consultarInicio(
+    banco,
+    { ...cicloDeVida, previsaoDosGates: () => ({ calculadaEm: em(5), demandas: [] }) },
+    montarDemandasDoBanco(banco),
+    relogioDoSistema,
+    () => undefined,
+  );
+  assert.deepEqual(previsao, { calculada_em: em(5), demandas: [] });
 });

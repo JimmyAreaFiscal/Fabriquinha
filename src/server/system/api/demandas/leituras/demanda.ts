@@ -19,12 +19,13 @@ import {
   dadosNoFormato,
   Endereco,
   etapaDoPapel,
+  type PrevisaoDosGates,
   type ResumoDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { usoDaDemanda } from "../../metricas/metricas_do_periodo.ts";
 import { prDoEspaco } from "../../../../../modulos/repositorio/publico.ts";
 import type { GestaoDeDemandas } from "../../../../../modulos/demandas/publico.ts";
-import type { PaginaDaDemanda } from "../../contrato/demanda.ts";
+import type { PaginaDaDemanda, PrevisaoAteOGate } from "../../contrato/demanda.ts";
 import { sessaoDeCadaTicketDasDemandas, ticketsComPiAtivo } from "../../sessoes/historico_demanda.ts";
 import { lerPedidosDasMetricas } from "./pedidos_das_metricas.ts";
 import { pendenciasDeUmaDemanda, situacoesDoBanco, type SituacaoDaSessao } from "./pendencias.ts";
@@ -79,6 +80,13 @@ const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["enc
   };
 };
 
+/** A previsão de uma demanda do último cálculo, nos nomes do contrato. */
+export function previsaoAteOGate(previsao: PrevisaoDosGates["demandas"][number]): PrevisaoAteOGate {
+  if ("semPrevisao" in previsao) return { sem_previsao: previsao.semPrevisao };
+  const { gate, restanteMs, chegaEm } = previsao.chegada;
+  return { gate, restante_ms: restanteMs, chega_em: chegaEm };
+}
+
 /** A página da demanda `id`, lida num snapshot só; as dependentes que o cancelamento leva junto vêm de uma leitura em lote. */
 export function consultarDemanda(
   banco: DatabaseSync,
@@ -121,6 +129,7 @@ export function consultarDemanda(
       },
       id,
     );
+    const previsaoDaDemanda = cicloDeVida.previsaoDosGates().demandas.find((p) => p.demanda === id);
     return {
       pendencias: pendenciasDeUmaDemanda(banco, cicloDeVida, gestaoDeDemandas, ag, situacaoDa, relogio.agora()),
       ...(achado && { origem: { avaliacao: achado.avaliacao_id, achado: achado.achado_id, titulo: achado.titulo } }),
@@ -169,6 +178,7 @@ export function consultarDemanda(
           ...(motivo !== undefined && { motivo }),
         };
       }),
+      ...(previsaoDaDemanda && { previsao: previsaoAteOGate(previsaoDaDemanda) }),
       decisoes: ag.decisoes.map(({ ticket_id, decisao_id: _, demanda_id: __, por, ...d }) => ({
         ticket: ticket(ticket_id),
         ...d,

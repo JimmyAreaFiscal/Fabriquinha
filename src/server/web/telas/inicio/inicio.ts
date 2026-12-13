@@ -1,13 +1,15 @@
 import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
-import type { PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
+import type { PendenciaDoInicio, PrevisaoAteOGate } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson, RecusaDoDespacho } from "../../../system/api/contrato/despacho.ts";
 import {
   caminhoDaDemanda,
   caminhoDaSessao,
   escapar,
   ha,
+  hora,
+  duracao,
   MODO_DA_SESSAO,
   nomeDoEstadoDoTicket,
   plural,
@@ -20,6 +22,7 @@ import {
   rotuloDaEtapa,
   rotuloDoGate,
 } from "../../apresentacao/etapas.ts";
+import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Cada tipo de Pendência: o título do cartão, a marca no board e o botão que leva aonde se resolve. */
 /** @testes o teste confere os seis tipos; as outras telas das Pendências o importam */
@@ -197,6 +200,41 @@ function cartaoDoBoard(c: CartaoDoBoard, dados: DadosDoInicio, agora: number): s
   </a>`;
 }
 
+/** `~2 h 10 min · por volta de 16:40`; o restante arredonda para minutos e zero sai `~0 min`. */
+export function textoDaPrevisao(restanteMs: number, chegaEm: Instante): string {
+  const minutos = Math.round(restanteMs / 60_000);
+  const restante = minutos === 0 ? "0 min" : duracao(minutos * 60_000);
+  return `~${restante} · por volta de ${hora(chegaEm)}`;
+}
+
+/** O próximo gate e quando chega, ou `sem previsão` com o motivo. */
+export function frasePrevisaoAteOGate(previsao: PrevisaoAteOGate): string {
+  if ("sem_previsao" in previsao)
+    return `<strong>sem previsão</strong> <span class="muted">${escapar(previsao.sem_previsao)}</span>`;
+  return `<span class="tag tag-gate">${escapar(previsao.gate)}</span> ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+}
+
+function linhaDaPrevisao({
+  demanda,
+  projeto,
+  titulo,
+  previsao,
+}: DadosDoInicio["previsao"]["demandas"][number]): string {
+  return `<div class="linha-previsao"><a class="link id" href="${caminhoDaDemanda(demanda)}">${escapar(demanda)}</a> <span class="tag">${escapar(projeto)}</span> <span>${escapar(titulo)}</span> ${frasePrevisaoAteOGate(previsao)}</div>`;
+}
+
+/** A previsão do Início: o total e uma linha por demanda, ou o aviso de que nada anda até os gates. */
+function blocoDaPrevisao({ calculada_em, total, demandas }: DadosDoInicio["previsao"]): string {
+  const corpo = total
+    ? `<p class="previsao-total">todas nos gates em ${escapar(textoDaPrevisao(total.restante_ms, total.chega_em))}</p>`
+    : '<p class="muted vazio">nenhum trabalho em andamento até os gates</p>';
+  return `<section class="bloco bloco-previsao" aria-labelledby="titulo-previsao">
+    <div class="secao-titulo"><h2 id="titulo-previsao">Previsão dos gates</h2> <span class="muted previsao-calculada">calculada às ${hora(calculada_em)}</span></div>
+    ${corpo}
+    ${demandas.length > 0 ? `<div class="rodando-linhas superficie">${demandas.map(linhaDaPrevisao).join("")}</div>` : ""}
+  </section>`;
+}
+
 /** Board: uma coluna por estado em andamento, agrupadas sob as fases do processo; as de gate hachuradas e marcadas "gate". */
 function colunasDoBoard(dados: DadosDoInicio, agora: number): string {
   const colunas = colunasDoAndamento();
@@ -280,6 +318,7 @@ export function inicio(
   </header>
   ${pendencias}
   ${agentesTrabalhando(dadosDoInicio.rodando, recusas)}
+  ${blocoDaPrevisao(dadosDoInicio.previsao)}
   ${boardRecolhido(dadosDoInicio, agora, boardAberto)}
   </div>`;
 }

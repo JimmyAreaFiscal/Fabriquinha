@@ -14,7 +14,7 @@ import {
 } from "../../apresentacao/etapas.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
 import { caminhoDaDemanda, caminhoDaSessao, escapar, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
-import { ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { frasePrevisaoAteOGate, ROTULO_DO_TIPO_DE_PENDENCIA, textoDaPrevisao } from "../inicio/inicio.ts";
 import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda } from "./andamento-da-demanda.ts";
 import {
   type CriterioDeAceite,
@@ -271,6 +271,13 @@ function acoesDaDemanda({ demanda: { id, terminal, arquivavel }, dependentes }: 
   );
 }
 
+/** `gate_planejamento em ~2 h · por volta de 16:40`, ou `sem previsão`. */
+function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): string {
+  return "sem_previsao" in previsao
+    ? frasePrevisaoAteOGate(previsao)
+    : `${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+}
+
 /**
  * A página: no alto, o cabeçalho, as fases e o "Sobre a demanda"; ao centro, o que aguarda o Auditor, os painéis de
  * decisão, as rodadas e o encerramento; à direita, os fatos, os artefatos, quem fez e as ações.
@@ -284,6 +291,7 @@ export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDe
   ];
   return `${cabecalho(paginaDaDemanda)}
   ${progresso(paginaDaDemanda)}
+  ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>` : ""}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
     <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>

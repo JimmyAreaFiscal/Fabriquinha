@@ -63,6 +63,13 @@ const PrDaRodada = z.object({ id: z.string(), url: z.string() });
 export const PiAtivo = z.literal(true);
 const Predecessora = z.object({ demanda_id: z.string(), estado: EstadoDemanda });
 
+/** Quando a demanda chega ao próximo gate humano (`gate`, quanto falta e o horário estimado) ou por que está sem previsão. */
+export const PrevisaoAteOGate = z.union([
+  z.object({ gate: z.string(), restante_ms: z.number().nonnegative(), chega_em: Instante }),
+  z.object({ sem_previsao: z.string() }),
+]);
+export type PrevisaoAteOGate = z.infer<typeof PrevisaoAteOGate>;
+
 /** `GET /api/demandas`: as demandas fora das arquivadas e, no total, o trabalho global ativo. */
 export const BoardDeDemandas = z.object({
   demandas: z.array(
@@ -155,6 +162,8 @@ export const PaginaDaDemanda = z.object({
       motivo: z.string().optional(),
     }),
   ),
+  /** Ausente quando a demanda está parada num gate humano ou terminou: não há o que prever. */
+  previsao: PrevisaoAteOGate.optional(),
   decisoes: z.array(
     z.object({
       ticket: z.string(),

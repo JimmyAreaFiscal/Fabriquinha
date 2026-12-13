@@ -39,6 +39,7 @@ export {
   type TrabalhoVivo,
   MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
+export type { PrevisaoDosGates } from "./previsao/publico.ts";
 export { anexosCitadosPorEvidencia, anexosDeTexto, evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";

@@ -12,7 +12,9 @@ import {
   semearDemandaConcluida,
   semearDependenciaEntreDemandas,
   semearDemandas,
+  semearDemandasDaPrevisao,
   semearGateDaDemanda,
+  semearHistoricoDaPrevisao,
   semearPaginaDaDemanda,
   semearPlanejamento,
   semearPlanejamentoComPi,
@@ -642,4 +644,46 @@ test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a
   const bloqueada = pagina.locator(".dm-cartao", { hasText: "Demanda I-302" });
   await expect(bloqueada).toContainText("bloqueada por I-301");
   await expect(pagina.locator(".dm-cartao .pill", { hasText: "bloqueada por" })).toHaveCount(1);
+});
+
+test.describe("a previsão até o próximo gate na página da demanda", () => {
+  test.beforeEach(({ fabriquinha }) => {
+    projeto(fabriquinha.raiz);
+    semearHistoricoDaPrevisao(fabriquinha.raiz, {
+      planejar: 30,
+      implementar: 20,
+      revisar_rodada: 10,
+      encerrar_rodada: 5,
+    });
+    semearDemandasDaPrevisao(fabriquinha.raiz);
+  });
+
+  test("CA-2: a demanda em planejar com o ticket em execução mostra o gate do planejamento", async ({
+    page,
+    fabriquinha,
+  }) => {
+    await page.goto(fabriquinha.link);
+    await page.goto(`${fabriquinha.base}/demandas/I-240`);
+    await expect(page.locator(".dm-previsao")).toHaveText(
+      /^Próximo gate: gate_planejamento em ~(29|30) min · por volta de \d{2}:\d{2}$/,
+    );
+  });
+
+  test("CA-3: a demanda com duas rodadas em andamento mostra o primeiro gate do PR a ser alcançado", async ({
+    page,
+    fabriquinha,
+  }) => {
+    await page.goto(fabriquinha.link);
+    await page.goto(`${fabriquinha.base}/demandas/I-241`);
+    await expect(page.locator(".dm-previsao")).toHaveText(
+      /^Próximo gate: gate_pr em ~(18|19|20) min · por volta de \d{2}:\d{2}$/,
+    );
+  });
+
+  test("CA-8: a demanda com ticket falho que espera o Auditor aparece sem previsão", async ({ page, fabriquinha }) => {
+    await page.goto(fabriquinha.link);
+    await page.goto(`${fabriquinha.base}/demandas/I-242`);
+    await expect(page.locator(".dm-previsao")).toContainText("sem previsão");
+    await expect(page.locator(".dm-previsao")).toContainText("o ticket 1 falhou e espera o Auditor");
+  });
 });

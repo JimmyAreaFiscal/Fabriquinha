@@ -1,6 +1,8 @@
-// As tabelas de Planejamento (MELHORIAS §5.1): rodadas, tickets, dependências internas, critérios citados, arquivos
-// previstos e versões do Plano. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e grava
-// por aqui, no meio das tabelas dele (todas dependem só de `demanda`, e as do Processo dependem delas).
+/**
+ * As tabelas de Planejamento (MELHORIAS §5.1): rodadas, tickets, dependências internas, critérios citados, arquivos
+ * previstos e versões do Plano. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e grava
+ * por aqui, no meio das tabelas dele (todas dependem só de `demanda`, e as do Processo dependem delas).
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { type Ator, type ConfiguracaoAgente, type EtapaTicket } from "../../etapas/publico.ts";
 import {
@@ -231,6 +233,89 @@ export const ticketsDasDemandas = (banco: DatabaseSync, demandaIds: readonly str
       criado_em: linha.criado_em as string | null,
       concluido_em: linha.concluido_em as string | null,
     }));
+
+/**
+ * Um ticket concluído com o que a previsão precisa para medir o tempo de relógio dele: quando foi criado (só o backfill
+ * grava), quando concluiu (o ticket novo conclui na última mudança de estado) e quando a última dependência concluiu.
+ */
+interface TicketConcluido {
+  demanda_id: string;
+  ticket_id: number;
+  etapa: string;
+  rodada_id: number | null;
+  criado_em: string | null;
+  concluido_em: string;
+  dependencias_concluidas_em: string | null;
+}
+
+/** Todos os tickets concluídos, na ordem em que foram criados. */
+export const ticketsConcluidos = (banco: DatabaseSync): TicketConcluido[] =>
+  instrucaoPreparada(
+    banco,
+    `SELECT t.demanda_id, t.ticket_id, t.etapa, t.rodada_id, t.criado_em,
+            COALESCE(t.concluido_em, t.estado_alterado_em) AS concluido_em,
+            (SELECT MAX(COALESCE(d.concluido_em, d.estado_alterado_em))
+               FROM dependencia_ticket x
+               JOIN ticket_demanda d ON d.demanda_id = x.demanda_id AND d.ticket_id = x.depende_ticket_id
+              WHERE x.demanda_id = t.demanda_id AND x.ticket_id = t.ticket_id) AS dependencias_concluidas_em
+       FROM ticket_demanda t WHERE t.estado = 'concluido' ORDER BY t.rowid`,
+  )
+    .all()
+    .map((linha) => ({
+      demanda_id: linha.demanda_id as string,
+      ticket_id: linha.ticket_id as number,
+      etapa: linha.etapa as string,
+      rodada_id: linha.rodada_id as number | null,
+      criado_em: linha.criado_em as string | null,
+      concluido_em: linha.concluido_em as string,
+      dependencias_concluidas_em: linha.dependencias_concluidas_em as string | null,
+    }));
+
+/** O que a demanda planeja: quantos arquivos, rodadas e critérios de aceite citados, e quantos tickets tem cada rodada. */
+export interface TamanhoDaDemanda {
+  arquivos: number;
+  rodadas: number;
+  criterios: number;
+  ticketsPorRodada: ReadonlyMap<number, number>;
+}
+
+/** O tamanho de cada demanda de `demandaIds`; a que não planejou nada tem tudo zerado. */
+export function tamanhosDasDemandas(banco: DatabaseSync, demandaIds: readonly string[]): Map<string, TamanhoDaDemanda> {
+  const demandas = JSON.stringify(demandaIds);
+  const contar = (tabela: string, coluna = "*") =>
+    new Map(
+      instrucaoPreparada(
+        banco,
+        `SELECT demanda_id, COUNT(${coluna}) AS total FROM ${tabela} WHERE ${DAS_DEMANDAS} GROUP BY demanda_id`,
+      )
+        .all(demandas)
+        .map((linha) => [linha.demanda_id as string, linha.total as number] as const),
+    );
+  const arquivos = contar("arquivo_previsto_demanda");
+  const rodadas = contar("rodada");
+  const criterios = contar("criterio_citado_rodada", "DISTINCT criterio_id");
+  const ticketsDasRodadas = Map.groupBy(
+    instrucaoPreparada(
+      banco,
+      `SELECT demanda_id, rodada_id, COUNT(*) AS total FROM ticket_demanda
+        WHERE rodada_id IS NOT NULL AND ${DAS_DEMANDAS} GROUP BY demanda_id, rodada_id`,
+    ).all(demandas),
+    (linha) => linha.demanda_id as string,
+  );
+  return new Map(
+    demandaIds.map((id) => [
+      id,
+      {
+        arquivos: arquivos.get(id) ?? 0,
+        rodadas: rodadas.get(id) ?? 0,
+        criterios: criterios.get(id) ?? 0,
+        ticketsPorRodada: new Map(
+          (ticketsDasRodadas.get(id) ?? []).map((linha) => [linha.rodada_id as number, linha.total as number]),
+        ),
+      },
+    ]),
+  );
+}
 
 /**
  * O Plano de cada demanda, montado das versões gravadas: o original é a da aprovação do planejamento, as outras são as

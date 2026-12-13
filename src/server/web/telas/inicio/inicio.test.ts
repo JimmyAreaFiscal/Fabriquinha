@@ -9,6 +9,7 @@ import type { MotivoDeRecusaEmJson } from "../../../system/api/contrato/despacho
 import { corDaPendencia, inicio, ROTULO_DO_TIPO_DE_PENDENCIA, textoDoMotivoDeRecusa } from "./inicio.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
+import { hora } from "../../apresentacao/render.ts";
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
@@ -36,6 +37,7 @@ const dados = (resto: Partial<DadosDoInicio> = {}): DadosDoInicio => ({
   rodando: [],
   quantidadeEmAndamento: 0,
   board: [],
+  previsao: { calculada_em: "2026-01-01T00:00:00.000Z", demandas: [] },
   ...resto,
 });
 
@@ -383,4 +385,50 @@ test("board: o cartão na coluna do estado, com o ticket em curso e as marcas de
   assert.match(revisao, /<a class="cartao aguarda" href="\/demandas\/I-209">/);
   assert.match(revisao, /<span class="pill pill-vermelha"><span>aguarda você · revisão parada<\/span>/);
   assert.equal(html.match(/coluna-vazia/g)?.length, 7);
+});
+
+test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão» com o motivo", () => {
+  const chegaEm = "2026-10-28T16:40:00.000Z";
+  const html = inicio(
+    dados({
+      previsao: {
+        calculada_em: "2026-10-28T11:50:00.000Z",
+        total: { restante_ms: 130 * 60_000, chega_em: chegaEm },
+        demandas: [
+          {
+            demanda: "I-1",
+            projeto: "loja",
+            titulo: "Busca <rápida>",
+            previsao: { gate: "gate_planejamento", restante_ms: 0, chega_em: "2026-10-28T12:00:00.000Z" },
+          },
+          {
+            demanda: "I-2",
+            projeto: "loja",
+            titulo: "Carrinho",
+            previsao: { gate: "gate_pr", restante_ms: 130 * 60_000, chega_em: chegaEm },
+          },
+          { demanda: "I-3", projeto: "loja", titulo: "Falha", previsao: { sem_previsao: "ticket falho <exige você>" } },
+        ],
+      },
+    }),
+    agora,
+    [],
+  );
+  assert.match(html, new RegExp(`todas nos gates em ~2 h 10 min · por volta de ${hora(chegaEm)}`));
+  assert.match(
+    html,
+    new RegExp(`<span class="muted previsao-calculada">calculada às ${hora("2026-10-28T11:50:00.000Z")}</span>`),
+  );
+  assert.match(html, /gate_planejamento<\/span> ~0 min · por volta de/);
+  assert.match(html, /gate_pr<\/span> ~2 h 10 min · por volta de/);
+  assert.match(html, /<strong>sem previsão<\/strong> <span class="muted">ticket falho &#60;exige você&#62;<\/span>/);
+  assert.match(html, /Busca &#60;rápida&#62;/);
+  assert.match(html, /href="[^"]*I-2"/);
+});
+
+test("previsão: sem demanda prevista, o Início diz que não há trabalho até os gates", () => {
+  const html = inicio(dados(), agora, []);
+  assert.match(html, /nenhum trabalho em andamento até os gates/);
+  assert.match(html, /previsao-calculada">calculada às \d{2}:\d{2}</);
+  assert.doesNotMatch(html, /todas nos gates em/);
 });

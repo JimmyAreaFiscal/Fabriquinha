@@ -66,6 +66,7 @@ import {
   type MotivoDeRecusa,
   validarESalvarConfiguracao,
 } from "../../despacho/publico.ts";
+import { montarPrevisaoDosGates, type PrevisaoDosGates } from "../../previsao/publico.ts";
 import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 import { type CicloDeVidaDoAgente, cicloDeVidaDoAgente } from "./ciclo_de_vida_do_agente.ts";
 import { type LeiturasDoCicloDeVida, leiturasDoCicloDeVida } from "./leituras_do_ciclo_de_vida.ts";
@@ -152,6 +153,8 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   configurar(entrada: unknown): Configuracao;
   /** Quando o agendador procura trabalho de novo, se estiver ligado (F7 §4.4). */
   proximaBusca(): Instante;
+  /** A última previsão de chegada das demandas aos gates humanos, com o horário do cálculo; vale por dez minutos. */
+  previsaoDosGates(): PrevisaoDosGates;
 
   /** CA-1: o processo do pedido recém-registrado, no estado da primeira Etapa; roda na unidade de trabalho do registro. */
   iniciar(pedido: Omit<PedidoRecebido, "enviada">): AgregadoDemanda;
@@ -255,6 +258,7 @@ function cicloDeVidaMontado(
     emParada: () => emParada,
   };
   const despacho = despachoDasEtapas();
+  const previsao = montarPrevisaoDosGates(banco, relogio);
   const registrarNoLog = erroDaBatida ?? noLog;
   let faxinaEmCurso: Promise<void> | undefined;
   const rodarFaxina = (): Promise<void> =>
@@ -272,6 +276,7 @@ function cicloDeVidaMontado(
     registrarNoLog,
     erroDaBatida !== undefined,
     rodarFaxina,
+    previsao.recalcular,
   );
   if (erroDaBatida) void rodarFaxina();
   const contexto = (): ContextoDemanda => ({ agora: relogio.agora() });
@@ -317,6 +322,7 @@ function cicloDeVidaMontado(
     configuracao: () => configuracao(banco),
     configurar: (entrada) => validarESalvarConfiguracao(banco, entrada),
     proximaBusca: () => agendador.proximaBusca(),
+    previsaoDosGates: () => previsao.ultima(),
     iniciar: (pedido) => criarProcessoDoPedido(banco, pedido, contexto()),
     enviar: (demanda, autor) => levarAoGateDaDemanda(banco, demanda, autor, contexto()),
     decidir,

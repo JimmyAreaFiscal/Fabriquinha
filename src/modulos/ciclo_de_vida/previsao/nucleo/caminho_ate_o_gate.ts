@@ -1,0 +1,107 @@
+/**
+ * O caminho de cada demanda em andamento até o próximo gate humano: as Etapas que faltam, na ordem do SDLC, até a que
+ * tem gate do Auditor (ou até a espera do merge humano do PR final), com os tickets que já existem para elas. Na
+ * execução, cada rodada pronta é uma trilha, e o gate mais próximo é o do primeiro `gate_pr` a ser alcançado.
+ */
+import { CATALOGO_DE_ETAPAS, type EtapaTicket, ORDEM_DO_SDLC } from "../../etapas/publico.ts";
+import {
+  desdeAReabertura,
+  etapaDoEstado,
+  gateQueEsperaGenteNaRodada,
+  POLITICA_DE_TENTATIVAS,
+  type ResumoDaDemanda,
+  tentativasDoTicket,
+  type TicketDemanda,
+} from "../../processo/publico.ts";
+
+const GATE_DO_MERGE_HUMANO = "aguardando_merge_humano";
+
+/** Uma Etapa do caminho: o ticket que já existe para ela (ainda sem concluir) ou nenhum, se a Etapa ainda não abriu. */
+export interface PassoDoCaminho {
+  etapa: EtapaTicket;
+  rodadaId?: number;
+  ticket?: TicketDemanda;
+}
+
+export type CaminhoDaDemanda =
+  | { tipo: "fora_da_previsao" }
+  | { tipo: "sem_previsao"; motivo: string }
+  | { tipo: "ate_o_gate"; gate: string; trilhas: PassoDoCaminho[][] };
+
+/** As Etapas de `inicio` até a primeira com gate do Auditor, e o nome do gate; sem gate, até a espera do merge humano. */
+function etapasAteOGate(ordem: readonly string[], inicio: string): { etapas: EtapaTicket[]; gate: string } {
+  const etapas: EtapaTicket[] = [];
+  for (const nome of ordem.slice(ordem.indexOf(inicio))) {
+    const etapa = nome as EtapaTicket;
+    etapas.push(etapa);
+    const gate = CATALOGO_DE_ETAPAS[etapa].gate;
+    if (gate?.decisor === "auditor") return { etapas, gate: gate.nome };
+  }
+  return { etapas, gate: GATE_DO_MERGE_HUMANO };
+}
+
+const estaPorConcluir = (ticket: TicketDemanda): boolean =>
+  ticket.estado !== "concluido" && ticket.estado !== "cancelado";
+
+function passosDaEtapa(resumo: ResumoDaDemanda, etapa: EtapaTicket, rodadaId?: number): PassoDoCaminho[] {
+  const tickets = resumo.tickets
+    .filter((ticket) => ticket.etapa === etapa && ticket.rodada_id === rodadaId && estaPorConcluir(ticket))
+    .sort((a, b) => a.ticket_id - b.ticket_id);
+  return tickets.length === 0 ? [{ etapa, rodadaId }] : tickets.map((ticket) => ({ etapa, rodadaId, ticket }));
+}
+
+/** A demanda já espera uma pessoa (gate do Auditor, merge do PR final), ou o trabalho dela é externo ou terminou. */
+function jaEstaParadaNoGate(resumo: ResumoDaDemanda): boolean {
+  const { estado } = resumo.demanda;
+  if (estado === "em_execucao") return resumo.rodadas.some((rodada) => gateQueEsperaGenteNaRodada(rodada.estado));
+  const etapa = etapaDoEstado(estado);
+  return (
+    etapa !== estado ||
+    CATALOGO_DE_ETAPAS[etapa].executor === "externo" ||
+    resumo.encerramento?.aguardando_merge_humano === true
+  );
+}
+
+function ticketFalhoQueEsperaOAuditor(resumo: ResumoDaDemanda): TicketDemanda | undefined {
+  return resumo.tickets.find(
+    (ticket) =>
+      ticket.estado === "falhou" &&
+      POLITICA_DE_TENTATIVAS.proximoPasso(
+        ticket.etapa,
+        desdeAReabertura(tentativasDoTicket(resumo.tentativas, ticket.ticket_id)),
+      ).tipo === "bloquear",
+  );
+}
+
+/** As rodadas em andamento cujas predecessoras já concluíram: as que podem chegar ao gate sem esperar o Auditor. */
+function trilhasDasRodadasProntas(resumo: ResumoDaDemanda): { gate: string; trilhas: PassoDoCaminho[][] }[] {
+  const concluida = (rodadaId: number) =>
+    resumo.rodadas.some((rodada) => rodada.rodada_id === rodadaId && rodada.estado === "concluida");
+  return resumo.rodadas
+    .filter(
+      (rodada) =>
+        rodada.estado !== "concluida" &&
+        resumo.dependencias_rodada
+          .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
+          .every((dependencia) => concluida(dependencia.depende_rodada_id)),
+    )
+    .map((rodada) => {
+      const { etapas, gate } = etapasAteOGate(ORDEM_DO_SDLC.rodada, rodada.estado);
+      return { gate, trilhas: [etapas.flatMap((etapa) => passosDaEtapa(resumo, etapa, rodada.rodada_id))] };
+    });
+}
+
+/** O caminho da demanda até o próximo gate humano, ou por que ela fica fora da previsão ou sem previsão. */
+export function caminhoAteOGate(resumo: ResumoDaDemanda): CaminhoDaDemanda {
+  if (jaEstaParadaNoGate(resumo)) return { tipo: "fora_da_previsao" };
+  const falho = ticketFalhoQueEsperaOAuditor(resumo);
+  if (falho) return { tipo: "sem_previsao", motivo: `o ticket ${String(falho.ticket_id)} falhou e espera o Auditor` };
+  if (resumo.demanda.estado !== "em_execucao") {
+    const { etapas, gate } = etapasAteOGate(ORDEM_DO_SDLC.demanda, resumo.demanda.estado);
+    return { tipo: "ate_o_gate", gate, trilhas: [etapas.flatMap((etapa) => passosDaEtapa(resumo, etapa))] };
+  }
+  const rodadasProntas = trilhasDasRodadasProntas(resumo);
+  const [primeira] = rodadasProntas;
+  if (primeira === undefined) return { tipo: "sem_previsao", motivo: "nenhuma rodada está pronta para andar" };
+  return { tipo: "ate_o_gate", gate: primeira.gate, trilhas: rodadasProntas.flatMap(({ trilhas }) => trilhas) };
+}

@@ -15,7 +15,12 @@ export {
   demandasSemOPassoDaFaxina,
   registrarPassoDaFaxina,
 } from "./armazenamento/faxina_da_demanda.ts";
-export { Configuracao, configuracao, salvarConfiguracao } from "./armazenamento/configuracao_do_servico.ts";
+export {
+  Configuracao,
+  configuracao,
+  limiteParalelismo,
+  salvarConfiguracao,
+} from "./armazenamento/configuracao_do_servico.ts";
 export { validarESalvarConfiguracao } from "./aplicacao/configuracao_do_servico.ts";
 export { Despacho, MotivoDeRecusa, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./nucleo/despacho.ts";
 export { pendenciasDaDemanda } from "./nucleo/pendencias_da_demanda.ts";
