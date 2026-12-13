@@ -529,6 +529,20 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: ', o plano e o desenho, nas seções "Plano da demanda" e "Desenho aprovado" quando o prompt as traz, o resultado de cada rodada, e a seção',
     motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT,
   })),
+  ...(
+    [
+      [
+        "textos/pacote-pi/skills/artefato-desenho-solucao/SKILL.md.txt",
+        "Os agentes das rodadas não o recebem: enxergam a descrição e os critérios da demanda e o próprio ticket do plano.\nPor isso, toda decisão que o planejamento precisa seguir vai no `resumo`, que ele lê sem abrir o HTML.",
+        "Os agentes da execução e das revisões recebem o `resumo`, o `foraDeEscopo` e o caminho do HTML do desenho, junto com o plano da rodada.\nPor isso, toda decisão que o planejamento e a execução precisam seguir vai no `resumo`, que eles leem sem abrir o HTML.",
+      ],
+      [
+        "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+        "e quem executa as rodadas só enxerga a descrição da demanda, os critérios e o seu ticket do plano.",
+        "e os agentes da execução e das revisões recebem o plano da rodada, o resumo e o fora de escopo do desenho, a descrição da demanda, os critérios e o seu ticket do plano.",
+      ],
+    ] as const
+  ).map(([arquivo, de, para]) => ({ arquivo, de, para, motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT })),
 ];
 
 function listarArquivos(pasta: string): string[] {
