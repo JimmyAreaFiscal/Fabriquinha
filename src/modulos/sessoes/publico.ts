@@ -38,6 +38,7 @@ export {
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
   listarMemoriaDaPersona,
+  nomeValidoDoArquivoDaMemoria,
   OrigemDaMemoria,
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
