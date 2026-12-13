@@ -8,7 +8,7 @@ description: Use ao produzir a evidência `plano` da Fabriquinha.
 ## Para que serve
 
 O plano divide a demanda aprovada em rodadas (cada uma vira um PR) e tickets de implementação.
-A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o aprova ou reprova, e quem executa as rodadas só enxerga a descrição da demanda, os critérios e o seu ticket do plano.
+A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o aprova ou reprova, e os agentes da execução e das revisões recebem o plano da rodada, o resumo e o fora de escopo do desenho, a descrição da demanda, os critérios e o seu ticket do plano.
 
 ## Como produzir
 

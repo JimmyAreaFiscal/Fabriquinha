@@ -26,6 +26,7 @@ export { avaliarEGuardarAnexos, type OrigemDosAnexos } from "./aplicacao/submiss
 export {
   type AnexoDaDemanda,
   anexosCitadosPorEvidencia,
+  anexosDeTexto,
   anexosDaDemanda,
   anexosDasDemandasEmLote,
   apagarEvidenciasDasDemandas,

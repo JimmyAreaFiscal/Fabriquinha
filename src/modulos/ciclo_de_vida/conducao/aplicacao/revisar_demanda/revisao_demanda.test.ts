@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { test } from "node:test";
 import {
   comandoQueEscreveDiretorioAtual,
@@ -8,7 +8,7 @@ import {
 } from "../../../../comandos_de_shell_para_teste.ts";
 import { FABRIQUINHA } from "../../../etapas/publico.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
-import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import {
   caminhoDaWorktreeDemanda,
   commitarArquivo,
@@ -50,7 +50,7 @@ test("CA-1: a fitness roda na worktree da demanda e a matriz_fitness do ticket l
   const [anexo] = banco.prepare("SELECT caminho, sha256 FROM arquivo_evidencia").all();
   assert.equal(anexo?.caminho, "integracao.log");
   assert.equal(
-    realpathSync(readFileSync(caminhoArquivo(banco, String(anexo.sha256)), "utf8").trim()),
+    realpathSync(lerArquivo(banco, String(anexo.sha256)).toString().trim()),
     realpathSync(worktreeDaDemanda),
   );
 });

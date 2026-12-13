@@ -1,7 +1,7 @@
-// As seções do prompt que só o `encerrar_rodada` lê: os arquivos não previstos e o impacto que a `mensagem_pr` explica.
 import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { impactoExigeReversao } from "../../../evidencias/publico.ts";
-import { arquivosAlteradosDoRevisor, secao } from "../prompt/secoes_do_prompt.ts";
+import { arquivosAlteradosDoRevisor, juntarSecoes, secao } from "../prompt/secoes_do_prompt.ts";
+import { secaoDoDesenhoAprovado, secaoDoPlanoDaRodada } from "../prompt/secoes_do_plano.ts";
 import { type ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 
 /**
@@ -40,4 +40,9 @@ function secaoImpactoArquitetura({ ag }: ContextoDoPrompt): string {
 }
 
 export const secaoDoPromptDoEncerrarRodada = (contexto: ContextoDoPrompt): string =>
-  secaoArquivosNaoPrevistos(contexto) + "\n" + secaoImpactoArquitetura(contexto);
+  juntarSecoes([
+    secaoDoPlanoDaRodada(contexto),
+    secaoDoDesenhoAprovado(contexto),
+    secaoArquivosNaoPrevistos(contexto),
+    secaoImpactoArquitetura(contexto),
+  ]);

@@ -8,9 +8,9 @@ import { ZodError } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeInexistente, ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 import { cursorDaBase } from "../../../../../apoio-testes/repositorio_de_teste.ts";
@@ -440,6 +440,21 @@ test("removerProjeto apaga o projeto e tudo dele, no banco e no disco, e deixa o
     assert.equal(existsSync(pastaDe(raiz, execucaoDe(n, i === 0))), true);
     assert.equal(existsSync(sessaoNoDisco(raiz, n)), true);
   }
+  banco.close();
+});
+
+test("removerProjeto apaga também o órfão comprimido e preserva o comprimido que outro projeto usa", async () => {
+  const banco = novoBanco();
+  const orfao = "d".repeat(64);
+  popular(banco, "outro", "e".repeat(64));
+  popular(banco, "demo", orfao);
+  for (const sha of [orfao, SHA_COMPARTILHADO]) {
+    rmSync(caminhoArquivo(banco, sha));
+    writeFileSync(caminhoArquivoComprimido(banco, sha), "z");
+  }
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, orfao)), false);
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, SHA_COMPARTILHADO)), true);
   banco.close();
 });
 

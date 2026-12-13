@@ -7,6 +7,9 @@ export type SecaoDoPrompt = (contexto: ContextoDoPrompt) => string;
 
 export const secao = (titulo: string, texto: string): string => `## ${titulo}\n\n${texto.trim() || "(vazio)"}\n`;
 
+/** Junta as seções da etapa, sem as vazias (peças que a demanda não tem). */
+export const juntarSecoes = (secoes: readonly string[]): string => secoes.filter((s) => s !== "").join("\n");
+
 export const linhaDoAnexo = (a: AnexoNoDisco): string => `- \`${a.nome}\`: \`${a.caminho}\``;
 
 export interface ArquivosAlterados {
