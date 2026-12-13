@@ -26,3 +26,12 @@ export const registrarPassoDaFaxina = (
       .run(demanda, passo, feitoEm);
   });
 };
+
+/** Apaga os passos da faxina das `demandas`, antes que a remoção das demandas esbarre na chave estrangeira. */
+export const apagarPassosDaFaxinaDasDemandas = (banco: DatabaseSync, demandas: readonly string[]): void => {
+  escrever(banco, () => {
+    banco
+      .prepare("DELETE FROM faxina_demanda WHERE demanda_id IN (SELECT value FROM json_each(?))")
+      .run(JSON.stringify(demandas));
+  });
+};

@@ -10,7 +10,11 @@ export {
   ultimasRecusas,
 } from "./aplicacao/despacho.ts";
 export { retomarFalhasDeInfraestrutura } from "./aplicacao/retomada_infraestrutura.ts";
-export { demandasSemOPassoDaFaxina, registrarPassoDaFaxina } from "./armazenamento/faxina_da_demanda.ts";
+export {
+  apagarPassosDaFaxinaDasDemandas,
+  demandasSemOPassoDaFaxina,
+  registrarPassoDaFaxina,
+} from "./armazenamento/faxina_da_demanda.ts";
 export { Configuracao, configuracao, salvarConfiguracao } from "./armazenamento/configuracao_do_servico.ts";
 export { validarESalvarConfiguracao } from "./aplicacao/configuracao_do_servico.ts";
 export { Despacho, MotivoDeRecusa, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./nucleo/despacho.ts";
