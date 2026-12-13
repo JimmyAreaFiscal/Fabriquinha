@@ -112,6 +112,8 @@ const NAVEGACAO: readonly (readonly [string, string, readonly Pagina[]])[] = [
   ["/metrics", "Métricas", ["metricas"]],
   ["/history", "Histórico", ["historico"]],
   ["/ambientes", "Ambientes", ["ambientes"]],
+  ["/skills", "Skills", ["skills"]],
+  ["/personas", "Personas", ["personas", "persona"]],
   ["/config", "Configuração", ["configuracao"]],
 ];
 
@@ -136,9 +138,12 @@ export const TITULOS: Record<Pagina, string> = {
   metricas: "Métricas",
   historico: "Histórico",
   ambientes: "Ambientes",
+  personas: "Personas",
+  persona: "Persona",
   chat: "Chat",
   configuracao: "Configuração",
   sdlc: "Configuração SDLC",
+  skills: "Skills",
   demandas: "Demandas",
   demanda: "Demanda",
 };

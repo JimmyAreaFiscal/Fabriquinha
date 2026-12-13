@@ -38,7 +38,7 @@ export {
   type TrabalhoVivo,
   MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
-export { evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
+export { anexosDeTexto, evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";
 export {
@@ -52,6 +52,7 @@ export {
   instalarSkillDaPasta,
   instalarSkillDoGit,
   lerAtribuicaoGravadaDaEtapa,
+  lerDescricaoDaSkillDoGitEmCache,
   lerSkillDaPasta,
   lerSkillInstalada,
   lerSkillsEmbutidas,
@@ -66,6 +67,7 @@ export {
   type SkillEmbutida,
 } from "./skills/publico.ts";
 export {
+  type MetricasDaPersona,
   type MetricasDoProcesso,
   type OrigemDosFatos,
   type ParteDoFato,

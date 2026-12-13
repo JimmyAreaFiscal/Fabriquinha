@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { exigirGit, naFilaDaPasta } from "../../../repositorio/publico.ts";
+import { lerCabecalhoDoSkillMd } from "../nucleo/skill.ts";
 import { copiarSkillDaPasta, type SkillLidaDaPasta } from "./origem_pasta.ts";
 
 /** Onde a skill está num repositório Git: a URL, a ref (branch, tag ou commit) e a pasta da skill dentro dele. */
@@ -31,6 +32,12 @@ function exigirOrigemSegura({ url, ref, caminho }: OrigemGitDaSkill): string {
   }
   return caminhoNormalizado;
 }
+
+const pastaDoCacheDoRepositorio = (raiz: string, url: string): string =>
+  join(raiz, "skills", "git", createHash("sha256").update(url).digest("hex").slice(0, 16));
+
+const caminhoDoSkillMdNoRepositorio = (caminho: string): string =>
+  caminho === "." ? "SKILL.md" : `${caminho}/SKILL.md`;
 
 async function tentarGit(pastaDoCache: string, ...args: string[]): Promise<string | undefined> {
   return exigirGit(pastaDoCache, ...args).then(
@@ -66,7 +73,7 @@ async function copiarSkillDoCommit(
   caminho: string,
   destino: string,
 ): Promise<SkillLidaDaPasta> {
-  const caminhoDoSkillMd = caminho === "." ? "SKILL.md" : `${caminho}/SKILL.md`;
+  const caminhoDoSkillMd = caminhoDoSkillMdNoRepositorio(caminho);
   if ((await tentarGit(pastaDoCache, "cat-file", "-e", `${commit}:${caminhoDoSkillMd}`)) === undefined) {
     throw new ErroDeRegra(`SKILL.md não encontrado em ${caminho}`);
   }
@@ -97,7 +104,7 @@ export async function extrairSkillDoGit(
   commitFixo?: string,
 ): Promise<SkillExtraidaDoGit> {
   const caminho = exigirOrigemSegura(origem);
-  const pastaDoCache = join(raiz, "skills", "git", createHash("sha256").update(origem.url).digest("hex").slice(0, 16));
+  const pastaDoCache = pastaDoCacheDoRepositorio(raiz, origem.url);
   return naFilaDaPasta(pastaDoCache, async () => {
     await prepararCache(pastaDoCache);
     const commitFixoJaNoCache =
@@ -112,5 +119,27 @@ export async function extrairSkillDoGit(
         : { commit: commitFixo, refCongelada: true };
     const skill = await copiarSkillDoCommit(pastaDoCache, commit, caminho, destino);
     return { ...skill, commit, refCongelada };
+  });
+}
+
+/**
+ * A `description` do `SKILL.md` da skill Git no `commit` já resolvido, lida só do cache em `<raiz>/skills/git/`: não
+ * clona nem busca. `null` se o cache, o caminho, o commit ou o `SKILL.md` não existirem ou o cabeçalho for inválido.
+ */
+export async function lerDescricaoDaSkillDoGitEmCache(
+  raiz: string,
+  origem: OrigemGitDaSkill,
+  commit: string,
+): Promise<string | null> {
+  const pastaDoCache = pastaDoCacheDoRepositorio(raiz, origem.url);
+  if (!existsSync(join(pastaDoCache, "HEAD"))) return null;
+  return naFilaDaPasta(pastaDoCache, async () => {
+    try {
+      const caminhoDoSkillMd = caminhoDoSkillMdNoRepositorio(exigirOrigemSegura(origem));
+      const conteudo = await exigirGit(pastaDoCache, "show", `${commit}:${caminhoDoSkillMd}`);
+      return lerCabecalhoDoSkillMd(conteudo).description;
+    } catch {
+      return null;
+    }
   });
 }

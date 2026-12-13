@@ -5,7 +5,6 @@ import { EtapaTicket } from "../catalogo.ts";
 
 const [E, A, F] = ["externo", "agente", "fabriquinha"];
 const [TE, TF, TS] = ["todos_comandos_exit_zero", "todas_fitness_passam", "sem_issue_aberta_arquivos_alterados"];
-// [etapa, tipo, produtor, obrigatória, dono, regra]
 const TABELA = [
   ["entender_e_desenhar", "criterios_aceite", E, true, "demanda", null],
   ["entender_e_desenhar", "desenho_solucao", E, true, "demanda", null],
@@ -26,6 +25,7 @@ const TABELA = [
   ["encerrar_rodada", "relatorio_produtividade", F, true, "ticket", null],
   ["encerrar_rodada", "pr_aberto", F, true, "ticket", null],
   ["encerrar_rodada", "video_demonstracao", A, false, "ticket", null],
+  ["revisar_demanda", "arquivos_alterados", F, false, "ticket", null],
   ["revisar_demanda", "matriz_fitness", F, true, "ticket", null],
   ["revisar_demanda", "comprovacao_criterios", A, true, "ticket", "criterios_demanda_atendidos"],
   ["revisar_demanda", "testes_estresse", A, true, "ticket", null],

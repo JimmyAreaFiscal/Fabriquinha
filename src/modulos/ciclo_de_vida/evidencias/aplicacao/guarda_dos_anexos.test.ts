@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   truncateSync,
   writeFileSync,
@@ -19,7 +20,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido, lerArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { schemaDoTipo } from "../nucleo/formatos.ts";
 import type { TipoEvidencia } from "../../etapas/publico.ts";
@@ -102,6 +103,69 @@ test("guarda os anexos por conteúdo, com nome, classe e tamanho", async () => {
     { nome: "erro.log", mime: "text/plain; charset=utf-8", sha256: sha("Error: timeout\n"), bytes: 15 },
   ]);
   assert.deepEqual(readFileSync(caminhoArquivo(c.banco, sha(WEBM))), WEBM);
+  c.banco.close();
+});
+
+test("CA-1: o texto é guardado só como <sha256>.zst, menor que o original e com o hash do original", async () => {
+  const c = cenario();
+  const log = "linha de log repetida\n".repeat(MiB / 22 + 1).slice(0, MiB);
+  const [guardado] = await submeter(c, "comportamento", [
+    c.arquivo(c.worktree, "grande.log", log),
+    c.arquivo(c.saida, "tela.webm", WEBM),
+  ]);
+  assert.deepEqual(guardado, { nome: "grande.log", mime: "text/plain; charset=utf-8", sha256: sha(log), bytes: MiB });
+  assert.equal(existsSync(caminhoArquivo(c.banco, sha(log))), false);
+  assert.ok(statSync(caminhoArquivoComprimido(c.banco, sha(log))).size < MiB);
+  assert.equal(caminhoArquivoComprimido(c.banco, sha(log)), `${caminhoArquivo(c.banco, sha(log))}.zst`);
+  assert.equal(lerArquivo(c.banco, sha(log)).toString(), log);
+  assert.deepEqual(
+    readdirSync(join(c.raiz, "arquivos")).filter((nome) => nome.startsWith(".tmp-")),
+    [],
+  );
+  c.banco.close();
+});
+
+test("CA-1: o HTML também é guardado comprimido", async () => {
+  const c = cenario();
+  await submeter(c, "prototipo", [c.arquivo(c.worktree, "p.html", HTML), c.arquivo(c.saida, "tela.png", PNG)]);
+  assert.equal(existsSync(caminhoArquivo(c.banco, sha(HTML))), false);
+  assert.equal(lerArquivo(c.banco, sha(HTML)).toString(), HTML);
+  c.banco.close();
+});
+
+test("CA-3: imagem e vídeo ficam crus, com o tamanho dos originais", async () => {
+  const c = cenario();
+  await submeter(c, "prototipo", [
+    c.arquivo(c.saida, "tela.png", PNG),
+    c.arquivo(c.saida, "tela.webm", WEBM),
+    c.arquivo(c.worktree, "p.html", HTML),
+  ]);
+  assert.equal(statSync(caminhoArquivo(c.banco, sha(PNG))).size, PNG.length);
+  assert.equal(statSync(caminhoArquivo(c.banco, sha(WEBM))).size, WEBM.length);
+  assert.equal(existsSync(caminhoArquivoComprimido(c.banco, sha(PNG))), false);
+  assert.equal(existsSync(caminhoArquivoComprimido(c.banco, sha(WEBM))), false);
+  c.banco.close();
+});
+
+test("CA-4: o mesmo texto em duas evidências deixa um único <sha256>.zst", async () => {
+  const c = cenario();
+  await submeter(c, "comportamento", [c.arquivo(c.worktree, "a.log", "igual\n"), c.arquivo(c.saida, "v.webm", WEBM)]);
+  const comprimido = caminhoArquivoComprimido(c.banco, sha("igual\n"));
+  const antes = statSync(comprimido);
+  await submeter(c, "comportamento", [c.arquivo(c.worktree, "b.log", "igual\n"), c.arquivo(c.saida, "v.webm", WEBM)]);
+  assert.equal(statSync(comprimido).ino, antes.ino);
+  assert.deepEqual(readdirSync(join(comprimido, "..")), [`${sha("igual\n")}.zst`]);
+  c.banco.close();
+});
+
+test("texto já guardado cru não é guardado de novo comprimido", async () => {
+  const c = cenario();
+  const cru = caminhoArquivo(c.banco, sha("antigo\n"));
+  mkdirSync(join(cru, ".."), { recursive: true });
+  writeFileSync(cru, "antigo\n");
+  await submeter(c, "comportamento", [c.arquivo(c.worktree, "a.log", "antigo\n"), c.arquivo(c.saida, "v.webm", WEBM)]);
+  assert.equal(existsSync(caminhoArquivoComprimido(c.banco, sha("antigo\n"))), false);
+  assert.equal(lerArquivo(c.banco, sha("antigo\n")).toString(), "antigo\n");
   c.banco.close();
 });
 
@@ -273,7 +337,7 @@ async function corrida(
         const [anexo] = await submeter(c, "comportamento", [join(c.worktree, "x.txt")]);
         assert.ok(anexo);
         desfecho = guardado({
-          conteudo: readFileSync(caminhoArquivo(c.banco, anexo.sha256), "utf8"),
+          conteudo: lerArquivo(c.banco, anexo.sha256).toString(),
           mime: anexo.mime,
         });
       } catch (error_) {
@@ -328,10 +392,11 @@ while (true) {
   const aceitos = [linkRejeitado, `${TEXTO} inocente\n`];
   if (process.platform === "win32") {
     const foraDaOrigem = `ErroDeRegra: ${join(c.worktree, "x.txt")} está fora `;
+    const sumiuNaTrocaAtomica = `ErroDeRegra: ${join(c.worktree, "x.txt")} não existe (confira o caminho do arquivo)`;
     const recusaDoSistemaDeArquivos = /^Error: (EPERM|EBUSY|EACCES|UNKNOWN):/;
     for (const desfecho of desfechos.keys()) {
       const desfechoPermitido =
-        [...aceitos, trocaDetectada].includes(desfecho) ||
+        [...aceitos, trocaDetectada, sumiuNaTrocaAtomica].includes(desfecho) ||
         desfecho.startsWith(foraDaOrigem) ||
         recusaDoSistemaDeArquivos.test(desfecho);
       assert.ok(desfechoPermitido, desfecho);
@@ -478,7 +543,7 @@ test("enviados: anexo da worktree e da saída, pelo caminho do Ambiente, são gu
       { nome: "erro.log", mime: TEXTO, sha256: sha("Error: timeout\n"), bytes: 15 },
     ],
   );
-  assert.equal(readFileSync(caminhoArquivo(c.banco, sha("tudo certo\n")), "utf8"), "tudo certo\n");
+  assert.equal(lerArquivo(c.banco, sha("tudo certo\n")).toString(), "tudo certo\n");
   c.banco.close();
 });
 

@@ -1,5 +1,5 @@
 /**
- * Os oito comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
+ * Os sete comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
  * e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
  */
 import { createHash } from "node:crypto";
@@ -59,16 +59,19 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
   {
     nome: "revisao decidir",
     posicionais: ["I-<n>.T<m>", "aprovar|reprovar"],
-    opcoesDeUso: "[--motivo <texto>] [--correcoes <json|->] [--plano <json|->]",
+    opcoesDeUso:
+      "[--motivo <texto>] [--correcoes <json|->] [--plano <json|->] [--defeitos <json|->] [--conferencia <json|->]",
     argumentos: {
       options: {
         motivo: { type: "string" },
         correcoes: { type: "string" },
         plano: { type: "string" },
+        defeitos: { type: "string" },
+        conferencia: { type: "string" },
       },
     },
     executar: async ({ posicionais, opcoes }, api, stdin) => {
-      const lerOpcao = async (opcao: "correcoes" | "plano") =>
+      const lerOpcao = async (opcao: "correcoes" | "plano" | "defeitos" | "conferencia") =>
         opcoes[opcao] === undefined ? undefined : lerJsonDoArquivo(String(opcoes[opcao]), stdin, `--${opcao}`);
       const pedido: PedidoRevisaoDecidir = {
         ticket: String(posicionais[0]),
@@ -76,6 +79,8 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
         motivo: opcoes.motivo as string | undefined,
         correcoes: await lerOpcao("correcoes"),
         plano: await lerOpcao("plano"),
+        defeitos: await lerOpcao("defeitos"),
+        conferencia: await lerOpcao("conferencia"),
       };
       return api.post(caminhoDaApi("revisoes"), pedido);
     },

@@ -1,4 +1,9 @@
-import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import {
+  type DefinicaoDaEtapa,
+  evidenciaExigida,
+  EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
+} from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_REVISAR_DEMANDA = {
   nome: "revisar_demanda",
@@ -7,6 +12,7 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
   fase: "encerramento",
   executor: "agente_autonomo",
   evidencias: [
+    evidenciaExigida("revisar_demanda", "arquivos_alterados", "fabriquinha", false),
     evidenciaExigida("revisar_demanda", "matriz_fitness", "fabriquinha"),
     evidenciaExigida("revisar_demanda", "comprovacao_criterios", "agente", true, "criterios_demanda_atendidos"),
     evidenciaExigida("revisar_demanda", "testes_estresse", "agente"),
@@ -17,6 +23,7 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
   capacidades: {
     skills: ["artefato-comprovacao-criterios", "artefato-testes-estresse", "artefato-analise-seguranca"],
     extensoes: EXTENSOES_DO_AGENTE,
+    ferramentas: FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
   },
   exibicao: {
     rotulo: "Revisão da demanda",
@@ -38,4 +45,5 @@ export const DEFINICAO_DO_REVISAR_DEMANDA = {
     esperaEmEstadoProprio: false,
     reprovadoVaiPara: "em_execucao",
   },
+  papel: "revisa_a_demanda",
 } as const satisfies DefinicaoDaEtapa;

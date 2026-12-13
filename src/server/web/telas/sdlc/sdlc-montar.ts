@@ -1,11 +1,17 @@
-// Configuração SDLC do projeto no DOM: lê a API, desenha com as funções puras de sdlc.ts, Adicionar e Remover sem
-// rede, Salvar com os erros do 422 ao lado dos campos. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
+/**
+ * Configuração SDLC do projeto no DOM: lê a API, desenha com as funções puras de sdlc.ts, Adicionar e Remover sem
+ * rede, Salvar com os erros do 422 ao lado dos campos. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
+ */
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import type { ConfiguracaoSdlcDoProjeto } from "../../../system/api/contrato/sdlc.ts";
+import type { SkillDoCatalogo } from "../../../system/api/contrato/skills.ts";
+import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { api, ErroDaApi, mostrarErro } from "../../dom.ts";
+import { colunasDaGrade } from "../skills/skills.ts";
 import {
   adicionar,
   CAMPOS_DO_PROJETO,
+  corpoDoAjusteDeSkills,
   doProjeto,
   type Estado,
   errosDoServidor,
@@ -16,6 +22,8 @@ import {
   type Linha,
   paraProjeto,
   remover,
+  skillsPorEtapa,
+  type SkillsDoProjetoPorEtapa,
   vazio,
 } from "./sdlc.ts";
 
@@ -51,6 +59,47 @@ export async function montarSdlc(main: HTMLElement, params: Parametros, signal: 
     { signal },
   );
   const rascunho = doProjeto(configuracao, cursor_commit_humano);
+  const caminhoDasSkills = `/api/projects/${encodeURIComponent(nome)}/skills`;
+  const [catalogo, skillsDoProjeto] = await Promise.all([
+    api<SkillDoCatalogo[]>("/api/skills", { signal }),
+    api<{ etapas: SkillsDoProjetoPorEtapa }>(caminhoDasSkills, { signal }),
+  ]);
+  const skills = catalogo.map(({ nome: skill, origem }) => ({ nome: skill, embutida: origem.tipo === "embutida" }));
+  const etapas = colunasDaGrade(etapasDoSdlc().etapas);
+  const secaoDeSkills = document.createElement("div");
+  secaoDeSkills.innerHTML = skillsPorEtapa(skills, etapas, skillsDoProjeto.etapas);
+  secaoDeSkills.addEventListener("submit", (evento) => {
+    evento.preventDefault();
+    const form = secaoDeSkills.querySelector<HTMLFormElement>("[data-skills-projeto]");
+    if (!form) return;
+    const marcas = [...form.querySelectorAll<HTMLInputElement>("input[data-skill]:not(:disabled)")].map((caixa) => ({
+      skill: caixa.dataset.skill ?? "",
+      etapa: caixa.dataset.etapa ?? "",
+      marcada: caixa.checked,
+      herdada: caixa.dataset.herdada === "true",
+    }));
+    api<{ etapas: SkillsDoProjetoPorEtapa }>(caminhoDasSkills, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corpoDoAjusteDeSkills(etapas, marcas)),
+    })
+      .then((r) => {
+        if (!signal.aborted) secaoDeSkills.innerHTML = skillsPorEtapa(skills, etapas, r.etapas, { salvo: true });
+      })
+      .catch((error_: unknown) => {
+        if (signal.aborted) return;
+        if (!(error_ instanceof ErroDaApi) || error_.status === 401) {
+          mostrarErro(error_);
+          return;
+        }
+        form.querySelector(".falha")?.remove();
+        const falha = document.createElement("span");
+        falha.className = "msg-erro falha";
+        falha.setAttribute("role", "alert");
+        falha.textContent = error_.message;
+        form.querySelector(".rodape-form")?.prepend(falha);
+      });
+  });
 
   const desenhar = (
     estado: Estado,
@@ -58,6 +107,7 @@ export async function montarSdlc(main: HTMLElement, params: Parametros, signal: 
     extra: { falha?: string; salvo?: boolean } = {},
   ) => {
     main.innerHTML = formulario(nome, estado, { erros, ...extra });
+    main.append(secaoDeSkills);
     const form = main.querySelector<HTMLFormElement>("[data-sdlc]");
     if (!form) return;
     form.addEventListener("click", (evento) => {
@@ -69,7 +119,6 @@ export async function montarSdlc(main: HTMLElement, params: Parametros, signal: 
       } else if (linha) {
         const secao = linha.closest<HTMLElement>("[data-grupo]");
         const indice = [...(secao?.querySelectorAll("[data-linha]") ?? [])].indexOf(linha);
-        // Os índices dos erros mudam com a linha removida: eles somem até o próximo envio.
         desenhar(remover(ler(form), secao?.dataset.grupo as GrupoDeLista, indice));
       }
     });
@@ -105,6 +154,7 @@ export async function montarSdlc(main: HTMLElement, params: Parametros, signal: 
     return;
   }
   main.innerHTML = vazio(nome);
+  main.append(secaoDeSkills);
   main.querySelector("[data-criar]")?.addEventListener("click", () => {
     desenhar(estadoInicial(rascunho));
   });

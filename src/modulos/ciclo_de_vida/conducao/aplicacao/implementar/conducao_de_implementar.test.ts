@@ -1,6 +1,6 @@
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Despacho, situacaoDeUmaDemanda } from "../../../despacho/publico.ts";
@@ -89,17 +89,45 @@ test("a rodada só avança com a última implementação concluída", async () =
   assert.equal(ultima.ag().rodadas[0]?.estado, "revisar_rodada");
 });
 
-test("CA-6: a primeira reprovação técnica devolve ao agente com o relatório e o fim do log", async () => {
+const reprovadaPorComando = (
+  tipo: (typeof TIPOS)[number],
+  logs: { nome: string; texto: string }[],
+  comandos: string[],
+) => ({
+  ...verif(tipo, false),
+  falhas: comandos.map((comando, i) => ({
+    classe: "tecnica" as const,
+    motivo: `${comando} saiu com código 1`,
+    comando,
+    log: logs[i]?.nome,
+  })),
+  logs,
+});
+
+const instrucaoDaDevolucao = (c: CenarioDeImplementacao) => c.status(1)?.instrucao ?? "";
+
+const SPEC_QUE_FALHA = [
+  "✖ failing tests:",
+  "",
+  "test at src/x.test.ts:12:3",
+  "✖ confere o total (1.2ms)",
+  "  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal",
+  "      at Test.run (node:internal/test_runner/test:1047:25)",
+  "ℹ tests 1",
+].join("\n");
+
+test("CA-1 e CA-6: a reprovação traz o que falhou, nunca o log do que passou, e o fim do log de formato desconhecido", async () => {
   const c = await cenarioDeImplementacao();
-  await conduzir(
-    c,
-    1,
-    coletor([verif("execucao_testes", false, "npm test saiu com código 1"), ...todas(true).slice(1)]),
-  );
-  const t = c.status(1);
-  assert.deepEqual([t?.estado, c.reprovacoes(1)], ["aberto", 1]);
-  assert.match(t?.instrucao ?? "", /^- execucao_testes: npm test saiu com código 1\n\na+FIM$/);
-  assert.equal(t?.instrucao?.split("\n\n")[1]?.length, 2000);
+  const desconhecido = { nome: "teste-back.log", texto: "x".repeat(3000) + "FIM" };
+  const passou = { nome: "e2e-back.log", texto: "98 passed" };
+  const registro = reprovadaPorComando("execucao_testes", [desconhecido, passou], ["cargo test"]);
+  await conduzir(c, 1, coletor([registro, ...todas(true).slice(1)]));
+  const [cabecalho, fimDoLog] = instrucaoDaDevolucao(c).split("\n");
+  assert.equal(cabecalho, "- execucao_testes: cargo test saiu com código 1");
+  assert.equal(fimDoLog?.length, 2000);
+  assert.match(fimDoLog, /x+FIM$/);
+  assert.doesNotMatch(instrucaoDaDevolucao(c), /98 passed/);
+  assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["aberto", 1]);
   assert.deepEqual(c.commits(), []);
   assert.deepEqual(c.evidencias(1), ["matriz_fitness", "relatorio_sonar"]);
   const [reprovacao] = c.ag().tentativas.filter((x) => x.resultado?.tipo === "reprovacao");
@@ -111,10 +139,15 @@ test("CA-6: a primeira reprovação técnica devolve ao agente com o relatório 
 
 test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, na persona da execução", async () => {
   const c = await cenarioDeImplementacao();
+  const enorme = `test at src/g.test.ts:1:1\n✖ gigante\n${"y".repeat(5000)}`;
+  const texto = ["✖ failing tests:", "", enorme, "ℹ tests 1"].join("\n");
   await conduzir(
     c,
     1,
-    coletor([verif("execucao_testes", false, "npm test saiu com código 1"), ...todas(true).slice(1)]),
+    coletor([
+      reprovadaPorComando("execucao_testes", [{ nome: "g.log", texto }], ["npm test"]),
+      ...todas(true).slice(1),
+    ]),
   );
   const entradas = listarEntradasDaPersona(c.banco, 1);
   assert.equal(entradas.length, 1);
@@ -124,7 +157,9 @@ test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, n
     ["reprovacao_tecnica", DEMANDA, 1, 1, undefined],
   );
   assert.equal(entrada.texto.length, 2000);
-  assert.ok(entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\n\n"));
+  assert.ok(
+    entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\ntest at src/g.test.ts:1:1\n✖ gigante\n"),
+  );
   assert.equal(
     entrada.execucao_id,
     c.banco.prepare("SELECT id FROM processo_do_trabalho WHERE persona_id = 1").get()?.id,
@@ -142,6 +177,89 @@ test("a reprovação técnica da execução anterior às personas não vira entr
   await conduzir(c, 1, semPersona);
   assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["aberto", 1]);
   assert.equal(c.banco.prepare("SELECT COUNT(*) AS n FROM entrada_memoria_persona").get()?.n, 0);
+});
+
+test("CA-1: o bloco do reporter spec vem sem a pilha interna do node, sem o log do E2E que passou", async () => {
+  const c = await cenarioDeImplementacao();
+  const registro = reprovadaPorComando(
+    "execucao_testes",
+    [
+      { nome: "teste-back.log", texto: SPEC_QUE_FALHA },
+      { nome: "e2e-back.log", texto: "98 passed" },
+    ],
+    ["npm run check"],
+  );
+  await conduzir(c, 1, coletor([registro, ...todas(true).slice(1)]));
+  const instrucao = instrucaoDaDevolucao(c);
+  assert.match(instrucao, /test at src\/x\.test\.ts:12:3\n✖ confere o total/);
+  assert.match(instrucao, /AssertionError/);
+  assert.doesNotMatch(instrucao, /node:internal|98 passed/);
+});
+
+test("CA-7: com 200 falhas o motivo do comando cabe em 3.000 caracteres e conta as que ficaram de fora", async () => {
+  const c = await cenarioDeImplementacao();
+  const falhas = Array.from(
+    { length: 200 },
+    (_, i) => `test at src/t${String(i)}.test.ts:1:1\n✖ caso ${String(i)}\n  AssertionError`,
+  );
+  const texto = ["✖ failing tests:", "", ...falhas, "ℹ tests 200"].join("\n");
+  await conduzir(
+    c,
+    1,
+    coletor([
+      reprovadaPorComando("execucao_testes", [{ nome: "t.log", texto }], ["npm test"]),
+      ...todas(true).slice(1),
+    ]),
+  );
+  const instrucao = instrucaoDaDevolucao(c);
+  const incluidas = instrucao.match(/^test at /gm)?.length ?? 0;
+  assert.ok(instrucao.length <= 3000);
+  assert.ok(incluidas > 0 && incluidas < 200);
+  assert.ok(instrucao.endsWith(`e mais ${String(200 - incluidas)} falhas: veja o log completo`));
+});
+
+test("a falha sem log, a de infraestrutura e a única falha enorme também têm motivo e ficam no limite", async () => {
+  const c = await cenarioDeImplementacao();
+  const enorme = `test at src/g.test.ts:1:1\n✖ gigante\n${"y".repeat(5000)}`;
+  const registro = {
+    ...reprovadaPorComando(
+      "execucao_testes",
+      [{ nome: "g.log", texto: ["✖ failing tests:", "", enorme, "ℹ tests 1"].join("\n") }],
+      ["npm test", "sem log"],
+    ),
+  };
+  registro.falhas[1] = { classe: "tecnica", motivo: "sem log saiu com código 2", comando: "sem log", log: undefined };
+  const infra = { classe: "infraestrutura" as const, causa: "servico_externo_inacessivel" as const, motivo: "rede" };
+  await conduzir(c, 1, coletor([{ ...registro, falhas: [...registro.falhas, infra] }, ...todas(true).slice(1)]));
+  const [comEnorme, semLog, deInfraestrutura] = instrucaoDaDevolucao(c).split("\n\n");
+  assert.equal(comEnorme?.length, 3000);
+  assert.equal(semLog, "- execucao_testes: sem log saiu com código 2");
+  assert.equal(deInfraestrutura, "- execucao_testes: rede");
+});
+
+test("CA-9: a pasta de logs guarda só os comandos que falharam na última devolução, e CA-10: some ao concluir", async () => {
+  const c = await cenarioDeImplementacao();
+  const pasta = join(c.c.raiz, "devolucoes", "I-1", "T1");
+  const check = { nome: "teste-back.log", texto: "log inteiro do check" };
+  const e2e = { nome: "e2e-back.log", texto: "log inteiro do e2e" };
+  await conduzir(
+    c,
+    1,
+    coletor([reprovadaPorComando("execucao_testes", [check, e2e], ["npm run check"]), ...todas(true).slice(1)]),
+  );
+  assert.deepEqual(readdirSync(pasta), ["teste-back.log"]);
+  assert.equal(readFileSync(join(pasta, "teste-back.log"), "utf8"), check.texto);
+
+  await conduzir(
+    c,
+    1,
+    coletor([reprovadaPorComando("execucao_testes", [e2e], ["npm run e2e"]), ...todas(true).slice(1)]),
+  );
+  assert.deepEqual(readdirSync(pasta), ["e2e-back.log"]);
+
+  await conduzir(c, 1, coletor(todas(true)));
+  assert.equal(c.status(1)?.estado, "concluido");
+  assert.equal(existsSync(pasta), false);
 });
 
 test("CA-7 e CA-8: na terceira reprovação o ticket falha e bloqueia a rodada até a reabertura", async () => {

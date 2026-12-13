@@ -1,5 +1,7 @@
-// Configuração SDLC do projeto (comparacao-sdlc §7.1) como funções puras: o `Estado` do formulário em texto, a
-// conversão de ida e volta com o contrato `Projeto` e o HTML dos grupos. O DOM e a rede ficam em sdlc-montar.ts.
+/**
+ * Configuração SDLC do projeto (comparacao-sdlc §7.1) como funções puras: o `Estado` do formulário em texto, a
+ * conversão de ida e volta com o contrato `Projeto` e o HTML dos grupos. O DOM e a rede ficam em sdlc-montar.ts.
+ */
 import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import { type Erros, errosDoZod, idDe, marca } from "../configuracao/configuracao.ts";
@@ -205,4 +207,87 @@ export function formulario(nome: string, e: Estado, { erros, falha, salvo }: Opc
     contagem;
   const corpo = [projeto(e, erros), ...GRUPOS.map((g) => lista(g, e, erros))].join("");
   return `${cabecalho(nome)}<form class="form painel-config superficie" data-sdlc novalidate>${corpo}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form>`;
+}
+
+interface SkillsDaEtapaNoProjeto {
+  herdadas: readonly string[];
+  acrescentar: readonly string[];
+  retirar: readonly string[];
+  efetivas: readonly string[];
+}
+
+export type SkillsDoProjetoPorEtapa = Partial<Record<string, SkillsDaEtapaNoProjeto>>;
+
+interface SkillParaAtribuir {
+  nome: string;
+  embutida: boolean;
+}
+
+interface EtapaParaAtribuir {
+  nome: string;
+  rotulo: string;
+}
+
+interface MarcaDaSkillNaEtapa {
+  skill: string;
+  etapa: string;
+  marcada: boolean;
+  herdada: boolean;
+}
+
+const DICA_DA_SKILL_EMBUTIDA = "embutida e obrigatória";
+
+function situacaoDaSkillNaEtapa(embutida: boolean, herdada: boolean, marcada: boolean): string {
+  if (embutida) return marcada ? DICA_DA_SKILL_EMBUTIDA : "";
+  if (herdada) return marcada ? "herdada do padrão global" : "retirada";
+  return marcada ? "acrescentada" : "";
+}
+
+function skillNaEtapa(
+  skill: SkillParaAtribuir,
+  etapa: string,
+  skillsDaEtapa: SkillsDaEtapaNoProjeto | undefined,
+): string {
+  const herdada = skillsDaEtapa?.herdadas.includes(skill.nome) ?? false;
+  const marcada = skillsDaEtapa?.efetivas.includes(skill.nome) ?? false;
+  const nome = escapar(skill.nome);
+  const situacao = situacaoDaSkillNaEtapa(skill.embutida, herdada, marcada);
+  const dica = skill.embutida && marcada ? ` title="${DICA_DA_SKILL_EMBUTIDA}"` : "";
+  const controle = `<input type="checkbox" data-skill="${nome}" data-etapa="${escapar(etapa)}" data-herdada="${String(herdada)}" aria-label="${nome} em ${escapar(etapa)}"${marcada ? " checked" : ""}${skill.embutida ? " disabled" : ""}${dica}>`;
+  return `<li data-situacao="${escapar(situacao)}"${dica}><label>${controle} <span class="mono">${nome}</span></label> <span class="ajuda">${escapar(situacao)}</span></li>`;
+}
+
+/** O grupo Skills por etapa: cada skill do catálogo por etapa, marcada se efetiva, com a origem da marca (padrão global, acréscimo ou retirada). */
+export function skillsPorEtapa(
+  skills: readonly SkillParaAtribuir[],
+  etapas: readonly EtapaParaAtribuir[],
+  skillsDoProjeto: SkillsDoProjetoPorEtapa,
+  { salvo }: { salvo?: boolean } = {},
+): string {
+  const blocos = etapas.map(
+    ({ nome, rotulo }) =>
+      `<div data-etapa-skills="${escapar(nome)}"><h4>${escapar(rotulo)} <span class="nota mono">${escapar(nome)}</span></h4><ul>${skills.map((skill) => skillNaEtapa(skill, nome, skillsDoProjeto[nome])).join("")}</ul></div>`,
+  );
+  const rodape = salvo ? '<span class="ajuda" role="status">Skills salvas.</span>' : "";
+  return `<section data-secao="skills-projeto" aria-label="Skills por etapa"><form class="form superficie" data-skills-projeto novalidate><h3>Skills por etapa <span class="nota">· o que vem do padrão global, o que este projeto acrescenta e o que retira</span></h3>${blocos.join("")}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form></section>`;
+}
+
+/** O corpo do `PUT /api/projects/:projeto/skills`: toda etapa entra, mesmo sem ajuste, para o ajuste desfeito ser gravado. */
+export function corpoDoAjusteDeSkills(
+  etapas: readonly EtapaParaAtribuir[],
+  marcas: readonly MarcaDaSkillNaEtapa[],
+): { etapas: Record<string, { acrescentar: string[]; retirar: string[] }> } {
+  const nomesCom = (etapa: string, aplica: (m: MarcaDaSkillNaEtapa) => boolean): string[] =>
+    marcas.filter((m) => m.etapa === etapa && aplica(m)).map((m) => m.skill);
+  return {
+    etapas: Object.fromEntries(
+      etapas.map(({ nome }) => [
+        nome,
+        {
+          acrescentar: nomesCom(nome, (m) => m.marcada && !m.herdada),
+          retirar: nomesCom(nome, (m) => !m.marcada && m.herdada),
+        },
+      ]),
+    ),
+  };
 }

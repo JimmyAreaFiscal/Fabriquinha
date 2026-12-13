@@ -3088,6 +3088,44 @@ svg.barras :not(.hit) {
   flex-direction: column;
   gap: var(--s-1);
 }
+.dm-defeitos ul,
+.dm-conferencia ul {
+  margin: var(--s-1) 0 0;
+  padding-left: var(--s-4);
+}
+.dm-caso-concreto {
+  color: var(--muted);
+}
+.dm-autoria,
+.dm-autoria-rodada {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+  align-items: baseline;
+}
+.dm-autor {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  align-items: baseline;
+}
+.selo-persona {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-xs);
+  font-weight: var(--w-strong);
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.selo-persona:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
 .dm-decisao-aprovado strong {
   color: var(--closed);
 }
@@ -4001,4 +4039,107 @@ svg.barras :not(.hit) {
 }
 .dialogo-pastas [hidden] {
   display: none;
+}
+.skills-grade {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+.skills-grade th,
+.skills-grade td {
+  padding: var(--s-2) var(--s-3);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+.skills-grade th:first-child,
+.skills-grade td:first-child {
+  text-align: left;
+}
+.skills-grade input:disabled {
+  cursor: not-allowed;
+}
+.skills-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.skills-editor textarea {
+  min-height: 320px;
+  padding: var(--s-3);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  resize: vertical;
+}
+.marca-herdada,
+.marca-embutida {
+  display: inline-block;
+  padding: 0 var(--s-2);
+  font-size: var(--fs-xs);
+  border-radius: var(--r-sm);
+}
+.marca-herdada {
+  color: var(--claimed);
+  background: var(--claimed-bg);
+}
+.marca-embutida {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.tabela-personas td {
+  white-space: nowrap;
+}
+.tabela-historico-da-persona td.corta {
+  max-width: 28ch;
+}
+.pagina form[data-persona] {
+  max-width: 56rem;
+}
+.dados-da-persona {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.dados-da-persona dt {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dados-da-persona pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.tabela-memoria td.corta {
+  max-width: 40ch;
+}
+.pagina form[data-memoria-editar],
+.pagina form[data-memoria-novo] {
+  max-width: 56rem;
+}
+.historico-da-memoria,
+.entradas-da-memoria {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+.versao-da-memoria {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+.historico-da-memoria pre,
+.entradas-da-memoria pre {
+  margin: var(--s-1) 0 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}
+.entradas-incorporadas {
+  margin-top: var(--s-4);
 }

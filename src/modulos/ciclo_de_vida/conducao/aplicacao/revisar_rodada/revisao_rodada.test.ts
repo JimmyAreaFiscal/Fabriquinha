@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { comandoQueEscreveTextoNaSaida, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
@@ -7,7 +7,7 @@ import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { reabrirTicket, motivoDaFalhaDoTicket, carregarDemanda } from "../../../processo/publico.ts";
 import { PREFIXO_TERCEIRA_REPROVACAO } from "../../../processo/nucleo/transicoes/transicoes_rodada.ts";
-import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import { commitarArquivo, rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import {
@@ -106,7 +106,7 @@ test("CA-4: uma linha por fitness, com o log como anexo e autor fabriquinha; reg
     anexos.map((a) => a.caminho),
     ["boa.log", "otima.log"],
   );
-  assert.match(readFileSync(caminhoArquivo(banco, String(anexos[1]?.sha256)), "utf8"), /certo/);
+  assert.match(lerArquivo(banco, String(anexos[1]?.sha256)).toString(), /certo/);
   assert.equal(evidencia(banco, "arquivos_alterados").length, 1);
   assert.deepEqual(evidencias[0]?.autor, FABRIQUINHA);
 });

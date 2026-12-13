@@ -30,6 +30,7 @@ import {
   iniciarExecucao,
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import { promptDaEtapa } from "../../apoio-testes/prompt_da_etapa.ts";
+import { lerArquivo } from "../../src/shared/armazenamento/arquivos.ts";
 import { raizDo } from "../../src/shared/armazenamento/banco.ts";
 import {
   abrirBancoDaFabriquinha,
@@ -111,6 +112,7 @@ const agregadoDoPrompt = {
     },
   ],
   dependencias_rodada: [],
+  versoes_plano: [],
   criterios_citados: [{ demanda_id: "I-206", rodada_id: 2, criterio_id: "CA-2" }],
   dependencias_ticket: [{ demanda_id: "I-206", ticket_id: 3, depende_ticket_id: 1 }],
   caminhos_ticket: [{ demanda_id: "I-206", ticket_id: 3, caminho: "src/a.ts" }],
@@ -333,7 +335,7 @@ for (const { servidor, ambientes } of [completo, semRevisao]) {
 const [anexoDaAula] = completo.banco.prepare("SELECT sha256 FROM arquivo_evidencia").all() as { sha256: string }[];
 if (!anexoDaAula) throw new Error("a aula não gravou anexo");
 const { sha256 } = anexoDaAula;
-gravarFoto("cli/aula.html", readFileSync(join(completo.raiz, "arquivos", sha256.slice(0, 2), sha256), "utf8"));
+gravarFoto("cli/aula.html", lerArquivo(completo.banco, sha256).toString());
 
 // 4. Os erros do PR criado fora da Fabriquinha, com um `gh` falso que lista um PR da branch.
 const pastaDoGh = join(temporaria, "bin");

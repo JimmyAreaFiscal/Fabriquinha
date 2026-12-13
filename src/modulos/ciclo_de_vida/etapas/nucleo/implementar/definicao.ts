@@ -2,6 +2,7 @@ import {
   type DefinicaoDaEtapa,
   evidenciasDeVerificacao,
   EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
   VERIFICACOES_DE_CODIGO,
 } from "../definicao/definicao_da_etapa.ts";
 
@@ -14,7 +15,7 @@ export const DEFINICAO_DO_IMPLEMENTAR = {
   evidencias: evidenciasDeVerificacao("implementar"),
   verificacoes: VERIFICACOES_DE_CODIGO,
   metricas: ["uso", "alteracoes_posteriores"],
-  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE },
+  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE, ferramentas: FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES },
   exibicao: {
     rotulo: "Implementação",
     acao: "Implementar",
@@ -28,5 +29,6 @@ export const DEFINICAO_DO_IMPLEMENTAR = {
     },
   },
   instrucao: new URL("implementar.md", import.meta.url),
+  papel: "implementa_a_rodada",
   devolveAoAgente: true,
 } as const satisfies DefinicaoDaEtapa;

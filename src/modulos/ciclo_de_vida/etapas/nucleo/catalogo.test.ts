@@ -78,6 +78,9 @@ test("cada papel do motor é de uma Etapa só, e as revisões são as Etapas cuj
   const papeis = Object.values(CATALOGO_DE_ETAPAS).flatMap((d) => (d.papel ? [[d.papel, d.nome] as const] : []));
   assert.deepEqual(Object.fromEntries(papeis), {
     planeja_a_demanda: "planejar",
+    implementa_a_rodada: "implementar",
+    revisa_a_rodada: "revisar_rodada",
+    revisa_a_demanda: "revisar_demanda",
     publica_o_pr_da_rodada: "encerrar_rodada",
     ajusta_o_pr_reprovado: "ajustar_resultado",
     integra_a_demanda: "encerrar_demanda",
@@ -102,4 +105,23 @@ test("o enum NomeGate tem os Gates que as Etapas declaram, um por Etapa, com os 
     "gate_revisao_demanda",
     "gate_revisao_rodada",
   ]);
+});
+
+test("cada etapa declara as ferramentas do agente dela, sem SubagentWorkflow nem steer_subagent", () => {
+  const basicas = ["read", "bash", "edit", "write", "perguntar"];
+  const comSubagentes = [...basicas, "Agent", "get_subagent_result"];
+  assert.deepEqual(
+    Object.fromEntries(Object.values(CATALOGO_DE_ETAPAS).map((d) => [d.nome, d.capacidades.ferramentas])),
+    {
+      entender_e_desenhar: [],
+      planejar: comSubagentes,
+      implementar: comSubagentes,
+      revisar_rodada: comSubagentes,
+      encerrar_rodada: basicas,
+      revisar_demanda: comSubagentes,
+      encerrar_demanda: [],
+      resolver_conflito: basicas,
+      ajustar_resultado: basicas,
+    },
+  );
 });
