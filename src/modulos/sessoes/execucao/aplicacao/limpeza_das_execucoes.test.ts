@@ -18,7 +18,7 @@ import {
   travarPastaContraEscrita,
 } from "../../../../../apoio-testes/pasta_travada.ts";
 import { pastaDaSaida, pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
-import { lerTextoTalvezComprimido } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
 import { comprimirLogsEPromptsDasExecucoes, removerSaidasDasExecucoes } from "./limpeza_das_execucoes.ts";
 
 const raiz = mkdtempSync(join(tmpdir(), "fabriquinha-limpeza-"));

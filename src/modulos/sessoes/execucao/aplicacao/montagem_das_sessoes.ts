@@ -24,6 +24,7 @@ import {
 } from "../armazenamento/respostas_automaticas.ts";
 import {
   apagarSessoesDasDemandas,
+  imagensCitadasPorConversas,
   contextoDaExecucao,
   execucoesAbertas,
   type FiltroDeSessoes,
@@ -117,8 +118,13 @@ export interface SessoesDeAgente {
   respostasAutomaticas(demanda: DemandaId): RespostaAutomaticaDaDemanda[];
   /** A métrica "uso": o Uso de cada execução do período e de cada sessão externa declarada das demandas. */
   metricas(pedido: PedidoDasMetricasDeUso): UsoPorContexto;
-  /** Apaga as sessões das `demandas`, as execuções e o Uso; devolve o que sobra no disco (execuções e conversas). */
-  esquecer(demandas: readonly DemandaId[]): { execucoes: IdDaExecucao[]; sessoes: string[] };
+  /**
+   * Apaga as sessões das `demandas`, as execuções e o Uso; devolve o que sobra no disco: as execuções, as conversas e as
+   * imagens que elas citavam (que outra conversa ainda pode citar: veja `imagensCitadas`).
+   */
+  esquecer(demandas: readonly DemandaId[]): { execucoes: IdDaExecucao[]; sessoes: string[]; imagens: string[] };
+  /** Dos `sha256s`, as imagens que alguma conversa guardada ainda cita. */
+  imagensCitadas(sha256s: readonly string[]): Set<string>;
   /** A parada do serviço: não lança pi novo, espera as execuções em curso e mata as que passam do limite. */
   parar(): Promise<void>;
 }
@@ -214,6 +220,7 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     respostasAutomaticas: (demanda) => respostasAutomaticasDaDemanda(banco, demanda),
     metricas: (pedido) => usoDasMetricas(banco, pedido),
     esquecer: (demandas) => apagarSessoesDasDemandas(banco, demandas),
+    imagensCitadas: (sha256s) => imagensCitadasPorConversas(banco, sha256s),
     async parar() {
       motor().marcarParada();
       motor().urlDaApi = undefined;

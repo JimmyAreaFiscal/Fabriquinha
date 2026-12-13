@@ -3,7 +3,7 @@
 // suas tabelas, na ordem das chaves estrangeiras: os commits, as sessões e o desenvolvimento das demandas do projeto e o
 // cursor da varredura dele; depois Demandas apaga as dependências, os pedidos, o cadastro e o disco.
 import type { DatabaseSync } from "node:sqlite";
-import type { CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { anexosCitadosPorEvidencia, type CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
@@ -18,7 +18,13 @@ export const removerProjetoComOQueDependeDele = (
   gestaoDeDemandas.removerProjeto(nome, (pedidos) => {
     const esquecerDesenvolvimento = cicloDeVida.esquecer(nome, pedidos);
     const removerWorktrees = montarRepositorio({ banco }).esquecer(gestaoDeDemandas.projeto(nome), pedidos);
-    const { execucoes, sessoes } = montarSessoesDeAgente({ banco }).esquecer(pedidos);
-    const anexosSemEvidencia = esquecerDesenvolvimento();
+    const sessoesDeAgente = montarSessoesDeAgente({ banco });
+    const { execucoes, sessoes, imagens } = sessoesDeAgente.esquecer(pedidos);
+    const candidatos = [...new Set([...esquecerDesenvolvimento(), ...imagens])];
+    const citadas = new Set([
+      ...anexosCitadosPorEvidencia(banco, candidatos),
+      ...sessoesDeAgente.imagensCitadas(candidatos),
+    ]);
+    const anexosSemEvidencia = candidatos.filter((sha256) => !citadas.has(sha256));
     return { execucoes, sessoes, anexosSemEvidencia, removerWorktrees };
   });

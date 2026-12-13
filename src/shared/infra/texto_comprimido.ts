@@ -43,7 +43,7 @@ function descomprimirConferindoOFechamento(comprimido: Buffer): Buffer {
   return conteudo;
 }
 
-function gravarSincronizado(caminho: string, conteudo: Buffer): void {
+export function gravarSincronizado(caminho: string, conteudo: Buffer): void {
   const fd = openSync(caminho, "w", 0o600);
   try {
     writeSync(fd, conteudo);

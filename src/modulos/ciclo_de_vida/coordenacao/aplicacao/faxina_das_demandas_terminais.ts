@@ -1,40 +1,54 @@
 /**
  * A faxina das demandas terminais (`concluida`, `cancelada` ou `arquivada`): uma varredura idempotente que, para cada
  * demanda sem o passo registrado, o executa e o registra. Os passos são `saida_removida`, que apaga a `saida/` das
- * execuções das sessões da demanda, e `log_e_prompt_comprimidos`, que comprime o `log` e o `prompt.md` delas e os logs
- * de operação da demanda. A pasta `arquivos/` e os `.json` de operação não são tocados.
+ * execuções das sessões da demanda, `log_e_prompt_comprimidos`, que comprime o `log` e o `prompt.md` delas e os logs
+ * de operação da demanda, e `transcripts_compactados`, que troca as imagens base64 da conversa de cada sessão por
+ * referências a `arquivos/` e comprime o transcript. Os `.json` de operação não são tocados.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { demandasSemOPassoDaFaxina, registrarPassoDaFaxina } from "../../despacho/publico.ts";
 import { demandasNosEstados, type EstadoDemanda } from "../../processo/publico.ts";
 import {
+  compactarConversasDasSessoes,
   comprimirLogsEPromptsDasExecucoes,
   removerSaidasDasExecucoes,
   type SessoesDeAgente,
 } from "../../../sessoes/publico.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
-import { comprimirArquivo } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { comprimirArquivo } from "../../../../shared/infra/texto_comprimido.ts";
 import { logsDeOperacaoDaDemanda } from "../../../../shared/infra/registro.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 
 const ESTADOS_TERMINAIS: readonly EstadoDemanda[] = ["concluida", "cancelada", "arquivada"];
 
+interface AlvoDaFaxina {
+  banco: DatabaseSync;
+  raiz: string;
+  demanda: string;
+  idsDasExecucoes: readonly string[];
+  idsDasSessoes: readonly string[];
+}
+
 interface PassoDaFaxina {
   nome: string;
-  executar(raiz: string, demanda: string, idsDasExecucoes: readonly string[]): Promise<number>;
+  executar(alvo: AlvoDaFaxina): Promise<number>;
 }
 
 const PASSOS: readonly PassoDaFaxina[] = [
-  { nome: "saida_removida", executar: (raiz, _demanda, ids) => removerSaidasDasExecucoes(raiz, ids) },
+  { nome: "saida_removida", executar: ({ raiz, idsDasExecucoes }) => removerSaidasDasExecucoes(raiz, idsDasExecucoes) },
   {
     nome: "log_e_prompt_comprimidos",
-    async executar(raiz, demanda, ids) {
-      const bytesDasExecucoes = await comprimirLogsEPromptsDasExecucoes(raiz, ids);
+    async executar({ raiz, demanda, idsDasExecucoes }) {
+      const bytesDasExecucoes = await comprimirLogsEPromptsDasExecucoes(raiz, idsDasExecucoes);
       return logsDeOperacaoDaDemanda(raiz, demanda).reduce(
         (soma, log) => soma + comprimirArquivo(log),
         bytesDasExecucoes,
       );
     },
+  },
+  {
+    nome: "transcripts_compactados",
+    executar: ({ banco, idsDasSessoes }) => Promise.resolve(compactarConversasDasSessoes(banco, idsDasSessoes)),
   },
 ];
 
@@ -67,12 +81,19 @@ export async function faxinaDasDemandasTerminais(
   const sessoesPorDemanda = Object.groupBy(sessoes.listar({ demandas: pendentes }), (sessao) => sessao.demanda_id);
   const raiz = raizDo(banco);
   for (const demanda of pendentes.filter((id) => !comExecucaoAberta.has(id))) {
-    const idsDasExecucoes = (sessoesPorDemanda[demanda] ?? []).flatMap((sessao) => sessao.execucoes.map((e) => e.id));
+    const sessoesDaDemanda = sessoesPorDemanda[demanda] ?? [];
+    const alvo = {
+      banco,
+      raiz,
+      demanda,
+      idsDasExecucoes: sessoesDaDemanda.flatMap((sessao) => sessao.execucoes.map((e) => e.id)),
+      idsDasSessoes: sessoesDaDemanda.map((sessao) => sessao.id),
+    };
     let limpa = true;
     for (const { passo, pendentes: daqueleParaFazer } of demandasPorPasso) {
       if (!daqueleParaFazer.has(demanda)) continue;
       try {
-        const bytes = await passo.executar(raiz, demanda, idsDasExecucoes);
+        const bytes = await passo.executar(alvo);
         resultado.bytesLiberados += bytes;
         registrarPassoDaFaxina(banco, demanda, passo.nome, relogio.agora());
       } catch (erro) {

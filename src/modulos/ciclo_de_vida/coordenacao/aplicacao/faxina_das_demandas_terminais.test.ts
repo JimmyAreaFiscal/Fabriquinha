@@ -21,7 +21,7 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { comSessoesDoContexto, pastasDoProcesso } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
-import { lerTextoTalvezComprimido } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import type { EstadoDemanda } from "../../processo/publico.ts";
 import { faxinaDasDemandasTerminais } from "./faxina_das_demandas_terminais.ts";
@@ -113,12 +113,39 @@ test("apaga a saida e comprime log, prompt e logs de operação das demandas ter
   assert.deepEqual(
     passosRegistrados(c.banco).map(({ demanda_id, passo, feito_em }) => [demanda_id, passo, feito_em]),
     ["I-1", "I-2", "I-3"].flatMap((id) =>
-      ["log_e_prompt_comprimidos", "saida_removida"].map((passo) => [id, passo, "2026-02-02T00:00:00.000Z"]),
+      ["log_e_prompt_comprimidos", "saida_removida", "transcripts_compactados"].map((passo) => [
+        id,
+        passo,
+        "2026-02-02T00:00:00.000Z",
+      ]),
     ),
   );
   assert.deepEqual(log, [
     `faxina das demandas terminais: 3 demandas limpas (I-1, I-2, I-3), ${String(resultado.bytesLiberados)} bytes liberados`,
   ]);
+});
+
+test("compacta o transcript das sessões da demanda terminal e deixa o da demanda em andamento com as imagens em base64", async () => {
+  const c = cenario();
+  demandaComExecucoes(c, "I-1", "concluida", { e1: {} });
+  demandaComExecucoes(c, "I-2", "em_execucao", { e2: {} });
+  const imagem = Buffer.from("imagem-da-conversa");
+  const transcript = (sessao: string) => {
+    const pasta = join(c.raiz, "sessoes", sessao);
+    mkdirSync(pasta, { recursive: true });
+    const arquivo = join(pasta, `2026-01-01T00-00-00-000Z_${sessao}.jsonl`);
+    const bloco = { type: "image", data: imagem.toString("base64"), mimeType: "image/png" };
+    writeFileSync(arquivo, JSON.stringify({ type: "message", message: { role: "toolResult", content: [bloco] } }));
+    return arquivo;
+  };
+  const daTerminal = transcript("s-e1");
+  const daEmAndamento = transcript("s-e2");
+  const resultado = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, () => undefined);
+  assert.deepEqual(resultado.demandasLimpas, ["I-1"]);
+  assert.equal(existsSync(daTerminal), false);
+  assert.doesNotMatch(lerTextoTalvezComprimido(daTerminal) ?? "", /"data":"aW1hZ2Vt/);
+  assert.equal(existsSync(daEmAndamento), true);
+  assert.match(lerTextoTalvezComprimido(daEmAndamento) ?? "", /"data":"aW1hZ2Vt/);
 });
 
 test("a demanda em andamento não perde a saida nem comprime log e prompt, nem a terminal com execução ainda aberta até ela fechar", async () => {
@@ -172,8 +199,10 @@ test(
         passosRegistrados(c.banco).map((passo) => [passo.demanda_id, passo.passo]),
         [
           ["I-1", "log_e_prompt_comprimidos"],
+          ["I-1", "transcripts_compactados"],
           ["I-2", "log_e_prompt_comprimidos"],
           ["I-2", "saida_removida"],
+          ["I-2", "transcripts_compactados"],
         ],
       );
     } finally {

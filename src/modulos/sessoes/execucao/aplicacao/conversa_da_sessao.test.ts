@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { comprimirArquivo } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { comprimirArquivo } from "../../../../shared/infra/texto_comprimido.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../chat/publico.ts";
 import { conversaDaSessao } from "./conversa_da_sessao.ts";

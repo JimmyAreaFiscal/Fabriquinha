@@ -4,7 +4,8 @@
  * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
  * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
  * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança. As entradas brutas da memória
- * guardam o que reprovou ou ensinou a persona até um reprocessamento as incorporar.
+ * guardam o que reprovou ou ensinou a persona até um reprocessamento as incorporar. A imagem da conversa registra
+ * o SHA-256 de cada imagem que a compactação do transcript guardou em `arquivos/`.
  */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
@@ -147,6 +148,19 @@ CREATE TABLE entrada_memoria_persona (
 CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, id);
 `;
 
+/** A versão do banco que entrega o registro das imagens que a compactação tirou das conversas, por sessão. */
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_IMAGEM_DA_CONVERSA = 77;
+
+const MIGRACAO_DA_IMAGEM_DA_CONVERSA = `
+CREATE TABLE imagem_da_conversa (
+    sessao TEXT NOT NULL CHECK (length(sessao) > 0),
+    sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+    PRIMARY KEY (sessao, sha256)
+  );
+CREATE INDEX ix_imagem_da_conversa_sha256 ON imagem_da_conversa (sha256);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -157,5 +171,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_PERSONA_NO_COMMIT, migracao: MIGRACAO_DA_PERSONA_NO_COMMIT },
     { versao: VERSAO_DA_MEMORIA_DA_PERSONA, migracao: MIGRACAO_DA_MEMORIA_DA_PERSONA },
     { versao: VERSAO_DAS_ENTRADAS_DA_MEMORIA, migracao: MIGRACAO_DAS_ENTRADAS_DA_MEMORIA },
+    { versao: VERSAO_DA_IMAGEM_DA_CONVERSA, migracao: MIGRACAO_DA_IMAGEM_DA_CONVERSA },
   ],
 };

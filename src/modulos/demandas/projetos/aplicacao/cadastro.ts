@@ -219,8 +219,8 @@ export async function removerProjeto(
 
   const conversas = new Set(sessoes);
   const dirSessoes = join(raiz, "sessoes");
-  const arquivosDeSessao = (await readdir(dirSessoes).catch(() => [])).filter(
-    (arquivo) => arquivo.endsWith(".jsonl") && conversas.has(arquivo.slice(arquivo.indexOf("_") + 1, -".jsonl".length)),
+  const arquivosDeSessao = (await readdir(dirSessoes).catch(() => [])).filter((arquivo) =>
+    conversas.has(arquivo.slice(arquivo.indexOf("_") + 1).replace(/\.jsonl(\.zst)?$/, "")),
   );
   await Promise.all([
     ...execucoes.map((id) => apagar(join(raiz, "execucoes", id.startsWith("E-") ? id : `E-${id}`))),
