@@ -10,13 +10,13 @@ import { rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 type ContainerEmUso = AmbientesEmUso["containers"][number];
 
 /** Os limites com que cada container do conjunto nasce, da Configuração do Ambiente. */
-export interface LimiteDoContainer {
+interface LimiteDoContainer {
   cpus: number;
   memoria_mb: number;
 }
 
 /** O que a página junta ao conjunto: o limite de cada container, as sessões ativas e o agora do navegador. */
-export interface ContextoDosAmbientes {
+interface ContextoDosAmbientes {
   limite: LimiteDoContainer;
   sessoesAtivas: readonly SessaoDeDemanda[];
   agora: number;

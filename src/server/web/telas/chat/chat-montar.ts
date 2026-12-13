@@ -41,8 +41,8 @@ const postar = (caminho: string, corpo: unknown = {}) =>
     body: JSON.stringify(corpo),
   });
 
-/** O **ver tudo** de uma chamada de ferramenta: a saída inteira na caixa. Também na prévia do Histórico. */
-export function verSaida(botao: Element): void {
+/** O **ver tudo** de uma chamada de ferramenta: a saída inteira na caixa. */
+function verSaida(botao: Element): void {
   const chamada = botao.closest(".ferramenta");
   const saida = chamada?.querySelector("pre")?.textContent ?? "";
   const nome = chamada?.querySelector(".nome-f")?.textContent ?? "";

@@ -86,7 +86,7 @@ const coluna = (html: string, nome: string): string =>
 
 test("sem nada em andamento: o mês numa linha, nada aguarda, nada roda e o board recolhido com as 11 colunas vazias", () => {
   const html = inicio(dados(), agora, []);
-  assert.match(html, /<h1>Início<\/h1><p class="inicio-espera">Nada aguarda você agora\.<\/p>/);
+  assert.match(html, /<h1>Para você<\/h1><p class="inicio-espera">Nada aguarda você agora\.<\/p>/);
   assert.doesNotMatch(html, /Itens que esperam você/);
   assert.match(
     html,

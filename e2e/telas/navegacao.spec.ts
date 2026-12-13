@@ -10,10 +10,10 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
 }) => {
   await page.goto(fabriquinha.link);
   await expect(page).toHaveURL(`${fabriquinha.base}/home`);
-  await expect(page).toHaveTitle("Início · Fabriquinha");
+  await expect(page).toHaveTitle("Para você · Fabriquinha");
   const nav = page.getByRole("navigation", { name: "Páginas" });
   await expect(nav.getByRole("link", { name: "Para você" })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Para você");
   await expect(page.getByText("Nada aguarda você agora.")).toBeVisible();
   await expect(page.getByRole("alert")).toBeHidden();
 
@@ -27,7 +27,7 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
     ["Histórico", "/history", "Histórico"],
     ["Ambientes", "/ambientes", "Ambientes"],
     ["Configuração", "/config", "Configuração"],
-    ["Para você", "/home", "Início"],
+    ["Para você", "/home", "Para você"],
   ] as const;
   for (const [item, caminho, titulo] of paginas) {
     await nav.getByRole("link", { name: item }).click();
@@ -43,7 +43,7 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
   await expect(page).toHaveURL(`${fabriquinha.base}/config`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Configuração");
   await page.goForward();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Para você");
   expect(await page.evaluate(() => "semRecarregar" in window)).toBe(true);
 });
 
@@ -85,7 +85,7 @@ test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas,
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item).toBe(true);
     }
     await nav.getByRole("link", { name: "Para você" }).click();
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Para você");
     await fotografar(page, info, `navegacao-inicio-${String(largura)}`);
   }
   expect(erros).toEqual([]);
@@ -172,7 +172,7 @@ test("o contador do menu tem rota própria, e o Início faz uma única chamada p
 
   pedidos.length = 0;
   await nav.getByRole("link", { name: "Para você" }).click();
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
   await expect(contador).toHaveText("1");
   expect([quantos("/api/inicio"), quantos("/api/pendencias/quantidade")]).toEqual([1, 0]);
   pedidos.length = 0;
@@ -187,7 +187,7 @@ test("só o chat baixa o componente React da conversa", async ({ pagina, fabriqu
   const conversa = "/static/telas/chat/chat-conversa.tsx";
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   for (const [item, titulo] of [
-    ["Para você", "Início"],
+    ["Para você", "Para você"],
     ["Histórico", "Histórico"],
     ["Configuração", "Configuração"],
   ] as const) {

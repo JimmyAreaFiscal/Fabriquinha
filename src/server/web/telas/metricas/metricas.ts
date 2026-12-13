@@ -746,7 +746,7 @@ function porDemanda(dados: Pick<DadosDasMetricas, "demandas" | "totalDasDemandas
     ${corpo}`;
 }
 
-export function tabelaPorPersona(personas: MetricasPorPersona): string {
+function tabelaPorPersona(personas: MetricasPorPersona): string {
   const linhas = personas.map(
     (p) => `<tr><td><a href="/personas/${String(p.persona_id)}">${escapar(p.nome)}</a></td>
       <td class="muted">${escapar(p.papel)}</td>
@@ -899,28 +899,4 @@ export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas):
   ${blocoDaEvolucao(meses, e)}
   ${detalhesDoMes(dados, e)}
   <div class="dica-do-grafico" data-dica hidden></div>`;
-}
-
-/** A frase do Início (F7 §4.4): o mês corrente de todos os projetos, com as contagens como nas Métricas e o link para elas. */
-export function fraseDoMes(m: MetricasMes): string {
-  const b = (v: number) => `<b>${qtd(v)}</b>`;
-  const nome = extenso(m.mes);
-  return `<p class="frase-mes">${nome.charAt(0).toUpperCase()}${nome.slice(1)} de ${m.mes.slice(0, 4)}, todos os projetos: <b>${m.total.textoDoCusto}</b> · <b>${compacto(m.total.tokens.total)}</b> tokens · demandas ${b(m.demandas.registradas)} registradas, ${b(m.demandas.concluidas)} concluídas · tickets ${b(m.tickets.criados)} criados, ${b(m.tickets.concluidos)} concluídos · PRs ${b(m.prs.abertos)} abertos, ${b(m.prs.mergeados)} mergeados <a href="/metrics">Métricas →</a></p>`;
-}
-
-/** Os 6 cards do Projeto (F7 §4.4): o mês corrente só do projeto. */
-export function cardsDoMes(m: MetricasMes): string {
-  const t = m.total.tokens;
-  const alteracoes = alteracoesDoMes(m);
-  const card = (rotulo: string, valor: string, sub: string) =>
-    `<div class="kpi superficie"><span class="rotulo">${rotulo}</span><span class="kpi-valor">${valor}</span><span class="kpi-sub">${sub}</span></div>`;
-  const par = (a: number, b: number) => `${qtd(a)} <small class="muted">/ ${qtd(b)}</small>`;
-  return `<div class="kpis-mes">
-    ${card(`Custo · ${extenso(m.mes)}`, m.total.textoDoCusto, plural(m.total.execucoes, "execução", "execuções"))}
-    ${card("Tokens", compacto(t.total), `${compacto(t.entrada)} entrada · ${compacto(t.saida)} saída · ${compacto(t.cacheLeitura)} cache lido · ${compacto(t.cacheEscrita)} cache escrito`)}
-    ${card("Demandas", par(m.demandas.registradas, m.demandas.concluidas), "registradas / concluídas")}
-    ${card("Tickets", par(m.tickets.criados, m.tickets.concluidos), "criados / concluídos")}
-    ${card("PRs", par(m.prs.abertos, m.prs.mergeados), "abertos / mergeados")}
-    ${card("Alterações posteriores", par(alteracoes.alteradasPorHumanos, alteracoes.adicionadas), "linhas alteradas / adicionadas")}
-  </div>`;
 }

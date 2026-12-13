@@ -17,7 +17,6 @@ import {
   type Envio,
   envio,
   erroDaFalha,
-  ferramenta,
   juntarMensagensDoAgente,
   linhaDoDialogo,
   linhasDaExecucao,
@@ -246,7 +245,6 @@ test("ferramenta: argumentos em uma linha, resumo do resultado e a saída com ve
     corpoDaFerramenta(bash),
     '<summary><span class="nome-f">bash</span><span class="args">npm test</span><span class="res neutro">sem resultado ainda</span></summary>',
   );
-  assert.equal(ferramenta(bash), `<details class="ferramenta" data-chamada="t1">${corpoDaFerramenta(bash)}</details>`);
   const longa = Array.from({ length: 11 }, (_, i) => `<l${String(i)}>`).join("\n");
   const falhou = corpoDaFerramenta(bash, {
     role: "toolResult",

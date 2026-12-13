@@ -4,13 +4,11 @@ import { test } from "node:test";
 import type { TipoMetrica, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { MetricasDasDemandas, MetricasDoMes, MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import {
-  cardsDoMes,
   contarMeses,
   type DadosDasMetricas,
   dica,
   type EstadoDasMetricas,
   evolucao,
-  fraseDoMes,
   media,
   mesDe,
   paginaDeMetricas,
@@ -829,43 +827,7 @@ test("próxima ordem: a mesma coluna inverte; outra começa crescente no texto, 
   assert.deepEqual(proximaOrdem(["titulo", 1], "execucoes"), ["execucoes", -1]);
 });
 
-test("Projeto: os 6 cards do mês corrente", () => {
-  const m = mes("2026-10", 38.42, 7, null, {
-    total: { ...consumo(38.42, 2_200_000, 400_000, 6_000_000, 300_000, 902), modelos: [] },
-  });
-  assert.equal(
-    texto(cardsDoMes(m)),
-    "Custo · outubro US$ 38,42 902 execuções Tokens 8,9 M 2,2 M entrada · 400,0 mil saída · 6,0 M cache lido · 300,0 mil cache escrito Demandas 8 / 7 registradas / concluídas Tickets 9 / 7 criados / concluídos PRs 8 / 7 abertos / mergeados Alterações posteriores 7 / 100 linhas alteradas / adicionadas",
-  );
-  assert.match(
-    cardsDoMes(mes("2026-01", 0, 0, null, { total: { ...consumo(0, 0, 0, 0, 0, 1), modelos: [] } })),
-    /1 execução</,
-  );
-  const parcial = { ...m, total: { ...m.total, textoDoCusto: "≥ US$ 1,00 (1 sessão sem custo)" } };
-  assert.match(texto(cardsDoMes(parcial)), /Custo · outubro ≥ US\$ 1,00 \(1 sessão sem custo\)/);
-});
-
-test("Início: a frase do mês corrente de todos os projetos, com o link para as Métricas", () => {
-  const m = mes("2026-10", 1302.24, 102, null, {
-    total: { ...consumo(1302.24, 2_000_000_000, 4_500_000, 300_000_000, 0, 9), modelos: [] },
-  });
-  assert.equal(
-    texto(fraseDoMes(m)),
-    "Outubro de 2026, todos os projetos: US$ 1.302,24 · 2.304,5 M tokens · demandas 103 registradas, 102 concluídas · tickets 104 criados, 102 concluídos · PRs 103 abertos, 102 mergeados Métricas →",
-  );
-  assert.match(fraseDoMes(m), /<a href="\/metrics">Métricas →<\/a><\/p>$/);
-  const grande = mes("2026-10", 1, 0, null, {
-    demandas: { registradas: 2_470, concluidas: 1_050 },
-    tickets: { criados: 1_428, concluidos: 1_255 },
-    prs: { abertos: 1_110, mergeados: 1_070 },
-  });
-  assert.match(
-    texto(fraseDoMes(grande)),
-    /demandas 2\.470 registradas, 1\.050 concluídas · tickets 1\.428 criados, 1\.255 concluídos · PRs 1\.110 abertos, 1\.070 mergeados/,
-  );
-});
-
-test("milhares: as contagens das tabelas e dos cards do Projeto com o separador de milhar", () => {
+test("milhares: as contagens das tabelas com o separador de milhar", () => {
   const grande = { ...consumo(1, 0, 0, 0, 0, 24_929), falhas: 1_234 };
   const m = mes("2026-10", 1, 24_929, null, {
     niveis: [{ nivel: "execucao", grupos: 12_345, total: grande }],
@@ -880,10 +842,6 @@ test("milhares: as contagens das tabelas e dos cards do Projeto com o separador 
   assert.match(texto(painel(dados, { ...ESTADO, de: "2026-10", aba: "nivel" })), /Execução 12\.345 24\.929 /);
   const html = texto(painel(dados, { ...ESTADO, de: "2026-10", aba: "demanda" }));
   assert.match(html, /I-1 Demanda I-1 .* 24\.929 1\.234 5\.678 .* 1 demanda .* 24\.929 1\.234 5\.678 /);
-  assert.match(
-    texto(cardsDoMes(m)),
-    /Demandas 24\.930 \/ 24\.929 .* Tickets 24\.931 \/ 24\.929 .* PRs 24\.930 \/ 24\.929 .* Alterações posteriores 24\.929 \/ 289\.424 /,
-  );
 });
 
 const SEM_MUDANCAS = { reprovacao: 0, ajuste_na_conversa: 0, resposta_fora_da_recomendada: 0, nota_abaixo_de_5: 0 };

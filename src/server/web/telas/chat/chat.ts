@@ -44,10 +44,10 @@ export interface Item {
   html: string;
 }
 
-export const blocos = (m: MensagemPi): Bloco[] =>
+const blocos = (m: MensagemPi): Bloco[] =>
   typeof m.content === "string" ? [{ type: "text", text: m.content }] : (m.content ?? []);
 
-export const textoDe = (m: MensagemPi): string =>
+const textoDe = (m: MensagemPi): string =>
   blocos(m)
     .filter((b) => b.type === "text")
     .map((b) => String(b.text))
@@ -163,10 +163,6 @@ export function corpoDaFerramenta(chamada: Bloco, resultado?: MensagemPi): strin
   }
   return `<summary><span class="nome-f">${escapar(chamada.name)}</span><span class="args">${escapar(argumentos(chamada.arguments))}</span>${resumo}</summary>${saida}`;
 }
-
-/** A chamada recolhível inteira, como a prévia do Histórico a desenha; no chat, o `<details>` é do componente. */
-export const ferramenta = (chamada: Bloco, resultado?: MensagemPi): string =>
-  `<details class="ferramenta" data-chamada="${escapar(chamada.id)}">${corpoDaFerramenta(chamada, resultado)}</details>`;
 
 type Parte = Exclude<ThreadMessageLike["content"], string>[number];
 

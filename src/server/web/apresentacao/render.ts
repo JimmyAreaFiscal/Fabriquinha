@@ -106,7 +106,7 @@ export function ha(desde: Instante, agora: number | Date): string {
 
 /** O título de cada página, no `<title>`. */
 export const TITULOS: Record<Pagina, string> = {
-  inicio: "Início",
+  inicio: "Para você",
   projeto: "Projetos",
   heatmap: "Heatmap",
   metricas: "Métricas",

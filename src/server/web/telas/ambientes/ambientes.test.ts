@@ -5,7 +5,9 @@ import type { AmbientesEmUso } from "../../../system/api/contrato/ambientes.ts";
 import type { SessaoDeDemanda } from "../../../system/api/contrato/sessoes/historico.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
-import { type ContextoDosAmbientes, paginaDeAmbientes } from "./ambientes.ts";
+import { paginaDeAmbientes } from "./ambientes.ts";
+
+type ContextoDosAmbientes = Parameters<typeof paginaDeAmbientes>[1];
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 

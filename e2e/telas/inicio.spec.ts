@@ -60,7 +60,7 @@ test("o Início mostra o que aguarda, os agentes trabalhando e o board das deman
   await nav.getByRole("link", { name: "Métricas" }).click();
   await nav.getByRole("link", { name: /^Para você/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
   await expect(pagina.locator(".inicio-mes")).toHaveText(
     /^\p{Lu}\p{Ll}+ · US\$ \d+,\d{2} · \d+ demandas? concluídas?$/u,
   );

@@ -51,7 +51,7 @@ test("escapar neutraliza HTML vindo do agente", () => {
 });
 
 test("títulos das páginas, caminho da demanda e o status do ticket com a pílula dele", () => {
-  assert.equal(TITULOS.inicio, "Início");
+  assert.equal(TITULOS.inicio, "Para você");
   assert.equal(TITULOS.demandas, "Demandas");
   assert.equal(TITULOS.demanda, "Demanda");
   assert.equal(TITULOS.sdlc, "Configuração SDLC");

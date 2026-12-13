@@ -272,7 +272,7 @@ export function inicio(
       : "";
   return `<div class="inicio">
   <header class="inicio-cabeca">
-    <div><h1>Início</h1><p class="inicio-espera">${resumoDaEspera(aguarda, agora)}</p></div>
+    <div><h1>Para você</h1><p class="inicio-espera">${resumoDaEspera(aguarda, agora)}</p></div>
     ${resumoDoMes(dados.mes)}
   </header>
   ${pendencias}

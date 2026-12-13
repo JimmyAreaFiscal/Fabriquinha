@@ -158,12 +158,11 @@
   html,
   body {
     margin: 0;
-  }
-  body {
     font: var(--fs-md) / var(--lh) var(--font);
     background: var(--fundo);
     color: var(--texto);
     -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
   }
   h1,
   h2,

@@ -38,7 +38,7 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await pagina.setViewportSize({ width: 1440, height: ALTURA_QUE_CABE_AS_PAGINAS });
   const menu = pagina.getByRole("navigation", { name: "Páginas" });
 
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
   await menu.getByRole("link", { name: "loja" }).click();
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
