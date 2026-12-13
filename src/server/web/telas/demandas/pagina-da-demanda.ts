@@ -56,7 +56,7 @@ function cabecalho(p: Pagina): string {
   ];
   return `<header class="dm-cabeca">
     <div class="dm-cabeca-texto">
-      <span class="dm-trilha"><a href="/home">← Início</a> / <a href="/projects/${encodeURIComponent(d.projeto)}">${escapar(d.projeto)}</a> / <span class="id">${escapar(d.id)}</span></span>
+      <span class="dm-trilha"><a href="/home">← Para você</a> / <a href="/projects/${encodeURIComponent(d.projeto)}">${escapar(d.projeto)}</a> / <span class="id">${escapar(d.id)}</span></span>
       <h1>${escapar(d.titulo)}</h1>
       <div class="dm-linha dm-cabeca-fatos">${pilula(aparenciaDoEstado(d.estado))}${fatos.join('<span aria-hidden="true">·</span>')}</div>
     </div>

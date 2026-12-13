@@ -132,7 +132,7 @@ test("o Início mostra o que aguarda, os agentes trabalhando e o board das deman
   await aguarda.getByRole("link", { name: /Decidir rodada/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-206`);
   await expect(nav.getByRole("link", { name: /^Para você/ })).toHaveAttribute("aria-current", "page");
-  await pagina.getByRole("link", { name: "← Início" }).click();
+  await pagina.getByRole("link", { name: "← Para você" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
   await abrirOBoard(pagina);
   await coluna(pagina, "Desenvolvimento").locator(".cartao").last().click();

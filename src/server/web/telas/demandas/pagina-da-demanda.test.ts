@@ -130,7 +130,7 @@ test("a página vazia traz o cabeçalho, as fases, o sobre e os fatos, sem seç�
   const html = pagina(dadosDaPagina());
   assert.match(
     html,
-    /<span class="dm-trilha"><a href="\/home">← Início<\/a> \/ <a href="\/projects\/loja">loja<\/a> \/ <span class="id">I-206<\/span><\/span>/,
+    /<span class="dm-trilha"><a href="\/home">← Para você<\/a> \/ <a href="\/projects\/loja">loja<\/a> \/ <span class="id">I-206<\/span><\/span>/,
   );
   assert.match(html, /<h1>Demanda &#60;I-206&#62;<\/h1>/);
   assert.match(
