@@ -33,6 +33,7 @@ import {
   carregarDemanda,
 } from "../../../processo/publico.ts";
 import {
+  CATALOGO_DE_ETAPAS,
   type ConfiguracaoAgente,
   Endereco,
   type FalhaDaTentativa,
@@ -318,6 +319,15 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
     ["claude-bridge", "claude-sonnet-5-5", "high"],
+  );
+});
+
+test("CA-7: o argv do pi do implementar traz as ferramentas da etapa", async () => {
+  const { banco, registro } = await cenario({});
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  assert.equal(
+    valorDe(registro()[0]?.argv ?? [], "--tools"),
+    CATALOGO_DE_ETAPAS.implementar.capacidades.ferramentas.join(","),
   );
 });
 

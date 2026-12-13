@@ -1,4 +1,9 @@
-import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import {
+  type DefinicaoDaEtapa,
+  evidenciaExigida,
+  EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE,
+} from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_ENCERRAR_RODADA = {
   nome: "encerrar_rodada",
@@ -18,6 +23,7 @@ export const DEFINICAO_DO_ENCERRAR_RODADA = {
   capacidades: {
     skills: ["artefato-mensagem-pr", "artefato-aula-codigo", "artefato-video-demonstracao"],
     extensoes: EXTENSOES_DO_AGENTE,
+    ferramentas: FERRAMENTAS_DO_AGENTE,
   },
   exibicao: {
     rotulo: "Encerramento da rodada",
