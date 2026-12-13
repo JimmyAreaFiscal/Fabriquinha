@@ -19,6 +19,7 @@ import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda } from "./
 import {
   type CriterioDeAceite,
   criteriosDaDemanda,
+  type FeedbackDaDemanda,
   listaDeArtefatos,
   type Pagina,
   refCurta,
@@ -281,7 +282,7 @@ function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): strin
  * A página: no alto, o cabeçalho, as fases e o "Sobre a demanda"; ao centro, o que aguarda o Auditor, os painéis de
  * decisão, as rodadas e o encerramento; à direita, os fatos, os artefatos, quem fez e as ações.
  */
-export function pagina(paginaDaDemanda: Pagina): string {
+export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDemanda[] = []): string {
   const lateral = [
     fatosDaDemanda(paginaDaDemanda),
     listaDeArtefatos(paginaDaDemanda),
@@ -293,7 +294,7 @@ export function pagina(paginaDaDemanda: Pagina): string {
   ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>` : ""}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
-    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>
+    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>
     <aside class="dm-lateral" aria-label="Detalhes da demanda">${lateral.join("")}</aside>
   </div>`;
 }

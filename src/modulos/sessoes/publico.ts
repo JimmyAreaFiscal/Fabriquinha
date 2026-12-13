@@ -35,8 +35,10 @@ export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } 
 export {
   type ArquivoAtualDaMemoria,
   apagarArquivoDaMemoria,
+  apagarFeedbackPendente,
   criarArquivoDaMemoria,
   editarArquivoDaMemoria,
+  editarFeedbackPendente,
   entregarMemoriaDaPersona,
   type ExecucaoDoReprocessamento,
   lerArquivoDaMemoria,
@@ -47,6 +49,7 @@ export {
   nomeValidoDoArquivoDaMemoria,
   OrigemDaMemoria,
   registrarEntradaDaMemoria,
+  registrarFeedbackDaPersona,
   reprocessarMemoriasDaDemanda,
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,

@@ -4,7 +4,10 @@ import { before, test } from "node:test";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
+import type { ListaDeEntradasDaMemoria } from "../../../system/api/contrato/personas.ts";
 import { avatarDaPersona, type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
+
+import { MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
 before(() => {
   definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
@@ -94,12 +97,12 @@ test("o cabeçalho traz o avatar, o nome, o papel, o modelo, o esforço, o autor
   assert.match(html, /data-editar="1"/);
 });
 
-test("as abas são Memória, Onde atua, Métricas, Prompt base e Histórico, e só a escolhida fica selecionada", () => {
+test("as abas são Memória, Feedbacks, Onde atua, Métricas, Prompt base e Histórico, e só a escolhida fica selecionada", () => {
   const html = detalheDaPersona(dadosDaPersona, "atua");
   assert.match(html, /role="tablist" aria-label="Seções da persona"/);
   assert.deepEqual(
     [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(([, rotulo]) => rotulo),
-    ["Memória", "Onde atua", "Métricas", "Prompt base", "Histórico"],
+    ["Memória", "Feedbacks", "Onde atua", "Métricas", "Prompt base", "Histórico"],
   );
   assert.equal(html.match(/aria-selected="true"/g)?.length, 1);
   assert.match(html, /id="aba-da-persona-atua" aria-controls="painel-da-aba-da-persona" aria-selected="true"/);
@@ -163,6 +166,64 @@ test("o histórico mostra o campo antigo → novo com o instante (CA-3)", () => 
     "historico",
   );
   assert.match(semTrocas, /Nenhuma alteração desde o cadastro\./);
+});
+
+const feedbackPendente: ListaDeEntradasDaMemoria[number] = {
+  id: 7,
+  persona_id: 1,
+  fonte: "feedback",
+  texto: "mensagens de commit no <imperativo>",
+  demanda_id: "I-349",
+  ticket_id: 3,
+  artefato_tipo: "commit",
+  artefato_id: "abc1234def",
+  em: "2026-12-10T12:30:00.000Z",
+};
+const feedbackIncorporado: ListaDeEntradasDaMemoria[number] = {
+  ...feedbackPendente,
+  id: 8,
+  artefato_tipo: "resposta",
+  artefato_id: "E-1@2026-12-10T12:30:00.000Z",
+  reprocessamento_id: 2,
+};
+const comEntradas = (entradas: ListaDeEntradasDaMemoria): DadosDaPersona => ({
+  ...dadosDaPersona,
+  edicaoDaMemoria: { ...MEMORIA_SEM_EDICAO, entradas },
+});
+
+test("o feedback pendente lista o status, o link para a âncora do artefato e as ações de editar e apagar (CA-1, CA-7)", () => {
+  const html = detalheDaPersona(
+    comEntradas([{ ...feedbackPendente, fonte: "aprendizado", id: 1 }, feedbackPendente]),
+    "feedbacks",
+  );
+  assert.equal(html.match(/data-entrada=/g)?.length, 1);
+  assert.match(html, /<li data-entrada="7"><span class="pill pill-neutro">Pendente<\/span>/);
+  assert.match(html, /<a href="\/demandas\/I-349#artefato-commit-abc1234def">Commit de I-349<\/a>/);
+  assert.match(html, /<pre>mensagens de commit no &#60;imperativo&#62;<\/pre>/);
+  assert.match(html, /data-feedback="editar"/);
+  assert.match(html, /data-feedback="apagar"/);
+  assert.match(
+    html,
+    /<textarea id="feedback-da-persona-7"[^>]*>mensagens de commit no &#60;imperativo&#62;<\/textarea>/,
+  );
+  assert.match(html, /data-feedback="salvar"/);
+});
+
+test("o feedback incorporado é só leitura e orienta a editar o arquivo da memória (CA-10)", () => {
+  const html = detalheDaPersona(comEntradas([feedbackIncorporado]), "feedbacks");
+  assert.match(html, /<span class="pill pill-ok">Incorporado<\/span>/);
+  assert.match(html, /href="\/demandas\/I-349#artefato-resposta-E-1-2026-12-10T12-30-00-000Z"/);
+  assert.match(texto(html), /Já entrou na memória: para mudar, edite o arquivo da memória na aba Memória/);
+  assert.doesNotMatch(html, /<textarea|data-feedback=/);
+});
+
+test("o feedback sem referência do artefato linka para a página da demanda", () => {
+  const semArtefato = { ...feedbackPendente, artefato_tipo: undefined, artefato_id: undefined };
+  assert.match(detalheDaPersona(comEntradas([semArtefato]), "feedbacks"), /<a href="\/demandas\/I-349">I-349<\/a>/);
+});
+
+test("sem feedback, a aba diz que não há", () => {
+  assert.match(detalheDaPersona(dadosDaPersona, "feedbacks"), /Nenhum feedback recebido\./);
 });
 
 test("o avatar das personas cadastradas depois das padrão fica neutro", () => {

@@ -18,6 +18,7 @@ import {
 } from "../../dom.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import { pagina, quadro } from "./demandas.ts";
+import type { FeedbackDaDemanda } from "./artefatos-da-demanda.ts";
 import { textoDoMotivoDeRecusa } from "../inicio/inicio.ts";
 import type { ArtefatoMedido } from "../visualizador/visualizador.ts";
 
@@ -32,12 +33,29 @@ const NAO_ENCONTRADA =
   '<div class="cabeca-pagina"><h1>Demanda não encontrada</h1></div><p class="muted">Esta demanda não existe. <a class="link" href="/home">Ir para o Início</a></p>';
 
 /** Desenha a página; o "ler tudo" só fica onde o texto recolhido não cabe. */
-function desenharPagina(main: HTMLElement, dados: PaginaDaDemanda): void {
-  main.innerHTML = pagina(dados);
+function desenharPagina(main: HTMLElement, dados: PaginaDaDemanda, feedbacks: readonly FeedbackDaDemanda[]): void {
+  main.innerHTML = pagina(dados, feedbacks);
   for (const botao of main.querySelectorAll<HTMLButtonElement>("button[data-expandir]")) {
     const texto = botao.previousElementSibling;
     botao.hidden = texto === null || texto.scrollHeight <= texto.clientHeight;
   }
+}
+
+/** Os feedbacks desta demanda, lidos nas personas que assinam algum artefato dela. */
+async function lerFeedbacksDaDemanda(
+  dados: PaginaDaDemanda,
+  demanda: string,
+  signal?: AbortSignal,
+): Promise<FeedbackDaDemanda[]> {
+  const personas = new Set(
+    [...dados.commits, ...dados.decisoes, ...dados.evidencias, ...dados.respostas_automaticas].flatMap(({ persona }) =>
+      persona === null ? [] : [persona.id],
+    ),
+  );
+  const listas = await Promise.all(
+    [...personas].map((id) => api<FeedbackDaDemanda[]>(`/api/personas/${String(id)}/feedback`, { signal })),
+  );
+  return listas.flat().filter((entrada) => entrada.demanda_id === demanda);
 }
 
 /** Lê a demanda e redesenha a página com o que a API devolve; o 404 vira a página de não encontrada. */
@@ -50,7 +68,7 @@ async function carregar(main: HTMLElement, params: Parametros, signal: AbortSign
     main.innerHTML = NAO_ENCONTRADA;
     return false;
   }
-  desenharPagina(main, dados);
+  desenharPagina(main, dados, await lerFeedbacksDaDemanda(dados, params.demanda ?? "", signal));
   return true;
 }
 
@@ -138,12 +156,23 @@ function alternarSobre(botao: HTMLButtonElement): void {
   botao.textContent = aberta ? "Mostrar menos" : "Ler a descrição completa";
 }
 
-/** O link para um lugar da página abre as linhas recolhidas em volta do destino, para ele aparecer. */
-function abrirOndeOLinkLeva(ancora: HTMLAnchorElement): void {
-  const destino = document.getElementById(decodeURIComponent(ancora.hash.slice(1)));
+/** Abre as linhas recolhidas em volta do destino, para ele aparecer, e o devolve. */
+function abrirAte(id: string): HTMLElement | null {
+  const destino = document.getElementById(id);
   for (let linha = destino?.closest("details"); linha; linha = linha.parentElement?.closest("details")) {
     linha.open = true;
   }
+  return destino;
+}
+
+/** O link para um lugar da página abre as linhas recolhidas em volta do destino, para ele aparecer. */
+function abrirOndeOLinkLeva(ancora: HTMLAnchorElement): void {
+  abrirAte(decodeURIComponent(ancora.hash.slice(1)));
+}
+
+/** Leva a janela ao artefato da âncora, com as linhas em volta abertas; sem âncora ou sem artefato, nada. */
+function irAoArtefato(ancora: string): void {
+  if (ancora !== "") abrirAte(decodeURIComponent(ancora.replace(/^#/, "")))?.scrollIntoView();
 }
 
 /**
@@ -154,6 +183,7 @@ function abrirOndeOLinkLeva(ancora: HTMLAnchorElement): void {
 export async function montarDemanda(main: HTMLElement, params: Parametros, signal: AbortSignal): Promise<void> {
   if (!(await carregar(main, params, signal))) return;
   const demandaDaPagina = params.demanda ?? "";
+  irAoArtefato(location.hash);
   const caixa = elemento("[data-caixa]", HTMLDialogElement);
   let evidenciaAberta: HTMLButtonElement | undefined;
   signal.addEventListener("abort", removerControlesDaCaixa, { once: true });
@@ -189,6 +219,11 @@ export async function montarDemanda(main: HTMLElement, params: Parametros, signa
       const botao = alvo?.closest<HTMLButtonElement>("button[data-gate]");
       if (botao) {
         void decidir(botao, main, params, signal);
+        return;
+      }
+      const feedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
+      if (feedback) {
+        void agirNoFeedback(feedback, main, params, signal);
         return;
       }
       const acao = alvo?.closest<HTMLButtonElement>("button[data-acao]");
@@ -323,6 +358,77 @@ async function agirNoTicket(
 }
 
 /**
+ * O Feedback do artefato: abrir e cancelar só mostram e escondem o formulário; enviar, salvar e apagar vão à API e
+ * redesenham a página no mesmo artefato. Texto vazio não vai ao servidor: a mensagem fica junto ao campo.
+ */
+async function agirNoFeedback(
+  botao: HTMLButtonElement,
+  main: HTMLElement,
+  params: Parametros,
+  signal: AbortSignal,
+): Promise<void> {
+  const acao = botao.dataset.feedback;
+  if (acao === "abrir" || acao === "editar") {
+    const formulario = botao
+      .closest<HTMLElement>(".dm-feedback-entrada, .dm-feedback")
+      ?.querySelector<HTMLElement>(".dm-feedback-form");
+    if (formulario) formulario.hidden = false;
+    formulario?.querySelector("textarea")?.focus();
+    return;
+  }
+  if (acao === "cancelar") {
+    const formulario = botao.closest<HTMLElement>(".dm-feedback-form");
+    if (formulario) formulario.hidden = true;
+    return;
+  }
+  const artefato = botao.closest<HTMLElement>(".dm-feedback");
+  const entrada = botao.closest<HTMLElement>(".dm-feedback-entrada");
+  const campo =
+    botao.dataset.campo === undefined
+      ? null
+      : main.querySelector<HTMLTextAreaElement>(`#${CSS.escape(botao.dataset.campo)}`);
+  const texto = campo?.value.trim() ?? "";
+  if (acao !== "apagar" && texto === "") {
+    const erro = campo?.nextElementSibling as HTMLElement | null;
+    if (erro) {
+      erro.textContent = "O feedback é obrigatório.";
+      erro.hidden = false;
+    }
+    return;
+  }
+  avisar();
+  const id = String(entrada?.dataset.entrada);
+  try {
+    if (acao === "enviar") {
+      await api("/api/personas/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          demanda_id: params.demanda,
+          artefato_tipo: artefato?.dataset.artefatoTipo,
+          artefato_id: artefato?.dataset.artefatoId,
+          texto,
+        }),
+        signal,
+      });
+    } else if (acao === "salvar") {
+      await api(`/api/personas/feedback/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto }),
+        signal,
+      });
+    } else {
+      await api(`/api/personas/feedback/${id}`, { method: "DELETE", signal });
+    }
+  } catch (falha) {
+    mostrarErro(falha);
+  }
+  if (signal.aborted) return;
+  if (await carregar(main, params, signal)) irAoArtefato(artefato?.id ?? "");
+}
+
+/**
  * Cancelar abre e fecha a confirmação sem pedido algum; confirmar ou arquivar envia e leva ao quadro, onde a demanda
  * (e as dependentes) aparece com o estado devolvido ou some. Com erro do servidor, o aviso traz a orientação dele e a
  * página se redesenha com o estado atual.
@@ -342,6 +448,7 @@ async function agirNaDemanda(botao: HTMLButtonElement, main: HTMLElement): Promi
   } catch (falha) {
     mostrarErro(falha);
     const id = main.querySelector(".dm-cabeca .id")?.textContent ?? "";
-    desenharPagina(main, await api<PaginaDaDemanda>(`/api/demandas/${encodeURIComponent(id)}`));
+    const dados = await api<PaginaDaDemanda>(`/api/demandas/${encodeURIComponent(id)}`);
+    desenharPagina(main, dados, await lerFeedbacksDaDemanda(dados, id));
   }
 }
