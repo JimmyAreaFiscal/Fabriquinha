@@ -137,6 +137,23 @@ test("a visita, o clique e o fim da visita são gravados com o projeto e o insta
   assert.deepEqual(lerEventosDeInteracao(banco, SEMPRE), []);
 });
 
+test("a visita às páginas de personas é aceita e gravada sem projeto nem demanda", async () => {
+  const { banco, pedir } = await cenarioDemandas();
+  for (const corpo of [
+    { tipo: "visita_de_tela", visita: "v1", pagina: "personas" },
+    { tipo: "visita_de_tela", visita: "v2", pagina: "persona" },
+  ])
+    assert.equal((await pedir("/api/interacao/eventos", { metodo: "POST", corpo })).status, 204, JSON.stringify(corpo));
+
+  assert.deepEqual(
+    lerEventosDeVisita(banco, SEMPRE).map(({ instante: _, ...resto }) => resto),
+    [
+      { tipo: "visita_de_tela", visita: "v1", pagina: "personas" },
+      { tipo: "visita_de_tela", visita: "v2", pagina: "persona" },
+    ],
+  );
+});
+
 test("o evento de visita inválido é recusado com 422, a demanda ou o projeto que não existe é 404, e nada é gravado", async () => {
   const { banco, pedir } = await cenarioDemandas();
   const invalidos = [

@@ -173,7 +173,11 @@ test("a persona mostra o histórico campo antigo → novo com o instante, e as m
     /Modelo claude-bridge \/ claude-sonnet-5-5 Effort medium Prompt base Você &#60;desenvolve&#62;\./,
   );
   assert.match(texto(html), /2026-01 a 2026-12/);
-  assert.match(texto(html), /Desenvolvimento Planeja e implementa 3,0 0 1 2 1 0 US\$ 0,00/);
+  assert.match(
+    texto(html),
+    /Nota média do PR PRs reprovados Reprovações no planejamento Reprovações técnicas Devoluções do Auditor Tokens Custo 3,0 0 1 2 1 0 US\$ 0,00/,
+  );
+  assert.doesNotMatch(texto(html), /Persona Papel/);
   assert.match(html, /href="\/personas"/);
 });
 
