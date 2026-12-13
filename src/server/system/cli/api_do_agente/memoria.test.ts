@@ -50,6 +50,8 @@ test("CA-5: grava o aprendizado na persona da execução, com a demanda, a rodad
       execucao_id: "e-I-206-T9",
       em: undefined,
       reprocessamento_id: null,
+      artefato_tipo: null,
+      artefato_id: null,
     },
   );
   banco.close();

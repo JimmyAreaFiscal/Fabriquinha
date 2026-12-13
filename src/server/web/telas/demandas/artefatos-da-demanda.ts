@@ -4,6 +4,7 @@
  * devolvem HTML; o texto que vem do servidor passa por `escapar`.
  */
 import type { PaginaDaDemanda } from "../../../system/api/contrato/demanda.ts";
+import type { ListaDeEntradasDaMemoria, NovoFeedbackDaPersona } from "../../../system/api/contrato/personas.ts";
 import { diaMes, escapar, plural } from "../../apresentacao/render.ts";
 import { type ArtefatoMedido, anexoDoLink, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { despachoDaEvidencia } from "./evidencias/despacho.ts";
@@ -165,16 +166,63 @@ const rodadaDaEvidencia = (evidencia: Evidencia, paginaDaDemanda: Pick<Pagina, "
   evidencia.rodada ??
   paginaDaDemanda.tickets.find((ticketDaDemanda) => ticketDaDemanda.ref === evidencia.ticket)?.rodada;
 
-/** O contexto que as evidências precisam para abrir: os critérios da demanda (o plano e a comprovação os citam). */
+export type FeedbackDaDemanda = ListaDeEntradasDaMemoria[number];
+type TipoDeArtefato = NovoFeedbackDaPersona["artefato_tipo"];
+
+/**
+ * O contexto que os artefatos precisam para abrir: os critérios da demanda (o plano e a comprovação os citam) e os
+ * feedbacks já dados nela, que cada artefato mostra junto do botão Feedback.
+ */
 export interface ContextoDasEvidencias {
   criterios: readonly CriterioDeAceite[];
   rodadaDe: (evidencia: Evidencia) => string | undefined;
+  feedbacks: readonly FeedbackDaDemanda[];
 }
 
-export const contextoDasEvidencias = (paginaDaDemanda: Pagina): ContextoDasEvidencias => ({
+export const contextoDasEvidencias = (
+  paginaDaDemanda: Pagina,
+  feedbacks: readonly FeedbackDaDemanda[] = [],
+): ContextoDasEvidencias => ({
   criterios: criteriosDaDemanda(paginaDaDemanda),
   rodadaDe: (evidencia) => rodadaDaEvidencia(evidencia, paginaDaDemanda),
+  feedbacks,
 });
+
+/** O `id` da âncora do artefato na página da demanda; a página da persona linka para ela com o tipo e o id da entrada. @testes o link da página da persona (I-349.T6) a consome */
+export const ancoraDoArtefato = (tipo: TipoDeArtefato, id: string): string =>
+  `artefato-${tipo}-${id.replaceAll(/[^\w-]/g, "-")}`;
+
+const idDaEvidenciaNoFeedback = (evidencia: Evidencia): string => `${evidencia.tipo}@${evidencia.em}`;
+
+function formularioDoFeedback(campo: string, texto: string, acao: "enviar" | "salvar"): string {
+  return `<div class="dm-feedback-form" hidden><label for="${campo}">Feedback à persona</label><textarea id="${campo}" rows="3" aria-describedby="${campo}-erro">${escapar(texto)}</textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="dm-botoes"><button type="button" class="btn btn-pequeno btn-primario" data-feedback="${acao}" data-campo="${campo}">${acao === "enviar" ? "Enviar" : "Salvar"}</button><button type="button" class="btn btn-pequeno" data-feedback="cancelar">Cancelar</button></div></div>`;
+}
+
+/** O feedback pendente edita e apaga; o incorporado por um reprocessamento só se lê, e a edição passa a ser no arquivo da memória. */
+function entradaDoFeedback(entrada: FeedbackDaDemanda): string {
+  const texto = `<p class="dm-texto dm-feedback-texto">${escapar(entrada.texto)}</p>`;
+  if (entrada.reprocessamento_id !== undefined)
+    return `<div class="dm-feedback-entrada" data-entrada="${String(entrada.id)}"><span class="pill pill-ok">Incorporado</span>${texto}<p class="muted">Já entrou na memória da persona: para mudar, edite o arquivo da memória na <a class="link" href="/personas/${String(entrada.persona_id)}">página da persona</a>.</p></div>`;
+  return `<div class="dm-feedback-entrada" data-entrada="${String(entrada.id)}"><span class="pill pill-neutro">Pendente</span>${texto}<div class="dm-botoes"><button type="button" class="btn btn-pequeno" data-feedback="editar">Editar</button><button type="button" class="btn btn-pequeno btn-perigo" data-feedback="apagar">Apagar</button></div>${formularioDoFeedback(`feedback-${String(entrada.id)}`, entrada.texto, "salvar")}</div>`;
+}
+
+/**
+ * O botão Feedback do artefato, com o formulário de texto livre e os feedbacks já dados a ele; leva a âncora do artefato.
+ * Sem persona autora (anterior à atribuição por persona), não há a quem dirigir o feedback: nada.
+ */
+export function feedbackDoArtefato(
+  tipo: TipoDeArtefato,
+  id: string,
+  persona: Evidencia["persona"],
+  contexto: ContextoDasEvidencias,
+): string {
+  if (persona === null) return "";
+  const ancora = ancoraDoArtefato(tipo, id);
+  const entradas = contexto.feedbacks
+    .filter((entrada) => entrada.artefato_tipo === tipo && entrada.artefato_id === id)
+    .map(entradaDoFeedback);
+  return `<div class="dm-feedback" id="${ancora}" data-artefato-tipo="${tipo}" data-artefato-id="${escapar(id)}"><button type="button" class="btn btn-pequeno" data-feedback="abrir">Feedback</button>${formularioDoFeedback(`feedback-novo-${ancora}`, "", "enviar")}${entradas.join("")}</div>`;
+}
 
 /** A evidência `tipo` da própria demanda (sem rodada nem ticket), a última submetida. */
 export const evidenciaDaDemanda = (paginaDaDemanda: Pick<Pagina, "evidencias">, tipo: string): Evidencia | undefined =>
@@ -277,6 +325,7 @@ export function chipsDasEvidencias(evidencias: readonly Evidencia[], contexto: C
           (anexo) =>
             `<a class="dm-chip" ${atributosDaImagem(evidencia, anexo, contexto.rodadaDe(evidencia))}>${escapar(anexo.nome)}</a>`,
         ),
+      feedbackDoArtefato("evidencia", idDaEvidenciaNoFeedback(evidencia), evidencia.persona, contexto),
     ];
   });
   return chips.length > 0 ? `<div class="dm-chips">${chips.join("")}</div>` : "";

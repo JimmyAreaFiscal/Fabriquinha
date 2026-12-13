@@ -50,6 +50,7 @@ import {
   listarReprocessamentosDaPersona,
   lerHistoricoDoArquivoDaMemoria,
   registrarEntradaDaMemoria,
+  registrarFeedbackDaPersona,
 } from "../../../../sessoes/publico.ts";
 import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { reservarTicketParaAFabriquinha } from "../../../despacho/publico.ts";
@@ -850,6 +851,36 @@ test("CA-9, CA-10 e CA-11: depois da integração, só a persona com pendentes r
   );
   assert.equal(listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO)[0]?.execucao_id, reprocessamento.id);
   assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 1);
+});
+
+test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como aplicar, e fica incorporado no reprocessamento da demanda", async () => {
+  const c = await cenario();
+  personasAtuaramNaDemanda(c.banco, [DESENVOLVIMENTO]);
+  registrarFeedbackDaPersona(c.banco, {
+    persona_id: DESENVOLVIMENTO,
+    artefato_tipo: "commit",
+    artefato_id: "abc123",
+    texto: "mensagens de commit no imperativo",
+    demanda_id: D,
+    em,
+  });
+  const piFalso = instalarPiFalso(temporario).roteirizar([
+    { escreve: { "memoria/commits.md": "# Commits\n- mensagens no imperativo" } },
+  ]);
+
+  await conduzir(c.banco);
+  await integrarComoHumano(c);
+
+  assert.match(piFalso.prompts()[0]?.prompt ?? "", /`feedback`[^\n]*regra, porquê e como aplicar/);
+  assert.deepEqual(
+    listarEntradasDaPersona(c.banco, DESENVOLVIMENTO).map(({ fonte, reprocessamento_id }) => [
+      fonte,
+      reprocessamento_id,
+    ]),
+    [["feedback", 1]],
+  );
+  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "commits.md").at(-1);
+  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
 });
 
 test("CA-12: a execução do reprocessamento que falha não impede a conclusão e as entradas seguem pendentes", async () => {

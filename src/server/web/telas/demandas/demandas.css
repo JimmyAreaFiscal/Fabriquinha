@@ -582,6 +582,27 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.dm-feedback {
+  display: flex;
+  flex-direction: column;
+  flex-basis: 100%;
+  align-items: flex-start;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+.dm-feedback-form,
+.dm-feedback-entrada {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  width: 100%;
+}
+.dm-feedback-form[hidden] {
+  display: none;
+}
+.dm-feedback-form textarea {
+  width: 100%;
+}
 .dm-chip-detalhe {
   margin-left: var(--s-1);
   color: var(--mudo);

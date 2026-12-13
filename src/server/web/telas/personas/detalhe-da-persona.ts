@@ -5,17 +5,23 @@
 import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
-import type { ListaDaMemoriaDaPersona, PersonaComHistorico } from "../../../system/api/contrato/personas.ts";
+import type {
+  ListaDaMemoriaDaPersona,
+  ListaDeEntradasDaMemoria,
+  PersonaComHistorico,
+} from "../../../system/api/contrato/personas.ts";
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
-import { compacto, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+import { caminhoDaDemanda, compacto, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+import { ancoraDoArtefato } from "../demandas/artefatos-da-demanda.ts";
 import { rotuloMes } from "../metricas/metricas.ts";
 import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
-export const ABAS_DA_PERSONA = ["memoria", "atua", "metricas", "prompt", "historico"] as const;
+export const ABAS_DA_PERSONA = ["memoria", "feedbacks", "atua", "metricas", "prompt", "historico"] as const;
 export type AbaDaPersona = (typeof ABAS_DA_PERSONA)[number];
 
 const ROTULO_DA_ABA: Record<AbaDaPersona, string> = {
   memoria: "Memória",
+  feedbacks: "Feedbacks",
   atua: "Onde atua",
   metricas: "Métricas",
   prompt: "Prompt base",
@@ -109,10 +115,45 @@ function abaDoHistorico(historico: PersonaComHistorico["historico"]): string {
   return `<div class="rola"><table class="tabela tabela-historico-da-persona"><thead><tr><th>Quando</th><th>Campo</th><th>Antes</th><th></th><th>Depois</th></tr></thead><tbody>${historico.map(linhaDoHistorico).join("")}</tbody></table></div>`;
 }
 
+const ROTULO_DO_ARTEFATO_DO_FEEDBACK = {
+  commit: "Commit",
+  decisao: "Decisão",
+  evidencia: "Evidência",
+  resposta: "Resposta automática",
+} as const;
+
+function linkParaOArtefatoDoFeedback({
+  demanda_id,
+  artefato_tipo,
+  artefato_id,
+}: ListaDeEntradasDaMemoria[number]): string {
+  if (artefato_tipo === undefined || artefato_id === undefined)
+    return `<a href="${caminhoDaDemanda(demanda_id)}">${escapar(demanda_id)}</a>`;
+  return `<a href="${caminhoDaDemanda(demanda_id)}#${ancoraDoArtefato(artefato_tipo, artefato_id)}">${ROTULO_DO_ARTEFATO_DO_FEEDBACK[artefato_tipo]} de ${escapar(demanda_id)}</a>`;
+}
+
+function itemDoFeedback(entrada: ListaDeEntradasDaMemoria[number]): string {
+  const origem = `<time datetime="${escapar(entrada.em)}">${diaMes(entrada.em)} ${hora(entrada.em)}</time> ${linkParaOArtefatoDoFeedback(entrada)}`;
+  const texto = `<pre>${escapar(entrada.texto)}</pre>`;
+  if (entrada.reprocessamento_id !== undefined)
+    return `<li data-entrada="${String(entrada.id)}"><span class="pill pill-ok">Incorporado</span> ${origem}${texto}<p class="muted">Já entrou na memória: para mudar, edite o arquivo da memória na aba <button type="button" class="btn btn-pequeno" data-aba="memoria">Memória</button></p></li>`;
+  const campo = `feedback-da-persona-${String(entrada.id)}`;
+  return `<li data-entrada="${String(entrada.id)}"><span class="pill pill-neutro">Pendente</span> ${origem}${texto}<div class="rodape-form"><button type="button" class="btn btn-pequeno" data-feedback="editar">Editar</button><button type="button" class="btn btn-pequeno btn-perigo" data-feedback="apagar">Apagar</button></div><div class="feedback-da-persona-form" hidden><label for="${campo}">Feedback à persona</label><textarea id="${campo}" rows="3" aria-describedby="${campo}-erro">${escapar(entrada.texto)}</textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="rodape-form"><button type="button" class="btn btn-pequeno btn-primario" data-feedback="salvar">Salvar</button><button type="button" class="btn btn-pequeno" data-feedback="cancelar">Cancelar</button></div></div></li>`;
+}
+
+function abaDeFeedbacks(entradas: ListaDeEntradasDaMemoria): string {
+  const explicacao =
+    '<p class="explicacao-da-aba">O que o Auditor pediu a esta persona nos artefatos que ela fez; o pendente vai nas próximas execuções e ainda se edita, o incorporado já está na memória</p>';
+  const feedbacks = entradas.filter(({ fonte }) => fonte === "feedback");
+  if (feedbacks.length === 0) return `${explicacao}<p class="muted">Nenhum feedback recebido.</p>`;
+  return `${explicacao}<ul class="entradas-da-memoria">${feedbacks.map(itemDoFeedback).join("")}</ul>`;
+}
+
 function conteudoDaAba(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
   const { persona } = dadosDaPersona;
   if (aba === "memoria")
     return abaDaMemoria(persona.nome, dadosDaPersona.memoria, dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO);
+  if (aba === "feedbacks") return abaDeFeedbacks((dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO).entradas);
   if (aba === "atua") return abaOndeAtua(persona.id, dadosDaPersona.projetos);
   if (aba === "metricas") return abaDeMetricas(dadosDaPersona.metricas, dadosDaPersona.periodo);
   if (aba === "prompt") return `<pre class="prompt-da-persona">${escapar(persona.prompt_base)}</pre>`;

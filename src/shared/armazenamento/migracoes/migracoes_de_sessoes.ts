@@ -161,6 +161,40 @@ CREATE TABLE imagem_da_conversa (
 CREATE INDEX ix_imagem_da_conversa_sha256 ON imagem_da_conversa (sha256);
 `;
 
+/**
+ * A versão do banco que entrega o feedback do usuário como fonte da entrada da memória: a entrada de feedback guarda o
+ * tipo e o id do artefato que o motivou (a demanda já vai em `demanda_id`). O id do artefato é texto, sem chave
+ * estrangeira, porque cada tipo de artefato tem o seu formato de id.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DO_FEEDBACK_NA_MEMORIA = 78;
+
+const MIGRACAO_DO_FEEDBACK_NA_MEMORIA = `
+CREATE TABLE entrada_memoria_persona_com_feedback (
+    id                 INTEGER PRIMARY KEY,
+    persona_id         INTEGER NOT NULL REFERENCES persona(id),
+    fonte              TEXT NOT NULL CHECK (fonte IN ('reprovacao_gate', 'reprovacao_tecnica', 'aprendizado', 'feedback')),
+    texto              TEXT NOT NULL CHECK (length(texto) > 0),
+    demanda_id         TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    rodada_id          INTEGER CHECK (rodada_id IS NULL OR rodada_id > 0),
+    ticket_id          INTEGER CHECK (ticket_id IS NULL OR ticket_id > 0),
+    execucao_id        TEXT,
+    em                 TEXT NOT NULL,
+    reprocessamento_id INTEGER REFERENCES reprocessamento_memoria(id),
+    artefato_tipo      TEXT CHECK (artefato_tipo IS NULL OR artefato_tipo IN ('commit', 'decisao', 'evidencia', 'resposta')),
+    artefato_id        TEXT CHECK (artefato_id IS NULL OR length(artefato_id) > 0),
+    CHECK ((fonte = 'feedback') = (artefato_tipo IS NOT NULL)),
+    CHECK ((artefato_tipo IS NULL) = (artefato_id IS NULL))
+  );
+INSERT INTO entrada_memoria_persona_com_feedback
+    (id, persona_id, fonte, texto, demanda_id, rodada_id, ticket_id, execucao_id, em, reprocessamento_id)
+  SELECT id, persona_id, fonte, texto, demanda_id, rodada_id, ticket_id, execucao_id, em, reprocessamento_id
+  FROM entrada_memoria_persona;
+DROP TABLE entrada_memoria_persona;
+ALTER TABLE entrada_memoria_persona_com_feedback RENAME TO entrada_memoria_persona;
+CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -172,5 +206,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_MEMORIA_DA_PERSONA, migracao: MIGRACAO_DA_MEMORIA_DA_PERSONA },
     { versao: VERSAO_DAS_ENTRADAS_DA_MEMORIA, migracao: MIGRACAO_DAS_ENTRADAS_DA_MEMORIA },
     { versao: VERSAO_DA_IMAGEM_DA_CONVERSA, migracao: MIGRACAO_DA_IMAGEM_DA_CONVERSA },
+    { versao: VERSAO_DO_FEEDBACK_NA_MEMORIA, migracao: MIGRACAO_DO_FEEDBACK_NA_MEMORIA },
   ],
 };

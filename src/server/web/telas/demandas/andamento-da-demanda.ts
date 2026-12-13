@@ -9,6 +9,8 @@ import {
   chipsDasEvidencias,
   type ContextoDasEvidencias,
   contextoDasEvidencias,
+  type FeedbackDaDemanda,
+  feedbackDoArtefato,
   type Pagina,
   refCurta,
 } from "./artefatos-da-demanda.ts";
@@ -119,8 +121,26 @@ const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferenc
         .join("")}</ul></div>`;
 
 /** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
-const decisao = (decisaoDoTicket: Pagina["decisoes"][number]): string =>
-  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos)}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}</li>`;
+const decisao = (decisaoDoTicket: Pagina["decisoes"][number], contexto: ContextoDasEvidencias): string =>
+  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos)}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
+
+const commitsDoTicket = (ref: string, paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string => {
+  const meus = paginaDaDemanda.commits.filter((commit) => commit.ticket === ref);
+  return meus.length === 0
+    ? ""
+    : `<ul class="dm-commits">${meus.map((commit) => `<li><strong>Commit</strong> <code class="id">${escapar(commit.sha.slice(0, 7))}</code> ${selosDasPersonas([commit.persona])}${feedbackDoArtefato("commit", commit.sha, commit.persona, contexto)}</li>`).join("")}</ul>`;
+};
+
+const respostasAutomaticasDoTicket = (
+  ref: string,
+  paginaDaDemanda: Pagina,
+  contexto: ContextoDasEvidencias,
+): string => {
+  const minhas = paginaDaDemanda.respostas_automaticas.filter((resposta) => resposta.ticket === ref);
+  return minhas.length === 0
+    ? ""
+    : `<ul class="dm-respostas-automaticas">${minhas.map((resposta) => `<li><div class="dm-recolhivel"><strong>Resposta automática</strong> ${selosDasPersonas([resposta.persona])}: ${escapar(resposta.pergunta)} → ${escapar(resposta.resposta)}</div>${LER_TUDO}${feedbackDoArtefato("resposta", `${resposta.execucao}@${resposta.em}`, resposta.persona, contexto)}</li>`).join("")}</ul>`;
+};
 
 /** O bloco de uma ação do ticket ou da rodada: título e corpo, com a borda na cor do estado. */
 export const blocoDeAcao = (titulo: string, corpo: string, perigo = false, extra = ""): string =>
@@ -159,7 +179,9 @@ function ticket(ticketDaDemanda: Ticket, paginaDaDemanda: Pagina, contexto: Cont
     <div class="dm-no-cabeca"><span class="id">${escapar(ticketDaDemanda.ref)}</span> <strong>${rotuloDaEtapa(ticketDaDemanda.etapa)}</strong>${ticketDaDemanda.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(ticketDaDemanda.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(ticketDaDemanda.ref, paginaDaDemanda)])}<span class="dm-no-estado">${estado}${chat}</span></div>
     ${ticketDaDemanda.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(ticketDaDemanda.instrucao)}</p>`}
     ${ticketDaDemanda.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(ticketDaDemanda.motivo)}</p>`}
-    ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map(decisao).join("")}</ul>` : ""}
+    ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map((decisaoDoTicket) => decisao(decisaoDoTicket, contexto)).join("")}</ul>` : ""}
+    ${commitsDoTicket(ticketDaDemanda.ref, paginaDaDemanda, contexto)}
+    ${respostasAutomaticasDoTicket(ticketDaDemanda.ref, paginaDaDemanda, contexto)}
     ${chipsDasEvidencias(
       paginaDaDemanda.evidencias.filter((evidencia) => evidencia.ticket === ticketDaDemanda.ref),
       contexto,
@@ -287,9 +309,9 @@ function linhaDosGlobais(
  * linha atual (a do último ticket, na demanda que não terminou), a que espera o Auditor (o PR ou os ajustes) e a que
  * tem ticket pedindo o Auditor ou andando.
  */
-export function rodadasDaDemanda(paginaDaDemanda: Pagina): string {
+export function rodadasDaDemanda(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDemanda[] = []): string {
   if (paginaDaDemanda.tickets.length === 0 && paginaDaDemanda.rodadas.length === 0) return "";
-  const contexto = contextoDasEvidencias(paginaDaDemanda);
+  const contexto = contextoDasEvidencias(paginaDaDemanda, feedbacks);
   const primeira = paginaDaDemanda.tickets.findIndex((ticketDaDemanda) => ticketDaDemanda.rodada !== undefined);
   const corte = primeira === -1 ? paginaDaDemanda.tickets.length : primeira;
   const ultimo = paginaDaDemanda.demanda.terminal ? undefined : paginaDaDemanda.tickets.at(-1);

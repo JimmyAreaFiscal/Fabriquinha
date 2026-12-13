@@ -14,7 +14,7 @@ import { ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
 import { IdDoCaminho, type Rota } from "../rotas.ts";
 
-function responderCorpoInvalidoCom400<T>(funcaoQueValidaOCorpo: () => T): T {
+export function responderCorpoInvalidoCom400<T>(funcaoQueValidaOCorpo: () => T): T {
   try {
     return funcaoQueValidaOCorpo();
   } catch (erro) {

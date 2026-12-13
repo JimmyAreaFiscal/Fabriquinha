@@ -7,7 +7,7 @@ import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import { type ArtefatoMedido, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { pagina } from "./demandas.ts";
-import { leituraDaEvidencia, tamanhoDoArquivo } from "./artefatos-da-demanda.ts";
+import { ancoraDoArtefato, leituraDaEvidencia, tamanhoDoArquivo } from "./artefatos-da-demanda.ts";
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
@@ -1163,4 +1163,88 @@ test("sem persona a página mostra — nos lugares da persona e carrega sem erro
   assert.ok(html.includes('planejou <span class="muted">—</span>'));
   assert.ok(html.includes('encerrou <span class="muted">—</span>'));
   assert.ok(html.includes('por Agente <span class="muted">—</span>'));
+});
+
+const SHA = "0123456789abcdef0123456789abcdef01234567";
+
+type Feedback = NonNullable<Parameters<typeof pagina>[1]>[number];
+
+const feedbackDe = (resto: Partial<Feedback> = {}): Feedback => ({
+  id: 7,
+  persona_id: DESENVOLVIMENTO.id,
+  fonte: "feedback",
+  texto: "mensagens de commit no imperativo",
+  demanda_id: "I-206",
+  artefato_tipo: "commit",
+  artefato_id: SHA,
+  em: EM,
+  ...resto,
+});
+
+const paginaComArtefatosDaPersona = (persona: typeof DESENVOLVIMENTO | null): PaginaDaDemanda =>
+  dadosDaPagina({
+    rodadas: [rodadaDe("I-206.R1", "implementar")],
+    tickets: [ticketDe("I-206.T3", "implementar", { rodada: "I-206.R1" })],
+    commits: [{ sha: SHA, ticket: "I-206.T3", em: EM, persona }],
+    decisoes: [
+      {
+        ticket: "I-206.T3",
+        gate: "gate_pr",
+        em: EM,
+        resultado: "aprovado",
+        por: persona === null ? "auditor" : "agente",
+        persona,
+      },
+    ],
+    respostas_automaticas: [
+      { ticket: "I-206.T3", execucao: "E-1", pergunta: "Qual?", resposta: "Esta.", persona, em: EM },
+    ],
+    evidencias: [evidenciaDe("mensagem_pr", { titulo: "t" }, { ticket: "I-206.T3", persona })],
+  });
+
+test("o commit, a decisão, a evidência e a resposta automática de uma persona têm o botão Feedback e a âncora (CA-1 a CA-4)", () => {
+  const html = pagina(paginaComArtefatosDaPersona(DESENVOLVIMENTO));
+  for (const [tipo, id] of [
+    ["commit", SHA],
+    ["decisao", `I-206.T3@${EM}`],
+    ["evidencia", `mensagem_pr@${EM}`],
+    ["resposta", `E-1@${EM}`],
+  ] as const) {
+    assert.ok(
+      html.includes(
+        `<div class="dm-feedback" id="${ancoraDoArtefato(tipo, id)}" data-artefato-tipo="${tipo}" data-artefato-id="${id}"><button type="button" class="btn btn-pequeno" data-feedback="abrir">Feedback</button>`,
+      ),
+      tipo,
+    );
+  }
+  assert.ok(html.includes(`id="artefato-commit-${SHA}"`));
+  assert.ok(html.includes('<textarea id="feedback-novo-artefato-commit-'));
+  assert.ok(html.includes('<span class="msg-erro" id="feedback-novo-artefato-commit-'));
+});
+
+test("o artefato sem persona não tem o botão Feedback (CA-9)", () => {
+  const html = pagina(paginaComArtefatosDaPersona(null), [feedbackDe()]);
+  assert.doesNotMatch(html, /data-feedback=|dm-feedback/);
+});
+
+test("o feedback pendente do artefato edita e apaga, e o incorporado só se lê com a orientação da memória (CA-1, CA-10)", () => {
+  const html = pagina(paginaComArtefatosDaPersona(DESENVOLVIMENTO), [
+    feedbackDe(),
+    feedbackDe({ id: 8, texto: "já <incorporado>", reprocessamento_id: 3 }),
+    feedbackDe({ id: 9, artefato_tipo: "decisao", artefato_id: "outro", texto: "de outro artefato" }),
+  ]);
+  const pendente = trecho(html, '<div class="dm-feedback-entrada" data-entrada="7">');
+  assert.ok(pendente.includes('<span class="pill pill-neutro">Pendente</span>'));
+  assert.ok(pendente.includes("mensagens de commit no imperativo"));
+  assert.ok(pendente.includes('data-feedback="editar"'));
+  assert.ok(pendente.includes('data-feedback="apagar"'));
+  assert.ok(pendente.includes('<textarea id="feedback-7"'));
+  const inicioDoIncorporado = html.indexOf('<div class="dm-feedback-entrada" data-entrada="8">');
+  const incorporado = html.slice(inicioDoIncorporado, html.indexOf("</p></div>", inicioDoIncorporado));
+  assert.ok(incorporado.includes("já &#60;incorporado&#62;"));
+  assert.ok(incorporado.includes('<span class="pill pill-ok">Incorporado</span>'));
+  assert.ok(incorporado.includes("edite o arquivo da memória"));
+  assert.ok(incorporado.includes('href="/personas/1"'));
+  assert.doesNotMatch(incorporado, /data-feedback=|<textarea/);
+  assert.doesNotMatch(html, /de outro artefato/);
 });
