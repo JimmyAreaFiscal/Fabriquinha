@@ -1,0 +1,86 @@
+import { rotuloDaEtapa } from "../../apresentacao/etapas.ts";
+import { diaMes, duracao, escapar, hora, MODO_DA_SESSAO, rotuloDoModelo } from "../../apresentacao/render.ts";
+import { ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { type Cabecalho, caminhoDaPaginaDaDemanda, rotuloDaExecucao } from "./chat.ts";
+
+/** O estado da sessão (F4 §5.2) como etiqueta: azul rodando, âmbar aguardando, vermelho na falha. */
+/** @testes função pura da tela, testada sem montar o DOM */
+export function etiquetaDoEstado({
+  estado,
+  pendencia,
+  dialogos,
+}: Pick<Cabecalho["sessao"], "estado" | "pendencia" | "dialogos">): string {
+  if (estado === "rodando") return '<span class="pill pill-rodando">rodando</span>';
+  if (estado === "terminada") return '<span class="pill pill-neutro">terminada</span>';
+  const tipo = pendencia?.tipo;
+  const classe = tipo === "item_bloqueado" ? "pill-falha" : "pill-aguarda";
+  const marcaDaConversa = dialogos.length > 0 ? "diálogo" : "conversa";
+  const marcaDoTipo = tipo ? ROTULO_DO_TIPO_DE_PENDENCIA[tipo].marca : "";
+  const marcas: Record<string, string> = { item_bloqueado: "falha", dialogo_do_agente: marcaDaConversa };
+  return `<span class="pill ${classe}">aguarda você · ${marcas[String(tipo)] ?? marcaDoTipo}</span>`;
+}
+
+const ICONE_DOS_DETALHES =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+
+/**
+ * O topo da sessão: a Etapa, a demanda e o ticket, o estado, **Abrir a demanda** e o botão que mostra os detalhes,
+ * marcado como aberto ou fechado.
+ */
+export function topoDaSessao(c: Cabecalho, detalhesAbertos: boolean): string {
+  const paginaDaDemanda = caminhoDaPaginaDaDemanda(c.demanda);
+  return (
+    `<div class="identificacao-da-sessao"><h1>${escapar(rotuloDaEtapa(c.etapa))}</h1>` +
+    `<a class="enderecos-da-sessao" href="${paginaDaDemanda}">${escapar(c.demanda)} · ${escapar(c.ticket)}</a>` +
+    `${etiquetaDoEstado(c.sessao)}</div>` +
+    `<a class="btn btn-fantasma" href="${paginaDaDemanda}">Abrir a demanda</a>` +
+    `<button type="button" class="btn btn-icone botao-dos-detalhes" data-alternar-detalhes aria-controls="detalhes-da-sessao" aria-expanded="${String(detalhesAbertos)}" aria-label="Detalhes da sessão" title="Detalhes da sessão">${ICONE_DOS_DETALHES}</button>`
+  );
+}
+
+/** As Pendências da demanda que o servidor mandou no cabeçalho: tipo pelo rótulo da tabela, item e motivo. */
+function pendenciasDaDemanda({ pendencias }: Pick<Cabecalho, "pendencias">): string {
+  if (pendencias.length === 0) return "";
+  const itens = pendencias.map(
+    (p) =>
+      `<li class="pendencia-do-chat" data-tipo="${p.tipo}" data-item="${escapar(p.item)}">` +
+      `<span class="tag">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].titulo}</span> <span class="id">${escapar(p.item)}</span> ` +
+      `<span class="muted">${escapar(p.motivo)}</span></li>`,
+  );
+  return `<section class="pendencias-da-sessao"><h2>Aguarda você</h2><ul>${itens.join("")}</ul></section>`;
+}
+
+const dado = (rotulo: string, valor: string): string => `<dt>${rotulo}</dt><dd>${valor}</dd>`;
+
+/** O modo e quando a primeira execução começou: "interativa · 07/12, 14:42". */
+function modoDaSessao(c: Cabecalho): string {
+  const modo = MODO_DA_SESSAO[c.sessao.modo];
+  const [primeira] = c.execucoes;
+  return primeira ? `${modo} · ${diaMes(primeira.inicio)}, ${hora(primeira.inicio)}` : modo;
+}
+
+/** A execução atual e o tempo dela: "14:42 a 14:46 · 4 min", ou "desde 14:42" enquanto não acabou. */
+function execucaoDaSessao(c: Cabecalho): string {
+  const atual = c.execucoes.find((e) => e.id === c.sessao.execucao);
+  const rotulo = `<span class="id">${rotuloDaExecucao(c.sessao.execucao)}</span>`;
+  if (!atual) return rotulo;
+  const tempo = atual.fim
+    ? `${hora(atual.inicio)} a ${hora(atual.fim)} · ${duracao(Date.parse(atual.fim) - Date.parse(atual.inicio))}`
+    : `desde ${hora(atual.inicio)}`;
+  return `${rotulo}<span class="muted">${tempo}</span>`;
+}
+
+/**
+ * O painel de detalhes da sessão: modo, modelo, esforço, rodada e execução, as Pendências da demanda e **Exportar a
+ * conversa** (F4 §6.8).
+ */
+export function detalhesDaSessao(c: Cabecalho, modelo: string): string {
+  const esforco = c.execucoes.find((e) => e.id === c.sessao.execucao)?.configuracao_agente?.effort;
+  return (
+    `<dl class="dados-da-sessao">${dado("Modo", modoDaSessao(c))}${dado("Modelo", rotuloDoModelo(modelo))}` +
+    (esforco ? dado("Esforço", esforco) : "") +
+    (c.rodada === undefined ? "" : dado("Rodada", `<span class="id">${escapar(c.rodada)}</span>`)) +
+    `${dado("Execução", execucaoDaSessao(c))}</dl>${pendenciasDaDemanda(c)}` +
+    `<a class="link exportar-a-conversa" href="/api/sessoes/${encodeURIComponent(c.sessao.sessao)}/historico.md" download>Exportar a conversa</a>`
+  );
+}

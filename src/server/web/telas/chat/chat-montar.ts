@@ -1,12 +1,8 @@
-// Chat no DOM (F7 §4.4): assina o SSE da sessão do ticket da demanda, desenha o retrato e acrescenta o que chega ao
-// vivo, com a rolagem automática que pausa quando o Auditor sobe, e liga à API o envio, os diálogos e o aborto. O HTML
-// vem de chat.ts; os testes de ponta a ponta (e2e/demandas/chat*.spec.ts) o exercitam no navegador.
 import type { ThreadMessageLike } from "@assistant-ui/react";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { abrirCaixa, api, avisar, mostrarErro } from "../../dom.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import {
-  barraDeEstado,
   type Cabecalho,
   chaveDa,
   comResultado,
@@ -18,19 +14,23 @@ import {
   erroDaFalha,
   doSistema,
   type Item,
+  juntarMensagensDoAgente,
   linhaDoDialogo,
   linhasDaExecucao,
-  mensagem,
+  mensagemDaConversa,
   type MensagemPi,
   type ModoEnvio,
   modeloDe,
   respostaDoDialogo,
   valorDoSelect,
 } from "./chat.ts";
+import { detalhesDaSessao, topoDaSessao } from "./chat-topo.ts";
 import type * as ModuloDaConversa from "./chat-conversa.tsx";
 
 const ESQUELETO =
-  '<div class="pagina-chat"><div data-barra></div><div class="chat-layout"><div data-conversa-area></div></div></div>';
+  '<div class="pagina-chat"><header class="topo-da-sessao" data-topo></header><div class="corpo-da-sessao">' +
+  '<div class="area-da-conversa" data-conversa-area></div>' +
+  '<aside class="detalhes-da-sessao" id="detalhes-da-sessao" aria-label="Detalhes da sessão" data-detalhes hidden></aside></div></div>';
 
 type Evento = Record<string, unknown> & { type?: string };
 
@@ -53,15 +53,16 @@ export function verSaida(botao: Element): void {
 export function montarChat(main: HTMLElement, params: Parametros, signal: AbortSignal): void {
   const sessao = String(params.sessao);
   main.innerHTML = ESQUELETO;
-  // Os ouvintes ficam na raiz do chat, que some quando o Auditor troca de página; `main` fica.
   const raiz = main.querySelector<HTMLElement>(".pagina-chat") ?? main;
   const parte = (seletor: string) => raiz.querySelector<HTMLElement>(seletor) ?? raiz;
-  const barra = parte("[data-barra]");
+  const topo = parte("[data-topo]");
+  const detalhes = parte("[data-detalhes]");
   const areaDeEnvio = parte("[data-conversa-area]");
 
   let cabecalho: Cabecalho | undefined;
   let modelo = "";
   let modo: ModoEnvio = "steer";
+  let detalhesAbertos = false;
   /** As chaves do retrato e das linhas do sistema, para o que chega ao vivo não repetir o que já está na tela. */
   const vistas = new Set<string>();
   /** A conversa como o assistant-ui a desenha; o que chega ao vivo entra no fim. */
@@ -76,7 +77,7 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
   function desenhar(): void {
     if (!cabecalho || !conversaReact) return;
     conversaReact.desenharConversa(areaDeEnvio, {
-      mensagens: fluxo ? [...mensagens, emFluxo(fluxo.texto, fluxo.raciocinio)] : mensagens,
+      mensagens: fluxo ? juntarMensagensDoAgente([...mensagens, emFluxo(fluxo.texto, fluxo.raciocinio)]) : mensagens,
       envio: envio(cabecalho, modo),
       aoEnviar: enviar,
       aoVazio: () => {
@@ -109,12 +110,24 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
     }
   }
 
-  /** Barra e conversa com o envio. */
+  /** O topo e o painel de detalhes, com o modelo atual. */
+  function desenharTopo(c: Cabecalho): void {
+    topo.innerHTML = topoDaSessao(c, detalhesAbertos);
+    detalhes.innerHTML = detalhesDaSessao(c, modelo);
+  }
+
+  /** Abre ou fecha o painel de detalhes, e marca o botão do topo. */
+  function alternarDetalhes(): void {
+    detalhesAbertos = !detalhesAbertos;
+    detalhes.hidden = !detalhesAbertos;
+    topo.querySelector("[data-alternar-detalhes]")?.setAttribute("aria-expanded", String(detalhesAbertos));
+  }
+
+  /** Topo e conversa com o envio; uma execução nova com o modelo fixado troca o modelo já no início. */
   function aplicar(c: Cabecalho): void {
     cabecalho = c;
-    // Uma execução nova com o modelo fixado troca o da barra já no início, antes da primeira resposta.
     if (c.sessao.modelo) modelo = modeloDe(c, []);
-    barra.innerHTML = barraDeEstado(c, modelo);
+    desenharTopo(c);
     if (c.sessao.estado !== "rodando") fecharFluxo();
     linhasNovas([
       ...c.execucoes.flatMap(linhasDaExecucao),
@@ -143,10 +156,10 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
     }
     vistas.add(chaveDa(m));
     if (m.role === "toolResult") mensagens = mensagens.map((x) => comResultado(x, m));
-    else if (!evento.fabriquinha) mensagens = [...mensagens, ...mensagem(m)];
+    else mensagens = juntarMensagensDoAgente([...mensagens, ...mensagemDaConversa(m, evento.fabriquinha === true)]);
     if (m.role === "assistant" && cabecalho) {
       modelo = modeloDe(cabecalho, [evento]);
-      barra.innerHTML = barraDeEstado(cabecalho, modelo);
+      desenharTopo(cabecalho);
     }
     desenhar();
   }
@@ -184,7 +197,6 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
       desenhar();
     }
   };
-  // Fechado de vez (404, 401): a mensagem do servidor só vem pela API. Caído, o navegador reconecta sozinho.
   fonte.onerror = () => {
     if (fonte.readyState === EventSource.CLOSED) api(`/api/sessoes/${encodeURIComponent(sessao)}`).catch(mostrarErro);
   };
@@ -201,8 +213,8 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
     const dialogoAberto = botao.closest<HTMLElement>("[data-dialogo]")?.dataset.dialogo;
     if (botao.dataset.opcao !== undefined) {
       acao(respondeDialogo(String(dialogoAberto), { valor: botao.dataset.opcao }));
-    } else if (botao.dataset.outros !== undefined) {
-      mostrarOutros(botao.closest("form"), true);
+    } else if (botao.dataset.alternarDetalhes !== undefined) {
+      alternarDetalhes();
     } else if (botao.dataset.modo) {
       modo = botao.dataset.modo as ModoEnvio;
       desenhar();
@@ -215,16 +227,6 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
 
   const respondeDialogo = (id: string, corpo: object) =>
     postar(`/api/sessoes/${encodeURIComponent(sessao)}/dialogos/${encodeURIComponent(id)}`, corpo);
-
-  /** «Outros» do select: o campo de texto (obrigatório enquanto à mostra) e, na escolha única, o Responder. */
-  function mostrarOutros(form: HTMLFormElement | null, mostrar: boolean): void {
-    const campo = form?.querySelector<HTMLTextAreaElement>("textarea[name=outro]");
-    if (!form || !campo) return;
-    campo.hidden = campo.disabled = !mostrar;
-    const responder = form.querySelector<HTMLElement>("[data-responder-outros]");
-    if (responder) responder.hidden = !mostrar;
-    if (mostrar) campo.focus();
-  }
 
   raiz.addEventListener("submit", (evento) => {
     evento.preventDefault();
@@ -242,12 +244,6 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
       if (valor !== undefined)
         acao(respondeDialogo(form.dataset.dialogo, respostaDoDialogo(String(form.dataset.metodo), valor)));
     }
-  });
-
-  // Na múltipla escolha, «Outros» é uma caixa que alterna o campo.
-  raiz.addEventListener("change", (evento) => {
-    const alvo = evento.target as HTMLInputElement;
-    if (alvo.dataset.outros !== undefined) mostrarOutros(alvo.closest("form"), alvo.checked);
   });
 
   signal.addEventListener("abort", () => {
