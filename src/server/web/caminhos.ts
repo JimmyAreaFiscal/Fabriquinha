@@ -13,6 +13,7 @@ export type Pagina =
   | "chat"
   | "configuracao"
   | "sdlc"
+  | "skills"
   | "demandas"
   | "demanda";
 
@@ -35,6 +36,7 @@ const PAGINAS: readonly (readonly [string, Pagina])[] = [
   ["/personas/:id", "persona"],
   ["/sessions/:sessao", "chat"],
   ["/config", "configuracao"],
+  ["/skills", "skills"],
 ];
 
 interface Rota {

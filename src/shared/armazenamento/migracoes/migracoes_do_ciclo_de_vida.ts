@@ -17,6 +17,8 @@ INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
 
 const VERSAO_DO_CATALOGO_DE_SKILLS = 66;
 
+const VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL = 75;
+
 const ETAPAS_COM_SKILLS = `'planejar','implementar','revisar_rodada','encerrar_rodada','ajustar_resultado','revisar_demanda','encerrar_demanda','resolver_conflito'`;
 
 /**
@@ -65,6 +67,15 @@ CREATE TABLE skill_execucao (
     versao      TEXT NOT NULL CHECK (length(versao) > 0),
     PRIMARY KEY (execucao_id, skill_nome)
   );
+`;
+
+/**
+ * A migração 75, do Ciclo de Vida: cada versão salva de uma skill de conteúdo guarda o instante em que foi salva
+ * (`salva_em`, ISO). As versões que já existiam recebem o instante da migração.
+ */
+const MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL = `
+ALTER TABLE versao_skill_conteudo ADD COLUMN salva_em TEXT NOT NULL DEFAULT '1970-01-01T00:00:00.000Z' CHECK (length(salva_em) > 0);
+UPDATE versao_skill_conteudo SET salva_em = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
@@ -123,5 +134,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DA_PARTIDA_DA_DEMANDA, migracao: MIGRACAO_DA_PARTIDA_DA_DEMANDA },
     { versao: VERSAO_DOS_DEFEITOS_DA_DECISAO, migracao: MIGRACAO_DOS_DEFEITOS_DA_DECISAO },
     { versao: VERSAO_DA_FAXINA_DE_DEMANDA, migracao: MIGRACAO_DA_FAXINA_DE_DEMANDA },
+    { versao: VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL, migracao: MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL },
   ],
 };
