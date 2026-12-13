@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -22,8 +22,9 @@ function criarExecucao(id: string, conteudos: Record<string, string>): string {
 
 test("removerSaidasDasExecucoes: apaga só a saida, soma os bytes e ignora execução sem saida", async () => {
   const dir = criarExecucao("a", { "tela.png": "12345", "build/lib.rlib": "123" });
+  mkdirSync(pastasDoProcesso(raiz, "sem-saida").dir, { recursive: true });
   assert.equal(pastaDaSaida(raiz, "a"), join(dir, "saida"));
-  const bytes = await removerSaidasDasExecucoes(raiz, ["a", "inexistente"]);
+  const bytes = await removerSaidasDasExecucoes(raiz, ["a", "inexistente", "sem-saida"]);
   assert.equal(bytes, 8);
   assert.equal(existsSync(join(dir, "saida")), false);
   assert.equal(existsSync(join(dir, "prompt.md")), true);
@@ -42,6 +43,31 @@ test("removerSaidasDasExecucoes: pasta abrigada atrás de link perde a saida e o
   assert.equal(existsSync(join(abrigo, "saida")), false);
   assert.equal(existsSync(join(abrigo, "log")), true);
   assert.equal(existsSync(link), true);
+});
+
+test("removerSaidasDasExecucoes: saida que é link some sem tocar o alvo", async () => {
+  const alvo = join(raiz, "arquivos-alvo");
+  mkdirSync(join(alvo, "ab"), { recursive: true });
+  writeFileSync(join(alvo, "ab", "abc123"), "conteudo");
+  const { dir } = pastasDoProcesso(raiz, "d");
+  mkdirSync(dir, { recursive: true });
+  symlinkSync(alvo, join(dir, "saida"));
+  assert.equal(await removerSaidasDasExecucoes(raiz, ["d"]), 0);
+  assert.equal(lstatSync(join(dir, "saida"), { throwIfNoEntry: false }), undefined);
+  assert.equal(existsSync(join(alvo, "ab", "abc123")), true);
+});
+
+test("removerSaidasDasExecucoes: recusa pasta da execução que resolve para fora da raiz", async () => {
+  const fora = mkdtempSync(join(tmpdir(), "fabriquinha-fora-"));
+  try {
+    mkdirSync(join(fora, "saida"));
+    writeFileSync(join(fora, "saida", "x"), "1");
+    symlinkSync(fora, pastasDoProcesso(raiz, "e").dir);
+    await assert.rejects(removerSaidasDasExecucoes(raiz, ["e"]), (erro: Error) => erro.message.includes(fora));
+    assert.equal(existsSync(join(fora, "saida", "x")), true);
+  } finally {
+    rmSync(fora, { recursive: true, force: true });
+  }
 });
 
 test(
