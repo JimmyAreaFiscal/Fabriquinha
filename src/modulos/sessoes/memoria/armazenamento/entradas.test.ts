@@ -5,7 +5,13 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
-import { inserirEntradaDaMemoria, listarEntradasDaPersona } from "./entradas.ts";
+import {
+  incorporarEntradasDaMemoria,
+  inserirEntradaDaMemoria,
+  inserirReprocessamentoDaMemoria,
+  listarEntradasDaPersona,
+  listarReprocessamentosDaPersona,
+} from "./entradas.ts";
 
 const T = "2026-10-01T12:00:00.000Z";
 const bancoEmMemoria = (): DatabaseSync => {
@@ -58,5 +64,50 @@ test("a entrada incorporada traz o reprocessamento que a incorporou", () => {
     VALUES (1, 'I-1', 'sucesso', '${T}')`);
   banco.exec("UPDATE entrada_memoria_persona SET reprocessamento_id = 1");
   assert.equal(listarEntradasDaPersona(banco, 1)[0]?.reprocessamento_id, 1);
+  banco.close();
+});
+
+test("o reprocessamento é gravado com o sucesso ou a falha e lido por persona", () => {
+  const banco = bancoEmMemoria();
+  const sucesso = inserirReprocessamentoDaMemoria(banco, {
+    persona_id: 1,
+    demanda_id: "I-1",
+    execucao_id: "E-1",
+    resultado: "sucesso",
+    em: T,
+  });
+  const falha = inserirReprocessamentoDaMemoria(banco, {
+    persona_id: 1,
+    demanda_id: "I-2",
+    resultado: "falha",
+    motivo: "o pi caiu",
+    em: T,
+  });
+  assert.deepEqual([sucesso.id, falha.id], [1, 2]);
+  assert.deepEqual(listarReprocessamentosDaPersona(banco, 1), [sucesso, falha]);
+  banco.close();
+});
+
+test("só as entradas pedidas ficam incorporadas pelo reprocessamento", () => {
+  const banco = bancoEmMemoria();
+  const [primeira, segunda, terceira] = ["a", "b", "c"].map((texto) =>
+    inserirEntradaDaMemoria(banco, { persona_id: 1, fonte: "aprendizado", texto, demanda_id: "I-1", em: T }),
+  );
+  const { id } = inserirReprocessamentoDaMemoria(banco, {
+    persona_id: 1,
+    demanda_id: "I-1",
+    resultado: "sucesso",
+    em: T,
+  });
+  incorporarEntradasDaMemoria(banco, [primeira?.id ?? 0, terceira?.id ?? 0], id);
+  assert.deepEqual(
+    listarEntradasDaPersona(banco, 1).map((entrada) => [entrada.texto, entrada.reprocessamento_id]),
+    [
+      ["a", id],
+      ["b", undefined],
+      ["c", id],
+    ],
+  );
+  assert.equal(segunda?.texto, "b");
   banco.close();
 });

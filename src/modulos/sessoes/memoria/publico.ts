@@ -23,3 +23,4 @@ export {
   listarReprocessamentosDaPersona,
   registrarEntradaDaMemoria,
 } from "./aplicacao/registro_de_entradas.ts";
+export { type ExecucaoDoReprocessamento, reprocessarMemoriasDaDemanda } from "./aplicacao/reprocessamento.ts";
