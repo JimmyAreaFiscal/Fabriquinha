@@ -1,4 +1,4 @@
-// Banco real e migrado numa raiz temporária própria, para o teste que precisa de um banco só seu.
+/** Banco real e migrado numa raiz temporária própria, para o teste que precisa de um banco só seu. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,7 +6,6 @@ import { after } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 
-const APAGAR_COM_TENTATIVAS = { recursive: true, force: true, maxRetries: 40, retryDelay: 250 } as const;
 const bancosAbertos = new Set<DatabaseSync>();
 process.prependListener("exit", () => {
   for (const banco of bancosAbertos) if (banco.isOpen) banco.close();
@@ -36,7 +35,7 @@ export function abrirBancoTemporario(raizExistente?: string): BancoTemporario {
       fechado = true;
       bancosAbertos.delete(banco);
       if (banco.isOpen) banco.close();
-      rmSync(raiz, APAGAR_COM_TENTATIVAS);
+      rmSync(raiz, { recursive: true, force: true });
     },
   };
 }

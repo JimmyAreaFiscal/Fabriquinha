@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
-const APAGAR_COM_TENTATIVAS = { recursive: true, force: true, maxRetries: 40, retryDelay: 250 } as const;
 process.on("exit", () => {
-  for (const dir of diretoriosAbertos) rmSync(dir, APAGAR_COM_TENTATIVAS);
+  for (const dir of diretoriosAbertos) rmSync(dir, { recursive: true, force: true });
 });
 
 const IDENTIDADE_DE_TESTE = ["user.name=Teste", "user.email=teste@exemplo.com"];
@@ -79,7 +78,7 @@ export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], bra
     },
     /** Apaga tudo o que o repositório criou, worktrees incluídas. */
     fechar: () => {
-      rmSync(dir, APAGAR_COM_TENTATIVAS);
+      rmSync(dir, { recursive: true, force: true });
     },
   };
 }

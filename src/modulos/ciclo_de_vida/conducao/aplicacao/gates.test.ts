@@ -32,6 +32,7 @@ import {
   reprovarPRRodada,
 } from "../../../../../apoio-testes/cenarios/cenario_de_ajustes.ts";
 import {
+  aprovarGateDoPlanejamento,
   cenarioDePlanejamento,
   reprovarGateDoPlanejamento,
 } from "../../../../../apoio-testes/cenarios/cenario_de_planejamento.ts";
@@ -212,13 +213,7 @@ test("aprovar o gate do planejamento não registra entrada", async () => {
     comPlano: true,
   });
   executarComPersona(banco, "I-1", 1, DESENVOLVIMENTO);
-  await decidirGate(
-    modulosDoCicloDeTeste(banco),
-    "gate_planejamento",
-    Endereco.daDemanda("I-1"),
-    { resultado: "aprovado" },
-    AUDITOR,
-  );
+  await aprovarGateDoPlanejamento(banco);
   assert.deepEqual(entradasDaPersona(banco, DESENVOLVIMENTO), []);
 });
 

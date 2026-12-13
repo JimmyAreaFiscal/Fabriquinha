@@ -38,7 +38,7 @@ delete process.env.FABRIQUINHA_PORTA;
 const abertos: DatabaseSync[] = [];
 after(() => {
   for (const b of abertos) b.close();
-  rmSync(temporario, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
+  rmSync(temporario, { recursive: true, force: true });
 });
 
 export const DEMANDA = "I-206";
