@@ -1,5 +1,3 @@
-// Heatmap (F7 §4.4, demanda I-7): a aba Heatmap da página Projetos, lida do git da base de repositórios com commits
-// datados em relação a hoje (a janela é de 12 meses). CA-1 a CA-15.
 import type { Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -96,22 +94,23 @@ const matiz = async (pagina: Page, caminho: string): Promise<number> => {
   return Number(/hsl\((\d+(?:\.\d+)?)/.exec(estilo ?? "")?.[1]);
 };
 
-test("CA-1 e CA-2: a página Projetos tem as abas Demandas (ativa) e Heatmap, que leva a /projects/fabriquinha/heatmap", async ({
+test("CA-1 e CA-2: a página do projeto tem as abas Demandas (ativa) e Heatmap, que leva a /projects/fabriquinha/heatmap", async ({
   pagina,
   fabriquinha,
 }) => {
   fabriquinhaComHistorico(fabriquinha.raiz);
-  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "Projetos" }).click();
+  await pagina.reload();
+  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha" }).click();
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveCount(6);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
 
   await abas.getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
   await expect(abas.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
   await expect(
-    pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "Projetos" }),
+    pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha" }),
   ).toHaveAttribute("aria-current", "page");
 });
 
@@ -128,10 +127,8 @@ test("CA-3, CA-4 e CA-11: linhas com nome, total e cor proporcional; o cabeçalh
   await expect(cabeca).toContainText("9 alterações no projeto");
 
   const raiz = pagina.locator("[data-arvore] > details");
-  // Mais alterações primeiro: src (8), LEIAME (1), docs (0); a soma da raiz é o total do cabeçalho.
   await expect(raiz.locator("> summary .hm-nome")).toHaveText(["src/", "LEIAME", "docs/"]);
   await expect(raiz.locator("> summary .hm-total")).toHaveText(["8", "1", "0"]);
-  // Mais alterações, cor mais quente (matiz menor); sem alterações, a mais fria (220).
   expect(await matiz(pagina, "src")).toBeLessThan(await matiz(pagina, "LEIAME"));
   expect(await matiz(pagina, "docs")).toBe(220);
 });
@@ -151,7 +148,6 @@ test("CA-5, CA-6, CA-7, CA-8 e CA-9: abrir e fechar a pasta, o detalhe do arquiv
   await expect(filhos.locator("> summary .hm-total")).toHaveText(["5", "2", "1"]);
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
 
-  // CA-7 e CA-9: só os 5 commits da janela; o de 13 meses atrás fica de fora; o do PR mostra o número do PR.
   await linha(pagina, "src/a.ts").locator("> summary").click();
   const detalhe = linha(pagina, "src/a.ts").locator(".hm-detalhe");
   await expect(detalhe.locator(".hm-metrica")).toHaveText("Código alterado: 5 alterações · quanto maior, pior");
@@ -166,11 +162,9 @@ test("CA-5, CA-6, CA-7, CA-8 e CA-9: abrir e fechar a pasta, o detalhe do arquiv
   await expect(direto.locator(".hm-hash")).toHaveText(diretos[0]?.slice(0, 7) ?? "");
   await expect(direto.locator(".hm-pr")).toHaveText("sem PR");
 
-  // CA-6: de novo em src, ele fecha e o conteúdo some.
   await src.locator("> summary").click();
   await expect(src.locator("> .hm-filhos")).toBeHidden();
 
-  // CA-8: o arquivo só com commit de 13 meses atrás aparece com 0, na cor mais fria e sem commits.
   await linha(pagina, "docs").locator("> summary").click();
   await linha(pagina, "docs/antigo.md").locator("> summary").click();
   await expect(linha(pagina, "docs/antigo.md").locator("> summary .hm-total")).toHaveText("0");
@@ -213,8 +207,35 @@ test("CA-12: a URL do heatmap digitada direto abre a aba Heatmap com a raiz list
   fabriquinhaComHistorico(fabriquinha.raiz);
   await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
   await expect(pagina.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
-  await expect(pagina.getByLabel("Projeto", { exact: true })).toHaveValue("fabriquinha");
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("fabriquinha");
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
+});
+
+test("a falha das métricas do mês não derruba as abas do projeto: o cabeçalho fica sem o resumo e o conteúdo aparece", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  fabriquinhaComHistorico(fabriquinha.raiz);
+  await pagina.route("**/api/metricas?*", (rota) =>
+    rota.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ erro: "métricas fora do ar" }),
+    }),
+  );
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
+  await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("fabriquinha");
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
+  await expect(pagina.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
+
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha`);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
+
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/sdlc`);
+  await expect(pagina.getByRole("heading", { name: "Configuração SDLC" })).toBeVisible();
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
 });
 
 test("CA-13: projeto inexistente mostra Projeto não encontrado com o link Ver os projetos", async ({
@@ -248,11 +269,11 @@ test("CA-14: repositório sumido ou sem a branch base mostra o erro com o motivo
 
   await pagina.getByRole("navigation", { name: "Abas do projeto" }).getByRole("link", { name: "Demandas" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sumido`);
-  await expect(pagina.locator(".kpis-mes .kpi")).toHaveCount(6);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
 
-  // O seletor leva ao heatmap do outro projeto, que não tem a branch base publicada.
-  await pagina.goto(`${fabriquinha.base}/projects/sumido/heatmap`);
-  await pagina.getByLabel("Projeto", { exact: true }).selectOption("sem-base");
+  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "sem-base" }).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sem-base`);
+  await pagina.getByRole("navigation", { name: "Abas do projeto" }).getByRole("link", { name: "Heatmap" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sem-base/heatmap`);
   await expect(pagina.getByRole("alert")).toContainText("a branch base main não existe");
 });

@@ -2,6 +2,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
+  constants as constantesDoFs,
+  copyFileSync,
   existsSync,
   fsyncSync,
   linkSync,
@@ -9,7 +11,9 @@ import {
   openSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
@@ -89,6 +93,36 @@ export function lerArquivo(banco: DatabaseSync, sha256: string): Buffer {
   }
   if (createHash("sha256").update(conteudo).digest("hex") !== sha256) throw corrompido;
   return conteudo;
+}
+
+/**
+ * Copia cada conteúdo guardado para `<pasta>/<sha256>`, descomprimido, uma vez só por hash (anexos iguais viram um
+ * arquivo). O arquivo cru usa clone copy-on-write quando o sistema de arquivos permite e cópia comum nos outros casos.
+ * A cópia passa por um temporário e `rename`, então um arquivo já presente é sempre completo e a retomada o reaproveita.
+ * Devolve os sha256 ausentes do armazenamento, sem lançar erro por eles.
+ */
+export function copiarArquivosParaPasta(banco: DatabaseSync, pasta: string, sha256s: readonly string[]): string[] {
+  mkdirSync(pasta, { recursive: true });
+  const ausentes: string[] = [];
+  for (const sha256 of new Set(sha256s)) {
+    const origem = caminhoArquivo(banco, sha256);
+    const guardadoCru = existsSync(origem);
+    if (!guardadoCru && !existsSync(caminhoArquivoComprimido(banco, sha256))) {
+      ausentes.push(sha256);
+      continue;
+    }
+    const destino = join(pasta, sha256);
+    if (existsSync(destino)) continue;
+    const temporario = join(pasta, `.tmp-${randomUUID()}`);
+    try {
+      if (guardadoCru) copyFileSync(origem, temporario, constantesDoFs.COPYFILE_FICLONE);
+      else writeFileSync(temporario, lerArquivo(banco, sha256));
+      renameSync(temporario, destino);
+    } finally {
+      rmSync(temporario, { force: true });
+    }
+  }
+  return ausentes;
 }
 
 /**

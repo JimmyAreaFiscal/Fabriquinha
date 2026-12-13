@@ -1,8 +1,10 @@
 /**
- * Personas no DOM: lê `/api/personas` e a rota de métricas por persona, desenha com as funções puras de personas.ts e
- * mostra o erro da API ao lado do campo. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
+ * Personas no DOM: lê `/api/personas` e, da persona escolhida, a memória, os projetos com a alocação e as métricas do
+ * período; desenha com as funções puras de personas.ts e mostra o erro da API ao lado do campo. Os testes de ponta a
+ * ponta (e2e/) o exercitam no navegador.
  */
 import type { Persona } from "../../../../modulos/sessoes/publico.ts";
+import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
   HistoricoDoArquivoDaMemoria,
@@ -13,19 +15,21 @@ import type {
 } from "../../../system/api/contrato/personas.ts";
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
-import { api, ErroDaApi, mostrarErro } from "../../dom.ts";
+import { api, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
 import { type Erros, errosDoZod } from "../configuracao/configuracao.ts";
 import { mesDe, periodoPadrao } from "../metricas/metricas.ts";
+import { ABAS_DA_PERSONA, type AbaDaPersona, type DadosDaPersona } from "./detalhe-da-persona.ts";
+import { type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 import {
   corpoDaPersona,
-  type EstadoDaMemoria,
-  paginaDaPersona,
+  type PainelDePersonas,
   paginaDePersonas,
   RASCUNHO_VAZIO,
   rascunhoDaPersona,
   rascunhoDoFormulario,
-  secaoDaMemoria,
 } from "./personas.ts";
+
+type FormularioDePersonas = Extract<PainelDePersonas, { modo: "formulario" }>;
 
 /** Os erros de campo do 400 da API; o que não vem por campo (nome repetido, por exemplo) vai para o aviso. */
 function errosDaApi(erro: unknown): Erros {
@@ -35,63 +39,26 @@ function errosDaApi(erro: unknown): Erros {
   return erros;
 }
 
-/** A página `/personas`; os ouvintes saem com `signal`, quando o Auditor sai dela. */
-export async function montarPersonas(main: HTMLElement, _params: Parametros, signal: AbortSignal): Promise<void> {
-  let personas = await api<Persona[]>("/api/personas", { signal });
-  let editando: Persona | undefined;
-  let rascunho = RASCUNHO_VAZIO;
-  let erros: Erros = new Map();
-
-  function desenhar(): void {
-    main.innerHTML = paginaDePersonas(personas, { rascunho, erros, editando });
-  }
-
-  function recomecar(persona?: Persona): void {
-    editando = persona;
-    rascunho = persona ? rascunhoDaPersona(persona) : RASCUNHO_VAZIO;
-    erros = new Map();
-    desenhar();
-  }
-
-  async function salvar(form: HTMLFormElement): Promise<void> {
-    const digitado = rascunhoDoFormulario(new FormData(form));
-    const { nome, ...semNome } = corpoDaPersona(digitado);
-    try {
-      await api(editando ? `/api/personas/${String(editando.id)}` : "/api/personas", {
-        method: editando ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(editando ? semNome : { nome, ...semNome }),
-      });
-    } catch (erro) {
-      rascunho = digitado;
-      erros = errosDaApi(erro);
-      desenhar();
-      return;
-    }
-    personas = await api<Persona[]>("/api/personas", { signal });
-    recomecar();
-  }
-
-  main.addEventListener(
-    "click",
-    (evento) => {
-      const alvo = evento.target instanceof Element ? evento.target : null;
-      const idParaEditar = alvo?.closest<HTMLElement>("[data-editar]")?.dataset.editar;
-      if (idParaEditar) recomecar(personas.find((persona) => String(persona.id) === idParaEditar));
-      else if (alvo?.closest("[data-cancelar]")) recomecar();
-    },
-    { signal },
-  );
-  main.addEventListener(
-    "submit",
-    (evento) => {
-      if (!(evento.target instanceof HTMLFormElement) || !evento.target.hasAttribute("data-persona")) return;
-      evento.preventDefault();
-      salvar(evento.target).catch(mostrarErro);
-    },
-    { signal },
-  );
-  desenhar();
+/** A persona com o histórico, a memória, os projetos e as métricas dela nos últimos 12 meses. */
+async function carregarDadosDaPersona(id: string, signal: AbortSignal): Promise<DadosDaPersona> {
+  const { de, ate } = periodoPadrao(mesDe(agoraNoNavegador()));
+  const caminhoDaPersona = `/api/personas/${encodeURIComponent(id)}`;
+  const [persona, memoria, entradas, reprocessamentos, projetos, metricas] = await Promise.all([
+    api<PersonaComHistorico>(caminhoDaPersona, { signal }),
+    api<ListaDaMemoriaDaPersona>(`${caminhoDaPersona}/memoria`, { signal }),
+    api<ListaDeEntradasDaMemoria>(`${caminhoDaPersona}/memoria/entradas`, { signal }),
+    api<ListaDeReprocessamentosDaMemoria>(`${caminhoDaPersona}/memoria/reprocessamentos`, { signal }),
+    api<ProjetoCadastrado[]>("/api/projetos", { signal }),
+    api<MetricasPorPersona>(`/api/metricas/personas?${new URLSearchParams({ de, ate }).toString()}`, { signal }),
+  ]);
+  return {
+    persona,
+    memoria,
+    edicaoDaMemoria: { ...MEMORIA_SEM_EDICAO, entradas, reprocessamentos },
+    projetos,
+    metricas: metricas.find((linha) => linha.persona_id === persona.id),
+    periodo: { de, ate },
+  };
 }
 
 /** A mensagem que a API mandou para a chamada que ela recusou; qualquer outra falha segue como erro. */
@@ -116,18 +83,43 @@ const comoJson = (metodo: string, corpo: object): RequestInit => ({
   body: JSON.stringify(corpo),
 });
 
-/** A seção Memória da persona: os arquivos, o editor com o histórico, o arquivo novo, as entradas e os reprocessamentos. */
-function montarMemoriaDaPersona(secao: HTMLElement, persona: PersonaComHistorico, signal: AbortSignal): Promise<void> {
-  const base = `/api/personas/${String(persona.id)}/memoria`;
-  const caminhoDoArquivo = (arquivo: string): string => `${base}/${encodeURIComponent(arquivo)}`;
-  let estado: EstadoDaMemoria;
+const formularioVazio = (): FormularioDePersonas => ({
+  modo: "formulario",
+  rascunho: RASCUNHO_VAZIO,
+  erros: new Map(),
+});
 
-  const desenhar = (): void => {
-    secao.innerHTML = secaoDaMemoria(estado);
+const ehAbaDaPersona = (aba: string | undefined): aba is AbaDaPersona => ABAS_DA_PERSONA.some((cada) => cada === aba);
+
+/**
+ * A tela das personas: a lista e, à direita, a persona do caminho (ou a primeira) com as abas, ou o formulário de
+ * cadastrar e editar. Os ouvintes saem com `signal`, quando o Auditor sai dela.
+ */
+async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | undefined, signal: AbortSignal) {
+  const listarPersonas = () => api<Persona[]>("/api/personas", { signal });
+  let [personas, dadosDaPersona] = await Promise.all([
+    listarPersonas(),
+    idDoCaminho === undefined ? undefined : carregarDadosDaPersona(idDoCaminho, signal),
+  ]);
+  const primeira = personas[0];
+  if (dadosDaPersona === undefined && primeira)
+    dadosDaPersona = await carregarDadosDaPersona(String(primeira.id), signal);
+  let aba: AbaDaPersona = "memoria";
+  let formulario: FormularioDePersonas | undefined = dadosDaPersona ? undefined : formularioVazio();
+
+  const edicaoAtual = (): EdicaoDaMemoria => dadosDaPersona?.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO;
+  const alterarEdicao = (parcial: Partial<EdicaoDaMemoria>): void => {
+    if (dadosDaPersona) dadosDaPersona = { ...dadosDaPersona, edicaoDaMemoria: { ...edicaoAtual(), ...parcial } };
   };
+  const caminhoDaMemoria = (): string => `/api/personas/${String(dadosDaPersona?.persona.id)}/memoria`;
+  const caminhoDoArquivo = (arquivo: string): string => `${caminhoDaMemoria()}/${encodeURIComponent(arquivo)}`;
 
   async function recarregarArquivos(): Promise<void> {
-    estado = { ...estado, arquivos: await api<ListaDaMemoriaDaPersona>(base, { signal }) };
+    if (dadosDaPersona)
+      dadosDaPersona = {
+        ...dadosDaPersona,
+        memoria: await api<ListaDaMemoriaDaPersona>(caminhoDaMemoria(), { signal }),
+      };
   }
 
   async function abrirArquivo(
@@ -136,7 +128,7 @@ function montarMemoriaDaPersona(secao: HTMLElement, persona: PersonaComHistorico
   ): Promise<void> {
     const historico = await api<HistoricoDoArquivoDaMemoria>(`${caminhoDoArquivo(arquivo)}/historico`, { signal });
     const conteudo = historico.at(-1)?.conteudo ?? "";
-    estado = { ...estado, aberto: { arquivo, historico, conteudo, ...ajustes } };
+    alterarEdicao({ aberto: { arquivo, historico, conteudo, ...ajustes } });
   }
 
   async function salvarArquivo(form: HTMLFormElement, arquivo: string): Promise<void> {
@@ -144,20 +136,22 @@ function montarMemoriaDaPersona(secao: HTMLElement, persona: PersonaComHistorico
     const erro = await mensagemDaApiQueRecusou(() =>
       api(caminhoDoArquivo(arquivo), { ...comoJson("PUT", { conteudo }), signal }),
     );
+    const aberto = edicaoAtual().aberto;
     if (erro === undefined) {
       await recarregarArquivos();
       await abrirArquivo(arquivo);
-    } else if (estado.aberto) estado = { ...estado, aberto: { ...estado.aberto, conteudo, erro } };
+    } else if (aberto) alterarEdicao({ aberto: { ...aberto, conteudo, erro } });
     desenhar();
   }
 
   async function apagarArquivo(arquivo: string): Promise<void> {
     if (!window.confirm(`Apagar ${arquivo}? O histórico continua e o próximo ticket não receberá o arquivo.`)) return;
     const erro = await mensagemDaApiQueRecusou(() => api(caminhoDoArquivo(arquivo), { method: "DELETE", signal }));
+    const aberto = edicaoAtual().aberto;
     if (erro === undefined) {
       await recarregarArquivos();
-      estado = { ...estado, aberto: undefined };
-    } else if (estado.aberto) estado = { ...estado, aberto: { ...estado.aberto, erro } };
+      alterarEdicao({ aberto: undefined });
+    } else if (aberto) alterarEdicao({ aberto: { ...aberto, erro } });
     desenhar();
   }
 
@@ -173,63 +167,109 @@ function montarMemoriaDaPersona(secao: HTMLElement, persona: PersonaComHistorico
   async function criarArquivo(form: HTMLFormElement): Promise<void> {
     const dados = new FormData(form);
     const novo = { arquivo: textoDoCampo(dados, "arquivo"), conteudo: textoDoCampo(dados, "conteudo") };
-    const erro = await mensagemDaApiQueRecusou(() => api(base, { ...comoJson("POST", novo), signal }));
+    const erro = await mensagemDaApiQueRecusou(() => api(caminhoDaMemoria(), { ...comoJson("POST", novo), signal }));
     if (erro === undefined) await recarregarArquivos();
-    estado = { ...estado, novo: erro === undefined ? { arquivo: "", conteudo: "" } : { ...novo, erro } };
+    alterarEdicao({ novo: erro === undefined ? { arquivo: "", conteudo: "" } : { ...novo, erro } });
     desenhar();
   }
 
-  secao.addEventListener(
+  function desenhar(): void {
+    const detalhe: PainelDePersonas | undefined = dadosDaPersona && { modo: "detalhe", dados: dadosDaPersona, aba };
+    const painelExibido = formulario ?? detalhe ?? formularioVazio();
+    main.innerHTML = paginaDePersonas(personas, painelExibido);
+  }
+
+  function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
+    formulario = novoFormulario;
+    desenhar();
+    main.querySelector<HTMLElement>(`[name="${campoComFoco}"]`)?.focus();
+  }
+
+  async function salvar(form: HTMLFormElement, editando: Persona | undefined): Promise<void> {
+    const digitado = rascunhoDoFormulario(new FormData(form));
+    const { nome, ...semNome } = corpoDaPersona(digitado);
+    let salva: Persona;
+    try {
+      salva = await api<Persona>(editando ? `/api/personas/${String(editando.id)}` : "/api/personas", {
+        method: editando ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editando ? semNome : { nome, ...semNome }),
+      });
+    } catch (erro) {
+      formulario = { modo: "formulario", rascunho: digitado, erros: errosDaApi(erro), editando };
+      desenhar();
+      return;
+    }
+    if (!editando) {
+      irPara(`/personas/${String(salva.id)}`);
+      return;
+    }
+    [personas, dadosDaPersona] = await Promise.all([
+      listarPersonas(),
+      carregarDadosDaPersona(String(editando.id), signal),
+    ]);
+    formulario = undefined;
+    desenhar();
+  }
+
+  main.addEventListener(
     "click",
     (evento) => {
       const alvo = evento.target instanceof Element ? evento.target : null;
+      const abaEscolhida = alvo?.closest<HTMLElement>("[data-aba]")?.dataset.aba;
       const arquivoParaAbrir = alvo?.closest<HTMLElement>("[data-abrir]")?.dataset.abrir;
       const arquivoParaApagar = alvo?.closest<HTMLElement>("[data-apagar]")?.dataset.apagar;
       const versaoParaReverter = alvo?.closest<HTMLElement>("[data-reverter]")?.dataset.reverter;
-      const arquivoAberto = estado.aberto?.arquivo;
+      const arquivoAberto = edicaoAtual().aberto?.arquivo;
       if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
       else if (arquivoParaApagar) apagarArquivo(arquivoParaApagar).catch(mostrarErro);
-      else if (versaoParaReverter && arquivoAberto) {
+      else if (versaoParaReverter && arquivoAberto)
         reverterArquivo(arquivoAberto, Number(versaoParaReverter)).catch(mostrarErro);
+      else if (ehAbaDaPersona(abaEscolhida)) {
+        aba = abaEscolhida;
+        desenhar();
+        main.querySelector<HTMLElement>(`[data-aba="${abaEscolhida}"]`)?.focus();
+      } else if (alvo?.closest("[data-nova-persona]")) abrirFormulario(formularioVazio(), "nome");
+      else if (alvo?.closest("[data-editar]") && dadosDaPersona) {
+        const { persona } = dadosDaPersona;
+        abrirFormulario(
+          { modo: "formulario", rascunho: rascunhoDaPersona(persona), erros: new Map(), editando: persona },
+          "papel",
+        );
+      } else if (alvo?.closest("[data-cancelar]")) {
+        formulario = dadosDaPersona ? undefined : formularioVazio();
+        desenhar();
       }
     },
     { signal },
   );
-  secao.addEventListener(
+  main.addEventListener(
     "submit",
     (evento) => {
       if (!(evento.target instanceof HTMLFormElement)) return;
-      evento.preventDefault();
       const arquivoEmEdicao = evento.target.dataset.memoriaEditar;
-      if (arquivoEmEdicao) salvarArquivo(evento.target, arquivoEmEdicao).catch(mostrarErro);
-      else if (evento.target.hasAttribute("data-memoria-novo")) criarArquivo(evento.target).catch(mostrarErro);
+      if (arquivoEmEdicao) {
+        evento.preventDefault();
+        salvarArquivo(evento.target, arquivoEmEdicao).catch(mostrarErro);
+      } else if (evento.target.hasAttribute("data-memoria-novo")) {
+        evento.preventDefault();
+        criarArquivo(evento.target).catch(mostrarErro);
+      } else if (evento.target.hasAttribute("data-persona")) {
+        evento.preventDefault();
+        salvar(evento.target, formulario?.editando).catch(mostrarErro);
+      }
     },
     { signal },
   );
-
-  return Promise.all([
-    api<ListaDaMemoriaDaPersona>(base, { signal }),
-    api<ListaDeEntradasDaMemoria>(`${base}/entradas`, { signal }),
-    api<ListaDeReprocessamentosDaMemoria>(`${base}/reprocessamentos`, { signal }),
-  ]).then(([arquivos, entradas, reprocessamentos]) => {
-    estado = { persona: persona.nome, arquivos, entradas, reprocessamentos, novo: { arquivo: "", conteudo: "" } };
-    desenhar();
-  });
+  desenhar();
 }
 
-/** A página `/personas/:id`: a persona com o histórico e as métricas dela nos últimos 12 meses. */
+/** A página `/personas`: a lista com a primeira persona aberta. */
+export async function montarPersonas(main: HTMLElement, _params: Parametros, signal: AbortSignal): Promise<void> {
+  await montarTelaDePersonas(main, undefined, signal);
+}
+
+/** A página `/personas/:id`: a lista com a persona do caminho aberta. */
 export async function montarPersona(main: HTMLElement, params: Parametros, signal: AbortSignal): Promise<void> {
-  const periodo = periodoPadrao(mesDe(agoraNoNavegador()));
-  const consulta = new URLSearchParams({ de: periodo.de, ate: periodo.ate });
-  const [persona, metricas] = await Promise.all([
-    api<PersonaComHistorico>(`/api/personas/${encodeURIComponent(params.id ?? "")}`, { signal }),
-    api<MetricasPorPersona>(`/api/metricas/personas?${consulta.toString()}`, { signal }),
-  ]);
-  main.innerHTML = paginaDaPersona(
-    persona,
-    metricas.find((linha) => linha.persona_id === persona.id),
-    periodo,
-  );
-  const secaoDaMemoria = main.querySelector<HTMLElement>("[data-memoria]");
-  if (secaoDaMemoria) await montarMemoriaDaPersona(secaoDaMemoria, persona, signal);
+  await montarTelaDePersonas(main, params.id ?? "", signal);
 }
