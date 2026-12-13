@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { zstdCompressSync } from "node:zlib";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
@@ -39,7 +40,7 @@ import {
   type FalhaDaTentativa,
   falhaInterrompidaPeloAuditor,
 } from "../../../etapas/publico.ts";
-import { guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivoComprimido, guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import {
@@ -1470,4 +1471,18 @@ test("I-376 CA-7: anexo ausente do armazenamento não derruba a execução e o p
   assert.ok(prompt.includes("- `sumiu.html`: (arquivo ausente do armazenamento)"));
   assert.ok(!prompt.includes(sha256));
   assert.equal(existsSync(join(dir, "anexos", sha256)), false);
+});
+
+test("anexo comprimido: o prompt aponta para a cópia descomprimida em anexos/<sha256>", async () => {
+  const { c, banco } = await cenario();
+  gravarDesenhoDaDemanda(banco);
+  const conteudo = "<html>um</html>";
+  const sha256 = createHash("sha256").update(conteudo).digest("hex");
+  mkdirSync(join(caminhoArquivoComprimido(banco, sha256), ".."), { recursive: true });
+  writeFileSync(caminhoArquivoComprimido(banco, sha256), zstdCompressSync(conteudo));
+  gravarAnexoDoDesenho(banco, 1, "d.html", sha256);
+  const { dir, prompt } = await executarEPromptDoTicket3(banco, c.raiz);
+  const copia = join(dir, "anexos", sha256);
+  assert.equal(readFileSync(copia, "utf8"), conteudo);
+  assert.ok(prompt.includes(`- \`d.html\`: \`${copia}\``));
 });

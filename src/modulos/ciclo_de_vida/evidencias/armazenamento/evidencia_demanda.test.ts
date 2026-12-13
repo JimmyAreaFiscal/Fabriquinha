@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { zstdCompressSync } from "node:zlib";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { Ator } from "../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { caminhoArquivo, guardarBytes } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido, guardarBytes } from "../../../../shared/armazenamento/arquivos.ts";
 import { carregarDemanda } from "../../processo/publico.ts";
 import { comDemanda } from "../../processo/armazenamento/agregado_da_demanda.ts";
 import {
   anexosDaDemanda,
+  anexosDeTexto,
   evidenciasDoTipoDasDemandas,
   gravarAnexos,
   lerAnexo,
@@ -119,6 +122,41 @@ test("CA-5 e CA-6: a leitura recusa hash não registrado e o que não é SHA-256
   );
 });
 
+test("CA-2: lerAnexo devolve o conteúdo original de um anexo guardado só como .zst", () => {
+  const b = novoBanco();
+  const original = Buffer.from("linha de log\n".repeat(1000));
+  const anexo = anexoDe(b, "log.txt", original.toString());
+  rmSync(caminhoArquivo(b, anexo.sha256));
+  writeFileSync(caminhoArquivoComprimido(b, anexo.sha256), zstdCompressSync(original));
+  submeter(b, [anexo]);
+  const lido = lerAnexo(b, chave, anexo.sha256);
+  assert.equal(createHash("sha256").update(lido.conteudo).digest("hex"), anexo.sha256);
+  assert.equal(lido.caminho, "log.txt");
+});
+
+test("CA-7: .zst corrompido vira ErroDeRegra com o nome do anexo, nunca conteúdo truncado", () => {
+  const b = novoBanco();
+  const anexo = anexoDe(b, "log.txt", "texto");
+  rmSync(caminhoArquivo(b, anexo.sha256));
+  writeFileSync(caminhoArquivoComprimido(b, anexo.sha256), zstdCompressSync(Buffer.from("texto")).subarray(0, 5));
+  submeter(b, [anexo]);
+  assert.throws(
+    () => lerAnexo(b, chave, anexo.sha256),
+    (e: Error) => e instanceof ErroDeRegra && e.message.includes("o anexo log.txt está corrompido"),
+  );
+});
+
+test("anexo sem arquivo em arquivos/ não é dado como corrompido", () => {
+  const b = novoBanco();
+  const anexo = anexoDe(b, "log.txt", "texto");
+  rmSync(caminhoArquivo(b, anexo.sha256));
+  submeter(b, [anexo]);
+  assert.throws(
+    () => lerAnexo(b, chave, anexo.sha256),
+    (e: Error) => e instanceof ErroDeRegra && e.message.includes("não existe em arquivos/"),
+  );
+});
+
 test("gravar anexos de evidência que não existe é rejeitado", () => {
   const b = novoBanco();
   assert.throws(() => {
@@ -138,6 +176,15 @@ test("CA-7: o arquivo compartilhado com um anexo de demanda fica quando o projet
     INSERT INTO arquivo_evidencia VALUES ('e9', 1, 'a.txt', '${a.sha256}', 'text/plain', 2);`);
   await removerProjetoComOQueDependeDele(b, montarCicloDeVidaDoBanco(b), montarDemandasDoBanco(b), "q");
   assert.equal(existsSync(caminhoArquivo(b, a.sha256)), true);
+});
+
+test("anexosDeTexto: só os hashes dos anexos de mime text/*, sem repetir", () => {
+  const b = novoBanco();
+  const a = anexoDe(b, "a.txt", "um");
+  const c = anexoDe(b, "c.png", "dois!");
+  submeter(b, [a, c]);
+  b.exec("UPDATE arquivo_evidencia SET mime = 'image/png' WHERE caminho = 'c.png'");
+  assert.deepEqual(anexosDeTexto(b), [a.sha256]);
 });
 
 test("anexosDaDemanda: nome, mime, bytes, sha256, dono e tipo, na ordem", () => {

@@ -1,8 +1,6 @@
-// O banco visto pelos testes que ficam fora do armazenamento (os do CLI): SQL de preparo e de conferência, e as leituras e
-// gravações de armazenamento que o cenário precisa. O teste da camada de entrega não importa o armazenamento nem prepara SQL.
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 
-export { caminhoArquivo } from "../../src/shared/armazenamento/arquivos.ts";
+export { lerArquivo } from "../../src/shared/armazenamento/arquivos.ts";
 export { carregarDemanda } from "../ciclo_de_vida/ciclo_de_vida_internos.ts";
 export { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 export { comSessoesDoContexto as comTrabalhosDoTicket } from "../sessoes_de_teste.ts";

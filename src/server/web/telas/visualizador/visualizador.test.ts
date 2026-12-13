@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { anexoDoLink, enderecoDoVisualizador, pedidoDoVisualizador, visualizador } from "./visualizador.ts";
+import {
+  anexoDoLink,
+  enderecoDoVisualizador,
+  mensagemDaFalhaDoAnexo,
+  pedidoDoVisualizador,
+  visualizador,
+} from "./visualizador.ts";
 
 const LINK = "/api/demandas/I-351/anexos/abc123?tipo=video_demonstracao&ticket=7";
 
@@ -75,4 +81,13 @@ test("o vídeo abre com controles e o texto num pre vazio; os dois têm o botão
     assert.match(html, /<h1>&#60;b&#62;demo&#60;\/b&#62;<\/h1>/);
     assert.match(html, /<a class="btn" href="[^"]*ticket=7&#38;baixar" download>Baixar original<\/a>/);
   }
+});
+
+test("a falha ao abrir o anexo mostra o campo erro do corpo e, sem ele, a mensagem genérica com o status", async () => {
+  const erro = "o anexo notas.txt está corrompido (restaure-o de um backup do armazenamento)";
+  assert.equal(await mensagemDaFalhaDoAnexo(Response.json({ erro }, { status: 409 })), erro);
+  const generica = (status: number): string => `Não foi possível abrir o anexo (${String(status)})`;
+  assert.equal(await mensagemDaFalhaDoAnexo(new Response("<html>", { status: 502 })), generica(502));
+  assert.equal(await mensagemDaFalhaDoAnexo(Response.json({ erro: 3 }, { status: 500 })), generica(500));
+  assert.equal(await mensagemDaFalhaDoAnexo(Response.json(null, { status: 500 })), generica(500));
 });

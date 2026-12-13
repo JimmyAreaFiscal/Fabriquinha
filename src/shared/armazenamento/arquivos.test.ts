@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   closeSync,
+  existsSync,
   fstatSync,
   mkdirSync,
   openSync,
@@ -13,11 +14,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { zstdCompressSync } from "node:zlib";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
-import { caminhoArquivo, copiarArquivosParaPasta, guardarArquivos, guardarBytes } from "./arquivos.ts";
+import {
+  caminhoArquivo,
+  caminhoArquivoComprimido,
+  copiarArquivosParaPasta,
+  guardarArquivos,
+  guardarBytes,
+  lerArquivo,
+} from "./arquivos.ts";
 import { raizDo } from "./banco.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -188,6 +197,57 @@ test("guardarBytes propaga a falha ao ligar o arquivo e não deixa temporário",
   banco.close();
 });
 
+test("guardarArquivos com comprimir grava <hash>.zst com o hash do original e lerArquivo devolve o original", () => {
+  const { banco, origem } = preparar();
+  const conteudo = "linha repetida\n".repeat(50_000);
+  const [guardado] = guardarTodos(banco, [origem("log.txt", conteudo)], () => ({
+    mime: "text/plain",
+    comprimir: true,
+  }));
+
+  assert.deepEqual(guardado, { mime: "text/plain", sha256: sha(conteudo), bytes: conteudo.length });
+  assert.equal(existsSync(caminhoArquivo(banco, sha(conteudo))), false);
+  const comprimido = caminhoArquivoComprimido(banco, sha(conteudo));
+  assert.ok(statSync(comprimido).size < conteudo.length / 10);
+  assert.equal(permissao(comprimido), 0o600);
+  assert.equal(lerArquivo(banco, sha(conteudo)).toString(), conteudo);
+  assert.deepEqual(
+    readdirSync(join(raizDo(banco), "arquivos")).filter((nome) => nome.startsWith(".tmp-")),
+    [],
+  );
+  banco.close();
+});
+
+test("lerArquivo lê o arquivo cru, e guardar de novo não cria a versão comprimida", () => {
+  const { banco, origem } = preparar();
+  const { sha256 } = guardar(banco, origem("a.bin", "cru"));
+  guardarTodos(banco, [origem("b.bin", "cru")], () => ({ comprimir: true }));
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, sha256)), false);
+  assert.equal(lerArquivo(banco, sha256).toString(), "cru");
+  banco.close();
+});
+
+test("lerArquivo recusa arquivo ausente, .zst inválido e .zst cujo conteúdo não tem o hash", () => {
+  const { banco, origem } = preparar();
+  assert.throws(() => lerArquivo(banco, sha("ausente")), /não existe em arquivos/);
+
+  const { sha256 } = guardarTodos(banco, [origem("a.txt", "bom\n".repeat(100))], () => ({ comprimir: true }))[0] ?? {
+    sha256: "",
+  };
+  const comprimido = caminhoArquivoComprimido(banco, sha256);
+  const inteiro = readFileSync(comprimido);
+  writeFileSync(comprimido, inteiro.subarray(0, inteiro.length - 6));
+  assert.throws(() => lerArquivo(banco, sha256), ErroDeRegra);
+  writeFileSync(comprimido, "lixo");
+  assert.throws(() => lerArquivo(banco, sha256), /está corrompido/);
+
+  const outro = sha("outro");
+  mkdirSync(dirname(caminhoArquivoComprimido(banco, outro)), { recursive: true });
+  writeFileSync(caminhoArquivoComprimido(banco, outro), zstdCompressSync("conteúdo de outro hash"));
+  assert.throws(() => lerArquivo(banco, outro), /está corrompido/);
+  banco.close();
+});
+
 test("copiarArquivosParaPasta copia cada conteúdo para <pasta>/<sha256> com o mesmo hash e é idempotente", () => {
   const { raiz, banco } = preparar();
   const a = guardarBytes(banco, Buffer.from("log a"));
@@ -229,5 +289,16 @@ test("copiarArquivosParaPasta informa os ausentes sem lançar erro e copia os de
 test("copiarArquivosParaPasta recusa o que não é um SHA-256", () => {
   const { raiz, banco } = preparar();
   assert.throws(() => copiarArquivosParaPasta(banco, join(raiz, "anexos"), ["../fora"]), ErroDeRegra);
+  banco.close();
+});
+
+test("copiarArquivosParaPasta grava descomprimido o que foi guardado em .zst", () => {
+  const { raiz, banco, origem } = preparar();
+  const conteudo = "linha repetida\n".repeat(1000);
+  guardarTodos(banco, [origem("log.txt", conteudo)], () => ({ comprimir: true }));
+  const pasta = join(raiz, "anexos");
+
+  assert.deepEqual(copiarArquivosParaPasta(banco, pasta, [sha(conteudo)]), []);
+  assert.equal(readFileSync(join(pasta, sha(conteudo)), "utf8"), conteudo);
   banco.close();
 });
