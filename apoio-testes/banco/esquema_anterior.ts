@@ -104,7 +104,7 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       branch: doProcesso("branch"),
     });
     banco.exec(
-      "ALTER TABLE commit_ticket_demanda DROP COLUMN persona_id; DROP TABLE resposta_automatica; ALTER TABLE processo_do_trabalho DROP COLUMN persona_id; DROP TABLE alteracao_persona; DROP TABLE persona;",
+      "ALTER TABLE commit_ticket_demanda DROP COLUMN persona_id; DROP TABLE resposta_automatica; ALTER TABLE processo_do_trabalho DROP COLUMN persona_id; DROP TABLE versao_memoria_persona; DROP TABLE alteracao_persona; DROP TABLE persona;",
     );
     banco.exec("ALTER TABLE uso_modelo_execucao DROP COLUMN preco_id; DROP TABLE preco_do_modelo;");
     banco.exec("DROP TABLE faxina_demanda; DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;");

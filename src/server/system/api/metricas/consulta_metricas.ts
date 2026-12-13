@@ -1,4 +1,4 @@
-// As consultas da tela de Métricas: as duas visões do período, lidas num snapshot só. O mês corrente vem do relógio.
+/** As consultas da tela de Métricas: as duas visões do período, lidas num snapshot só. O mês corrente vem do relógio. */
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
@@ -13,7 +13,7 @@ import { lerPedidosDasMetricas } from "../demandas/leituras/pedidos_das_metricas
 const PeriodoDasMetricas = Periodo.refine((p) => p.ate <= somarMeses(p.de, 23), "o período tem no máximo 24 meses");
 
 /** Sem `ate`, o mês corrente no fuso do serviço; sem `de`, os 11 meses antes de `ate`; sem `projeto`, todos. */
-function periodoDoFiltro({ projeto, ate, de }: FiltroDeMetricas, relogio: Relogio) {
+export function periodoDoFiltro({ projeto, ate, de }: FiltroDeMetricas, relogio: Relogio) {
   const fim = ate ?? mesDoInstante(relogio.agora());
   return PeriodoDasMetricas.parse({ projeto, de: de ?? somarMeses(fim, -11), ate: fim });
 }

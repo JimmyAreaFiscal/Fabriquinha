@@ -2,6 +2,7 @@ import {
   type DefinicaoDaEtapa,
   evidenciasDeVerificacao,
   EXTENSOES_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE,
   VERIFICACOES_DE_CODIGO,
 } from "../definicao/definicao_da_etapa.ts";
 
@@ -14,7 +15,7 @@ export const DEFINICAO_DO_RESOLVER_CONFLITO = {
   evidencias: evidenciasDeVerificacao("resolver_conflito"),
   verificacoes: VERIFICACOES_DE_CODIGO,
   metricas: ["uso"],
-  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE },
+  capacidades: { skills: [], extensoes: EXTENSOES_DO_AGENTE, ferramentas: FERRAMENTAS_DO_AGENTE },
   exibicao: {
     rotulo: "Resolução de conflito",
     acao: "Resolver conflito",

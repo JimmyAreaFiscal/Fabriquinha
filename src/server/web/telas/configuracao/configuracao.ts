@@ -119,7 +119,7 @@ export function marca(erros: Erros, caminho: string, prefixo?: string): { classe
 const HOSPEDAGEM: Record<Hospedagem, string> = { github: "GitHub", "azure-devops": "Azure DevOps" };
 
 /** O cliente não importa valores dos `nucleo/` de src (os .ts vão ao navegador só sem os tipos): os níveis saem das chaves. */
-const EFFORTS = Object.keys({
+export const EFFORTS = Object.keys({
   off: 0,
   minimal: 0,
   low: 0,

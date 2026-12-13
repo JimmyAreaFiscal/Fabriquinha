@@ -135,8 +135,17 @@ const completo = (): AgregadoDemanda => ({
     },
   ],
   decisoes: [
-    decisao({ resultado: "reprovado", motivo: "m", por: { tipo: "auditor" } }),
-    decisao({ decisao_id: 2, nota: 5 }),
+    decisao({
+      resultado: "reprovado",
+      motivo: "m",
+      defeitos: [{ id: "D-1", descricao: "d", caso_concreto: "c", criterio: "CA-1" }],
+      por: { tipo: "auditor" },
+    }),
+    decisao({
+      decisao_id: 2,
+      nota: 5,
+      conferencia: [{ id: "D-1", situacao: "persiste", como_conferido: "rodei o caso" }],
+    }),
   ],
   evidencias: [
     evidencia({}, "comportamento", { v: 1 }),

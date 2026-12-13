@@ -138,6 +138,23 @@ export const MetricasDasDemandas = z.object({
 });
 export type MetricasDasDemandas = z.infer<typeof MetricasDasDemandas>;
 
+/** Uma linha por persona cadastrada, no período; quem não atuou traz zeros e `null` na média. */
+export const MetricasPorPersona = z.array(
+  z.object({
+    persona_id: Contagem,
+    nome: Texto,
+    papel: Texto,
+    /** A média das notas dos PRs aprovados das rodadas em que a persona atuou; `null` sem nota. */
+    media_das_notas_do_pr: Numero.nullable(),
+    prs_reprovados: Contagem,
+    reprovacoes_no_planejamento: Contagem,
+    reprovacoes_tecnicas: Contagem,
+    devolucoes_do_auditor: Contagem,
+    uso: SomaDeUso,
+  }),
+);
+export type MetricasPorPersona = z.infer<typeof MetricasPorPersona>;
+
 const PercentualDeInteracao = Numero.min(0).max(100).nullable();
 const MudancasDaInteracao = z.object({
   reprovacao: Contagem,

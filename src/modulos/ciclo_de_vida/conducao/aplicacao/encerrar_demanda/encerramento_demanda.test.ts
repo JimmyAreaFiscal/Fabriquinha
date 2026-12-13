@@ -105,6 +105,7 @@ const usoDaDemanda = (
     ticket_id: n,
     inicio: em,
     falha: false,
+    persona_id: null,
     duracaoMs: 0,
   })),
   usoPorExecucao: new Map(execucoes.map(([n, custo]) => [`e${String(n)}`, Uso.de(linhas(custo), 1)])),
@@ -145,7 +146,6 @@ test("custo conhecido x incompleto, externos separados dos internos", () => {
   );
   assert.deepEqual(a.rodadas[0]?.tickets[0]?.custo, { valor: 1.5, situacao: "conhecido" });
   assert.deepEqual(a.rodadas[1]?.tickets[0]?.custo, { valor: 0, situacao: "incompleto" });
-  // T7 sem sessão (conduzido pela Fabriquinha): conhecido, não torna o total incompleto.
   assert.deepEqual(a.rodadas[0].tickets[1]?.custo, { valor: 0, situacao: "conhecido" });
   assert.deepEqual(a.custos.internos, { valor: 1.5, situacao: "incompleto" });
   assert.deepEqual(

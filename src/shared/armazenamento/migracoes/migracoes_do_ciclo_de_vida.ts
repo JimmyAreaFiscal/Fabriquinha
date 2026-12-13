@@ -86,10 +86,22 @@ CREATE TRIGGER processo_demanda_partida_completa_ao_atualizar BEFORE UPDATE ON p
   BEGIN SELECT RAISE(ABORT, 'a partida da demanda exige a branch e o commit juntos'); END;
 `;
 
-const VERSAO_DA_FAXINA_DE_DEMANDA = 72;
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_DEFEITOS_DA_DECISAO = 73;
 
 /**
- * A migração 72, do Ciclo de Vida: `faxina_demanda` registra cada passo de faxina já feito numa demanda terminal
+ * A migração 73, do Ciclo de Vida: os defeitos que a revisão integral reprova e a conferência que a revisão seguinte
+ * faz deles, em JSON na Decisão. As decisões que existem ficam sem os dois (nulos).
+ */
+const MIGRACAO_DOS_DEFEITOS_DA_DECISAO = `
+ALTER TABLE decisao_ticket ADD COLUMN defeitos TEXT CHECK (defeitos IS NULL OR json_valid(defeitos));
+ALTER TABLE decisao_ticket ADD COLUMN conferencia TEXT CHECK (conferencia IS NULL OR json_valid(conferencia));
+`;
+
+const VERSAO_DA_FAXINA_DE_DEMANDA = 74;
+
+/**
+ * A migração 74, do Ciclo de Vida: `faxina_demanda` registra cada passo de faxina já feito numa demanda terminal
  * (`passo`, `feito_em`), para que a varredura seja idempotente e um passo acrescentado depois valha também para as
  * demandas antigas.
  */
@@ -109,6 +121,7 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: 52, migracao: MIGRACAO_52_ESTADO_DO_PROCESSO },
     { versao: VERSAO_DO_CATALOGO_DE_SKILLS, migracao: MIGRACAO_DO_CATALOGO_DE_SKILLS },
     { versao: VERSAO_DA_PARTIDA_DA_DEMANDA, migracao: MIGRACAO_DA_PARTIDA_DA_DEMANDA },
+    { versao: VERSAO_DOS_DEFEITOS_DA_DECISAO, migracao: MIGRACAO_DOS_DEFEITOS_DA_DECISAO },
     { versao: VERSAO_DA_FAXINA_DE_DEMANDA, migracao: MIGRACAO_DA_FAXINA_DE_DEMANDA },
   ],
 };
