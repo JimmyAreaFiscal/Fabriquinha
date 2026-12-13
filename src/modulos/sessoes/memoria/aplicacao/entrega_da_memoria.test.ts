@@ -1,6 +1,6 @@
 /**
  * A entrega da memória da persona: a pasta `memoria/` com a versão atual de cada arquivo, o índice, a pasta que não
- * existe sem memória, a restrição à persona da execução e o descarte do que o agente alterou.
+ * existe sem memória, o `pendentes.md` com as entradas pendentes, a restrição à persona da execução e o descarte do que o agente alterou.
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { entregarMemoriaDaPersona } from "./entrega_da_memoria.ts";
+import { registrarEntradaDaMemoria } from "./registro_de_entradas.ts";
 import {
   apagarArquivoDaMemoria,
   criarArquivoDaMemoria,
@@ -87,4 +88,46 @@ test("o que o agente alterou na pasta é descartado, e a reversão chega na entr
   reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", 1, T);
   entregarMemoriaDaPersona(banco, DESENVOLVIMENTO, primeira);
   assert.equal(readFileSync(join(primeira, "memoria", "testes.md"), "utf8"), "# Testes");
+});
+
+test("CA-8: as entradas pendentes vão em pendentes.md, listado no índice; as incorporadas e as de outra persona ficam de fora", () => {
+  const banco = bancoEmMemoria();
+  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "# Testes", T);
+  const nova = { fonte: "reprovacao_gate", demanda_id: "I-7", em: T } as const;
+  registrarEntradaDaMemoria(banco, {
+    ...nova,
+    persona_id: DESENVOLVIMENTO,
+    texto: "faltou teste de borda",
+    rodada_id: 1,
+  });
+  registrarEntradaDaMemoria(banco, {
+    persona_id: DESENVOLVIMENTO,
+    fonte: "reprovacao_tecnica",
+    demanda_id: "I-7",
+    rodada_id: 1,
+    ticket_id: 3,
+    texto: "testes falharam",
+    em: T,
+  });
+  registrarEntradaDaMemoria(banco, { ...nova, persona_id: DESENVOLVIMENTO, texto: "já incorporada" });
+  registrarEntradaDaMemoria(banco, { ...nova, persona_id: REVISAO, texto: "da Revisão" });
+  banco.exec(
+    `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, resultado, em) VALUES (1, 'I-6', 'sucesso', '${T}')`,
+  );
+  banco.exec("UPDATE entrada_memoria_persona SET reprocessamento_id = 1 WHERE texto = 'já incorporada'");
+  const pasta = novaPastaDaExecucao();
+  const indice = entregarMemoriaDaPersona(banco, DESENVOLVIMENTO, pasta);
+  assert.deepEqual(
+    indice.map(({ nome }) => nome),
+    ["testes.md", "pendentes.md"],
+  );
+  assert.equal(
+    readFileSync(join(pasta, "memoria", "pendentes.md"), "utf8"),
+    "# Entradas pendentes de reprocessamento\n\n- reprovacao_gate em I-7.R1: faltou teste de borda\n- reprovacao_tecnica em I-7.T3: testes falharam\n",
+  );
+  assert.equal(indice[1]?.primeiraLinha, "# Entradas pendentes de reprocessamento");
+  assert.deepEqual(
+    entregarMemoriaDaPersona(banco, REVISAO, novaPastaDaExecucao()).map(({ nome }) => nome),
+    ["pendentes.md"],
+  );
 });

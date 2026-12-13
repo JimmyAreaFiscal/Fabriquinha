@@ -113,6 +113,14 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     modo.trim() + "\n",
     SECAO_LEITURA_ECONOMICA,
     SECAO_ENCERRAR_PROCESSOS,
+    ...(persona
+      ? [
+          secao(
+            "Aprendizado (opcional)",
+            'Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha memoria registrar --texto "<o que você aprendeu>"`. Só registre quando aprendeu algo: o ticket conclui sem o registro.',
+          ),
+        ]
+      : []),
     secao(
       "Evidências",
       [

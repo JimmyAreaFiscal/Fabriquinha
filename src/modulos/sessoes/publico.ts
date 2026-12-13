@@ -37,9 +37,12 @@ export {
   entregarMemoriaDaPersona,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
+  listarEntradasDaPersona,
   listarMemoriaDaPersona,
+  listarReprocessamentosDaPersona,
   nomeValidoDoArquivoDaMemoria,
   OrigemDaMemoria,
+  registrarEntradaDaMemoria,
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
 } from "./memoria/publico.ts";

@@ -1,7 +1,9 @@
-// O apoio de teste do Ambiente: o Ambiente falso, que registra cada comando recebido e o repassa ao host local, para o
-// git, o shell e o pi seguirem reais; a gestão de Ambientes que só usa um Ambiente, ligada aos módulos que a pedem; e os
-// adapters e o SQL do inventário com que os testes de fora do módulo montam cenário. `espiarProcessosForaDoAmbiente`
-// conta os processos lançados sem passar por um Ambiente.
+/**
+ * O apoio de teste do Ambiente: o Ambiente falso, que registra cada comando recebido e o repassa ao host local, para o
+ * git, o shell e o pi seguirem reais; a gestão de Ambientes que só usa um Ambiente, ligada aos módulos que a pedem; e os
+ * adapters e o SQL do inventário com que os testes de fora do módulo montam cenário. `espiarProcessosForaDoAmbiente`
+ * conta os processos lançados sem passar por um Ambiente.
+ */
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { spawn } from "node:child_process";
 import { createRequire, syncBuiltinESMExports } from "node:module";
@@ -20,7 +22,7 @@ import {
 import { noLog } from "../../src/shared/infra/registro.ts";
 import { AmbienteHostLocal } from "../../src/modulos/ambiente/execucao/infra/host_local/ambiente_host_local.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
-import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
+import { montarSessoesDeAgente, registrarEntradaDaMemoria } from "../../src/modulos/sessoes/publico.ts";
 import type { CicloDeVida, ModulosDoCiclo } from "../ciclo_de_vida/ciclo_de_vida_internos.ts";
 import type { Relogio } from "../../src/shared/nucleo/relogio.ts";
 import { montarCicloDeVidaDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -74,6 +76,9 @@ export function modulosDoCicloDeTeste(banco: DatabaseSync): ModulosDoCiclo {
     ambientes,
     repositorio: montarRepositorio({ banco, ambientes }),
     sessoes: montarSessoesDeAgente({ banco, ambientes }),
+    registrarEntradaDaMemoria: (entrada) => {
+      registrarEntradaDaMemoria(banco, entrada);
+    },
     emParada: () => false,
   };
 }
@@ -167,7 +172,6 @@ export function espiarProcessosForaDoAmbiente(): { chamadas: ProcessoForaDoAmbie
     if (!dentroDeUmAmbiente.getStore()) chamadas.push({ programa, argumentos, cwd: opcoes?.cwd });
     return (spawnOriginal as (...entrada: unknown[]) => unknown)(programa, argumentos, opcoes);
   }) as typeof spawn;
-  // Os imports nomeados de `node:child_process` (`import { spawn }`) só enxergam a troca depois disto.
   syncBuiltinESMExports();
   return {
     chamadas,
