@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { identidadeDaInstalacaoDoHarness, instalacaoDoPi } from "./isolamento_do_ambiente.ts";
@@ -26,7 +26,7 @@ function instalarPacote(nome: string): { bin: string; executavel: string; raiz: 
 
 test("instalacaoDoPi acha o pi do PATH, desfaz o link e sobe até a pasta com package.json", () => {
   const { bin, executavel, raiz } = instalarPacote("npm-global");
-  assert.deepEqual(instalacaoDoPi({ PATH: [join(base, "nao-existe"), bin].join(":") }), {
+  assert.deepEqual(instalacaoDoPi({ PATH: [join(base, "nao-existe"), bin].join(delimiter) }), {
     comando: "pi",
     executavel,
     raiz,

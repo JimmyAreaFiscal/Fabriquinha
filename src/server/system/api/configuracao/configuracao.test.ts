@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { Projeto } from "../../../../modulos/demandas/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
@@ -54,7 +54,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 function clone(): string {
   const bare = mkdtempSync(join(base, "origin-"));
   git(bare, "init", "--bare", "-q");
-  const repo = mkdtempSync(join(base, "repo-"));
+  const repo = realpathSync.native(mkdtempSync(join(base, "repo-")));
   git(repo, "init", "-q", "-b", "main");
   git(repo, "commit", "-q", "--allow-empty", "-m", "início");
   git(repo, "push", "-q", bare, "HEAD:refs/heads/main");
@@ -493,67 +493,71 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
   assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: salvo, conjunto: [] });
 });
 
-test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o livre e recusa o alocado, sem tocar nos outros containers", async () => {
-  const docker = instalarDockerFalso(join(base, "docker"));
-  const sonarqube = docker.semearContainer({ imagem: "sonarqube" });
-  const doUsuario = docker.semearContainer({ imagem: "postgres" });
-  const livre = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "a-livre" } });
-  const alocado = docker.semearContainer({
-    rotulos: { "fabriquinha.ambiente": "a-alocado" },
-    uso: { cpu: "50.00%", memoria: "512MiB / 2GiB" },
-  });
-  for (const [id, container_id, alocado_para] of [
-    ["a-livre", livre.id, "I-2"],
-    ["a-alocado", alocado.id, "I-1"],
-  ] as const)
-    inserirAmbienteAlocado(banco, {
-      id,
-      container_id,
-      imagem: "alpine",
-      alocado_para,
-      criado_em: "2026-11-09T10:00:00.000Z",
+test(
+  "ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o livre e recusa o alocado, sem tocar nos outros containers",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const docker = instalarDockerFalso(join(base, "docker"));
+    const sonarqube = docker.semearContainer({ imagem: "sonarqube" });
+    const doUsuario = docker.semearContainer({ imagem: "postgres" });
+    const livre = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "a-livre" } });
+    const alocado = docker.semearContainer({
+      rotulos: { "fabriquinha.ambiente": "a-alocado" },
+      uso: { cpu: "50.00%", memoria: "512MiB / 2GiB" },
     });
-  liberarAmbiente(banco, "a-livre", "livre", "2026-11-09T11:00:00.000Z");
+    for (const [id, container_id, alocado_para] of [
+      ["a-livre", livre.id, "I-2"],
+      ["a-alocado", alocado.id, "I-1"],
+    ] as const)
+      inserirAmbienteAlocado(banco, {
+        id,
+        container_id,
+        imagem: "alpine",
+        alocado_para,
+        criado_em: "2026-11-09T10:00:00.000Z",
+      });
+    liberarAmbiente(banco, "a-livre", "livre", "2026-11-09T11:00:00.000Z");
 
-  const { conjunto } = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string; estado: string }[] };
-  assert.deepEqual(
-    conjunto.map(({ id, estado }) => ({ id, estado })),
-    [
-      { id: "a-livre", estado: "livre" },
-      { id: "a-alocado", estado: "alocado" },
-    ],
-  );
+    const { conjunto } = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string; estado: string }[] };
+    assert.deepEqual(
+      conjunto.map(({ id, estado }) => ({ id, estado })),
+      [
+        { id: "a-livre", estado: "livre" },
+        { id: "a-alocado", estado: "alocado" },
+      ],
+    );
 
-  assert.equal(
-    docker.registro().some(([comando]) => comando === "stats"),
-    false,
-    "no host_local, o docker não mede",
-  );
-  const comoContainer = { ...AMBIENTE_PADRAO, tipo: "container" };
-  const medido = (await chamar("POST", "/api/ambiente", comoContainer)) as { conjunto: { medido?: unknown }[] };
-  assert.deepEqual(
-    medido.conjunto.map((ambiente) => ambiente.medido),
-    [
-      { cpus: 0, memoria_mb: 0 },
-      { cpus: 0.5, memoria_mb: 512 },
-    ],
-    "a configuração gravada vale na pergunta seguinte da gestão, e a lista traz o medido",
-  );
+    assert.equal(
+      docker.registro().some(([comando]) => comando === "stats"),
+      false,
+      "no host_local, o docker não mede",
+    );
+    const comoContainer = { ...AMBIENTE_PADRAO, tipo: "container" };
+    const medido = (await chamar("POST", "/api/ambiente", comoContainer)) as { conjunto: { medido?: unknown }[] };
+    assert.deepEqual(
+      medido.conjunto.map((ambiente) => ambiente.medido),
+      [
+        { cpus: 0, memoria_mb: 0 },
+        { cpus: 0.5, memoria_mb: 512 },
+      ],
+      "a configuração gravada vale na pergunta seguinte da gestão, e a lista traz o medido",
+    );
 
-  const [status, erro] = (await chamar("DELETE", "/api/ambiente/a-alocado")) as [number, string];
-  assert.equal(status, 409);
-  assert.match(erro, /está alocado a I-1/);
-  assert.equal(await chamar("DELETE", "/api/ambiente/a-livre"), undefined);
-  const restante = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string }[] };
-  assert.deepEqual(
-    restante.conjunto.map(({ id }) => id),
-    ["a-alocado"],
-  );
+    const [status, erro] = (await chamar("DELETE", "/api/ambiente/a-alocado")) as [number, string];
+    assert.equal(status, 409);
+    assert.match(erro, /está alocado a I-1/);
+    assert.equal(await chamar("DELETE", "/api/ambiente/a-livre"), undefined);
+    const restante = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string }[] };
+    assert.deepEqual(
+      restante.conjunto.map(({ id }) => id),
+      ["a-alocado"],
+    );
 
-  assert.deepEqual(
-    docker.registro().filter(([comando]) => comando === "rm"),
-    [["rm", "--force", livre.id]],
-  );
-  const idsMexidos = docker.registro().flat();
-  assert.ok(!idsMexidos.includes(sonarqube.id) && !idsMexidos.includes(doUsuario.id));
-});
+    assert.deepEqual(
+      docker.registro().filter(([comando]) => comando === "rm"),
+      [["rm", "--force", livre.id]],
+    );
+    const idsMexidos = docker.registro().flat();
+    assert.ok(!idsMexidos.includes(sonarqube.id) && !idsMexidos.includes(doUsuario.id));
+  },
+);

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { garantirPacoteDoAgente } from "./pacote_do_agente.ts";
+import { rodandoNoWindows } from "../../../apoio-testes/rodando_no_windows.ts";
 
 let pasta: string;
 let destino: string;
@@ -23,7 +24,7 @@ after(() => {
 test("pacote ausente: gera o executável e grava o hash ao lado", async () => {
   assert.equal(await garantirPacoteDoAgente(destino, entrada), true);
   assert.match(readFileSync(destino, "utf8"), /^#!\/usr\/bin\/env node\n/);
-  assert.equal(statSync(destino).mode & 0o111, 0o111);
+  if (!rodandoNoWindows) assert.equal(statSync(destino).mode & 0o111, 0o111);
   assert.match(readFileSync(`${destino}.versao`, "utf8"), /^[0-9a-f]{64}$/);
 });
 

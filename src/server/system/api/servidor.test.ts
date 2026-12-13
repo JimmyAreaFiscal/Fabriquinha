@@ -11,6 +11,7 @@ import { iniciarServico, type Servico } from "../montagem.ts";
 import ts from "typescript";
 import { SemCorpoEmJson } from "./rotas.ts";
 import { ROTAS } from "./servidor.ts";
+import { rodandoNoWindows } from "../../../../apoio-testes/rodando_no_windows.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-web-"));
 let raiz: string;
@@ -76,7 +77,7 @@ const comCookie = (headers: Record<string, string> = {}) => ({ cookie: `fabriqui
 const mesmaOrigem = () => comCookie({ "sec-fetch-site": "same-origin", "content-type": "application/json" });
 
 test("web.url: link de entrada com token de 32 bytes, só para o dono, trocado a cada subida", async () => {
-  assert.equal(statSync(join(raiz, "web.url")).mode & 0o777, 0o600);
+  if (!rodandoNoWindows) assert.equal(statSync(join(raiz, "web.url")).mode & 0o777, 0o600);
   assert.equal(existsSync(join(raiz, "web.url.novo")), false, "o temporário virou o web.url");
   assert.equal(link().origin, `http://${origem}`);
   assert.equal(link().pathname, "/entrar");

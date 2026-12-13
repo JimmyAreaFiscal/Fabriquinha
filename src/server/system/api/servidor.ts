@@ -77,7 +77,9 @@ const TIPOS: Record<string, string> = {
 const ESTATICOS = new Map([
   ...readdirSync(CLIENTE, { recursive: true, encoding: "utf8" }).flatMap((arquivo) => {
     const tipo = TIPOS[extname(arquivo)];
-    return tipo && !arquivo.endsWith(".test.ts") ? [[arquivo, [join(CLIENTE, arquivo), tipo]] as const] : [];
+    return tipo && !arquivo.endsWith(".test.ts")
+      ? [[arquivo.replaceAll("\\", "/"), [join(CLIENTE, arquivo), tipo]] as const]
+      : [];
   }),
   ["markdown-it.js", [fileURLToPath(import.meta.resolve("markdown-it/browser")), "text/javascript; charset=utf-8"]],
 ]);

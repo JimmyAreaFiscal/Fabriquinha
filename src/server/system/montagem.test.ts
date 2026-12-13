@@ -11,7 +11,8 @@ import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, type TestContext, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarDockerFalso } from "../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../apoio-testes/falsos/docker_falso.ts";
+import { plataformaDoSistema } from "../../shared/infra/plataforma/plataforma.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../shared/nucleo/configuracao_do_ambiente.ts";
 import {
@@ -38,6 +39,13 @@ const novaRaiz = () => {
 };
 
 const AGORA = "2026-10-11T12:00:00.000Z";
+
+/** Um processo de verdade, em grupo próprio quando a plataforma o permite, que só termina quando alguém o mata. */
+const processoQueSoTerminaQuandoMorto = () =>
+  spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], {
+    detached: plataformaDoSistema().processoLideraGrupoProprio,
+    stdio: "ignore",
+  });
 
 /** Cadastra o projeto `nome` no repositório `repo`. */
 function projeto(banco: DatabaseSync, nome: string, repo: string): void {
@@ -183,7 +191,7 @@ test("instância única: a porta é a trava, e a segunda instância sai com erro
 test("subida que falha ao publicar web.url fecha o banco e libera a porta", async (t) => {
   const raiz = novaRaiz();
   mkdirSync(join(raiz, "web.url"));
-  await assert.rejects(subirComParadaNoFimDoTeste(t, raiz), /EISDIR/);
+  await assert.rejects(subirComParadaNoFimDoTeste(t, raiz), /EISDIR|EPERM/);
   await portaLivre();
 });
 
@@ -237,7 +245,7 @@ test("o harness que não informa os preços não impede a subida: o erro vai par
 
 test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas históricas delas ficam como estão e nenhum grupo delas é sinalizado", async (t) => {
   const { raiz, banco } = abrirBancoTemporario();
-  const pi = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+  const pi = processoQueSoTerminaQuandoMorto();
   try {
     projeto(banco, "d", "/nao/existe");
     banco.exec(`INSERT INTO usuario_simulado (id, projeto, nome, descricao) VALUES (1, 'd', 'Dona Maria', 'd');
@@ -271,7 +279,7 @@ test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas hi
 
 test("CA-12: reinício encerra a execução aberta da demanda como falha e leva o ticket a falhou, sem mexer no estado", async (t) => {
   const { raiz, banco } = abrirBancoTemporario();
-  const pi = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });
+  const pi = processoQueSoTerminaQuandoMorto();
   const saiu = once(pi, "exit");
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
       VALUES ('d', '/nao/existe', 'main', 'github', 'k');
@@ -288,7 +296,8 @@ test("CA-12: reinício encerra a execução aberta da demanda como falha e leva 
   banco.close();
 
   const s = await subirComParadaNoFimDoTeste(t, raiz);
-  assert.deepEqual(await saiu, [null, "SIGKILL"]);
+  const [codigo, sinal] = (await saiu) as [number | null, NodeJS.Signals | null];
+  assert.ok(codigo !== 0 || sinal !== null);
   assert.partialDeepStrictEqual(s.banco.prepare("SELECT * FROM processo_do_trabalho").get(), {
     falha: 1,
   });
@@ -557,70 +566,82 @@ test("com tipo host_local, o padrão, subir, bater o relógio e parar não chama
   assert.deepEqual(docker.registro(), []);
 });
 
-test("com tipo container, a subida elimina o órfão da própria instância e nunca toca o container sem o rótulo dela", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-reconciliar-")));
-  const sonar = docker.semearContainer({ imagem: "sonarqube" });
-  const { raiz, banco } = abrirBancoTemporario();
-  const orfao = docker.semearContainer({
-    rotulos: { "fabriquinha.ambiente": "orfao", "fabriquinha.instancia": lerNomeDaInstancia(banco) },
-  });
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
-  banco.close();
-  const s = await subirComParadaNoFimDoTeste(t, raiz);
-  await s.parar();
-  assert.deepEqual(
-    docker.containers().map(({ id }) => id),
-    [sonar.id],
-  );
-  assert.ok(!docker.registro().some((chamada) => chamada.includes(sonar.id)));
-  assert.ok(docker.registro().some((chamada) => chamada.includes(orfao.id)));
-});
-
-test("com tipo container, a batida do relógio elimina o livre ocioso e deixa o alocado", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-ociosos-")));
-  const minuto = relogio(t);
-  const { raiz, banco } = abrirBancoTemporario();
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
-  // A subida elimina o alocado de outra instalação do pi, então os dois levam a instalação atual do host.
-  const instalacaoDoHarness = identidadeDaInstalacaoDoHarness(instalacaoDoPi());
-  for (const [id, alocadoPara, slot] of [
-    ["ocioso", "I-1", 1],
-    ["em-uso", "I-2", 2],
-  ] as const) {
-    const container = docker.semearContainer({
-      rotulos: { "fabriquinha.ambiente": id, "fabriquinha.instancia": lerNomeDaInstancia(banco) },
+test(
+  "com tipo container, a subida elimina o órfão da própria instância e nunca toca o container sem o rótulo dela",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-reconciliar-")));
+    const sonar = docker.semearContainer({ imagem: "sonarqube" });
+    const { raiz, banco } = abrirBancoTemporario();
+    const orfao = docker.semearContainer({
+      rotulos: { "fabriquinha.ambiente": "orfao", "fabriquinha.instancia": lerNomeDaInstancia(banco) },
     });
-    inserirAmbienteAlocado(banco, {
-      id,
-      container_id: container.id,
-      imagem: "alpine",
-      slot,
-      instalacao_do_harness: instalacaoDoHarness,
-      criado_em: "2020-01-01T00:00:00.000Z",
-      alocado_para: alocadoPara,
-    });
-  }
-  liberarAmbiente(banco, "ocioso", "livre", "2020-01-01T00:00:00.000Z");
-  banco.close();
-  const s = await subirComParadaNoFimDoTeste(t, raiz);
-  minuto();
-  await ate(() => listarAmbientes(s.banco).length === 1);
-  assert.deepEqual(
-    listarAmbientes(s.banco).map(({ id }) => id),
-    ["em-uso"],
-  );
-});
+    salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+    banco.close();
+    const s = await subirComParadaNoFimDoTeste(t, raiz);
+    await s.parar();
+    assert.deepEqual(
+      docker.containers().map(({ id }) => id),
+      [sonar.id],
+    );
+    assert.ok(!docker.registro().some((chamada) => chamada.includes(sonar.id)));
+    assert.ok(docker.registro().some((chamada) => chamada.includes(orfao.id)));
+  },
+);
 
-test("com tipo container e o docker fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-fora-")));
-  docker.falharComando("ps", "Cannot connect to the Docker daemon");
-  const erros = t.mock.method(console, "error", () => undefined);
-  const minuto = relogio(t);
-  const { raiz, banco } = abrirBancoTemporario();
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
-  banco.close();
-  const s = await subirComParadaNoFimDoTeste(t, raiz);
-  minuto();
-  await s.parar();
-  assert.ok(erros.mock.callCount() > 0);
-});
+test(
+  "com tipo container, a batida do relógio elimina o livre ocioso e deixa o alocado",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-ociosos-")));
+    const minuto = relogio(t);
+    const { raiz, banco } = abrirBancoTemporario();
+    salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+    // A subida elimina o alocado de outra instalação do pi, então os dois levam a instalação atual do host.
+    const instalacaoDoHarness = identidadeDaInstalacaoDoHarness(instalacaoDoPi());
+    for (const [id, alocadoPara, slot] of [
+      ["ocioso", "I-1", 1],
+      ["em-uso", "I-2", 2],
+    ] as const) {
+      const container = docker.semearContainer({
+        rotulos: { "fabriquinha.ambiente": id, "fabriquinha.instancia": lerNomeDaInstancia(banco) },
+      });
+      inserirAmbienteAlocado(banco, {
+        id,
+        container_id: container.id,
+        imagem: "alpine",
+        slot,
+        instalacao_do_harness: instalacaoDoHarness,
+        criado_em: "2020-01-01T00:00:00.000Z",
+        alocado_para: alocadoPara,
+      });
+    }
+    liberarAmbiente(banco, "ocioso", "livre", "2020-01-01T00:00:00.000Z");
+    banco.close();
+    const s = await subirComParadaNoFimDoTeste(t, raiz);
+    minuto();
+    await ate(() => listarAmbientes(s.banco).length === 1);
+    assert.deepEqual(
+      listarAmbientes(s.banco).map(({ id }) => id),
+      ["em-uso"],
+    );
+  },
+);
+
+test(
+  "com tipo container e o docker fora do ar, o serviço sobe e a batida do relógio não lança",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-fora-")));
+    docker.falharComando("ps", "Cannot connect to the Docker daemon");
+    const erros = t.mock.method(console, "error", () => undefined);
+    const minuto = relogio(t);
+    const { raiz, banco } = abrirBancoTemporario();
+    salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+    banco.close();
+    const s = await subirComParadaNoFimDoTeste(t, raiz);
+    minuto();
+    await s.parar();
+    assert.ok(erros.mock.callCount() > 0);
+  },
+);

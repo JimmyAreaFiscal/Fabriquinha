@@ -13,7 +13,7 @@ import {
   montarTicket,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { inserirAmbienteAlocado, liberarAmbiente } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../../../shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
@@ -85,32 +85,36 @@ async function montarCenarioDaDemandaEmExecucao(
   return { banco, raiz, docker, consultarAmbientesDoCenario, chamarRota, semearContainerAlocado };
 }
 
-test("CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch", async () => {
-  const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1", { cpu: "37.50%", memoria: "300MiB / 2GiB" });
+test(
+  "CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
+    semearContainerAlocado("a-1", "I-1.R1", { cpu: "37.50%", memoria: "300MiB / 2GiB" });
 
-  const resposta = await consultarAmbientesDoCenario();
+    const resposta = await consultarAmbientesDoCenario();
 
-  assert.deepEqual(resposta, {
-    tipo: "container",
-    containers: [
-      {
-        id: "a-1",
-        slot: 1,
-        imagem: "alpine",
-        estado: "alocado",
-        medido: { cpus: 0.375, memoria_mb: 300 },
-        projeto: "loja",
-        demanda: "I-1",
-        ticket: "I-1.T3",
-        worktree: join("loja", "I-1", "rodadas", "1"),
-        caminho_completo_da_worktree: join(raiz, "worktrees", "loja", "I-1", "rodadas", "1"),
-        branch: "fabriquinha/I-1-1",
-      },
-    ],
-  });
-  assert.deepEqual(AmbientesEmUso.parse(resposta), resposta);
-});
+    assert.deepEqual(resposta, {
+      tipo: "container",
+      containers: [
+        {
+          id: "a-1",
+          slot: 1,
+          imagem: "alpine",
+          estado: "alocado",
+          medido: { cpus: 0.375, memoria_mb: 300 },
+          projeto: "loja",
+          demanda: "I-1",
+          ticket: "I-1.T3",
+          worktree: join("loja", "I-1", "rodadas", "1"),
+          caminho_completo_da_worktree: join(raiz, "worktrees", "loja", "I-1", "rodadas", "1"),
+          branch: "fabriquinha/I-1-1",
+        },
+      ],
+    });
+    assert.deepEqual(AmbientesEmUso.parse(resposta), resposta);
+  },
+);
 
 test("o container do Espaço da demanda traz a worktree e a branch da demanda, e sem ticket em execução nela o ticket vem vazio", async () => {
   const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
@@ -141,27 +145,31 @@ test("os tickets em execução no mesmo Espaço saem juntos", async () => {
   assert.equal(container?.ticket, "I-1.T3, I-1.T4");
 });
 
-test("CA-3: o container livre traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
-  const { banco, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1");
-  liberarAmbiente(banco, "a-1", "livre", "2026-11-09T11:00:00.000Z");
+test(
+  "CA-3: o container livre traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async () => {
+    const { banco, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
+    semearContainerAlocado("a-1", "I-1.R1");
+    liberarAmbiente(banco, "a-1", "livre", "2026-11-09T11:00:00.000Z");
 
-  assert.deepEqual((await consultarAmbientesDoCenario()).containers, [
-    {
-      id: "a-1",
-      slot: 1,
-      imagem: "alpine",
-      estado: "livre",
-      medido: { cpus: 0, memoria_mb: 0 },
-      projeto: null,
-      demanda: null,
-      ticket: null,
-      worktree: null,
-      caminho_completo_da_worktree: null,
-      branch: null,
-    },
-  ]);
-});
+    assert.deepEqual((await consultarAmbientesDoCenario()).containers, [
+      {
+        id: "a-1",
+        slot: 1,
+        imagem: "alpine",
+        estado: "livre",
+        medido: { cpus: 0, memoria_mb: 0 },
+        projeto: null,
+        demanda: null,
+        ticket: null,
+        worktree: null,
+        caminho_completo_da_worktree: null,
+        branch: null,
+      },
+    ]);
+  },
+);
 
 test("o ocupante que o Ciclo de Vida não reconhece (endereço fora do formato ou demanda que não existe) fica sem projeto, demanda, ticket, worktree e branch", async () => {
   const { consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();

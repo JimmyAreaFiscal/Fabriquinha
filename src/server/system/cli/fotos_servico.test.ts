@@ -10,7 +10,7 @@ import { executarFabriquinha as principal } from "../executar_fabriquinha.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-fotos-servico-"));
 after(() => {
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 interface Saida {

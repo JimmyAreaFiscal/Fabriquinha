@@ -167,7 +167,8 @@ test("evidencia add com anexo ilegível ou dados malformados é erro de uma linh
   const ausente = join(pasta, "ausente.log");
   const sem = await rodar(["evidencia", "add", "I-206.T5", "plano", "--arquivo", ausente]);
   assert.equal(sem.codigo, 1);
-  assert.match(sem.err, new RegExp(`^não consegui ler ${ausente}: .* \\(confira o caminho do arquivo\\)\\n$`));
+  assert.ok(sem.err.startsWith(`não consegui ler ${ausente}: `));
+  assert.match(sem.err, /\(confira o caminho do arquivo\)\n$/);
   const ruim = join(pasta, "ruim.json");
   writeFileSync(ruim, "{");
   const malformado = await rodar(["evidencia", "add", "I-206.T5", "plano", "--dados", ruim]);

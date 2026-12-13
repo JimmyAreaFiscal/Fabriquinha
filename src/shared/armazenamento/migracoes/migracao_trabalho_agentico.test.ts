@@ -19,8 +19,10 @@ import { montarRepositorio } from "../../../modulos/repositorio/publico.ts";
 const VERSAO_ANTES = VERSAO_LINHA_DE_BASE + 5;
 const EM = "2026-01-01T00:00:00.000Z";
 const raizes: string[] = [];
+const bancosAbertos: DatabaseSync[] = [];
 after(() => {
-  for (const raiz of raizes) rmSync(raiz, { recursive: true, force: true });
+  for (const banco of bancosAbertos) if (banco.isOpen) banco.close();
+  for (const raiz of raizes) rmSync(raiz, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 const contagem = (banco: DatabaseSync, tabela: string) =>
@@ -31,6 +33,7 @@ function bancoNaVersao41(): { banco: DatabaseSync; raiz: string } {
   const raiz = mkdtempSync(join(tmpdir(), "fabriquinha-migracao-42-"));
   raizes.push(raiz);
   const banco = new DatabaseSync(join(raiz, "fabriquinha.db"));
+  bancosAbertos.push(banco);
   banco.exec(ESQUEMA_V36);
   banco.exec(`PRAGMA user_version = ${String(VERSAO_LINHA_DE_BASE)}`);
   migrar(banco, MIGRACOES.slice(0, VERSAO_ANTES - VERSAO_LINHA_DE_BASE));
