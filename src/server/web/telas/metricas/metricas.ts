@@ -725,17 +725,30 @@ function porDemanda(dados: Pick<DadosDasMetricas, "demandas" | "totalDasDemandas
     ${corpo}</section>`;
 }
 
-export function tabelaPorPersona(personas: MetricasPorPersona): string {
-  const linhas = personas.map(
-    (p) => `<tr><td><a href="/personas/${String(p.persona_id)}">${escapar(p.nome)}</a></td>
-      <td class="muted">${escapar(p.papel)}</td>
-      <td class="num">${notaEmTexto(p.media_das_notas_do_pr)}</td><td class="num">${qtd(p.prs_reprovados)}</td>
+const CABECALHO_DAS_METRICAS_DA_PERSONA =
+  '<th class="num">Nota média do PR</th><th class="num">PRs reprovados</th><th class="num">Reprovações no planejamento</th><th class="num">Reprovações técnicas</th><th class="num">Devoluções do Auditor</th><th class="num">Tokens</th><th class="num">Custo</th>';
+
+function celulasDasMetricasDaPersona(p: MetricasPorPersona[number]): string {
+  return `<td class="num">${notaEmTexto(p.media_das_notas_do_pr)}</td><td class="num">${qtd(p.prs_reprovados)}</td>
       <td class="num">${qtd(p.reprovacoes_no_planejamento)}</td><td class="num">${qtd(p.reprovacoes_tecnicas)}</td>
       <td class="num">${qtd(p.devolucoes_do_auditor)}</td>
-      <td class="num">${compacto(p.uso.tokens.total)}</td><td class="num">${p.uso.textoDoCusto}</td></tr>`,
+      <td class="num">${compacto(p.uso.tokens.total)}</td><td class="num">${p.uso.textoDoCusto}</td>`;
+}
+
+function tabelaPorPersona(personas: MetricasPorPersona): string {
+  const linhas = personas.map(
+    (p) => `<tr><td><a href="/personas/${String(p.persona_id)}">${escapar(p.nome)}</a></td>
+      <td class="muted corta" title="${escapar(p.papel)}">${escapar(p.papel)}</td>
+      ${celulasDasMetricasDaPersona(p)}</tr>`,
   );
-  return `<div class="rola"><table class="tabela tabela-personas"><thead><tr><th>Persona</th><th>Papel</th><th class="num">Nota média do PR</th><th class="num">PRs reprovados</th><th class="num">Reprovações no planejamento</th><th class="num">Reprovações técnicas</th><th class="num">Devoluções do Auditor</th><th class="num">Tokens</th><th class="num">Custo</th></tr></thead>
+  return `<div class="rola"><table class="tabela tabela-metricas-por-persona"><thead><tr><th>Persona</th><th>Papel</th>${CABECALHO_DAS_METRICAS_DA_PERSONA}</tr></thead>
     <tbody>${linhas.join("")}</tbody></table></div>`;
+}
+
+/** As métricas de uma só persona, sem repetir o nome e o papel que a página dela já mostra. */
+export function tabelaDasMetricasDaPersona(metricas: MetricasPorPersona[number]): string {
+  return `<div class="rola"><table class="tabela tabela-metricas-por-persona"><thead><tr>${CABECALHO_DAS_METRICAS_DA_PERSONA}</tr></thead>
+    <tbody><tr>${celulasDasMetricasDaPersona(metricas)}</tr></tbody></table></div>`;
 }
 
 function porPersona(personas: MetricasPorPersona, e: EstadoDasMetricas): string {

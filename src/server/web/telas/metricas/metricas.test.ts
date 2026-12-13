@@ -1005,6 +1005,7 @@ test("Por persona: a nota média, as reprovações, as devoluções, os tokens e
   assert.match(t, /Desenvolvimento Implementa 3,0 0 1 2 1 1,5 mil US\$ 2,50/);
   assert.match(t, /Revisão &#60;b&#62; Revisa 3,0 0 0 0 0 0 US\$ 0,00/);
   assert.match(html, /href="\/personas\/1">Desenvolvimento</);
+  assert.match(html, /<td class="muted corta" title="Implementa">Implementa<\/td>/);
   assert.match(html, /href="\/personas\/2">Revisão &#60;b&#62;</);
 });
 

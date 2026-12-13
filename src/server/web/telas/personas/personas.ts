@@ -7,7 +7,7 @@ import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.t
 import type { PersonaComHistorico } from "../../../system/api/contrato/personas.ts";
 import { diaMes, escapar, hora, nomeDoModelo } from "../../apresentacao/render.ts";
 import { EFFORTS, type Erros, idDe, marca } from "../configuracao/configuracao.ts";
-import { tabelaPorPersona } from "../metricas/metricas.ts";
+import { tabelaDasMetricasDaPersona } from "../metricas/metricas.ts";
 
 const CAMPOS_DO_RASCUNHO = ["nome", "papel", "autor_nome", "autor_email", "prompt_base", "modelo", "effort"] as const;
 
@@ -128,8 +128,10 @@ export function paginaDaPersona(
     persona.historico.length > 0
       ? `<div class="rola"><table class="tabela tabela-historico-da-persona"><thead><tr><th>Quando</th><th>Campo</th><th>Antes</th><th></th><th>Depois</th></tr></thead><tbody>${persona.historico.map(linhaDoHistorico).join("")}</tbody></table></div>`
       : '<p class="muted">Nenhuma alteração desde o cadastro.</p>';
-  const metricasDaPersona = metricas ? tabelaPorPersona([metricas]) : '<p class="muted">Sem métricas no período.</p>';
-  return `<div class="cabeca-pagina"><h1>${escapar(persona.nome)}</h1><span class="muted">${escapar(persona.papel)}</span><span class="acoes"><a class="btn" href="/personas">Personas</a></span></div>
+  const metricasDaPersona = metricas
+    ? tabelaDasMetricasDaPersona(metricas)
+    : '<p class="muted">Sem métricas no período.</p>';
+  return `<div class="cabeca-pagina cabeca-da-persona"><h1>${escapar(persona.nome)}</h1><span class="muted">${escapar(persona.papel)}</span><span class="acoes"><a class="btn" href="/personas">Personas</a></span></div>
   <dl class="dados-da-persona"><dt>Autor Git</dt><dd>${escapar(persona.autor_git.nome)} &lt;${escapar(persona.autor_git.email)}&gt;</dd><dt>Modelo</dt><dd class="mono">${escapar(nomeDoModelo(persona.modelo))}</dd><dt>Effort</dt><dd>${persona.effort}</dd><dt>Prompt base</dt><dd><pre>${escapar(persona.prompt_base)}</pre></dd></dl>
   <div class="titulo-secao"><h2>Histórico de alterações</h2></div>${historico}
   <div class="titulo-secao"><h2>Métricas</h2><span class="muted">${periodo.de} a ${periodo.ate}</span></div>${metricasDaPersona}`;

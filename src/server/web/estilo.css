@@ -1221,6 +1221,10 @@ input.erro {
 .tabela-dos-ambientes td {
   white-space: nowrap;
 }
+.tabela-metricas-por-persona th.num {
+  white-space: normal;
+  text-wrap: balance;
+}
 .tabela td.corta {
   max-width: 16ch;
   white-space: nowrap;
@@ -4047,6 +4051,13 @@ svg.barras :not(.hit) {
   grid-template-columns: max-content minmax(0, 1fr);
   gap: var(--s-1) var(--s-4);
   margin-bottom: var(--s-5);
+}
+.dados-da-persona dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cabeca-da-persona {
+  flex-wrap: wrap;
 }
 .dados-da-persona dt {
   color: var(--muted);
