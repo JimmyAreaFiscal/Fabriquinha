@@ -359,4 +359,5 @@ for (const estado of ["MERGED", "OPEN"]) {
 }
 gravarFoto("cli/pr-criado-fora", errosDoPR.join("\n") + "\n");
 
+for (const { banco } of [completo, semRevisao]) banco.close();
 rmSync(temporaria, { recursive: true, force: true });

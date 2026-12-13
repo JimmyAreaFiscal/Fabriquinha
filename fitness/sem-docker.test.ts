@@ -40,7 +40,12 @@ test("só o gerador chama o docker, e toda criação de container leva memória,
   for (const pasta of PASTAS) {
     for (const arquivo of readdirSync(join(raiz, pasta), { recursive: true, encoding: "utf8" })) {
       if (!/\.(ts|md|sh)$/.test(arquivo) || arquivo.endsWith(".test.ts")) continue;
-      achados.push(...problemasDoArquivo(`${pasta}/${arquivo}`, readFileSync(join(raiz, pasta, arquivo), "utf8")));
+      achados.push(
+        ...problemasDoArquivo(
+          `${pasta}/${arquivo.replaceAll("\\", "/")}`,
+          readFileSync(join(raiz, pasta, arquivo), "utf8"),
+        ),
+      );
     }
   }
   assert.deepEqual(achados, []);
