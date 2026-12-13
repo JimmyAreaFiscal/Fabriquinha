@@ -4002,3 +4002,28 @@ svg.barras :not(.hit) {
 .dialogo-pastas [hidden] {
   display: none;
 }
+
+.tabela-personas td {
+  white-space: nowrap;
+}
+.tabela-historico-da-persona td.corta {
+  max-width: 28ch;
+}
+.pagina form[data-persona] {
+  max-width: 56rem;
+}
+.dados-da-persona {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+  margin-bottom: var(--s-5);
+}
+.dados-da-persona dt {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+.dados-da-persona pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+}

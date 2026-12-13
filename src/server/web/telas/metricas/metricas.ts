@@ -725,7 +725,7 @@ function porDemanda(dados: Pick<DadosDasMetricas, "demandas" | "totalDasDemandas
     ${corpo}</section>`;
 }
 
-function tabelaPorPersona(personas: MetricasPorPersona): string {
+export function tabelaPorPersona(personas: MetricasPorPersona): string {
   const linhas = personas.map(
     (p) => `<tr><td><a href="/personas/${String(p.persona_id)}">${escapar(p.nome)}</a></td>
       <td class="muted">${escapar(p.papel)}</td>
