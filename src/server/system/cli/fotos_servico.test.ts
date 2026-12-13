@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { after, test } from "node:test";
+import { setTimeout as dormir } from "node:timers/promises";
 import { instalarNavegadorFalso } from "../../../../apoio-testes/falsos/navegador_falso.ts";
 import { executarFabriquinha as principal } from "../executar_fabriquinha.ts";
 
@@ -36,6 +37,13 @@ async function cli(env: NodeJS.ProcessEnv, args: string[]): Promise<Saida> {
 const foto = (s: Saida, esperado: Saida): void => {
   assert.deepEqual(s, esperado);
 };
+
+/** O navegador falso é lançado solto e pode demorar a subir no Windows: espera ele gravar o registro, e só então a pasta pode ser apagada. */
+async function esperarRegistroDoNavegadorFalso(registro: string): Promise<void> {
+  const limiteEmMilissegundos = 120_000;
+  for (let esperado = 0; !existsSync(registro) && esperado < limiteEmMilissegundos; esperado += 100) await dormir(100);
+  assert.ok(existsSync(registro), `o navegador falso não gravou ${registro}`);
+}
 
 /** Uma porta livre em 127.0.0.1, para o serviço de teste não disputar a porta padrão de outro serviço. */
 async function portaLivre(): Promise<number> {
@@ -76,7 +84,8 @@ test("foto servidor: sobe o serviço e escreve a porta; porta ocupada é recusad
 test("foto abrir: abre o navegador na URL de web.url; sem o arquivo é recusado; opção desconhecida é uso inválido", async () => {
   const raiz = mkdtempSync(join(base, "abrir-"));
   const bin = mkdtempSync(join(base, "bin-"));
-  const env = { FABRIQUINHA_ROOT: raiz, ...instalarNavegadorFalso(bin, join(bin, "aberto")) };
+  const registro = join(bin, "aberto");
+  const env = { FABRIQUINHA_ROOT: raiz, ...instalarNavegadorFalso(bin, registro) };
 
   foto(await cli(env, ["abrir"]), {
     codigo: 1,
@@ -87,6 +96,7 @@ test("foto abrir: abre o navegador na URL de web.url; sem o arquivo é recusado;
   const url = "http://127.0.0.1:8123/entrar?token=abc";
   writeFileSync(join(raiz, "web.url"), `${url}\n`);
   foto(await cli(env, ["abrir"]), { codigo: 0, out: `{"url":"${url}"}\n`, err: "" });
+  await esperarRegistroDoNavegadorFalso(registro);
 
   foto(await cli(env, ["abrir", "--porta", "1"]), {
     codigo: 2,

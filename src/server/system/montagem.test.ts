@@ -280,6 +280,7 @@ test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas hi
 test("CA-12: reinício encerra a execução aberta da demanda como falha e leva o ticket a falhou, sem mexer no estado", async (t) => {
   const { raiz, banco } = abrirBancoTemporario();
   const pi = processoQueSoTerminaQuandoMorto();
+  t.after(() => pi.kill("SIGKILL"));
   const saiu = once(pi, "exit");
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
       VALUES ('d', '/nao/existe', 'main', 'github', 'k');
@@ -296,8 +297,10 @@ test("CA-12: reinício encerra a execução aberta da demanda como falha e leva 
   banco.close();
 
   const s = await subirComParadaNoFimDoTeste(t, raiz);
-  const [codigo, sinal] = (await saiu) as [number | null, NodeJS.Signals | null];
-  assert.ok(codigo !== 0 || sinal !== null);
+  if (plataformaDoSistema().identificadorSinalizavelDepoisDeSair) {
+    const [codigo, sinal] = (await saiu) as [number | null, NodeJS.Signals | null];
+    assert.ok(codigo !== 0 || sinal !== null);
+  }
   assert.partialDeepStrictEqual(s.banco.prepare("SELECT * FROM processo_do_trabalho").get(), {
     falha: 1,
   });
