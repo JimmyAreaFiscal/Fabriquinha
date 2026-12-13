@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { comandoQueEscreveArquivo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 import { rodandoNoWindows } from "../rodando_no_windows.ts";
 import { instalarPiFalso, type PassoPi } from "./pi_falso.ts";
@@ -355,7 +356,7 @@ test("RPC: o agente escreve, apaga, acrescenta, roda shell, chama o CLI e um mó
     anexa: { "achados.jsonl": "a\n" },
     shell: comandoQueEscreveArquivo("pelo-shell", "ok"),
     cli: [["--help"]],
-    agente,
+    agente: pathToFileURL(agente).href,
     fimDoAgente: true,
   };
   const pi = spawn(process.execPath, argumentosDoNode(["--mode", "rpc"]), {

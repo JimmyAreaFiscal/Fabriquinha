@@ -1,7 +1,9 @@
-// Fitness function: os módulos de src/ dependem numa só direção, sem ciclo, e só `armazenamento` fala SQL.
-// O motor e as regras ficam em fitness/fronteiras/: a matriz das camadas (camadas.ts) e um arquivo de regras por domínio
-// (dominios/<domínio>.ts); o topo de fronteiras/motor.ts diz como declarar um subdomínio ou uma dependência. Não há exceção:
-// a violação reprova.
+/**
+ * Fitness function: os módulos de src/ dependem numa só direção, sem ciclo, e só `armazenamento` fala SQL.
+ * O motor e as regras ficam em fitness/fronteiras/: a matriz das camadas (camadas.ts) e um arquivo de regras por domínio
+ * (dominios/<domínio>.ts); o topo de fronteiras/motor.ts diz como declarar um subdomínio ou uma dependência. Não há exceção:
+ * a violação reprova.
+ */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,6 +35,7 @@ import {
   acharEspecificadoresSoDeTipo,
   acharImportadoresDe,
   acharViolacoes,
+  comBarras,
   descrever,
   listarArquivosDeProducao,
   moduloDoArquivo,
@@ -45,8 +48,10 @@ test("src respeita a matriz de dependências e as regras dos domínios, não tem
   assert.deepEqual(acharViolacoes(SRC, ARQUITETURA_DE_SRC).map(descrever), []);
 });
 
-// A API do agente chega aos casos de uso pela interface do Ciclo de Vida do agente: pela declaração de cada nome que ela
-// importa, da aplicação dos domínios só a interface do Ciclo de Vida.
+/**
+ * A API do agente chega aos casos de uso pela interface do Ciclo de Vida do agente: pela declaração de cada nome que ela
+ * importa, da aplicação dos domínios só a interface do Ciclo de Vida.
+ */
 test("api/agente só alcança, da aplicação dos domínios, a interface do Ciclo de Vida", () => {
   const daApiDoAgente = listarArquivosDeProducao(SRC)
     .filter((arquivo) => arquivo.startsWith(PASTA_DA_API_DO_AGENTE))
@@ -63,14 +68,14 @@ test("api/agente só alcança, da aplicação dos domínios, a interface do Cicl
   const declaracaoDoNome = (nome: ts.Identifier): string | undefined => {
     const simbolo = verificador.getSymbolAtLocation(nome);
     const declaracao = simbolo && verificador.getAliasedSymbol(simbolo).declarations?.[0];
-    return declaracao && relative(SRC, declaracao.getSourceFile().fileName);
+    return declaracao && comBarras(relative(SRC, declaracao.getSourceFile().fileName));
   };
   const nomesImportados = (caminho: string): ts.Identifier[] =>
     (programa.getSourceFile(caminho)?.statements ?? []).flatMap((declaracao: ts.Statement) => {
       const nomeados = ts.isImportDeclaration(declaracao) ? declaracao.importClause?.namedBindings : undefined;
       return nomeados && ts.isNamedImports(nomeados) ? nomeados.elements.map((elemento) => elemento.name) : [];
     });
-  // A resolução acha a interface do Ciclo de Vida: sem ela, a regra passaria sem olhar nada.
+  /** A resolução acha a interface do Ciclo de Vida: sem ela, a regra passaria sem olhar nada. */
   assert.ok(
     daApiDoAgente.some((caminho) =>
       nomesImportados(caminho).some((nome) => declaracaoDoNome(nome)?.startsWith(PASTA_DA_INTERFACE_DO_CICLO_DE_VIDA)),
@@ -90,7 +95,7 @@ test("api/agente só alcança, da aplicação dos domínios, a interface do Cicl
 test("nenhum importador da API, fora do contrato, além da montagem e da própria API", () => {
   const importaARotaDaApi = (arquivo: string): boolean =>
     [...readFileSync(join(SRC, arquivo), "utf8").matchAll(/from ['"](\.\.?\/[^'"]+)['"]/g)].some(([, alvo]) => {
-      const destino = relative(SRC, resolve(SRC, dirname(arquivo), alvo ?? ""));
+      const destino = comBarras(relative(SRC, resolve(SRC, dirname(arquivo), alvo ?? "")));
       return destino.startsWith(PASTA_DA_API) && !destino.startsWith(`${PASTA_DA_API}contrato/`);
     });
   const importadores = listarArquivosDeProducao(SRC)
@@ -109,7 +114,7 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
   });
   const SANDBOXES = "modulos/ambiente/sandboxes";
   const arquivos: Record<string, string> = {
-    // Permitidos: as camadas do subdomínio, a fachada e o shared.
+    /** Permitidos: as camadas do subdomínio, a fachada e o shared. */
     [`${SANDBOXES}/nucleo/ok.ts`]:
       'import { z } from "zod";\nimport { isAbsolute } from "node:path";\nexport { Y } from "./sub/y.ts";\n',
     [`${SANDBOXES}/nucleo/sub/y.ts`]: 'import { z } from "../ok.ts";\n',
@@ -128,7 +133,7 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
       'import { z } from "zod";\nimport { Id } from "../../../../modulos/ambiente/publico.ts";\nimport { e } from "../../../../shared/nucleo/erros.ts";\n',
     "server/system/cli/agente/ok.ts":
       'import { Resposta } from "../../api/contrato/ok.ts";\nimport { readFileSync } from "node:fs";\nimport { b } from "./sub.ts";\n',
-    // A rota chama as fachadas e lê num snapshot (a leitura da tela mora junto dela).
+    /** A rota chama as fachadas e lê num snapshot (a leitura da tela mora junto dela). */
     "server/system/api/ok.ts":
       'import { a } from "../../../modulos/ambiente/publico.ts";\nimport { c } from "../../web/compartilhado/ok.ts";\nimport { Resposta } from "./contrato/ok.ts";\nimport { l } from "../../../shared/armazenamento/snapshot.ts";\n',
     "server/system/cli/api_do_agente/ok.ts": 'import { a } from "../../api/ok.ts";\n',
@@ -141,7 +146,7 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
       'import markdownit from "markdown-it/browser";\nimport { createRoot } from "react-dom/client";\nimport { useThread } from "@assistant-ui/react";\n',
     "server/system/ok.ts":
       'import { a } from "./api/ok.ts";\nimport { c } from "./cli/ok.ts";\nimport express from "express";\nimport { a } from "../../modulos/ambiente/publico.ts";\n',
-    // Proibidos
+    /** Proibidos */
     [`${SANDBOXES}/nucleo/fs.ts`]: 'import { readFileSync } from "node:fs";\n',
     [`${SANDBOXES}/infra/armazenamento.ts`]: 'import { b } from "../armazenamento/ok.ts";\n',
     "server/web/compartilhado/impuro.ts":
@@ -162,16 +167,16 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
     "server/system/cli/agente/sqlite.ts": 'import { DatabaseSync } from "node:sqlite";\n',
     "server/system/cli/agente/zod.ts": 'import { z } from "zod";\n',
     "server/system/api/usa_o_interior.ts": `import { a } from "../../../${SANDBOXES}/armazenamento/ok.ts";\n`,
-    // A rota não chama o CLI nem a montagem, nem a infra; o comando não chama a rota nem lê o banco.
+    /** A rota não chama o CLI nem a montagem, nem a infra; o comando não chama a rota nem lê o banco. */
     "server/system/api/usa_o_cli.ts": 'import { c } from "../cli/ok.ts";\n',
     "server/system/api/usa_a_infra.ts": 'import { p } from "../../../shared/infra/processo.ts";\n',
     "server/system/cli/usa_a_api.ts": 'import { a } from "../api/ok.ts";\n',
     "server/system/cli/usa_o_banco.ts": 'import { l } from "../../../shared/armazenamento/snapshot.ts";\n',
-    // Nenhum domínio importa o servidor, nem o contrato da API.
+    /** Nenhum domínio importa o servidor, nem o contrato da API. */
     [`${SANDBOXES}/aplicacao/usa_o_contrato.ts`]:
       'import type { R } from "../../../../server/system/api/contrato/ok.ts";\n',
     [`${SANDBOXES}/aplicacao/sql.ts`]: 'banco.prepare("SELECT 1");\nbanco.exec(`DELETE FROM a`);\n',
-    // Toda pasta de src/modulos/ é um domínio declarado; fora de `modulos/`, `server/` e `shared/`, o módulo é desconhecido.
+    /** Toda pasta de src/modulos/ é um domínio declarado; fora de `modulos/`, `server/` e `shared/`, o módulo é desconhecido. */
     "modulos/sem_regras/aplicacao/x.ts": "export const x = 1;\n",
     "solto.ts": "export const s = 1;\n",
     "modulos/apoio_de_teste.ts": "export const a = 1;\n",
@@ -216,8 +221,10 @@ test("a fitness acusa cada violação pelo arquivo e aceita o que a matriz permi
   );
 });
 
-// O relógio é da montagem (os arquivos direto em system/, que o injeta) e de `nucleo/relogio.ts`: `new Date(` em qualquer outro .ts de src/ (cliente web
-// e compartilhado inclusive) lê a hora ou faz conta de calendário fora dele. Os *.test.ts (já fora da lista) e *_cenario.ts ficam de fora.
+/**
+ * O relógio é da montagem (os arquivos direto em system/, que o injeta) e de `nucleo/relogio.ts`: `new Date(` em qualquer outro .ts de src/ (cliente web
+ * e compartilhado inclusive) lê a hora ou faz conta de calendário fora dele. Os *.test.ts (já fora da lista) e *_cenario.ts ficam de fora.
+ */
 
 function acharNewDateForaDoRelogio(src: string): string[] {
   return listarArquivosDeProducao(src)
@@ -272,8 +279,10 @@ test("a fitness do relógio acusa new Date( fora da montagem (system/) e de nucl
   ]);
 });
 
-// Só o condutor lança o pi e consulta o modelo: o resto do serviço pede às Sessões (`sessoes.lancar(`, a interface
-// `SessoesDeAgente`). O harness lança pelo Ambiente.
+/**
+ * Só o condutor lança o pi e consulta o modelo: o resto do serviço pede às Sessões (`sessoes.lancar(`, a interface
+ * `SessoesDeAgente`). O harness lança pelo Ambiente.
+ */
 const METODOS_DO_HARNESS = new Set(["lancar", "perguntar"]);
 
 /** A chamada feita às Sessões montadas (`sessoes.lancar(`, `modulos.sessoes.lancar(`): o pedido, não o harness. */
@@ -281,8 +290,10 @@ const chamadaAsSessoes = (receptor: ts.Expression): boolean =>
   (ts.isIdentifier(receptor) && receptor.text === "sessoes") ||
   (ts.isPropertyAccessExpression(receptor) && receptor.name.text === "sessoes");
 
-// shortcut: sem checker de tipos, qualquer `.lancar(` ou `.perguntar(` conta, seja do HarnessPi ou não, menos o das
-// Sessões montadas; nenhum outro objeto de src/ usa esses nomes.
+/**
+ * shortcut: sem checker de tipos, qualquer `.lancar(` ou `.perguntar(` conta, seja do HarnessPi ou não, menos o das
+ * Sessões montadas; nenhum outro objeto de src/ usa esses nomes.
+ */
 function acharChamadasAoHarnessForaDoCondutor(src: string): string[] {
   return listarArquivosDeProducao(src)
     .filter((arquivo) => arquivo !== ARQUIVO_DO_CONDUTOR && arquivo !== ARQUIVO_DO_HARNESS)
@@ -335,10 +346,12 @@ test("a fitness do condutor acusa o arquivo que lança ou consulta o pi e aceita
   ]);
 });
 
-// O processo do Espaço passa pelo `Ambiente`: `node:child_process` só nestes arquivos, e `infra/processo.ts` só nestes chamadores do core.
-// Cada domínio declara os seus em `processoDoHost`: as pastas do próprio Ambiente, quem importa child_process e a lista fixa
-// dos chamadores diretos, cada um falando com o `gh`/`az`, o cadastro, o blame, o pdftotext, o sonar-scanner, o pi sem
-// worktree ou a rede do git com credenciais.
+/**
+ * O processo do Espaço passa pelo `Ambiente`: `node:child_process` só nestes arquivos, e `infra/processo.ts` só nestes chamadores do core.
+ * Cada domínio declara os seus em `processoDoHost`: as pastas do próprio Ambiente, quem importa child_process e a lista fixa
+ * dos chamadores diretos, cada um falando com o `gh`/`az`, o cadastro, o blame, o pdftotext, o sonar-scanner, o pi sem
+ * worktree ou a rede do git com credenciais.
+ */
 const PROCESSO_DO_HOST = Object.values(ARQUITETURA_DE_SRC.dominios).map((regras) => regras.processoDoHost);
 const PASTAS_LIBERADAS_DO_PROCESSO = PROCESSO_DO_HOST.flatMap((declarado) => declarado.pastasLiberadas);
 const ARQUIVOS_COM_CHILD_PROCESS = new Set(PROCESSO_DO_HOST.flatMap((declarado) => declarado.importamChildProcess));
@@ -396,11 +409,13 @@ test("a fitness do processo acusa o chamador do Espaço que importa child_proces
   ]);
 });
 
-// Só a submissão de Evidência do Processo (e o armazenamento) grava em `evidencia_demanda`: toda Evidência entra pela submissão avaliada. O
-// `gravar*` das Evidências se importa do armazenamento delas, da API de Evidências ou da fachada do Ciclo de Vida.
+/**
+ * Só a submissão de Evidência do Processo (e o armazenamento) grava em `evidencia_demanda`: toda Evidência entra pela submissão avaliada. O
+ * `gravar*` das Evidências se importa do armazenamento delas, da API de Evidências ou da fachada do Ciclo de Vida.
+ */
 const MONTA_EVIDENCIAS_A_PARTIR_DA_ATUAL = /evidencias:\s*\[\s*\.\.\./;
 
-// shortcut: o padrão de lista é textual, então também acusa o literal dentro de comentário ou string; nenhum existe hoje em src/.
+/** shortcut: o padrão de lista é textual, então também acusa o literal dentro de comentário ou string; nenhum existe hoje em src/. */
 function acharGravacoesDeEvidenciaForaDeSubmeter(src: string): string[] {
   return listarArquivosDeProducao(src)
     .filter(
@@ -466,8 +481,10 @@ test("a fitness de gravação de evidência acusa o arquivo que monta a lista ou
   ]);
 });
 
-// Os domínios de src/ (as duas primeiras pastas, `modulos/<domínio>`, cada módulo da matriz do servidor e o shared inteiro) não formam
-// ciclo de import, de valor ou de tipo.
+/**
+ * Os domínios de src/ (as duas primeiras pastas, `modulos/<domínio>`, cada módulo da matriz do servidor e o shared inteiro) não formam
+ * ciclo de import, de valor ou de tipo.
+ */
 test("os domínios de src/ não formam ciclo de import", () => {
   assert.deepEqual(acharCiclosEntreDominios(SRC, ARQUITETURA_DE_SRC), []);
 });
@@ -484,7 +501,7 @@ test("a fitness de ciclos entre domínios acusa o ciclo, de valor ou de tipo, e 
     "server/system/api/contrato/x.ts": 'import { z } from "zod";\n',
     "server/system/api/rota.ts":
       'import { a } from "../../../modulos/pedidos/nucleo/demanda.ts";\nimport { c } from "./contrato/x.ts";\nimport { w } from "../../web/compartilhado/w.ts";\n',
-    // Cada módulo da matriz do servidor é um nó: a web importar o contrato, que mora em system/api/, não fecha ciclo.
+    /** Cada módulo da matriz do servidor é um nó: a web importar o contrato, que mora em system/api/, não fecha ciclo. */
     "server/web/compartilhado/w.ts": "export const w = 1;\n",
     "server/web/tela.ts":
       'import type { R } from "../system/api/contrato/x.ts";\nimport { w } from "./compartilhado/w.ts";\n',
@@ -503,10 +520,12 @@ test("a fitness de ciclos entre domínios acusa o ciclo, de valor ou de tipo, e 
   ]);
 });
 
-// O nome de cada Etapa (os valores de EtapaTicket) como dado, em literal de texto, chave de objeto (`{ planejar: … }`) ou
-// entre aspas simples no SQL de um literal ou template (`etapa = 'planejar'`), só nas pastas de Etapas e da Condução
-// (PASTAS_QUE_CITAM_NOME_DE_ETAPA) e nas migrações, que guardam o esquema do passado; os demais perguntam ao catálogo. A
-// lista dos arquivos tolerados fica vazia; arquivo novo citando o nome falha, e arquivo da lista que deixou de citar também.
+/**
+ * O nome de cada Etapa (os valores de EtapaTicket) como dado, em literal de texto, chave de objeto (`{ planejar: … }`) ou
+ * entre aspas simples no SQL de um literal ou template (`etapa = 'planejar'`), só nas pastas de Etapas e da Condução
+ * (PASTAS_QUE_CITAM_NOME_DE_ETAPA) e nas migrações, que guardam o esquema do passado; os demais perguntam ao catálogo. A
+ * lista dos arquivos tolerados fica vazia; arquivo novo citando o nome falha, e arquivo da lista que deixou de citar também.
+ */
 const NOMES_DE_ETAPA = new Set<string>(EtapaTicket.options);
 const NOME_DE_ETAPA_NO_SQL = new RegExp(`'(${[...NOMES_DE_ETAPA].join("|")})'`);
 const PASTAS_LIBERADAS_PARA_NOME_DE_ETAPA = [
@@ -522,7 +541,7 @@ function textoDoNo(no: ts.Node): string | undefined {
   return ts.isPropertyAssignment(no) && ts.isIdentifier(no.name) ? no.name.text : undefined;
 }
 
-// `forEachChild` para no primeiro filho que devolve verdadeiro: basta um nome por arquivo.
+/** `forEachChild` para no primeiro filho que devolve verdadeiro: basta um nome por arquivo. */
 function citaNomeDeEtapa(no: ts.Node): boolean {
   const texto = textoDoNo(no);
   const cita = texto !== undefined && (NOMES_DE_ETAPA.has(texto) || NOME_DE_ETAPA_NO_SQL.test(texto));
@@ -587,9 +606,11 @@ test("a fitness de nomes de Etapa acusa literal, chave de objeto e SQL, em .ts e
   ]);
 });
 
-// O motor deriva do catálogo, na carga do módulo, os ciclos de vida e os enums que citam papéis: o catálogo não pode estar
-// num ciclo de import de valor, senão quem o lê na carga o acha ainda em TDZ, conforme a ordem em que os módulos sobem.
-// As definições e as seções do prompt importam do motor só tipos e funções que não leem o catálogo.
+/**
+ * O motor deriva do catálogo, na carga do módulo, os ciclos de vida e os enums que citam papéis: o catálogo não pode estar
+ * num ciclo de import de valor, senão quem o lê na carga o acha ainda em TDZ, conforme a ordem em que os módulos sobem.
+ * As definições e as seções do prompt importam do motor só tipos e funções que não leem o catálogo.
+ */
 
 function acharVoltasPorValor(src: string, arquivoVigiado: string, nomeDoVigiado: string): string[] {
   const importadosPorValor = (arquivo: string): string[] => {
@@ -598,7 +619,7 @@ function acharVoltasPorValor(src: string, arquivoVigiado: string, nomeDoVigiado:
     const soDeTipo = acharEspecificadoresSoDeTipo(fonte);
     return acharEspecificadoresDe(src, arquivo)
       .filter((alvo) => alvo.startsWith(".") && !soDeTipo.has(alvo))
-      .map((alvo) => relative(src, resolve(dirname(caminho), alvo)));
+      .map((alvo) => comBarras(relative(src, resolve(dirname(caminho), alvo))));
   };
   const fecho = [arquivoVigiado];
   for (const arquivo of fecho) {
@@ -615,8 +636,10 @@ test("o catálogo de Etapas não está num ciclo de import de valor", () => {
   assert.deepEqual(acharVoltasAoCatalogo(SRC), []);
 });
 
-// A fachada de um domínio que estivesse num ciclo de import de valor seria lida ainda pela metade (TDZ) por quem sobe antes
-// dela no ciclo, conforme o ponto de entrada: com as APIs de todos os subdomínios na fachada, nenhuma pode estar num ciclo.
+/**
+ * A fachada de um domínio que estivesse num ciclo de import de valor seria lida ainda pela metade (TDZ) por quem sobe antes
+ * dela no ciclo, conforme o ponto de entrada: com as APIs de todos os subdomínios na fachada, nenhuma pode estar num ciclo.
+ */
 test("a fachada de cada domínio não está num ciclo de import de valor", () => {
   const fachadas = Object.keys(ARQUITETURA_DE_SRC.dominios)
     .filter((dominio) => dominio !== "server" && dominio !== "shared")

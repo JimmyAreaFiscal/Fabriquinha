@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { after, test } from "node:test";
 
 const PASTA_DA_FOTO = resolve(import.meta.dirname, "foto-base");
@@ -527,7 +527,7 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
 function listarArquivos(pasta: string): string[] {
   return readdirSync(pasta, { recursive: true, withFileTypes: true })
     .filter((entrada) => entrada.isFile())
-    .map((entrada) => join(entrada.parentPath, entrada.name).slice(pasta.length + 1))
+    .map((entrada) => relative(pasta, join(entrada.parentPath, entrada.name)).replaceAll("\\", "/"))
     .sort();
 }
 

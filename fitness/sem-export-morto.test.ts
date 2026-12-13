@@ -1,5 +1,7 @@
-// Fitness function: todo export de src/** e pacote-pi/** tem importador de produção.
-// Um export só de teste passa apenas com a marca `/** @testes justificativa */` na declaração.
+/**
+ * Fitness function: todo export de src/** e pacote-pi/** tem importador de produção.
+ * Um export só de teste passa apenas com a marca `@testes justificativa` num docstring da declaração.
+ */
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +12,7 @@ import ts from "typescript";
 const RAIZ_DO_REPOSITORIO = resolve(import.meta.dirname, "..");
 const PASTAS_DE_PRODUCAO = ["src", "pacote-pi"];
 const PASTAS_DE_TESTE_DO_PROJETO = ["integracao", "e2e", "estresse", "fitness"];
-// O pi e o bundle do navegador carregam estes arquivos pelo caminho, não por import.
+/** O pi e o bundle do navegador carregam estes arquivos pelo caminho, não por import. */
 const ARQUIVOS_SEM_IMPORTADOR_POR_DESENHO = [
   /^src\/server\/system\/fabriquinha\.ts$/,
   /^src\/server\/web\/app\.ts$/,
@@ -28,7 +30,7 @@ function listarArquivosTypeScript(raiz: string, pastas: string[]): string[] {
 function ehArquivoDeTeste(caminhoRelativo: string): boolean {
   return (
     /\.test\.tsx?$/.test(caminhoRelativo) ||
-    // Os cenários são roteiro de teste e2e, fora da cobertura como no `package.json`.
+    /** Os cenários são roteiro de teste e2e, fora da cobertura como no `package.json`. */
     caminhoRelativo.endsWith("_cenario.ts") ||
     PASTAS_DE_TESTE_DO_PROJETO.some((pasta) => caminhoRelativo.startsWith(`${pasta}/`))
   );
@@ -57,7 +59,7 @@ function acharExportsMortos(raiz: string, opcoesDoCompilador: ts.CompilerOptions
   const achados: string[] = [];
 
   for (const arquivoFonte of programa.getSourceFiles()) {
-    const caminhoRelativo = relative(raiz, arquivoFonte.fileName);
+    const caminhoRelativo = relative(raiz, arquivoFonte.fileName).replaceAll("\\", "/");
     const ehDeProducao = PASTAS_DE_PRODUCAO.some((pasta) => caminhoRelativo.startsWith(`${pasta}/`));
     if (!ehDeProducao || ehArquivoDeTeste(caminhoRelativo)) continue;
     if (ARQUIVOS_SEM_IMPORTADOR_POR_DESENHO.some((padrao) => padrao.test(caminhoRelativo))) continue;
@@ -65,9 +67,11 @@ function acharExportsMortos(raiz: string, opcoesDoCompilador: ts.CompilerOptions
     if (!simboloDoModulo) continue;
 
     for (const simbolo of verificadorDeTipos.getExportsOfModule(simboloDoModulo)) {
-      // Valor e tipo de mesmo nome são um export só: um importador de qualquer um dos dois basta.
-      // Reexport (`export { x } from`, `export *`) não conta: o export final, no arquivo que o declara, é quem responde.
-      // `export { x }` sem `from` aponta para a declaração local de x, que é onde o export se responde.
+      /**
+       * Valor e tipo de mesmo nome são um export só: um importador de qualquer um dos dois basta.
+       * Reexport (`export { x } from`, `export *`) não conta: o export final, no arquivo que o declara, é quem responde.
+       * `export { x }` sem `from` aponta para a declaração local de x, que é onde o export se responde.
+       */
       const especificadoresLocais = (simbolo.declarations ?? []).filter(
         (declaracao): declaracao is ts.ExportSpecifier =>
           ts.isExportSpecifier(declaracao) && !declaracao.parent.parent.moduleSpecifier,
@@ -83,7 +87,7 @@ function acharExportsMortos(raiz: string, opcoesDoCompilador: ts.CompilerOptions
           .flatMap((simboloLocal) => simboloLocal?.declarations ?? []),
       ];
       const nomes = declaracoes.map((declaracao) => ts.getNameOfDeclaration(declaracao) ?? declaracao);
-      // Em `export { x as a, x as b }` cada nome exportado tem os seus importadores: a busca parte do nome exportado, não de `x`.
+      /** Em `export { x as a, x as b }` cada nome exportado tem os seus importadores: a busca parte do nome exportado, não de `x`. */
       const nomesExportados = [
         ...declaracoesExportadasDiretamente.map((declaracao) => ts.getNameOfDeclaration(declaracao) ?? declaracao),
         ...especificadoresLocais.map((especificador) => especificador.name),
@@ -95,7 +99,7 @@ function acharExportsMortos(raiz: string, opcoesDoCompilador: ts.CompilerOptions
               servicoDeLinguagem.getReferencesAtPosition(arquivoFonte.fileName, nome.getStart(arquivoFonte)) ?? [],
           )
           .filter((referencia) => referencia.fileName !== arquivoFonte.fileName && !ehReexport(programa, referencia))
-          .map((referencia) => relative(raiz, referencia.fileName))
+          .map((referencia) => relative(raiz, referencia.fileName).replaceAll("\\", "/"))
           .concat(consumidoresDoNamespaceInteiro.get(resolverAlias(verificadorDeTipos, simbolo)) ?? []),
       );
       if ([...arquivosQueReferenciam].some((arquivo) => !ehArquivoDeTeste(arquivo))) continue;
@@ -121,8 +125,10 @@ function resolverAlias(verificadorDeTipos: ts.TypeChecker, simbolo: ts.Symbol): 
   return simbolo.flags & ts.SymbolFlags.Alias ? verificadorDeTipos.getAliasedSymbol(simbolo) : simbolo;
 }
 
-// `import * as m` usado além de `m.x` (ex.: `Object.values(m)`) consome todos os exports do módulo importado,
-// inclusive os que ele reexporta: a chave é a declaração original de cada export.
+/**
+ * `import * as m` usado além de `m.x` (ex.: `Object.values(m)`) consome todos os exports do módulo importado,
+ * inclusive os que ele reexporta: a chave é a declaração original de cada export.
+ */
 function acharConsumidoresDoNamespaceInteiro(raiz: string, programa: ts.Program): Map<ts.Symbol, string[]> {
   const verificadorDeTipos = programa.getTypeChecker();
   const consumidores = new Map<ts.Symbol, string[]>();
@@ -148,7 +154,10 @@ function acharConsumidoresDoNamespaceInteiro(raiz: string, programa: ts.Program)
       if (!usadoComoObjeto(arquivoFonte)) continue;
       for (const exportado of verificadorDeTipos.getExportsOfModule(simboloDoModuloImportado)) {
         const original = resolverAlias(verificadorDeTipos, exportado);
-        consumidores.set(original, [...(consumidores.get(original) ?? []), relative(raiz, arquivoFonte.fileName)]);
+        consumidores.set(original, [
+          ...(consumidores.get(original) ?? []),
+          relative(raiz, arquivoFonte.fileName).replaceAll("\\", "/"),
+        ]);
       }
     }
   }

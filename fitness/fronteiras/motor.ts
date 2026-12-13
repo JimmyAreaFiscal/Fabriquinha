@@ -1,10 +1,12 @@
-// O motor das fitness de fronteira: classifica cada arquivo de src/, julga cada import pela matriz das camadas e do
-// servidor e pelas regras dos domínios (MELHORIAS §3 e §4) e acha o SQL que toca tabela fora do armazenamento do dono (§5.1).
-// As regras de cada domínio ficam em fitness/fronteiras/dominios/<domínio>.ts; este arquivo não cita domínio.
-//
-// Toda pasta de src/modulos/ é um domínio declarado em dominios/, organizado como o §3 manda. Não há exceção nem
-// dependência tolerada: a violação reprova. Quem cria um subdomínio ou uma dependência entre domínios a declara no
-// arquivo do domínio (`subdominios`, `dependeDe`), e as declarações também não podem fechar ciclo.
+/**
+ * O motor das fitness de fronteira: classifica cada arquivo de src/, julga cada import pela matriz das camadas e do
+ * servidor e pelas regras dos domínios (MELHORIAS §3 e §4) e acha o SQL que toca tabela fora do armazenamento do dono (§5.1).
+ * As regras de cada domínio ficam em fitness/fronteiras/dominios/<domínio>.ts; este arquivo não cita domínio.
+ *
+ * Toda pasta de src/modulos/ é um domínio declarado em dominios/, organizado como o §3 manda. Não há exceção nem
+ * dependência tolerada: a violação reprova. Quem cria um subdomínio ou uma dependência entre domínios a declara no
+ * arquivo do domínio (`subdominios`, `dependeDe`), e as declarações também não podem fechar ciclo.
+ */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
@@ -16,7 +18,7 @@ export interface RegraDoModulo {
   modulosSoComoTipo?: string[];
 }
 
-// Pacote npm ou node:* de fora de src/ não é dependência entre módulos; só o núcleo e o cliente web restringem o externo.
+/** Pacote npm ou node:* de fora de src/ não é dependência entre módulos; só o núcleo e o cliente web restringem o externo. */
 export const QUALQUER_EXTERNO = (): boolean => true;
 export const SO_NODE_SEM_SQLITE = (alvo: string): boolean => alvo.startsWith("node:") && alvo !== "node:sqlite";
 export const SO_ZOD_E_PATH = (alvo: string): boolean => alvo === "zod" || alvo === "node:path";
@@ -158,8 +160,11 @@ function julgarPelasRegrasDeDestino(
   return PERMITIDO_PELO_DESTINO;
 }
 
+export const comBarras = (caminho: string): string => caminho.replaceAll("\\", "/");
+
 export function listarArquivosDeProducao(src: string): string[] {
   return readdirSync(src, { recursive: true, encoding: "utf8" })
+    .map(comBarras)
     .filter((arquivo) => /\.tsx?$/.test(arquivo) && !/\.test\.tsx?$/.test(arquivo))
     .sort();
 }
@@ -167,7 +172,7 @@ export function listarArquivosDeProducao(src: string): string[] {
 const lerFonte = (src: string, arquivo: string): ts.SourceFile =>
   ts.createSourceFile(join(src, arquivo), readFileSync(join(src, arquivo), "utf8"), ts.ScriptTarget.Latest);
 
-// Especificadores que só aparecem em `import type` / `export type … from` (nunca num import de valor).
+/** Especificadores que só aparecem em `import type` / `export type … from` (nunca num import de valor). */
 export function acharEspecificadoresSoDeTipo(fonte: ts.SourceFile): Set<string> {
   const deTipo = new Set<string>();
   const deValor = new Set<string>();
@@ -201,7 +206,7 @@ export function acharImportadoresDe(src: string, ehAlvo: (alvo: string) => boole
   return listarArquivosDeProducao(src).filter((arquivo) => acharEspecificadoresDe(src, arquivo).some(ehAlvo));
 }
 
-// shortcut: sem checker de tipos, `.prepare(` é sempre SQL e `.exec(` só conta com literal de texto (SQL); RegExp.exec recebe variável.
+/** shortcut: sem checker de tipos, `.prepare(` é sempre SQL e `.exec(` só conta com literal de texto (SQL); RegExp.exec recebe variável. */
 function acharChamadasDeSql(fonte: ts.SourceFile): string[] {
   const chamadas = new Set<string>();
   const visitar = (no: ts.Node): void => {
@@ -249,7 +254,7 @@ function acharImports(
     const soDeTipo = acharEspecificadoresSoDeTipo(fonte);
     for (const { fileName: alvo } of ts.preProcessFile(texto, true, true).importedFiles) {
       const lugarDoAlvo = alvo.startsWith(".")
-        ? lugarDoArquivo(relative(src, resolve(dirname(caminho), alvo)), arquitetura)
+        ? lugarDoArquivo(comBarras(relative(src, resolve(dirname(caminho), alvo))), arquitetura)
         : undefined;
       imports.push({ arquivo, alvo, lugarDoImportador, lugarDoAlvo, ehSoDeTipo: soDeTipo.has(alvo) });
     }
@@ -342,9 +347,11 @@ export function acharViolacoes(src: string, arquitetura: Arquitetura): Achado[] 
 
 const descreverDependencia = ({ de, para }: { de: string; para: string }): string => `${de} → ${para}`;
 
-// O nó de cada arquivo no grafo entre domínios: o shared inteiro, cada módulo da matriz do servidor
-// (`server/<módulo>`: a web, o contrato, a API, o CLI, a montagem…) e, no resto, as duas primeiras pastas
-// (`modulos/<domínio>`).
+/**
+ * O nó de cada arquivo no grafo entre domínios: o shared inteiro, cada módulo da matriz do servidor
+ * (`server/<módulo>`: a web, o contrato, a API, o CLI, a montagem…) e, no resto, as duas primeiras pastas
+ * (`modulos/<domínio>`).
+ */
 function dominioDoArquivoNosCiclos(caminhoRelativoASrc: string, arquitetura: Arquitetura): string {
   const [grupo, ...resto] = caminhoRelativoASrc.split("/");
   if (grupo === DOMINIO_SHARED) return DOMINIO_SHARED;
@@ -353,7 +360,7 @@ function dominioDoArquivoNosCiclos(caminhoRelativoASrc: string, arquitetura: Arq
   return caminhoRelativoASrc.split("/").slice(0, 2).join("/");
 }
 
-// Uma aresta por par de domínios, com o primeiro arquivo que a cria. De valor ou de tipo, tanto faz.
+/** Uma aresta por par de domínios, com o primeiro arquivo que a cria. De valor ou de tipo, tanto faz. */
 function acharDependenciasEntreDominios(src: string, arquitetura: Arquitetura): Aresta[] {
   const dependencias = new Map<string, Aresta>();
   for (const arquivo of listarArquivosDeProducao(src)) {
@@ -361,7 +368,7 @@ function acharDependenciasEntreDominios(src: string, arquitetura: Arquitetura): 
     const de = dominioDoArquivoNosCiclos(arquivo, arquitetura);
     for (const { fileName: alvo } of ts.preProcessFile(readFileSync(caminho, "utf8"), true, true).importedFiles) {
       if (!alvo.startsWith(".")) continue;
-      const para = dominioDoArquivoNosCiclos(relative(src, resolve(dirname(caminho), alvo)), arquitetura);
+      const para = dominioDoArquivoNosCiclos(comBarras(relative(src, resolve(dirname(caminho), alvo))), arquitetura);
       const descricao = descreverDependencia({ de, para });
       if (para !== de && !dependencias.has(descricao))
         dependencias.set(descricao, { de, para, arquivo, achado: { arquivo, import: alvo } });
@@ -395,7 +402,7 @@ export function acharCiclosDeclarados(arquitetura: Arquitetura): string[] {
   );
 }
 
-// ---- Posse das tabelas (MELHORIAS §5.1) ----
+/** ---- Posse das tabelas (MELHORIAS §5.1) ---- */
 
 /** O dono de uma tabela: `<domínio>/<subdomínio>` de src/modulos/, ou `shared` (o mecanismo técnico, como a sequência de IDs). */
 export const pastaDoArmazenamentoDoDono = (dono: string): string =>
@@ -413,9 +420,11 @@ export const descreverToque = ({ arquivo, tabela, dono }: ToqueForaDoDono): stri
 const TABELA_DEPOIS_DE_PALAVRA_DO_SQL =
   /\b(?:FROM|JOIN|INTO|UPDATE|TABLE|REFERENCES)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?["`]?(\w+)/gi;
 
-// shortcut: sem executar o SQL, a tabela é o nome depois de FROM/JOIN/INTO/UPDATE/TABLE/REFERENCES num texto, ou um
-// literal que é exatamente o nome de uma tabela num arquivo que fala SQL (o nome passado a um montador, como
-// `apagar("rodada", …)`). Escapam o nome interpolado (`FROM ${tabela}` sem literal) e a segunda tabela de `FROM a, b`.
+/**
+ * shortcut: sem executar o SQL, a tabela é o nome depois de FROM/JOIN/INTO/UPDATE/TABLE/REFERENCES num texto, ou um
+ * literal que é exatamente o nome de uma tabela num arquivo que fala SQL (o nome passado a um montador, como
+ * `apagar("rodada", …)`). Escapam o nome interpolado (`FROM ${tabela}` sem literal) e a segunda tabela de `FROM a, b`.
+ */
 function acharTabelasTocadas(fonte: ts.SourceFile, tabelas: ReadonlySet<string>): Set<string> {
   const falaSql = acharChamadasDeSql(fonte).length > 0;
   const tocadas = new Set<string>();

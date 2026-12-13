@@ -63,7 +63,7 @@ function arquivosMarkdown(pasta: string): string[] {
   return readdirSync(join(raizDoCodigo, pasta), { recursive: true, encoding: "utf8" })
     .filter((arquivo) => arquivo.endsWith(".md"))
     .sort((a, b) => a.localeCompare(b))
-    .map((arquivo) => join(pasta, arquivo));
+    .map((arquivo) => `${pasta}/${arquivo.replaceAll("\\", "/")}`);
 }
 
 for (const caminho of [

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { plataformaDoSistema } from "../../src/shared/infra/plataforma/plataforma.ts";
 import { abrirBancoTemporario } from "../banco/banco_temporario.ts";
 import { hospedagemFalsa } from "./hospedagem_falsa.ts";
 
@@ -10,7 +11,16 @@ test("gh e az falsos: o mesmo PR no formato de cada CLI, e PR fechado não é ed
     const h = hospedagemFalsa(banco.raiz);
     h.zerar();
     h.abrirPr({ head: "b", base: "main", titulo: "t", corpo: "", estado: "fechado", fork: true });
-    const rodar = (cli: string, ...args: string[]) => execFileSync(cli, args, { stdio: "pipe" }).toString();
+    const rodar = (cli: string, ...args: string[]) => {
+      const { programa, argumentos, windowsVerbatimArguments } = plataformaDoSistema().resolverExecutavel(
+        cli,
+        args,
+        process.env,
+      );
+      const resultado = spawnSync(programa, argumentos, { encoding: "utf8", windowsVerbatimArguments });
+      if (resultado.status !== 0) throw new Error(resultado.stderr);
+      return resultado.stdout;
+    };
     assert.deepEqual(JSON.parse(rodar("gh", "pr", "list", "--head", "b")), [
       {
         number: 1,
