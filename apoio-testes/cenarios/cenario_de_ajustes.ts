@@ -1,5 +1,7 @@
-// O cenário das sessões de ajustes do PR reprovado: banco real, git real (origin bare), pi falso e a demanda I-206 com a
-// rodada 2 no gate do PR (ticket 8), as duas worktrees prontas e o PR publicado.
+/**
+ * O cenário das sessões de ajustes do PR reprovado: banco real, git real (origin bare), pi falso e a demanda I-206 com a
+ * rodada 2 no gate do PR (ticket 8), as duas worktrees prontas e o PR publicado.
+ */
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

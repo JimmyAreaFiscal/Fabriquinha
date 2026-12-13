@@ -4,7 +4,7 @@
  * inválido não gravam versão nem incorporam entrada.
  */
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -199,6 +199,63 @@ test("CA-13: o nome de arquivo inválido falha o reprocessamento inteiro, sem ve
   assert.match(falha.motivo ?? "", /"Notas Gerais\.md"/);
   assert.equal(falha.execucao_id, "E-1");
   assert.equal(versoesDe(banco, "testes.md").length, 1);
+  assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
+  banco.close();
+});
+
+const PULAR_SYMLINK_DE_ARQUIVO_NO_WINDOWS =
+  process.platform === "win32" && "links simbólicos de arquivo exigem Modo de Desenvolvedor ou privilégio no Windows";
+
+test(
+  "o symlink na pasta da memória falha o reprocessamento inteiro, sem versão e com as entradas pendentes",
+  { skip: PULAR_SYMLINK_DE_ARQUIVO_NO_WINDOWS },
+  async () => {
+    const banco = bancoEmMemoria();
+    registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+    const pastaDoAlvo = mkdtempSync(join(tmpdir(), "alvo-"));
+    pastas.push(pastaDoAlvo);
+    const arquivoForaDaPasta = join(pastaDoAlvo, "segredo.md");
+    writeFileSync(arquivoForaDaPasta, "# conteúdo do host");
+
+    await reprocessar(
+      banco,
+      "I-7",
+      [DESENVOLVIMENTO],
+      personaQueAltera(banco, (pasta) => {
+        symlinkSync(arquivoForaDaPasta, join(pasta, "vazado.md"));
+      }),
+    );
+
+    const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
+    assert.equal(falha?.resultado, "falha");
+    assert.match(falha.motivo ?? "", /"vazado\.md"/);
+    assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+    assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
+    banco.close();
+  },
+);
+
+test("a pasta da memória trocada por symlink para um diretório falha o reprocessamento, sem versão e com a entrada pendente", async () => {
+  const banco = bancoEmMemoria();
+  registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+  const pastaDoAlvo = mkdtempSync(join(tmpdir(), "alvo-"));
+  pastas.push(pastaDoAlvo);
+  writeFileSync(join(pastaDoAlvo, "notas.md"), "# conteúdo do host");
+
+  await reprocessar(
+    banco,
+    "I-7",
+    [DESENVOLVIMENTO],
+    personaQueAltera(banco, (pasta) => {
+      rmSync(pasta, { recursive: true });
+      symlinkSync(pastaDoAlvo, pasta, "junction");
+    }),
+  );
+
+  const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
+  assert.equal(falha?.resultado, "falha");
+  assert.match(falha.motivo ?? "", /pasta da memória .*memoria/);
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
   assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
   banco.close();
 });

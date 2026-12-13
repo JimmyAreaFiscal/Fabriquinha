@@ -4,11 +4,11 @@
  * ficam incorporadas, tudo numa transação. A falha, da execução ou do resultado, não grava nada além dela mesma, e as
  * entradas seguem pendentes para o reprocessamento seguinte.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { encontrado, mensagem } from "../../../../shared/nucleo/erros.ts";
+import { encontrado, ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { motivo } from "../../../../shared/nucleo/primitivos.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, type Persona } from "../../personas/publico.ts";
@@ -39,14 +39,34 @@ interface MudancaNaMemoria {
   conteudo?: string;
 }
 
+function exigirPastaDaMemoriaQueSejaDiretorioReal(pastaDaMemoria: string): void {
+  if (!lstatSync(pastaDaMemoria, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new ErroDeRegra(
+      `a pasta da memória ${JSON.stringify(pastaDaMemoria)} não é um diretório real`,
+      "mantenha memoria/ como pasta comum, sem apagá-la nem trocá-la por link simbólico ou arquivo",
+    );
+  }
+}
+
 function mudancasDaPastaSobreAMemoria(
   banco: DatabaseSync,
   personaId: number,
   pastaDaMemoria: string,
 ): MudancaNaMemoria[] {
+  exigirPastaDaMemoriaQueSejaDiretorioReal(pastaDaMemoria);
   const naPasta = new Map(
-    readdirSync(pastaDaMemoria)
-      .filter((nome) => nome !== ARQUIVO_DAS_PENDENTES)
+    readdirSync(pastaDaMemoria, { withFileTypes: true })
+      .filter(({ name }) => name !== ARQUIVO_DAS_PENDENTES)
+      .map((entrada) => {
+        const nome = entrada.name;
+        if (!entrada.isFile()) {
+          throw new ErroDeRegra(
+            `a entrada ${JSON.stringify(nome)} da pasta da memória não é um arquivo regular`,
+            "deixe só arquivos .md comuns na pasta, sem links simbólicos nem pastas",
+          );
+        }
+        return nome;
+      })
       .map((nome) => [
         nomeValidoDoArquivoDaMemoria(nome),
         ConteudoDoArquivoDaMemoria.parse(readFileSync(join(pastaDaMemoria, nome), "utf8")),

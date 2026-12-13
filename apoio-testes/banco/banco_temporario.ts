@@ -1,4 +1,4 @@
-// Banco real e migrado numa raiz temporária própria, para o teste que precisa de um banco só seu.
+/** Banco real e migrado numa raiz temporária própria, para o teste que precisa de um banco só seu. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +34,7 @@ export function abrirBancoTemporario(raizExistente?: string): BancoTemporario {
       if (fechado) return;
       fechado = true;
       bancosAbertos.delete(banco);
-      if (banco.isOpen) banco.close(); // o teste pode já ter fechado o banco para reabri-lo
+      if (banco.isOpen) banco.close();
       rmSync(raiz, { recursive: true, force: true });
     },
   };
