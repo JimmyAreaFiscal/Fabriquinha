@@ -397,3 +397,76 @@ test("artefatos: evidência com anexo só é lida até o fim pelo fim do anexo, 
     });
   assert.deepEqual(leituras(), { desenho_solucao: 100, mensagem_pr: 100, video_demonstracao: 100 });
 });
+
+test("telas: visitas, cliques por visita e rolagem até o fim por página, com filtro de projeto e sem dados", () => {
+  const inicio = inicioDaMedicao(banco);
+  const instante = new Date(Date.parse(inicio) + 1000).toISOString();
+  const mes = mesDe(instante);
+  for (const nome of ["loja", "site"])
+    registrarProjeto(banco, {
+      nome,
+      raiz_git: `/repos/${nome}`,
+      branch_base: "main",
+      hospedagem: "github",
+      chave_sonarqube: nome,
+    });
+  const visitar = (
+    visita: string,
+    pagina: "metricas" | "heatmap",
+    cliques: number,
+    rolada: boolean,
+    projeto?: string,
+  ) => {
+    const contexto = { visita, instante, ...(projeto === undefined ? {} : { projeto }) };
+    gravarEventoDeInteracao(banco, { tipo: "visita_de_tela", pagina, ...contexto });
+    for (let i = 0; i < cliques; i++)
+      gravarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "botao", ...contexto });
+    if (rolada) gravarEventoDeInteracao(banco, { tipo: "fim_da_visita", ...contexto });
+  };
+  visitar("m1", "metricas", 4, true);
+  visitar("m2", "metricas", 3, false);
+  visitar("m3", "metricas", 3, false);
+  visitar("m4", "metricas", 0, false);
+  visitar("h1", "heatmap", 1, true, "loja");
+  visitar("h2", "heatmap", 2, false, "site");
+  gravarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "link", visita: "antiga", instante });
+  const cicloDeVida = { andamentos: () => [] } as unknown as CicloDeVida;
+  const consultar = (projeto?: string) => {
+    const resultado = consultarInteracaoDoAuditor(
+      banco,
+      cicloDeVida,
+      { projeto, de: mes, ate: mes },
+      { agora: () => instante },
+    );
+    InteracaoDoAuditor.parse(resultado);
+    return Object.fromEntries(resultado.telas.map((tela) => [tela.pagina, tela]));
+  };
+  const todos = consultar();
+  assert.deepEqual(todos.metricas, {
+    pagina: "metricas",
+    visitas: 4,
+    cliques: 10,
+    roladas: 1,
+    cliquesPorVisita: 2.5,
+    taxaDeRolagemAteOFim: 25,
+  });
+  assert.equal(todos.heatmap?.visitas, 2);
+  assert.deepEqual(todos.chat, {
+    pagina: "chat",
+    visitas: 0,
+    cliques: 0,
+    roladas: 0,
+    cliquesPorVisita: null,
+    taxaDeRolagemAteOFim: null,
+  });
+  const daLoja = consultar("loja");
+  assert.equal(daLoja.metricas, undefined);
+  assert.deepEqual(daLoja.heatmap, {
+    pagina: "heatmap",
+    visitas: 1,
+    cliques: 1,
+    roladas: 1,
+    cliquesPorVisita: 1,
+    taxaDeRolagemAteOFim: 100,
+  });
+});

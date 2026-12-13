@@ -38,6 +38,8 @@ export const Execucao = z.object({
   grupo_processo: Id.optional(),
   /** Modelo e effort com que a execução rodou, escolhidos pela política. */
   configuracao_agente: ConfiguracaoDoModelo.optional(),
+  /** A persona que fez a execução; ausente nas execuções anteriores à atribuição por persona. */
+  persona_id: Id.optional(),
 });
 export type Execucao = z.infer<typeof Execucao>;
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { confianca } from "./pi.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-pi-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pi-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -15,7 +15,7 @@ test("confiança herdada: a decisão mais próxima do repositório (ou de um pai
   const repos = join(base, "repos");
   for (const nome of ["confiado", "rejeitado", "nulo", "solto"]) mkdirSync(join(repos, nome), { recursive: true });
   const link = join(base, "link-confiado");
-  symlinkSync(join(repos, "confiado"), link);
+  symlinkSync(join(repos, "confiado"), link, "junction");
   process.env.PI_CODING_AGENT_DIR = agente;
   try {
     assert.equal(confianca(join(repos, "confiado")), undefined, "sem trust.json, vale o padrão do Auditor");
@@ -37,11 +37,13 @@ test("padrão do Auditor: o trust.json em ~/.pi/agent", () => {
   const home = join(base, "home");
   mkdirSync(join(home, ".pi", "agent"), { recursive: true });
   writeFileSync(join(home, ".pi", "agent", "trust.json"), JSON.stringify({ [home]: true }));
-  const { HOME } = process.env;
+  const { HOME, USERPROFILE } = process.env;
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   try {
     assert.equal(confianca(home), true);
   } finally {
     process.env.HOME = HOME;
+    process.env.USERPROFILE = USERPROFILE;
   }
 });

@@ -1,5 +1,16 @@
 import assert from "node:assert/strict";
-import { accessSync, chmodSync, constants, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  accessSync,
+  chmodSync,
+  closeSync,
+  constants,
+  mkdtempSync,
+  readSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -78,4 +89,43 @@ test("restringirAoUsuario: pasta fica 0700 e arquivo 0600", { skip: SEM_BIT_DE_E
   linux.restringirAoUsuario(arquivo);
   assert.equal(statSync(pasta).mode & 0o777, 0o700);
   assert.equal(statSync(arquivo).mode & 0o777, 0o600);
+});
+
+const SEM_PROC = process.platform === "win32" && "o Windows não tem /proc nem sincroniza pasta";
+
+test("sincronizarDiretorio: sincroniza a pasta sem erro", { skip: SEM_PROC }, () => {
+  assert.doesNotThrow(() => {
+    linux.sincronizarDiretorio(raiz);
+  });
+});
+
+test("sincronizarDiretorio: pasta que não existe falha", { skip: SEM_PROC }, () => {
+  assert.throws(() => {
+    linux.sincronizarDiretorio(join(raiz, "ausente"));
+  });
+});
+
+test(
+  "abrirArquivoSemSeguirLink e caminhoDoArquivoAberto: abrem o arquivo, dão o caminho do inode e recusam link",
+  { skip: SEM_PROC },
+  () => {
+    const arquivo = join(raiz, "anexo.txt");
+    const link = join(raiz, "link.txt");
+    writeFileSync(arquivo, "oi");
+    symlinkSync(arquivo, link);
+    const descritor = linux.abrirArquivoSemSeguirLink(arquivo);
+    try {
+      assert.equal(linux.caminhoDoArquivoAberto(descritor, arquivo), arquivo);
+      assert.equal(readSync(descritor, Buffer.alloc(2), 0, 2, 0), 2);
+    } finally {
+      closeSync(descritor);
+    }
+    assert.throws(() => linux.abrirArquivoSemSeguirLink(link), { code: "ELOOP" });
+  },
+);
+
+test("criarArquivoEspecialSemEscritor: cria o FIFO em caminho e devolve esse caminho", { skip: SEM_PROC }, () => {
+  const caminho = join(raiz, "fifo");
+  assert.equal(linux.criarArquivoEspecialSemEscritor(caminho), caminho);
+  assert.equal(statSync(caminho).isFIFO(), true);
 });

@@ -13,7 +13,10 @@ import {
   inicioDaMedicao,
   lerEventosDeArtefato,
   lerEventosDeInteracao,
+  lerEventosDeVisita,
   type EventoDeInteracao,
+  type PaginaVisitavel,
+  PAGINAS_VISITAVEIS,
   TIPO_DE_ARTEFATO_PR,
 } from "../../../../modulos/interacao/publico.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
@@ -134,6 +137,44 @@ function consultarArtefatos(
     .toSorted((a, b) => a.tipo.localeCompare(b.tipo));
 }
 
+const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = ["inicio", "metricas", "historico", "ambientes", "configuracao"];
+
+function telasVisitadas(banco: DatabaseSync, { de, ate, projeto }: { de: string; ate: string; projeto?: string }) {
+  const eventos = lerEventosDeVisita(banco, { projeto, de, ate: "9999-12-31T00:00:00.000Z" });
+  const paginaDaVisita = new Map<string, PaginaVisitavel>();
+  for (const evento of eventos)
+    if (evento.tipo === "visita_de_tela" && evento.instante < ate) paginaDaVisita.set(evento.visita, evento.pagina);
+  const cliquesPorPagina = new Map<PaginaVisitavel, number>();
+  const visitasRoladasAteOFim = new Set<string>();
+  for (const evento of eventos) {
+    const pagina = paginaDaVisita.get(evento.visita);
+    if (pagina === undefined) continue;
+    if (evento.tipo === "clique_na_visita") cliquesPorPagina.set(pagina, (cliquesPorPagina.get(pagina) ?? 0) + 1);
+    else if (evento.tipo === "fim_da_visita") visitasRoladasAteOFim.add(evento.visita);
+  }
+  const visitasPorPagina = new Map<PaginaVisitavel, number>();
+  const roladasPorPagina = new Map<PaginaVisitavel, number>();
+  for (const [visita, pagina] of paginaDaVisita) {
+    visitasPorPagina.set(pagina, (visitasPorPagina.get(pagina) ?? 0) + 1);
+    if (visitasRoladasAteOFim.has(visita)) roladasPorPagina.set(pagina, (roladasPorPagina.get(pagina) ?? 0) + 1);
+  }
+  return PAGINAS_VISITAVEIS.filter((pagina) => projeto === undefined || !PAGINAS_GLOBAIS.includes(pagina)).map(
+    (pagina) => {
+      const visitas = visitasPorPagina.get(pagina) ?? 0;
+      const cliques = cliquesPorPagina.get(pagina) ?? 0;
+      const roladas = roladasPorPagina.get(pagina) ?? 0;
+      return {
+        pagina,
+        visitas,
+        cliques,
+        roladas,
+        cliquesPorVisita: visitas === 0 ? null : cliques / visitas,
+        taxaDeRolagemAteOFim: percentual(roladas, visitas),
+      };
+    },
+  );
+}
+
 export function consultarInteracaoDoAuditor(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
@@ -208,8 +249,13 @@ export function consultarInteracaoDoAuditor(
     andamentos.map((resumo) => resumo.demanda.id),
     { ...recorte, de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao },
   );
+  const telas = telasVisitadas(banco, {
+    ...recorte,
+    de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao,
+  });
   return {
     artefatos,
+    telas,
     etapas: EtapaTicket.options.map((etapa) => {
       const total = etapas.get(etapa) ?? { recomendadas: 0, total: 0 };
       return {

@@ -321,7 +321,9 @@ test("diálogo que não está pendente dá 404 sem evento; a escolha da recomend
   await ate(() => dialogos().length === 1, "o diálogo");
   const leituraDaConversa = t.mock.method(motorDoBanco(servico.banco).harness, "arquivoDaSessao");
 
-  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/d-404`, { valor: "x" })).status, 404);
+  const semDialogo = await postar(`/api/sessoes/${sessao}/dialogos/d-404`, { valor: "x" });
+  assert.equal(semDialogo.status, 404);
+  assert.match(semDialogo.texto, /o diálogo d-404 não está pendente na sessão/);
   assert.deepEqual(respostasAPerguntaMedidas(sessao), []);
 
   const pendente = dialogos()[0];
@@ -335,7 +337,9 @@ test("diálogo que não está pendente dá 404 sem evento; a escolha da recomend
   );
   assert.equal(leituraDaConversa.mock.callCount(), 0);
 
-  assert.equal((await postar(caminho, { valor: "Validade mais próxima" })).status, 404);
+  const repetida = await postar(caminho, { valor: "Validade mais próxima" });
+  assert.equal(repetida.status, 404);
+  assert.match(repetida.texto, /não está pendente/);
   assert.equal(respostasAPerguntaMedidas(sessao).length, 1);
   await encerrar();
 });

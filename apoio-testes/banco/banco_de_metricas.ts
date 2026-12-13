@@ -1,4 +1,3 @@
-// Banco em memória, migrado, com duas lojas de demandas e dois meses de execuções, decisões e commits, para os testes das Métricas.
 import { DatabaseSync } from "node:sqlite";
 import type { Recorte } from "../../src/modulos/ciclo_de_vida/metricas_de_qualidade/nucleo/metrica.ts";
 import type { OrigemDasMetricas } from "../../src/server/system/api/metricas/metrica_de_uso.ts";
@@ -95,8 +94,8 @@ export function bancoDoPeriodo(): DatabaseSync {
       )
       .run(x, modelo, entrada, custo);
   uso("x1", "a", 10, 1);
-  uso("x2", "a", 20, 2); // a retomada soma uma vez, ao lado da primeira execução
-  uso("x2", "b", 5, null); // custo desconhecido: nunca vira zero
+  uso("x2", "a", 20, 2);
+  uso("x2", "b", 5, null);
   uso("x3", "a", 100, 4);
   uso("x4", "a", 1000, 8);
   const decisao = (n: number, id: number, resultado: string, nota: number | null, mes: string) =>
@@ -111,9 +110,12 @@ export function bancoDoPeriodo(): DatabaseSync {
   b.prepare(
     "INSERT INTO evidencia_demanda (id, demanda_id, ticket_id, tipo, dados, em) VALUES ('e1', 'I-1', 2, 'pr_aberto', '{}', ?)",
   ).run(em("2026-02"));
-  // O ticket 3 reescreve 10 das 30 linhas do ticket 1; uma pessoa, 5.
-  b.prepare("INSERT INTO commit_ticket_demanda VALUES (?, 'I-1', 1, 'm', ?)").run(sha(1), em("2026-02"));
-  b.prepare("INSERT INTO commit_ticket_demanda VALUES (?, 'I-1', 3, 'm', ?)").run(sha(2), em("2026-03"));
+  b.prepare(
+    "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES (?, 'I-1', 1, 'm', ?)",
+  ).run(sha(1), em("2026-02"));
+  b.prepare(
+    "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES (?, 'I-1', 3, 'm', ?)",
+  ).run(sha(2), em("2026-03"));
   b.prepare("INSERT INTO arquivo_commit_demanda VALUES (?, 'a.ts', NULL, 'M', 30, 0)").run(sha(1));
   b.prepare("INSERT INTO commit_humano_posterior VALUES (?, 'I-1', 3, NULL, 1, 10, 'I-1')").run(sha(2));
   b.prepare("INSERT INTO commit_humano_posterior VALUES (?, 'I-1', NULL, 'ana', 1, 5, NULL)").run(sha(3));
