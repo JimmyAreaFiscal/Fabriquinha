@@ -20,6 +20,7 @@ import {
   rodarGit,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { garantirWorktreeDemanda } from "../../../../../apoio-testes/repositorio_de_teste.ts";
+import { gravarLogsDaDevolucao } from "../../conducao/aplicacao/implementar/logs_da_devolucao.ts";
 import { conferirPromptComFoto } from "../../conducao/aplicacao/prompt/fotos_retorno/conferir_foto.ts";
 import {
   ConducaoDeImplementar,
@@ -908,6 +909,10 @@ for (const [caso, ticket] of [
     silenciar(t);
     const { c, banco, config } = await cenario(3, true);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [{ ...implementar(1), ...ticket }] });
+    if (caso === "devolucao")
+      gravarLogsDaDevolucao(c.raiz, { demanda_id: "I-2", ticket_id: 1 }, [
+        { nome: "npm-run-check.log", texto: "not ok 1 - falhou" },
+      ]);
     piFalso.roteirizar([{}]);
     await Promise.all(
       cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),

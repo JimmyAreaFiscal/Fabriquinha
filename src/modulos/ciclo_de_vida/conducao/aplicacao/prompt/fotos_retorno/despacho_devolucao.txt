@@ -48,6 +48,10 @@ O ticket I-2.T1 foi devolvido a você: a entrega anterior não passou. Corrija o
 
 Motivo: o teste falhou em x.ts
 
+Log completo de cada comando que falhou (leia o do comando que o motivo aponta):
+
+- `<raiz>/execucoes/E-<execucao>/devolucao/npm-run-check.log`
+
 ## Modo de trabalhar: implementar
 
 **Objetivo:** implementar o ticket I-2.T1, e só ele, na rodada I-2.R1 da demanda I-2, seguindo o plano aprovado.

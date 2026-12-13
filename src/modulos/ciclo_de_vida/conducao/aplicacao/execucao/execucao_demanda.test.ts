@@ -48,6 +48,7 @@ import {
   listarSkillsDaExecucao,
 } from "../../../skills/publico.ts";
 import { ConducaoDeImplementar } from "../implementar/conducao_de_implementar.ts";
+import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import {
   commitarArquivo,
@@ -571,6 +572,43 @@ test("CA-7: devolução e reabertura levam o motivo ao prompt", async () => {
   assert.doesNotMatch(primeiro ?? "", /Motivo:/);
   assert.match(devolucao ?? "", /## Devolução[\s\S]*Motivo: testes falharam/);
   assert.match(reabertura ?? "", /## Reabertura[\s\S]*Motivo: faltou X/);
+});
+
+test("CA-8: a devolução copia os logs completos para <execução>/devolucao/ antes do pi e o prompt lista os caminhos", async () => {
+  const { c, banco, registro } = await cenario();
+  const logCompleto = "linha do log\n".repeat(5000);
+  gravarLogsDaDevolucao(c.raiz, { demanda_id: "I-1", ticket_id: 1 }, [
+    { nome: "npm-run-check.log", texto: logCompleto },
+  ]);
+  const retomada = montarRetornoAoAgente(
+    tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao: "testes falharam" }),
+  );
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+    retomada,
+  }).fim;
+  const [primeiro, devolucao] = registro()
+    .filter((r) => r.comando?.type === "prompt")
+    .map((r) => r.comando?.message ?? "");
+  assert.doesNotMatch(primeiro ?? "", /npm-run-check\.log/);
+  const [, caminhoNoPrompt] = /## Devolução[\s\S]*?\n- `(.*npm-run-check\.log)`/.exec(devolucao ?? "") ?? [];
+  assert.match(caminhoNoPrompt ?? "", /[\\/]execucoes[\\/]E-[^\\/]+[\\/]devolucao[\\/]npm-run-check\.log$/);
+  assert.equal(readFileSync(caminhoNoPrompt ?? "", "utf8"), logCompleto);
+});
+
+test("CA-8: a devolução sem logs na pasta do ticket não lista nenhum log", async () => {
+  const { banco, registro } = await cenario();
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+    retomada: montarRetornoAoAgente(
+      tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao: "testes falharam" }),
+    ),
+  }).fim;
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message ?? "";
+  assert.doesNotMatch(prompt, /Log completo de cada comando/);
 });
 
 test("a opção mensagem é o prompt da retomada, sem remontar o contexto", async () => {
