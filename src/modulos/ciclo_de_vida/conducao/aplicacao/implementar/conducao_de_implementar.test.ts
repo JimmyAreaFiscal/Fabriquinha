@@ -1,10 +1,11 @@
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Despacho, situacaoDeUmaDemanda } from "../../../despacho/publico.ts";
 import { commitDoTicketDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import {
   type CenarioDeImplementacao,
@@ -222,17 +223,21 @@ test("verificação que passou com dados que o schema recusa é devolvida com o 
   assert.deepEqual(c.evidencias(1), ["matriz_fitness", "relatorio_sonar"]);
 });
 
-function hook(c: CenarioDeImplementacao, corpo: string) {
+const HOOK_QUE_REPROVA_O_COMMIT = `console.log("lint quebrou"); process.exit(1);`;
+const HOOK_QUE_NAO_TERMINA = "setTimeout(() => {}, 5000);";
+
+function hook(c: CenarioDeImplementacao, scriptEmNode: string) {
   const hooks = join(c.worktree, "..", "hooks");
   mkdirSync(hooks, { recursive: true });
-  writeFileSync(join(hooks, "pre-commit"), `#!/bin/sh\n${corpo}\n`);
-  chmodSync(join(hooks, "pre-commit"), 0o755);
+  const caminhoDoHook = join(hooks, "pre-commit");
+  writeFileSync(caminhoDoHook, `#!/usr/bin/env node\n${scriptEmNode}\n`);
+  plataformaDoSistema().gravarLancadoresDoCliDoAgente(caminhoDoHook);
   rodarGit(c.worktree, "config", "core.hooksPath", hooks);
 }
 
 test("o hook que reprova o commit devolve o ticket com a saída, sem commit; na 3ª falha", async () => {
   const c = await cenarioDeImplementacao();
-  hook(c, "echo lint quebrou\nexit 1");
+  hook(c, HOOK_QUE_REPROVA_O_COMMIT);
   await conduzir(c, 1, coletor(todas(true)));
   const t = c.status(1);
   assert.deepEqual([t?.estado, c.reprovacoes(1)], ["aberto", 1]);
@@ -240,7 +245,7 @@ test("o hook que reprova o commit devolve o ticket com a saída, sem commit; na 
   assert.deepEqual(c.commits(), []);
 
   const e = await cenarioDeImplementacao();
-  hook(e, "echo lint quebrou\nexit 1");
+  hook(e, HOOK_QUE_REPROVA_O_COMMIT);
   e.reprovarDuasVezes(1);
   await conduzir(e, 1, coletor(todas(true)));
   assert.equal(e.status(1)?.estado, "falhou");
@@ -258,7 +263,7 @@ test("o erro que não é reprovação do commit falha o ticket e vai ao log, sem
 
 test("o commit que passa do limite falha por infraestrutura, sem devolução", async () => {
   const c = await cenarioDeImplementacao();
-  hook(c, "exec sleep 5");
+  hook(c, HOOK_QUE_NAO_TERMINA);
   await conduzir(c, 1, { ...coletor(todas(true)), limiteCommitMs: 300 });
   assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["falhou", 0]);
   assert.match(c.motivo(1) ?? "", /^falha de infraestrutura/);
@@ -277,7 +282,7 @@ test("problema commita como fix; sem coletor injetado o real roda e o Sonar sem 
 test("I-246.T15: parada marcada depois da coleta, com o hook reprovando o commit ou depois do commit: falha 'serviço reiniciado', sem devolução", async () => {
   for (const [chamada, hookCorpo] of [
     [1, undefined],
-    [2, "echo lint quebrou\nexit 1"],
+    [2, HOOK_QUE_REPROVA_O_COMMIT],
     [2, undefined],
   ] as const) {
     const c = await cenarioDeImplementacao();

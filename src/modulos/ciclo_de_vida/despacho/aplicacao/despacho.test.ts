@@ -8,7 +8,7 @@ import { after, type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso, INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { type AgregadoDemanda, carregarDemanda, type Tentativa } from "../../processo/publico.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { gravarAgregadoPronto } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -52,6 +52,8 @@ import {
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
+
 const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
@@ -87,7 +89,7 @@ async function cenario(limite: number, real = false) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   abertos.push(banco);
-  const repo = real ? c.repo : "/nao/existe";
+  const repo = real ? c.repo : join(c.raiz, "repositorio-inexistente");
   registrarProjeto(banco, {
     nome: "loja",
     branch_base: "integracao",
@@ -96,13 +98,13 @@ async function cenario(limite: number, real = false) {
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   banco.prepare("UPDATE configuracao SET limite_paralelismo = ?").run(limite);
   if (real) {
-    process.env.FABRIQUINHA_PI = piFalso.caminho;
+    process.env.FABRIQUINHA_PI = piFalso.lancador;
     await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
   }
   return { c, banco, config: configuracao(banco) };
@@ -468,64 +470,72 @@ test("CA-7: repositório inexistente não deixa o ticket em execução e o motiv
     cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
   );
   assert.deepEqual([estadoDoTicket(banco, 2, 1), aberta(banco, 2, 1)], ["falhou", 0]);
-  assert.match(readFileSync(join(c.raiz, "log"), "utf8"), /preparação falhou: .*\/nao\/existe/);
+  assert.match(readFileSync(join(c.raiz, "log"), "utf8"), /preparação falhou: .*repositorio-inexistente/);
 });
 
-test("CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda ao liberar o sandbox, sem esperar outro ciclo", async (t) => {
-  const { c, banco, config } = await cenario(1);
-  commitarArquivo(c.repo, "package.json", "{}");
-  commitarArquivo(c.repo, "package-lock.json", "{}");
-  rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
-  banco
-    .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
-    .run(c.repo);
-  await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
-  instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
-  writeFileSync(join(c.raiz, "auth.json"), "{}");
-  const servico = {
-    raiz: c.raiz,
-    porta_da_api: 4999,
-    home_do_usuario: c.raiz,
-    pacote_do_harness: PACOTE,
-    instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
-    dir_do_harness_do_auditor: c.raiz,
-  };
-  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", conjunto: "fixo", capacidade_do_conjunto: 1 });
-  const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
-  inserirAmbienteAlocado(banco, {
-    id: "amb-ocupado",
-    container_id: "c-ocupado",
-    imagem: "alpine",
-    alocado_para: "I-9",
-    criado_em: em,
-  });
-  demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
+test(
+  "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda ao liberar o sandbox, sem esperar outro ciclo",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const { c, banco, config } = await cenario(1);
+    commitarArquivo(c.repo, "package.json", "{}");
+    commitarArquivo(c.repo, "package-lock.json", "{}");
+    rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
+    banco
+      .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
+      .run(c.repo);
+    await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
+    instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
+    writeFileSync(join(c.raiz, "auth.json"), "{}");
+    const servico = {
+      raiz: c.raiz,
+      porta_da_api: 4999,
+      home_do_usuario: c.raiz,
+      pacote_do_harness: PACOTE,
+      instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
+      dir_do_harness_do_auditor: c.raiz,
+    };
+    const configuracao = ConfiguracaoDoAmbiente.parse({
+      tipo: "container",
+      conjunto: "fixo",
+      capacidade_do_conjunto: 1,
+    });
+    const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
+    inserirAmbienteAlocado(banco, {
+      id: "amb-ocupado",
+      container_id: "c-ocupado",
+      imagem: "alpine",
+      alocado_para: "I-9",
+      criado_em: em,
+    });
+    demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
 
-  const ciclo = Promise.all(
-    cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
-  );
-  while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
+    const ciclo = Promise.all(
+      cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
+    );
+    while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
 
-  assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), ["I-2.R1"]);
-  assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
-  assert.deepEqual(carregarDemanda(banco, "I-2").tentativas, []);
-  assert.equal(listarAmbientes(banco).length, 1, "nenhum container novo");
+    assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), ["I-2.R1"]);
+    assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
+    assert.deepEqual(carregarDemanda(banco, "I-2").tentativas, []);
+    assert.equal(listarAmbientes(banco).length, 1, "nenhum container novo");
 
-  demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
-  await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
-  assert.deepEqual([estadoDoTicket(banco, 3, 1), aberta(banco, 3, 1)], ["em_execucao", 1]);
+    demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
+    await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
+    assert.deepEqual([estadoDoTicket(banco, 3, 1), aberta(banco, 3, 1)], ["em_execucao", 1]);
 
-  await gestao.limpar("amb-ocupado");
-  await ciclo;
+    await gestao.limpar("amb-ocupado");
+    await ciclo;
 
-  assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
-  const { tentativas } = carregarDemanda(banco, "I-2");
-  assert.deepEqual(
-    tentativas.map(({ numero }) => numero),
-    [1],
-  );
-  assert.doesNotMatch(JSON.stringify(tentativas[0]?.resultado), /sandbox/);
-});
+    assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
+    const { tentativas } = carregarDemanda(banco, "I-2");
+    assert.deepEqual(
+      tentativas.map(({ numero }) => numero),
+      [1],
+    );
+    assert.doesNotMatch(JSON.stringify(tentativas[0]?.resultado), /sandbox/);
+  },
+);
 
 /** O serviço `container` montado com o docker (falso) parado: o `docker ps` da subida falha e o conjunto fica por conferir. */
 async function servicoComODockerForaDoAr(t: TestContext) {
@@ -537,7 +547,7 @@ async function servicoComODockerForaDoAr(t: TestContext) {
   banco
     .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
     .run(c.repo);
-  process.env.FABRIQUINHA_PI = piFalso.caminho;
+  process.env.FABRIQUINHA_PI = piFalso.lancador;
   await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
   const docker = instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
   docker.pararDocker();
@@ -562,61 +572,69 @@ const retomadosNoLog = (log: { mock: { calls: { arguments: unknown[] }[] } }) =>
     .map((chamada) => String(chamada.arguments[1]))
     .filter((linha) => linha.includes("retomados depois de falha"));
 
-test("CA-1, CA-2: o ticket recusado pelo conjunto não conferido cai com a causa própria e volta no ciclo seguinte à conferência, com o log", async (t) => {
-  const { banco, config, docker, gestao, log } = await servicoComODockerForaDoAr(t);
-  demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
+test(
+  "CA-1, CA-2: o ticket recusado pelo conjunto não conferido cai com a causa própria e volta no ciclo seguinte à conferência, com o log",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const { banco, config, docker, gestao, log } = await servicoComODockerForaDoAr(t);
+    demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
 
-  await Promise.all(
-    cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
-  );
-  assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
-  const resultado = carregarDemanda(banco, "I-2").tentativas.at(-1)?.resultado;
-  assert.deepEqual(
-    [resultado?.tipo, resultado?.tipo === "falha_infraestrutura" && resultado.causa],
-    ["falha_infraestrutura", "conjunto_nao_conferido"],
-  );
-  assert.match(JSON.stringify(resultado), /o conjunto de sandboxes ainda não foi conferido com o docker/);
-
-  docker.religarDocker();
-  t.mock.timers.tick(60_000);
-  for (let espera = 0; !gestao.conjuntoConferidoComODocker() && espera < 200; espera++) await setTimeout(25);
-  assert.equal(gestao.conjuntoConferidoComODocker(), true);
-
-  const fins = cicloDoDespacho(
-    modulosDoCicloDeTeste(banco),
-    config,
-    despachoDasEtapas(),
-    liberacaoDasDemandas(banco),
-    depoisDe(1),
-  );
-  assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
-  assert.match(retomadosNoLog(log).join("\n"), /retomados depois de falha de ambiente: I-2\.T1/);
-  await Promise.all(fins);
-});
-
-test("CA-3: com o docker fora do ar por 40 minutos, o ticket segue falhou, sem Tentativa nova nem log de retomada", async (t) => {
-  const { banco, config, log } = await servicoComODockerForaDoAr(t);
-  demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
-  await Promise.all(
-    cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
-  );
-  assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
-
-  for (let minuto = 1; minuto <= 40; minuto++)
     await Promise.all(
-      cicloDoDespacho(
-        modulosDoCicloDeTeste(banco),
-        config,
-        despachoDasEtapas(),
-        liberacaoDasDemandas(banco),
-        depoisDe(minuto),
-      ),
+      cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
     );
+    assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
+    const resultado = carregarDemanda(banco, "I-2").tentativas.at(-1)?.resultado;
+    assert.deepEqual(
+      [resultado?.tipo, resultado?.tipo === "falha_infraestrutura" && resultado.causa],
+      ["falha_infraestrutura", "conjunto_nao_conferido"],
+    );
+    assert.match(JSON.stringify(resultado), /o conjunto de sandboxes ainda não foi conferido com o docker/);
 
-  assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
-  assert.equal(carregarDemanda(banco, "I-2").tentativas.length, 1);
-  assert.deepEqual(retomadosNoLog(log), []);
-});
+    docker.religarDocker();
+    t.mock.timers.tick(60_000);
+    for (let espera = 0; !gestao.conjuntoConferidoComODocker() && espera < 200; espera++) await setTimeout(25);
+    assert.equal(gestao.conjuntoConferidoComODocker(), true);
+
+    const fins = cicloDoDespacho(
+      modulosDoCicloDeTeste(banco),
+      config,
+      despachoDasEtapas(),
+      liberacaoDasDemandas(banco),
+      depoisDe(1),
+    );
+    assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
+    assert.match(retomadosNoLog(log).join("\n"), /retomados depois de falha de ambiente: I-2\.T1/);
+    await Promise.all(fins);
+  },
+);
+
+test(
+  "CA-3: com o docker fora do ar por 40 minutos, o ticket segue falhou, sem Tentativa nova nem log de retomada",
+  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  async (t) => {
+    const { banco, config, log } = await servicoComODockerForaDoAr(t);
+    demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
+    await Promise.all(
+      cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
+    );
+    assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
+
+    for (let minuto = 1; minuto <= 40; minuto++)
+      await Promise.all(
+        cicloDoDespacho(
+          modulosDoCicloDeTeste(banco),
+          config,
+          despachoDasEtapas(),
+          liberacaoDasDemandas(banco),
+          depoisDe(minuto),
+        ),
+      );
+
+    assert.equal(estadoDoTicket(banco, 2, 1), "falhou");
+    assert.equal(carregarDemanda(banco, "I-2").tentativas.length, 1);
+    assert.deepEqual(retomadosNoLog(log), []);
+  },
+);
 
 test("CA-6: a falta de sandbox na capacidade segue com o recuo de 2 minutos, mesmo com o conjunto conferido", async (t) => {
   const log = silenciar(t);

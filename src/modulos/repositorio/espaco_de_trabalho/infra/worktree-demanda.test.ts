@@ -9,7 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
@@ -27,6 +27,12 @@ import {
 import { podarWorktreesNoCore } from "./worktree.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import {
+  comandoQueAcrescentaAoArquivo,
+  comandoQueEscreveArquivo,
+  comandoQueEscreveTextoNaSaida,
+  comandoQueSaiComCodigo,
+} from "../../../comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -41,10 +47,10 @@ const marca = (pasta: string) =>
 test("nomes, caminhos absolutos irmãos e identidades inválidas antes de I/O", async () => {
   assert.equal(branch, "fabriquinha/D-1");
   assert.equal(branchRodada("D-1", 2), "fabriquinha/D-1-2");
-  assert.equal(caminhoDaWorktreeDemanda("/r", "loja", "D-1"), "/r/worktrees/loja/D-1/demanda");
+  assert.equal(caminhoDaWorktreeDemanda("/r", "loja", "D-1"), resolve("/r", "worktrees", "loja", "D-1", "demanda"));
   assert.equal(
     caminhoDaWorktreeRodada("/r", "loja", { demanda_id: "D-1", rodada_id: 2 }),
-    "/r/worktrees/loja/D-1/rodadas/2",
+    resolve("/r", "worktrees", "loja", "D-1", "rodadas", "2"),
   );
   for (const id of ["../D-1", "D-0", "D-1/../../x", "D-1-2", ""]) {
     assert.throws(() => caminhoDaWorktreeDemanda("/inexistente", "loja", id), ErroDeRegra);
@@ -64,10 +70,9 @@ test("nomes, caminhos absolutos irmãos e identidades inválidas antes de I/O", 
 });
 
 test("base configurada atualizada no origin, preparação em ordem e idempotência", async () => {
-  const c = criarRepositorioDeTeste([
-    "printf um > ordem; printf primeira",
-    'test "$(cat ordem)" = um; printf dois >> ordem',
-  ]);
+  const primeiraPreparacao = `${comandoQueEscreveArquivo("ordem", "um")}; ${comandoQueEscreveTextoNaSaida("primeira")}`;
+  const segundaPreparacao = comandoQueAcrescentaAoArquivo("ordem", "dois");
+  const c = criarRepositorioDeTeste([primeiraPreparacao, segundaPreparacao]);
   const outro = join(c.dir, "outro");
   git(c.dir, "clone", "-q", "-b", "integracao", c.bare, outro);
   const sha = commitarArquivo(outro, "remoto.txt", "remoto");
@@ -76,7 +81,15 @@ test("base configurada atualizada no origin, preparação em ordem e idempotênc
   assert.equal(git(p, "rev-parse", "HEAD"), sha);
   assert.equal(git(c.repo, "config", "--get", chave), `demanda:${p}`);
   assert.equal(readFileSync(join(p, "ordem"), "utf8"), "umdois");
-  assert.match(readFileSync(c.log, "utf8"), /preparação: printf um.*primeira.*preparação: test/s);
+  const log = readFileSync(c.log, "utf8").replaceAll("\r\n", "\n");
+  const posicoesNoLog = [`preparação: ${primeiraPreparacao}`, "primeira\n", `preparação: ${segundaPreparacao}`].map(
+    (trecho) => log.indexOf(trecho),
+  );
+  assert.ok(posicoesNoLog.every((posicao) => posicao >= 0));
+  assert.deepEqual(
+    posicoesNoLog,
+    posicoesNoLog.toSorted((a, b) => a - b),
+  );
   assert.equal(existsSync(marca(p)), true);
   assert.equal(existsSync(join(p, "fabriquinha-preparada")), false);
   git(c.repo, "remote", "remove", "origin");
@@ -129,7 +142,7 @@ test("base configurável com namespace é preservada na refspec", async () => {
 });
 
 test("pasta removida fisicamente: prune, commits conservados e preparação refeita", async () => {
-  const c = criarRepositorioDeTeste(["printf x >> preparado"]);
+  const c = criarRepositorioDeTeste([comandoQueAcrescentaAoArquivo("preparado", "x")]);
   const p = await garantir(c);
   const sha = commitarArquivo(p, "trabalho.txt", "não perder");
   const antiga = marca(p);
@@ -144,11 +157,12 @@ test("pasta removida fisicamente: prune, commits conservados e preparação refe
 });
 
 test("falha de preparação não marca, interrompe comandos e permite retry sem fetch", async () => {
-  const c = criarRepositorioDeTeste(["printf falha; exit 7", "touch nao-executar"]);
+  const falhaComCodigo7 = `${comandoQueEscreveTextoNaSaida("falha")}; ${comandoQueSaiComCodigo(7)}`;
+  const c = criarRepositorioDeTeste([falhaComCodigo7, comandoQueEscreveArquivo("nao-executar", "")]);
   await assert.rejects(garantir(c), /preparação.*código 7/);
   assert.equal(existsSync(marca(caminho(c))), false);
   assert.equal(existsSync(join(caminho(c), "nao-executar")), false);
-  c.projeto.verificacoes.preparacao = ["printf recuperado > pronto"];
+  c.projeto.verificacoes.preparacao = [comandoQueEscreveArquivo("pronto", "recuperado")];
   git(c.repo, "remote", "remove", "origin");
   await garantir(c);
   assert.equal(existsSync(marca(caminho(c))), true);
@@ -201,13 +215,13 @@ test("recusa symlinks (inclusive quebrados), arquivo e pasta ocupada antes do fe
     const destino = join(c.dir, "dados");
     mkdirSync(destino);
     writeFileSync(join(destino, "preservar"), "dados");
-    if (tipo === "link") symlinkSync(destino, p);
-    if (tipo === "quebrado") symlinkSync(join(c.dir, "ausente"), p);
+    if (tipo === "link") symlinkSync(destino, p, "junction");
+    if (tipo === "quebrado") symlinkSync(join(c.dir, "ausente"), p, "junction");
     if (tipo === "arquivo") writeFileSync(p, "não remover");
     if (tipo === "pasta") mkdirSync(p);
     if (tipo === "ancestral") {
       rmSync(join(c.raiz, "worktrees"), { recursive: true });
-      symlinkSync(destino, join(c.raiz, "worktrees"));
+      symlinkSync(destino, join(c.raiz, "worktrees"), "junction");
     }
     git(c.repo, "remote", "remove", "origin");
     await assert.rejects(garantir(c), /indevido|ocupado/);
@@ -271,7 +285,7 @@ test("links internos da preparação são conservados e não seguidos na inspeç
   const c = criarRepositorioDeTeste();
   const p = await garantir(c);
   mkdirSync(join(p, "pasta"));
-  symlinkSync(c.repo, join(p, "pasta", "link"));
+  symlinkSync(c.repo, join(p, "pasta", "link"), "junction");
   assert.equal(await garantir(c), p);
   assert.equal(existsSync(join(p, "pasta", "link", "base.txt")), true);
 });
