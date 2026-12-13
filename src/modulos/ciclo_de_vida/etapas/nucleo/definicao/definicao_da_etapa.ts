@@ -1,6 +1,3 @@
-// O que cada Etapa do SDLC declara (CONCEITOS.md §2), sem I/O: o motor lê a definição pelo catálogo, sem trazer a
-// condução. Aqui ficam o tipo e os blocos que mais de uma definição reusa. O tipo não cita o nome de Etapa, Gate nem
-// estado: cada definição o declara como literal (`as const`), e o catálogo deriva deles `EtapaTicket` e `NomeGate`.
 import type {
   ProdutorDaEvidencia,
   RegraAprovacaoEtapa,
@@ -21,6 +18,9 @@ interface GateDaEtapa<NomeDoGate extends string> {
   /** O estado do ciclo (de uma Etapa, de um Gate ou do motor) a que o ciclo vai quando o Gate reprova. */
   reprovadoVaiPara: string;
 }
+
+/** Em que fase da demanda a Etapa roda: o Auditor prioriza as Pendências por ela. */
+export type FaseDaEtapa = "demanda" | "planejamento" | "desenvolvimento" | "encerramento";
 
 /**
  * O que uma Etapa só faz nas regras do motor que nenhuma outra cumpre: o motor pergunta ao catálogo qual Etapa tem o
@@ -65,6 +65,7 @@ export interface DefinicaoDaEtapa<NomeDaEtapa extends string = string, NomeDoGat
   /** O estado a que a Etapa devolve o ciclo sem decisão de Gate, quando a conferência dela acha problema. */
   devolvePara?: string;
   papel?: PapelDaEtapa;
+  fase: FaseDaEtapa;
   /** A Fabriquinha verifica o código depois do agente e, reprovado, devolve o ticket a ele (D05). */
   devolveAoAgente?: true;
 }

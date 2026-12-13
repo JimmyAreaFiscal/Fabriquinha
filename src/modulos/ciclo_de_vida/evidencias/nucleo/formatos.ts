@@ -1,12 +1,9 @@
-// A lista única dos tipos de evidência e o schema de cada um (F3 §2): `dados`, as regras dos anexos e as regras cruzadas.
-// A validação de formato (`validarFormato`) é pura: só o tipo, os `dados` e os anexos; o contexto é da `avaliacao.ts`.
 import { basename } from "node:path";
 import { z } from "zod";
 import { CATALOGO_DE_ETAPAS, type EtapaTicket, TipoEvidencia } from "../../etapas/publico.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { type Id, Motivo, Slug, unicoPor } from "../../../../shared/nucleo/primitivos.ts";
 import { PlanoProposto } from "../../planejamento/publico.ts";
-// A hospedagem do PR é do Repositório, pela fachada.
 import { Hospedagem } from "../../../repositorio/publico.ts";
 import {
   AnaliseSeguranca,
@@ -64,7 +61,6 @@ const daEvidencia = (
 
 /** @testes o teste exaustivo a percorre inteira; a produção a lê por schemaDoTipo */
 export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
-  // "vídeo / código do comportamento atual e/ou do problema"
   comportamento: {
     dados: z.object({
       descricao: z.string().trim().min(1).max(2000),
@@ -78,7 +74,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
     }),
     arquivos: Arquivos({ max: 0 }),
   },
-  // O HTML explica a solução ao Auditor; `dados` guarda o que a máquina confere.
   desenho_solucao: {
     dados: z.object({
       resumo: Texto,
@@ -95,7 +90,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
     }),
     arquivos: HTML_UNICO,
   },
-  // Obrigatório só quando a demanda é funcionalidade (catálogo do F1).
   prototipo: {
     dados: z.object({
       descricao: Texto,
@@ -106,7 +100,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
       temClasse: { classes: ["video", "imagem"], mensagem: "protótipo precisa de pelo menos um vídeo ou print" },
     }),
   },
-  // O HTML traz as etapas de cada fluxo, do gatilho ao fim, com o mesmo `nome` do JSON.
   relatorio_complexidade: { dados: RelatorioComplexidade, arquivos: HTML_UNICO },
   relatorio_impactos_arquitetura: {
     dados: z.object({
@@ -119,7 +112,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
     }),
     arquivos: HTML_UNICO,
   },
-  // Produzidas pelos coletores (F3 §6); atende quando cada codigoSaida é 0.
   execucao_testes: tipado({
     dados: z.object({ comandos: z.array(ComandoRodado).min(1) }),
     arquivos: LOGS,
@@ -132,7 +124,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
     arquivos: LOGS,
     veredito: ({ linhas }) => vereditoDe(linhas.every((l) => l.codigoSaida === 0)),
   }),
-  // Produzida pela Fabriquinha (F3 §4.3, §6): atende quando nenhuma issue do Sonar está aberta nos arquivos alterados.
   relatorio_sonar: tipado({
     dados: z.object({
       chave_sonarqube: z.string(),
@@ -148,10 +139,9 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
         }),
       ),
     }),
-    arquivos: LOGS_OPCIONAIS, // o fechamento do ticket anexa o relatório, para a evidência nunca ficar sem log
+    arquivos: LOGS_OPCIONAIS,
     veredito: ({ issues }) => vereditoDe(issues.length === 0),
   }),
-  // Produzida pela Fabriquinha antes do pi da revisão (F3 §4.4, §7): o diff da rodada × o desenho aprovado.
   arquivos_alterados: {
     dados: z.object({
       base: Sha,
@@ -222,7 +212,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
           "submeta em naoPrevistos exatamente um item por arquivo com previsto null no arquivos_alterados, com o motivo",
         );
       }
-      // O relatório de impactos é opcional da própria demanda (registrado pela ferramenta externa), nunca de um ticket.
       const impacto = ag.evidencias.find((e) => e.tipo === "relatorio_impactos_arquitetura")?.dados.impacto;
       if (reversao === undefined && impactoExigeReversao(impacto)) {
         throw new ErroDeRegra(
@@ -232,14 +221,11 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
       }
     },
   }),
-  // O agente não anexa nada: a Fabriquinha gera o HTML da aula na submissão (F3 §5).
   aula_codigo: { dados: AulaCodigo, arquivos: HTML_UNICO },
   video_demonstracao: {
     dados: z.object({ roteiro: Texto }),
     arquivos: Arquivos({ classes: ["video"], min: 1, max: 1 }),
   },
-  // Produzidas pela Fabriquinha no encerramento da rodada: a produtividade (produtividade_rodada.ts) e o PR, com o
-  // corpo completo, antes de qualquer condensação (F3 §4.7), em `corpoCompleto`; o estado do PR vai para o Espaço.
   relatorio_produtividade: { dados: z.record(z.string(), z.unknown()), arquivos: Arquivos({ max: 0 }) },
   pr_aberto: {
     dados: z.object({
@@ -254,7 +240,6 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
     }),
     arquivos: Arquivos({ max: 0 }),
   },
-  // O formato do plano é do Planejamento; o cruzamento dele com a demanda congelada é da camada que submete.
   plano: tipado({ dados: PlanoProposto, arquivos: Arquivos({ max: 0 }) }),
   testes_estresse: tipado({
     dados: TestesEstresse,
@@ -276,8 +261,16 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
 
 export const schemaDoTipo = (tipo: TipoEvidencia): EsquemaDeEvidencia => SCHEMA_DA_EVIDENCIA[tipo];
 
+/** O plano gravado antes de `decisoes` existir confere como plano sem decisões: o campo só é obrigatório na submissão. */
+const preencherDecisoesAusentesDoPlanoGravado = (tipo: string, dados: unknown): unknown =>
+  tipo === "plano" && typeof dados === "object" && dados !== null && !Object.hasOwn(dados, "decisoes")
+    ? { ...dados, decisoes: [] }
+    : dados;
+
 export const dadosNoFormato = (tipo: string, dados: unknown): boolean =>
-  Object.hasOwn(SCHEMA_DA_EVIDENCIA, tipo) && SCHEMA_DA_EVIDENCIA[tipo as TipoEvidencia].dados.safeParse(dados).success;
+  Object.hasOwn(SCHEMA_DA_EVIDENCIA, tipo) &&
+  SCHEMA_DA_EVIDENCIA[tipo as TipoEvidencia].dados.safeParse(preencherDecisoesAusentesDoPlanoGravado(tipo, dados))
+    .success;
 
 /**
  * Quantidade e nomes dos anexos (F3 §5, passo 4); origem, classe e limite precisam dos bytes e são de `guardarAnexos`.
@@ -313,7 +306,6 @@ export function validarFormato(
   anexos: readonly string[],
 ): Record<string, unknown> {
   const schema = schemaDoTipo(tipo);
-  // O caminho do campo sai a partir de `dados`, que é como o agente o vê.
   const lido = z.object({ dados: schema.dados }).safeParse({ dados });
   if (!lido.success) throw new ErroDeRegra(z.prettifyError(lido.error));
   conferirQuantidadeENomes(tipo, anexos, schema.arquivos);

@@ -79,6 +79,7 @@ const demandaEmPlanejamento = (): AgregadoDemanda => {
 const planoDe = (sobrescrito: Record<string, unknown> = {}) => ({
   demanda_id: DEMANDA,
   criterios: ["CA-1"],
+  decisoes: [],
   arquivos_previstos: ["src/b.ts"],
   rodadas: [
     {

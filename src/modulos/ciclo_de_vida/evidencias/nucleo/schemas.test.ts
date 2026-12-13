@@ -75,6 +75,33 @@ test("dadosNoFormato confere o schema conhecido e rejeita formato inválido ou t
   assert.equal(dadosNoFormato("custos_realizados", {}), false);
 });
 
+const PLANO_SEM_DECISOES = {
+  demanda_id: "I-1",
+  criterios: ["CA-1"],
+  arquivos_previstos: ["src/a.ts"],
+  rodadas: [
+    {
+      demanda_id: "I-1",
+      rodada_id: 1,
+      titulo: "r1",
+      e2e: false,
+      criterios: ["CA-1"],
+      arquivos_previstos: ["src/a.ts"],
+    },
+  ],
+  tickets: [
+    { demanda_id: "I-1", ticket_id: 1, rodada_id: 1, titulo: "t1", descricao: "d", arquivos_previstos: ["src/a.ts"] },
+  ],
+};
+
+test("dadosNoFormato aceita o plano gravado sem `decisoes` e confere as decisões de quem as tem", () => {
+  assert.equal(dadosNoFormato("plano", PLANO_SEM_DECISOES), true);
+  assert.equal(dadosNoFormato("plano", { ...PLANO_SEM_DECISOES, decisoes: [] }), true);
+  assert.equal(dadosNoFormato("plano", { ...PLANO_SEM_DECISOES, decisoes: "nenhuma" }), false);
+  assert.equal(dadosNoFormato("plano", null), false);
+  assert.equal(dadosNoFormato("plano", "plano"), false);
+});
+
 const RODADO = { comando: "npm test", codigoSaida: 0, estourou: false, duracaoMs: 12, log: "teste-1.log" };
 
 test("execucao_testes e matriz_fitness: comandos rodados pelos coletores, com o log de cada um em texto", () => {
@@ -148,7 +175,6 @@ test("desenho_solucao: resumo, arquivos previstos com caminho relativo (glob) e 
     );
   }
   assert.deepEqual(schemaDoTipo("desenho_solucao").arquivos, HTML_UNICO);
-  // A regra dos dotfiles do path.matchesGlob, que a descrição do campo ensina ao agente.
   assert.match(JSON.stringify(jsonSchemaDe("desenho_solucao").dados), /use o caminho explícito ou \.github\/\*\*/);
 });
 
@@ -174,7 +200,6 @@ test("Big-O: a gramática do F3 com os exemplos válidos e rejeitados da spec", 
     "O(n*m)": ["n", "m"],
     "O(2^n)": ["n"],
     "O(n!)": ["n"],
-    // Espaço não faz diferença; `log` aceita expoente; produto por justaposição e por `*` juntos.
     "O( n  log n )": ["n"],
     "O(log^2 n)": ["n"],
     "O(v + e log v * k)": ["v", "e", "k"],
@@ -209,11 +234,9 @@ const VARIAVEIS = [{ simbolo: "n", significado: "itens no catálogo" }];
 test("relatorio_complexidade: fluxos de nome único com Big-O; antes só no alterado; um HTML", () => {
   const alterado = { ...FLUXO, nome: "Cadastro", situacao: "alterado", antes: { tempo: "O(n^2)", espaco: "O(1)" } };
   assert.deepEqual(camposRejeitados("relatorio_complexidade", { variaveis: VARIAVEIS, fluxos: [FLUXO, alterado] }), []);
-  // O HTML explica cada fluxo pelo mesmo nome do JSON.
   assert.deepEqual(camposRejeitados("relatorio_complexidade", { variaveis: VARIAVEIS, fluxos: [FLUXO, FLUXO] }), [
     "fluxos",
   ]);
-  // Sem fluxo executável (só estilo ou documentação).
   assert.deepEqual(camposRejeitados("relatorio_complexidade", { variaveis: [], fluxos: [] }), []);
   assert.deepEqual(
     camposRejeitados("relatorio_complexidade", { variaveis: VARIAVEIS, fluxos: [{ ...alterado, antes: undefined }] }),
@@ -230,7 +253,6 @@ test("relatorio_complexidade: fluxos de nome único com Big-O; antes só no alte
     }),
     ["fluxos.0.nome", "fluxos.0.situacao", "fluxos.0.depois.tempo", "fluxos.0.depois.espaco"],
   );
-  // Big-O fora da gramática não conta como uso: o agente vê os dois erros de uma vez.
   assert.deepEqual(
     camposRejeitados("relatorio_complexidade", {
       variaveis: VARIAVEIS,
@@ -318,7 +340,6 @@ const ALTERADO = { caminho: "src/busca.ts", status: "M", adicionadas: 3, removid
 test("arquivos_alterados: base e head, cada arquivo com status, linhas e o padrão previsto que casou; nenhum anexo", () => {
   const dados = { base: SHA, head: "b".repeat(64), arquivos: [ALTERADO], previstosNaoTocados: ["docs/**"] };
   assert.deepEqual(camposRejeitados("arquivos_alterados", dados), []);
-  // Arquivo binário não tem contagem de linhas (F5 §7); arquivo fora do desenho tem previsto null.
   const binario = { ...ALTERADO, caminho: "logo.png", status: "A", adicionadas: null, removidas: null, previsto: null };
   assert.deepEqual(camposRejeitados("arquivos_alterados", { ...dados, arquivos: [ALTERADO, binario] }), []);
   assert.deepEqual(
@@ -498,7 +519,6 @@ test("mensagem_pr, regras cruzadas: naoPrevistos são os da última revisão; re
     MENSAGEM,
     `mensagem_pr explica os não previstos [metrica.ts], e a última revisão concluída tem [] ${naoPrevistos}`,
   );
-  // A revisão que conta é a concluída: sem ela, não há arquivo não previsto a explicar.
   cruzar(encerrando("baixo", ["x.ts"], false), { ...MENSAGEM, naoPrevistos: [] })();
 
   recusa(
@@ -579,6 +599,7 @@ const RODADA = { demanda_id: "I-1", titulo: "Rodada", e2e: false, criterios: ["C
 const PLANO = {
   demanda_id: "I-1",
   criterios: ["CA-1"],
+  decisoes: [],
   rodadas: [
     { ...RODADA, rodada_id: 1 },
     { ...RODADA, rodada_id: 2, depende: [{ demanda_id: "I-1", rodada_id: 1 }] },

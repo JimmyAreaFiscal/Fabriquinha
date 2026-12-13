@@ -40,6 +40,7 @@ const comprovacao = {
 const plano = (criterios: string[]) => ({
   demanda_id: "I-1",
   criterios,
+  decisoes: [],
   rodadas: [{ demanda_id: "I-1", rodada_id: 1, titulo: "r", e2e: false, criterios, depende: [] }],
   tickets: [
     { demanda_id: "I-1", ticket_id: 1, rodada_id: 1, titulo: "t", descricao: "d", arquivos_previstos: [], depende: [] },
@@ -167,10 +168,14 @@ test("a evidência aceita leva o instante do relógio", () => {
   assert.equal(carregarDemanda(banco, "I-1").evidencias.find((e) => e.tipo === "plano")?.em, instante);
 });
 
-test("erro que não é de regra na guarda dos anexos sobe", () => {
-  const { banco, origens, arquivo } = cenario(emRevisaoDaRodada());
-  const naoEPasta = join(arquivo("x.txt", "x"), "tela.webm");
-  assert.throws(() => submeterEvidencia(banco, submissaoDaComprovacao([naoEPasta]), { origens }), {
-    code: "ENOTDIR",
-  });
-});
+test(
+  "erro que não é de regra na guarda dos anexos sobe",
+  { skip: process.platform === "win32" && "o Windows dá ENOENT, e não ENOTDIR, para um arquivo usado como pasta" },
+  () => {
+    const { banco, origens, arquivo } = cenario(emRevisaoDaRodada());
+    const naoEPasta = join(arquivo("x.txt", "x"), "tela.webm");
+    assert.throws(() => submeterEvidencia(banco, submissaoDaComprovacao([naoEPasta]), { origens }), {
+      code: "ENOTDIR",
+    });
+  },
+);

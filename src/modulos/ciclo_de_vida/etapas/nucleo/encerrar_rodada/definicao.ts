@@ -1,10 +1,10 @@
-// A definição do `encerrar_rodada`: o agente documenta o PR, e a Fabriquinha o publica e confere para o gate do PR.
 import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
 
 export const DEFINICAO_DO_ENCERRAR_RODADA = {
   nome: "encerrar_rodada",
   objetivo: "Fechar a rodada: mensagem e aula do código, produtividade e PR aberto e conferido.",
   escopo: "rodada",
+  fase: "desenvolvimento",
   executor: "agente_autonomo",
   evidencias: [
     evidenciaExigida("encerrar_rodada", "mensagem_pr", "agente"),

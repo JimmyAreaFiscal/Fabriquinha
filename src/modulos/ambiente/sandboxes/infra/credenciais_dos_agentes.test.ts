@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
+import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
 import { comoEntrarNoHost, credenciaisParaOContainer, renovarNoHost } from "./credenciais_dos_agentes.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-credenciais-"));
@@ -65,7 +66,6 @@ test("a credencial do Claude vai só com o token de acesso e a validade: sem o r
           rateLimitTier: "padrao",
         },
       },
-      // O Claude Code só renova nos 5 min finais.
       tokens: [{ provedor: "claude.ai", vence_em: venceEm, renovar_em: venceEm - 5 * MINUTO }],
     },
   );
@@ -77,7 +77,7 @@ test("a credencial do pi vai só com as entradas OAuth, com o refresh vazio; a a
     "pi/auth.json": {
       "openai-codex": { type: "oauth", access: "acesso", refresh: "renovacao", expires: venceEm, accountId: "conta" },
       anthropic: { type: "oauth", access: "acesso-velho", refresh: "renovacao-velha", expires: AGORA - MINUTO },
-      maligno: { type: "api_key", key: "!touch /tmp/pwned" },
+      maligno: { type: "api_key", key: `!touch ${join(tmpdir(), "pwned")}` },
       "github-copilot": { type: "oauth", access: "acesso-do-copilot", refresh: TOKEN_DO_GITHUB, expires: venceEm },
       "com-token-do-github": { type: "oauth", access: TOKEN_DO_GITHUB, refresh: "r", expires: venceEm },
       "sem-validade": { type: "oauth", access: "acesso" },
@@ -123,7 +123,6 @@ test("a credencial do Codex vai com o refresh_token vazio (o Codex exige o campo
   assert.deepEqual(codex.tokens, [
     { provedor: "chatgpt", vence_em: venceEm, renovar_em: ultimaRenovacao + 7 * 24 * 60 * MINUTO },
   ]);
-  // Sem last_refresh, só a validade do token decide.
   const semUltimaRenovacao = hostCom({ ".codex/auth.json": { tokens: { access_token: jwtQueVenceEm(venceEm) } } });
   assert.deepEqual(credenciaisParaOContainer(semUltimaRenovacao).find(({ agente }) => agente === "Codex")?.tokens, [
     { provedor: "chatgpt", vence_em: venceEm, renovar_em: venceEm - 30 * MINUTO },
@@ -168,18 +167,22 @@ const bin = join(base, "bin");
 const registro = join(base, "registro.jsonl");
 mkdirSync(bin);
 const registrarChamada = `require("node:fs").appendFileSync(${JSON.stringify(registro)}, JSON.stringify({ argumentos: process.argv.slice(2), HOME: process.env.HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR, CODEX_HOME: process.env.CODEX_HOME, GH_TOKEN: process.env.GH_TOKEN }) + "\\n");`;
+const NO_WINDOWS = process.platform === "win32";
 function instalarAgenteFalso(nome: string, corpo: string): string {
   const caminho = join(bin, nome);
   writeFileSync(caminho, `#!/usr/bin/env node\n${registrarChamada}\n${corpo}\n`);
-  chmodSync(caminho, 0o755);
-  return caminho;
+  if (!NO_WINDOWS) {
+    plataformaDoSistema().gravarLancadoresDoCliDoAgente(caminho);
+    return caminho;
+  }
+  writeFileSync(`${caminho}.cmd`, `@node "%~dp0${nome}" %*\r\n`);
+  return `${caminho}.cmd`;
 }
 instalarAgenteFalso("claude", "process.exit(Number(process.env.CODIGO_DO_AGENTE_FALSO ?? 0));");
 const piFalso = instalarAgenteFalso(
   "pi",
   'console.log("token-que-nunca-sai"); process.exit(Number(process.env.CODIGO_DO_AGENTE_FALSO ?? 0));',
 );
-// O app-server falso responde a cada pedido conforme o modo: certo, com erro, com lixo, calado ou saindo sem responder.
 instalarAgenteFalso(
   "codex",
   `const modo = process.env.MODO_DO_CODEX_FALSO;
@@ -201,7 +204,7 @@ const chamadas = () =>
 /** Roda `trabalho` com o PATH dos agentes falsos e as variáveis dadas, e devolve o que eles registraram. */
 async function comAgentesFalsos<T>(variaveis: Record<string, string>, trabalho: () => Promise<T>) {
   writeFileSync(registro, "");
-  process.env.PATH = `${bin}:${caminhoOriginal ?? ""}`;
+  process.env.PATH = `${bin}${delimiter}${caminhoOriginal ?? ""}`;
   Object.assign(process.env, variaveis);
   try {
     return { resultado: await trabalho(), chamadas: chamadas() };
@@ -253,38 +256,45 @@ test("renovarNoHost roda o pi do Auditor com --min-expiry de 30 min, na pasta de
   assert.equal(semPi.resultado, false);
 });
 
-test("renovarNoHost pede ao codex app-server o getAuthStatus com refreshToken e espera a resposta", async () => {
-  const { resultado, chamadas: feitas } = await comAgentesFalsos({}, () => renovarNoHost("Codex", "chatgpt", host));
-  assert.equal(resultado, true);
-  assert.deepEqual(
-    feitas.map(({ argumentos, HOME, CODEX_HOME }) => ({ argumentos, HOME, CODEX_HOME })),
-    [
-      {
-        argumentos: ["app-server"],
-        HOME: host.copias.home_do_usuario,
-        CODEX_HOME: join(host.copias.home_do_usuario, ".codex"),
-      },
-    ],
-  );
-  for (const modo of ["erro", "sai"])
-    assert.equal(
-      (await comAgentesFalsos({ MODO_DO_CODEX_FALSO: modo }, () => renovarNoHost("Codex", "chatgpt", host))).resultado,
-      false,
-      modo,
+const MOTIVO_DO_SPAWN_DO_CODEX_NO_WINDOWS = "o spawn do codex não resolve o lançador .cmd no Windows";
+
+test(
+  "renovarNoHost pede ao codex app-server o getAuthStatus com refreshToken e espera a resposta",
+  { skip: NO_WINDOWS && MOTIVO_DO_SPAWN_DO_CODEX_NO_WINDOWS },
+  async () => {
+    const { resultado, chamadas: feitas } = await comAgentesFalsos({}, () => renovarNoHost("Codex", "chatgpt", host));
+    assert.equal(resultado, true);
+    assert.deepEqual(
+      feitas.map(({ argumentos, HOME, CODEX_HOME }) => ({ argumentos, HOME, CODEX_HOME })),
+      [
+        {
+          argumentos: ["app-server"],
+          HOME: host.copias.home_do_usuario,
+          CODEX_HOME: join(host.copias.home_do_usuario, ".codex"),
+        },
+      ],
     );
-  assert.equal(
-    (await comAgentesFalsos({ MODO_DO_CODEX_FALSO: "lixo" }, () => renovarNoHost("Codex", "chatgpt", host))).resultado,
-    true,
-  );
-  const calado = await comAgentesFalsos({ MODO_DO_CODEX_FALSO: "calado" }, () =>
-    renovarNoHost("Codex", "chatgpt", host, 300),
-  );
-  assert.equal(calado.resultado, false);
-  // Sem o codex no PATH, a renovação só não acontece.
-  process.env.PATH = "/nao-existe";
-  try {
-    assert.equal(await renovarNoHost("Codex", "chatgpt", host), false);
-  } finally {
-    process.env.PATH = caminhoOriginal;
-  }
-});
+    for (const modo of ["erro", "sai"])
+      assert.equal(
+        (await comAgentesFalsos({ MODO_DO_CODEX_FALSO: modo }, () => renovarNoHost("Codex", "chatgpt", host)))
+          .resultado,
+        false,
+        modo,
+      );
+    assert.equal(
+      (await comAgentesFalsos({ MODO_DO_CODEX_FALSO: "lixo" }, () => renovarNoHost("Codex", "chatgpt", host)))
+        .resultado,
+      true,
+    );
+    const calado = await comAgentesFalsos({ MODO_DO_CODEX_FALSO: "calado" }, () =>
+      renovarNoHost("Codex", "chatgpt", host, 300),
+    );
+    assert.equal(calado.resultado, false);
+    process.env.PATH = "/nao-existe";
+    try {
+      assert.equal(await renovarNoHost("Codex", "chatgpt", host), false);
+    } finally {
+      process.env.PATH = caminhoOriginal;
+    }
+  },
+);

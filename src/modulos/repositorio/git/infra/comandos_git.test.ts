@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { Ambiente, ComandoNoAmbiente, SaidaDoComando } from "../../../ambiente/publico.ts";
 import { exigirGitNoAmbiente, gitNoAmbiente } from "./comandos_git.ts";
 import { preparar } from "../../espaco_de_trabalho/infra/worktree.ts";
+
+const valorDoPath = (env: NodeJS.ProcessEnv): string | undefined =>
+  Object.entries(env).find(([chave]) => chave.toUpperCase() === "PATH")?.[1];
 
 /** Um Ambiente que registra o comando recebido e responde com a saída dada, para ver o que o git pede ao Ambiente. */
 function ambienteQueResponde(saida: Partial<SaidaDoComando>) {
@@ -45,7 +50,7 @@ test("o git do Espaço pede ao Ambiente: caminho convertido, sem terminal para s
   );
   assert.equal(env.GIT_TERMINAL_PROMPT, "0");
   assert.equal(env.LC_ALL, "C");
-  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(valorDoPath(env), process.env.PATH);
 });
 
 test("git que passa do limite diz por quê no stderr, e exigir vira ErroDeRegra com esse motivo", async () => {
@@ -63,7 +68,7 @@ test("git que passa do limite diz por quê no stderr, e exigir vira ErroDeRegra 
 
 test("a Preparação roda no shell do Ambiente com o env completo do serviço e guarda o fim do log", async () => {
   const { ambiente, comandos } = ambienteQueResponde({ saida: "saída\n" });
-  const log = `${process.env.TMPDIR ?? "/tmp"}/preparacao-no-ambiente-${String(process.pid)}.log`;
+  const log = join(tmpdir(), `preparacao-no-ambiente-${String(process.pid)}.log`);
   await preparar(ambiente, "/worktree", { preparacao: ["npm ci"], instalacao: [] }, log);
   const [comando] = comandos;
   assert.ok(comando);
@@ -78,5 +83,5 @@ test("a Preparação roda no shell do Ambiente com o env completo do serviço e 
       ultimosBytes: 5 * 1024 * 1024,
     },
   );
-  assert.equal(env.PATH, process.env.PATH);
+  assert.equal(valorDoPath(env), process.env.PATH);
 });

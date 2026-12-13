@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { Mes } from "../../../../shared/nucleo/periodo.ts";
-import { type TipoMetrica, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { type TipoMetrica, EtapaTicket, TipoEvidencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { PAGINAS_VISITAVEIS } from "../../../../modulos/interacao/publico.ts";
 import { Slug } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Sem `projeto`, todos; sem `ate`, o mês corrente; sem `de`, os 11 meses antes de `ate`. */
@@ -155,6 +156,26 @@ export const InteracaoDoAuditor = z.object({
       aprovadoSemMudanca: PercentualDeInteracao,
       semMudanca: Contagem,
       mudancas: MudancasDaInteracao,
+    }),
+  ),
+  artefatos: z.array(
+    z.object({
+      tipo: z.union([TipoEvidencia, z.literal("pr")]),
+      gerados: Contagem,
+      abertos: Contagem,
+      lidosAteOFim: Contagem.nullable(),
+      taxaDeAbertura: PercentualDeInteracao,
+      taxaDeLeituraAteOFim: PercentualDeInteracao,
+    }),
+  ),
+  telas: z.array(
+    z.object({
+      pagina: z.enum(PAGINAS_VISITAVEIS),
+      visitas: Contagem,
+      cliques: Contagem,
+      roladas: Contagem,
+      cliquesPorVisita: Numero.min(0).nullable(),
+      taxaDeRolagemAteOFim: PercentualDeInteracao,
     }),
   ),
 });

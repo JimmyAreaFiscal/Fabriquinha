@@ -1,25 +1,22 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { Projeto } from "../../../demandas/publico.ts";
 import { coletarVerificacoes } from "./coleta_das_verificacoes.ts";
 import { exigirGitNoAmbiente } from "../../../../../apoio-testes/repositorio_de_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
+import {
+  comandoQueEscreveArquivo,
+  comandoQueExecutaScriptEmNode,
+  comandoQueSaiComCodigo,
+} from "../../../comandos_de_shell_para_teste.ts";
 
 /** A coleta com o git da worktree no Ambiente, como a condução o entrega. */
 const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGitDoEspaco">) =>
@@ -29,23 +26,26 @@ const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGi
   });
 
 const ambiente = new AmbienteHostLocal();
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-verificacoes-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-verificacoes-")));
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-// sonar-scanner falso: informa a tarefa do Compute Engine e, se achou o lcov na worktree, deixa a marca de que o leu.
 const bin = join(base, "bin");
 mkdirSync(bin);
-writeFileSync(
-  join(bin, "sonar-scanner"),
-  `#!/bin/sh
-for a; do case $a in -Dsonar.working.directory=*) w=\${a#*=};; esac; done
-[ -f lcov.info ] && touch sonar-leu-lcov
-printf 'ceTaskId=AX1\\n' > "$w/report-task.txt"
+instalarProgramaFalsoEmNode(
+  bin,
+  "sonar-scanner",
+  `const { existsSync, mkdirSync, writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const prefixo = "-Dsonar.working.directory=";
+const trabalho = process.argv.find((argumento) => argumento.startsWith(prefixo)).slice(prefixo.length);
+if (existsSync("lcov.info")) writeFileSync("sonar-leu-lcov", "");
+const relatorio = join(trabalho, "report-task.txt");
+if (process.env.SCANNER_FALSO === "relatorio-ilegivel") mkdirSync(relatorio);
+else writeFileSync(relatorio, "ceTaskId=AX1\\n");
 `,
 );
-chmodSync(join(bin, "sonar-scanner"), 0o755);
 process.env.PATH = `${bin}${delimiter}${String(process.env.PATH)}`;
 
 let status: string;
@@ -65,7 +65,7 @@ await once(servidor, "listening");
 
 after(() => {
   servidor.close();
-  rmSync(base, { recursive: true, force: true });
+  rmSync(base, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
 });
 beforeEach(() => {
   status = "UP";
@@ -84,7 +84,7 @@ const issue = (arquivo: string) => ({
 
 let n = 0;
 /** Worktree com `a.ts` alterado e `b.ts` intocado, e o projeto com um teste e uma fitness. */
-function cenario(teste = "true") {
+function cenario(teste = comandoQueSaiComCodigo(0)) {
   const worktree = join(base, `wt${String(++n)}`);
   mkdirSync(worktree);
   git(worktree, "init", "-q");
@@ -97,10 +97,10 @@ function cenario(teste = "true") {
     nome: "loja",
     branch_base: "main",
     chave_sonarqube: "loja",
-    raiz_git: "/repos/loja",
+    raiz_git: join(base, "repositorio-inexistente"),
     hospedagem: "github",
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
       linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: teste }],
     },
   });
@@ -130,14 +130,30 @@ test("devolve as três verificações do catálogo, passando, sem issue nos arqu
 });
 
 test("o Sonar começa quando os testes das linguagens gravaram o lcov e roda junto com o E2E", async () => {
-  const { worktree, projeto } = cenario("touch lcov.info");
-  // O E2E só passa se o Sonar já leu o lcov enquanto ele roda; em série, depois do E2E, ele sairia com o codigo_falha.
-  const esperaOSonar = "for i in $(seq 100); do [ -f sonar-leu-lcov ] && exit 0; sleep 0.05; done; exit 7";
+  const { worktree, projeto } = cenario(comandoQueEscreveArquivo("lcov.info", "lcov"));
+  const scriptQueEsperaOSonar = join(base, "espera_o_sonar.cjs");
+  writeFileSync(
+    scriptQueEsperaOSonar,
+    `const { existsSync } = require("node:fs");
+let tentativas = 0;
+setInterval(() => {
+  if (existsSync("sonar-leu-lcov")) process.exit(0);
+  if (++tentativas >= 100) process.exit(7);
+}, 50);
+`,
+  );
   const comE2E = Projeto.parse({
     ...projeto,
     verificacoes: {
       ...projeto.verificacoes,
-      e2e: [{ caminho_linguagem: ".", comando_build: "true", comando_execucao: esperaOSonar, codigo_falha: 7 }],
+      e2e: [
+        {
+          caminho_linguagem: ".",
+          comando_build: comandoQueSaiComCodigo(0),
+          comando_execucao: comandoQueExecutaScriptEmNode(scriptQueEsperaOSonar),
+          codigo_falha: 7,
+        },
+      ],
       globs: [{ caminho_linguagem: ".", glob: "*.ts" }],
     },
   });
@@ -148,7 +164,7 @@ test("o Sonar começa quando os testes das linguagens gravaram o lcov e roda jun
 });
 
 test("issue aberta em arquivo alterado reprova o Sonar, tecnicamente (CA-14), e as três rodam mesmo com teste reprovado", async () => {
-  const { worktree, projeto } = cenario("exit 1");
+  const { worktree, projeto } = cenario(comandoQueSaiComCodigo(1));
   issues = [issue("a.ts")];
 
   const v = await coletar({ etapa: "implementar", ambiente, projeto, e2e: false, worktree });
@@ -190,7 +206,7 @@ test("erro que não é de regra (worktree que não é git) sobe como está", asy
 });
 
 test("não grava, não commita e não toca no banco (CA-17)", async () => {
-  const { worktree, projeto } = cenario("exit 1");
+  const { worktree, projeto } = cenario(comandoQueSaiComCodigo(1));
   issues = [issue("a.ts")];
   const antes = git(worktree, "rev-parse", "HEAD") + git(worktree, "status", "--porcelain");
 
@@ -203,17 +219,12 @@ test("não grava, não commita e não toca no banco (CA-17)", async () => {
   }
 });
 
-test("falha que não é de regra (sem como criar a pasta do scanner) sobe como está, sem virar infraestrutura", async () => {
+test("falha que não é de regra (relatório do scanner ilegível) sobe como está, sem virar infraestrutura", async () => {
   const { worktree, projeto } = cenario();
-  const pai = join(base, `ro${String(n)}`);
-  mkdirSync(pai);
-  const dentro = join(pai, "wt");
-  renameSync(worktree, dentro);
-  chmodSync(pai, 0o500);
+  process.env.SCANNER_FALSO = "relatorio-ilegivel";
   try {
-    await assert.rejects(coletar({ etapa: "implementar", ambiente, projeto, e2e: false, worktree: dentro }), /EACCES/);
+    await assert.rejects(coletar({ etapa: "implementar", ambiente, projeto, e2e: false, worktree }), /EISDIR/);
   } finally {
-    chmodSync(pai, 0o700);
+    delete process.env.SCANNER_FALSO;
   }
-  assert.equal(dirname(dentro), pai);
 });

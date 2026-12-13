@@ -10,15 +10,22 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, test } from "node:test";
-import { instalarDockerFalso } from "../../../../../../apoio-testes/falsos/docker_falso.ts";
+import { delimiter, join } from "node:path";
+import { after, test as testeDoNode, type TestContext } from "node:test";
+import {
+  instalarDockerFalso,
+  PULAR_DOCKER_FALSO_NO_WINDOWS,
+} from "../../../../../../apoio-testes/falsos/docker_falso.ts";
 import { grupoEstaVivo } from "../../../../../../apoio-testes/grupo_de_processo.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
 import { AmbienteContainer } from "./ambiente_container.ts";
 import { pastasDoAmbiente } from "../../../sandboxes/infra/pastas_do_ambiente.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
+
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
 const caminhoOriginal = process.env.PATH;
 const dirDoDockerFalso = join(base, "docker");
 const docker = instalarDockerFalso(dirDoDockerFalso);
@@ -39,9 +46,9 @@ after(() => {
 
 const envDoHost = {
   HOME: "/home/do-usuario-do-host",
-  SSH_AUTH_SOCK: "/tmp/ssh-do-host/agent.1",
+  SSH_AUTH_SOCK: join(tmpdir(), "ssh-do-host", "agent.1"),
   GH_TOKEN: "gh-segredo",
-  GH_CONFIG_DIR: "/tmp/vazio",
+  GH_CONFIG_DIR: join(tmpdir(), "vazio"),
   AZURE_DEVOPS_EXT_PAT: "azure-segredo",
   AZURE_OPENAI_API_KEY: "azure-chave",
   SONAR_TOKEN: "sonar-segredo",
@@ -291,7 +298,7 @@ test("lancar: falha do stdin e do docker chegam a aoFalhar", async () => {
     });
     assert.match(falha.message, /ENOENT/);
   } finally {
-    process.env.PATH = `${join(dirDoDockerFalso, "bin")}:${caminhoOriginal ?? ""}`;
+    process.env.PATH = `${join(dirDoDockerFalso, "bin")}${delimiter}${caminhoOriginal ?? ""}`;
   }
 });
 
