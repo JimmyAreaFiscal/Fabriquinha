@@ -1,11 +1,14 @@
-// O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
-// serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho; a etapa despachada que
-// termina antecipa a busca seguinte para a próxima batida. Só a montagem do serviço liga a batida, e o `parar` a desliga;
-// sem ela, a próxima busca conta da montagem.
+/**
+ * O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
+ * serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho; a etapa despachada que
+ * termina antecipa a busca seguinte para a próxima batida. A cada dez minutos recalcula a previsão dos gates. Só a
+ * montagem do serviço liga as batidas, e o `parar` as desliga; sem elas, a próxima busca conta da montagem.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { instanteDepois, type Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { configuracao } from "../../despacho/publico.ts";
+import { INTERVALO_DA_PREVISAO_MS } from "../../previsao/publico.ts";
 
 /** O ciclo do Despacho que a batida roda: devolve as etapas em segundo plano, que nunca rejeitam. */
 type CicloDoAgendador = () => Promise<void>[];
@@ -26,6 +29,7 @@ export function ligarAgendadorDoDespacho(
   relogio: Relogio,
   registrarErro: (erro: unknown) => void,
   comBatida: boolean,
+  recalcularPrevisao: () => void,
 ): AgendadorDoDespacho {
   let minutos = 0;
   /** A última batida do relógio (ou a subida): a próxima busca conta a partir dela. */
@@ -41,7 +45,6 @@ export function ligarAgendadorDoDespacho(
     batida = relogio.agora();
     try {
       const c = configuracao(banco);
-      // Desligado, o contador continua: ligado depois do intervalo, o primeiro ciclo vem na batida seguinte.
       if ((++minutos < c.intervaloMin && !etapaTerminou) || !c.agendadorAtivo) return;
       minutos = 0;
       etapaTerminou = false;
@@ -53,13 +56,21 @@ export function ligarAgendadorDoDespacho(
       registrarErro(erro);
     }
   }
+  function recalcularAPrevisao(): void {
+    try {
+      recalcularPrevisao();
+    } catch (erro) {
+      registrarErro(erro);
+    }
+  }
   const intervaloDaBatida = comBatida ? setInterval(baterORelogio, 60_000) : undefined;
+  const intervaloDaPrevisao = comBatida ? setInterval(recalcularAPrevisao, INTERVALO_DA_PREVISAO_MS) : undefined;
   return {
-    // A batida em que `minutos` chega ao intervalo; desligado além dele, o ciclo roda na batida seguinte.
     proximaBusca: () =>
       instanteDepois(batida, Math.max(1, etapaTerminou ? 1 : configuracao(banco).intervaloMin - minutos) * 60_000),
     parar: () => {
       clearInterval(intervaloDaBatida);
+      clearInterval(intervaloDaPrevisao);
     },
   };
 }

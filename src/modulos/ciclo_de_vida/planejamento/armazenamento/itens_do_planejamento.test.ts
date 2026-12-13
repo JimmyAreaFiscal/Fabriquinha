@@ -1,9 +1,15 @@
-// As leituras em lote de Planejamento, sem o agregado: os tickets e os Planos das demandas, e os tickets em execução.
+/** As leituras em lote de Planejamento, sem o agregado: os tickets e os Planos das demandas, e os tickets em execução. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bancoDaDemanda, bancoDoPeriodo, em } from "../../../../../apoio-testes/banco/banco_de_metricas.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { planosDasDemandas, ticketsDasDemandas, ticketsEmExecucaoDasEtapas } from "./itens_do_planejamento.ts";
+import {
+  planosDasDemandas,
+  tamanhosDasDemandas,
+  ticketsConcluidos,
+  ticketsDasDemandas,
+  ticketsEmExecucaoDasEtapas,
+} from "./itens_do_planejamento.ts";
 
 test("os tickets das demandas em lote, com a Etapa, a rodada, o estado e os instantes", () => {
   const banco = bancoDoPeriodo();
@@ -109,4 +115,66 @@ test("o ticket da Etapa que conta no estado da rodada só entra com a rodada ain
   assert.deepEqual(ticketsEmExecucaoDasEtapas(b, etapas), [ref]);
   b.exec("UPDATE rodada SET estado = 'gate_pr'");
   assert.deepEqual(ticketsEmExecucaoDasEtapas(b, etapas), []);
+});
+
+test("os tickets concluídos trazem a conclusão do backfill ou a última mudança de estado e a das dependências", () => {
+  const banco = bancoDoPeriodo();
+  banco.exec(`UPDATE ticket_demanda SET criado_em = '2026-01-02T00:00:00.000Z', concluido_em = '2026-01-03T00:00:00.000Z'
+      WHERE demanda_id = 'I-1' AND ticket_id = 1;
+    INSERT INTO dependencia_ticket (demanda_id, ticket_id, depende_ticket_id, rodada_id) VALUES ('I-1', 2, 1, 1)`);
+  assert.deepEqual(ticketsConcluidos(banco), [
+    {
+      demanda_id: "I-1",
+      ticket_id: 1,
+      etapa: "implementar",
+      rodada_id: 1,
+      criado_em: "2026-01-02T00:00:00.000Z",
+      concluido_em: "2026-01-03T00:00:00.000Z",
+      dependencias_concluidas_em: null,
+    },
+    {
+      demanda_id: "I-1",
+      ticket_id: 2,
+      etapa: "encerrar_rodada",
+      rodada_id: 1,
+      criado_em: null,
+      concluido_em: em("2026-02"),
+      dependencias_concluidas_em: "2026-01-03T00:00:00.000Z",
+    },
+    {
+      demanda_id: "I-3",
+      ticket_id: 1,
+      etapa: "implementar",
+      rodada_id: null,
+      criado_em: null,
+      concluido_em: em("2026-03"),
+      dependencias_concluidas_em: null,
+    },
+  ]);
+});
+
+test("o tamanho da demanda conta arquivos, rodadas, critérios distintos e os tickets de cada rodada; sem plano, zero", () => {
+  const banco = bancoDoPeriodo();
+  banco.exec(`INSERT INTO arquivo_previsto_demanda (demanda_id, caminho) VALUES ('I-1', 'a.ts'), ('I-1', 'b.ts');
+    INSERT INTO criterio_citado_rodada (demanda_id, rodada_id, criterio_id)
+      VALUES ('I-1', 1, 'CA-1'), ('I-1', 2, 'CA-1'), ('I-1', 2, 'CA-2')`);
+  const semPlano = { arquivos: 0, rodadas: 0, criterios: 0, ticketsPorRodada: new Map() };
+  const doI1 = {
+    arquivos: 2,
+    rodadas: 2,
+    criterios: 2,
+    ticketsPorRodada: new Map([
+      [1, 2],
+      [2, 1],
+    ]),
+  };
+  assert.deepEqual(
+    tamanhosDasDemandas(banco, ["I-1", "I-2", "I-3"]),
+    new Map([
+      ["I-1", doI1],
+      ["I-2", semPlano],
+      ["I-3", semPlano],
+    ]),
+  );
+  assert.equal(tamanhosDasDemandas(banco, []).size, 0);
 });

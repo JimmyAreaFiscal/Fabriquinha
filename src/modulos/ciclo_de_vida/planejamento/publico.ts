@@ -1,5 +1,7 @@
-// A API de Planejamento (MELHORIAS §11): valida e mantém o plano e suas versões, materializa rodadas e tickets e controla
-// as dependências internas; o armazenamento dela é o único que fala SQL com as tabelas do plano e dos itens.
+/**
+ * A API de Planejamento (MELHORIAS §11): valida e mantém o plano e suas versões, materializa rodadas e tickets e controla
+ * as dependências internas; o armazenamento dela é o único que fala SQL com as tabelas do plano e dos itens.
+ */
 export {
   CorrecaoDoPlano,
   correcaoDasRodadasNovas,
@@ -20,6 +22,9 @@ export {
   gravarItensNovosEMudados,
   planosDasDemandas,
   type ResumoDoTicket,
+  type TamanhoDaDemanda,
+  tamanhosDasDemandas,
+  ticketsConcluidos,
   ticketsDasDemandas,
   ticketsEmExecucaoDasEtapas,
 } from "./armazenamento/itens_do_planejamento.ts";
