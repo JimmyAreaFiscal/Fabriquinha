@@ -1,6 +1,3 @@
-// A condução do `implementar` (comparacao-sdlc-implementacao.md §6, D05, D06): depois do agente, a Fabriquinha verifica,
-// submete as evidências, commita com os hooks e conclui, ou devolve (até 2 vezes, falha na 3ª), ou falha. O agente não
-// submete nada; só a infraestrutura falha direto.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,6 +30,7 @@ import {
   type RegistroDaVerificacao,
 } from "../../../verificacoes/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
+import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
 import {
   ConducaoAgentica,
@@ -71,7 +69,6 @@ function submeterVerificacao(
   const { tipo, dados, logs } = verificacao;
   const saida = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
   try {
-    // O Sonar devolve `logs: []`; o relatório (`dados`) vira o anexo, para a evidência nunca ficar sem log.
     const anexos = (logs.length ? logs : [{ nome: `${tipo}.log`, texto: JSON.stringify(dados, null, 2) }]).map(
       ({ nome, texto }) => {
         const caminho = join(saida, nome);
@@ -106,6 +103,8 @@ function relatorioDeReprovacao(recusas: Recusa[]): string {
 }
 
 export class ConducaoDeImplementar extends ConducaoAgentica {
+  protected override readonly secaoDoPrompt = secaoDoPromptDoImplementar;
+
   private readonly opcoes: OpcoesDaImplementacao;
 
   constructor(

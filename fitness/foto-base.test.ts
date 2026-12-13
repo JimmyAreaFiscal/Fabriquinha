@@ -31,6 +31,8 @@ const MOTIVO_DECISOES_DO_PLANO =
   "I-354.R1: o plano ganha o campo obrigatório `decisoes`, e o agente decide sozinho e registra o motivo e as alternativas descartadas";
 const MOTIVO_PLANEJAR_AUTONOMO =
   "I-354: o planejar passa a agente autônomo: não pergunta ao Auditor e registra as decisões no plano";
+const MOTIVO_PLANO_E_DESENHO_NO_PROMPT =
+  "I-375: o implementar, as revisões e o encerrar_rodada recebem o plano e o desenho no prompt, e o passo de leitura aponta as seções";
 const MOTIVO_NOME_NOVO = "o fluxo de issues foi desligado (cutover de 2026-10-28), e o texto passa a falar de demanda";
 const MOTIVO_REVISOES_ANTERIORES =
   "I-294: a revisar_rodada recebe as revisões anteriores da rodada e confere primeiro os motivos, sem reabrir o decidido";
@@ -507,6 +509,40 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para,
     motivo: MOTIVO_DECISOES_DO_PLANO,
   })),
+  ...(
+    [
+      ["implementar", "1. Leia o plano, a descrição do ticket", "a descrição do ticket"],
+      ["revisar_rodada", "1. Leia o plano, os critérios da rodada", "os critérios da rodada"],
+      ["encerrar_rodada", "1. Leia o plano, as revisões", "as revisões"],
+    ] as const
+  ).flatMap(([etapa, de, seguinte]) =>
+    emPromptETexto(etapa).map((arquivo) => ({
+      arquivo,
+      de,
+      para: `1. Leia o plano e o desenho, nas seções "Plano da rodada" e "Desenho aprovado" quando o prompt as traz, ${seguinte}`,
+      motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT,
+    })),
+  ),
+  ...emPromptETexto("revisar_demanda").map((arquivo) => ({
+    arquivo,
+    de: ", o plano e o resultado de cada rodada, e a seção",
+    para: ', o plano e o desenho, nas seções "Plano da demanda" e "Desenho aprovado" quando o prompt as traz, o resultado de cada rodada, e a seção',
+    motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT,
+  })),
+  ...(
+    [
+      [
+        "textos/pacote-pi/skills/artefato-desenho-solucao/SKILL.md.txt",
+        "Os agentes das rodadas não o recebem: enxergam a descrição e os critérios da demanda e o próprio ticket do plano.\nPor isso, toda decisão que o planejamento precisa seguir vai no `resumo`, que ele lê sem abrir o HTML.",
+        "Os agentes da execução e das revisões recebem o `resumo`, o `foraDeEscopo` e o caminho do HTML do desenho, junto com o plano da rodada.\nPor isso, toda decisão que o planejamento e a execução precisam seguir vai no `resumo`, que eles leem sem abrir o HTML.",
+      ],
+      [
+        "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+        "e quem executa as rodadas só enxerga a descrição da demanda, os critérios e o seu ticket do plano.",
+        "e os agentes da execução e das revisões recebem o plano da rodada, o resumo e o fora de escopo do desenho, a descrição da demanda, os critérios e o seu ticket do plano.",
+      ],
+    ] as const
+  ).map(([arquivo, de, para]) => ({ arquivo, de, para, motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT })),
 ];
 
 function listarArquivos(pasta: string): string[] {
