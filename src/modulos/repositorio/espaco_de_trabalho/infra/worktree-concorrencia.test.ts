@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as dormir } from "node:timers/promises";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { executar } from "../../../../shared/infra/processo.ts";
 import {
@@ -19,6 +19,7 @@ import {
 } from "./worktree-demanda.ts";
 import { exigirGit, naFilaDoProjeto } from "../../git/publico.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { comandoQueExecutaScriptEmNode } from "../../../comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -39,7 +40,6 @@ async function bloquear(raiz: string, nome: string) {
   return { liberar, fim };
 }
 
-// Dá a qualquer trabalho pronto a chance de começar: a fila só avança por microtarefas e processos filhos.
 const ceder = async () => {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 };
@@ -64,7 +64,6 @@ test("duas garantias novas do mesmo projeto rodam em ordem, só depois de libera
   const antes = estado(c);
   const bloqueio = await bloquear(c.raiz, c.projeto.nome);
   const demanda = garantirDemanda(c);
-  // A rodada só funciona depois da demanda: se passasse à frente, falharia por demanda ausente.
   const rodada = garantirWorktreeRodada(ambiente, c.raiz, c.projeto, ref, c.log);
   const emAndamento = pendente(rodada);
   await ceder();
@@ -85,7 +84,6 @@ test("atualização nova espera a mutação retida e a fila segue depois de uma 
   commit(demanda, "novo.txt", "demanda\n");
   const headAntes = git(rodada, "rev-parse", "HEAD");
   const bloqueio = await bloquear(c.raiz, c.projeto.nome);
-  // Falha dentro da fila (rodada de demanda inexistente) antes da atualização que deve vencer.
   const falha = garantirWorktreeRodada(ambiente, c.raiz, c.projeto, { demanda_id: "D-9", rodada_id: 1 }, c.log);
   const falhou = assert.rejects(falha, ErroDeRegra);
   const atualizacao = atualizarWorktreeRodada(ambiente, c.raiz, c.projeto, ref, c.log);
@@ -140,7 +138,8 @@ test("processo de agente na worktree provisionada começa e termina com a fila r
   const bloqueio = await bloquear(c.raiz, c.projeto.nome);
   const retido = garantirWorktreeRodada(ambiente, c.raiz, c.projeto, ref, c.log);
   const emAndamento = pendente(retido);
-  const r = await executar("/bin/sh", ["-c", "echo agente > agente.txt"], { cwd: demanda });
+  const gravaArquivoDoAgente = 'require("node:fs").writeFileSync("agente.txt", "agente\\n")';
+  const r = await executar(process.execPath, ["-e", gravaArquivoDoAgente], { cwd: demanda });
   assert.equal(r.codigo, 0);
   assert.equal(await readFile(join(demanda, "agente.txt"), "utf8"), "agente\n");
   assert.equal(emAndamento(), true);
@@ -148,17 +147,23 @@ test("processo de agente na worktree provisionada começa e termina com a fila r
   await retido;
 });
 
-/** Preparação que avisa que começou e só termina quando o teste libera; fifos são barreiras reais. */
+/** Preparação que avisa que começou, criando `inicio`, e só termina quando o teste cria `libera`. */
 function preparacaoComBarreira(c: Cenario) {
-  const inicio = join(c.dir, "inicio.fifo");
-  const libera = join(c.dir, "libera.fifo");
-  execFileSync("mkfifo", [inicio, libera]);
+  const inicio = join(c.dir, "inicio.marca");
+  const libera = join(c.dir, "libera.marca");
+  const script = join(c.dir, "barreira.mjs");
+  writeFileSync(
+    script,
+    `import { existsSync, writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(inicio)}, "ok\\n");\nwhile (!existsSync(${JSON.stringify(libera)})) await new Promise((pronto) => setTimeout(pronto, 10));\n`,
+  );
   return {
     projeto: {
       ...c.projeto,
-      verificacoes: { ...c.projeto.verificacoes, preparacao: [`echo ok > ${inicio}; read _ < ${libera}`] },
+      verificacoes: { ...c.projeto.verificacoes, preparacao: [comandoQueExecutaScriptEmNode(script)] },
     },
-    comecou: () => readFile(inicio, "utf8"),
+    comecou: async () => {
+      while (!existsSync(inicio)) await dormir(10);
+    },
     liberar: () => writeFile(libera, "x\n"),
   };
 }

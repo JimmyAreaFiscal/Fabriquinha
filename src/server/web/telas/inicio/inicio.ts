@@ -61,12 +61,13 @@ export const corDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): Cor
 /** A classe da marca "aguarda você · …" da Pendência, com a cor dela. */
 export const pilulaDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): string => `pill-${corDaPendencia(p)}`;
 
-/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os sete tipos. */
+/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os oito tipos. */
 const ROTULO_DO_MOTIVO_DE_RECUSA: {
   [Tipo in MotivoDeRecusaEmJson["tipo"]]: (motivo: Extract<MotivoDeRecusaEmJson, { tipo: Tipo }>) => string;
 } = {
   limite_de_paralelismo: (m) => `Limite de paralelismo cheio: ${String(m.em_uso)} de ${String(m.limite)} em uso`,
   dependencia_pendente: (m) => `Aguarda ${m.aguarda.join(", ")}`,
+  aguarda_merge_da_predecessora: (m) => `Aguarda o merge do PR final da ${m.aguarda.join(", ")}`,
   gate_aguardando: (m) => `Aguarda a ${rotuloDoGate(m.gate)}`,
   ocupado: (m) => `Ocupado por ${m.por}`,
   bloqueado: (m) => `Bloqueado: ${m.motivo}`,
@@ -108,7 +109,7 @@ function cartaoDaPendencia(p: PendenciaDoInicio, agora: number): string {
     <span class="decisao-motivo">${rotulo.titulo} · ${ROTULO_DA_FASE_DA_PENDENCIA[p.fase]}</span><span class="btn${cor === "vermelha" ? "" : " btn-primario"} btn-pequeno">${rotulo.acao} →</span>
     <span class="decisao-titulo"><span class="id">${escapar(enderecoDe(p))}</span> ${escapar(p.titulo)}</span>
     <p class="decisao-texto">${escapar(p.motivo)}</p>
-    <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span><span>${ticket}${ha(p.desde, agora)}</span></div>
+    <div class="decisao-pe"><span class="tag">${escapar(p.projeto)}</span>${p.destrava > 0 ? `<span class="tag">destrava ${String(p.destrava)}</span>` : ""}<span>${ticket}${ha(p.desde, agora)}</span></div>
   </a>`;
 }
 
@@ -185,13 +186,13 @@ function colunasDoBoard(dados: DadosDoInicio, agora: number): string {
   );
 }
 
-/** A página `/home`: a frase do mês, Aguarda você (da espera mais antiga para a mais nova), Rodando (com os itens parados) e o board. */
+/** A página `/home`: a frase do mês, Aguarda você (por demandas destravadas, depois da espera mais antiga), Rodando (com os itens parados) e o board. */
 export function inicio(dados: DadosDoInicio, agora: number, recusas: readonly RecusaDoDespacho[]): string {
   const { aguarda, rodando } = dados;
   return `<div class="cabeca-pagina"><h1>Início</h1></div>
   ${fraseDoMes(dados.mes)}
   <section class="bloco bloco-aguarda" aria-labelledby="titulo-aguarda">
-    <div class="secao-titulo"><h2 id="titulo-aguarda">Aguarda você</h2>${aguarda.length > 0 ? `<span class="contador">${String(aguarda.length)}</span><span class="muted">da mais antiga para a mais nova</span>` : ""}</div>
+    <div class="secao-titulo"><h2 id="titulo-aguarda">Aguarda você</h2>${aguarda.length > 0 ? `<span class="contador">${String(aguarda.length)}</span><span class="muted">por demandas destravadas, depois da mais antiga</span>` : ""}</div>
     ${aguarda.length > 0 ? `<div class="decisoes">${aguarda.map((p) => cartaoDaPendencia(p, agora)).join("")}</div>` : '<p class="muted vazio">Nada aguarda você agora.</p>'}
   </section>
   <section class="bloco bloco-rodando" aria-labelledby="titulo-rodando">

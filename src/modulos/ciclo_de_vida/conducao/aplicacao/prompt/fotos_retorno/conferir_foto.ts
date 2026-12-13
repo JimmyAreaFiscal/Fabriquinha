@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 function normalizarPrompt(prompt: string, raizTemporaria: string): string {
   return prompt
     .replaceAll(raizTemporaria, "<raiz>")
+    .replaceAll(/<raiz>[^\s`]*/g, (caminho) => caminho.replaceAll("\\", "/"))
     .replaceAll(/E-[0-9a-f]{8}-[0-9a-f-]{27}/g, "E-<execucao>")
     .replaceAll(/\b[0-9a-f]{40}\b/g, "<sha>");
 }

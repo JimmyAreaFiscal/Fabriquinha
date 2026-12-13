@@ -67,11 +67,31 @@ CREATE TABLE skill_execucao (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_PARTIDA_DA_DEMANDA = 71;
+
+/**
+ * A migração 71, do Ciclo de Vida: a branch e o commit de onde a branch da demanda partiu, quando partiu da branch de
+ * uma predecessora e não de `origin/<branch_base>`. As demandas que existem ficam sem partida (nulos), e as duas colunas
+ * andam juntas.
+ */
+const MIGRACAO_DA_PARTIDA_DA_DEMANDA = `
+ALTER TABLE processo_demanda ADD COLUMN partida_branch TEXT CHECK (partida_branch IS NULL OR length(partida_branch) > 0);
+ALTER TABLE processo_demanda ADD COLUMN partida_commit TEXT CHECK (partida_commit IS NULL OR length(partida_commit) > 0);
+CREATE TRIGGER processo_demanda_partida_completa_ao_inserir BEFORE INSERT ON processo_demanda
+  WHEN (NEW.partida_branch IS NULL) <> (NEW.partida_commit IS NULL)
+  BEGIN SELECT RAISE(ABORT, 'a partida da demanda exige a branch e o commit juntos'); END;
+CREATE TRIGGER processo_demanda_partida_completa_ao_atualizar BEFORE UPDATE ON processo_demanda
+  WHEN (NEW.partida_branch IS NULL) <> (NEW.partida_commit IS NULL)
+  BEGIN SELECT RAISE(ABORT, 'a partida da demanda exige a branch e o commit juntos'); END;
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
   migracoes: [
     { versao: 52, migracao: MIGRACAO_52_ESTADO_DO_PROCESSO },
     { versao: VERSAO_DO_CATALOGO_DE_SKILLS, migracao: MIGRACAO_DO_CATALOGO_DE_SKILLS },
+    { versao: VERSAO_DA_PARTIDA_DA_DEMANDA, migracao: MIGRACAO_DA_PARTIDA_DA_DEMANDA },
   ],
 };

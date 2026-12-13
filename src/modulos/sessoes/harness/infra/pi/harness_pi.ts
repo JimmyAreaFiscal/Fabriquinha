@@ -12,7 +12,7 @@ import { executar } from "../../../../../shared/infra/processo.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { ambienteSemCredenciais, chavesDeProvedorDoLlm } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 import { type Ambiente } from "../../../../ambiente/publico.ts";
-import type { Modelo, PrecoDoModelo } from "../../../modelos/publico.ts";
+import type { Effort, Modelo, PrecoDoModelo } from "../../../modelos/publico.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type { Harness, LancamentoDoTicket, ProcessoDoAgente, RespostaDaConsulta } from "../../nucleo/harness.ts";
 import type { LinhaDeUso } from "../../nucleo/uso.ts";
@@ -272,6 +272,7 @@ export class HarnessPi implements Harness {
     prompt: string,
     modelo: Modelo | undefined,
     limiteMs: number,
+    effort?: Effort,
   ): Promise<RespostaDaConsulta | undefined> {
     const dirDaSessao = mkdtempSync(join(tmpdir(), "fabriquinha-consulta-"));
     const args = [
@@ -284,6 +285,7 @@ export class HarnessPi implements Harness {
       "--no-prompt-templates",
       "--no-mcp",
       ...(modelo ? ["--model", `${modelo.provedor}/${modelo.nome}`] : []),
+      ...(effort ? ["--thinking", effort] : []),
       prompt,
     ];
     let resposta: RespostaDaConsulta | undefined;

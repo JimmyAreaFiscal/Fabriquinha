@@ -9,8 +9,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, w
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { after, test as testeDoNode, type TestContext } from "node:test";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
@@ -25,6 +25,10 @@ import {
 } from "../armazenamento/ambientes.ts";
 import { GeradorDeAmbientes } from "../infra/gerador_de_ambientes.ts";
 import { ConjuntoDeSandboxes } from "./conjunto_de_sandboxes.ts";
+
+const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+};
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-capacidade-"));
 const dirDoPiDoAuditorDoTeste = join(base, "pi-do-auditor");
@@ -429,13 +433,14 @@ test("o acordado que lança antes de tomar a vaga passa a vez: o próximo da fil
   assert.deepEqual(conjunto.ocupantesNaFilaDeEspera(), []);
 });
 
-test("duas esperas do mesmo dono: a primeira recebe o sandbox e a segunda resolve na hora com o mesmo container", async () => {
+test("duas esperas do mesmo dono: só a primeira entra na fila de vaga e a segunda resolve depois dela com o mesmo container", async () => {
   const { conjunto, liberar } = cenario({ conjunto: "fixo", capacidade_do_conjunto: 1 });
   await conjunto.alocar(ocupante("I-1"), doNode);
   const primeira = conjunto.alocar(ocupante("I-2"), doNode);
   await esperarNaFila(conjunto, 1);
   const segunda = conjunto.alocar(ocupante("I-2"), doNode);
-  await esperarNaFila(conjunto, 2);
+  await new Promise((resolver) => setTimeout(resolver, 20));
+  assert.deepEqual(conjunto.ocupantesNaFilaDeEspera(), ["I-2"]);
 
   await liberar("I-1");
   const [recebidaPrimeira, recebidaSegunda] = await Promise.all([primeira, segunda]);
@@ -844,5 +849,174 @@ test("a liberação que não consegue ler a instalação do host mantém a de ho
 
   await liberar("I-318-8");
 
+  assert.equal(estadoDaLinha(banco, alocado.container_id), "livre");
+});
+
+/** Uma porta que o teste abre para soltar o que o gerador segura. */
+function criarPortaFechada() {
+  let soltar: () => void = () => undefined;
+  const aberta = new Promise<void>((resolver) => (soltar = resolver));
+  return { aberta, soltar };
+}
+
+async function esperarAte(condicao: () => boolean): Promise<void> {
+  for (let tentativa = 0; !condicao(); tentativa++) {
+    assert.ok(tentativa < 200, "a condição não chegou");
+    await new Promise((resolver) => setTimeout(resolver, 5));
+  }
+}
+
+const TEMPO_PARA_O_PEDIDO_PRESO_AVANCAR_SE_PUDESSE_MS = 50;
+
+/** Um conjunto cujo gerador conta as criações e deixa o teste segurar a criação e a limpeza ou falhar a primeira criação. */
+function cenarioComGeradorControlado(conjuntoConfigurado: Record<string, unknown>) {
+  const { banco, pi, nomeDaInstancia, docker } = cenario(conjuntoConfigurado);
+  const controle = {
+    chamadasDeCriacao: 0,
+    portaDaCriacao: undefined as Promise<void> | undefined,
+    portaDaLimpeza: undefined as Promise<void> | undefined,
+    limpezasIniciadas: 0,
+    falharPrimeiraCriacao: false,
+    depoisDeCriarContainer: undefined as (() => void) | undefined,
+  };
+  class GeradorControlado extends GeradorDeAmbientes {
+    override async criar(...argumentos: Parameters<GeradorDeAmbientes["criar"]>) {
+      controle.chamadasDeCriacao++;
+      if (controle.falharPrimeiraCriacao && controle.chamadasDeCriacao === 1) throw new Error("a criação falhou");
+      await controle.portaDaCriacao;
+      const criado = await super.criar(...argumentos);
+      controle.depoisDeCriarContainer?.();
+      return criado;
+    }
+    override async limpar(...argumentos: Parameters<GeradorDeAmbientes["limpar"]>) {
+      controle.limpezasIniciadas++;
+      await controle.portaDaLimpeza;
+      return super.limpar(...argumentos);
+    }
+  }
+  const conjunto = new ConjuntoDeSandboxes(
+    banco,
+    new GeradorControlado(nomeDaInstancia),
+    () => ConfiguracaoDoAmbiente.parse({ tipo: "container", ...conjuntoConfigurado }),
+    { ...SERVICO, instalacao_do_harness: pi.instalacao },
+  );
+  const alocadosPara = (dono: string) =>
+    listarAmbientes(banco).filter(({ estado, alocado_para }) => estado === "alocado" && alocado_para === dono);
+  return { conjunto, banco, controle, alocadosPara, docker };
+}
+
+test("dois alocar do mesmo dono ao mesmo tempo, sem livre: uma só criação e os dois recebem o mesmo ambiente", async () => {
+  const { conjunto, controle, alocadosPara } = cenarioComGeradorControlado({ conjunto: "variavel" });
+
+  const [primeiro, segundo] = await Promise.all([
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+  ]);
+
+  assert.equal(controle.chamadasDeCriacao, 1);
+  assert.equal(primeiro.id, segundo.id);
+  assert.equal(alocadosPara("I-1.R1").length, 1);
+});
+
+test("dois alocar do mesmo dono ao mesmo tempo, com um livre: os dois recebem o livre e nada é criado", async () => {
+  const { conjunto, controle, alocadosPara } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  const livre = await conjunto.alocar(ocupante("I-0.R1"), doNode);
+  await conjunto.limpar(livre.id);
+  const criacoesAntes = controle.chamadasDeCriacao;
+
+  const [primeiro, segundo] = await Promise.all([
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+  ]);
+
+  assert.equal(primeiro.id, livre.id);
+  assert.equal(segundo.id, livre.id);
+  assert.equal(controle.chamadasDeCriacao, criacoesAntes);
+  assert.equal(alocadosPara("I-1.R1").length, 1);
+});
+
+test("o alocar que chega durante a limpeza do mesmo dono espera ela gravar o livre e recebe o ambiente", async () => {
+  const { conjunto, banco, controle, alocadosPara } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  const original = await conjunto.alocar(ocupante("I-1.R1"), doNode);
+  const portaDaLimpeza = criarPortaFechada();
+  controle.portaDaLimpeza = portaDaLimpeza.aberta;
+  const limpeza = conjunto.limpar(original.id);
+  await esperarAte(() => controle.limpezasIniciadas === 1);
+
+  let resolvido = false;
+  const alocacao = conjunto.alocar(ocupante("I-1.R1"), doNode).then((alocado) => {
+    resolvido = true;
+    return alocado;
+  });
+  await new Promise((resolver) => setTimeout(resolver, TEMPO_PARA_O_PEDIDO_PRESO_AVANCAR_SE_PUDESSE_MS));
+  assert.equal(resolvido, false);
+  assert.equal(estadoDaLinha(banco, original.container_id), "alocado");
+
+  portaDaLimpeza.soltar();
+  await limpeza;
+  const recebido = await alocacao;
+
+  assert.equal(recebido.id, original.id);
+  assert.equal(alocadosPara("I-1.R1").length, 1);
+  assert.equal(alocadosPara("I-1.R1")[0]?.id, recebido.id);
+  assert.equal(controle.chamadasDeCriacao, 1);
+});
+
+test("donos diferentes alocam em paralelo: as duas criações começam antes de qualquer uma ser solta", async () => {
+  const { conjunto, controle } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  const portaDaCriacao = criarPortaFechada();
+  controle.portaDaCriacao = portaDaCriacao.aberta;
+
+  const pedidos = Promise.all([
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+    conjunto.alocar(ocupante("I-2.R1"), doNode),
+  ]);
+  await esperarAte(() => controle.chamadasDeCriacao === 2);
+  portaDaCriacao.soltar();
+  const [doPrimeiro, doSegundo] = await pedidos;
+
+  assert.notEqual(doPrimeiro.id, doSegundo.id);
+});
+
+test("a criação que falha para o primeiro alocar do dono não passa para o segundo: ele cria o seu e recebe o ambiente", async () => {
+  const { conjunto, controle, alocadosPara } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  controle.falharPrimeiraCriacao = true;
+
+  const [primeiro, segundo] = await Promise.allSettled([
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+    conjunto.alocar(ocupante("I-1.R1"), doNode),
+  ]);
+
+  assert.equal(primeiro.status, "rejected");
+  assert.match(String(primeiro.reason), /a criação falhou/);
+  assert.equal(segundo.status, "fulfilled");
+  assert.equal(alocadosPara("I-1.R1").length, 1);
+  assert.equal(controle.chamadasDeCriacao, 2);
+});
+
+test("o INSERT do container criado que bate no índice único elimina o container e rejeita o alocar", async () => {
+  const { conjunto, banco, controle, docker } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  controle.depoisDeCriarContainer = () => {
+    inserirAmbienteAlocado(banco, {
+      id: "intruso",
+      container_id: "container-intruso",
+      imagem: "imagem",
+      alocado_para: "I-1.R1",
+      criado_em: "2026-11-13T10:00:00.000Z",
+    });
+  };
+
+  await assert.rejects(conjunto.alocar(ocupante("I-1.R1"), doNode), /UNIQUE constraint failed: ambiente.alocado_para/);
+
+  assert.deepEqual(docker.containers(), []);
+});
+
+test("dois limpar do mesmo ambiente ao mesmo tempo: o segundo vê o livre que o primeiro gravou e não limpa de novo", async () => {
+  const { conjunto, banco, controle } = cenarioComGeradorControlado({ conjunto: "variavel" });
+  const alocado = await conjunto.alocar(ocupante("I-1.R1"), doNode);
+
+  await Promise.all([conjunto.limpar(alocado.id), conjunto.limpar(alocado.id)]);
+
+  assert.equal(controle.limpezasIniciadas, 1);
   assert.equal(estadoDaLinha(banco, alocado.container_id), "livre");
 });

@@ -3,6 +3,7 @@ import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import type { EventoDeArtefato } from "../nucleo/abertura_de_artefato.ts";
 import type { EventoDeInteracao } from "../nucleo/interacao_do_auditor.ts";
+import type { EventoDeVisita } from "../nucleo/visita_de_tela.ts";
 
 /** O período `[de, ate)` em instantes ISO UTC, e o projeto (sem ele, todos). */
 interface FiltroDeEventosDeInteracao {
@@ -12,17 +13,20 @@ interface FiltroDeEventosDeInteracao {
 }
 
 /**
- * Grava o evento de interação ou de artefato. Nunca lança: medir não pode quebrar a ação do Auditor, então a falha vai só para o log do
+ * Grava o evento de interação, de artefato ou de visita; o de visita pode não ter projeto nem demanda. Nunca lança: medir não pode quebrar a ação do Auditor, então a falha vai só para o log do
  * serviço e a gravação devolve `false`.
  * @testes os consumidores entram nos tickets seguintes
  */
-export function gravarEventoDeInteracao(banco: DatabaseSync, evento: EventoDeInteracao | EventoDeArtefato): boolean {
+export function gravarEventoDeInteracao(
+  banco: DatabaseSync,
+  evento: EventoDeInteracao | EventoDeArtefato | EventoDeVisita,
+): boolean {
   const { tipo, projeto, demanda, instante, ...dados } = evento;
   try {
     instrucaoPreparada(
       banco,
       "INSERT INTO eventos_de_interacao (tipo, dados, projeto, demanda, instante) VALUES (?, ?, ?, ?, ?)",
-    ).run(tipo, JSON.stringify(dados), projeto, demanda, instante);
+    ).run(tipo, JSON.stringify(dados), projeto ?? null, demanda ?? null, instante);
     return true;
   } catch (erro) {
     noLog(erro);
@@ -54,8 +58,8 @@ function lerEventosDosTipos<Evento>(
       (linha) =>
         ({
           tipo: linha.tipo,
-          projeto: linha.projeto,
-          demanda: linha.demanda,
+          ...(linha.projeto === null ? {} : { projeto: linha.projeto }),
+          ...(linha.demanda === null ? {} : { demanda: linha.demanda }),
           instante: linha.instante,
           ...(JSON.parse(String(linha.dados)) as object),
         }) as Evento,
@@ -76,4 +80,13 @@ export function lerEventosDeInteracao(banco: DatabaseSync, filtro: FiltroDeEvent
  */
 export function lerEventosDeArtefato(banco: DatabaseSync, filtro: FiltroDeEventosDeInteracao): EventoDeArtefato[] {
   return lerEventosDosTipos(banco, filtro, ["abertura_de_artefato", "fim_de_artefato"]);
+}
+
+/**
+ * Os eventos de visita (visita à página, clique e fim) do período e do projeto, do mais antigo ao mais novo; sem projeto,
+ * entram também os das páginas globais.
+ * @testes os consumidores entram nos tickets seguintes
+ */
+export function lerEventosDeVisita(banco: DatabaseSync, filtro: FiltroDeEventosDeInteracao): EventoDeVisita[] {
+  return lerEventosDosTipos(banco, filtro, ["visita_de_tela", "clique_na_visita", "fim_da_visita"]);
 }

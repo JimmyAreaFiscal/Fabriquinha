@@ -20,6 +20,7 @@ import {
 } from "../../../processo/publico.ts";
 import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import { evidenciasPendentes } from "../../../evidencias/publico.ts";
+import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import {
   coletarVerificacoes,
@@ -31,7 +32,8 @@ import {
 } from "../../../verificacoes/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
-import { commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
+import { buscarPersona } from "../../../../sessoes/publico.ts";
+import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
 import {
   ConducaoAgentica,
   type DepsDaConducao,
@@ -67,7 +69,7 @@ function submeterVerificacao(
   verificacao: RegistroDaVerificacao,
 ): Recusa | undefined {
   const { tipo, dados, logs } = verificacao;
-  const saida = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
+  const saida = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-verificacao-")));
   try {
     const anexos = (logs.length ? logs : [{ nome: `${tipo}.log`, texto: JSON.stringify(dados, null, 2) }]).map(
       ({ nome, texto }) => {
@@ -184,6 +186,27 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
     return recusas.length > 0 ? { tipo: "reprovacao", motivo: relatorioDeReprovacao(recusas) } : undefined;
   }
 
+  /** A persona e o modelo e o effort da última execução do ticket; `undefined` na execução anterior às personas. */
+  private autoriaDaUltimaExecucao(ticket: TicketDemanda): AutoriaDoCommit | undefined {
+    const { banco, sessoes } = this.deps;
+    const execucao = encontrado(
+      sessoes
+        .listar({ demandas: [ticket.demanda_id] })
+        .filter((sessao) => sessao.ticket_id === ticket.ticket_id)
+        .flatMap((sessao) => sessao.execucoes)
+        .at(-1),
+      `o ticket ${marcaDoTicket(ticket)} não tem execução`,
+      "confira o banco",
+    );
+    if (execucao.persona_id === undefined) return undefined;
+    const persona = encontrado(
+      buscarPersona(banco, execucao.persona_id),
+      `a persona ${String(execucao.persona_id)} da execução ${execucao.id} não existe`,
+      "confira o banco",
+    );
+    return { persona, configuracao_agente: execucao.configuracao_agente };
+  }
+
   /** O commit do ticket passa pelos hooks do projeto; o hook que reprova devolve o ticket. */
   private async commitarComHooks(
     ticket: TicketDemanda,
@@ -192,6 +215,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
     espaco: EspacoDeTrabalho,
     ambiente: Ambiente,
   ): Promise<ResultadoDaConferencia> {
+    const autoria = this.autoriaDaUltimaExecucao(ticket);
     const { hooks_do_commit: hooks } = montarVerificacoesDaEtapa(ticket.etapa, {
       hooks_do_commit: () =>
         new HooksDoCommit(async ({ limiteMs }) => {
@@ -204,6 +228,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
               tipo: ag.demanda.tipo === "funcionalidade" ? "feat" : "fix",
               titulo: ticket.titulo ?? ag.demanda.titulo,
               etapa: ticket.etapa,
+              autoria,
             },
             limiteMs,
           );

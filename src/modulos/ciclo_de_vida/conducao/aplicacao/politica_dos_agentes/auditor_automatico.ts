@@ -3,7 +3,13 @@
 // chamada única do pi sem ferramentas. Ele responde o que é banal pelas regras do Auditor e escala o estratégico, que
 // segue esperando o Auditor no chat. Na dúvida, em erro ou sem resposta legível, escala: nunca decide no lugar dele.
 import { z } from "zod";
-import type { Modelo, PerguntaDoAgente, RespostaAPergunta, SessoesDeAgente } from "../../../../sessoes/publico.ts";
+import type {
+  Effort,
+  Modelo,
+  PerguntaDoAgente,
+  RespostaAPergunta,
+  SessoesDeAgente,
+} from "../../../../sessoes/publico.ts";
 import { type EtapaTicket, oAgenteDecideOGate } from "../../../etapas/publico.ts";
 
 interface ContextoDaPergunta {
@@ -56,14 +62,22 @@ ou, só nas etapas de revisão, a linha fora_da_revisao acima;
 ou
 {"decisao":"escalar","justificativa":"<por que é decisão do Auditor humano>"}`;
 
-/** O prompt da triagem: as regras, o ticket e a pergunta com as opções. */
+/** A persona que responde pelo Auditor automático, com o effort que vale para ele (o do projeto, ou o dela). */
+interface PersonaDoAuditorAutomatico {
+  modelo: Modelo;
+  effort: Effort;
+  prompt_base: string;
+}
+
+/** O prompt da triagem: o prompt base da persona, se há, as regras, o ticket e a pergunta com as opções. */
 /** @testes o teste exercita direto; a produção a usa só dentro do módulo */
-export function promptDaTriagem(contexto: ContextoDaPergunta, p: PerguntaDoAgente): string {
+export function promptDaTriagem(contexto: ContextoDaPergunta, p: PerguntaDoAgente, promptBase = ""): string {
   const opcoes =
     p.opcoes.length > 0
       ? p.opcoes.map((o, i) => (p.descricoes?.[i] ? `- ${o}: ${p.descricoes[i]}` : `- ${o}`)).join("\n")
       : "(sem opções: resposta em texto livre)";
   return [
+    ...(promptBase.trim() ? [promptBase.trim()] : []),
     REGRAS,
     `Ticket ${contexto.ticket}, etapa ${contexto.etapa}, da demanda "${contexto.demanda}".`,
     `Pergunta: ${p.pergunta}`,
@@ -114,19 +128,20 @@ export function lerDecisao(saida: string, p: PerguntaDoAgente, etapa: EtapaTicke
 const LIMITE_TRIAGEM_MS = 3 * 60_000;
 
 /**
- * Triagem da pergunta com o modelo do ticket (`provedor/nome`, ou o padrão do pi). Devolve a resposta para mandar ao
+ * Triagem da pergunta com o modelo, o effort e o prompt base da persona do Auditor automático. Devolve a resposta para mandar ao
  * agente, ou `undefined` para deixar a pergunta com o Auditor humano. O Uso da consulta conta para a execução que perguntou.
  */
 export async function triarPergunta(
   sessoes: Pick<SessoesDeAgente, "consultar">,
-  modelo: Modelo | undefined,
+  persona: PersonaDoAuditorAutomatico,
   contexto: ContextoDaPergunta,
   p: PerguntaDoAgente,
   execucaoQuePerguntou?: string,
 ): Promise<RespostaAPergunta | undefined> {
   const saida = await sessoes.consultar({
-    prompt: promptDaTriagem(contexto, p),
-    ...(modelo && { modelo }),
+    prompt: promptDaTriagem(contexto, p, persona.prompt_base),
+    modelo: persona.modelo,
+    effort: persona.effort,
     limiteMs: LIMITE_TRIAGEM_MS,
     ...(execucaoQuePerguntou !== undefined && { execucao: execucaoQuePerguntou }),
   });

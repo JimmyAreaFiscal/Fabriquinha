@@ -75,7 +75,10 @@ export async function pendenciasDeLimpeza(
 
 async function worktreeBloqueadaNoGit(repo: string, alvo: string): Promise<boolean> {
   const lista = await git(repo, "worktree", "list", "--porcelain");
-  return lista.saida.split("\n\n").some((bloco) => bloco.startsWith(`worktree ${alvo}\n`) && /^locked/m.test(bloco));
+  const comoListadaNoGit = alvo.replaceAll("\\", "/");
+  return lista.saida
+    .split("\n\n")
+    .some((bloco) => bloco.startsWith(`worktree ${comoListadaNoGit}\n`) && /^locked/m.test(bloco));
 }
 
 /** O `.git` da worktree sai por último: sem ele o git marca a worktree como 'prunable' e a poda tira o registro dela. */
@@ -141,7 +144,7 @@ export function limparDemanda(
   const ordem = ["worktree", "branch_remota", "branch_local"];
   const posicao = (item: string): number => {
     const [tipo, alvo] = partir(item);
-    return tipo === "worktree" && alvo.includes("/rodadas/") ? -1 : ordem.indexOf(tipo);
+    return tipo === "worktree" && /[\\/]rodadas[\\/]/.test(alvo) ? -1 : ordem.indexOf(tipo);
   };
   const ordenados = [...pendentes].sort((a, b) => posicao(a) - posicao(b));
   return naFilaDoProjeto(raiz, projeto.nome, async () => {
