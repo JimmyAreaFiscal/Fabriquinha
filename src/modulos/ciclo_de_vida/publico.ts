@@ -14,6 +14,7 @@ export {
   ConfiguracaoAgente,
   Endereco,
   EtapaTicket,
+  etapaDoPapel,
   etapaDonaDoGate,
   ExibicaoDaEtapa,
   NomeGate,

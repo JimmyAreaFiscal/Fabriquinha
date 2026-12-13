@@ -31,6 +31,27 @@ test("o Executar agora só aceita o planejar do pedido cujas predecessoras concl
   banco.close();
 });
 
+test("o Executar agora do encerramento à espera do merge humano devolve a conferência do PR final, que rejeita com o erro", async () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const agregado = agregadoNoEstado("I-1", "encerrar_demanda");
+  gravarAgregadoPronto(banco, {
+    ...agregado,
+    encerramento: {
+      demanda_id: "I-1",
+      branch: "fabriquinha/I-1",
+      base: "main",
+      sha_verificado: "abc",
+      aguardando_merge_humano: true,
+      limpeza_pendente: [],
+    },
+  });
+  const conferencia = cicloDeVidaDeTeste(banco).executarAgora({ demanda_id: "I-1", ticket_id: 5 });
+  assert.ok(conferencia instanceof Promise);
+  await assert.rejects(conferencia, /o projeto loja não tem configuração do SDLC/);
+  banco.close();
+});
+
 test("sem a gestão de Ambientes, a montagem recusa interromper a execução aberta da demanda cancelada", () => {
   const { banco } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);

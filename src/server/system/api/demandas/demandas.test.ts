@@ -42,7 +42,7 @@ interface Pagina {
   }[];
   decisoes: { ticket: string; resultado: string; motivo?: string; nota?: number; por: string }[];
   evidencias: Evidencia[];
-  encerramento: { passos: { feito: boolean }[]; aguardando_merge?: { url: string } };
+  encerramento: { passos: { feito: boolean }[]; aguardando_merge?: { url: string; ticket: string } };
   pendencias: PendenciaDaTela[];
   dependencias: unknown[];
   dependentes: { demanda_id: string; titulo: string; estado: string }[];
@@ -509,7 +509,7 @@ test("o PR final à espera do merge humano vem no encerramento e é Pendência d
     pull_requests: [prFinal],
   }));
   const { encerramento, tickets } = (await pedir("/api/demandas/I-206")).json<Pagina>();
-  assert.deepEqual(encerramento.aguardando_merge, { url: "https://pr/9" });
+  assert.deepEqual(encerramento.aguardando_merge, { url: "https://pr/9", ticket: "I-206.T99" });
   // A seleção o escolheria, mas ele pede o merge na plataforma, não a execução.
   assert.equal(tickets.find((t) => t.etapa === "encerrar_demanda")?.elegivel, false);
   const { demandas } = (await pedir("/api/demandas")).json<Board>();

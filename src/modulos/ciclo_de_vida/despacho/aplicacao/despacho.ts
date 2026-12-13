@@ -10,6 +10,7 @@ import {
   type DemandaParaDespacho,
   type MotivoDeRecusa,
   motivoDeRecusaDoItem,
+  recusaImpedeExecutarAgora,
   type ResultadoDoDespacho,
   type SituacaoDoDespacho,
   ESTADOS_DESPACHADOS,
@@ -140,7 +141,7 @@ function entregarAConducao(
   t: TicketDemanda,
   deps: DepsDespacho,
   relogio: Relogio,
-): Promise<unknown> {
+): Promise<void> {
   exigirEtapaConduzida(t.etapa);
   if (t.estado === "aberto") {
     reservarTicketParaAFabriquinha(modulos.banco, t, relogio, predecessoras_pendentes.length === 0, por_integrar);
@@ -209,7 +210,8 @@ export function cicloDoDespacho(
 /**
  * "Executar agora": a mesma seleção, o mesmo limite global e a mesma reserva do ciclo, numa transação só. O que o
  * Despacho recusa volta como `MotivoDeRecusa`, sem criar execução; duas tentativas seguidas geram uma só (a 2ª encontra o
- * ticket já em execução e lança). Aceito, devolve a etapa em segundo plano, que nunca rejeita.
+ * ticket já em execução e lança). Aceito, devolve a etapa em segundo plano, que nunca rejeita; só a conferência do PR
+ * final à espera do merge humano (curta) rejeita, para o Auditor ver o erro da hospedagem.
  */
 export function executarAgora(
   modulos: ModulosDoCiclo,
@@ -241,7 +243,8 @@ export function executarAgora(
     }
     const { recusas } = selecionarNoLimiteGlobal(banco, situacao);
     const recusa = motivoDeRecusaDoItem(recusas, Endereco.doTicket(ref.demanda_id, ref.ticket_id));
-    if (recusa && !(recusa.tipo === "limite_de_paralelismo" && recusa.em_uso < recusa.limite)) return recusa;
-    return acompanhar(entregarAConducao(modulos, c, demanda, ticket, deps, relogio));
+    if (recusa && recusaImpedeExecutarAgora(recusa)) return recusa;
+    const conducao = entregarAConducao(modulos, c, demanda, ticket, deps, relogio);
+    return agregado.encerramento?.aguardando_merge_humano ? conducao : acompanhar(conducao);
   });
 }

@@ -5,6 +5,7 @@ import { AgregadoDemanda } from "../../processo/publico.ts";
 import {
   Despacho,
   motivoDeRecusaDoItem,
+  recusaImpedeExecutarAgora,
   MotivoDeRecusa,
   prontosParaExecutarAgora,
   type ResultadoDoDespacho,
@@ -444,6 +445,14 @@ test("CA-2 (3): aguarda_acao_externa no encerrar_demanda à espera do merge; o c
     prontosParaExecutarAgora(semMerge).map((t) => t.ticket_id),
     [2],
   );
+});
+
+test("o Executar agora do Auditor fura a espera do merge e o limite com vaga, mas não os outros motivos", () => {
+  assert.equal(recusaImpedeExecutarAgora({ tipo: "aguarda_acao_externa" }), false);
+  assert.equal(recusaImpedeExecutarAgora({ tipo: "limite_de_paralelismo", em_uso: 1, limite: 2 }), false);
+  assert.equal(recusaImpedeExecutarAgora({ tipo: "limite_de_paralelismo", em_uso: 2, limite: 2 }), true);
+  assert.equal(recusaImpedeExecutarAgora({ tipo: "gate_aguardando", gate: "gate_pr" }), true);
+  assert.equal(recusaImpedeExecutarAgora({ tipo: "ocupado", por: ticketDe(1) }), true);
 });
 
 test("CA-2 (3): limite_de_paralelismo leva a contagem real em uso e o limite", () => {

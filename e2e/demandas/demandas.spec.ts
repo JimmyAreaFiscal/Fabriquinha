@@ -549,6 +549,7 @@ test("a integração final espera o merge humano: o passo leva ao PR e o quadro 
     "href",
     "https://exemplo.com/pr/12",
   );
+  await expect(integracao.getByRole("button", { name: "Atualizar" })).toHaveCount(1);
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(
     aguarda.getByRole("link", { name: /Integrar o PR I-218: Integrar o PR final #12 na plataforma/ }),
@@ -564,6 +565,21 @@ test("a integração final espera o merge humano: o passo leva ao PR e o quadro 
     body: await pagina.screenshot({ fullPage: true }),
     contentType: "image/png",
   });
+});
+
+test("CA-10: Atualizar o PR final sem a hospedagem mostra o erro e a demanda segue aguardando o merge", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearDemandaAguardandoMerge(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-218`);
+  const encerramento = pagina.getByRole("region", { name: "Encerramento final" });
+  await encerramento.getByRole("button", { name: "Atualizar" }).click();
+  await expect(pagina.locator("[data-aviso]")).not.toBeEmpty();
+  await expect(encerramento.locator("li", { hasText: "Integração" })).toContainText("Aguardando você");
+  await expect(encerramento.getByRole("button", { name: "Atualizar" })).toHaveCount(1);
+  await expect(pagina.locator(".dm-ticket", { hasText: "resolver_conflito" })).toHaveCount(0);
 });
 
 test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a rodada em ajustes e a dependência", async ({
