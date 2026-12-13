@@ -1,21 +1,10 @@
-// Histórico (F7 §4.4; F4 §5.3) como funções puras que devolvem HTML: os filtros com a contagem, as sessões terminadas
-// agrupadas por dia e a prévia da escolhida, com o fim da conversa e as ações. O texto que vem do servidor passa
-// sempre por `escapar`; o das mensagens, pelo `markdown-it` sem HTML.
+/**
+ * Histórico (F7 §4.4; F4 §5.3) como funções puras que devolvem HTML: a busca e os filtros, a contagem e as sessões
+ * terminadas agrupadas por dia, cada uma um link para a própria sessão. O texto que vem do servidor passa por `escapar`.
+ */
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import type { DadosDoChatDemanda } from "../../../system/api/contrato/sessoes/chat.ts";
-import type { Resultado, SessaoDeDemanda } from "../../../system/api/contrato/sessoes/historico.ts";
-import { markdown } from "../../apresentacao/markdown.ts";
-import {
-  caminhoDaSessao,
-  diaMes,
-  duracao,
-  escapar,
-  hora,
-  MODO_DA_SESSAO,
-  plural,
-  rotuloDoModelo,
-} from "../../apresentacao/render.ts";
-import { type Bloco, blocos, ferramenta, type MensagemPi, modeloDe, textoDe } from "../chat/chat.ts";
+import type { SessaoDeDemanda } from "../../../system/api/contrato/sessoes/historico.ts";
+import { caminhoDaSessao, diaMes, escapar, hora, plural } from "../../apresentacao/render.ts";
 import { etapasDoSdlc, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 
 /** O que o Auditor escolheu nos filtros, como digitou. */
@@ -25,45 +14,55 @@ export interface Filtros {
   etapa: string;
 }
 
-const RESULTADOS: Record<Resultado, [rotulo: string, pilula: string]> = {
-  concluida: ["concluída", "pill-ok"],
-  falha: ["falha", "pill-falha"],
-};
+const rotuloEscapadoDaEtapa = (nomeDaEtapa: EtapaTicket): string => escapar(rotuloDaEtapa(nomeDaEtapa));
 
-const etapa = (e: EtapaTicket): string => escapar(rotuloDaEtapa(e).toLowerCase());
+const marcaDeSelecionada = (valor: string, escolhido: string): string => (valor === escolhido ? " selected" : "");
 
-const selecionado = (valor: string, atual: string): string => (valor === atual ? " selected" : "");
+const ICONE_DA_BUSCA =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
 
-/** O cabeçalho e os filtros (F7 §4.4, item 1), com a lista vazia até as sessões chegarem. */
-export function paginaDoHistorico(projetos: readonly string[], f: Filtros): string {
+const ORDEM_DA_LISTA = "a mais recente primeiro";
+
+/** O cabeçalho com a contagem, a busca pela demanda e os seletores de projeto e etapa, com a lista vazia até as sessões chegarem. */
+export function paginaDoHistorico(projetos: readonly string[], filtros: Filtros): string {
   const opcoesDeProjeto = projetos
-    .map((p) => `<option value="${escapar(p)}"${selecionado(p, f.projeto)}>${escapar(p)}</option>`)
+    .map(
+      (projeto) =>
+        `<option value="${escapar(projeto)}"${marcaDeSelecionada(projeto, filtros.projeto)}>${escapar(projeto)}</option>`,
+    )
     .join("");
   const opcoesDeEtapa = etapasDoSdlc()
-    .etapas.map(({ nome }) => `<option value="${nome}"${selecionado(nome, f.etapa)}>${etapa(nome)}</option>`)
+    .etapas.map(
+      ({ nome }) =>
+        `<option value="${nome}"${marcaDeSelecionada(nome, filtros.etapa)}>${rotuloEscapadoDaEtapa(nome)}</option>`,
+    )
     .join("");
   return (
     `<div class="pagina-historico">` +
-    `<div class="cabeca-pagina"><h1>Histórico</h1><span class="muted">sessões terminadas, da mais recente para a mais antiga</span></div>` +
-    `<div class="filtros">` +
-    `<label>Projeto <select data-f="projeto"><option value="">todos</option>${opcoesDeProjeto}</select></label>` +
-    `<label>Demanda <input data-f="demanda" value="${escapar(f.demanda)}" placeholder="I-29" spellcheck="false" autocomplete="off"></label>` +
-    `<label>Etapa <select data-f="etapa"><option value="">todas</option>${opcoesDeEtapa}</select></label>` +
-    `<span class="contagem" data-contagem></span></div>` +
+    `<div class="cabeca-pagina"><div class="titulo-e-contagem"><h1>Histórico</h1><span class="muted" data-contagem>sessões terminadas · ${ORDEM_DA_LISTA}</span></div></div>` +
+    `<div class="filtros-do-historico">` +
+    `<label class="busca-da-demanda">${ICONE_DA_BUSCA}<input data-f="demanda" aria-label="Demanda" value="${escapar(filtros.demanda)}" placeholder="Demanda, como I-340" spellcheck="false" autocomplete="off"></label>` +
+    `<span class="seletor-do-historico"><select data-f="projeto" aria-label="Projeto"><option value="">Todos os projetos</option>${opcoesDeProjeto}</select></span>` +
+    `<span class="seletor-do-historico"><select data-f="etapa" aria-label="Etapa"><option value="">Todas as etapas</option>${opcoesDeEtapa}</select></span>` +
+    `</div>` +
     `<div data-lista></div></div>`
   );
 }
 
 /** A query de `GET /api/sessoes` com os filtros; quem lê a demanda digitada (`I-29` ou `29`) é a API. */
-export function consulta(f: Filtros): string {
-  const q = new URLSearchParams({ escopo: "historico" });
-  if (f.projeto) q.set("projeto", f.projeto);
-  if (f.demanda) q.set("demanda", f.demanda);
-  if (f.etapa) q.set("etapa", f.etapa);
-  return q.toString();
+export function consulta(filtros: Filtros): string {
+  const parametros = new URLSearchParams({ escopo: "historico" });
+  if (filtros.projeto) parametros.set("projeto", filtros.projeto);
+  if (filtros.demanda) parametros.set("demanda", filtros.demanda);
+  if (filtros.etapa) parametros.set("etapa", filtros.etapa);
+  return parametros.toString();
 }
 
-export const contagem = (n: number): string => plural(n, "sessão", "sessões");
+const FORMATO_DA_CONTAGEM = new Intl.NumberFormat("pt-BR");
+
+/** O subtítulo da página com quantas sessões terminadas a lista tem e a ordem dela. */
+export const contagem = (quantidade: number): string =>
+  `${plural(quantidade, "sessão terminada", "sessões terminadas", (n) => FORMATO_DA_CONTAGEM.format(n))} · ${ORDEM_DA_LISTA}`;
 
 const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", { year: "numeric", month: "numeric", day: "numeric" });
 
@@ -71,98 +70,38 @@ const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", { year: "numeric", month: 
 function diaCivil(instante: number): [ano: number, dias: number] {
   const partes = FORMATO_DATA.formatToParts(instante);
   const [ano = 0, mes = 1, dia = 1] = ["year", "month", "day"].map((tipo) =>
-    Number(partes.find((p) => p.type === tipo)?.value),
+    Number(partes.find((parte) => parte.type === tipo)?.value),
   );
   return [ano, Date.UTC(ano, mes - 1, dia) / 86_400_000];
 }
 
-/** O dia da sessão, no fuso do navegador: `Hoje`, `Ontem` ou `09/10` (com o ano, se não é o de agora). */
-/** @testes função pura da tela, testada sem montar o DOM */
+/**
+ * O dia da sessão, no fuso do navegador: `Hoje`, `Ontem` ou `09/10` (com o ano, se não é o de agora).
+ * @testes função pura da tela, testada sem montar o DOM
+ */
 export function dia(instante: string, agora: number): string {
   const [anoDaSessao, diasDaSessao] = diaCivil(Date.parse(instante));
   const [anoDeAgora, diasDeAgora] = diaCivil(agora);
-  const dias = diasDeAgora - diasDaSessao;
-  if (dias === 0) return "Hoje";
-  if (dias === 1) return "Ontem";
+  const diasAtras = diasDeAgora - diasDaSessao;
+  if (diasAtras === 0) return "Hoje";
+  if (diasAtras === 1) return "Ontem";
   const ano = anoDaSessao === anoDeAgora ? "" : `/${String(anoDaSessao)}`;
   return `${diaMes(instante)}${ano}`;
 }
 
-const pilula = (r: Resultado): string => `<span class="pill ${RESULTADOS[r][1]}">${RESULTADOS[r][0]}</span>`;
+const linhaDaSessao = (sessao: SessaoDeDemanda): string =>
+  `<a class="linha-do-historico" href="${caminhoDaSessao(sessao.sessao)}">` +
+  `<span class="hora">${hora(sessao.desde)}</span><span class="id">${escapar(sessao.ticket)}</span>` +
+  `<span class="titulo" title="${escapar(sessao.titulo)}">${escapar(sessao.titulo)}</span>` +
+  `<span class="etapa-da-sessao">${rotuloEscapadoDaEtapa(sessao.etapa)}</span></a>`;
 
-const linha = (s: SessaoDeDemanda, selecionada: string): string =>
-  `<button type="button" class="linha" data-sel="${escapar(s.sessao)}" aria-selected="${String(s.sessao === selecionada)}">` +
-  `<span class="hora">${hora(s.desde)}</span><span class="id">${s.ticket}</span>` +
-  `<span class="meio">${escapar(s.titulo)} <span class="muted">· ${etapa(s.etapa)} · ${MODO_DA_SESSAO[s.modo]}</span></span>` +
-  `<span class="esconde">${pilula(s.resultado)}</span></button>`;
-
-/**
- * A lista (F7 §4.4, item 2), já da mais recente para a mais antiga, agrupada por dia, com o lugar da prévia da
- * `selecionada` ao lado. Sem sessões, a frase de lista vazia.
- */
-export function listaDoHistorico(lista: readonly SessaoDeDemanda[], selecionada: string, agora: number): string {
-  if (lista.length === 0) return '<p class="muted">Nenhuma sessão com esses filtros.</p>';
-  const dias = Map.groupBy(lista, (s) => dia(s.desde, agora));
-  const secoes = [...dias].map(
-    ([d, ss]) => `<section class="dia"><h3>${d}</h3>${ss.map((s) => linha(s, selecionada)).join("")}</section>`,
+/** A lista, já da mais recente para a mais antiga, agrupada por dia; sem sessões, a frase de lista vazia. */
+export function listaDoHistorico(sessoes: readonly SessaoDeDemanda[], agora: number): string {
+  if (sessoes.length === 0) return '<p class="muted">Nenhuma sessão com esses filtros.</p>';
+  const sessoesPorDia = Map.groupBy(sessoes, (sessao) => dia(sessao.desde, agora));
+  const secoes = [...sessoesPorDia].map(
+    ([nomeDoDia, sessoesDoDia]) =>
+      `<section class="dia" aria-label="Sessões de ${nomeDoDia}"><h2>${nomeDoDia}</h2>${sessoesDoDia.map(linhaDaSessao).join("")}</section>`,
   );
-  return `<div class="mestre"><div class="sessoes">${secoes.join("")}</div><aside class="previa superficie" data-previa aria-label="Prévia da sessão"><p class="muted">Carregando a sessão…</p></aside></div>`;
-}
-
-/** Um pedaço do fim da conversa: uma chamada de ferramenta com o resultado, ou quem falou e o texto. */
-type Pedaco = { chamada: Bloco; resultado?: MensagemPi } | { quem: string; texto: string };
-
-/** As mensagens do Auditor e do agente da conversa, sem os prompts montados pela Fabriquinha. */
-const mensagens = (d: DadosDoChatDemanda): MensagemPi[] =>
-  d.conversa.flatMap((e) =>
-    e.type === "message" && !e.fabriquinha && ["user", "assistant"].includes(String((e.message as MensagemPi).role))
-      ? [e.message as MensagemPi]
-      : [],
-  );
-
-/** Os últimos pedaços da conversa (F7 §4.4, item 3, "o fim da conversa"). */
-function fimDaConversa(d: DadosDoChatDemanda, quantos = 3): Pedaco[] {
-  const resultados = new Map(
-    d.conversa
-      .map((e) => e.message as MensagemPi | undefined)
-      .filter((m) => m?.role === "toolResult")
-      .map((m) => [String(m?.toolCallId), m] as const),
-  );
-  const pedacos = mensagens(d).flatMap((m): Pedaco[] => {
-    if (m.role === "user") return [{ quem: "você", texto: textoDe(m) }];
-    return blocos(m).flatMap((b): Pedaco[] => {
-      if (b.type === "toolCall") return [{ chamada: b, resultado: resultados.get(String(b.id)) }];
-      return b.type === "text" && b.text?.trim() ? [{ quem: "agente", texto: b.text }] : [];
-    });
-  });
-  return pedacos.slice(-quantos);
-}
-
-/** A chamada sai recolhível, como no chat (F7 §4.4, Chat, item 2). */
-const pedaco = (p: Pedaco): string =>
-  "chamada" in p
-    ? ferramenta(p.chamada, p.resultado)
-    : `<div><span class="quem">${p.quem}</span><div class="texto md">${markdown(p.texto)}</div></div>`;
-
-/**
- * A prévia (F7 §4.4, item 3): demanda, ticket e título, projeto, etapa e modo, resultado, término e duração (a soma
- * das execuções), modelo, mensagens e o fim da conversa; **Abrir o chat** e **Exportar**.
- */
-export function previa(s: SessaoDeDemanda, d: DadosDoChatDemanda, agora: number): string {
-  const sessao = encodeURIComponent(s.sessao);
-  const durou = d.execucoes.reduce((soma, e) => soma + (e.fim ? Date.parse(e.fim) - Date.parse(e.inicio) : 0), 0);
-  const fim = fimDaConversa(d);
-  return (
-    `<div><span class="id">${s.demanda} · ${s.ticket}</span><h2>${escapar(s.titulo)}</h2></div>` +
-    `<dl class="fatos">` +
-    `<dt>Projeto</dt><dd>${escapar(s.projeto)}</dd>` +
-    `<dt>Etapa</dt><dd>${etapa(s.etapa)} · ${MODO_DA_SESSAO[s.modo]}</dd>` +
-    `<dt>Resultado</dt><dd>${pilula(s.resultado)}</dd>` +
-    `<dt>Terminada</dt><dd>${dia(s.desde, agora)} ${hora(s.desde)} · durou ${duracao(durou)}</dd>` +
-    `<dt>Modelo</dt><dd>${rotuloDoModelo(modeloDe(d, d.conversa))}</dd>` +
-    `<dt>Mensagens</dt><dd>${String(mensagens(d).length)}</dd></dl>` +
-    `<div class="trecho"><span class="quem">fim da conversa</span>${fim.length ? fim.map(pedaco).join("") : '<span class="muted">sem mensagens</span>'}</div>` +
-    `<div class="botoes"><a class="btn btn-primario" href="${caminhoDaSessao(s.sessao)}">Abrir o chat</a>` +
-    `<a class="btn" href="/api/sessoes/${sessao}/historico.md" download>Exportar</a></div>`
-  );
+  return `<div class="sessoes-do-historico">${secoes.join("")}</div>`;
 }
