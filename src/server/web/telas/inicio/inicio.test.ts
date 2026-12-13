@@ -36,6 +36,7 @@ const dados = (resto: Partial<DadosDoInicio> = {}): DadosDoInicio => ({
   rodando: [],
   quantidadeEmAndamento: 0,
   board: [],
+  previsao: { calculada_em: "2026-01-01T00:00:00.000Z", demandas: [] },
   ...resto,
 });
 
