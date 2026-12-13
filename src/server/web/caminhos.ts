@@ -3,6 +3,7 @@ import { casar, type Parametros } from "./compartilhado/caminhos.ts";
 
 export type Pagina =
   | "inicio"
+  | "mesa"
   | "projeto"
   | "heatmap"
   | "metricas"
@@ -23,6 +24,7 @@ export type Pagina =
  */
 const PAGINAS: readonly (readonly [string, Pagina])[] = [
   ["/home", "inicio"],
+  ["/mesa", "mesa"],
   ["/projects", "projeto"],
   ["/projects/:projeto", "projeto"],
   ["/projects/:projeto/heatmap", "heatmap"],

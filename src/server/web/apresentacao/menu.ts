@@ -1,7 +1,7 @@
 /**
- * O menu lateral fixo (protótipo `Menu.dc.html`): a marca F1, o Para você com o que aguarda o Auditor, os projetos
- * cadastrados, os grupos Agentes e Acompanhar, a Configuração e o botão do tema. Função pura que devolve HTML; o
- * `app.ts` liga o botão do tema.
+ * O menu lateral fixo (protótipo `Menu.dc.html`): a marca F1, o Para você com o que aguarda o Auditor, a Mesa de
+ * Trabalho, os projetos cadastrados, os grupos Agentes e Acompanhar, a Configuração e o botão do tema. Função pura que
+ * devolve HTML; o `app.ts` liga o botão do tema.
  */
 import type { Pagina } from "../caminhos.ts";
 import { caminhoDoIconeDaMarca, type Tema } from "../compartilhado/tema.ts";
@@ -20,6 +20,9 @@ const svgDoIcone = (desenho: string): string =>
   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${desenho}</svg>`;
 
 const ICONE_PARA_VOCE = svgDoIcone('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/>');
+const ICONE_MESA = svgDoIcone(
+  '<circle cx="5" cy="17" r="1.6"/><circle cx="11" cy="7" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="16" cy="20" r="1.2"/><path d="m6.2 15.7 3.7-7.2M12.4 7.8l5.2 3.2M18.4 13.4l-1.8 5.2"/>',
+);
 const ICONE_PERSONAS = svgDoIcone(
   '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
 );
@@ -52,6 +55,7 @@ const ACOMPANHAR: readonly ItemFixo[] = [
   ["/history", "Histórico", ICONE_HISTORICO, ["historico"]],
   ["/ambientes", "Ambientes", ICONE_AMBIENTES, ["ambientes"]],
 ];
+const MESA_DE_TRABALHO: ItemFixo = ["/mesa", "Mesa de Trabalho", ICONE_MESA, ["mesa"]];
 const CONFIGURACAO: ItemFixo = ["/config", "Configuração", ICONE_CONFIGURACAO, ["configuracao"]];
 
 const marcaDaPaginaAtual = (atual: boolean): string => (atual ? ' aria-current="page"' : "");
@@ -95,5 +99,5 @@ export function menuLateral(estado: EstadoDoMenu): string {
     ACOMPANHAR.map((itemDoMenu) => htmlDoItemFixo(itemDoMenu, pagina)).join(""),
   );
   const rodape = `<div class="menu-rodape">${htmlDoItemFixo(CONFIGURACAO, pagina)}${htmlDoBotaoDoTema(tema)}</div>`;
-  return `<nav aria-label="Páginas">${marca}${htmlDoParaVoce(estado)}${projetosDoMenu}${agentes}${acompanhar}<span class="menu-espaco"></span>${rodape}</nav>`;
+  return `<nav aria-label="Páginas">${marca}${htmlDoParaVoce(estado)}${htmlDoItemFixo(MESA_DE_TRABALHO, pagina)}${projetosDoMenu}${agentes}${acompanhar}<span class="menu-espaco"></span>${rodape}</nav>`;
 }

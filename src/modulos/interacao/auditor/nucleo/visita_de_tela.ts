@@ -4,6 +4,7 @@
  */
 export const PAGINAS_VISITAVEIS = [
   "inicio",
+  "mesa",
   "projeto",
   "heatmap",
   "sdlc",
@@ -68,7 +69,14 @@ interface EventoDeFimDaVisita extends ContextoDaVisita {
 
 export type EventoDeVisita = EventoDeVisitaDeTela | EventoDeCliqueNaVisita | EventoDeFimDaVisita;
 
-const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = ["inicio", "metricas", "historico", "ambientes", "configuracao"];
+const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
+  "inicio",
+  "mesa",
+  "metricas",
+  "historico",
+  "ambientes",
+  "configuracao",
+];
 const PAGINAS_DE_PROJETO: readonly PaginaVisitavel[] = ["heatmap", "sdlc", "demandas"];
 
 /**

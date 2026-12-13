@@ -8,6 +8,7 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
   assert.deepEqual(rotear("/projects/loja/heatmap"), { pagina: "heatmap", params: { projeto: "loja" } });
   assert.deepEqual(rotear("/projects/loja/sdlc"), { pagina: "sdlc", params: { projeto: "loja" } });
   assert.deepEqual(rotear("/home"), { pagina: "inicio", params: {} });
+  assert.deepEqual(rotear("/mesa"), { pagina: "mesa", params: {} });
   assert.deepEqual(rotear("/demandas/I-206"), { pagina: "demanda", params: { demanda: "I-206" } });
   assert.deepEqual(rotear("/projects/loja/demandas"), { pagina: "demandas", params: { projeto: "loja" } });
   assert.deepEqual(rotear("/metrics"), { pagina: "metricas", params: {} });
