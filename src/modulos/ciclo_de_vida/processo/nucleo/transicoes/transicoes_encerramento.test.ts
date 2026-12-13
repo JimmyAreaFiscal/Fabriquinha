@@ -7,6 +7,7 @@ import {
   concluirEncerramento,
   concluirResolucaoConflito,
   podeTentarEncerramento,
+  registrarBaseAtualizada,
   registrarConflitoEncerramento,
   registrarFalhaEncerramento,
   registrarIntegracao,
@@ -47,7 +48,6 @@ const montar = (m: Record<string, unknown> = {}, status = "aberto", estado = "en
     ...m,
   });
 const pr = { numero: 7, url: "https://h/pr/7" };
-// O PR do Espaço da demanda que a tentativa grava: head é o SHA verificado e a data é a do contexto `c`.
 const prDoEspaco = { ...pr, head: "s1", estado: "aberto" as const, atualizado_em: t1 };
 const tentativa = (m: Record<string, unknown> = {}) => ({ demanda_id: D, base: "develop", pr, sha: "s1", ...m });
 const prog = (m: Record<string, unknown> = {}) => ({
@@ -195,6 +195,70 @@ test("conflito: repetir não cria segundo ticket; recusa sem progresso, com inte
   regra(() => registrarConflitoEncerramento(montar({}, "aberto", "em_execucao"), { demanda_id: D }, FABRIQUINHA, c));
   regra(() => registrarConflitoEncerramento(montar({ tickets: [] }), { demanda_id: D }, FABRIQUINHA, c));
   assert.throws(() => registrarConflitoEncerramento(comProgresso(), { demanda_id: D }, AUDITOR, c), ErroDeEscopo);
+});
+
+test("conflito na espera do merge humano tira a espera, cria o resolver_conflito e devolve o ticket a aberto", () => {
+  const esperando = comProgresso({ aguardando_merge_humano: true }, "em_execucao");
+  const novo = registrarConflitoEncerramento(esperando, { demanda_id: D }, FABRIQUINHA, c);
+  assert.equal(novo.encerramento?.aguardando_merge_humano, undefined);
+  assert.deepEqual(novo.encerramento?.conflito_pendente, { ticket_id: 3 });
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 2)?.estado, "aberto");
+});
+
+test("base atualizada tira a espera do merge humano, grava o SHA no progresso e no PR final e devolve o ticket a aberto", () => {
+  const deRodada = { ...prDoEspaco, numero: 8, rodada_id: 1 };
+  const esperando = AgregadoDemanda.parse({
+    ...comProgresso({ aguardando_merge_humano: true }, "em_execucao"),
+    rodadas: [
+      {
+        demanda_id: D,
+        rodada_id: 1,
+        titulo: "r",
+        estado: "concluida",
+        estado_alterado_em: t0,
+        e2e: false,
+        branch: "fabriquinha/I-1-1",
+      },
+    ],
+    pull_requests: [prDoEspaco, deRodada],
+  });
+  const antes = structuredClone(esperando);
+  const novo = registrarBaseAtualizada(esperando, { demanda_id: D, sha: "s2" }, FABRIQUINHA, c);
+  assert.deepEqual(novo.pull_requests, [{ ...prDoEspaco, head: "s2" }, deRodada]);
+  assert.equal(novo.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(novo.encerramento?.sha_verificado, "s2");
+  assert.equal(prDaDemanda(novo)?.head, "s2");
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 2)?.estado, "aberto");
+  assert.deepEqual(esperando, antes);
+});
+
+test("base atualizada recusa sem espera do merge, com integração, sem progresso, ticket falho e outro ator", () => {
+  const entrada = { demanda_id: D, sha: "s2" };
+  regra(() => registrarBaseAtualizada(comProgresso({}, "em_execucao"), entrada, FABRIQUINHA, c));
+  regra(() =>
+    registrarBaseAtualizada(
+      comProgresso({ aguardando_merge_humano: true, integracao: { sha: "i" } }),
+      entrada,
+      FABRIQUINHA,
+      c,
+    ),
+  );
+  regra(() => registrarBaseAtualizada(montar(), entrada, FABRIQUINHA, c));
+  regra(() =>
+    registrarBaseAtualizada(comProgresso({ aguardando_merge_humano: true }, "falhou"), entrada, FABRIQUINHA, c),
+  );
+  regra(() =>
+    registrarBaseAtualizada(
+      comProgresso({ aguardando_merge_humano: true }),
+      { ...entrada, demanda_id: "I-2" },
+      FABRIQUINHA,
+      c,
+    ),
+  );
+  assert.throws(
+    () => registrarBaseAtualizada(comProgresso({ aguardando_merge_humano: true }), entrada, AUDITOR, c),
+    ErroDeEscopo,
+  );
 });
 
 test("CA-5: resolução verificada conclui o resolver, grava o SHA e libera a tentativa sem decisão", () => {
