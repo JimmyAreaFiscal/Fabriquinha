@@ -294,11 +294,11 @@ test("cada Pendência tem o que falta fazer na cor da fase ou do erro, igual em 
       .map((marca) => ({ texto: marca.textContent, cor: getComputedStyle(marca).color })),
   );
   await pagina.goto(`${fabriquinha.base}/projects/loja`);
-  await expect(pagina.locator(".pendencias li")).toHaveCount(PENDENCIAS_ESPERADAS.length);
+  await expect(pagina.locator("[data-pendencia]")).toHaveCount(PENDENCIAS_ESPERADAS.length);
   const marcasDoProjeto = await pagina.evaluate(() =>
-    [...document.querySelectorAll(".pendencias li")].map((linha) => ({
-      item: linha.getAttribute("data-item"),
-      cor: getComputedStyle(linha.querySelector(".pill") ?? linha).color,
+    [...document.querySelectorAll("[data-pendencia]")].map((situacao) => ({
+      item: situacao.getAttribute("data-item"),
+      cor: getComputedStyle(situacao).color,
     })),
   );
   for (const { item } of PENDENCIAS_ESPERADAS) {

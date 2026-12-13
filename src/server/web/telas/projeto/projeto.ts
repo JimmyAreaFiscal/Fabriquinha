@@ -1,41 +1,15 @@
-import type { EstadoDemanda, EstadoRodada, EstadoTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+/**
+ * Página do projeto (F7 §4.4) como funções puras: o cabeçalho com o resumo do mês, as abas, o filtro das demandas e a
+ * lista enxuta, uma linha por demanda. O DOM e a rede ficam em projeto-montar.ts.
+ */
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { DemandaDoProjeto, ListaDoProjeto } from "../../../system/api/contrato/projeto.ts";
-import {
-  caminhoDaDemanda,
-  caminhoDaSessao,
-  diaMes,
-  escapar,
-  ha,
-  pilulaDoEstadoDoTicket,
-  rotuloDoEstadoDoTicket,
-  plural,
-  rotuloDoModelo,
-  nomeDoEstadoDoTicket,
-} from "../../apresentacao/render.ts";
-import {
-  type ColunaDoAndamento,
-  colunasDoAndamento,
-  ESTADO_DA_EXECUCAO,
-  estadosDaDemandaEmAndamento,
-  etapaDoPapel,
-  etapasDoSdlc,
-  fasesSobreAsColunas,
-  rotuloDaEtapa,
-  tituloPadraoDaEtapa,
-} from "../../apresentacao/etapas.ts";
+import { aparenciaDoEstado, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
+import { caminhoDaDemanda, diaMes, escapar, ha, plural } from "../../apresentacao/render.ts";
 import type { ProjetoListado } from "../configuracao/configuracao.ts";
 import { pilulaDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
-import { cardsDoMes } from "../metricas/metricas.ts";
 
 export const caminhoDoProjeto = (nome: string): string => `/projects/${encodeURIComponent(nome)}`;
-
-/** O que o Auditor escolheu na página: os filtros e as gavetas que ele abriu ou fechou. */
-export interface Escolhas {
-  mostrar: { concluidas: boolean; arquivadas: boolean; canceladas: boolean };
-  /** A gaveta que o Auditor abriu ou fechou; as demais seguem o padrão (aberta quando aguarda ou falhou). */
-  gavetas: ReadonlyMap<string, boolean>;
-}
 
 /** O projeto de `/projects`: o último visto neste navegador, se ainda existe, ou o primeiro em ordem alfabética. */
 export const escolherProjeto = (projetos: readonly ProjetoListado[], ultimo?: string): string | undefined =>
@@ -54,290 +28,171 @@ export const confirmacaoDeArquivar = (n: number, projeto: string): string =>
     n === 1
       ? `1 demanda concluída de ${escapar(projeto)} será arquivada. Ela sai desta lista e continua acessível`
       : `${String(n)} demandas concluídas de ${escapar(projeto)} serão arquivadas. Elas saem desta lista e continuam acessíveis`
-  } em "Mostrar arquivadas". Nada é apagado.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar>Arquivar</button></form></dialog>`;
+  } em "Arquivadas". Nada é apagado.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar>Arquivar</button></form></dialog>`;
 
-type Coluna = ColunaDoAndamento;
+/** Quais demandas a lista mostra: as em andamento ou as que saíram do andamento de cada jeito. */
+export type FiltroDasDemandas = "andamento" | "concluidas" | "canceladas" | "arquivadas";
 
-/** Os estados da rodada em andamento, na ordem do processo; a sessão de ajustes só acontece com o PR reprovado. */
-const ordemDaRodada = (): EstadoRodada[] =>
-  colunasDoAndamento()
-    .filter((coluna) => coluna.de === "rodada")
-    .map((coluna) => coluna.estado as EstadoRodada);
+export const FILTROS_DAS_DEMANDAS: readonly FiltroDasDemandas[] = [
+  "andamento",
+  "concluidas",
+  "canceladas",
+  "arquivadas",
+];
 
-/**
- * As fases do processo sobre as colunas: abre fase cada Etapa da demanda e a primeira da rodada, que abre a de
- * Implementar, o trecho das rodadas.
- */
-function abreFaseNoProjeto(estado: string): boolean {
-  const { ordem } = etapasDoSdlc();
-  return (
-    ordem.demanda.some((daDemanda) => daDemanda !== ESTADO_DA_EXECUCAO && daDemanda === estado) ||
-    ordem.rodada[0] === estado
-  );
-}
-
-/** A Etapa da sessão de ajustes do PR reprovado: na linha do tempo, a coluna que só conta quando houve ajustes. */
-const etapaDosAjustes = () => etapaDoPapel("ajusta_o_pr_reprovado");
-
-/** A cor do marco atual e da borda da linha: a falha antes de quem aguarda, e quem aguarda antes do que roda. */
-type EstadoDaLinha = "falha" | "aguarda" | "rodando" | "cancelada";
-
-/** A demanda que terminou sem satisfazer a dependência de quem a espera: a cancelada. */
-const foiCancelada = (d: Pick<DemandaDoProjeto, "terminal" | "satisfazDependencia">): boolean =>
-  d.terminal && !d.satisfazDependencia;
-
-/** A cor das Pendências do servidor: a do item bloqueado antes das demais; sem elas, a do ticket em execução. */
-function estadoPelasPendencias(
-  pendencias: DemandaDoProjeto["pendencias"],
-  tickets: DemandaDoProjeto["tickets"],
-): EstadoDaLinha | undefined {
-  if (pendencias.some((p) => p.tipo === "item_bloqueado")) return "falha";
-  if (pendencias.length > 0) return "aguarda";
-  return tickets.some((t) => t.estado === "em_execucao") ? "rodando" : undefined;
-}
-
-/** O estado da demanda: as Pendências dela (a regra é do servidor) ou o ticket em execução. */
-/** @testes função pura da tela, testada sem montar o DOM */
-export function estadoDaDemanda(d: DemandaDoProjeto): EstadoDaLinha | undefined {
-  if (d.terminal) return foiCancelada(d) ? "cancelada" : undefined;
-  return estadoPelasPendencias(d.pendencias, d.tickets);
-}
-
-/** O estado da rodada, pelas Pendências e pelos tickets dela; na demanda cancelada, apagado. */
-function estadoDaRodada(d: DemandaDoProjeto, rodada: DemandaDoProjeto["rodadas"][number]): EstadoDaLinha | undefined {
-  if (foiCancelada(d)) return "cancelada";
-  return estadoPelasPendencias(
-    d.pendencias.filter((p) => p.rodada === rodada.ref),
-    d.tickets.filter((t) => t.rodada === rodada.ref),
-  );
-}
-
-/**
- * Como cada coluna aparece: `feito` a passada, `atual` a atual, `""` a que ainda não chegou, `pulada` os Ajustes do PR
- * que não houve (a linha passa contínua por ela), `rodadas` o trecho da execução na linha da demanda (as rodadas,
- * abaixo, levam os marcos) e `fora` a coluna da demanda na linha da rodada.
- */
-type Situacao = "feito" | "atual" | "" | "pulada" | "rodadas" | "fora";
-
-/** A situação de cada coluna pela posição da coluna e do estado atual numa ordem; `concluida` passa de todas. */
-function situacaoNaOrdem(ordem: readonly string[], estado: string, estadoDaColuna: string): Situacao {
-  const posicao = ordem.indexOf(estado);
-  const atual = posicao === -1 ? ordem.length : posicao;
-  const indice = ordem.indexOf(estadoDaColuna);
-  if (indice === atual) return "atual";
-  return indice < atual ? "feito" : "";
-}
-
-/** Cada coluna com a situação dela na linha. */
-type ColunasDaLinha = (readonly [Coluna, Situacao])[];
-
-/** As colunas na linha da demanda; `comAjustes` diz se alguma rodada passou pela sessão de ajustes do PR. */
-/** @testes função pura da tela, testada sem montar o DOM */
-export function situacaoNaDemanda(estado: EstadoDemanda, comAjustes: boolean): ColunasDaLinha {
-  const ordemDaDemanda = estadosDaDemandaEmAndamento();
-  const trecho = situacaoNaOrdem(ordemDaDemanda, estado, ESTADO_DA_EXECUCAO);
-  const situacao = (coluna: Coluna): Situacao => {
-    if (coluna.de === "demanda") return situacaoNaOrdem(ordemDaDemanda, estado, coluna.estado);
-    if (trecho === "atual") return "rodadas";
-    if (trecho !== "feito") return "";
-    return coluna.estado !== etapaDosAjustes() || comAjustes ? "feito" : "pulada";
-  };
-  return colunasDoAndamento().map((coluna) => [coluna, situacao(coluna)]);
-}
-
-/** As colunas na linha da rodada; `comAjustes` diz se ela passou pela sessão de ajustes do PR. */
-/** @testes função pura da tela, testada sem montar o DOM */
-export function situacaoNaRodada(estado: EstadoRodada, comAjustes: boolean): ColunasDaLinha {
-  const situacao = (coluna: Coluna): Situacao => {
-    if (coluna.de === "demanda") return "fora";
-    const naOrdem = situacaoNaOrdem(ordemDaRodada(), estado, coluna.estado);
-    return naOrdem === "feito" && coluna.estado === etapaDosAjustes() && !comAjustes ? "pulada" : naOrdem;
-  };
-  return colunasDoAndamento().map((coluna) => [coluna, situacao(coluna)]);
-}
-
-/** A linha do tempo: passadas em verde, a atual maior e com a cor do estado, as de gate em losango. */
-function linhaDoTempo(colunas: ColunasDaLinha, estado: EstadoDaLinha | undefined, rotulo: string): string {
-  const passos = colunas.map(([{ noProjeto, gate }, situacao]) => {
-    const classes = ["passo", gate && "gate", situacao];
-    const corrente = situacao === "atual" ? ' aria-current="step"' : "";
-    return `<li class="${classes.filter(Boolean).join(" ")}"${corrente}><span class="linha"><span class="marco"></span></span><span>${escapar(noProjeto)}</span></li>`;
-  });
-  return `<ol class="${["trilho-estados", estado].filter(Boolean).join(" ")}" aria-label="${rotulo}">${passos.join("")}</ol>`;
-}
-
-/** O estado do ticket que dá a cor da linha, à direita, quando ela falhou ou roda. */
-const ESTADO_DO_DESTAQUE: Partial<Record<EstadoDaLinha, EstadoTicket>> = { falha: "falhou", rodando: "em_execucao" };
-
-/** À direita da linha: o gate com o link para a demanda, ou o ticket falho ou em execução com o chat. */
-function destaque(d: DemandaDoProjeto, estado: EstadoDaLinha | undefined, agora: number): string {
-  if (estado === "aguarda") {
-    return `<a class="chat" href="${caminhoDaDemanda(d.id)}"><span class="pill pill-aguarda">Aguarda você</span><span class="ir">abrir →</span></a>`;
-  }
-  const ticket = estado && d.tickets.find((t) => t.estado === ESTADO_DO_DESTAQUE[estado]);
-  if (!ticket) return "";
-  const conteudo = `<span class="pill ${pilulaDoEstadoDoTicket(ticket.estado, ticket.pi_ativo)}">${rotuloDoEstadoDoTicket(ticket.estado, ticket.pi_ativo)}</span><span class="muted quando">${ha(ticket.estadoAlteradoEm, agora)}</span>`;
-  return ticket.sessao === undefined
-    ? `<span class="chat">${conteudo}</span>`
-    : `<a class="chat" href="${caminhoDaSessao(ticket.sessao)}">${conteudo}<span class="ir">chat →</span></a>`;
-}
-
-/** Como cada estado de quem saiu do andamento diz quando: o rótulo e a classe do texto. */
-const SAIDA_DO_ANDAMENTO: Partial<Record<EstadoDemanda, { rotulo: string; classe: string }>> = {
-  cancelada: { rotulo: "cancelada", classe: ' class="cancelada"' },
-  arquivada: { rotulo: "arquivada", classe: "" },
-  concluida: { rotulo: "concluída", classe: "" },
+const ROTULO_DO_FILTRO: Record<FiltroDasDemandas, string> = {
+  andamento: "Em andamento",
+  concluidas: "Concluídas",
+  canceladas: "Canceladas",
+  arquivadas: "Arquivadas",
 };
 
-/** Quando a demanda saiu do andamento: cancelada, arquivada ou concluída. */
-function quando(d: DemandaDoProjeto): string {
-  const saida = SAIDA_DO_ANDAMENTO[d.estado];
-  return saida ? `<span${saida.classe}>${saida.rotulo} em ${diaMes(d.estadoAlteradoEm)}</span>` : "";
+/** O estado das demandas de cada filtro que saiu do andamento. */
+const ESTADO_DO_FILTRO: Record<Exclude<FiltroDasDemandas, "andamento">, DemandaDoProjeto["estado"]> = {
+  concluidas: "concluida",
+  canceladas: "cancelada",
+  arquivadas: "arquivada",
+};
+
+const LISTA_VAZIA_DO_FILTRO: Record<FiltroDasDemandas, string> = {
+  andamento: "Nenhuma demanda em andamento.",
+  concluidas: "Nenhuma demanda concluída.",
+  canceladas: "Nenhuma demanda cancelada.",
+  arquivadas: "Nenhuma demanda arquivada.",
+};
+
+/** A consulta de `GET /api/projetos/:nome/demandas` do filtro; as em andamento levam as concluídas recentes junto. */
+export function consultaDoFiltro(filtro: FiltroDasDemandas): string {
+  const estadoPedido = filtro === "andamento" ? "concluidas" : filtro;
+  return new URLSearchParams({ [estadoPedido]: "true" }).toString();
 }
 
-/** O que fica sob o título: `I-n`, tipo, a dependência que bloqueia, o progresso e quando saiu do andamento. */
-function marcas(d: DemandaDoProjeto): string {
-  const feitos = d.tickets.filter((t) => t.satisfazDependencia).length;
-  const largura = String((100 * feitos) / Math.max(1, d.tickets.length));
-  const partes = [`<span class="id">${escapar(d.id)}</span>`, `<span class="tag">${d.tipo}</span>`];
-  if (d.bloqueadaPor.length > 0) {
-    partes.push(`<span class="bloqueia">bloqueada por ${d.bloqueadaPor.map(escapar).join(", ")}</span>`);
-  }
-  partes.push(
-    `<span class="progresso" title="tickets concluídos">${String(feitos)}/${String(d.tickets.length)}<span class="trilho-p"><i style="width:${largura}%"></i></span></span>`,
-    quando(d),
-  );
-  return partes.join("");
+const FORMATO_DO_MES = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+
+/** `Dezembro`, de `2026-12`. */
+function nomeDoMes(mes: string): string {
+  const nome = FORMATO_DO_MES.format(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1, 1));
+  return nome.charAt(0).toUpperCase() + nome.slice(1);
 }
 
-const linkDoPr = (pr: { id: string; url: string }): string =>
-  /^https?:\/\//.test(pr.url)
-    ? `<a class="pr" href="${escapar(pr.url)}" target="_blank" rel="noopener">PR #${escapar(pr.id)}</a>`
-    : `<span class="pr">PR #${escapar(pr.id)}</span>`;
+/** O mês do projeto numa linha: o nome, o custo e os PRs mergeados. */
+const resumoDoMes = (mes: MetricasDoMes): string =>
+  `${nomeDoMes(mes.mes)} · ${mes.total.textoDoCusto} · ${plural(mes.prs.mergeados, "PR mergeado", "PRs mergeados")}`;
 
-/** Se a rodada (ou, sem ela, alguma rodada da demanda) passou pela sessão de ajustes do PR. */
-const passouPelosAjustes = (d: DemandaDoProjeto, rodada?: string): boolean =>
-  d.tickets.some((t) => t.etapa === etapaDosAjustes() && (rodada === undefined || t.rodada === rodada));
+type AbaDoProjeto = "demandas" | "etapas" | "heatmap";
 
-/** Uma sub-linha por rodada, na execução: o endereço, o título e o PR, e a linha do tempo só no trecho das rodadas. */
-function rodadas(d: DemandaDoProjeto): string {
-  return d.rodadas
-    .map(
-      (r) => `<div class="pista-rodada">
-      <div class="pista-demanda"><span class="sub"><span class="id">${escapar(r.ref)}</span><span class="rodada-titulo" title="${escapar(r.titulo)}">${escapar(r.titulo)}</span>${r.pr ? linkDoPr(r.pr) : ""}</span></div>
-      ${linhaDoTempo(situacaoNaRodada(r.estado, passouPelosAjustes(d, r.ref)), estadoDaRodada(d, r), `Fases da rodada ${escapar(r.ref)}`)}
-      <div></div>
-    </div>`,
-    )
-    .join("");
-}
-
-/** Um item por Pendência no alto da gaveta: o tipo, o item, o motivo, há quanto tempo e o chat do diálogo. */
-function itemDaPendencia(p: DemandaDoProjeto["pendencias"][number], agora: number): string {
-  const chat =
-    p.sessao === undefined
-      ? ""
-      : ` <a class="chat" href="${caminhoDaSessao(p.sessao)}"><span class="ir">chat →</span></a>`;
-  return `<li data-pendencia="${p.tipo}" data-item="${escapar(p.item)}"><span class="pill ${pilulaDaPendencia(p)}">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].marca}</span> <span class="id">${escapar(p.item)}</span> ${escapar(p.motivo)} <span class="muted">${ha(p.desde, agora)}</span>${chat}</li>`;
-}
-
-/** A gaveta: as Pendências e os tickets da demanda, com a etapa, o endereço, o título, o estado, o modelo e o chat. */
-function gaveta(d: DemandaDoProjeto, agora: number): string {
-  const linhas = d.tickets.map((t) => {
-    const encerrado = t.terminal;
-    const chat =
-      t.sessao === undefined || t.etapa === etapaDosAjustes()
-        ? ""
-        : `<a class="chat" href="${caminhoDaSessao(t.sessao)}"><span class="ir">chat →</span></a>`;
-    return `<tr${encerrado ? ' class="apagada"' : ""}>
-      <td class="etapa-cel">${rotuloDaEtapa(t.etapa).toLowerCase()}</td>
-      <td class="id-cel"><span class="id">${escapar(t.ref)}</span></td>
-      <td class="titulo-cel">${escapar(t.titulo ?? tituloPadraoDaEtapa(t.etapa))}</td>
-      <td class="status-cel"><span class="pill ${pilulaDoEstadoDoTicket(t.estado, t.pi_ativo)}">${nomeDoEstadoDoTicket(t.estado, t.pi_ativo)}</span></td>
-      <td class="modelo-cel">${rotuloDoModelo(t.modelo ?? "padrão do pi")}</td>
-      <td class="sessao-cel">${chat}</td>
-    </tr>`;
-  });
-  const pendencias =
-    d.pendencias.length > 0
-      ? `<ul class="pendencias">${d.pendencias.map((p) => itemDaPendencia(p, agora)).join("")}</ul>`
-      : "";
-  return `<div class="gaveta">${pendencias}${linhas.length > 0 ? `<table>${linhas.join("")}</table>` : '<p class="muted">Nenhum ticket ainda.</p>'}</div>`;
-}
-
-/** Uma linha por demanda: título e marcas, a linha do tempo, o destaque, as rodadas na execução e a gaveta. */
-function linha(d: DemandaDoProjeto, { gavetas }: Escolhas, agora: number): string {
-  const corDaLinha = estadoDaDemanda(d);
-  const aberta = gavetas.get(d.id) ?? (corDaLinha === "aguarda" || corDaLinha === "falha");
-  const estado = d.estadoNaLinhaDoTempo;
-  const classes = ["pista-item", corDaLinha, !aberta && "fechada", d.terminal && "apagada"];
-  return `<div class="${classes.filter(Boolean).join(" ")}" data-demanda="${escapar(d.id)}">
-    <div class="pista-linha" data-gaveta>
-      <div class="pista-demanda"><button type="button" class="caret" aria-expanded="${String(aberta)}" aria-label="Tickets de ${escapar(d.id)}">▼</button><div class="texto">
-        <a class="titulo" href="${caminhoDaDemanda(d.id)}">${escapar(d.titulo)}</a>
-        <span class="sub">${marcas(d)}</span>
-      </div></div>
-      ${linhaDoTempo(situacaoNaDemanda(estado, passouPelosAjustes(d)), corDaLinha, `Fases da demanda ${escapar(d.id)}`)}
-      <div class="pista-estado">${destaque(d, corDaLinha, agora)}</div>
-    </div>
-    ${estado === "em_execucao" ? rodadas(d) : ""}
-    ${gaveta(d, agora)}
-  </div>`;
-}
-
-/**
- * O cabeçalho das colunas: as fases do processo sobre os estados, os de gate em âmbar. Fica fora da lista, que rola na
- * horizontal na janela estreita: dentro dela, deixaria de ficar fixo ao rolar a página (a montagem o acompanha).
- */
-function cabeca(): string {
-  const colunas = colunasDoAndamento();
-  const etapas = fasesSobreAsColunas(colunas, abreFaseNoProjeto).map(
-    ({ rotulo, colunas: agrupadas }) =>
-      `<div class="pista-etapa" style="grid-column: span ${String(agrupadas)}">${escapar(rotulo)}</div>`,
-  );
-  const estados = colunas.map(
-    ({ noProjeto, gate }) => `<div class="${gate ? "pista-coluna gate" : "pista-coluna"}">${escapar(noProjeto)}</div>`,
-  );
-  return `<div class="pista-cabeca"><div></div>${etapas.join("")}<div></div><div></div>${estados.join("")}<div></div></div>`;
-}
-
-/** O seletor de projeto das duas abas; trocar de projeto leva à mesma aba do outro. */
-export const seletor = (projetos: readonly ProjetoListado[], nome: string): string =>
-  `<select class="seletor" aria-label="Projeto" data-projeto>${projetos
-    .map((p) => `<option${p.nome === nome ? " selected" : ""}>${escapar(p.nome)}</option>`)
-    .join("")}</select>`;
-
-/** As abas da página do projeto: links de verdade, com a ativa marcada. */
-export function abas(nome: string, ativa: "demandas" | "heatmap"): string {
-  const aba = (id: typeof ativa, href: string, rotulo: string) =>
+/** As abas da página do projeto: links para as rotas de cada uma, com a ativa marcada. */
+function abasDoProjeto(nome: string, ativa: AbaDoProjeto): string {
+  const caminho = caminhoDoProjeto(nome);
+  const aba = (id: AbaDoProjeto, href: string, rotulo: string) =>
     `<a href="${href}"${ativa === id ? ' aria-current="page"' : ""}>${rotulo}</a>`;
-  const heatmap = `${caminhoDoProjeto(nome)}/heatmap`;
-  return `<nav class="abas" aria-label="Abas do projeto">${aba("demandas", caminhoDoProjeto(nome), "Demandas")}${aba("heatmap", heatmap, "Heatmap")}</nav>`;
+  return `<nav class="abas abas-do-projeto" aria-label="Abas do projeto">${aba("demandas", caminho, "Demandas")}${aba("etapas", `${caminho}/sdlc`, "Etapas e agentes")}${aba("heatmap", `${caminho}/heatmap`, "Heatmap")}</nav>`;
 }
 
-/** A página `/projects/:projeto`: o seletor, as abas, o mês corrente do projeto (`mes`) nos cards e as demandas. */
+/** O topo de toda aba do projeto: o nome, o resumo do mês, o Configurar e as abas. */
+export const topoDoProjeto = (nome: string, mes: MetricasDoMes, ativa: AbaDoProjeto): string =>
+  `<header class="cabeca-do-projeto"><div class="titulo-do-projeto"><h1>${escapar(nome)}</h1><p class="muted">${resumoDoMes(mes)}</p></div><a class="btn" href="/config?projeto=${encodeURIComponent(nome)}">Configurar</a></header>${abasDoProjeto(nome, ativa)}`;
+
+/** O controle segmentado dos filtros, com a contagem de cada um; Arquivadas só aparece quando há alguma. */
+function filtroSegmentado(contagem: ListaDoProjeto["contagem"], filtro: FiltroDasDemandas): string {
+  const botoes = FILTROS_DAS_DEMANDAS.filter((f) => f !== "arquivadas" || contagem.arquivadas > 0 || f === filtro).map(
+    (f) =>
+      `<button type="button" data-filtro="${f}" aria-pressed="${String(f === filtro)}">${ROTULO_DO_FILTRO[f]} · ${String(contagem[f])}</button>`,
+  );
+  return `<div class="segmentado" role="group" aria-label="Filtrar demandas">${botoes.join("")}</div>`;
+}
+
+/** O que falta fazer na Pendência: a ação dela e, se for de rodada ou de ticket, qual. */
+function oQueFazerNaPendencia(p: DemandaDoProjeto["pendencias"][number], demanda: string): string {
+  const acao = ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].acao;
+  const parte = p.item.startsWith(`${demanda}.`) ? p.item.slice(demanda.length + 1) : "";
+  if (parte === "") return acao;
+  return parte.startsWith("R") ? `${acao} rodada ${parte}` : `${acao} ${parte}`;
+}
+
+/** A situação da demanda em andamento: a Pendência, a predecessora que falta, o agente que trabalha ou o estado. */
+function situacaoDaDemanda(d: DemandaDoProjeto): string {
+  const [primeira, ...outras] = d.pendencias;
+  if (primeira) {
+    const mais = outras.length > 0 ? ` +${String(outras.length)}` : "";
+    return `<span class="pill situacao-da-demanda ${pilulaDaPendencia(primeira)}" data-pendencia="${primeira.tipo}" data-item="${escapar(primeira.item)}">${escapar(oQueFazerNaPendencia(primeira, d.id))}${mais}</span>`;
+  }
+  if (d.bloqueadaPor.length > 0) {
+    return `<span class="pill situacao-da-demanda pill-neutro">Aguarda ${d.bloqueadaPor.map(escapar).join(", ")}</span>`;
+  }
+  const emExecucao = d.tickets.find((t) => t.estado === "em_execucao");
+  if (emExecucao) {
+    return `<span class="pill situacao-da-demanda pill-rodando">${escapar(rotuloDaEtapa(emExecucao.etapa))}</span>`;
+  }
+  const [rotulo, pilula] = aparenciaDoEstado(d.estado);
+  return `<span class="pill situacao-da-demanda ${pilula}">${escapar(rotulo)}</span>`;
+}
+
+/** Os tickets concluídos sobre o total, com a barra. */
+function progressoDosTickets(d: DemandaDoProjeto): string {
+  const feitos = d.tickets.filter((t) => t.satisfazDependencia).length;
+  const largura = (100 * feitos) / Math.max(1, d.tickets.length);
+  return `<span class="progresso-da-demanda" title="tickets concluídos"><span class="trilho-do-progresso"><span style="width:${String(largura)}%"></span></span>${String(feitos)}/${String(d.tickets.length)}</span>`;
+}
+
+/** Há quanto tempo a demanda está no estado: em dias, a partir de um dia; antes, em horas e minutos. */
+function haQuantoTempo(desde: string, agora: number): string {
+  const dias = Math.floor((agora - Date.parse(desde)) / 86_400_000);
+  return dias >= 1 ? `há ${plural(dias, "dia", "dias").replaceAll(" ", "\u00a0")}` : ha(desde, agora);
+}
+
+function linhaEmAndamento(d: DemandaDoProjeto, agora: number): string {
+  return `<a class="linha-da-lista demanda-em-andamento" href="${caminhoDaDemanda(d.id)}" data-demanda="${escapar(d.id)}"><span class="id">${escapar(d.id)}</span><span class="titulo-da-demanda">${escapar(d.titulo)}</span>${situacaoDaDemanda(d)}${progressoDosTickets(d)}<span class="quando-da-demanda">${haQuantoTempo(d.estadoAlteradoEm, agora)}</span></a>`;
+}
+
+/** A linha de quem saiu do andamento: o endereço, o título, as rodadas e o dia em que saiu. */
+function linhaEncerrada(d: DemandaDoProjeto): string {
+  return `<a class="linha-da-lista demanda-encerrada" href="${caminhoDaDemanda(d.id)}" data-demanda="${escapar(d.id)}"><span class="id">${escapar(d.id)}</span><span class="titulo-da-demanda">${escapar(d.titulo)}</span><span class="rodadas-da-demanda">${plural(d.rodadas.length, "rodada", "rodadas")}</span><span class="quando-da-demanda">${diaMes(d.estadoAlteradoEm)}</span></a>`;
+}
+
+const QUANTAS_CONCLUIDAS_RECENTES = 7;
+
+/** As concluídas mais recentes sob as em andamento, com o atalho para o filtro Concluídas. */
+function concluidasRecentes(demandas: readonly DemandaDoProjeto[], total: number): string {
+  const recentes = demandas
+    .filter((d) => d.estado === "concluida")
+    .toSorted((a, b) => Date.parse(b.estadoAlteradoEm) - Date.parse(a.estadoAlteradoEm))
+    .slice(0, QUANTAS_CONCLUIDAS_RECENTES);
+  if (recentes.length === 0) return "";
+  return `<section class="concluidas-recentes" aria-labelledby="titulo-concluidas-recentes"><h2 id="titulo-concluidas-recentes">Concluídas recentemente</h2>${recentes.map(linhaEncerrada).join("")}<button type="button" class="ver-todas-as-concluidas" data-filtro="concluidas">Ver as ${String(total)} →</button></section>`;
+}
+
+const listaVazia = (filtro: FiltroDasDemandas): string =>
+  `<p class="lista-vazia-do-projeto">${LISTA_VAZIA_DO_FILTRO[filtro]}</p>`;
+
+/** As demandas do filtro: as em andamento com as concluídas recentes, ou só as que saíram do andamento daquele jeito. */
+function demandasDoFiltro({ demandas, contagem }: ListaDoProjeto, filtro: FiltroDasDemandas, agora: number): string {
+  if (filtro === "andamento") {
+    const andamento = demandas.filter((d) => !d.terminal);
+    const lista =
+      andamento.length > 0
+        ? `<section class="lista-de-linhas" aria-label="Em andamento">${andamento.map((d) => linhaEmAndamento(d, agora)).join("")}</section>`
+        : listaVazia(filtro);
+    return lista + concluidasRecentes(demandas, contagem.concluidas);
+  }
+  const encerradas = demandas.filter((d) => d.estado === ESTADO_DO_FILTRO[filtro]);
+  return encerradas.length > 0
+    ? `<section class="lista-de-linhas" aria-label="${ROTULO_DO_FILTRO[filtro]}">${encerradas.map(linhaEncerrada).join("")}</section>`
+    : listaVazia(filtro);
+}
+
+/** A página `/projects/:projeto`: o topo, o filtro e as demandas dele; em Concluídas, o Arquivar concluídas. */
 export function paginaDoProjeto(
-  projetos: readonly ProjetoListado[],
   nome: string,
-  { demandas, contagem }: ListaDoProjeto,
+  lista: ListaDoProjeto,
   mes: MetricasDoMes,
-  escolhas: Escolhas,
+  filtro: FiltroDasDemandas,
   agora: number,
 ): string {
-  const alternar = (chave: keyof Escolhas["mostrar"], rotulo: string) =>
-    `<label class="alternar"><input type="checkbox" data-mostrar="${chave}"${escolhas.mostrar[chave] ? " checked" : ""}> ${rotulo}</label>`;
-  return `<div class="seletor-linha"><h1>Projeto</h1>${seletor(projetos, nome)}<a class="editar" href="/config?projeto=${encodeURIComponent(nome)}">Editar na Configuração</a><a class="editar" href="${caminhoDoProjeto(nome)}/sdlc">Configuração SDLC</a></div>${abas(nome, "demandas")}${cardsDoMes(mes)}
-  <div class="ferramentas">
-    <span class="contagem">${String(contagem.andamento)} em andamento · ${plural(contagem.concluidas, "concluída", "concluídas")} · ${plural(contagem.arquivadas, "arquivada", "arquivadas")} · ${plural(contagem.canceladas, "cancelada", "canceladas")}</span>
-    ${alternar("concluidas", "Mostrar concluídas")}
-    ${alternar("arquivadas", "Mostrar arquivadas")}
-    ${alternar("canceladas", "Mostrar canceladas")}
-    <button type="button" class="btn btn-perigo direita" data-arquivar${contagem.concluidas === 0 ? " disabled" : ""}>Arquivar concluídas</button>
-  </div>
-  ${confirmacaoDeArquivar(contagem.concluidas, nome)}
-  ${
-    demandas.length > 0
-      ? `<div class="pista-topo" aria-hidden="true">${cabeca()}</div><div class="pista-rola"><div class="pista">${demandas.map((d) => linha(d, escolhas, agora)).join("")}</div></div>`
-      : '<p class="vazio">Nenhuma demanda.</p>'
-  }`;
+  const { concluidas } = lista.contagem;
+  const arquivar =
+    filtro === "concluidas"
+      ? `<button type="button" class="btn btn-fantasma" data-arquivar${concluidas === 0 ? " disabled" : ""}>Arquivar concluídas</button>${confirmacaoDeArquivar(concluidas, nome)}`
+      : "";
+  return `${topoDoProjeto(nome, mes, "demandas")}<div class="ferramentas-do-projeto">${filtroSegmentado(lista.contagem, filtro)}${arquivar}</div>${demandasDoFiltro(lista, filtro, agora)}`;
 }

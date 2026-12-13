@@ -74,6 +74,10 @@ async function semearCatalogoEPadraoGlobal(pagina: Page, raiz: string, base: str
 const grupoDeSkills = (pagina: Page) => pagina.locator("form[data-skills-projeto]");
 const skillEmImplementar = (pagina: Page, nome: string) =>
   grupoDeSkills(pagina).locator(`[data-etapa-skills="implementar"] li:has(input[data-skill="${nome}"])`);
+const ajustarImplementar = (pagina: Page) =>
+  grupoDeSkills(pagina).getByRole("button", { name: "Ajustar as skills de Implementação" });
+const chipsDeImplementar = (pagina: Page) =>
+  grupoDeSkills(pagina).locator('[data-etapa-skills="implementar"] .skills-da-etapa .chip-da-skill');
 
 test("o ajuste do projeto parte do padrão global, retira e acrescenta em implementar, persiste e não vaza para outro projeto (CA-11, CA-12)", async ({
   pagina,
@@ -84,7 +88,12 @@ test("o ajuste do projeto parte do padrão global, retira e acrescenta em implem
   await semearCatalogoEPadraoGlobal(pagina, fabriquinha.raiz, fabriquinha.base);
 
   await pagina.goto(`${fabriquinha.base}/projects/loja/sdlc`);
+  await expect(chipsDeImplementar(pagina)).toHaveText(["revisao-sql"]);
+  await expect(chipsDeImplementar(pagina)).toHaveClass([/skill-do-padrao/]);
   const herdada = skillEmImplementar(pagina, "revisao-sql");
+  await expect(herdada).toBeHidden();
+  await ajustarImplementar(pagina).click();
+  await expect(ajustarImplementar(pagina)).toHaveAttribute("aria-expanded", "true");
   await expect(herdada.getByRole("checkbox")).toBeChecked();
   await expect(herdada).toHaveAttribute("data-situacao", "herdada do padrão global");
   await expect(herdada).toContainText("herdada do padrão global");
@@ -93,9 +102,13 @@ test("o ajuste do projeto parte do padrão global, retira e acrescenta em implem
   await herdada.getByRole("checkbox").uncheck();
   await skillEmImplementar(pagina, "estilo-da-casa").getByRole("checkbox").check();
   await grupoDeSkills(pagina).getByRole("button", { name: "Salvar" }).click();
-  await expect(grupoDeSkills(pagina).getByRole("status")).toHaveText("Skills salvas.");
+  await expect(pagina.locator("[data-etapas-e-agentes]").getByRole("status")).toHaveText("Skills salvas.");
+  await expect(ajustarImplementar(pagina)).toHaveAttribute("aria-expanded", "false");
+  await expect(chipsDeImplementar(pagina)).toHaveText(["estilo-da-casa"]);
+  await expect(chipsDeImplementar(pagina)).toHaveClass([/skill-do-projeto/]);
 
   await pagina.reload();
+  await ajustarImplementar(pagina).click();
   const retirada = skillEmImplementar(pagina, "revisao-sql");
   await expect(retirada.getByRole("checkbox")).not.toBeChecked();
   await expect(retirada).toHaveAttribute("data-situacao", "retirada");
@@ -104,6 +117,7 @@ test("o ajuste do projeto parte do padrão global, retira e acrescenta em implem
   await expect(acrescentada).toHaveAttribute("data-situacao", "acrescentada");
 
   await pagina.goto(`${fabriquinha.base}/projects/padaria/sdlc`);
+  await ajustarImplementar(pagina).click();
   const doOutroProjeto = skillEmImplementar(pagina, "revisao-sql");
   await expect(doOutroProjeto.getByRole("checkbox")).toBeChecked();
   await expect(doOutroProjeto).toHaveAttribute("data-situacao", "herdada do padrão global");
@@ -123,4 +137,26 @@ test("a skill embutida em planejar aparece marcada, sem controle de retirar, com
   await expect(
     grupoDeSkills(pagina).locator('[data-etapa-skills="planejar"] li:has(input[data-skill="artefato-plano"])'),
   ).toContainText("embutida e obrigatória");
+});
+
+test("fechar o ajuste sem salvar descarta o que foi marcado, e só um ajuste fica aberto por vez", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  await semearCatalogoEPadraoGlobal(pagina, fabriquinha.raiz, fabriquinha.base);
+  await pagina.goto(`${fabriquinha.base}/projects/loja/sdlc`);
+  const ajustar = (rotulo: string) =>
+    grupoDeSkills(pagina).getByRole("button", { name: `Ajustar as skills de ${rotulo}` });
+  const caixa = grupoDeSkills(pagina).getByLabel("estilo-da-casa em implementar");
+  await ajustar("Implementação").click();
+  await expect(caixa).not.toBeChecked();
+  await caixa.check();
+  await ajustar("Planejamento").click();
+  await expect(ajustar("Implementação")).toHaveAttribute("aria-expanded", "false");
+  await expect(ajustar("Planejamento")).toHaveAttribute("aria-expanded", "true");
+  await expect(grupoDeSkills(pagina).locator(".ajuste-da-etapa:not([hidden])")).toHaveCount(1);
+  await ajustar("Implementação").click();
+  await expect(caixa).not.toBeChecked();
+  await expect(ajustar("Implementação")).toBeFocused();
 });

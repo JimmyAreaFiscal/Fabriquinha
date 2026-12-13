@@ -4,7 +4,7 @@
   align-items: baseline;
   gap: var(--s-2) var(--s-5);
   margin-bottom: var(--s-4);
-  font-size: var(--fs-sm);
+  font-size: var(--fs-ui);
   color: var(--mudo);
 }
 .hm-cabeca strong {
@@ -22,7 +22,7 @@
 .hm-legenda i {
   width: 18px;
   height: 10px;
-  border-radius: var(--r-sm);
+  border-radius: 3px;
 }
 .hm-frio {
   background: hsl(220 70% 50%);
@@ -41,7 +41,7 @@
   grid-template-columns: 14px minmax(0, 1fr) 56px minmax(120px, 220px);
   align-items: center;
   gap: var(--s-3);
-  padding: var(--s-1) var(--s-2);
+  padding: 6px var(--s-3);
   border-radius: var(--r-md);
   cursor: pointer;
   list-style: none;
@@ -56,7 +56,7 @@
 .hm-cor {
   width: 14px;
   height: 14px;
-  border-radius: var(--r-sm);
+  border-radius: 3px;
 }
 .hm-nome {
   font-family: var(--mono);
@@ -76,7 +76,7 @@
 }
 .hm-barra {
   height: 8px;
-  background: var(--realce);
+  background: var(--trilho);
   border-radius: var(--r-sm);
   overflow: hidden;
 }
@@ -122,4 +122,18 @@
   background: var(--perigo-suave);
   border: 1px solid var(--perigo);
   border-radius: var(--r-lg);
+}
+.hm-arvore {
+  padding: var(--s-2);
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-lg);
+}
+.hm-arvore:empty {
+  display: none;
+}
+.hm-vazio {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-ui);
+  color: var(--mudo);
 }

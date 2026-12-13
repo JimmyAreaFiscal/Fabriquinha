@@ -1,20 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { Heatmap } from "../../../system/api/contrato/projeto.ts";
-import type { ProjetoListado } from "../configuracao/configuracao.ts";
-import { caminhoDoHeatmap, calor, conteudo, cor, erroDoHeatmap, linhas, paginaDoHeatmap } from "./heatmap.ts";
+import { calor, conteudo, cor, erroDoHeatmap, heatmapEmLeitura, linhas, paginaDoHeatmap } from "./heatmap.ts";
 
-const projeto = (nome: string): ProjetoListado => ({
-  nome,
-  raiz_git: `/repos/${nome}`,
-  branch_base: "main",
-  hospedagem: "github",
+const MES: MetricasDoMes = {
+  mes: "2026-10",
+  projeto: "fabriquinha",
   etapas: [],
-  persona_auditor_automatico: 1,
-  verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
-  chave_sonarqube: nome,
-});
-const PROJETOS = [projeto("fabriquinha"), projeto("loja <api>")];
+  total: {
+    execucoes: 0,
+    falhas: 0,
+    duracaoMs: 0,
+    tokens: { entrada: 0, saida: 0, cacheLeitura: 0, cacheEscrita: 0, total: 0 },
+    custo: { conhecido: 0, trabalhosSemCusto: 0, trabalhosComCustoEstimado: 0 },
+    textoDoCusto: "US$ 0,00",
+    modelos: [],
+  },
+  niveis: [],
+  demandas: { registradas: 0, concluidas: 0 },
+  tickets: { criados: 0, concluidos: 0 },
+  prs: { abertos: 0, mergeados: 0 },
+};
 
 const arquivo = (nome: string, commits: string[]): Heatmap["raiz"] => ({ nome, alteracoes: commits.length, commits });
 
@@ -58,19 +65,13 @@ test("cor vai do azul (frio) ao vermelho (quente)", () => {
   assert.equal(cor(1), "hsl(0 70% 50%)");
 });
 
-test("caminhoDoHeatmap codifica o nome do projeto", () => {
-  assert.equal(caminhoDoHeatmap("loja <api>"), "/projects/loja%20%3Capi%3E/heatmap");
-});
-
 test("linhas: um <details> por filho, com cor, nome, total e barra; pasta com barra no nome", () => {
   const html = linhas(DADOS.raiz.filhos ?? [], 6, "pai");
   assert.equal(html.match(/<details /g)?.length, 3);
   assert.match(html, /data-caminho="pai\/src"/);
   assert.match(html, /class="hm-nome">src\/<\/span><span class="hm-total">5<\/span>/);
   assert.match(html, /class="hm-nome">velho\.md<\/span><span class="hm-total">0<\/span>/);
-  // Sem alterações: a cor mais fria e a barra vazia.
   assert.match(html, /<i style="width:0%;background:hsl\(220 70% 50%\)"><\/i>/);
-  // Sem pai, o caminho é só o nome.
   assert.match(linhas([arquivo("b.ts", ["h6"])], 1), /data-caminho="b\.ts"/);
 });
 
@@ -87,7 +88,7 @@ test("conteúdo de um arquivo: a métrica e os commits com hash curto, data, PR 
     /<td class="hm-hash">1111111<\/td><td>feat: &#60;um&#62;<\/td><td class="hm-data">12\/10\/2026<\/td><td class="hm-pr">PR #7<\/td>/,
   );
   assert.match(html, /<td class="hm-data">05\/03\/2026<\/td><td class="hm-pr">sem PR<\/td>/);
-  assert.equal(html.match(/<tr>/g)?.length, 6); // o cabeçalho e os 5 commits
+  assert.equal(html.match(/<tr>/g)?.length, 6);
   assert.doesNotMatch(html, /<b>/);
 });
 
@@ -98,9 +99,9 @@ test("conteúdo de um arquivo sem alterações: 0 e nenhum commit listado; com 1
   assert.match(conteudo(DADOS.raiz, "b.ts", 6, DADOS.commits), /Código alterado: 1 alteração<\/strong>/);
 });
 
-test("a página: seletor, abas com Heatmap ativa, janela em datas, branch, total e a raiz", () => {
-  const html = paginaDoHeatmap(PROJETOS, "fabriquinha", DADOS);
-  assert.match(html, /<option selected>fabriquinha<\/option>/);
+test("a página: o topo do projeto, a aba Heatmap ativa, janela em datas, branch, total e a raiz", () => {
+  const html = paginaDoHeatmap("fabriquinha", MES, DADOS);
+  assert.match(html, /<h1>fabriquinha<\/h1><p class="muted">Outubro · US\$ 0,00 · 0 PRs mergeados<\/p>/);
   assert.match(html, /<a href="\/projects\/fabriquinha\/heatmap" aria-current="page">Heatmap<\/a>/);
   assert.match(html, /Janela <strong>12\/10\/2025<\/strong> a <strong>12\/10\/2026<\/strong>/);
   assert.match(html, /branch <strong class="hm-branch">main<\/strong>/);
@@ -111,17 +112,23 @@ test("a página: seletor, abas com Heatmap ativa, janela em datas, branch, total
 
 test("sem alterações na janela: a mensagem e todos os totais em 0", () => {
   const parado: Heatmap = { ...DADOS, raiz: { nome: "r", alteracoes: 0, filhos: [arquivo("a.ts", [])] }, commits: {} };
-  const html = paginaDoHeatmap(PROJETOS, "fabriquinha", parado);
+  const html = paginaDoHeatmap("fabriquinha", MES, parado);
   assert.match(html, /Nenhuma alteração nos últimos 12 meses/);
   assert.match(html, /<strong>0 alterações<\/strong> no projeto/);
   assert.match(html, /class="hm-total">0<\/span>/);
 });
 
 test("o erro do git aparece sob as abas, com o motivo e a correção escapados", () => {
-  const html = erroDoHeatmap(PROJETOS, "loja <api>", "o repositório <x> sumiu (corrija)");
+  const html = erroDoHeatmap("loja <api>", MES, "o repositório <x> sumiu (corrija)");
   assert.match(html, /aria-current="page">Heatmap<\/a>/);
   assert.match(
     html,
     /Não foi possível montar o heatmap\.<\/strong><p>o repositório &#60;x&#62; sumiu \(corrija\)<\/p>/,
   );
+});
+
+test("enquanto o git é lido, o topo com a aba Heatmap ativa e o aviso", () => {
+  const html = heatmapEmLeitura("loja <api>", MES);
+  assert.match(html, /<h1>loja &#60;api&#62;<\/h1>/);
+  assert.match(html, /aria-current="page">Heatmap<\/a><\/nav><p class="muted">Lendo o git…<\/p>$/);
 });
