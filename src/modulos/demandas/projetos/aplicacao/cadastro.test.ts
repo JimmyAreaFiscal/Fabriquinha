@@ -471,6 +471,41 @@ test("removerProjeto não apaga o arquivo que um anexo de outro projeto ainda us
   banco.close();
 });
 
+test("removerProjeto apaga as imagens que só as conversas do projeto citavam e a conversa comprimida", async () => {
+  const banco = novoBanco();
+  const raiz = raizDo(banco);
+  const so = "1".repeat(64);
+  const deOutraConversa = "2".repeat(64);
+  const deEvidenciaDeOutro = "3".repeat(64);
+  const [demandaDeOutro] = popular(banco, "outro", "e".repeat(64));
+  const [demandaDoDemo] = popular(banco, "demo", "d".repeat(64));
+  banco.exec(`
+    INSERT INTO imagem_da_conversa VALUES ('s${String(demandaDoDemo)}', '${so}'), ('s${String(demandaDoDemo)}', '${deOutraConversa}'), ('s${String(demandaDoDemo)}', '${deEvidenciaDeOutro}');
+    INSERT INTO imagem_da_conversa VALUES ('s${String(demandaDeOutro)}', '${deOutraConversa}');
+    INSERT INTO arquivo_evidencia VALUES ('I-${String(demandaDeOutro)}e', 2, 'b.png', '${deEvidenciaDeOutro}', 'image/png', 1);
+  `);
+  for (const sha of [so, deOutraConversa, deEvidenciaDeOutro]) {
+    mkdirSync(join(caminhoArquivo(banco, sha), ".."), { recursive: true });
+    writeFileSync(caminhoArquivo(banco, sha), "x");
+  }
+  const conversaComprimida = `${sessaoNoDisco(raiz, demandaDoDemo)}.zst`;
+  rmSync(sessaoNoDisco(raiz, demandaDoDemo));
+  writeFileSync(conversaComprimida, "z");
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
+  assert.equal(existsSync(caminhoArquivo(banco, so)), false);
+  assert.equal(existsSync(caminhoArquivo(banco, deOutraConversa)), true);
+  assert.equal(existsSync(caminhoArquivo(banco, deEvidenciaDeOutro)), true);
+  assert.equal(existsSync(conversaComprimida), false);
+  assert.deepEqual(
+    banco
+      .prepare("SELECT sessao FROM imagem_da_conversa")
+      .all()
+      .map((linha) => String(linha.sessao)),
+    [`s${String(demandaDeOutro)}`],
+  );
+  banco.close();
+});
+
 const semAvisoDoGit = (avisos: string[]) => avisos.filter((aviso) => !aviso.startsWith("git -C "));
 
 const recusaAsync = async (trabalho: () => Promise<unknown>, tipo: typeof ErroDeRegra, mensagem: string) => {

@@ -12,6 +12,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_PERSONAS,
@@ -73,6 +74,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_ATRIBUICAO_POR_PERSONA,
       VERSAO_DA_PERSONA_NO_COMMIT,
       VERSAO_DA_MEMORIA_DA_PERSONA,
+      VERSAO_DA_IMAGEM_DA_CONVERSA,
     ],
   );
   banco.close();
@@ -190,5 +192,22 @@ test("a migração da memória da persona cria as versões por arquivo, com a ve
   assert.throws(() => {
     banco.exec(`INSERT INTO versao_memoria_persona VALUES (99, 'testes.md', 1, 'x', 'usuario', NULL, '${T}')`);
   }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da imagem da conversa registra cada imagem uma vez por sessão, com o SHA-256 completo", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_IMAGEM_DA_CONVERSA);
+  const sha256 = "a".repeat(64);
+  banco.exec(`INSERT INTO imagem_da_conversa VALUES ('pi-1', '${sha256}'), ('pi-2', '${sha256}')`);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO imagem_da_conversa VALUES ('pi-1', '${sha256}')`);
+  }, /UNIQUE constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO imagem_da_conversa VALUES ('pi-1', 'curto')");
+  }, /CHECK constraint failed/);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO imagem_da_conversa VALUES ('', '${sha256}')`);
+  }, /CHECK constraint failed/);
   banco.close();
 });

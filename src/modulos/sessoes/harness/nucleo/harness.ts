@@ -47,6 +47,12 @@ export interface ProcessoDoAgente {
   parar(): Promise<void>;
 }
 
+/** O que a compactação da conversa de uma sessão deixou: os SHA-256 das imagens que o JSONL cita e os bytes liberados. */
+export interface ConversaCompactada {
+  referencias: string[];
+  bytesLiberados: number;
+}
+
 /**
  * O Harness (F4 §6.1): a ferramenta que roda o agente de código num Ambiente, hoje o pi (`harness/infra/pi/`). O resto
  * do serviço só conhece esta interface; a única instância concreta nasce na composição e chega pelas `SessoesDeAgente`.
@@ -85,4 +91,14 @@ export interface Harness {
   arquivoDaSessao(raiz: string, sessao: string): string | undefined;
   /** O Uso da sessão por provedor e modelo, só o de `[inicio, fim]` (ms); nenhum se a sessão ainda não tem arquivo. */
   lerUsoDaSessao(raiz: string, sessao: string, inicio: number, fim: number): LinhaDeUso[];
+  /**
+   * Troca cada imagem base64 da conversa por `fabriquinha-arquivo:<sha256>`, guardando o binário por `guardarImagem`
+   * (que devolve o SHA-256), e comprime o JSONL em `.jsonl.zst`. Sem `.jsonl` (ainda sem conversa, ou já compactada)
+   * não há o que fazer. A linha que não é JSON passa sem mudança.
+   */
+  compactarConversa(
+    raiz: string,
+    sessao: string,
+    guardarImagem: (bytes: Buffer, mimeType: string) => string,
+  ): ConversaCompactada;
 }
