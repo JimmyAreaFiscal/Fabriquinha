@@ -1,8 +1,9 @@
 /**
- * A faxina das saídas das demandas terminais, de ponta a ponta sobre a subida do serviço: a `saida/` some das demandas
- * `concluida` (CA-1), inclusive da que está abrigada atrás de um link (CA-5), sem comando manual e com o balanço no log
- * do serviço (CA-6); o vídeo anexado antes continua abrindo, porque vive em `arquivos/` (CA-4); a demanda em andamento
- * fica intacta.
+ * A faxina das demandas terminais, de ponta a ponta sobre a subida do serviço: a `saida/` some das demandas `concluida`
+ * (CA-1), inclusive da que está abrigada atrás de um link (CA-5), sem comando manual e com o balanço no log do serviço
+ * (CA-6); o vídeo anexado antes continua abrindo, porque vive em `arquivos/` (CA-4); o `log`, o `prompt.md` e os logs de
+ * operação viram `.zst` e o chat mostra as mesmas marcas (I-368 CA-1, CA-2, CA-3 e CA-5); a demanda em andamento fica
+ * intacta (I-368 CA-4).
  */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
@@ -25,6 +26,7 @@ import { submeterEvidencia } from "../../src/modulos/ciclo_de_vida/processo/apli
 import { Endereco } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
+import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../src/modulos/sessoes/chat/publico.ts";
 import { demandasDoCicloDeVida } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { createHash } from "node:crypto";
 
@@ -41,10 +43,13 @@ function abrirExecucao(banco: DatabaseSync, demanda: string, execucao: string): 
   }));
 }
 
+const PROMPT = "prompt do pedido";
+const LOG = `2026-01-01T00:00:00.000Z ${PREFIXO_DA_RESPOSTA_AUTOMATICA}${JSON.stringify({ chamada: "c1", ator: { tipo: "agente", trabalho_id: "e1" }, pergunta: "p", resposta: "r" })}\n`;
+
 function preencherSaida(pasta: string, arquivos: Record<string, string | Buffer>): void {
   mkdirSync(join(pasta, "saida"), { recursive: true });
-  writeFileSync(join(pasta, "prompt.md"), "prompt");
-  writeFileSync(join(pasta, "log"), "log");
+  writeFileSync(join(pasta, "prompt.md"), PROMPT);
+  writeFileSync(join(pasta, "log"), LOG);
   for (const [nome, conteudo] of Object.entries(arquivos)) writeFileSync(join(pasta, "saida", nome), conteudo);
 }
 
@@ -114,17 +119,43 @@ test("na subida, a saida das demandas terminais antigas some, o vídeo anexado c
   abrirExecucao(banco, "I-3", "e3");
   preencherSaida(pastasDoProcesso(raiz, "e3").dir, { "tela.png": "12345" });
 
+  const operacaoDaI1 = join(raiz, "execucoes", "encerramento-I-1.log");
+  const operacaoDaI3 = join(raiz, "execucoes", "planejamento-I-3.log");
+  writeFileSync(operacaoDaI1, LOG);
+  writeFileSync(operacaoDaI3, LOG);
+  const marcasDaI1 = () => {
+    const conversa = montarSessoesDeAgente({ banco }).conversa("s-e1");
+    return [
+      conversa.marcaDa({ role: "user", content: PROMPT }),
+      conversa.marcaDa({ role: "toolResult", toolName: "perguntar", toolCallId: "c1" }),
+    ];
+  };
+  const marcasAntes = marcasDaI1();
+  assert.deepEqual(marcasAntes[0], { promptDoPedido: true });
+  assert.deepEqual(marcasAntes[1], {
+    respostaDaPergunta: { respondidaPor: { tipo: "agente", trabalho_id: "e1" } },
+  });
+
   const log: string[] = [];
   const ciclo = await subirOServico(banco, log);
 
   assert.equal(existsSync(join(saidaDaI1, "saida")), false);
-  assert.equal(existsSync(join(saidaDaI1, "prompt.md")), true);
-  assert.equal(existsSync(join(saidaDaI1, "log")), true);
+  for (const arquivo of ["prompt.md", "log"]) {
+    assert.equal(existsSync(join(saidaDaI1, arquivo)), false);
+    assert.equal(existsSync(join(saidaDaI1, `${arquivo}.zst`)), true);
+    assert.equal(existsSync(join(abrigo, arquivo)), false);
+    assert.equal(existsSync(join(abrigo, `${arquivo}.zst`)), true);
+    assert.equal(existsSync(join(pastasDoProcesso(raiz, "e3").dir, arquivo)), true);
+  }
+  assert.equal(existsSync(operacaoDaI1), false);
+  assert.equal(existsSync(`${operacaoDaI1}.zst`), true);
+  assert.equal(existsSync(operacaoDaI3), true);
+  assert.deepEqual(marcasDaI1(), marcasAntes);
   assert.equal(existsSync(join(abrigo, "saida")), false);
-  assert.equal(existsSync(join(abrigo, "log")), true);
   assert.equal(existsSync(pastasDoProcesso(raiz, "e2").dir), true);
   assert.equal(existsSync(join(pastasDoProcesso(raiz, "e3").dir, "saida", "tela.png")), true);
-  assert.deepEqual(log, ["faxina das demandas terminais: 2 demandas limpas (I-1, I-2), 17 bytes liberados"]);
+  assert.equal(log.length, 1);
+  assert.match(log[0] ?? "", /^faxina das demandas terminais: 2 demandas limpas \(I-1, I-2\), -?\d+ bytes liberados$/);
 
   const anexo = ciclo.anexo(
     { demanda_id: "I-1", tipo: "comprovacao_criterios", ticket_id: 3 },
