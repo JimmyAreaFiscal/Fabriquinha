@@ -33,7 +33,6 @@ const ticket = (ticket_id: number, rodada_id?: number) => ({
   criado_por: { tipo: "fabriquinha" as const },
   ...(rodada_id === undefined ? {} : { rodada_id }),
 });
-// Sem as chaves de dono ausentes: é assim que o carregamento devolve a evidência (campo omitido).
 const evidencia = (dono: { rodada_id?: number; ticket_id?: number }, tipo: EvidenciaDemanda["tipo"], dados = {}) =>
   ({ demanda_id: "I-1", ...dono, tipo, dados, autor: { tipo: "fabriquinha" }, em }) as EvidenciaDemanda;
 const decisao = (extra: Partial<Decisao>): Decisao => ({
@@ -65,7 +64,6 @@ const pr = (rodada_id: number | undefined, estado: "aberto" | "integrado") => ({
   atualizado_em: em,
 });
 
-// Rodada 1 com os tickets 1 e 2, rodada 2 com o 3, e o ticket 4 de demanda, sem rodada.
 const completo = (): AgregadoDemanda => ({
   demanda: {
     id: "I-1",
@@ -137,8 +135,17 @@ const completo = (): AgregadoDemanda => ({
     },
   ],
   decisoes: [
-    decisao({ resultado: "reprovado", motivo: "m", por: { tipo: "auditor" } }),
-    decisao({ decisao_id: 2, nota: 5 }),
+    decisao({
+      resultado: "reprovado",
+      motivo: "m",
+      defeitos: [{ id: "D-1", descricao: "d", caso_concreto: "c", criterio: "CA-1" }],
+      por: { tipo: "auditor" },
+    }),
+    decisao({
+      decisao_id: 2,
+      nota: 5,
+      conferencia: [{ id: "D-1", situacao: "persiste", como_conferido: "rodei o caso" }],
+    }),
   ],
   evidencias: [
     evidencia({}, "comportamento", { v: 1 }),
@@ -150,7 +157,6 @@ const completo = (): AgregadoDemanda => ({
 const banco = (): DatabaseSync => {
   const b = new DatabaseSync(":memory:");
   b.exec("PRAGMA foreign_keys = ON");
-  // O histórico e as migrações dos domínios, como a composição abre o banco.
   migrarBancoDaFabriquinha(b);
   b.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('p', '/repo/p', 'main', 'github', 'k')`);
@@ -167,7 +173,6 @@ const comBase = (enviada = true) => {
   return b;
 };
 
-// A transição que o domínio recusaria: o repositório não revalida e o banco é a segunda barreira.
 const recusa = (mudar: (ag: AgregadoDemanda) => Partial<AgregadoDemanda>) => {
   const b = comBase();
   const antes = carregarDemanda(b, "I-1");
@@ -343,6 +348,24 @@ test("grava só a diferença: atualiza, apaga e insere", () => {
   assert.equal(depois.rodadas.length, 3);
 });
 
+test("a partida da demanda volta igual, entra e sai por UPDATE e o banco recusa a metade dela", () => {
+  const b = comBase();
+  assert.equal(carregarDemanda(b, "I-1").demanda.partida, undefined);
+  const partida = { branch: "fabriquinha/I-0", commit: "a".repeat(40) };
+
+  const comPartida = comDemanda(b, "I-1", (ag) => ({ ...ag, demanda: { ...ag.demanda, partida } }));
+
+  assert.deepEqual(carregarDemanda(b, "I-1"), comPartida);
+  assert.deepEqual(carregarDemanda(b, "I-1").demanda.partida, partida);
+  assert.deepEqual(resumosDasDemandas(b, ["I-1"])[0]?.demanda.partida, partida);
+  assert.throws(() => {
+    b.exec("UPDATE processo_demanda SET partida_commit = NULL WHERE demanda_id = 'I-1'");
+  }, /partida da demanda/);
+  const semPartida = comDemanda(b, "I-1", (ag) => ({ ...ag, demanda: { ...ag.demanda, partida: undefined } }));
+  assert.equal(carregarDemanda(b, "I-1").demanda.partida, semPartida.demanda.partida);
+  assert.equal(carregarDemanda(b, "I-1").demanda.partida, undefined);
+});
+
 test("CA-3: falha no meio da transição não deixa linha gravada", () => {
   const b = comBase();
   const antes = carregarDemanda(b, "I-1");
@@ -430,7 +453,6 @@ test("CA-11: nova evidência do mesmo tipo e dono substitui a anterior", () => {
   assert.equal(b.prepare("SELECT count(*) AS n FROM evidencia_demanda").get()?.n, 3);
 });
 
-// Progresso do encerramento (comparacao-sdlc §5): precisa do estado encerramento e de um resolver_conflito para o conflito.
 const emEncerramento = (b: DatabaseSync, encerramento?: ProgressoEncerramento) =>
   comDemanda(b, "I-1", (ag) => ({
     ...ag,

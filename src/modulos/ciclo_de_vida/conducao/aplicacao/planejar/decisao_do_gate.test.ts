@@ -93,7 +93,7 @@ test("preparação que falha na rodada 1 não impede a aprovação e vai ao log;
   assert.equal(ag.demanda.estado, "em_execucao");
   assert.equal(ag.tickets[0]?.estado, "concluido");
   const log = join(c.raiz, "execucoes", "planejamento-I-1.log");
-  assert.match(readFileSync(log, "utf8"), /preparação falhou em .*rodadas\/1/);
+  assert.match(readFileSync(log, "utf8"), /preparação falhou em .*rodadas[\\/]1/);
 });
 
 test("CA-11: aprovar com o conjunto cheio responde sem erro e o Espaço entra na fila", async () => {

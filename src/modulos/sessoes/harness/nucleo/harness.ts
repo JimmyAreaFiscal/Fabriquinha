@@ -26,6 +26,8 @@ export interface LancamentoDoTicket {
   dir: string;
   /** Os caminhos das pastas das skills entregues ao pi, uma por `--skill`. */
   skills: readonly string[];
+  /** As ferramentas que o pi declara ao modelo, na allowlist do `--tools`. */
+  ferramentas: readonly string[];
   modelo: Modelo | undefined;
   effort?: Effort;
   modo: ModoTrabalho;
@@ -66,7 +68,12 @@ export interface Harness {
    * A consulta (F4 §6.5): uma chamada única, sem ferramentas, que só lê o `prompt`. Devolve a resposta e o Uso, ou
    * `undefined` se o agente falhou ou passou de `limiteMs`.
    */
-  perguntar(prompt: string, modelo: Modelo | undefined, limiteMs: number): Promise<RespostaDaConsulta | undefined>;
+  perguntar(
+    prompt: string,
+    modelo: Modelo | undefined,
+    limiteMs: number,
+    effort?: Effort,
+  ): Promise<RespostaDaConsulta | undefined>;
   /** Todos os pares provedor/modelo que o harness conhece (F4 §9). */
   listarModelos(): Promise<Modelo[]>;
   /**

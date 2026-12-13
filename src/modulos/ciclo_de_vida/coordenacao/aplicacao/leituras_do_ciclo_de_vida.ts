@@ -1,6 +1,8 @@
-// As leituras do Ciclo de Vida (PROPOSTA §4.2): o andamento de uma demanda e o de várias em lote, os estados, as
-// Pendências, a sessão do ticket como o Auditor a vê, o catálogo das Etapas, as recusas do Despacho e as métricas do
-// processo. As telas leem por aqui o que antes liam do vocabulário do motor (`CICLO_DA_*`, `CATALOGO_DE_ETAPAS`).
+/**
+ * As leituras do Ciclo de Vida (PROPOSTA §4.2): o andamento de uma demanda e o de várias em lote, os estados, as
+ * Pendências, a sessão do ticket como o Auditor a vê, o catálogo das Etapas, as recusas do Despacho e as métricas do
+ * processo. As telas leem por aqui o que antes liam do vocabulário do motor (`CICLO_DA_*`, `CATALOGO_DE_ETAPAS`).
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { ConversaDaSessao, ResumoDaSessao, Situacao } from "../../../sessoes/publico.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
@@ -57,8 +59,10 @@ import {
   ultimasRecusas,
 } from "../../despacho/publico.ts";
 import {
+  type MetricasDaPersona,
   metricasDoCicloDeVida,
   type MetricasDoProcesso,
+  metricasPorPersona,
   type OrigemDosFatos,
   type Recorte,
 } from "../../metricas_de_qualidade/publico.ts";
@@ -168,7 +172,8 @@ export interface LeiturasDoCicloDeVida {
   estados(demandas?: readonly string[]): ReadonlyMap<string, { estado: EstadoDemanda; estadoAlteradoEm: Instante }>;
   /**
    * As Pendências das `demandas`, na ordem delas, pela regra única do núcleo, com o agendador da configuração do serviço
-   * (lida uma vez); `predecessorasSatisfeitas` diz, pelo id, se a demanda não está bloqueada.
+   * (lida uma vez); `predecessorasSatisfeitas` diz, pelo id, se a demanda não está bloqueada, e `porIntegrar`, quais
+   * predecessoras dela ainda esperam o merge do PR final.
    */
   pendencias(
     demandas: readonly ResumoDaDemanda[],
@@ -176,6 +181,7 @@ export interface LeiturasDoCicloDeVida {
       vivos: readonly TrabalhoVivo[];
       agora: Instante;
       predecessorasSatisfeitas: (demanda: string) => boolean;
+      porIntegrar: (demanda: string) => readonly string[];
     },
   ): Pendencia[];
   /** A sessão do ticket da `demanda`, no estado que o chat e o Histórico mostram; recusa a de ticket que ela não tem. */
@@ -188,6 +194,8 @@ export interface LeiturasDoCicloDeVida {
   /** Por que cada item parado no último ciclo do Despacho não foi despachado. */
   recusasDoDespacho(): { item: Endereco; motivo: MotivoDeRecusa }[];
   metricas(origem: OrigemDosFatos, recorte: Recorte): MetricasDoProcesso;
+  /** As métricas de cada persona que atuou no recorte; a execução sem persona fica fora. */
+  metricasPorPersona(origem: OrigemDosFatos, recorte: Recorte): MetricasDaPersona[];
 }
 
 /** As leituras do Ciclo de Vida sobre o `banco`. */
@@ -198,7 +206,7 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
       const prontos = prontosParaExecutarAgora(
         new Despacho().selecionar({
           demandas: [{ agregado, predecessoras_pendentes: [...predecessorasPendentes] }],
-          vivos: [], // só a retomada do planejamento depende do trabalho vivo, e ela não é do Auditor
+          vivos: [],
         }),
       );
       return {
@@ -238,12 +246,13 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
         }),
       );
     },
-    pendencias(demandas, { vivos, agora, predecessorasSatisfeitas }) {
+    pendencias(demandas, { vivos, agora, predecessorasSatisfeitas, porIntegrar }) {
       const agendadorLigado = configuracao(banco).agendadorAtivo;
       return demandas.flatMap((demanda) =>
         pendenciasDaDemanda(demanda, vivos, demanda.pull_requests, agendadorLigado, {
           agora,
           predecessorasSatisfeitas: predecessorasSatisfeitas(demanda.demanda.id),
+          porIntegrar: porIntegrar(demanda.demanda.id),
         }),
       );
     },
@@ -274,5 +283,6 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
     etapas: () => CATALOGO,
     recusasDoDespacho: () => [...ultimasRecusas()].map(([item, motivo]) => ({ item, motivo })),
     metricas: (origem, recorte) => metricasDoCicloDeVida(origem, recorte),
+    metricasPorPersona: (origem, recorte) => metricasPorPersona(origem, recorte),
   };
 }

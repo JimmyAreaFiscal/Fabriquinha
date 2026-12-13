@@ -17,9 +17,11 @@ export {
   type IdDaSessao,
   type MontagemDasSessoesDeAgente,
   montarSessoesDeAgente,
+  removerSaidasDasExecucoes,
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,
+  type RespostaAutomaticaDaDemanda,
   type RespostaAoDialogo,
   type ResumoDaSessaoComSituacao as ResumoDaSessao,
   Sessao,
@@ -28,6 +30,20 @@ export {
   type UsoPorContexto,
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
+export {
+  type ArquivoAtualDaMemoria,
+  apagarArquivoDaMemoria,
+  criarArquivoDaMemoria,
+  editarArquivoDaMemoria,
+  entregarMemoriaDaPersona,
+  lerArquivoDaMemoria,
+  lerHistoricoDoArquivoDaMemoria,
+  listarMemoriaDaPersona,
+  nomeValidoDoArquivoDaMemoria,
+  OrigemDaMemoria,
+  reverterArquivoDaMemoria,
+  type VersaoDaMemoria,
+} from "./memoria/publico.ts";
 export { ConfiguracaoDoModelo, Effort, Modelo } from "./modelos/publico.ts";
 export {
   AlteracaoDaPersona,

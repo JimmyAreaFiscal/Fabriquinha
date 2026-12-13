@@ -29,9 +29,12 @@ import {
   writeFileSync,
 } from "node:fs";
 import { constants } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 
 const PASTA_DOS_PIDS_NO_CONTAINER = "/fabriquinha/pids";
+
+/** O `skip` do teste que depende do docker falso, que roda scripts de `sh` no host e não existe no Windows. */
+export const PULAR_DOCKER_FALSO_NO_WINDOWS = process.platform === "win32" && "sandboxes não suportados no Windows";
 
 /** Um container do docker falso. `memoria` em bytes, como o `HostConfig.Memory` do docker de verdade. */
 export interface ContainerFalso {
@@ -131,8 +134,8 @@ export function instalarDockerFalso(dir: string): DockerFalso {
   const { containers, imagens, falhas, registro } = pastas(dir);
   for (const pasta of [containers, imagens, falhas, join(dir, "bin")]) mkdirSync(pasta, { recursive: true });
   writeFileSync(registro, "");
-  symlinkSync(import.meta.filename, join(dir, "bin", "docker"));
-  process.env.PATH = `${join(dir, "bin")}:${process.env.PATH ?? ""}`;
+  if (process.platform !== "win32") symlinkSync(import.meta.filename, join(dir, "bin", "docker"));
+  process.env.PATH = `${join(dir, "bin")}${delimiter}${process.env.PATH ?? ""}`;
   process.env.FALSO_DOCKER_DIR = dir;
   const semearContainer: DockerFalso["semearContainer"] = ({ id, imagem, nome, rotulos, uso }) => {
     const container: ContainerFalso = {

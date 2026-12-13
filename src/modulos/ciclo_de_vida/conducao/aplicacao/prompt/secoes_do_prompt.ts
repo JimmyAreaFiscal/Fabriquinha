@@ -7,12 +7,14 @@ export type SecaoDoPrompt = (contexto: ContextoDoPrompt) => string;
 
 export const secao = (titulo: string, texto: string): string => `## ${titulo}\n\n${texto.trim() || "(vazio)"}\n`;
 
-const caminhoDoAnexoNoPrompt = (a: AnexoNoDisco): string =>
+export const caminhoDoAnexoNoPrompt = (a: AnexoNoDisco): string =>
   a.caminho === null ? "(arquivo ausente do armazenamento)" : `\`${a.caminho}\``;
 
 export const linhaDoAnexo = (a: AnexoNoDisco): string => `- \`${a.nome}\`: ${caminhoDoAnexoNoPrompt(a)}`;
 
 export interface ArquivosAlterados {
+  base: string;
+  head: string;
   arquivos: {
     caminho: string;
     status: string;

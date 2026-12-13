@@ -21,6 +21,7 @@ import { instalarPiFalso } from "../falsos/pi_falso.ts";
 import { criarRepositorioDeTeste, rodarGit } from "../repositorio_de_teste.ts";
 import { verificacaoDeTeste } from "../verificacoes_de_teste.ts";
 import { registrarProjeto } from "../demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 const em = "2026-01-01T00:00:00.000Z";
@@ -82,8 +83,8 @@ export async function cenarioDeImplementacao({
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   gravarAgregadoPronto(banco, {

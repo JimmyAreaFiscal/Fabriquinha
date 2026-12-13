@@ -1,4 +1,3 @@
-// O commit de um ticket e o que ele mudou por arquivo (F5 §4, §7), sem banco: o armazenamento, a infra e as migrações usam os mesmos tipos.
 import { z } from "zod";
 
 /** Adicionado, modificado, removido ou renomeado (F5 §7). */
@@ -15,9 +14,17 @@ export interface ArquivoCommit {
   removidas: number | null;
 }
 
+/** O autor Git do commit do ticket: a persona que fez o trabalho. */
+export interface AutorDoCommit {
+  nome: string;
+  email: string;
+}
+
 export interface Commit {
   sha: string;
   mensagem: string;
   em: string;
   arquivos: ArquivoCommit[];
+  /** A persona que fez o ticket; ausente nos commits anteriores à atribuição por persona. */
+  persona_id?: number;
 }

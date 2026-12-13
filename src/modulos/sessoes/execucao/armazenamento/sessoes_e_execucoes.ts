@@ -1,5 +1,7 @@
-// As sessões (`trabalho_agentico`) e as execuções delas (`processo_do_trabalho`). As funções puras de
-// nucleo/sessao.ts operam sobre o que foi lido; a gravação é por upsert do que foi carregado, nunca apaga.
+/**
+ * As sessões (`trabalho_agentico`) e as execuções delas (`processo_do_trabalho`). As funções puras de
+ * nucleo/sessao.ts operam sobre o que foi lido; a gravação é por upsert do que foi carregado, nunca apaga.
+ */
 import { createHash } from "node:crypto";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { z } from "zod";
@@ -45,7 +47,7 @@ function linhaComConfiguracao({ modelo_provedor: provedor, modelo_nome: nome, ef
 /** A linha de `processo_do_trabalho` como a Execução a lê. */
 const execucaoDaLinha = (linha: Linha) => ({
   ...semNulos(linhaComConfiguracao(linha)),
-  fim: linha.fim, // fim NULL segue como null: é execução aberta
+  fim: linha.fim,
   falha: linha.falha === 1,
 });
 
@@ -53,7 +55,6 @@ const DO_CONTEXTO = "demanda_id = $demanda_id AND ($ticket_id IS NULL OR ticket_
 
 /** As sessões do contexto e as execuções delas, na ordem em que foram criadas. */
 export function lerSessoesEExecucoes(banco: DatabaseSync, contexto: ContextoDaLeitura): SessoesEExecucoes {
-  // Só os dois campos: quem chama pode passar um contexto com mais (a etapa do ticket).
   const filtro = { demanda_id: contexto.demanda_id, ticket_id: contexto.ticket_id };
   const ler = (sql: string) => banco.prepare(sql).all(filtro);
   return {
@@ -101,6 +102,7 @@ export function gravarSessoesEExecucoes(
       fim: execucao.fim ?? null,
       falha: Number(execucao.falha),
       grupo_processo: execucao.grupo_processo ?? null,
+      persona_id: execucao.persona_id ?? null,
       ...colunasDaConfiguracao(configuracao_agente),
     })),
     ids(antes.execucoes),
@@ -156,6 +158,8 @@ interface ExecucaoDoLote extends ContextoDaSessao {
   sessao: IdDaSessao;
   inicio: string;
   falha: boolean;
+  /** `null` na execução anterior à atribuição por persona. */
+  persona_id: number | null;
   /** 0 enquanto não terminou; um relógio que volta não deixa negativa. */
   duracaoMs: number;
 }
@@ -165,7 +169,7 @@ export function execucoesEmLote(banco: DatabaseSync, filtro: FiltroDasExecucoes)
   const { sql, parametros } = sqlDoFiltro(filtro);
   return instrucaoPreparada(
     banco,
-    `SELECT e.id, e.trabalho_id, s.demanda_id, s.ticket_id, e.inicio, e.falha,
+    `SELECT e.id, e.trabalho_id, s.demanda_id, s.ticket_id, e.inicio, e.falha, e.persona_id,
          MAX(0, ROUND((julianday(COALESCE(e.fim, e.inicio)) - julianday(e.inicio)) * 86400000)) AS duracao_ms
        ${sql} ORDER BY e.inicio, e.id`,
   )
@@ -177,6 +181,7 @@ export function execucoesEmLote(banco: DatabaseSync, filtro: FiltroDasExecucoes)
       ticket_id: Number(linha.ticket_id),
       inicio: String(linha.inicio),
       falha: linha.falha === 1,
+      persona_id: linha.persona_id === null ? null : Number(linha.persona_id),
       duracaoMs: Number(linha.duracao_ms),
     }));
 }
@@ -293,6 +298,11 @@ export function apagarSessoesDasDemandas(
     .all(dasDemandas)
     .map((linha) => String(linha.conversa_referencia));
   apagarUsoDasExecucoes(banco, execucoes);
+  banco
+    .prepare(
+      `DELETE FROM resposta_automatica WHERE processo_id IN (SELECT id FROM processo_do_trabalho WHERE trabalho_id IN (${sessoesDasDemandas}))`,
+    )
+    .run(dasDemandas);
   banco.prepare(`DELETE FROM processo_do_trabalho WHERE trabalho_id IN (${sessoesDasDemandas})`).run(dasDemandas);
   banco.prepare("DELETE FROM trabalho_agentico WHERE demanda_id IN (SELECT value FROM json_each(?))").run(dasDemandas);
   apagarUsoDeclaradoDasDemandas(banco, demandas);

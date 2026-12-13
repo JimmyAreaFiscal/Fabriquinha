@@ -16,6 +16,7 @@ import {
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../nucleo/erros.ts";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { raizDo } from "./banco.ts";
 
 const BLOCO = 1 << 20;
@@ -56,15 +57,6 @@ export function copiarArquivosParaPasta(banco: DatabaseSync, pasta: string, sha2
   return ausentes;
 }
 
-function sincronizarDiretorio(diretorio: string): void {
-  const fd = openSync(diretorio, "r");
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /** Liga o temporário ao nome final pelo hash; se o hash já existe, o guardado fica intocado (deduplicação). */
 function ligar(banco: DatabaseSync, pasta: string, temporario: string, sha256: string): void {
   const destino = caminhoArquivo(banco, sha256);
@@ -74,8 +66,8 @@ function ligar(banco: DatabaseSync, pasta: string, temporario: string, sha256: s
   } catch (error_) {
     if ((error_ as NodeJS.ErrnoException).code !== "EEXIST") throw error_;
   }
-  sincronizarDiretorio(dirname(destino));
-  sincronizarDiretorio(pasta);
+  plataformaDoSistema().sincronizarDiretorio(dirname(destino));
+  plataformaDoSistema().sincronizarDiretorio(pasta);
 }
 
 /**

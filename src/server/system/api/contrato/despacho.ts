@@ -7,6 +7,7 @@ import { Motivo } from "../../../../shared/nucleo/primitivos.ts";
 export const MotivoDeRecusaEmJson = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("limite_de_paralelismo"), em_uso: z.number().int(), limite: z.number() }),
   z.object({ tipo: z.literal("dependencia_pendente"), aguarda: z.array(z.string()) }),
+  z.object({ tipo: z.literal("aguarda_merge_da_predecessora"), aguarda: z.array(z.string()) }),
   z.object({ tipo: z.literal("gate_aguardando"), gate: NomeGate }),
   z.object({ tipo: z.literal("ocupado"), por: z.string() }),
   z.object({ tipo: z.literal("bloqueado"), motivo: Motivo }),

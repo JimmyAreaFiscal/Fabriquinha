@@ -142,7 +142,7 @@ function semearMetricasDeSucesso(raiz: string): void {
       VALUES ('I-1', 5, 1, '${em(M0)}', '${em(M0)}', 'reprovacao', 'corrija o teste');
     INSERT INTO versao_plano (demanda_id, numero, origem, autor_tipo, criada_em, dados)
       VALUES ('I-1', 1, 'aprovacao_do_planejamento', 'fabriquinha', '${em(M2)}', '${JSON.stringify(plano)}');
-    INSERT INTO commit_ticket_demanda VALUES ('${sha("c")}', 'I-1', 5, 'm', '${em(M0)}');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha("c")}', 'I-1', 5, 'm', '${em(M0)}');
     INSERT INTO arquivo_commit_demanda (sha, caminho, status, adicionadas, removidas) VALUES ('${sha("c")}', 'a.ts', 'A', 10, 0);
     INSERT INTO commit_humano_posterior (commit_alterador, demanda_id, ticket_id, autor, ticket_origem_id, linhas, alterador_demanda_id)
       VALUES ('${sha("d")}', 'I-1', NULL, 'ana', 5, 3, NULL);
@@ -203,9 +203,9 @@ test("uma seção por Etapa, com o título e as Métricas de Sucesso que o catá
   await expect(pagina.locator(".tabela-demandas tbody tr", { hasText: "I-1" }).locator("td").nth(posicao)).toHaveText(
     "4",
   );
-  await expect(pagina.getByRole("columnheader", { name: "Reprovações" })).toBeVisible();
+  await expect(pagina.getByRole("columnheader", { name: "Reprovações", exact: true })).toBeVisible();
   await expect(pagina.getByText("nota: média do Gate do PR")).toBeVisible();
-  await expect(pagina.getByText(/Recusad|Devolu/)).toHaveCount(0);
+  await expect(pagina.locator("section.etapa-metricas").getByText(/Recusad|Devolu/)).toHaveCount(0);
 });
 
 test("Projeto com os 5 cards do mês", async ({ pagina, fabriquinha }) => {
@@ -332,7 +332,7 @@ function semearNumerosGrandes(raiz: string): void {
       ('x0', 'anthropic', 'claude-sonnet-5-5', 52000000, 900000, 0, 0, 1351.76),
       ('x1', 'anthropic', 'claude-sonnet-5-5', 1000, 10, 0, 0, NULL),
       ('anterior', 'anthropic', 'claude-sonnet-5-5', 30000000, 500000, 0, 0, 980.4);
-    INSERT INTO commit_ticket_demanda VALUES ('${sha("a")}', 'I-1', 1, 'm', '${em(M0)}');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em) VALUES ('${sha("a")}', 'I-1', 1, 'm', '${em(M0)}');
     INSERT INTO arquivo_commit_demanda (sha, caminho, status, adicionadas, removidas)
       VALUES ('${sha("a")}', 'a.ts', 'A', 289424, 0);
     INSERT INTO commit_humano_posterior (commit_alterador, demanda_id, ticket_id, autor, ticket_origem_id, linhas, alterador_demanda_id)

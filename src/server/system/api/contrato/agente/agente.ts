@@ -53,7 +53,7 @@ export const RespostaTicketCriar = z.object({ rodada: z.string(), tickets: z.arr
 export type RespostaTicketCriar = z.infer<typeof RespostaTicketCriar>;
 
 /**
- * `POST /api/agente/revisoes`: o veredito do agente sobre o próprio ticket de revisão. `correcoes` e `plano` chegam já
+ * `POST /api/agente/revisoes`: o veredito do agente sobre o próprio ticket de revisão. `correcoes`, `plano`, `defeitos` e `conferencia` chegam já
  * lidos (o cliente lê o arquivo ou o stdin); só a presença conta na recusa de `aprovar` com opções a mais.
  */
 export const PedidoRevisaoDecidir = z.object({
@@ -62,6 +62,8 @@ export const PedidoRevisaoDecidir = z.object({
   motivo: z.string().optional(),
   correcoes: z.unknown().optional(),
   plano: z.unknown().optional(),
+  defeitos: z.unknown().optional(),
+  conferencia: z.unknown().optional(),
 });
 export type PedidoRevisaoDecidir = z.infer<typeof PedidoRevisaoDecidir>;
 
