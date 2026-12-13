@@ -8,7 +8,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { destravarPastaParaEscrita, travarPastaContraEscrita } from "../../../../../apoio-testes/pasta_travada.ts";
+import {
+  destravarPastaParaEscrita,
+  MOTIVO_PARA_PULAR_A_TRAVA_DE_PASTA,
+  travarPastaContraEscrita,
+} from "../../../../../apoio-testes/pasta_travada.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   agregadoNoEstado,
@@ -112,31 +116,35 @@ test("a demanda em andamento não perde a saida, nem a terminal com execução a
   assert.equal(existsSync(saida(c.raiz, "e1")), true);
 });
 
-test("a falha ao apagar vai ao log com o caminho, as outras demandas são limpas e a falha volta na rodada seguinte", async () => {
-  const c = cenario();
-  demandaComExecucoes(c, "I-1", "concluida", { e1: {} });
-  demandaComExecucoes(c, "I-2", "concluida", { e2: {} });
-  const travada = join(saida(c.raiz, "e1"), "build");
-  travarPastaContraEscrita(travada);
-  const log: string[] = [];
-  const registrar = (texto: string) => log.push(texto);
-  try {
-    const primeira = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, registrar);
-    assert.deepEqual(primeira, { demandasLimpas: ["I-2"], bytesLiberados: 8 });
-    assert.equal(log.length, 2);
-    assert.match(log[0] ?? "", new RegExp(`a I-1 não foi limpa: .*${travada}`));
-    assert.match(log[1] ?? "", /1 demandas limpas \(I-2\), 8 bytes liberados/);
-    assert.deepEqual(
-      passosRegistrados(c.banco).map((passo) => passo.demanda_id),
-      ["I-2"],
-    );
-  } finally {
-    destravarPastaParaEscrita(travada);
-  }
-  const segunda = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, registrar);
-  assert.equal(segunda.demandasLimpas.join(), "I-1");
-  assert.equal(existsSync(saida(c.raiz, "e1")), false);
-});
+test(
+  "a falha ao apagar vai ao log com o caminho, as outras demandas são limpas e a falha volta na rodada seguinte",
+  { skip: MOTIVO_PARA_PULAR_A_TRAVA_DE_PASTA },
+  async () => {
+    const c = cenario();
+    demandaComExecucoes(c, "I-1", "concluida", { e1: {} });
+    demandaComExecucoes(c, "I-2", "concluida", { e2: {} });
+    const travada = join(saida(c.raiz, "e1"), "build");
+    travarPastaContraEscrita(travada);
+    const log: string[] = [];
+    const registrar = (texto: string) => log.push(texto);
+    try {
+      const primeira = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, registrar);
+      assert.deepEqual(primeira, { demandasLimpas: ["I-2"], bytesLiberados: 8 });
+      assert.equal(log.length, 2);
+      assert.match(log[0] ?? "", new RegExp(`a I-1 não foi limpa: .*${travada}`));
+      assert.match(log[1] ?? "", /1 demandas limpas \(I-2\), 8 bytes liberados/);
+      assert.deepEqual(
+        passosRegistrados(c.banco).map((passo) => passo.demanda_id),
+        ["I-2"],
+      );
+    } finally {
+      destravarPastaParaEscrita(travada);
+    }
+    const segunda = await faxinaDasDemandasTerminais(c.banco, c.sessoes, relogio, registrar);
+    assert.equal(segunda.demandasLimpas.join(), "I-1");
+    assert.equal(existsSync(saida(c.raiz, "e1")), false);
+  },
+);
 
 test("a demanda já limpa não aparece na rodada seguinte", async () => {
   const c = cenario();

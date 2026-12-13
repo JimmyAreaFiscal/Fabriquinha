@@ -1,9 +1,22 @@
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { destravarPastaParaEscrita, travarPastaContraEscrita } from "../../../../../apoio-testes/pasta_travada.ts";
+import {
+  destravarPastaParaEscrita,
+  MOTIVO_PARA_PULAR_A_TRAVA_DE_PASTA,
+  travarPastaContraEscrita,
+} from "../../../../../apoio-testes/pasta_travada.ts";
 import { pastaDaSaida, pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import { removerSaidasDasExecucoes } from "./limpeza_das_execucoes.ts";
 
@@ -59,7 +72,7 @@ test("removerSaidasDasExecucoes: saida que é link some sem tocar o alvo", async
 });
 
 test("removerSaidasDasExecucoes: recusa pasta da execução que resolve para fora da raiz", async () => {
-  const fora = mkdtempSync(join(tmpdir(), "fabriquinha-fora-"));
+  const fora = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-fora-")));
   try {
     mkdirSync(join(fora, "saida"));
     writeFileSync(join(fora, "saida", "x"), "1");
@@ -73,7 +86,7 @@ test("removerSaidasDasExecucoes: recusa pasta da execução que resolve para for
 
 test(
   "removerSaidasDasExecucoes: falha de permissão propaga com o caminho",
-  { skip: process.getuid?.() === 0 },
+  { skip: MOTIVO_PARA_PULAR_A_TRAVA_DE_PASTA },
   async () => {
     const dir = criarExecucao("c", { "x.txt": "1" });
     const travada = join(dir, "saida", "build");
