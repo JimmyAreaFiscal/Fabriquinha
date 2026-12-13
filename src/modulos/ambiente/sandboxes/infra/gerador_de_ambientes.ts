@@ -169,8 +169,8 @@ function dockerfileDasDependencias(nomesDosArquivosDeDependencias: readonly stri
     "    && git config --system --add safe.directory '*' \\",
     '    && git config --system user.name "Fabriquinha" \\',
     '    && git config --system user.email "fabriquinha@exemplo.com" \\',
-    "    && mkdir -p /fabriquinha/pids /dependencias \\",
-    "    && chown node:node /fabriquinha/pids \\",
+    `    && mkdir -p /fabriquinha/pids /dependencias ${PASTA_DE_TRABALHO} \\`,
+    `    && chown node:node /fabriquinha/pids ${PASTA_DE_TRABALHO} \\`,
     `    && ${LIMPEZA_DA_CAMADA_DE_ROOT}`,
     "WORKDIR /dependencias",
     ...(comRequirements

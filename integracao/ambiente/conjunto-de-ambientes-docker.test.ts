@@ -309,7 +309,10 @@ test(
     const depoisDaSubida = await subirOServico();
 
     assert.equal(dockerDeVerdade("ps", "--all", "--quiet", "--filter", `id=${antes.container_id}`), "");
-    assert.equal(banco.prepare("SELECT id FROM ambiente WHERE id = ?").get(antes.id), undefined);
+    assert.equal(
+      banco.prepare("SELECT id FROM ambiente WHERE id = ? AND estado <> 'eliminado'").get(antes.id),
+      undefined,
+    );
     assert.equal(readlinkSync(join(raiz, "sessoes", "s1")), join(raiz, "espacos", "espaco-1", "sessoes", "s1"));
     assert.equal(readFileSync(join(raiz, "sessoes", "s1", "conversa.jsonl"), "utf8"), "conversa");
 

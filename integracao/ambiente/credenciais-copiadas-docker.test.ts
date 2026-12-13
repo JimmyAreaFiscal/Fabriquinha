@@ -93,7 +93,7 @@ async function prepararGestaoComCredenciais(t: TestContext) {
     },
     registrarErro: noLog,
   });
-  configuracao.atual = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 256, cpus: 0.5 });
+  configuracao.atual = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 512, cpus: 0.5 });
   const containersCriados: string[] = [];
   t.after(async () => {
     await gestao.parar();
