@@ -66,7 +66,7 @@ A Fabriquinha rodou cada fitness function na worktree antes desta execução:
 
 Os logs, em arquivos que você lê:
 
-- `f.log`: `<raiz>/arquivos/e3/e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+- `f.log`: `<raiz>/execucoes/E-<execucao>/saida/anexos/f.log`
 
 ## Verificações já feitas
 

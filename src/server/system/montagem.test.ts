@@ -1,6 +1,7 @@
 // Serviço, agendador e reinício (F4 §2, §3, §4, §4.1, §7) contra banco real; demandas e tickets vão direto em SQL,
 // porque o que importa aqui é o estado em que o serviço os encontra.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -22,6 +23,7 @@ import {
 } from "../../../apoio-testes/falsos/ambiente_falso.ts";
 import { ErroDeRegra } from "../../shared/nucleo/erros.ts";
 import { identidadeDaInstalacaoDoHarness, instalacaoDoPi } from "../../shared/infra/isolamento_do_ambiente.ts";
+import { caminhoArquivoComprimido, lerArquivo } from "../../shared/armazenamento/arquivos.ts";
 import { escrever, novoId } from "../../shared/armazenamento/banco.ts";
 import { migrarBancoDaFabriquinha } from "./banco_da_fabriquinha.ts";
 import { Configuracao, salvarConfiguracao } from "../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -233,6 +235,30 @@ test("o harness que não informa os preços não impede a subida: o erro vai par
   }
   assert.deepEqual(precosVigentes(raiz), []);
   assert.match(String(erros.mock.calls[0]?.arguments[1]), /não foi possível rodar .*pi-que-nao-existe/);
+});
+
+test("a subida converte em segundo plano os anexos de texto crus e registra no log quantos e os bytes liberados", async (t) => {
+  const erros = t.mock.method(console, "error", () => undefined);
+  const { raiz, banco } = abrirBancoTemporario();
+  const conteudo = Buffer.from("linha de log\n".repeat(20_000));
+  const sha256 = createHash("sha256").update(conteudo).digest("hex");
+  mkdirSync(join(raiz, "arquivos", sha256.slice(0, 2)), { recursive: true });
+  writeFileSync(join(raiz, "arquivos", sha256.slice(0, 2), sha256), conteudo);
+  banco.exec("PRAGMA foreign_keys = OFF");
+  banco
+    .prepare(
+      "INSERT INTO arquivo_evidencia (evidencia_id, ordem, caminho, sha256, mime, bytes) VALUES ('e', 1, 'a', ?, 'text/plain', ?)",
+    )
+    .run(sha256, conteudo.length);
+  banco.close();
+  const servico = await subirComParadaNoFimDoTeste(t, raiz);
+  const registrouConversao = () =>
+    erros.mock.calls.some((chamada) =>
+      /convertidos para zstd: 1 arquivos, \d+ bytes liberados/.test(String(chamada.arguments[1])),
+    );
+  await ate(registrouConversao);
+  assert.deepEqual(lerArquivo(servico.banco, sha256), conteudo);
+  assert.ok(existsSync(caminhoArquivoComprimido(servico.banco, sha256)));
 });
 
 test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas históricas delas ficam como estão e nenhum grupo delas é sinalizado", async (t) => {
