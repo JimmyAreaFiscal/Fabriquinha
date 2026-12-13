@@ -13,9 +13,10 @@ const reservarTicket = (
   ator: Ator,
   ctx: ContextoDemanda,
   predecessorasSatisfeitas: boolean,
+  porIntegrar: readonly string[] = [],
 ): AgregadoDemanda =>
   reservarTicketAberto(ag, entrada, ator, ctx, (agregado, ticket) => {
-    exigirSelecaoDoDespacho(agregado, ticket, predecessorasSatisfeitas);
+    exigirSelecaoDoDespacho(agregado, ticket, predecessorasSatisfeitas, porIntegrar);
   });
 
 const t0 = "2026-01-01T00:00:00Z";
@@ -57,14 +58,14 @@ const montar = (extra: Record<string, unknown>, estado = "em_execucao") =>
     tickets: [],
     ...extra,
   });
-const reservar = (ag: AgregadoDemanda, ticket_id: number, pred = true) =>
-  reservarTicket(ag, { ticket_id }, FABRIQUINHA, { agora: t1 }, pred);
+const reservar = (ag: AgregadoDemanda, ticket_id: number, pred = true, porIntegrar: readonly string[] = []) =>
+  reservarTicket(ag, { ticket_id }, FABRIQUINHA, { agora: t1 }, pred, porIntegrar);
 const status = (ag: AgregadoDemanda, id: number) => ag.tickets.find((t) => t.ticket_id === id)?.estado;
 /** Recusa citando o endereço público `trecho`, nunca `T-n`; o agregado de entrada segue intacto. */
-const recusa = (ag: AgregadoDemanda, id: number, trecho: RegExp, pred = true) => {
+const recusa = (ag: AgregadoDemanda, id: number, trecho: RegExp, pred = true, porIntegrar: readonly string[] = []) => {
   const antes = structuredClone(ag);
   assert.throws(
-    () => reservar(ag, id, pred),
+    () => reservar(ag, id, pred, porIntegrar),
     (e) => e instanceof ErroDeRegra && trecho.test(e.message) && !/T-\d/.test(e.message),
   );
   assert.deepEqual(ag, antes);
@@ -99,6 +100,15 @@ test("CA-4: reservar de novo é rejeitado citando o estado atual", () => {
 
 test("CA-5: predecessora não satisfeita recusa o planejar", () => {
   recusa(montar({ tickets: [tk(1, undefined, "aberto", "planejar")] }, "planejar"), 1, /predecessoras/, false);
+});
+
+test("CA-6: o encerrar_demanda com predecessora por integrar cita o merge do PR final dela; integrada, é reservado", () => {
+  const ag = montar(
+    { rodadas: [rd(1, "concluida")], tickets: [tk(2, undefined, "aberto", "encerrar_demanda")] },
+    "encerrar_demanda",
+  );
+  recusa(ag, 2, /aguarda o merge do PR final da I-0, I-5/, true, ["I-0", "I-5"]);
+  assert.equal(status(reservar(ag, 2), 2), "em_execucao");
 });
 
 test("CA-6: dependência de ticket não concluído cita o endereço dele", () => {

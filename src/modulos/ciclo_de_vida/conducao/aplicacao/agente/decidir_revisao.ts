@@ -13,13 +13,15 @@ import {
   reconferirExecucao,
 } from "./escopo.ts";
 
-/** O veredito do agente sobre o próprio ticket de revisão; `correcoes` e `plano` são o valor da opção, que `lerJson` lê. */
+/** O veredito do agente sobre o próprio ticket de revisão; `correcoes`, `plano`, `defeitos` e `conferencia` são o valor da opção, que `lerJson` lê. */
 interface PedidoDeRevisao {
   readonly ticket: string;
   readonly veredito: string;
   readonly motivo?: string | undefined;
   readonly correcoes?: string | undefined;
   readonly plano?: string | undefined;
+  readonly defeitos?: string | undefined;
+  readonly conferencia?: string | undefined;
 }
 
 /** A lista {titulo, descricao} do agente, completada com a demanda, a rodada e o ticket local (1, 2, ...). */
@@ -33,7 +35,8 @@ const exigirOpcao = (valor: string | undefined, opcao: string, veredito: string)
 
 /**
  * Aprova ou reprova o gate de revisão do próprio ticket do agente (sobre `decidirGate`): a revisão de rodada reprova com
- * `correcoes`, a da demanda com `plano`. Recusa o que não é veredito, ticket de revisão nem a opção certa antes de ler o JSON.
+ * `correcoes`, a da demanda com `plano` e `defeitos`; a decisão da revisão da demanda seguinte a uma reprovação leva
+ * `conferencia`. Recusa o que não é veredito, ticket de revisão nem a opção certa antes de ler o JSON.
  */
 export async function decidirRevisao(
   modulos: ModulosDoCiclo,
@@ -43,7 +46,7 @@ export async function decidirRevisao(
 ) {
   const { banco } = modulos;
   const agente = escopoDoProcessoAberto(banco, processo);
-  const { veredito, motivo, correcoes, plano } = pedido;
+  const { veredito, motivo, correcoes, plano, defeitos, conferencia } = pedido;
   if (veredito !== "aprovar" && veredito !== "reprovar") {
     throw new ErroDeRegra(`veredito ${JSON.stringify(veredito)} inválido`, "use aprovar ou reprovar");
   }
@@ -59,6 +62,8 @@ export async function decidirRevisao(
     );
   }
   const campo = CATALOGO_DE_ETAPAS[ticket.etapa].escopo === "rodada" ? "correcoes" : "plano";
+  const lerOpcaoOpcional = async (valor: string | undefined, opcao: string): Promise<object> =>
+    valor === undefined ? {} : { [opcao]: await lerJson(valor, `--${opcao}`) };
   let extra: object = {};
   if (resultado === "aprovado") {
     if ([motivo, correcoes, plano].some((v) => v !== undefined)) {
@@ -73,7 +78,12 @@ export async function decidirRevisao(
       correcoes: campo === "correcoes" ? completarCorrecoes(valor, demanda_id, rodada) : valor,
     };
   }
-  reconferirExecucao(banco, agente); // a execução ainda está aberta? A leitura do JSON pode ter esperado o stdin.
+  extra = {
+    ...extra,
+    ...(await lerOpcaoOpcional(defeitos, "defeitos")),
+    ...(await lerOpcaoOpcional(conferencia, "conferencia")),
+  };
+  reconferirExecucao(banco, agente);
   await (rodada === undefined
     ? decidirGate(modulos, "gate_revisao_demanda", Endereco.daDemanda(demanda_id), { resultado, ...extra }, agente.ator)
     : decidirGate(

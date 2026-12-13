@@ -57,7 +57,7 @@ test("navegação fixa marca a página atual e mostra no Início o que aguarda s
   assert.match(html, /<a href="\/home">Início <span class="contador" title="o que aguarda você">6<\/span><\/a>/);
   assert.deepEqual(
     [...html.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]),
-    ["/home", "/projects", "/metrics", "/history", "/ambientes", "/config"],
+    ["/home", "/projects", "/metrics", "/history", "/ambientes", "/personas", "/config"],
   );
   assert.doesNotMatch(html, /Demandas|Auditoria|Simulação|Avaliaç/);
   assert.match(navegacao("inicio", 0), /<a href="\/home" aria-current="page">Início<\/a>/);
@@ -79,6 +79,8 @@ test("navegação fixa marca a página atual e mostra no Início o que aguarda s
   assert.doesNotMatch(navegacao("inicio", 0), /contador/);
   assert.doesNotMatch(navegacao(undefined, 0), /aria-current/);
   assert.doesNotMatch(navegacao("chat", 0), /aria-current/);
+  assert.match(navegacao("persona", 0), /<a href="\/personas" aria-current="page">Personas<\/a>/);
+  assert.equal(TITULOS.personas, "Personas");
   assert.match(navegacao("historico", 0), /<a href="\/history" aria-current="page">Histórico<\/a>/);
 });
 

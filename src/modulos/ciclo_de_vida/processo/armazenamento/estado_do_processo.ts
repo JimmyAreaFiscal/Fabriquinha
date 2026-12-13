@@ -1,9 +1,11 @@
-// As tabelas do Processo (MELHORIAS §5.1): as Tentativas, as Decisões dos gates, o progresso do encerramento e as
-// históricas da iteração e da proposta. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e
-// grava por aqui, depois dos itens de Planejamento e do PR final, de que dependem.
+/**
+ * As tabelas do Processo (MELHORIAS §5.1): as Tentativas, as Decisões dos gates, o progresso do encerramento e as
+ * históricas da iteração e da proposta. Este é o único arquivo que fala SQL com elas; o agregado da demanda as carrega e
+ * grava por aqui, depois dos itens de Planejamento e do PR final, de que dependem.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type Ator, Endereco, type ResultadoDaTentativa } from "../../etapas/publico.ts";
+import { type Ator, Endereco, type NomeGate, type ResultadoDaTentativa } from "../../etapas/publico.ts";
 import {
   agruparColunasDoCampo,
   apagarLinhasQueSumiram,
@@ -75,6 +77,8 @@ const tentativaDaLinha = (linha: Record<string, unknown>) => ({
   ticket: Endereco.doTicket(String(linha.demanda_id), Number(linha.ticket_id)),
 });
 
+const lerJsonDaColuna = (valor: unknown): unknown => (typeof valor === "string" ? JSON.parse(valor) : null);
+
 /** Decisão do Agente gravada antes da migração 37, sem execução: o `trabalho_id` não existe, mas o Ator exige um. */
 const TRABALHO_ANTERIOR_A_MIGRACAO = "anterior-a-migracao-37";
 
@@ -134,6 +138,8 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
         ...colunasDoAtor("por", por),
         nota: decisao.nota ?? null,
         motivo: decisao.motivo ?? null,
+        defeitos: decisao.defeitos === undefined ? null : JSON.stringify(decisao.defeitos),
+        conferencia: decisao.conferencia === undefined ? null : JSON.stringify(decisao.conferencia),
       })),
   },
 ];
@@ -181,6 +187,8 @@ export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, dema
             ...decisao,
             por_trabalho_id:
               decisao.por_tipo === "agente" ? (decisao.por_trabalho_id ?? TRABALHO_ANTERIOR_A_MIGRACAO) : null,
+            defeitos: lerJsonDaColuna(decisao.defeitos),
+            conferencia: lerJsonDaColuna(decisao.conferencia),
           },
           "por",
         ),
@@ -236,6 +244,22 @@ export const decisoesEmLote = (
       nota: linha.nota as number | null,
       em: linha.em as string,
     }));
+
+/** As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado. */
+export const demandasComDecisaoAprovadaDoGate = (
+  banco: DatabaseSync,
+  gate: NomeGate,
+  demandaIds: readonly string[],
+): Set<string> =>
+  new Set(
+    instrucaoPreparada(
+      banco,
+      `SELECT DISTINCT demanda_id FROM decisao_ticket
+         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))`,
+    )
+      .all({ gate, demandas: JSON.stringify(demandaIds) })
+      .map((linha) => linha.demanda_id as string),
+  );
 
 /** As Tentativas reprovadas das demandas, em lote, só com o ticket e o início; com `periodo`, as iniciadas em `[inicio, fim)`. */
 export const tentativasReprovadasEmLote = (

@@ -210,13 +210,11 @@ export async function removerProjeto(
   const avisos: string[] = [];
   const apagar = async (caminho: string) => {
     const deVerdade = await realpath(caminho).catch(() => caminho);
-    await Promise.all(
-      [...new Set([deVerdade, caminho])].map((alvo) =>
-        rm(alvo, { recursive: true, force: true }).catch((error_: unknown) => {
-          avisos.push(`não foi possível apagar ${alvo}: ${(error_ as Error).message}`);
-        }),
-      ),
-    );
+    for (const alvo of new Set([deVerdade, caminho])) {
+      await rm(alvo, { recursive: true, force: true }).catch((error_: unknown) => {
+        avisos.push(`não foi possível apagar ${alvo}: ${(error_ as Error).message}`);
+      });
+    }
   };
 
   const conversas = new Set(sessoes);

@@ -10,6 +10,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
 
   trabalho_agentico: "sessoes/execucao",
   processo_do_trabalho: "sessoes/execucao",
+  resposta_automatica: "sessoes/execucao",
   uso_modelo_execucao: "sessoes/metricas_de_execucao",
   uso_modelo_historico: "sessoes/metricas_de_execucao",
   uso_declarado: "sessoes/metricas_de_execucao",
@@ -17,6 +18,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   preco_do_modelo: "sessoes/modelos",
   persona: "sessoes/personas",
   alteracao_persona: "sessoes/personas",
+  versao_memoria_persona: "sessoes/memoria",
 
   eventos_de_interacao: "interacao/auditor",
   inicio_da_medicao: "interacao/auditor",

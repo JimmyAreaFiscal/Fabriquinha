@@ -257,6 +257,21 @@ test("ticket 3 da I-206 na rodada 2 só usa os endereços públicos (CA-10)", ()
   }
 });
 
+test("I-364 CA-8 e CA-10: o contexto traz a branch e o commit de partida só quando a demanda os tem, e a revisão manda medir o diff deles", () => {
+  const partida = { branch: "fabriquinha/I-205", commit: "a".repeat(40) };
+  const daPredecessora = { ...base, ag: { ...ag, demanda: { ...ag.demanda, partida } } };
+  for (const etapa of NOVAS) {
+    assert.doesNotMatch(montar(etapa), /parte de fabriquinha\//, etapa);
+    const prompt = promptDaEtapa({ ...daPredecessora, ticket: ticket(etapa) });
+    assert.match(prompt, /parte de fabriquinha\/I-205 em a{40}/, etapa);
+  }
+  const revisao = readFileSync(
+    new URL("../../../etapas/nucleo/revisar_demanda/revisar_demanda.md", import.meta.url),
+    "utf8",
+  );
+  assert.match(revisao, /parte de <branch> em <commit>.*a partir desse commit.*não de `origin\/<branch_base>`/s);
+});
+
 test("etapa sem modo de trabalhar recusa nomeando a etapa (CA-9)", () => {
   assert.throws(
     () => montar("entender_e_desenhar"),
@@ -290,7 +305,9 @@ test("as revisões pedem revisao decidir do próprio ticket como último passo (
   assert.match(rodada, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --correcoes/);
   const demanda = montar("revisar_demanda");
   assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 aprovar/);
-  assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --plano/);
+  assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --defeitos <json\|-> --plano/);
+  assert.match(demanda, /--conferencia <json\|->/);
+  assert.match(demanda, /cita o critério ou o defeito material que a justifica\. O defeito é citado pelo `D-n`/);
   assert.ok(!demanda.includes("--correcoes") && !rodada.includes("--plano"));
 });
 
@@ -553,4 +570,47 @@ test("as revisões recebem o que a Fabriquinha já verificou no último commit d
 
 test("o prompt não leva o caminho do banco: o agente fala com a Fabriquinha pela API", () => {
   for (const etapa of NOVAS) assert.doesNotMatch(montar(etapa), /fabriquinha\.db/);
+});
+
+test("o prompt abre com a seção Quem você é, com o nome, o papel e o prompt base da persona (I-344 CA-5)", () => {
+  const persona = { nome: "Revisão", papel: "Revisa a rodada", prompt_base: "Seja cético com testes que não falham." };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("revisar_rodada"), persona });
+  assert.ok(
+    prompt.startsWith(
+      "## Quem você é\n\nRevisão, Revisa a rodada\n\nSeja cético com testes que não falham.\n\n# Contexto",
+    ),
+  );
+});
+
+test("o prompt base vazio ou só de espaços não cria a seção Quem você é (I-344 CA-6)", () => {
+  for (const prompt_base of ["", "  \n "]) {
+    const prompt = promptDaEtapa({
+      ...base,
+      ticket: ticket("implementar"),
+      persona: { nome: "Desenvolvimento", papel: "Implementa", prompt_base },
+    });
+    assert.ok(prompt.startsWith("# Contexto"));
+    assert.doesNotMatch(prompt, /Quem você é/);
+  }
+  assert.doesNotMatch(montar("implementar"), /Quem você é/);
+});
+
+test("a seção Sua memória vem depois de Quem você é, com a pasta e uma linha por arquivo; sem arquivos, sem seção", () => {
+  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
+  const memoria = {
+    pasta: "/e/memoria",
+    indice: [
+      { nome: "testes.md", primeiraLinha: "# Testes" },
+      { nome: "estilo.md", primeiraLinha: "# Estilo" },
+    ],
+  };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria });
+  assert.match(
+    prompt,
+    /Seja direto\.\n\n## Sua memória\n\n.*\/e\/memoria\. Leia o arquivo quando o tema tocar o trabalho.*\n\n- testes\.md — # Testes\n- estilo\.md — # Estilo\n\n# Contexto/,
+  );
+  for (const semArquivos of [undefined, { pasta: "/e/memoria", indice: [] }]) {
+    const semSecao = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria: semArquivos });
+    assert.doesNotMatch(semSecao, /Sua memória/);
+  }
 });

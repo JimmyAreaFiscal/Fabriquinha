@@ -201,7 +201,7 @@ test("em lote: os commits das demandas com as linhas adicionadas e as que uma pe
   gravarCommitDemanda(b, "D", 1, commit("a", [arq("x.ts", "M"), arq("y.ts", "R", { caminhoAnterior: "w.ts" })]));
   gravarCommitDemanda(b, "E", 1, { ...commit("b", [arq("z.ts", "A", { adicionadas: null })]), em: "2026-02-01" });
   gravarCommitHumanoPosterior(b, sha("c"), "Ana", em("D", [[1, 3]]));
-  gravarCommitsPosterioresDoTicket(b, "D", 2, sha("d"), em("D", [[1, 7]])); // de ticket, não de pessoa: não conta
+  gravarCommitsPosterioresDoTicket(b, "D", 2, sha("d"), em("D", [[1, 7]]));
   const { alteracoes, commits } = metricasDosCommits(b, { demandas: ["D", "E"], periodo: {} });
   assert.deepEqual(alteracoes, [
     {
@@ -246,4 +246,12 @@ test("em lote: os commits das demandas com as linhas adicionadas e as que uma pe
       arquivos: [{ caminho: "z.ts", caminhoAnterior: null }],
     },
   ]);
+});
+
+test("a persona do commit é gravada e lida, e o commit sem persona segue sem ela", () => {
+  const b = banco();
+  gravarCommitDemanda(b, "D", 1, { ...commit("a"), persona_id: 2 });
+  gravarCommitDemanda(b, "D", 2, commit("b"));
+  assert.equal(commitDoTicketDemanda(b, "D", 1)?.persona_id, 2);
+  assert.equal("persona_id" in (commitDoTicketDemanda(b, "D", 2) ?? {}), false);
 });

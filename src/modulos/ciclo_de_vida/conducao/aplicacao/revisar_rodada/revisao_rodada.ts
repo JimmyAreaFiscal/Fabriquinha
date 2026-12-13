@@ -1,4 +1,3 @@
-// Revisão de rodada (comparacao-sdlc-implementacao.md §§4, 6): as evidências que cabem à Fabriquinha antes do pi.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, matchesGlob } from "node:path";
@@ -7,7 +6,7 @@ import { encontrado, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { carregarDemanda, submeterEvidencia } from "../../../processo/publico.ts";
+import { type AgregadoDemanda, carregarDemanda, submeterEvidencia } from "../../../processo/publico.ts";
 import { VerificacaoDeFitness, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -39,8 +38,7 @@ export async function gravarMatrizFitnessDoTicket(
     log: `${String(l.nome)}.log`,
   }));
 
-  // Os logs só existem em memória; a pasta temporária é a única origem de onde `submeterEvidencia` os aceita.
-  const pastaDosLogs = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-logs-")));
+  const pastaDosLogs = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-logs-")));
   try {
     const caminhosDosLogs = fitness.logs.map(({ nome, texto }) => {
       const caminho = join(pastaDosLogs, nome);
@@ -67,6 +65,36 @@ export async function gravarMatrizFitnessDoTicket(
   } finally {
     rmSync(pastaDosLogs, { recursive: true, force: true });
   }
+}
+
+type AlteracoesDoEspaco = Awaited<ReturnType<ModulosDoCiclo["repositorio"]["alteracoesDoEspaco"]>>;
+
+/**
+ * O `arquivos_alterados` das alterações, cada arquivo com o caminho que o plano deu aos tickets indicados que o casou, e
+ * os caminhos do plano que ninguém tocou.
+ */
+export function arquivosAlteradosComPrevistos(
+  ag: AgregadoDemanda,
+  ticketsDoPlano: ReadonlySet<number>,
+  { base, head, arquivos }: AlteracoesDoEspaco,
+): object {
+  const previstos = [
+    ...new Set(ag.caminhos_ticket.filter((c) => ticketsDoPlano.has(c.ticket_id)).map((c) => c.caminho)),
+  ];
+  const casa = (a: (typeof arquivos)[number], padrao: string) =>
+    matchesGlob(a.caminho, padrao) || (a.caminhoAnterior !== undefined && matchesGlob(a.caminhoAnterior, padrao));
+  return {
+    base,
+    head,
+    arquivos: arquivos.map((a) => ({
+      caminho: a.caminho,
+      status: a.status,
+      adicionadas: a.adicionadas,
+      removidas: a.removidas,
+      previsto: previstos.find((p) => casa(a, p)) ?? null,
+    })),
+    previstosNaoTocados: previstos.filter((p) => !arquivos.some((a) => casa(a, p))),
+  };
 }
 
 /**
@@ -96,26 +124,14 @@ export async function prepararRevisaoRodada(
   const espacoDaRodada = espacoDoTicket(ag, { rodada_id }, projeto, raiz);
   const { pasta: worktree, ambiente } = await repositorio.prepararEspaco(projeto, espacoDaRodada, `${raiz}/log`);
 
-  // O que a rodada fez desde o ancestral comum com a demanda, mesmo se a demanda avançou depois.
-  const { base, head, arquivos } = await repositorio.alteracoesDoEspaco(projeto, espacoDaRodada);
   const delRodada = new Set(
     ag.tickets.filter((t) => t.rodada_id === rodada_id && t.etapa === "implementar").map((t) => t.ticket_id),
   );
-  const previstos = [...new Set(ag.caminhos_ticket.filter((c) => delRodada.has(c.ticket_id)).map((c) => c.caminho))];
-  const casa = (a: (typeof arquivos)[number], padrao: string) =>
-    matchesGlob(a.caminho, padrao) || (a.caminhoAnterior !== undefined && matchesGlob(a.caminhoAnterior, padrao));
-  const alterados = {
-    base,
-    head,
-    arquivos: arquivos.map((a) => ({
-      caminho: a.caminho,
-      status: a.status,
-      adicionadas: a.adicionadas,
-      removidas: a.removidas,
-      previsto: previstos.find((p) => casa(a, p)) ?? null,
-    })),
-    previstosNaoTocados: previstos.filter((p) => !arquivos.some((a) => casa(a, p))),
-  };
+  const alterados = arquivosAlteradosComPrevistos(
+    ag,
+    delRodada,
+    await repositorio.alteracoesDoEspaco(projeto, espacoDaRodada),
+  );
 
   await gravarMatrizFitnessDoTicket(banco, {
     etapa: "revisar_rodada",

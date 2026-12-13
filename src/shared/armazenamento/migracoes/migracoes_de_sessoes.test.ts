@@ -9,7 +9,14 @@ import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
 import { lerUsoDasExecucoes } from "../../../modulos/sessoes/metricas_de_execucao/armazenamento/uso_das_execucoes.ts";
 import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazenamento/catalogo_de_precos.ts";
-import { MIGRACOES_DE_SESSOES, VERSAO_DAS_PERSONAS, VERSAO_DO_CATALOGO_DE_PRECOS } from "./migracoes_de_sessoes.ts";
+import {
+  MIGRACOES_DE_SESSOES,
+  VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_MEMORIA_DA_PERSONA,
+  VERSAO_DA_PERSONA_NO_COMMIT,
+  VERSAO_DAS_PERSONAS,
+  VERSAO_DO_CATALOGO_DE_PRECOS,
+} from "./migracoes_de_sessoes.ts";
 
 test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado", () => {
   const banco = new DatabaseSync(":memory:");
@@ -60,7 +67,13 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
   assert.equal(desconhecido?.custo, undefined, "a execução antiga sem custo segue desconhecida");
   assert.deepEqual(
     MIGRACOES_DE_SESSOES.migracoes.map(({ versao }) => versao),
-    [VERSAO_DO_CATALOGO_DE_PRECOS, VERSAO_DAS_PERSONAS],
+    [
+      VERSAO_DO_CATALOGO_DE_PRECOS,
+      VERSAO_DAS_PERSONAS,
+      VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+      VERSAO_DA_PERSONA_NO_COMMIT,
+      VERSAO_DA_MEMORIA_DA_PERSONA,
+    ],
   );
   banco.close();
 });
@@ -107,5 +120,75 @@ test("a migração das personas cria as três personas padrão e recusa o nome r
       "INSERT INTO persona SELECT 9, 'Revisão', papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort FROM persona WHERE id = 2",
     );
   }, /UNIQUE constraint failed/);
+  banco.close();
+});
+
+test("a migração da atribuição por persona deixa a execução antiga sem persona e cria o registro das respostas", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_ATRIBUICAO_POR_PERSONA - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'implementar', 'aberto', '${T}');
+    INSERT INTO trabalho_agentico VALUES ('s1', 'I-1', 1, 'autonomo', 'c1');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 's1', '${T}', '${T}', 0);`);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_ATRIBUICAO_POR_PERSONA);
+
+  assert.equal(banco.prepare("SELECT persona_id FROM processo_do_trabalho WHERE id = 'E-1'").get()?.persona_id, null);
+  banco.exec(`INSERT INTO resposta_automatica (pergunta, resposta, processo_id, persona_id, respondida_em)
+    VALUES ('p', 'r', 'E-1', 1, '${T}')`);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO resposta_automatica (pergunta, resposta, processo_id, persona_id, respondida_em)
+      VALUES ('p', 'r', 'E-1', 99, '${T}')`);
+  }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da persona no commit deixa o commit antigo sem persona", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_NO_COMMIT - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'implementar', 'aberto', '${T}');
+    INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em)
+      VALUES ('${"a".repeat(40)}', 'I-1', 1, 'm', '${T}');`);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_NO_COMMIT);
+
+  assert.equal(banco.prepare("SELECT persona_id FROM commit_ticket_demanda").get()?.persona_id, null);
+  assert.throws(() => {
+    banco.exec("UPDATE commit_ticket_demanda SET persona_id = 99");
+  }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da memória da persona cria as versões por arquivo, com a versão única e a persona existente", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_MEMORIA_DA_PERSONA);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 1, '# Testes', 'usuario', NULL, '${T}')`);
+  banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 2, NULL, 'usuario', NULL, '${T}')`);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO versao_memoria_persona VALUES (1, 'testes.md', 2, 'x', 'usuario', NULL, '${T}')`);
+  }, /UNIQUE constraint failed/);
+  assert.throws(() => {
+    banco.exec(`INSERT INTO versao_memoria_persona VALUES (99, 'testes.md', 1, 'x', 'usuario', NULL, '${T}')`);
+  }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

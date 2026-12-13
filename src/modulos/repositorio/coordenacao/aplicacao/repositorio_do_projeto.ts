@@ -13,7 +13,9 @@ import {
   arquivosDe,
   type Commit,
   commitarTicket,
+  type CommitDaDemanda,
   commitDoTicketDemanda,
+  commitsDaDemanda,
   cursorDaBase,
   type MetricasDoRepositorio,
   metricasDosCommits,
@@ -88,6 +90,8 @@ interface LimpezaDoEspaco {
 interface EspacoPreparado {
   pasta: string;
   ambiente: Ambiente;
+  /** Só ao criar a branch do Espaço da demanda: o commit de que ela nasceu (a ponta da predecessora ou da base). */
+  commitDePartida?: string;
   /** Só com `atualizarComBase`: o que a incorporação da ponta da demanda deu. */
   atualizacao?: ResultadoAtualizacao;
 }
@@ -143,10 +147,14 @@ export interface RepositorioDoProjeto {
     pedido: PedidoDeCommit,
     limiteMs?: number,
   ): Promise<Commit>;
-  /** O que o Espaço da rodada mudou contra a branch da demanda, lido no clone (o diff da revisão da rodada). */
+  /**
+   * O que o Espaço mudou contra a branch base dele, lido no clone (o diff da revisão da rodada); com `desde`, contra esse
+   * commit (o diff da revisão integral).
+   */
   alteracoesDoEspaco(
     projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
     espaco: EspacoDeTrabalho,
+    desde?: string,
   ): Promise<AlteracoesDoEspaco>;
   /**
    * Varre os commits humanos (a falha só vai ao `log`) e publica o PR do Espaço para a base dele; o da rodada empurra a
@@ -197,6 +205,8 @@ export interface RepositorioDoProjeto {
   heatmap(projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "branch_base">, agora: Instante): Promise<Heatmap>;
   /** As métricas do Repositório das `demandas` no período, lidas em lote; quem agrupa por Etapa, mês ou demanda é quem pede. */
   metricas(pedido: PedidoDasMetricasDoRepositorio): MetricasDoRepositorio;
+  /** Os commits dos tickets da `demanda`, com a persona que fez cada um. */
+  commitsDaDemanda(demanda: string): CommitDaDemanda[];
   /**
    * Na remoção do projeto, na unidade de trabalho dela: apaga os commits das `demandas` e o cursor da varredura do
    * projeto, e devolve a remoção das worktrees dele, para depois do commit da unidade (cada falha vira um aviso).
@@ -302,9 +312,13 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
         const atualizacao = await cicloDoEspacoPreparado.atualizarComBase();
         return { pasta: espaco.pasta, ambiente: cicloDoEspacoPreparado.ambiente, atualizacao };
       }
-      const { pasta, buscouBase } = await cicloDoEspacoPreparado.criar();
+      const { pasta, buscouBase, commitDePartida } = await cicloDoEspacoPreparado.criar();
       if (buscouBase) await varrerAnotandoAFalha(projeto, log);
-      return { pasta, ambiente: cicloDoEspacoPreparado.ambiente };
+      return {
+        pasta,
+        ambiente: cicloDoEspacoPreparado.ambiente,
+        ...(commitDePartida !== undefined && { commitDePartida }),
+      };
     },
     gitNoEspaco: (projeto, espaco, ...argumentos) =>
       noAmbienteDoEspaco(projeto, espaco, (ambiente) => exigirGitNoAmbiente(ambiente, espaco.pasta, ...argumentos)),
@@ -317,10 +331,10 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       noAmbienteDoEspaco(projeto, espaco, (ambiente) =>
         commitarTicket(banco, ambiente, espaco.pasta, projeto, pedido, limiteMs),
       ),
-    async alteracoesDoEspaco(projeto, espaco) {
+    async alteracoesDoEspaco(projeto, espaco, desde) {
       const ponta = async (branch: string) =>
         (await exigirGit(projeto.raiz_git, "rev-parse", `refs/heads/${branch}`)).trim();
-      const base = await ponta(espaco.base);
+      const base = desde ?? (await ponta(espaco.base));
       const head = await ponta(espaco.branch);
       const diff = (formato: string) => exigirGit(projeto.raiz_git, "diff", "-z", "-M", formato, `${base}...${head}`);
       return { base, head, arquivos: arquivosDe(await diff("--name-status"), await diff("--numstat")) };
@@ -365,6 +379,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     devolverAmbiente: (projeto, espaco, log) => ciclo(projeto, espaco, log).devolverAmbiente(),
     heatmap: (projeto, agora) => heatmapDo(projeto, agora),
     metricas: (pedido) => metricasDosCommits(banco, pedido),
+    commitsDaDemanda: (demanda) => commitsDaDemanda(banco, demanda),
     esquecer(projeto, demandas) {
       apagarCommitsDasDemandas(banco, demandas);
       apagarVarreduraDoProjeto(banco, projeto.nome);

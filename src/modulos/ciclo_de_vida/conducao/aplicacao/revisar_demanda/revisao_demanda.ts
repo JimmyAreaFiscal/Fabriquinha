@@ -1,18 +1,20 @@
-// Revisão da demanda: a matriz de fitness que cabe à Fabriquinha antes do pi, rodada na worktree da demanda, onde as
-// rodadas integradas aparecem juntas.
 import { Endereco, formatarTicketRef } from "../../../etapas/publico.ts";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
-import { espacoDoTicket } from "../../../../repositorio/publico.ts";
+import { espacoDoTicket, exigirGit } from "../../../../repositorio/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import { projetosCadastrados } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
-import { gravarMatrizFitnessDoTicket } from "../revisar_rodada/revisao_rodada.ts";
+import { arquivosAlteradosComPrevistos, gravarMatrizFitnessDoTicket } from "../revisar_rodada/revisao_rodada.ts";
+import { arquivosAlteradosDoRevisor } from "../prompt/secoes_do_prompt.ts";
+import { reprovacaoDaRevisaoIntegralAnterior } from "./modo_da_revisao.ts";
 
 /**
- * `matriz_fitness` do ticket `revisar_demanda`, gravada como evidência dele (regravar substitui). Devolve o Espaço da
- * demanda que ela preparou para rodar a fitness, o mesmo em que o pi roda.
+ * `arquivos_alterados` e `matriz_fitness` do ticket `revisar_demanda`, gravadas como evidência dele (regravar substitui).
+ * O diff vai do commit que a revisão anterior revisou, ou do início da demanda (a partida dela ou o ponto em que saiu de
+ * `origin/<branch_base>`) na primeira revisão, até a ponta da demanda. Devolve o Espaço da demanda que ela preparou para
+ * rodar a fitness, o mesmo em que o pi roda.
  */
 export async function prepararRevisaoDemanda(
   { banco, repositorio }: Pick<ModulosDoCiclo, "banco" | "repositorio">,
@@ -31,12 +33,32 @@ export async function prepararRevisaoDemanda(
   const espacoDaDemanda = espacoDoTicket(ag, ticket, projeto, raiz);
   const { pasta: worktree, ambiente } = await repositorio.prepararEspaco(projeto, espacoDaDemanda, `${raiz}/log`);
 
+  const reprovacaoAnterior = reprovacaoDaRevisaoIntegralAnterior(ag, ticket_id);
+  const commitRevisadoAnterior =
+    reprovacaoAnterior && arquivosAlteradosDoRevisor(ag, reprovacaoAnterior.ticket_id)?.head;
+  const inicioDaDemanda = async (): Promise<string> =>
+    (
+      await exigirGit(
+        projeto.raiz_git,
+        "merge-base",
+        ag.demanda.partida?.commit ?? `refs/remotes/origin/${projeto.branch_base}`,
+        `refs/heads/${espacoDaDemanda.branch}`,
+      )
+    ).trim();
+  const alteracoes = await repositorio.alteracoesDoEspaco(
+    projeto,
+    espacoDaDemanda,
+    commitRevisadoAnterior ?? (await inicioDaDemanda()),
+  );
+  const ticketsImplementar = new Set(ag.tickets.filter((t) => t.etapa === "implementar").map((t) => t.ticket_id));
+
   await gravarMatrizFitnessDoTicket(banco, {
     etapa: "revisar_demanda",
     projeto,
     ambiente,
     worktree,
     dono: Endereco.doTicket(demanda_id, ticket_id),
+    arquivosAlterados: arquivosAlteradosComPrevistos(ag, ticketsImplementar, alteracoes),
   });
   return { pasta: worktree, ambiente };
 }

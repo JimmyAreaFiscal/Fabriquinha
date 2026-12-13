@@ -1,13 +1,16 @@
-// A aquisição dos fatos das Métricas (MELHORIAS §11, regras 12 a 14): cada leitura pede ao dono do fato, pela API do
-// subdomínio ou pela fachada do domínio, em lote, e junta em memória o que antes um SQL juntava. Nenhuma fala SQL: as
-// Métricas não têm tabela, e os pedidos chegam como dado de quem pede (o Ciclo de Vida não importa Demandas). A leitura
-// que mais de uma Métrica pede é feita uma vez por escopo: as Métricas do mesmo pedido recebem o mesmo escopo.
+/**
+ * A aquisição dos fatos das Métricas (MELHORIAS §11, regras 12 a 14): cada leitura pede ao dono do fato, pela API do
+ * subdomínio ou pela fachada do domínio, em lote, e junta em memória o que antes um SQL juntava. Nenhuma fala SQL: as
+ * Métricas não têm tabela, e os pedidos chegam como dado de quem pede (o Ciclo de Vida não importa Demandas). A leitura
+ * que mais de uma Métrica pede é feita uma vez por escopo: as Métricas do mesmo pedido recebem o mesmo escopo.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado, ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import { primeiraEvidenciaDasDemandas } from "../../evidencias/publico.ts";
 import { type ResumoDoTicket, ticketsDasDemandas } from "../../planejamento/publico.ts";
-import { decisoesEmLote } from "../../processo/publico.ts";
+import { decisoesEmLote, lerTentativasDasDemandas } from "../../processo/publico.ts";
+import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
 import type { PedidoDasMetricas, Recorte } from "../nucleo/metrica.ts";
 
 /** De onde as Métricas leem: o banco, pelos donos de cada fato, o Repositório e os pedidos de todas as demandas, como dado. */
@@ -86,12 +89,26 @@ export const lerDecisoesDoRecorte = lidaUmaVezPorEscopo((escopo) => {
   const ticketDe = ticketsCitados(escopo);
   return decisoes.map((decisao) => ({
     demanda_id: decisao.demanda_id,
+    ticket_id: decisao.ticket_id,
     em: decisao.em,
     etapa: ticketDe(decisao.demanda_id, decisao.ticket_id).etapa,
     reprovada: decisao.resultado === "reprovado",
     nota: decisao.nota,
   }));
 });
+
+/**
+ * As execuções das demandas do escopo, de qualquer período, com a persona de cada uma, e o Uso medido das que o têm: a
+ * atribuição por persona olha a rodada inteira, e quem corta o período é a Métrica.
+ */
+export const lerExecucoesDoEscopo = lidaUmaVezPorEscopo((escopo) =>
+  montarSessoesDeAgente({ banco: escopo.banco }).metricas({ demandas: escopo.demandas, periodo: {} }),
+);
+
+/** As Tentativas das demandas do escopo, de qualquer período. */
+export const lerTentativasDoEscopo = lidaUmaVezPorEscopo((escopo) =>
+  lerTentativasDasDemandas(escopo.banco, escopo.demandas),
+);
 
 /**
  * Os commits de ticket das demandas do escopo, de qualquer período, com os arquivos, lidos do Repositório: a conformidade
