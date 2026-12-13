@@ -18,7 +18,7 @@ A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o
 4. Quebre cada rodada em tickets pequenos, com os `arquivos_previstos` (arquivos ou globs) que cada um toca, a partir dos `arquivosPrevistos` do desenho; todo ticket de implementação fica numa rodada.
    Arquivo alterado fora dos `arquivos_previstos` dos tickets da rodada aparece como não previsto na revisão dela.
    Mudança que só fica verde inteira (renomear ou mover pacotes junto com imports, testes e fitness) é um ticket só.
-   Dividida, o primeiro ticket reprova na verificação e os seguintes ficam vazios: na I-259, o T7 não passava sem `tests/` e refez o trabalho do T8 e do T9.
+   Dividida, o primeiro ticket reprova na verificação e os seguintes ficam vazios: na I-259, o T7 não passava sem `tests/` e refez o trabalho do T8 e do T9. O export novo e o primeiro consumidor de produção ficam no mesmo ticket: a fitness `sem-export-morto` reprova o export que só testes importam (exemplo: I-366.T3).
 5. Decida e registre em `decisoes` cada decisão (rodadas, ordem, o que fica de fora), com o `motivo` e as `alternativas_descartadas`: ele lê a lista no gate do planejamento.
 6. Declare `depende` só onde a ordem importa: rodada depende de rodada, ticket depende de ticket da mesma rodada. Sem ciclo.
 7. Use `e2e: true` na rodada que precisa de teste ponta a ponta.

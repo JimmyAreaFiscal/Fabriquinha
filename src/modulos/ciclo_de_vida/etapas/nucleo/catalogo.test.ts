@@ -106,3 +106,22 @@ test("o enum NomeGate tem os Gates que as Etapas declaram, um por Etapa, com os 
     "gate_revisao_rodada",
   ]);
 });
+
+test("cada etapa declara as ferramentas do agente dela, sem SubagentWorkflow nem steer_subagent", () => {
+  const basicas = ["read", "bash", "edit", "write", "perguntar"];
+  const comSubagentes = [...basicas, "Agent", "get_subagent_result"];
+  assert.deepEqual(
+    Object.fromEntries(Object.values(CATALOGO_DE_ETAPAS).map((d) => [d.nome, d.capacidades.ferramentas])),
+    {
+      entender_e_desenhar: [],
+      planejar: comSubagentes,
+      implementar: comSubagentes,
+      revisar_rodada: comSubagentes,
+      encerrar_rodada: basicas,
+      revisar_demanda: comSubagentes,
+      encerrar_demanda: [],
+      resolver_conflito: basicas,
+      ajustar_resultado: basicas,
+    },
+  );
+});
