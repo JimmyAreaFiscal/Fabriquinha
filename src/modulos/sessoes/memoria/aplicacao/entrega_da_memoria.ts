@@ -10,7 +10,7 @@ import type { EntradaDaMemoria } from "../nucleo/entrada.ts";
 import { listarMemoriaDaPersona } from "./memoria_da_persona.ts";
 import { listarEntradasDaPersona } from "./registro_de_entradas.ts";
 
-const ARQUIVO_DAS_PENDENTES = "pendentes.md";
+export const ARQUIVO_DAS_PENDENTES = "pendentes.md";
 const TITULO_DAS_PENDENTES = "# Entradas pendentes de reprocessamento";
 
 /** Um arquivo entregue: o nome e a primeira linha não vazia do conteúdo. */

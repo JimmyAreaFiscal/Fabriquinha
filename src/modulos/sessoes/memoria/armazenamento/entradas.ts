@@ -81,3 +81,28 @@ export const listarReprocessamentosDaPersona = (banco: DatabaseSync, personaId: 
         em,
       };
     });
+
+/** Grava o reprocessamento, de sucesso ou de falha, e o devolve com o número que recebeu. */
+export function inserirReprocessamentoDaMemoria(
+  banco: DatabaseSync,
+  novo: Omit<ReprocessamentoDaMemoria, "id">,
+): ReprocessamentoDaMemoria {
+  const { lastInsertRowid } = instrucaoPreparada(
+    banco,
+    `INSERT INTO reprocessamento_memoria (persona_id, demanda_id, execucao_id, resultado, motivo, em)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(novo.persona_id, novo.demanda_id, novo.execucao_id ?? null, novo.resultado, novo.motivo ?? null, novo.em);
+  return { ...novo, id: Number(lastInsertRowid) };
+}
+
+/** Marca as entradas `ids` como incorporadas pelo reprocessamento. */
+export function incorporarEntradasDaMemoria(
+  banco: DatabaseSync,
+  ids: readonly number[],
+  reprocessamentoId: number,
+): void {
+  instrucaoPreparada(
+    banco,
+    "UPDATE entrada_memoria_persona SET reprocessamento_id = ? WHERE id IN (SELECT value FROM json_each(?))",
+  ).run(reprocessamentoId, JSON.stringify(ids));
+}
