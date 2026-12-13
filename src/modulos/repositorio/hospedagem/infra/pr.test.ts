@@ -12,7 +12,7 @@ import { plataformaDoSistema } from "../../../../shared/infra/plataforma/platafo
 import type { Hospedagem } from "../../git/publico.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
-import { integrarPR, lerPR, PADROES_DA_ESPERA_DO_PR, publicarPRDe, verificarPR } from "./pr.ts";
+import { integrarPR, lerLogDoCheckFalho, lerPR, PADROES_DA_ESPERA_DO_PR, publicarPRDe, verificarPR } from "./pr.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pr-")));
 after(() => {
@@ -825,6 +825,126 @@ test("integrarPR: a recusa da hospedagem é ErroExterno e o merge não confirmad
   await recusa(
     integrarPR(projeto, "1"),
     "a hospedagem não confirmou o merge do PR 1 (confira o PR na plataforma e tente de novo)",
+    ErroExterno,
+  );
+});
+
+const URL_DO_JOB = "https://github.com/org/loja/actions/runs/49078478683/job/150967868900";
+
+test("lerLogDoCheckFalho (GitHub): baixa só os passos que falharam do job do link, com gh run view --log-failed", async () => {
+  const c = cenario();
+  const projeto = { raiz_git: c.repo, hospedagem: "github" as const };
+  hospedagem.responder("run view 150967868900", "windows\tRun tests\t2026-12-13T10:00:00Z ✖ falhou\n");
+
+  const log = await lerLogDoCheckFalho(projeto, "1", { nome: "windows", url: URL_DO_JOB });
+
+  assert.equal(log, "windows\tRun tests\t2026-12-13T10:00:00Z ✖ falhou\n");
+  assert.deepEqual(
+    hospedagem.chamadas().map(({ cli, args, cwd }) => ({ cli, args, cwd })),
+    [{ cli: "gh", args: ["run", "view", "--job", "150967868900", "--log-failed"], cwd: c.repo }],
+  );
+});
+
+test("lerLogDoCheckFalho (GitHub): check sem job do Actions, log vazio e falha do gh são ErroExterno", async () => {
+  const c = cenario();
+  const projeto = { raiz_git: c.repo, hospedagem: "github" as const };
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "ci/lint", url: "https://ci.exemplo.com/lint" }),
+    "o check ci/lint não é de um job do GitHub Actions: https://ci.exemplo.com/lint (baixe o log do check pela plataforma)",
+    ErroExterno,
+  );
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "lint" }),
+    "o check lint não é de um job do GitHub Actions: sem link (baixe o log do check pela plataforma)",
+    ErroExterno,
+  );
+  hospedagem.responder("run view 150967868900", " \n");
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "windows", url: URL_DO_JOB }),
+    "a hospedagem não devolveu o log dos passos que falharam do check windows (baixe o log do check pela plataforma)",
+    ErroExterno,
+  );
+  hospedagem.falhar("run view 150967868900", "HTTP 404: logs expired");
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "windows", url: URL_DO_JOB }),
+    "gh run view saiu com código 1: HTTP 404: logs expired (confira o acesso do gh à hospedagem e baixe o log do check pela plataforma)",
+    ErroExterno,
+  );
+});
+
+test("lerLogDoCheckFalho (Azure DevOps): baixa o log de cada passo que falhou no build da política, e de nenhum outro", async () => {
+  const c = cenario("azure-devops");
+  const projeto = { raiz_git: c.repo, hospedagem: "azure-devops" as const };
+  hospedagem.abrirPr({
+    head: BRANCH,
+    base: "main",
+    titulo: "t",
+    corpo: "",
+    estado: "aberto",
+    checks: [
+      { nome: "build", estado: "falho", buildId: 77 },
+      { nome: "lint", estado: "falho", buildId: 78 },
+    ],
+  });
+  const registro = (name: string, type: string, result: string, id: number) => ({ name, type, result, log: { id } });
+  hospedagem.responder(
+    "devops invoke timeline",
+    JSON.stringify({
+      records: [
+        registro("Job", "Job", "failed", 1),
+        registro("Testes", "Task", "failed", 5),
+        registro("Instalar", "Task", "succeeded", 4),
+        { name: "Sem log", type: "Task", result: "failed", log: null },
+        { name: "Sem resultado", type: "Task", log: { id: 9 } },
+        registro("Cobertura", "Task", "failed", 6),
+      ],
+    }),
+  );
+  hospedagem.responder("devops invoke logs", "2026-12-13T10:00:00.0000000Z ##[error]quebrou\n");
+
+  const log = await lerLogDoCheckFalho(projeto, "1", { nome: "build" });
+
+  assert.equal(
+    log,
+    "### Testes\n2026-12-13T10:00:00.0000000Z ##[error]quebrou\n\n### Cobertura\n2026-12-13T10:00:00.0000000Z ##[error]quebrou\n",
+  );
+  const [, , timeline, logs] = hospedagem.chamadas().map((chamada) => chamada.args);
+  assert.ok(timeline?.includes("project=loja") && timeline.includes("buildId=77") && timeline.includes("timeline"));
+  assert.ok(logs?.includes("logId=5") && logs.includes("--out-file") && logs.includes("buildId=77"));
+});
+
+test("lerLogDoCheckFalho (Azure DevOps): política que não falhou ou sem build, build sem passo falho e falha do az são ErroExterno", async () => {
+  const c = cenario("azure-devops");
+  const projeto = { raiz_git: c.repo, hospedagem: "azure-devops" as const };
+  hospedagem.abrirPr({
+    head: BRANCH,
+    base: "main",
+    titulo: "t",
+    corpo: "",
+    estado: "aberto",
+    checks: [
+      { nome: "build", estado: "falho", buildId: 77 },
+      { nome: "sem-build", estado: "falho" },
+      { nome: "ok", estado: "aprovado", buildId: 3 },
+    ],
+  });
+  for (const nome of ["sem-build", "ok", "inexistente"]) {
+    await recusa(
+      lerLogDoCheckFalho(projeto, "1", { nome }),
+      `a política ${nome} do PR 1 não aponta o build que falhou (baixe o log do check pela plataforma)`,
+      ErroExterno,
+    );
+  }
+  hospedagem.responder("devops invoke timeline", JSON.stringify({ records: [] }));
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "build" }),
+    "a hospedagem não devolveu o log dos passos que falharam do check build (baixe o log do check pela plataforma)",
+    ErroExterno,
+  );
+  hospedagem.falhar("devops invoke timeline", "TF401444: faça login");
+  await recusa(
+    lerLogDoCheckFalho(projeto, "1", { nome: "build" }),
+    "az devops invoke saiu com código 1: TF401444: faça login (confira o acesso do az à hospedagem e baixe o log do check pela plataforma)",
     ErroExterno,
   );
 });

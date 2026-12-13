@@ -591,13 +591,24 @@ test("CA-8: a devolução copia os logs completos para <execução>/devolucao/ a
     limiteMin: 1,
     retomada,
   }).fim;
-  const [primeiro, devolucao] = registro()
+  const [, devolucao] = registro()
     .filter((r) => r.comando?.type === "prompt")
     .map((r) => r.comando?.message ?? "");
-  assert.doesNotMatch(primeiro ?? "", /npm-run-check\.log/);
   const [, caminhoNoPrompt] = /## Devolução[\s\S]*?\n- `(.*npm-run-check\.log)`/.exec(devolucao ?? "") ?? [];
   assert.match(caminhoNoPrompt ?? "", /[\\/]execucoes[\\/]E-[^\\/]+[\\/]devolucao[\\/]npm-run-check\.log$/);
   assert.equal(readFileSync(caminhoNoPrompt ?? "", "utf8"), logCompleto);
+});
+
+test("I-383 CA-3: a primeira execução copia os logs da devolução e o prompt lista o caminho", async () => {
+  const { c, banco, registro } = await cenario();
+  gravarLogsDaDevolucao(c.raiz, { demanda_id: "I-1", ticket_id: 1 }, [
+    { nome: "ci-windows.log", texto: "erro real\n" },
+  ]);
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message ?? "";
+  const [, caminho] = /## Logs do que falhou[\s\S]*?\n- `(.*ci-windows\.log)`/.exec(prompt) ?? [];
+  assert.match(caminho ?? "", /[\\/]execucoes[\\/]E-[^\\/]+[\\/]devolucao[\\/]ci-windows\.log$/);
+  assert.equal(readFileSync(caminho ?? "", "utf8"), "erro real\n");
 });
 
 test("CA-8: a devolução sem logs na pasta do ticket não lista nenhum log", async () => {

@@ -18,15 +18,15 @@ export interface PRFalso {
   /** Padrão: sem conflito. */
   conflito?: boolean | "calculando";
   /** Padrão: um check `ci` aprovado. */
-  checks?: { nome: string; estado: "aprovado" | "falho" | "andamento" }[];
+  checks?: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string; buildId?: number }[];
 }
 
 interface Estado {
   prs: PRFalso[];
   chamadas: { cli: string; args: string[]; cwd: string; token: string | null }[];
-  /** Comando (`pr create`, `repos pr list`…) → stderr com que ele falha. */
+  /** Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`) → stderr com que ele falha. */
   falha: Record<string, string>;
-  /** Comando → stdout que ele imprime no lugar do de verdade. */
+  /** Comando → stdout que ele imprime no lugar do de verdade (no arquivo de `--out-file`, quando o comando o recebe). */
   saida: Record<string, string>;
 }
 
@@ -44,13 +44,17 @@ estado.chamadas.push({ cli, args, cwd: process.cwd(), token: process.env.GH_TOKE
 salvar();
 const opcao = (nome) => args[args.indexOf(nome) + 1];
 const descricao = () => readFileSync(opcao("--description").slice(1), "utf8");
-const comando = args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ");
+const comando =
+  args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ") +
+  (args.includes("--job") ? " " + opcao("--job") : "") +
+  (args.includes("--resource") ? " " + opcao("--resource") : "");
 if (estado.falha[comando] !== undefined) {
   process.stderr.write(estado.falha[comando]);
   process.exit(1);
 }
 if (estado.saida[comando] !== undefined) {
-  process.stdout.write(estado.saida[comando]);
+  if (args.includes("--out-file")) writeFileSync(opcao("--out-file"), estado.saida[comando]);
+  else process.stdout.write(estado.saida[comando]);
   process.exit(0);
 }
 const gh = (p) => ({
@@ -71,10 +75,10 @@ const az = (p) => ({
   lastMergeCommit: p.estado === "mergeado" ? { commitId: p.mergeSha ?? "abc" } : null,
   mergeStatus: { true: "conflicts", false: "succeeded", calculando: "queued" }[String(conflito(p))],
   url: "https://dev.azure.com/org/_apis/git/pullRequests/" + p.id,
-  repository: { url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja", webUrl: "https://dev.azure.com/org/loja/_git/loja" },
+  repository: { url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja", webUrl: "https://dev.azure.com/org/loja/_git/loja", project: { name: "loja" } },
 });
 const azNaLista = (p) => {
-  const { webUrl: _, ...repository } = az(p).repository;
+  const { webUrl: _, project: __, ...repository } = az(p).repository;
   return { ...az(p), repository };
 };
 const conflito = (p) => p.conflito ?? false;
@@ -82,13 +86,13 @@ const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
 const rollup = (p) =>
   checks(p).map((c) =>
     c.nome.includes("/")
-      ? { __typename: "StatusContext", context: c.nome, state: { aprovado: "SUCCESS", falho: "FAILURE", andamento: "PENDING" }[c.estado], targetUrl: "https://ci.exemplo.com/" + c.nome }
+      ? { __typename: "StatusContext", context: c.nome, state: { aprovado: "SUCCESS", falho: "FAILURE", andamento: "PENDING" }[c.estado], targetUrl: c.url ?? "https://ci.exemplo.com/" + c.nome }
       : {
           __typename: "CheckRun",
           name: c.nome,
           status: c.estado === "andamento" ? "IN_PROGRESS" : "COMPLETED",
           conclusion: { aprovado: "SUCCESS", falho: "FAILURE", andamento: "" }[c.estado],
-          detailsUrl: "https://ci.exemplo.com/" + c.nome,
+          detailsUrl: c.url ?? "https://ci.exemplo.com/" + c.nome,
         },
   );
 const politicas = (p) => [
@@ -97,6 +101,7 @@ const politicas = (p) => [
   ...checks(p).map((c) => ({
     status: { aprovado: "approved", falho: "rejected", andamento: "running" }[c.estado],
     configuration: { type: { displayName: "Build" }, settings: { displayName: c.nome } },
+    context: c.buildId === undefined ? null : { buildId: c.buildId },
   })),
 ];
 const pr = (id) => estado.prs.find((p) => p.id === Number(id));
