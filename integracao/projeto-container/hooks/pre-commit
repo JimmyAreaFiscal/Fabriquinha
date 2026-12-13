@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env sh
 # O caso vem do arquivo `hook-caso` no diretório git da worktree: passa (padrão), reprova ou trava.
 caso=$(cat "$(git rev-parse --git-path hook-caso)" 2>/dev/null || echo passa)
 case "$caso" in

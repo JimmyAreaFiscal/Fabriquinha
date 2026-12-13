@@ -15,6 +15,10 @@ import {
   executarAgora,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { Projeto } from "../../src/modulos/demandas/publico.ts";
+import {
+  comandoQueDormeSegundos,
+  comandoQueExecutaScriptEmNode,
+} from "../../src/modulos/comandos_de_shell_para_teste.ts";
 import { base, type Cenario, criarCenario, demanda, demandaAprovada, esperar, proporPlanoDoAgente } from "../apoio.ts";
 import { instalarPiFalso, type PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -156,6 +160,11 @@ test("CA-SDLC-05: falha ao preparar a worktree de uma rodada na aprovação do p
   pi.roteirizar();
   const id = await demandaAprovada(c);
   const quebra = join(c.raiz, "quebra");
+  const scriptQueFalhaNaRodada2 = join(c.raiz, "falha_na_rodada_2.cjs");
+  writeFileSync(
+    scriptQueFalhaNaRodada2,
+    `const { existsSync } = require("node:fs");\nconst { basename } = require("node:path");\nprocess.exit(existsSync(${JSON.stringify(quebra)}) && basename(process.cwd()) === "2" ? 1 : 0);\n`,
+  );
   const { banco, projeto } = c;
   const projetoDoCenario = montarDemandasDoBanco(banco).projeto(projeto);
   gravarProjeto(
@@ -164,7 +173,7 @@ test("CA-SDLC-05: falha ao preparar a worktree de uma rodada na aprovação do p
       ...projetoDoCenario,
       verificacoes: {
         ...projetoDoCenario.verificacoes,
-        preparacao: [`[ -e ${quebra} ] && [ "$(basename "$PWD")" = 2 ] && exit 1; true`],
+        preparacao: [comandoQueExecutaScriptEmNode(scriptQueFalhaNaRodada2)],
       },
     }),
   );
@@ -181,7 +190,7 @@ test("CA-SDLC-05: falha ao preparar a worktree de uma rodada na aprovação do p
   );
   assert.match(
     readFileSync(join(c.raiz, "execucoes", `planejamento-${id}.log`), "utf8"),
-    /preparação falhou em .*rodadas\/2/,
+    /preparação falhou em .*rodadas[\\/]2/,
   );
 });
 
@@ -286,7 +295,7 @@ test("o planejador recebe o desenho aprovado da demanda, com o HTML anexo num ar
 });
 
 /** A instalação que, se rodasse na aprovação, a atrasaria por minutos e a faria falhar. */
-const INSTALACAO_DEMORADA_QUE_FALHA = "sleep 120; exit 1";
+const INSTALACAO_DEMORADA_QUE_FALHA = `${comandoQueDormeSegundos(120)}; exit 1`;
 const LIMITE_DA_APROVACAO_MS = 10_000;
 
 test("I-313 CA-4: aprovar o planejamento de duas rodadas com o Ambiente pronto não roda a instalação e termina em segundos", async (t) => {
@@ -331,7 +340,7 @@ test("I-313 CA-4: aprovar o planejamento de duas rodadas com o Ambiente pronto n
     ],
   );
   const logDoPlanejamento = readFileSync(join(c.raiz, "execucoes", `planejamento-${id}.log`), "utf8");
-  assert.doesNotMatch(logDoPlanejamento, /sleep 120/);
+  assert.ok(!logDoPlanejamento.includes(INSTALACAO_DEMORADA_QUE_FALHA));
   for (const rodada of ["1", "2"])
     assert.equal(
       readlinkSync(join(c.raiz, "worktrees", projeto, id, "rodadas", rodada, "node_modules")),

@@ -1,5 +1,7 @@
-// Revisão da rodada e da demanda (I-248, CA-2 a CA-4) com o pi falso: o revisor que decide conclui o ticket; o que
-// sai sem decidir deixa o ticket Falhou, com o motivo, e Reabrir com instrução o põe de volta na fila.
+/**
+ * Revisão da rodada e da demanda (I-248, CA-2 a CA-4) com o pi falso: o revisor que decide conclui o ticket; o que
+ * sai sem decidir deixa o ticket Falhou, com o motivo, e Reabrir com instrução o põe de volta na fila.
+ */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -13,6 +15,7 @@ import { Projeto } from "../../src/modulos/demandas/publico.ts";
 import { gravarAgregadoPronto } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { expect, projeto, test } from "../apoio.ts";
 import { gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 const em = "2026-10-11T12:00:00.000Z";
 const SEM_DECISAO = "a revisão terminou sem registrar a decisão";
@@ -37,8 +40,8 @@ function semear(raiz: string, descricao: string, integral = false): void {
       hospedagem: "github",
       etapas: [],
       verificacoes: {
-        fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+        fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
       },
     }),
   );
@@ -136,7 +139,6 @@ test("CA-2: o revisor que decide aprovar conclui o ticket e a rodada segue para 
 }) => {
   projeto(fabriquinha.raiz);
   semear(fabriquinha.raiz, "revise");
-  // Concluído e decidido, o ticket mostra a decisão no lugar do status; o banco confirma o concluído.
   await executar(pagina, fabriquinha.base, "Aprovado");
   const e = estado(fabriquinha.raiz);
   expect([e.estado, e.decisoes, e.rodada]).toEqual(["concluido", 1, "encerrar_rodada"]);

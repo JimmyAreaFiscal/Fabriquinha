@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HarnessPi } from "../../apoio-testes/sessoes_de_teste.ts";
+import { rodandoNoWindows } from "../../apoio-testes/rodando_no_windows.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
+import { plataformaDoSistema } from "../../src/shared/infra/plataforma/plataforma.ts";
 import { PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
 import { skillsEmbutidasDaEtapa } from "../../src/modulos/ciclo_de_vida/skills/publico.ts";
 import { MotorDasSessoes } from "../../apoio-testes/sessoes_de_teste.ts";
@@ -38,9 +41,16 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       confianca: undefined,
       modo: "autonomo",
     });
-    const pi = spawnSync(harness.binarioPi(), [...args, "-e", sonda], {
+    const env = { ...harness.variaveisDeAmbiente(dir), PI_TIMING: "1", FABRIQUINHA_SONDA: prompt };
+    const { programa, argumentos, windowsVerbatimArguments } = plataformaDoSistema().resolverExecutavel(
+      harness.binarioPi(),
+      [...args, "-e", sonda],
+      env,
+    );
+    const pi = spawnSync(programa, argumentos, {
       cwd: dir,
-      env: { ...harness.variaveisDeAmbiente(dir), PI_TIMING: "1", FABRIQUINHA_SONDA: prompt },
+      env,
+      windowsVerbatimArguments,
       input: "",
       encoding: "utf8",
       timeout: 30_000,
@@ -65,18 +75,20 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
 
 test("a consulta do condutor, sem ferramentas, roda sem as credenciais de hospedagem e do Sonar, e devolve o que o pi respondeu", async () => {
   const credenciais = ["GH_TOKEN", "GITHUB_TOKEN", "AZURE_DEVOPS_EXT_PAT", "SYSTEM_ACCESSTOKEN", "SONAR_TOKEN"];
-  const piQueImprimeOAmbiente = join(dir, "pi-ambiente");
-  writeFileSync(
-    piQueImprimeOAmbiente,
-    '#!/usr/bin/env node\nprocess.stdout.write(Object.keys(process.env).join("\\n"));\n',
+  const piQueImprimeOAmbiente = instalarProgramaFalsoEmNode(
+    dir,
+    "pi-ambiente",
+    'process.stdout.write(Object.keys(process.env).join("\\n"));',
   );
-  chmodSync(piQueImprimeOAmbiente, 0o755);
   const antes = { ...process.env };
   for (const nome of credenciais) process.env[nome] = "segredo";
-  process.env.FABRIQUINHA_PI = piQueImprimeOAmbiente;
+  process.env.FABRIQUINHA_PI = rodandoNoWindows ? `${piQueImprimeOAmbiente}.cmd` : piQueImprimeOAmbiente;
   try {
     const nomes = (await new MotorDasSessoes().consultar("oi", undefined, 30_000))?.saida.split("\n") ?? [];
-    assert.ok(nomes.includes("PATH"), "a consulta devolve o texto do pi");
+    assert.ok(
+      nomes.some((nome) => nome.toUpperCase() === "PATH"),
+      "a consulta devolve o texto do pi",
+    );
     for (const nome of credenciais) assert.ok(!nomes.includes(nome), nome);
   } finally {
     for (const nome of credenciais) Reflect.deleteProperty(process.env, nome);

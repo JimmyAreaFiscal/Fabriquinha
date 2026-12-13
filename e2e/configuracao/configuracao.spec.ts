@@ -1,6 +1,7 @@
 import type { TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
+import { rodandoNoWindows } from "../../apoio-testes/rodando_no_windows.ts";
 import { join } from "node:path";
 import { inserirAmbienteAlocado, liberarAmbiente } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -463,8 +464,11 @@ test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem le
 }, info: TestInfo) => {
   const repo = clone(fabriquinha.raiz);
   const pastaSemLeitura = join(fabriquinha.raiz, "fechada");
-  mkdirSync(pastaSemLeitura);
-  chmodSync(pastaSemLeitura, 0o000);
+  const comPastaSemLeitura = !rodandoNoWindows;
+  if (comPastaSemLeitura) {
+    mkdirSync(pastaSemLeitura);
+    chmodSync(pastaSemLeitura, 0o000);
+  }
   try {
     await pagina.goto(`${fabriquinha.base}/config?novo`);
     const campoDaRaizGit = pagina.getByLabel("Caminho do repositório");
@@ -475,22 +479,22 @@ test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem le
     await expect(caixa).toBeVisible();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));
     await expect(caixa.getByRole("button", { name: "loja git" })).toBeVisible();
-    await expect(caixa.getByRole("button", { name: "fechada inacessível" })).toBeVisible();
+    if (comPastaSemLeitura) await expect(caixa.getByRole("button", { name: "fechada inacessível" })).toBeVisible();
     await fotografar(pagina, info, "navegador-de-pastas");
 
-    // CA-5: a pasta sem leitura avisa e a caixa segue usável pela pasta pai.
-    await caixa.getByRole("button", { name: "fechada inacessível" }).click();
-    await expect(caixa.getByRole("alert")).toHaveText("Pasta inacessível: sem permissão de leitura.");
-    await caixa.getByRole("button", { name: "↑ Pasta pai" }).click();
-    await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));
+    if (comPastaSemLeitura) {
+      await caixa.getByRole("button", { name: "fechada inacessível" }).click();
+      await expect(caixa.getByRole("alert")).toHaveText("Pasta inacessível: sem permissão de leitura.");
+      await caixa.getByRole("button", { name: "↑ Pasta pai" }).click();
+      await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));
+    }
 
-    // CA-3: entrar no repositório e escolher fecha a caixa e põe o caminho absoluto no campo.
     await caixa.getByRole("button", { name: "loja git" }).click();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(repo);
     await caixa.getByRole("button", { name: "Escolher esta pasta" }).click();
     await expect(caixa).toBeHidden();
     await expect(campoDaRaizGit).toHaveValue(repo);
   } finally {
-    chmodSync(pastaSemLeitura, 0o755);
+    if (comPastaSemLeitura) chmodSync(pastaSemLeitura, 0o755);
   }
 });

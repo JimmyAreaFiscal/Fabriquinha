@@ -8,7 +8,7 @@ import {
   liberacaoDasDemandas,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import {
-  chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -17,7 +17,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -50,6 +50,8 @@ import type { Ambiente } from "../instancia_descartavel.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { carregarSessoesDoContexto, motorDoBanco } from "../../apoio-testes/sessoes_de_teste.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 
 /** Execuções por etapa e quantas ao mesmo tempo: git e worktree são caros, então uma onda só, de 5 simultâneas. */
 export const EXECUCOES = 5;
@@ -113,11 +115,20 @@ export default async () => {
   if (existsSync(join(dir, "escreve"))) appendFileSync("feature.txt", "linha\\n");
 };
 `;
-const GH = `#!/bin/sh
-d=$PWD
-while [ ! -f "$d/hospedagem.json" ]; do d=$(dirname "$d"); [ "$d" = / ] && exit 1; done
-FALSO_HOSPEDAGEM="$d/hospedagem.json" exec "$d/bin/gh" "$@"
-`;
+const GH = `const { existsSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const { dirname, join } = require("node:path");
+let pasta = process.cwd();
+while (!existsSync(join(pasta, "hospedagem.json"))) {
+  const pai = dirname(pasta);
+  if (pai === pasta) process.exit(1);
+  pasta = pai;
+}
+const resultado = spawnSync(process.execPath, [join(pasta, "bin", "gh"), ...process.argv.slice(2)], {
+  stdio: "inherit",
+  env: { ...process.env, FALSO_HOSPEDAGEM: join(pasta, "hospedagem.json") },
+});
+process.exit(resultado.status ?? 1);`;
 
 /** Prepara o processo: git, pi e `gh` isolados da máquina (como integracao/apoio.ts) e o pi falso com o agente comum. */
 function prepararProcesso(amb: Ambiente): void {
@@ -129,9 +140,8 @@ function prepararProcesso(amb: Ambiente): void {
   process.env.PI_CODING_AGENT_DIR = join(raiz, "pi-agent");
   process.env.GH_TOKEN = "token-do-servico";
   mkdirSync(join(raiz, "gh"));
-  writeFileSync(join(raiz, "gh", "gh"), GH);
-  chmodSync(join(raiz, "gh", "gh"), 0o755);
-  process.env.PATH = `${join(raiz, "gh")}:${process.env.PATH ?? ""}`;
+  instalarProgramaFalsoEmNode(join(raiz, "gh"), "gh", GH);
+  process.env.PATH = `${join(raiz, "gh")}${delimiter}${process.env.PATH ?? ""}`;
   writeFileSync(join(raiz, "agente.mjs"), AGENTE);
   piFalsoInstalado = instalarPiFalso(raiz).roteirizar([{ agente: join(raiz, "agente.mjs") }]);
   ligarGestaoDeAmbientesNosModulos();
@@ -159,8 +169,8 @@ async function criarCenario() {
     hospedagem: "github",
     chave_sonarqube: "loja",
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const path = process.env.PATH;
@@ -492,15 +502,19 @@ const ETAPAS: Record<string, Preparar> = {
   },
 };
 
-/** Os pids cujo diretório de trabalho está dentro de `dir`: o pi falso que ficou de pé. */
+/**
+ * Os pids cujo diretório de trabalho está dentro de `dir`: o pi falso que ficou de pé. Só o Linux (`/proc`) os enumera;
+ * onde não há `/proc` a lista sai vazia e a sobra de processos não é detectada.
+ */
 function processosEm(dir: string): number[] {
+  if (!existsSync("/proc/self/stat")) return [];
   return readdirSync("/proc")
     .filter((p) => /^\d+$/.test(p))
     .filter((p) => {
       try {
         return readlinkSync(`/proc/${p}/cwd`).startsWith(dir);
       } catch {
-        return false; // saiu entre a listagem e a leitura
+        return false;
       }
     })
     .map(Number);

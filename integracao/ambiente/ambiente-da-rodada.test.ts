@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
-import { chmodSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-import { once } from "node:events";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import {
   AmbienteFalso,
   espiarProcessosForaDoAmbiente,
@@ -16,38 +12,13 @@ import { Projeto } from "../../src/modulos/demandas/publico.ts";
 import { abrirPortao, agente, demandaEmExecucao, encerrar, pi, rodadaDe, revisar } from "../apoio-execucao.ts";
 import { caminhoDaWorktreeRodada } from "../../apoio-testes/repositorio_de_teste.ts";
 import { base, ciclo, criarCenario, demanda } from "../apoio.ts";
-import { ghFalso } from "../falsos.ts";
+import { ghFalso, instalarSonarFalso } from "../falsos.ts";
 import { gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
+import { plataformaDoSistema } from "../../src/shared/infra/plataforma/plataforma.ts";
 
 ghFalso(base);
-
-const bin = join(base, "bin");
-writeFileSync(
-  join(bin, "sonar-scanner"),
-  `#!/bin/sh
-for a; do case $a in -Dsonar.working.directory=*) w=\${a#*=};; esac; done
-printf 'ceTaskId=AX1\\n' > "$w/report-task.txt"
-`,
-);
-chmodSync(join(bin, "sonar-scanner"), 0o755);
-const servidorSonar = createServer((req, res) => {
-  const { pathname } = new URL(req.url ?? "", "http://sonar");
-  const corpo =
-    pathname === "/api/system/status"
-      ? { status: "UP" }
-      : pathname === "/api/ce/task"
-        ? { task: { status: "SUCCESS" } }
-        : { paging: { total: 0 }, issues: [] };
-  res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(corpo));
-});
-servidorSonar.listen(0, "127.0.0.1");
-await once(servidorSonar, "listening");
-process.env.SONAR_HOST_URL = `http://127.0.0.1:${String((servidorSonar.address() as AddressInfo).port)}`;
-process.env.SONAR_TOKEN = "segredo";
-after(() => {
-  servidorSonar.close();
-});
+await instalarSonarFalso(join(base, "bin"));
 
 /** O despacho que fecha o ticket com as Verificações de verdade, e não com as injetadas dos outros testes. */
 const despachoComVerificacoesReais = despachoDasEtapas({
@@ -115,7 +86,7 @@ test("CA-4: git da worktree, Preparação, Verificações e pi de cada ticket da
   const diretasDoEspaco = espiao.chamadas.filter(
     ({ programa, argumentos, cwd }) =>
       programa !== "sonar-scanner" &&
-      (programa === "/bin/sh" ||
+      (programa === plataformaDoSistema().comandoDoShell("").programa ||
         argumentos.includes("rpc") ||
         [cwd, ...argumentos].some((valor) => valor?.startsWith(pastaDasWorktrees))),
   );

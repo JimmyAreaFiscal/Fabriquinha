@@ -26,6 +26,7 @@ import { relogioDoSistema } from "../../src/shared/nucleo/relogio.ts";
 import { demandaEmExecucao, encerrar, execucoesDe, revisar, rodadaDe } from "../apoio-execucao.ts";
 import { base, ciclo, criarCenario, demanda, demandaAprovada, esperar, git, proporPlanoDoAgente } from "../apoio.ts";
 import type { Cenario } from "../apoio.ts";
+import { COM_DOCKER } from "./apoio-de-docker.ts";
 import {
   ghFalso,
   instalarSonarFalso,
@@ -36,12 +37,6 @@ import {
 
 const gh = ghFalso(base);
 await instalarSonarFalso(join(base, "bin"));
-
-const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
-};
 
 const despachoComVerificacoesReais = despachoDasEtapas({
   implementacao: { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } },

@@ -1,7 +1,9 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-11 e 12 (a rodada): revisão reprovada, PR com conflito ou check
-// falho e reprovação humana do PR. O cenário é montado pelos serviços e pelo agendador, com banco e git reais numa raiz
-// temporária, o pi e o `gh` falsos; nada passa pela web. O agente (revisor e documentador) é a parte do teste que age
-// pelo domínio enquanto o pi falso espera no portão; as verificações do ticket são o único ponto injetado.
+/**
+ * Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-11 e 12 (a rodada): revisão reprovada, PR com conflito ou check
+ * falho e reprovação humana do PR. O cenário é montado pelos serviços e pelo agendador, com banco e git reais numa raiz
+ * temporária, o pi e o `gh` falsos; nada passa pela web. O agente (revisor e documentador) é a parte do teste que age
+ * pelo domínio enquanto o pi falso espera no portão; as verificações do ticket são o único ponto injetado.
+ */
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +22,7 @@ import { registrarCorrecoesSessao } from "../../src/modulos/ciclo_de_vida/proces
 import { type RespostaAutomatica } from "../../src/modulos/sessoes/publico.ts";
 import { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { caminhoDaWorktreeRodada } from "../../apoio-testes/repositorio_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 import {
   agente,
   agora,
@@ -127,7 +130,6 @@ test("CA-SDLC-11: revisão reprovada devolve as correções ao desenvolvimento, 
   const id = await rodadaEmRevisao(c);
   const primeira = atual(c, id, "implementar");
 
-  // Reprovada: o motivo fica na decisão, a correção nasce aberta na mesma rodada e a rodada volta ao desenvolvimento.
   const reprovada = await revisar(c, id, {
     resultado: "reprovado",
     motivo: "falta tratar o caso X",
@@ -150,13 +152,11 @@ test("CA-SDLC-11: revisão reprovada devolve as correções ao desenvolvimento, 
   assert.ok(corretivo.ticket_id > reprovada);
   assert.equal(corretivo.estado, "aberto");
   assert.equal(corretivo.titulo, "Tratar o caso X");
-  // I-266.T6: o ticket corretivo é do Agente revisor; a Fabriquinha só o materializa.
   assert.deepEqual(corretivo.criado_por, {
     tipo: "agente",
     trabalho_id: execucoesDe(c, { demanda_id: id, ticket_id: reprovada }).at(-1)?.id,
   });
 
-  // I-280: a reprovação grava a versão 2 do Plano (a 1 é o aprovado), do Agente revisor, com os tickets corretivos criados.
   assert.deepEqual(
     ag.versoes_plano.map((v) => v.numero),
     [1, 2],
@@ -171,11 +171,9 @@ test("CA-SDLC-11: revisão reprovada devolve as correções ao desenvolvimento, 
     [corretivo.titulo],
   );
 
-  // A correção executa pelo agendador, como qualquer implementação, e a rodada volta à revisão com um revisor novo.
   pi.roteirizar(agenteQuePergunta);
   await ciclo(c, despacho());
   assert.equal(statusDe(c, corretivo), "concluido");
-  // I-266.T7: a resposta do Auditor automático fica registrada como Agente da execução em curso, não como Auditor.
   const execucaoDaCorrecao = execucoesDe(c, corretivo).at(-1)?.id;
   const linhaDaResposta = readFileSync(join(c.raiz, "execucoes", `E-${String(execucaoDaCorrecao)}`, "log"), "utf8")
     .split("\n")
@@ -193,7 +191,6 @@ test("CA-SDLC-11: revisão reprovada devolve as correções ao desenvolvimento, 
   assert.ok(nova.ticket_id > corretivo.ticket_id);
   assert.equal(nova.estado, "aberto");
 
-  // Nova revisão aprovada leva ao encerramento, que publica o PR da rodada com as duas implementações.
   const aprovada = await revisar(c, id, { resultado: "aprovado" });
   assert.equal(aprovada, nova.ticket_id);
   assert.equal(rodadaDe(c, id, 1)?.estado, "encerrar_rodada");
@@ -207,12 +204,10 @@ test("CA-SDLC-11: revisão reprovada devolve as correções ao desenvolvimento, 
   const worktree = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
   assert.equal(git(worktree, "log", "--format=%s", "--grep", `\\[${id}\\.T`).split("\n").length, 2);
 
-  // I-266.T6: a evidência que a própria Fabriquinha grava tem sempre o autor `fabriquinha`, nunca o da demanda.
   const evidenciasDaFabriquinha = demanda(c, id).evidencias.filter((e) => e.tipo === "execucao_testes");
   assert.ok(evidenciasDaFabriquinha.length > 0);
   for (const e of evidenciasDaFabriquinha) assert.deepEqual(e.autor, { tipo: "fabriquinha" });
 
-  // Relidas do banco, todas as autorias são Atores válidos (a transição não tem coluna de ator: vale a da decisão ou da evidência).
   const relidas = [
     ...atoresDasColunas(c, "decisao_ticket", "por"),
     ...atoresDasColunas(c, "ticket_demanda", "criado_por"),
@@ -227,17 +222,14 @@ test("os agentes da rodada recebem o que a Fabriquinha apurou: o diff e a matriz
   gh.zerar();
   const c = criarCenario(t);
   const id = await rodadaEmEncerramento(c);
-  // O revisor explica a matriz coletada antes do pi dele: cada linha e o log dela, num arquivo que ele consegue ler.
   const revisor = pi.prompts()[0]?.prompt ?? "";
-  assert.match(revisor, /## Matriz de fitness functions[\s\S]*- \*\*f\*\* \(d\): `true` saiu com código 0/);
+  assert.match(revisor, /## Matriz de fitness functions/);
+  assert.ok(revisor.includes(`- **f** (d): \`${comandoQueSaiComCodigo(0)}\` saiu com código 0`));
   const [, log] = /- `f\.log`: `([^`]+)`/.exec(revisor) ?? [];
   assert.ok(log !== undefined && existsSync(log), `o log da fitness f no disco: ${String(log)}`);
-  // E confere o diff que a Fabriquinha apurou na mesma preparação: o arquivo novo, fora dos caminhos do plano.
   assert.match(revisor, /## Arquivos alterados[\s\S]*- `feature\.txt` \(A, \+1 −0\): não previsto/);
 
-  // O documentador justifica exatamente os arquivos alterados fora dos caminhos do plano, apurados na revisão, e sabe
   // que o impacto alto do relatório da demanda exige a reversão. ponytail: o relatório entra direto no agregado, porque
-  // a definição congela no envio e o apoio não o registra; é o mesmo estado que a ferramenta externa deixaria.
   comDemanda(c.banco, id, (ag) => ({
     ...ag,
     evidencias: [
@@ -280,7 +272,7 @@ test("aprovação automática ligada para o projeto: o encerramento pelo agendad
   );
 });
 
-// Commita na worktree em que o pi roda: o que a conversa da sessão de ajustes não pode deixar.
+/** Commita na worktree em que o pi roda: o que a conversa da sessão de ajustes não pode deixar. */
 const intruso = join(base, "agente-intruso.mjs");
 writeFileSync(
   intruso,
@@ -295,7 +287,6 @@ export default async () => {
 );
 
 test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo gate; reprovação humana abre conversa na hora e não muda o código", async (t) => {
-  // Check falho: a correção volta ao desenvolvimento (D05: a devolução técnica vai ao prompt) e só então há novo gate.
   const c = criarCenario(t);
   const id = await rodadaEmEncerramento(c);
   prComProblema(c, id, "check");
@@ -328,7 +319,6 @@ test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo g
   assert.equal(statusDe(c, corretivo), "concluido");
   assert.equal(rodadaDe(c, id, 1)?.estado, "revisar_rodada");
 
-  // Revista e reencerrada, com o check já verde, a rodada chega ao gate; a nota do PR (D03) fecha a rodada.
   await revisar(c, id, { resultado: "aprovado" });
   gh.mudar(1, { checks: [{ nome: "ci", estado: "aprovado" }] });
   await encerrar(c, id);
@@ -344,14 +334,12 @@ test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo g
   assert.equal(rodadaDe(c, id, 1)?.estado, "concluida");
   assert.equal(demanda(c, id).decisoes.find((d) => d.ticket_id === atual(c, id, "encerrar_rodada").ticket_id)?.nota, 4);
 
-  // Conflito do PR: mesma regra, com a correção de resolver o conflito.
   const conflitante = criarCenario(t);
   const idConflito = await rodadaEmEncerramento(conflitante);
   prComProblema(conflitante, idConflito, "conflito");
   await encerrar(conflitante, idConflito);
   corretivoAntesDoGate(conflitante, idConflito, /Resolver o conflito do PR da I-\d+\.R1/);
 
-  // Reprovação humana: com o PR limpo no gate, o Auditor reprova e a conversa abre na hora, sem esperar o agendador.
   const humana = criarCenario(t);
   const idHumana = await rodadaEmEncerramento(humana);
   gh.zerar();
@@ -390,7 +378,6 @@ test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo g
     0,
   );
 
-  // A conversa só registra correções: o que ela commitou é desfeito ao concluir, e nada é implementado nem integrado.
   const { ticket_id } = atual(humana, idHumana, "ajustar_resultado");
   comDemanda(humana.banco, idHumana, (ag) =>
     registrarCorrecoesSessao(
@@ -400,7 +387,7 @@ test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo g
       { agora: agora() },
     ),
   );
-  await concluirSessaoAjustes(modulosDoCicloDeTeste(humana.banco), ref, AUDITOR); // aguarda o fim da conversa
+  await concluirSessaoAjustes(modulosDoCicloDeTeste(humana.banco), ref, AUDITOR);
   assert.equal(rodadaDe(humana, idHumana, 1)?.estado, "implementar");
   assert.equal(atual(humana, idHumana, "implementar").estado, "aberto");
   assert.equal(ponta(branchRodada), rodadaAntes);

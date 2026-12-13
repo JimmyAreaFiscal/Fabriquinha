@@ -1,7 +1,9 @@
-// I-314, CA-1 a CA-4, no Docker de verdade: só o host renova a credencial do Claude, do pi e do Codex, e cada container
-// recebe uma cópia enxuta (o token de acesso, sem o de renovação) antes de cada comando. O container nunca grava nada que o
-// host leia: o que ele escreve na cópia dele fica nele, e nenhuma pasta de credencial é montada.
-// Pulado sem `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e baixa a imagem na primeira vez.
+/**
+ * I-314, CA-1 a CA-4, no Docker de verdade: só o host renova a credencial do Claude, do pi e do Codex, e cada container
+ * recebe uma cópia enxuta (o token de acesso, sem o de renovação) antes de cada comando. O container nunca grava nada que o
+ * host leia: o que ele escreve na cópia dele fica nele, e nenhuma pasta de credencial é montada.
+ * Pulado sem `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e baixa a imagem na primeira vez.
+ */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -14,13 +16,8 @@ import { montarGestaoDeAmbientes } from "../../src/modulos/ambiente/publico.ts";
 import { instalacaoDoPi, PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
 import { noLog } from "../../src/shared/infra/registro.ts";
 import { ConfiguracaoDoAmbiente } from "../../src/shared/nucleo/configuracao_do_ambiente.ts";
+import { COM_DOCKER } from "./apoio-de-docker.ts";
 import { raizCompartilhadaComODocker } from "../falsos.ts";
-
-const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
-};
 
 const BRANCH_BASE = "main";
 const DAQUI_A_UM_DIA = Date.now() + 24 * 60 * 60_000;
@@ -85,7 +82,6 @@ async function prepararGestaoComCredenciais(t: TestContext) {
   const configuracao = { atual: ConfiguracaoDoAmbiente.parse({}) };
   const gestao = await montarGestaoDeAmbientes({
     banco,
-    // Montada no host_local, a gestão não confere o conjunto com o docker da máquina, que pode ter os do serviço.
     configuracao: () => configuracao.atual,
     servico: {
       raiz,

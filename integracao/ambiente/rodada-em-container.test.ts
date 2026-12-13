@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer as createServidorHttp } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type AddressInfo, createServer } from "node:net";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { servir } from "../../apoio-testes/servidor_web_de_teste.ts";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
@@ -48,6 +48,8 @@ import {
   ticketDe,
 } from "../apoio-execucao.ts";
 import { base, CTX, ciclo, criarCenario, demanda, demandaAprovada, esperar, git, type Cenario } from "../apoio.ts";
+import { COM_DOCKER } from "./apoio-de-docker.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 import {
   ghFalso,
   instalarSonarFalso,
@@ -63,12 +65,6 @@ import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de
 
 const gh = ghFalso(base);
 await instalarSonarFalso(join(base, "bin"));
-
-const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
-};
 
 /** O despacho que fecha o ticket com as Verificações de verdade: testes, e2e e fitness do projeto de teste rodam no container. */
 const implementacaoComVerificacoesReais = { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } };
@@ -813,7 +809,7 @@ test(
     const tentativas = await Promise.all([
       noContainer(gitDoClone, `${fsmonitor} >> config`),
       noContainer(gitDoClone, `${receivepack} >> config`),
-      noContainer(gitDoClone, "printf '#!/bin/sh\\n' > hooks/pre-commit"),
+      noContainer(gitDoClone, "printf '#!/usr/bin/env sh\\n' > hooks/pre-commit"),
       noContainer(
         gitDoClone,
         `mkdir objects/forjado && ${fsmonitor} > objects/forjado/config && echo objects/forjado > commondir`,
@@ -960,7 +956,7 @@ test(
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
     const marca = join(c.raiz, "execucoes", "pre-push-executou");
     const escreveOHook = await ambiente.executar({
-      programa: `hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks" && mkdir -p "$hooks" && printf '#!/bin/sh\\necho executou >> ${marca}\\n' > "$hooks/pre-push" && chmod +x "$hooks/pre-push"`,
+      programa: `hooks="$(git rev-parse --path-format=absolute --git-common-dir)/hooks" && mkdir -p "$hooks" && printf '#!/usr/bin/env sh\\necho executou >> ${marca}\\n' > "$hooks/pre-push" && chmod +x "$hooks/pre-push"`,
       noShell: true,
       argumentos: [],
       cwd,
@@ -1053,14 +1049,21 @@ test(
 /** Põe na frente do PATH um `docker` que anota cada chamada em `registro` e chama o de verdade. */
 function registrarChamadasAoDocker(t: TestContext, dir: string): string {
   const registro = join(dir, "chamadas-ao-docker");
-  const docker = execFileSync("sh", ["-c", "command -v docker"], { encoding: "utf8" }).trim();
-  mkdirSync(join(dir, "docker-que-registra"), { recursive: true });
-  writeFileSync(
-    join(dir, "docker-que-registra", "docker"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${registro}'\nexec '${docker}' "$@"\n`,
-    { mode: 0o755 },
+  const pastaDoDockerQueRegistra = join(dir, "docker-que-registra");
+  mkdirSync(pastaDoDockerQueRegistra, { recursive: true });
+  instalarProgramaFalsoEmNode(
+    pastaDoDockerQueRegistra,
+    "docker",
+    `const { appendFileSync } = require("node:fs");
+const { spawnSync } = require("node:child_process");
+const { delimiter } = require("node:path");
+const argumentos = process.argv.slice(2);
+appendFileSync(${JSON.stringify(registro)}, argumentos.join(" ") + "\\n");
+const PATH = (process.env.PATH ?? "").split(delimiter).filter((pasta) => pasta !== __dirname).join(delimiter);
+const resultado = spawnSync("docker", argumentos, { stdio: "inherit", env: { ...process.env, PATH } });
+process.exit(resultado.status ?? 1);`,
   );
-  definirNoEnvDoCore(t, { PATH: `${join(dir, "docker-que-registra")}:${process.env.PATH ?? ""}` });
+  definirNoEnvDoCore(t, { PATH: `${pastaDoDockerQueRegistra}${delimiter}${process.env.PATH ?? ""}` });
   return registro;
 }
 

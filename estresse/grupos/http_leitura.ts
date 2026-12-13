@@ -15,6 +15,7 @@ import type { Ambiente } from "../instancia_descartavel.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
 import { SKILL_DE_CONTEUDO, semearSkillsDeLeitura } from "./skills_do_estresse.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 /** Uma rota HTTP medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoHttp {
@@ -56,8 +57,8 @@ async function semearProjeto(raiz: string, banco: ReturnType<typeof abrirBancoDa
     hospedagem: "github",
     chave_sonarqube: "loja",
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
 }

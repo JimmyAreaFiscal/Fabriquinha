@@ -1,5 +1,7 @@
-// O que os testes de Ambiente com o Docker de verdade repartem: o repositório com os arquivos de dependências na branch
-// base e a gestão de Ambientes em container que gera a imagem do projeto a partir deles.
+/**
+ * O que os testes de Ambiente com o Docker de verdade repartem: o repositório com os arquivos de dependências na branch
+ * base e a gestão de Ambientes em container que gera a imagem do projeto a partir deles.
+ */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -7,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
+import { rodandoNoWindows } from "../../apoio-testes/rodando_no_windows.ts";
 import { rodarGit } from "../../apoio-testes/repositorio_de_teste.ts";
 import { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { instalarDockerQueCai } from "../../apoio-testes/falsos/docker_que_cai.ts";
@@ -19,10 +22,13 @@ import { raizCompartilhadaComODocker } from "../falsos.ts";
 /** A branch de onde a imagem lê os arquivos de dependências. */
 export const BRANCH_BASE = "main";
 
+/** Os testes com o Docker de verdade só rodam no Linux, com `FABRIQUINHA_TESTE_DOCKER=1`: no Windows os sandboxes ficam desligados. */
 export const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
+  skip:
+    (rodandoNoWindows && "sandboxes não suportados no Windows") ||
+    (process.env.FABRIQUINHA_TESTE_DOCKER
+      ? false
+      : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade"),
 };
 
 /** Commita na `BRANCH_BASE` tudo o que está no repositório (criando-o na primeira vez) e publica em `origin/<BRANCH_BASE>`, de onde a imagem lê. */
@@ -62,7 +68,6 @@ export async function gestaoEmContainerQueGeraImagens(nomeDoProjeto: string) {
   const dirDoPi = join(raiz, "pi-do-auditor");
   mkdirSync(dirDoPi);
   writeFileSync(join(dirDoPi, "auth.json"), "{}");
-  // A conferência da subida só enxerga os containers do teste: a máquina pode ter os do serviço, que ela eliminaria como órfãos.
   const dockerQueCai = instalarDockerQueCai(mkdtempSync(join(tmpdir(), "docker-que-cai-")));
   const gestao = await montarGestaoDeAmbientes({
     banco,

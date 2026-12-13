@@ -1,27 +1,21 @@
-// Gera a "foto" dos prompts e das saídas do CLI que o texto da rodada I-263.R2 mexeu: `node gerar.ts <pasta-de-saída>`.
-// Usa o CLI do agente, o montador de prompt e o `publicarPRDe`.
-// Veja o LEIAME.md.
+/**
+ * Gera a "foto" dos prompts e das saídas do CLI que o texto da rodada I-263.R2 mexeu: `node gerar.ts <pasta-de-saída>`.
+ * Usa o CLI do agente, o montador de prompt e o `publicarPRDe`.
+ * Veja o LEIAME.md.
+ */
 import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import {
   type AgregadoDemanda,
   type TicketDemanda,
   CATALOGO_DE_ETAPAS,
   EtapaTicket,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 import { relogioDoSistema } from "../../src/shared/nucleo/relogio.ts";
 import {
   gravarTokenDaExecucao,
@@ -41,7 +35,6 @@ import { montarAmbientesDoServico } from "../../src/server/system/ambientes_do_s
 import { servirWeb } from "../../src/server/system/api/servidor.ts";
 import { noLog } from "../../src/shared/infra/registro.ts";
 import { publicarPRDe } from "../../apoio-testes/repositorio_de_teste.ts";
-// O harness do serviço, que a composição montaria: os prompts listam as skills que ele tem.
 import "../../apoio-testes/harness_do_teste.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 
@@ -50,7 +43,7 @@ const pastaDeSaida = resolve(process.argv[2] ?? "");
 if (!process.argv[2]) throw new Error("uso: node gerar.ts <pasta-de-saída>");
 const temporaria = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-foto-")));
 
-// O que muda a cada execução (diretório temporário, commits, horas) não é diferença de texto.
+/** O que muda a cada execução (diretório temporário, commits, horas) não é diferença de texto. */
 function normalizar(texto: string): string {
   return texto
     .replaceAll(temporaria, "<TMP>")
@@ -65,7 +58,7 @@ function gravarFoto(nome: string, texto: string): void {
   writeFileSync(destino, normalizar(texto));
 }
 
-// 1. Textos fixos: o modo de trabalhar de cada etapa e as skills.
+/** 1. Textos fixos: o modo de trabalhar de cada etapa e as skills. */
 function arquivosMarkdown(pasta: string): string[] {
   return readdirSync(join(raizDoCodigo, pasta), { recursive: true, encoding: "utf8" })
     .filter((arquivo) => arquivo.endsWith(".md"))
@@ -78,7 +71,6 @@ for (const caminho of [
   ...arquivosMarkdown("skills"),
   ...arquivosMarkdown("pacote-pi/skills"),
 ]) {
-  // A foto da base guarda os textos sob o caminho antigo (src/execucao/); só a leitura segue o caminho novo.
   const caminhoNaFotoBase = caminho.replace(
     /^src\/modulos\/ciclo_de_vida\/etapas\/nucleo\/[^/]+\//,
     "src/execucao/etapas/",
@@ -86,7 +78,7 @@ for (const caminho of [
   gravarFoto(join("textos", caminhoNaFotoBase), readFileSync(join(raizDoCodigo, caminho), "utf8"));
 }
 
-// 2. O prompt montado de cada etapa, com o contexto fixo.
+/** 2. O prompt montado de cada etapa, com o contexto fixo. */
 const agregadoDoPrompt = {
   demanda: { id: "I-206", titulo: "Busca", tipo: "problema", descricao: "A busca demora.", estado: "em_execucao" },
   tickets: [],
@@ -137,12 +129,14 @@ for (const etapa of EtapaTicket.options.filter((e) => e !== "entender_e_desenhar
   gravarFoto(join("prompts", etapa), promptDaEtapa(contexto));
 }
 
-// 3. O CLI do agente da demanda: a aula do código (HTML e recusas) e a leitura da demanda. É o cliente empacotado
-// (`npm run empacotar-cli-agente`) contra a API de um serviço de verdade sobre o banco do cenário.
+/**
+ * 3. O CLI do agente da demanda: a aula do código (HTML e recusas) e a leitura da demanda. É o cliente empacotado
+ * (`npm run empacotar-cli-agente`) contra a API de um serviço de verdade sobre o banco do cenário.
+ */
 const CLIENTE_EMPACOTADO = join(raizDoCodigo, "pacote-pi/bin/fabriquinha");
 const em = "2026-01-01T00:00:00.000Z";
 
-// O `git` do PATH do desenvolvedor, como em todos os testes do projeto.
+/** O `git` do PATH do desenvolvedor, como em todos os testes do projeto. */
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" }).trim(); // NOSONAR
 }
@@ -335,20 +329,17 @@ if (!anexoDaAula) throw new Error("a aula não gravou anexo");
 const { sha256 } = anexoDaAula;
 gravarFoto("cli/aula.html", readFileSync(join(completo.raiz, "arquivos", sha256.slice(0, 2), sha256), "utf8"));
 
-// 4. Os erros do PR criado fora da Fabriquinha, com um `gh` falso que lista um PR da branch.
+/** 4. Os erros do PR criado fora da Fabriquinha, com um `gh` falso que lista um PR da branch. */
 const pastaDoGh = join(temporaria, "bin");
 mkdirSync(pastaDoGh);
 const urlDoPR = "https://github.com/org/loja/pull/1";
 const listaDoGh = (state: string) =>
   JSON.stringify([{ number: 1, url: urlDoPR, state, body: "", baseRefName: "main", isCrossRepository: false }]);
 function instalarGh(estado: string): void {
-  const gh = join(pastaDoGh, "gh");
-  writeFileSync(gh, `#!/bin/sh\necho '${listaDoGh(estado)}'\n`);
-  chmodSync(gh, 0o755);
+  instalarProgramaFalsoEmNode(pastaDoGh, "gh", `process.stdout.write(${JSON.stringify(`${listaDoGh(estado)}\n`)});`);
 }
 
-// O `gh` falso precisa vir antes do verdadeiro; a pasta é temporária, criada e apagada por este script.
-process.env.PATH = `${pastaDoGh}:${process.env.PATH ?? ""}`; // NOSONAR
+process.env.PATH = `${pastaDoGh}${delimiter}${process.env.PATH ?? ""}`; // NOSONAR
 const errosDoPR: string[] = [];
 for (const estado of ["MERGED", "OPEN"]) {
   instalarGh(estado);

@@ -1,17 +1,20 @@
-// Apoio dos testes de ponta a ponta: cada teste sobe a sua Fabriquinha, com a raiz temporária, a porta livre que ela
-// mesma escolhe (FABRIQUINHA_PORTA=0, sem corrida entre escolher e ocupar) e o pi falso (apoio-testes/falsos/pi_falso.ts), e recebe o
-// navegador já autenticado pelo link de `web.url`, como o Auditor depois do `abrir`. O docker falso
-// (apoio-testes/falsos/docker_falso.ts) vai à frente no PATH, e o registro dele diz se o serviço chamou o docker.
+/**
+ * Apoio dos testes de ponta a ponta: cada teste sobe a sua Fabriquinha, com a raiz temporária, a porta livre que ela
+ * mesma escolhe (FABRIQUINHA_PORTA=0, sem corrida entre escolher e ocupar) e o pi falso (apoio-testes/falsos/pi_falso.ts), e recebe o
+ * navegador já autenticado pelo link de `web.url`, como o Auditor depois do `abrir`. O docker falso
+ * (apoio-testes/falsos/docker_falso.ts) vai à frente no PATH, e o registro dele diz se o serviço chamou o docker.
+ */
 import { ligarGestaoDeAmbientesNosModulos, gestaoLigadaNosModulos } from "../apoio-testes/falsos/ambiente_falso.ts";
 import { test as base, type Page, type TestInfo } from "@playwright/test";
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { delimiter, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
+import { instalarProgramaFalsoEmNode } from "../src/modulos/programa_falso_para_teste.ts";
 import { abrirBancoTemporario } from "../apoio-testes/banco/banco_temporario.ts";
 import { type DockerFalso, instalarDockerFalso } from "../apoio-testes/falsos/docker_falso.ts";
-import type { PassoPi } from "../apoio-testes/falsos/pi_falso.ts";
+import { lancadorDoPiFalso, type PassoPi } from "../apoio-testes/falsos/pi_falso.ts";
 import { abrirBancoDaFabriquinha } from "../src/server/system/banco_da_fabriquinha.ts";
 import { registrarProjeto } from "../apoio-testes/demandas_de_teste.ts";
 import { recuperarAposReinicio } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -61,28 +64,24 @@ export const test = base.extend<{
   roteiroDoPi: PassoPi[] | undefined;
 }>({
   /** O binário do pi que a Fabriquinha usa (`FABRIQUINHA_PI`); o falso, a menos que o teste troque com `test.use`. */
-  pi: [join(import.meta.dirname, "../apoio-testes/falsos/pi_falso.ts"), { option: true }],
+  pi: [lancadorDoPiFalso(), { option: true }],
   /** O roteiro do pi falso (`FALSO_PI_ROTEIRO`); sem ele vale o comportamento do e2e, escolhido pelo texto do prompt. */
   roteiroDoPi: [undefined, { option: true }],
   fabriquinha: async ({ pi, roteiroDoPi }, use) => {
-    // O serviço é quem usa o banco: aqui a raiz só nasce migrada, e fechar() a apaga no fim.
     const { raiz, banco, fechar } = abrirBancoTemporario();
     banco.close();
-    // O docker falso muda o PATH e o FALSO_DOCKER_DIR deste processo; o `finally` os devolve ao que eram.
     const { PATH: pathAnterior, FALSO_DOCKER_DIR: dockerAnterior } = process.env;
     const dockerFalso = instalarDockerFalso(join(raiz, "docker"));
-    // git e pi sem a configuração do usuário da máquina.
     const gitconfig = join(raiz, "gitconfig");
     writeFileSync(gitconfig, "[user]\n\tname = Auditor\n\temail = auditor@exemplo.com\n");
-    // gh falso, autenticado: a conferência do cadastro de projeto (F5 §2) passa sem rede, e `gh pr view` responde o
-    // estado do PR que o teste gravou com `prNoGitHub`.
     const bin = join(raiz, "bin");
     mkdirSync(bin);
-    writeFileSync(
-      join(bin, "gh"),
-      `#!/bin/sh\nif [ "$1 $2" = "pr view" ]; then cat "${join(raiz, "gh-pr.json")}"; fi\nexit 0\n`,
+    instalarProgramaFalsoEmNode(
+      bin,
+      "gh",
+      `const { readFileSync } = require("node:fs");\nif (process.argv[2] === "pr" && process.argv[3] === "view") {\n  try { process.stdout.write(readFileSync(${JSON.stringify(join(raiz, "gh-pr.json"))})); } catch { process.exitCode = 0; }\n}`,
     );
-    chmodSync(join(bin, "gh"), 0o755);
+    process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
     /** Sobe o serviço na raiz e espera o `web.url`; `stderr()` junta o que ele escreveu até agora. */
     async function subir(): Promise<{ servico: ChildProcess; link: string; stderr: () => string }> {
       let log = "";
@@ -96,20 +95,17 @@ export const test = base.extend<{
         {
           env: {
             ...process.env,
-            // O serviço sobe como o systemd o sobe, sem a execução de um agente herdada.
             FABRIQUINHA_EXECUCAO: "",
-            // Sem SonarQube, a coleta depois do pi do desenvolvimento falha o ticket; uma reprovação o devolveria ao agente.
             SONAR_HOST_URL: "",
             FABRIQUINHA_ROOT: raiz,
             FABRIQUINHA_PORTA: "0",
             FABRIQUINHA_PI: pi,
             FALSO_PI_ROTEIRO: roteiroDoPi ? JSON.stringify(roteiroDoPi) : "",
             PI_CODING_AGENT_DIR: join(raiz, "pi-agent"),
-            // O serviço nunca lê o home do usuário: copiaria o `.claude` e o `.codex` dele e renovaria as credenciais do host.
             HOME: raiz,
+            USERPROFILE: raiz,
             GIT_CONFIG_GLOBAL: gitconfig,
             GIT_CONFIG_NOSYSTEM: "1",
-            PATH: `${bin}:${process.env.PATH ?? ""}`,
           },
           stdio: ["ignore", "inherit", "pipe"],
         },
@@ -118,7 +114,6 @@ export const test = base.extend<{
         log += parte.toString();
       });
       atuais.push({ servico, stderr: () => log });
-      // O `web.url` nasce inteiro (escrito ao lado e renomeado): existir basta.
       const arquivo = join(raiz, "web.url");
       for (let i = 0; !existsSync(arquivo); i++) {
         if (servico.exitCode !== null || i > 1200) throw new Error(`a Fabriquinha não subiu:\n${log}`);

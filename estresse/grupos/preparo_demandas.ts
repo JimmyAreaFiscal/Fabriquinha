@@ -1,9 +1,11 @@
-// Preparo do estresse das rotas POST e DELETE: cada função cria, no banco da raiz temporária do ambiente, um registro só
-// para uma chamada, já no estado que a rota exige (CA-2). Roda antes de medir, então o custo fica fora do tempo medido; o
-// grupo prepara as chamadas de uma ação de uma vez e só então dispara. O pi é o falso do ambiente ($FABRIQUINHA_PI)
-// e o `gh` é o de `integracao/falsos.ts`, com o estado de cada PR no arquivo dele.
-// Não usa `integracao/apoio.ts`: ele registra hooks do node:test e mexe no process.env ao ser importado.
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+/**
+ * Preparo do estresse das rotas POST e DELETE: cada função cria, no banco da raiz temporária do ambiente, um registro só
+ * para uma chamada, já no estado que a rota exige (CA-2). Roda antes de medir, então o custo fica fora do tempo medido; o
+ * grupo prepara as chamadas de uma ação de uma vez e só então dispara. O pi é o falso do ambiente ($FABRIQUINHA_PI)
+ * e o `gh` é o de `integracao/falsos.ts`, com o estado de cada PR no arquivo dele.
+ * Não usa `integracao/apoio.ts`: ele registra hooks do node:test e mexe no process.env ao ser importado.
+ */
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgregadoDemanda } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { registrarCorrecoesSessao } from "../../src/modulos/ciclo_de_vida/processo/nucleo/transicoes/transicoes_rodada.ts";
@@ -16,6 +18,8 @@ import type { Ambiente } from "../instancia_descartavel.ts";
 import { AmbienteHostLocal } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -72,19 +76,16 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
   const git = (dir: string, ...args: string[]) =>
     exigirGit(dir, "-c", "user.name=Estresse", "-c", "user.email=estresse@exemplo.com", ...args);
 
-  // O serviço achou o `gh` da raiz (o do ambiente, que não responde nada) na frente do PATH: troca-o por um que escolhe
-  // o estado pelo número do PR (`gh pr view|merge <n>`), para as aprovações simultâneas não disputarem um JSON só.
   const hospedagem = join(amb.raiz, "hospedagem");
   ghFalso(hospedagem);
-  const wrapper = join(amb.raiz, "bin", "gh.novo");
-  writeFileSync(
-    wrapper,
-    `#!/bin/sh\nexport FALSO_HOSPEDAGEM="${hospedagem}/pr-$3.json"\n` +
-      `[ -f "$FALSO_HOSPEDAGEM" ] || export FALSO_HOSPEDAGEM="${hospedagem}/hospedagem.json"\n` +
-      `exec "${hospedagem}/bin/gh" "$@"\n`,
+  const pastaDoWrapper = join(amb.raiz, "gh-novo");
+  mkdirSync(pastaDoWrapper);
+  instalarProgramaFalsoEmNode(
+    pastaDoWrapper,
+    "gh",
+    `const { existsSync } = require("node:fs");\nconst { spawnSync } = require("node:child_process");\nconst hospedagemDoPR = ${JSON.stringify(hospedagem)} + "/pr-" + process.argv[4] + ".json";\nconst FALSO_HOSPEDAGEM = existsSync(hospedagemDoPR) ? hospedagemDoPR : ${JSON.stringify(join(hospedagem, "hospedagem.json"))};\nconst resultado = spawnSync(process.execPath, [${JSON.stringify(join(hospedagem, "bin", "gh"))}, ...process.argv.slice(2)], {\n  stdio: "inherit",\n  env: { ...process.env, FALSO_HOSPEDAGEM },\n});\nprocess.exit(resultado.status ?? 1);`,
   );
-  chmodSync(wrapper, 0o755);
-  renameSync(wrapper, join(amb.raiz, "bin", "gh"));
+  for (const arquivo of ["gh", "gh.cmd"]) renameSync(join(pastaDoWrapper, arquivo), join(amb.raiz, "bin", arquivo));
   let numeroDoPR = 0;
   const abrirPR = (head: string, base: string): number => {
     const id = ++numeroDoPR;
@@ -127,8 +128,8 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
       hospedagem: "github",
       etapas: [],
       verificacoes: {
-        fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+        fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
       },
     });
   }
@@ -270,7 +271,6 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
     async rodadaComPR() {
       const id = novoId();
       const dir = await worktrees(id);
-      // O commit da rodada vai ao origin junto com a branch da demanda: o merge do PR é entre as duas.
       await git(dir, "commit", "-q", "--allow-empty", "-m", "rodada 1");
       const head = (await git(dir, "rev-parse", "HEAD")).trim();
       await git(principal.raiz_git, "push", "-q", "origin", `fabriquinha/${id}`, `fabriquinha/${id}-1`);
@@ -308,7 +308,6 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
         ticket("", 3, "ajustar_resultado", "em_execucao", { rodada_id: 1 }),
       ]);
       abrirSessao(id, 3, false);
-      // O marco que a reprovação do PR grava: as duas pontas que a conclusão restaura.
       const marco = {
         rodada: { branch: `fabriquinha/${id}-1`, sha: (await git(dir, "rev-parse", "HEAD")).trim() },
         demanda: { branch: `fabriquinha/${id}`, sha: (await git(dir, "rev-parse", `fabriquinha/${id}`)).trim() },

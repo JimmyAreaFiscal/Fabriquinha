@@ -16,6 +16,7 @@ import { comDemanda } from "../src/modulos/ciclo_de_vida/processo/armazenamento/
 import { gravarAgregadoPronto } from "../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { expect, type Fabriquinha } from "./apoio.ts";
 import { gravarProjeto } from "../apoio-testes/demandas_de_teste.ts";
+import { comandoQueSaiComCodigo } from "../src/modulos/comandos_de_shell_para_teste.ts";
 
 const em = "2026-10-11T12:00:00.000Z";
 
@@ -311,8 +312,8 @@ function configurarProjeto(banco: ReturnType<typeof abrirBancoDaFabriquinha>, ra
       raiz_git: join(raiz, "loja"),
       hospedagem: "github",
       verificacoes: {
-        fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+        fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
       },
     }),
   );
@@ -463,8 +464,8 @@ export function semearPlanejamentoComPi(raiz: string, descricao: string): void {
       raiz_git: repo,
       hospedagem: "github",
       verificacoes: {
-        fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+        fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+        linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
       },
     }),
   );

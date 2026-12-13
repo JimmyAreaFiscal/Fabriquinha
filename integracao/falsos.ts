@@ -1,5 +1,7 @@
-// Falso da suíte de integração do SDLC: a hospedagem (`gh` na frente do PATH, com o estado dos PRs num JSON). O pi falso
-// é o de `apoio-testes/falsos/pi_falso.ts`. Combinado com a I-244: quem precisa de mais, acrescenta aqui.
+/**
+ * Falso da suíte de integração do SDLC: a hospedagem (`gh` na frente do PATH, com o estado dos PRs num JSON). O pi falso
+ * é o de `apoio-testes/falsos/pi_falso.ts`. Combinado com a I-244: quem precisa de mais, acrescenta aqui.
+ */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
@@ -8,6 +10,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, type TestContext } from "node:test";
+import { instalarProgramaFalsoEmNode } from "../src/modulos/programa_falso_para_teste.ts";
 import { hospedagemFalsa } from "../apoio-testes/falsos/hospedagem_falsa.ts";
 import { instalarDockerQueCai } from "../apoio-testes/falsos/docker_que_cai.ts";
 import { type GestaoDeAmbientes, montarGestaoDeAmbientes } from "../src/modulos/ambiente/publico.ts";
@@ -56,7 +59,7 @@ function instalarPiFalsoNoContainer(raiz: string): InstalacaoDoHarness {
   const executavel = join(pasta, "pi");
   writeFileSync(
     executavel,
-    `#!/bin/sh
+    `#!/usr/bin/env sh
 pasta=$(git rev-parse --path-format=absolute --git-common-dir)/objects/pi-falso || exit 1
 FALSO_PI_ROTEIRO="$pasta/pi-roteiro.json" FALSO_PI_REGISTRO="$pasta/pi-registro.jsonl" exec node ${pasta}/pi_falso.ts "$@"
 `,
@@ -101,8 +104,6 @@ export function projetoDeTesteEmContainer(c: Cenario): void {
 export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaDaApi = 1) {
   writeFileSync(join(dirDoPiDoAuditor(), "auth.json"), "{}");
   const instalacaoDoPi = instalarPiFalsoNoContainer(c.raiz);
-  // A conferência da subida elimina como órfão o container que o banco do teste não conhece: o docker que cai só deixa
-  // a listagem mostrar os do cenário, e os do serviço que roda na máquina ficam de fora.
   const dockerQueCai = instalarDockerQueCai(mkdtempSync(join(tmpdir(), "docker-que-cai-")));
   salvarConfiguracaoDoAmbiente(c.banco, {
     tipo: "container",
@@ -114,10 +115,8 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
     minimo_do_conjunto: 0,
   });
   const montadas: GestaoDeAmbientes[] = [];
-  // Os containers que o cenário criou: o teste elimina só os dele, e não os do serviço, mesmo depois de o cenário fechar o banco.
   const containersDoCenario = new Set<string>();
   const montarGestao = async (): Promise<GestaoDeAmbientes> => {
-    // A API do agente não sobe nestes testes: o agente falso fala com o core pelo que o teste faz por ele.
     const montada = await montarGestaoDeAmbientes({
       banco: c.banco,
       configuracao: () => configuracaoDoAmbiente(c.banco),
@@ -187,13 +186,14 @@ export function raizCompartilhadaComODocker(): string {
 
 /** O `sonar-scanner` falso (na frente do PATH, em `bin`) e o SonarQube falso: o scanner informa a tarefa e o servidor não acusa issue. */
 export async function instalarSonarFalso(bin: string): Promise<void> {
-  writeFileSync(
-    join(bin, "sonar-scanner"),
-    `#!/bin/sh
-for a; do case $a in -Dsonar.working.directory=*) w=\${a#*=};; esac; done
-printf 'ceTaskId=AX1\\n' > "$w/report-task.txt"
-`,
-    { mode: 0o755 },
+  instalarProgramaFalsoEmNode(
+    bin,
+    "sonar-scanner",
+    `const { writeFileSync } = require("node:fs");
+const { join } = require("node:path");
+const prefixo = "-Dsonar.working.directory=";
+const argumento = process.argv.find((a) => a.startsWith(prefixo));
+writeFileSync(join(argumento.slice(prefixo.length), "report-task.txt"), "ceTaskId=AX1\\n");`,
   );
   const servidor = createServer((req, res) => {
     const pathname = (req.url ?? "").split("?")[0];

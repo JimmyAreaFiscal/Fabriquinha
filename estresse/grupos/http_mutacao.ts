@@ -6,7 +6,7 @@
  * conferidos (CA-2, CA-4). O pi é o falso do ambiente ($FABRIQUINHA_PI): nenhuma rota aqui inicia o `pi` real (CA-6).
  */
 import { Buffer } from "node:buffer";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { ROTAS } from "../../src/server/system/api/servidor.ts";
 import { configuracaoDoAmbiente } from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
@@ -14,6 +14,7 @@ import { inserirAmbienteAlocado, liberarAmbiente, listarAmbientes } from "../../
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { carregarDemanda, configuracao } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { caminhoDaWorktreeRodada, exigirGit } from "../../apoio-testes/repositorio_de_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 import { instalarDockerFalso } from "../../apoio-testes/falsos/docker_falso.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { CHAMADAS } from "../medir.ts";
@@ -21,6 +22,7 @@ import { criarPreparo } from "./preparo_demandas.ts";
 import { buscarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 import { conteudoDeSkill, instalarSkillDeConteudo } from "./skills_do_estresse.ts";
 import { buscarPersona, criarPersona } from "../../src/modulos/sessoes/publico.ts";
+import { comandoQueSaiComCodigo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
 
 /** Uma rota POST, PATCH ou DELETE medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
 export interface AcaoMutacao {
@@ -85,16 +87,13 @@ function conferir(esperado: unknown, atual: unknown, oQue: string): void {
 /** Semeia o ambiente e devolve uma ação por rota POST, PATCH e DELETE. O orçamento de cada uma fica ao lado dela. */
 export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
   const preparo = await criarPreparo(amb);
-  const gh = join(amb.raiz, "bin", "gh");
-  writeFileSync(
-    gh,
-    readFileSync(gh, "utf8").replace(/\n/, () => '\n[ "$1" = auth ] && exit 0\n'),
-  );
   const dockerDir = join(amb.raiz, "docker-falso");
   const dockerFalso = instalarDockerFalso(dockerDir);
-  const docker = join(amb.raiz, "bin", "docker");
-  writeFileSync(docker, `#!/bin/sh\nFALSO_DOCKER_DIR='${dockerDir}' exec '${join(dockerDir, "bin", "docker")}' "$@"\n`);
-  chmodSync(docker, 0o755);
+  instalarProgramaFalsoEmNode(
+    join(amb.raiz, "bin"),
+    "docker",
+    `const { spawnSync } = require("node:child_process");\nconst resultado = spawnSync(${JSON.stringify(join(dockerDir, "bin", "docker"))}, process.argv.slice(2), {\n  stdio: "inherit",\n  env: { ...process.env, FALSO_DOCKER_DIR: ${JSON.stringify(dockerDir)} },\n});\nprocess.exit(resultado.status ?? 1);`,
+  );
   const banco = abrirBancoDaFabriquinha(amb.raiz);
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 100000").run();
 
@@ -380,8 +379,8 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
           raiz_git: raizDe(nome),
           hospedagem: "github",
           verificacoes: {
-            fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-            linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+            fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+            linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
           },
         },
         status: 200,
