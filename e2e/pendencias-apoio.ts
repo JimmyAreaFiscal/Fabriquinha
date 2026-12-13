@@ -55,9 +55,9 @@ export function aparenciaDe(item: string): AparenciaEsperada {
 
 /** O token de cor do estilo.css que cada cor da Pendência usa. */
 export const TOKEN_DA_COR: Readonly<Record<CorDaPendencia, string>> = {
-  verde: "--closed",
-  amarela: "--open",
-  vermelha: "--danger",
+  verde: "--ok-texto",
+  amarela: "--aguarda-texto",
+  vermelha: "--perigo",
 };
 
 /** O valor do token no tema aplicado, no formato que o navegador devolve para `color` (rgb). */

@@ -152,6 +152,27 @@ test(
   },
 );
 
+test(
+  "I-376 CA-3: o agente no container lê o anexo da demanda na cópia da pasta da execução, sem <raiz>/arquivos montada",
+  COM_DOCKER,
+  async (t) => {
+    const { c, pi } = await cenarioEmContainer(t);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    pi.roteirizar([
+      {
+        escreve: { "feature.txt": "linha\n" },
+        shell: 'cat "$FABRIQUINHA_SAIDA"/../anexos/* > "$FABRIQUINHA_SAIDA/leitura-do-anexo.txt"',
+        uso: null,
+      },
+    ]);
+    await ciclo(c, despachoComVerificacoesReais);
+    const [execucao] = execucoesDe(c, ticketDe(c, id, 1));
+    assert.ok(execucao);
+    const { dir } = pastasDoProcesso(c.raiz, execucao.id);
+    assert.equal(readFileSync(join(dir, "saida", "leitura-do-anexo.txt"), "utf8"), "<!doctype html><p>x</p>");
+  },
+);
+
 /** O Ambiente do container que o conjunto alocou ao Espaço `dono` (por exemplo `I-1.R1`). */
 function ambienteAlocadoPara(c: Cenario, dono: string) {
   const [linha] = c.banco.prepare("SELECT id FROM ambiente WHERE alocado_para = ?").all(dono) as { id: string }[];

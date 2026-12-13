@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
   resolverConfiguracaoAgente,
@@ -34,7 +34,7 @@ import {
   type PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { lerArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { copiarArquivosParaPasta } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
@@ -143,29 +143,6 @@ function commitsDosTickets({ repositorio, ag }: Conducao): ContextoDoPrompt["com
   return new Map(commits.map((commit) => [commit.ticket_id, commit.sha] as const));
 }
 
-/**
- * O caminho no host que o agente lê do anexo: uma cópia descomprimida em `saida/anexos/<nome>` da execução
- * (com o prefixo do SHA-256 se outro anexo já tomou o nome).
- */
-function caminhoParaOAgenteLer(
-  banco: DatabaseSync,
-  dir: string,
-  { nome, sha256 }: { nome: string; sha256: string },
-  copiasPorSha256: Map<string, string>,
-): string {
-  const jaCopiado = copiasPorSha256.get(sha256);
-  if (jaCopiado !== undefined) return jaCopiado;
-  const pasta = join(dir, "saida", "anexos");
-  mkdirSync(pasta, { recursive: true });
-  const nomeNaPasta = [...copiasPorSha256.values()].includes(join(pasta, basename(nome)))
-    ? `${sha256.slice(0, 8)}-${basename(nome)}`
-    : basename(nome);
-  const copia = join(pasta, nomeNaPasta);
-  writeFileSync(copia, lerArquivo(banco, sha256));
-  copiasPorSha256.set(sha256, copia);
-  return copia;
-}
-
 /** O Espaço, o prompt e o lançamento do agente do ticket, na execução que Sessões abriu. */
 async function prepararOAgente(
   c: Conducao,
@@ -184,10 +161,18 @@ async function prepararOAgente(
     etapa: c.ticket.etapa,
   });
   const { pasta: worktree, ambiente, ag } = await espacoPreparadoDoTicket(c, log);
+  const anexos = anexosDaDemanda(c.banco, c.ref.demanda_id);
+  const pastaDosAnexos = join(dir, "anexos");
+  const anexosAusentes = new Set(
+    copiarArquivosParaPasta(
+      c.banco,
+      pastaDosAnexos,
+      anexos.map((a) => a.sha256),
+    ),
+  );
   const logsCopiadosParaAExecucao = opcoes.retomada ? copiarLogsDaDevolucaoParaExecucao(raiz, c.ref, dir) : [];
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
-  const copiasDosAnexos = new Map<string, string>();
   const personaDoAuditor = encontrado(
     buscarPersona(c.banco, projeto.persona_auditor_automatico),
     `a persona ${String(projeto.persona_auditor_automatico)} do Auditor automático não existe`,
@@ -214,9 +199,9 @@ async function prepararOAgente(
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
       commitsDosTickets: commitsDosTickets(c),
-      anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
+      anexos: anexos.map((a) => ({
         ...a,
-        caminho: caminhoNoAmbiente(caminhoParaOAgenteLer(c.banco, dir, a, copiasDosAnexos)),
+        caminho: anexosAusentes.has(a.sha256) ? null : caminhoNoAmbiente(join(pastaDosAnexos, a.sha256)),
       })),
     });
   return {

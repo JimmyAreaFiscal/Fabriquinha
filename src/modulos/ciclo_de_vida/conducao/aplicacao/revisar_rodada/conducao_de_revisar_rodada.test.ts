@@ -1,4 +1,3 @@
-// Condução do revisar_rodada com pi falso e git real temporário (concluir, reprovar, falhar).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -59,7 +58,6 @@ test("o pi roda na worktree da rodada, com a fitness gravada antes, e sem decis�
 
 test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
   const { banco, piFalso } = await cenarioRevisao();
-  // O pi falso decide pelo cliente empacotado, que fala com a API sobre o mesmo banco.
   const { porta } = await servir(abrirBancoDaFabriquinha(raizDo(banco)));
   motorDoBanco(banco).urlDaApi = `http://127.0.0.1:${String(porta)}`;
   piFalso.roteirizar([

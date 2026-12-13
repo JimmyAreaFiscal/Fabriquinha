@@ -22,25 +22,35 @@ test("a sessão de ajustes pergunta, o Auditor responde no chat e o agente segue
   semearPrDaRodada(fabriquinha.raiz);
   await abrirOChatDaSessaoDeAjustes(pagina, fabriquinha, "pergunte perguntar");
 
-  const barra = pagina.locator(".estado-sessao");
-  await expect(barra.getByRole("link", { name: "I-215" })).toHaveAttribute("href", "/demandas/I-215");
-  await expect(barra).toContainText("I-215.T2");
-  await expect(barra).toContainText("Sessão em aberto · interativa");
-  await expect(barra.locator(".modelo")).toHaveText("claude-bridge / claude-sonnet-5-5");
-  await expect(barra.getByRole("link", { name: "log" })).toHaveCount(0);
-  await expect(barra.getByRole("button", { name: "Conversar sobre" })).toHaveCount(0);
+  const topo = pagina.locator(".topo-da-sessao");
+  await expect(topo.getByRole("link", { name: "I-215 · I-215.T2" })).toHaveAttribute("href", "/demandas/I-215");
+  await expect(topo.getByRole("link", { name: "Abrir a demanda" })).toHaveAttribute("href", "/demandas/I-215");
+  await expect(topo.getByRole("heading", { level: 1 })).toHaveText("Sessão em aberto");
+  await expect(pagina.getByRole("link", { name: "log" })).toHaveCount(0);
+  await expect(pagina.getByRole("button", { name: "Conversar sobre" })).toHaveCount(0);
 
-  await expect(barra.locator(".pill")).toHaveText("aguarda você · diálogo");
-  const dialogo = pagina.locator("form.dialogo-ext");
-  await expect(dialogo).toContainText("Qual ordem os cupons devem ter?");
-  await dialogo.getByRole("button", { name: "Validade mais próxima" }).click();
+  const detalhes = pagina.getByRole("complementary", { name: "Detalhes da sessão" });
+  const botaoDosDetalhes = topo.getByRole("button", { name: "Detalhes da sessão" });
+  await expect(detalhes).toBeHidden();
+  await botaoDosDetalhes.click();
+  await expect(botaoDosDetalhes).toHaveAttribute("aria-expanded", "true");
+  await expect(detalhes).toContainText("interativa");
+  await expect(detalhes.locator(".modelo")).toHaveText("claude-bridge / claude-sonnet-5-5");
+  await expect(detalhes).toContainText("I-215.R1");
+  await botaoDosDetalhes.click();
+  await expect(detalhes).toBeHidden();
+
+  await expect(topo.locator(".pill")).toHaveText("aguarda você · diálogo");
   const conversa = pagina.locator("[data-conversa]");
+  await expect(conversa.locator(".pergunta-do-agente").last()).toHaveText("Qual ordem os cupons devem ter?");
+  const dialogo = pagina.locator("form.dialogo-ext");
+  await dialogo.getByRole("button", { name: "Validade mais próxima" }).click();
   await expect(conversa.locator(".msg.agente").last()).toHaveText(
     'Resposta do diálogo: {"value":"Validade mais próxima"}',
   );
   await expect(dialogo).toHaveCount(0);
 
-  await expect(barra.locator(".pill")).toHaveText("aguarda você · conversa");
+  await expect(topo.locator(".pill")).toHaveText("aguarda você · conversa");
   const envio = pagina.getByRole("textbox", { name: "Mensagem" });
   await expect(pagina.getByRole("button", { name: /Anexar histórico|Concluir sessão/ })).toHaveCount(0);
   await envio.fill("   ");
@@ -55,7 +65,7 @@ test("a sessão de ajustes pergunta, o Auditor responde no chat e o agente segue
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await semRolagemHorizontal(pagina)).toBe(true);
-    await expect(barra).toBeVisible();
+    await expect(topo).toBeVisible();
     await expect(envio).toBeVisible();
     await fotografar(pagina, info, `chat-demanda-${String(largura)}`);
   }
@@ -66,13 +76,14 @@ test("abortar a execução em andamento e exportar o histórico em Markdown", as
   semearPlanejamentoComPi(fabriquinha.raiz, "[ao vivo]");
   await abrirOChatDoPlanejamento(pagina, fabriquinha);
 
-  const barra = pagina.locator(".estado-sessao");
-  await expect(barra.locator(".pill")).toHaveText("rodando");
-  await pagina.getByRole("button", { name: "Abortar" }).click();
-  await expect(barra.locator(".pill")).not.toHaveText("rodando");
+  const topo = pagina.locator(".topo-da-sessao");
+  await expect(topo.locator(".pill")).toHaveText("rodando");
+  await pagina.getByRole("button", { name: "Abortar o agente" }).click();
+  await expect(topo.locator(".pill")).not.toHaveText("rodando");
 
   const baixado = pagina.waitForEvent("download");
-  await barra.getByRole("link", { name: "Exportar" }).click();
+  await topo.getByRole("button", { name: "Detalhes da sessão" }).click();
+  await pagina.getByRole("link", { name: "Exportar a conversa" }).click();
   const download = await baixado;
   expect(download.suggestedFilename()).toBe("historico-I-230.T1.md");
   const markdown = readFileSync(await download.path(), "utf8");
@@ -98,10 +109,10 @@ test("abortar uma implementação autônoma tira a barra de «rodando» sem reca
   }).toPass();
   await ticket.getByRole("link", { name: "chat →" }).click();
 
-  const barra = pagina.locator(".estado-sessao");
-  await expect(barra.locator(".pill")).toHaveText("rodando");
-  await pagina.getByRole("button", { name: "Abortar" }).click();
-  await expect(barra.locator(".pill")).toHaveText("aguarda você · falha");
+  const topo = pagina.locator(".topo-da-sessao");
+  await expect(topo.locator(".pill")).toHaveText("rodando");
+  await pagina.getByRole("button", { name: "Abortar o agente" }).click();
+  await expect(topo.locator(".pill")).toHaveText("aguarda você · falha");
 });
 
 const demandaDoItem = (item: string): string => /^I-\d+/.exec(item)?.[0] ?? item;
@@ -162,8 +173,10 @@ test("I-275: o chat de cada demanda do cenário mostra as Pendências dela, com 
   }
 
   await pagina.goto(`${fabriquinha.base}/sessions/sessao-I-301`);
-  await expect(pagina.locator(".estado-sessao .pill")).toHaveText("terminada");
+  await expect(pagina.locator(".topo-da-sessao .pill")).toHaveText("terminada");
+  await expect(pagina.locator(".aviso-da-sessao")).toHaveText("Sessão terminada. A conversa fica só para leitura.");
+  await expect(pagina.getByRole("textbox", { name: "Mensagem" })).toHaveCount(0);
   await expect(pagina.locator("body")).not.toContainText("gate da demanda");
   await pagina.goto(`${fabriquinha.base}/sessions/sessao-I-302`);
-  await expect(pagina.locator(".estado-sessao .pill")).toHaveText("aguarda você · falha");
+  await expect(pagina.locator(".topo-da-sessao .pill")).toHaveText("aguarda você · falha");
 });

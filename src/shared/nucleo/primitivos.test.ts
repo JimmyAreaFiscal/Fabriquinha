@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { z } from "zod";
-import { Id, Instante, Markdown, Motivo, Slug, Titulo } from "./primitivos.ts";
+import { Id, Instante, Markdown, Motivo, porUnidadeDeCodigo, Slug, Titulo } from "./primitivos.ts";
 
 const aceita = (schema: z.ZodType, ...valores: unknown[]) => {
   for (const v of valores) assert.ok(schema.safeParse(v).success, `deveria aceitar ${JSON.stringify(v)}`);
@@ -42,4 +42,10 @@ test("Motivo tem de 1 a 2.000 caracteres sem contar espaço nas pontas", () => {
 test("Slug é minúsculo, com dígitos e hífen, até 64 caracteres", () => {
   aceita(Slug, "fabriquinha", "a", "0-projeto-2", "a".repeat(64));
   recusa(Slug, "", "-inicio", "Maiuscula", "com espaco", "com_sublinhado", "a".repeat(65));
+});
+
+test("porUnidadeDeCodigo ordena como o sort() sem argumento, pela unidade de código UTF-16", () => {
+  const textos = ["b", "B", "á", "a", "a", "Z"];
+  assert.deepEqual(textos.toSorted(porUnidadeDeCodigo), textos.toSorted());
+  assert.equal(porUnidadeDeCodigo("a", "a"), 0);
 });

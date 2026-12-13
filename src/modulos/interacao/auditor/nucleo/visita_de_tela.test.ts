@@ -18,13 +18,6 @@ test("a página global com projeto ou demanda é recusada", () => {
   assert.match(String(problema("configuracao", undefined, "I-1")), /global/);
 });
 
-test("as páginas de skills e de personas são globais e valem sem projeto", () => {
-  for (const pagina of ["skills", "personas", "persona"] as const) {
-    assert.equal(problema(pagina), undefined);
-    assert.match(String(problema(pagina, "loja")), /global/);
-  }
-});
-
 test("a página de demanda sem demanda e a de projeto sem projeto são recusadas", () => {
   assert.match(String(problema("demanda", "loja")), /precisa da demanda/);
   assert.match(String(problema("sdlc")), /precisa do projeto/);
