@@ -16,6 +16,7 @@ import {
   nomeValidoDoArquivoDaMemoria,
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
+  type ArquivoAtualDaMemoria,
   type VersaoDaMemoria,
 } from "../nucleo/memoria.ts";
 
@@ -131,9 +132,11 @@ export function reverterArquivoDaMemoria(
 
 /** Os arquivos da memória da persona na versão atual, por nome, sem os apagados. */
 /** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
-export function listarMemoriaDaPersona(banco: DatabaseSync, personaId: number): VersaoDaMemoria[] {
+export function listarMemoriaDaPersona(banco: DatabaseSync, personaId: number): ArquivoAtualDaMemoria[] {
   recusarPersonaInexistente(banco, personaId);
-  return listarVersoesAtuaisDaMemoria(banco, personaId).filter(({ conteudo }) => conteudo !== undefined);
+  return listarVersoesAtuaisDaMemoria(banco, personaId).filter(
+    (versao): versao is ArquivoAtualDaMemoria => versao.conteudo !== undefined,
+  );
 }
 
 /** A versão atual do arquivo, ou ErroDeInexistente se ele não existe ou foi apagado. */

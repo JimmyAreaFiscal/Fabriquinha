@@ -49,7 +49,7 @@ import {
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
+import { criarArquivoDaMemoria, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { criarRepositorioDeTeste } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { interromperExecucaoDemanda, iniciarExecucaoDemanda } from "./execucao_demanda.ts";
 import {
@@ -296,6 +296,60 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
     ["claude-bridge", "claude-sonnet-5-5", "high"],
   );
+});
+
+test("a execução da persona recebe memoria/ e a seção Sua memória; sem memória, nem pasta nem seção; a triagem leva a memória inteira", async (t) => {
+  const cobertura = process.env.NODE_V8_COVERAGE;
+  delete process.env.NODE_V8_COVERAGE;
+  t.after(() => {
+    if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
+  });
+  const etapas = [{ etapa: "implementar", persona_id: 1 }];
+  const sem = await cenario({ etapas });
+  const executadaSem = iniciarExecucaoDemanda(modulosDoCicloDeTeste(sem.banco), ref(2), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  });
+  await executadaSem.fim;
+  const pastaSem = pastasDoProcesso(sem.c.raiz, executadaSem.id).dir;
+  assert.equal(existsSync(join(pastaSem, "memoria")), false);
+  assert.doesNotMatch(readFileSync(join(pastaSem, "prompt.md"), "utf8"), /Sua memória/);
+
+  const { banco, c, piFalso, registro } = await cenario({ etapas });
+  criarArquivoDaMemoria(banco, 1, "testes.md", "# Testes\n- uma regra", "2026-10-01T12:00:00.000Z");
+  piFalso.roteirizar([
+    {
+      ...PASSO_PI,
+      termina: "nunca",
+      eventos: [
+        {
+          type: "tool_execution_start",
+          toolCallId: "p1",
+          toolName: "perguntar",
+          args: { question: "Corrijo o Sonar?", options: [{ label: "Sim" }, { label: "Não" }] },
+        },
+        {
+          type: "extension_ui_request",
+          id: "d1",
+          method: "select",
+          title: "Corrijo o Sonar?",
+          options: ["Sim", "Não"],
+        },
+      ],
+    },
+    { chamadaUnica: { saida: { decisao: "responder", resposta: "Sim", justificativa: "Sonar se corrige" } } },
+  ]);
+  const { id, fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  });
+  await fim;
+  const { dir } = pastasDoProcesso(c.raiz, id);
+  assert.equal(readFileSync(join(dir, "memoria", "testes.md"), "utf8"), "# Testes\n- uma regra");
+  const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
+  assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- testes\.md — # Testes\n/);
+  const triagem = registro().find((r) => r.evento === "chamada_unica");
+  assert.match(String(triagem?.argv?.at(-1)), /### testes\.md\n\n# Testes\n- uma regra/);
 });
 
 test("a pergunta do agente autônomo passa pelo Auditor automático com o modelo da execução, e a resposta volta ao agente", async (t) => {

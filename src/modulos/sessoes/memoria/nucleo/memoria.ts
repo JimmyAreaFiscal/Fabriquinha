@@ -24,6 +24,9 @@ export interface VersaoDaMemoria {
   em: string;
 }
 
+/** A versão atual de um arquivo que existe: o conteúdo sempre está presente. */
+export type ArquivoAtualDaMemoria = VersaoDaMemoria & { conteudo: string };
+
 /** O `nome` do arquivo, ou ErroDeRegra (400) se não segue o formato `[a-z0-9-]+.md`. */
 export function nomeValidoDoArquivoDaMemoria(nome: string): string {
   if (!FORMATO_DO_NOME_DO_ARQUIVO.test(nome)) {

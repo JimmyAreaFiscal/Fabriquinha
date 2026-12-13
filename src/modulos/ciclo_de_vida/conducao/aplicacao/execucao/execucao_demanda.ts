@@ -26,6 +26,8 @@ import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import {
   buscarPersona,
+  entregarMemoriaDaPersona,
+  listarMemoriaDaPersona,
   type ExecucaoAberta,
   type FalhaDaExecucao,
   type ModoTrabalho,
@@ -166,10 +168,13 @@ async function prepararOAgente(
     "aloque outra persona ao Auditor automático do projeto",
   );
   const personaDaExecucao = execucao.persona_id === undefined ? undefined : buscarPersona(c.banco, execucao.persona_id);
+  const indiceDaMemoria =
+    personaDaExecucao === undefined ? [] : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir);
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
       ...(personaDaExecucao && { persona: personaDaExecucao }),
+      memoria: { pasta: caminhoNoAmbiente(join(dir, "memoria")), indice: indiceDaMemoria },
       ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
@@ -209,6 +214,7 @@ async function prepararOAgente(
           modelo: personaDoAuditor.modelo,
           effort: projeto.effort_auditor_automatico ?? personaDoAuditor.effort,
           prompt_base: personaDoAuditor.prompt_base,
+          memoria: listarMemoriaDaPersona(c.banco, personaDoAuditor.id),
         },
         { ticket: formatarTicketRef(c.ref), etapa: c.ticket.etapa, demanda: c.ag.demanda.titulo },
         pergunta,
