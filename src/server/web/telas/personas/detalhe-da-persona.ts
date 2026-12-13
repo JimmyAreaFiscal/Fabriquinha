@@ -54,6 +54,7 @@ const ICONE_DE_ARQUIVO =
 const ROTULO_DA_ORIGEM: Record<ListaDaMemoriaDaPersona[number]["origem"], string> = {
   usuario: "usuário",
   reversao: "reversão",
+  reprocessamento: "reprocessamento",
 };
 
 /** A primeira linha com texto do arquivo, sem as marcas de título do Markdown. */

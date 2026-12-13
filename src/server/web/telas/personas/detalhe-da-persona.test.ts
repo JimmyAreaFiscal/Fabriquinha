@@ -59,6 +59,7 @@ const dadosDaPersona: DadosDaPersona = {
       em: "2026-12-10T12:30:00.000Z",
     },
     { persona_id: 1, arquivo: "vazio.md", versao: 3, origem: "reversao", em: "2026-12-10T12:30:00.000Z" },
+    { persona_id: 1, arquivo: "commits.md", versao: 4, origem: "reprocessamento", em: "2026-12-11T12:30:00.000Z" },
   ],
   projetos: [
     {
@@ -110,6 +111,7 @@ test("a memória lista cada arquivo com a primeira linha, a versão e a origem",
   assert.match(html, /Arquivos por tema, entregues em toda execução desta persona/);
   assert.match(texto(html), /testes\.md Testes &#60;rápidos&#62; versão 2 · usuário/);
   assert.match(html, /<span class="resumo-do-arquivo"><\/span><span class="versao-do-arquivo">versão 3 · reversão/);
+  assert.match(html, /versão 4 · reprocessamento/);
 });
 
 test("sem arquivo na memória, a aba diz que não há", () => {
