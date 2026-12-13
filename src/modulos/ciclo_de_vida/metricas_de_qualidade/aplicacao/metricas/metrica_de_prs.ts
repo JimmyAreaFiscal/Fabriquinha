@@ -2,7 +2,7 @@
 import { evidenciasDoTipoDasDemandas } from "../../../evidencias/publico.ts";
 import { etapaDoPapel } from "../../../etapas/publico.ts";
 import { decisoesEmLote } from "../../../processo/publico.ts";
-import { noPeriodo } from "../../nucleo/metrica.ts";
+import { noPeriodo, porUnidadeDeCodigo } from "../../nucleo/metrica.ts";
 import { MetricaDoSdlc } from "../calculo_de_metrica.ts";
 import { type EscopoDosFatos, ticketsCitados } from "../leitura_dos_fatos.ts";
 
@@ -31,7 +31,7 @@ export class MetricaDePrs extends MetricaDoSdlc<"prs", FatosDosPrs, { abertos: n
       .map(([rodada, daRodada]) => ({
         rodada,
         demanda_id: (daRodada[0] as { demanda_id: string }).demanda_id,
-        em: (daRodada.map((pr) => pr.em).toSorted() as [string])[0],
+        em: (daRodada.map((pr) => pr.em).toSorted(porUnidadeDeCodigo) as [string])[0],
       }))
       .filter(({ em }) => noPeriodo(em, escopo.periodo));
     const demandasComPr = [...new Set(abertosNoRecorte.map(({ demanda_id }) => demanda_id))];

@@ -2,7 +2,7 @@
 // (comparacao-sdlc-implementacao.md §8).
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { planosDasDemandas } from "../../../planejamento/publico.ts";
-import { noPeriodo } from "../../nucleo/metrica.ts";
+import { noPeriodo, porUnidadeDeCodigo } from "../../nucleo/metrica.ts";
 import { MetricaPorEtapa } from "../calculo_de_metrica.ts";
 import { type EscopoDosFatos, lerCommitsDoEscopo, ticketsCitados } from "../leitura_dos_fatos.ts";
 
@@ -94,9 +94,12 @@ export class MetricaDeConformidade extends MetricaPorEtapa<
       porRodada.set(chave, rodada);
     }
     const rodadas = [...porRodada.keys()]
-      .sort()
+      .sort(porUnidadeDeCodigo)
       .map((chave) => encontrado(porRodada.get(chave), `a rodada ${chave} sumiu`, "leia as chaves do próprio mapa"))
-      .map((rodada) => ({ ...rodada, ultimoCommit: (rodada.instantes.toSorted().reverse() as [string])[0] }))
+      .map((rodada) => ({
+        ...rodada,
+        ultimoCommit: (rodada.instantes.toSorted(porUnidadeDeCodigo).reverse() as [string])[0],
+      }))
       .filter(({ ultimoCommit }) => noPeriodo(ultimoCommit, escopo.periodo));
     const planos = planosDasDemandas(escopo.banco, [...new Set(rodadas.map((rodada) => rodada.demandaId))]);
     return {

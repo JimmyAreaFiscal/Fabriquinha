@@ -20,6 +20,9 @@ const sha256DoTexto = (conteudo: Buffer | string): string => createHash("sha256"
 const ehErroDeArquivoInexistente = (erro: unknown): boolean =>
   erro instanceof Error && "code" in erro && (erro.code === "ENOENT" || erro.code === "ENOTDIR");
 
+/** Ordena como o `sort()` sem argumento, pela unidade de código UTF-16, mas com a comparação explícita. */
+const porUnidadeDeCodigo = (a: string, b: string): number => Number(a > b) - Number(a < b);
+
 async function listarArquivosDaSkill(pasta: string, prefixo = ""): Promise<string[]> {
   const entradas = await readdir(join(pasta, prefixo), { withFileTypes: true });
   const encontrados = await Promise.all(
@@ -31,7 +34,7 @@ async function listarArquivosDaSkill(pasta: string, prefixo = ""): Promise<strin
         return entrada.isFile() ? [caminhoRelativo] : [];
       }),
   );
-  return encontrados.flat().sort();
+  return encontrados.flat().sort(porUnidadeDeCodigo);
 }
 
 async function exigirPastaExistente(caminho: string): Promise<void> {

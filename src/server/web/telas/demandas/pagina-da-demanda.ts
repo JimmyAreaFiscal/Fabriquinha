@@ -134,7 +134,7 @@ function progresso(p: Pagina): string {
  */
 function resumoDaDescricao(descricao: string): string {
   const linhas = descricao.split("\n");
-  const titulo = linhas.findIndex((linha) => /^#{1,6}\s*problema\s*:?\s*$/i.test(linha.trim()));
+  const titulo = linhas.findIndex((linha) => /^#{1,6}\s*problema(\s*:)?$/i.test(linha.trim()));
   if (titulo !== -1) {
     const fim = linhas.findIndex((linha, i) => i > titulo && /^#{1,6}\s/.test(linha.trim()));
     const secao = linhas
