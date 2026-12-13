@@ -8,7 +8,7 @@ import { ZodError } from "zod";
 import type { DatabaseSync } from "node:sqlite";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeInexistente, ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { Projeto } from "../nucleo/projeto.ts";
 import { cursorDaBase } from "../../../../../apoio-testes/repositorio_de_teste.ts";
@@ -214,7 +214,6 @@ test("a preparação do cadastro é gravada em comando_preparacao_projeto, a tab
     { ordem: 2, comando: "uv sync" },
   ]);
   assert.deepEqual(buscarProjeto(banco, "fabriquinha")?.verificacoes.preparacao, ["uv venv .venv", "uv sync"]);
-  // A recusa reverte a transação inteira: a preparação fica a de antes.
   recusa(
     () =>
       registrarProjeto(banco, {
@@ -410,7 +409,6 @@ test("removerProjeto apaga o projeto e tudo dele, no banco e no disco, e deixa o
   const simuladasDemo = simuladas(banco, "demo");
   const simuladasOutro = simuladas(banco, "outro");
   assert.equal(simuladasDemo.length + simuladasOutro.length, 2);
-  // A demanda do outro projeto que depende de uma do removido perde a dependência.
   banco.prepare("INSERT INTO dependencia_demanda VALUES (?, ?)").run(`I-${String(outro[0])}`, `I-${String(demo[0])}`);
 
   const { projeto: removido, avisos } = await removerProjetoComOQueDependeDele(
@@ -443,6 +441,21 @@ test("removerProjeto apaga o projeto e tudo dele, no banco e no disco, e deixa o
   banco.close();
 });
 
+test("removerProjeto apaga também o órfão comprimido e preserva o comprimido que outro projeto usa", async () => {
+  const banco = novoBanco();
+  const orfao = "d".repeat(64);
+  popular(banco, "outro", "e".repeat(64));
+  popular(banco, "demo", orfao);
+  for (const sha of [orfao, SHA_COMPARTILHADO]) {
+    rmSync(caminhoArquivo(banco, sha));
+    writeFileSync(caminhoArquivoComprimido(banco, sha), "z");
+  }
+  await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, orfao)), false);
+  assert.equal(existsSync(caminhoArquivoComprimido(banco, SHA_COMPARTILHADO)), true);
+  banco.close();
+});
+
 test("removerProjeto não apaga o arquivo que um anexo de outro projeto ainda usa", async () => {
   const banco = novoBanco();
   popular(banco, "demo", "f".repeat(64));
@@ -456,7 +469,6 @@ test("removerProjeto não apaga o arquivo que um anexo de outro projeto ainda us
   banco.close();
 });
 
-// O repositório do exemplo não existe no disco, então o `git worktree prune` das worktrees sempre avisa.
 const semAvisoDoGit = (avisos: string[]) => avisos.filter((aviso) => !aviso.startsWith("git -C "));
 
 const recusaAsync = async (trabalho: () => Promise<unknown>, tipo: typeof ErroDeRegra, mensagem: string) => {
@@ -560,7 +572,7 @@ test("removerProjeto: falha ao apagar no disco vira aviso e não desfaz o banco"
   const banco = novoBanco();
   const raiz = raizDo(banco);
   popular(banco, "demo", "f".repeat(64));
-  chmodSync(join(raiz, "execucoes"), 0o500); // sem escrita: não dá para apagar E-n dentro dela
+  chmodSync(join(raiz, "execucoes"), 0o500);
   try {
     const { avisos } = await removerProjetoComOQueDependeDele(
       banco,
@@ -668,20 +680,17 @@ test("removerProjeto apaga as tabelas da demanda do projeto sem erro de chave es
   popularDemanda(banco, "outro", "I-9001");
   const antes = contagensDemanda(banco);
   popularDemanda(banco, "demo", "I-9101");
-  // demanda do outro projeto que depende da do projeto removido, e a linha de commit posterior dela sobre o ticket do removido
   banco.exec(`
     INSERT INTO dependencia_demanda VALUES ('I-9001', 'I-9101');
     INSERT INTO avaliacao_demanda VALUES ('I-9001av', 'I-9101');
   `);
   await removerProjetoComOQueDependeDele(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), "demo");
-  banco.exec("DELETE FROM dependencia_demanda WHERE depende_demanda_id = 'I-9101'"); // não existe mais: já tem de ter saído
+  banco.exec("DELETE FROM dependencia_demanda WHERE depende_demanda_id = 'I-9101'");
   assert.deepEqual(contagensDemanda(banco), antes);
   assert.equal(existsSync(caminhoArquivo(banco, "9101".padStart(64, "9"))), false);
   banco.close();
 });
 
-// Cadastro e edição pelo formulário: um clone com remoto de cara GitHub (o acesso desviado para um bare no disco), gh e
-// pi falsos. realpath: a conferência do F5 compara o caminho do repositório literalmente, e o tmpdir pode ser um symlink.
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
@@ -783,7 +792,6 @@ test("editarProjetoDoFormulario confere a persona, preserva o cadastro na recusa
   const cursor = cursorDaBase(banco, "loja");
   git(repo, "commit", "-q", "--allow-empty", "-m", "outro");
 
-  // O modelo que o pi não lista: erro no campo da etapa, e nada muda.
   await assert.rejects(
     editarProjetoDoFormulario(
       banco,
@@ -803,7 +811,6 @@ test("editarProjetoDoFormulario confere a persona, preserva o cadastro na recusa
   assert.deepEqual(buscarProjeto(banco, "loja")?.verificacoes.preparacao, []);
   assert.equal(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "planejar")?.persona_id, 2);
 
-  // Com o pi quebrado: o igual ao gravado salva sem chamá-lo; o trocado é rejeitado.
   const editado = await editarProjetoDoFormulario(
     banco,
     {

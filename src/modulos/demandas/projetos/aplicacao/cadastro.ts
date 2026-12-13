@@ -6,7 +6,7 @@
 import { readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { caminhoArquivo } from "../../../../shared/armazenamento/arquivos.ts";
+import { caminhoArquivo, caminhoArquivoComprimido } from "../../../../shared/armazenamento/arquivos.ts";
 import { escrever, raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { ErroDeRegra, ErroExterno, mensagem } from "../../../../shared/nucleo/erros.ts";
@@ -229,7 +229,7 @@ export async function removerProjeto(
     ...simuladas.map((id) => apagar(pastaDaExecucaoSimulada(raiz, id))),
     ...arquivosDeSessao.map((arquivo) => apagar(join(dirSessoes, arquivo))),
     ...sessoes.map((conversa) => apagar(join(dirSessoes, conversa))),
-    ...orfaos.map((sha) => apagar(caminhoArquivo(banco, sha))),
+    ...orfaos.flatMap((sha) => [apagar(caminhoArquivo(banco, sha)), apagar(caminhoArquivoComprimido(banco, sha))]),
   ]);
   avisos.push(...(await removerWorktrees()));
   return { projeto: removido, avisos };
