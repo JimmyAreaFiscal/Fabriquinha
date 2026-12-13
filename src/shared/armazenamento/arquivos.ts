@@ -1,6 +1,18 @@
-// Arquivos guardados por conteúdo (F2 §5): `arquivos/<2 primeiros hex>/<sha256>`, imutáveis.
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readSync, rmSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  linkSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../nucleo/erros.ts";
@@ -14,6 +26,34 @@ export function caminhoArquivo(banco: DatabaseSync, sha256: string): string {
     throw new ErroDeRegra(`${sha256} não é um SHA-256`, "use o sha256 gravado em evidencia_arquivo");
   }
   return join(raizDo(banco), "arquivos", sha256.slice(0, 2), sha256);
+}
+
+/**
+ * Copia cada conteúdo guardado para `<pasta>/<sha256>`, uma vez só por hash (anexos iguais viram um arquivo). Usa clone
+ * copy-on-write quando o sistema de arquivos permite e cópia comum nos outros casos. A cópia passa por um temporário e
+ * `rename`, então um arquivo já presente é sempre completo e a retomada o reaproveita. Devolve os sha256 ausentes do
+ * armazenamento, sem lançar erro por eles.
+ */
+export function copiarArquivosParaPasta(banco: DatabaseSync, pasta: string, sha256s: readonly string[]): string[] {
+  mkdirSync(pasta, { recursive: true });
+  const ausentes: string[] = [];
+  for (const sha256 of new Set(sha256s)) {
+    const origem = caminhoArquivo(banco, sha256);
+    if (!existsSync(origem)) {
+      ausentes.push(sha256);
+      continue;
+    }
+    const destino = join(pasta, sha256);
+    if (existsSync(destino)) continue;
+    const temporario = join(pasta, `.tmp-${randomUUID()}`);
+    try {
+      copyFileSync(origem, temporario, constants.COPYFILE_FICLONE);
+      renameSync(temporario, destino);
+    } finally {
+      rmSync(temporario, { force: true });
+    }
+  }
+  return ausentes;
 }
 
 function sincronizarDiretorio(diretorio: string): void {

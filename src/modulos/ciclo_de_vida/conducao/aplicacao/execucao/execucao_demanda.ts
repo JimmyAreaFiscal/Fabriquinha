@@ -29,7 +29,7 @@ import type {
   PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { caminhoArquivo } from "../../../../../shared/armazenamento/arquivos.ts";
+import { copiarArquivosParaPasta } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
@@ -129,6 +129,15 @@ async function prepararOAgente(
   });
   const espaco = espacoDoTicket(c.ag, c.ticket, projeto, raiz);
   const { pasta: worktree, ambiente } = await espacoPreparadoDoTicket(c, espaco, log);
+  const anexos = anexosDaDemanda(c.banco, c.ref.demanda_id);
+  const pastaDosAnexos = join(dir, "anexos");
+  const anexosAusentes = new Set(
+    copiarArquivosParaPasta(
+      c.banco,
+      pastaDosAnexos,
+      anexos.map((a) => a.sha256),
+    ),
+  );
   ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const prompt =
@@ -146,9 +155,9 @@ async function prepararOAgente(
           perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
         }),
       commitsDosTickets: commitsDosTickets(c),
-      anexos: anexosDaDemanda(c.banco, c.ref.demanda_id).map((a) => ({
+      anexos: anexos.map((a) => ({
         ...a,
-        caminho: caminhoNoAmbiente(caminhoArquivo(c.banco, a.sha256)),
+        caminho: anexosAusentes.has(a.sha256) ? null : caminhoNoAmbiente(join(pastaDosAnexos, a.sha256)),
       })),
     });
   return {

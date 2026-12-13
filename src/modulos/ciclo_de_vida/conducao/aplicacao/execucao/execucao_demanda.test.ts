@@ -31,6 +31,7 @@ import {
   type FalhaDaTentativa,
   falhaInterrompidaPeloAuditor,
 } from "../../../etapas/publico.ts";
+import { guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import {
@@ -1131,7 +1132,7 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
       "INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('manual', 'I-1', 'desenho_solucao', ?, ?)",
     )
     .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
-  const sha = "bb".repeat(32);
+  const { sha256: sha } = guardarBytes(banco, Buffer.from("abc"));
   banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', 1, 'manual.txt', ?, 'text/plain', 3)").run(sha);
   const noAmbiente = (caminhoNoHost: string): string =>
     caminhoNoHost.replace(c.raiz, join(c.raiz, "..", basename(c.raiz)));
@@ -1148,9 +1149,73 @@ test("I-287: o prompt leva worktree, saída e anexos pelo caminho que o Ambiente
     const worktree = join(c.raiz, "worktrees", "loja", "I-1", "demanda");
     assert.ok(prompt.includes(`Worktree (diretório de trabalho): ${noAmbiente(worktree)}`));
     assert.ok(prompt.includes(`: ${noAmbiente(join(pastasDoProcesso(c.raiz, id).dir, "saida"))}`));
-    assert.ok(prompt.includes(`\`${noAmbiente(join(c.raiz, "arquivos", sha.slice(0, 2), sha))}\``));
+    const copia = join(pastasDoProcesso(c.raiz, id).dir, "anexos", sha);
+    assert.ok(prompt.includes(`\`${noAmbiente(copia)}\``));
+    assert.ok(!prompt.includes(join(c.raiz, "arquivos")));
+    assert.equal(readFileSync(copia, "utf8"), "abc");
     assert.ok(!prompt.includes("fabriquinha.db"));
   } finally {
     ligarGestaoDeAmbientesNosModulos();
   }
+});
+
+function gravarAnexoDoDesenho(banco: DatabaseSync, ordem: number, nome: string, sha256: string): void {
+  banco.prepare("INSERT INTO arquivo_evidencia VALUES ('manual', ?, ?, ?, 'text/plain', 3)").run(ordem, nome, sha256);
+}
+
+async function executarEPromptDoTicket3(banco: DatabaseSync, raiz: string) {
+  const { id, fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3), {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+    iniciarEmSessaoNova: true,
+  });
+  await fim;
+  const { dir } = pastasDoProcesso(raiz, id);
+  return { dir, prompt: readFileSync(join(dir, "prompt.md"), "utf8") };
+}
+
+function gravarDesenhoDaDemanda(banco: DatabaseSync): void {
+  banco
+    .prepare(
+      "INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('manual', 'I-1', 'desenho_solucao', ?, ?)",
+    )
+    .run(JSON.stringify({ resumo: "r", arquivosPrevistos: [], foraDeEscopo: [] }), em);
+}
+
+test("I-376 CA-2, CA-4, CA-6: anexos iguais viram uma cópia só na pasta da execução e o prompt aponta para ela", async () => {
+  const { c, banco } = await cenario();
+  gravarDesenhoDaDemanda(banco);
+  const { sha256 } = guardarBytes(banco, Buffer.from("abc"));
+  gravarAnexoDoDesenho(banco, 1, "um.html", sha256);
+  gravarAnexoDoDesenho(banco, 2, "dois.html", sha256);
+  const { dir, prompt } = await executarEPromptDoTicket3(banco, c.raiz);
+  const copia = join(dir, "anexos", sha256);
+  assert.deepEqual(readdirSync(join(dir, "anexos")), [sha256]);
+  assert.equal(readFileSync(copia, "utf8"), "abc");
+  assert.ok(prompt.includes(`- \`um.html\`: \`${copia}\``));
+  assert.ok(prompt.includes(`- \`dois.html\`: \`${copia}\``));
+  assert.ok(!prompt.includes(join(c.raiz, "arquivos")));
+});
+
+test("I-376 CA-5: a nova execução do ticket leva também os anexos gravados depois da anterior", async () => {
+  const { c, banco } = await cenario();
+  gravarDesenhoDaDemanda(banco);
+  const primeiro = guardarBytes(banco, Buffer.from("um"));
+  gravarAnexoDoDesenho(banco, 1, "um.html", primeiro.sha256);
+  await executarEPromptDoTicket3(banco, c.raiz);
+  const segundo = guardarBytes(banco, Buffer.from("dois"));
+  gravarAnexoDoDesenho(banco, 2, "dois.html", segundo.sha256);
+  const { dir } = await executarEPromptDoTicket3(banco, c.raiz);
+  assert.deepEqual(readdirSync(join(dir, "anexos")).sort(), [primeiro.sha256, segundo.sha256].sort());
+});
+
+test("I-376 CA-7: anexo ausente do armazenamento não derruba a execução e o prompt o marca como ausente", async () => {
+  const { c, banco } = await cenario();
+  gravarDesenhoDaDemanda(banco);
+  const sha256 = "cc".repeat(32);
+  gravarAnexoDoDesenho(banco, 1, "sumiu.html", sha256);
+  const { dir, prompt } = await executarEPromptDoTicket3(banco, c.raiz);
+  assert.ok(prompt.includes("- `sumiu.html`: (arquivo ausente do armazenamento)"));
+  assert.ok(!prompt.includes(sha256));
+  assert.equal(existsSync(join(dir, "anexos", sha256)), false);
 });
