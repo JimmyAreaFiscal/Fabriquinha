@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,12 +11,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { conferirProjeto, hospedagemDoRemoto } from "./conferencia_do_projeto.ts";
+import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
-const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-cadastro-")));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
@@ -30,16 +30,16 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 const bin = join(base, "bin");
 const log = join(base, "chamadas.log");
 mkdirSync(bin);
-const falso = (nome: string, corpo: string) => {
-  writeFileSync(join(bin, nome), `#!/bin/sh\necho "${nome} $*" >> "${log}"\n${corpo}\n`);
-  chmodSync(join(bin, nome), 0o755);
+const falso = (nome: string, corpoEmNode: string) => {
+  const registraChamada = `import { appendFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nappendFileSync(${JSON.stringify(log)}, ${JSON.stringify(nome)} + " " + args.join(" ") + "\\n");`;
+  instalarProgramaFalsoEmNode(bin, nome, `${registraChamada}\n${corpoEmNode}`);
 };
-falso("gh", 'exit "${FALSO_GH:-0}"');
+falso("gh", "process.exit(Number(process.env.FALSO_GH ?? 0));");
 falso(
   "az",
-  'case "$1" in account) exit "${FALSO_AZ_CONTA:-0}" ;; extension) exit "${FALSO_AZ_EXTENSAO:-0}" ;; esac\nexit 99',
+  'if (args[0] === "account") process.exit(Number(process.env.FALSO_AZ_CONTA ?? 0));\nif (args[0] === "extension") process.exit(Number(process.env.FALSO_AZ_EXTENSAO ?? 0));\nprocess.exit(99);',
 );
-process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
 const chamadas = () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
 beforeEach(() => {
   rmSync(log, { force: true });
@@ -115,7 +115,7 @@ test("projeto no Azure DevOps confere a conta e a extensão do az", async () => 
 test("1: recusa caminho que não é literalmente a raiz: barra no fim, symlink, subpasta", async () => {
   const repo = clone();
   const atalho = join(base, "atalho");
-  symlinkSync(repo, atalho);
+  symlinkSync(repo, atalho, "junction");
   mkdirSync(join(repo, "sub"));
   for (const caminho of [`${repo}/`, atalho, join(repo, "sub")]) {
     await recusa({ raiz_git: caminho }, `${caminho} não é a raiz do repositório git (informe a raiz, ${repo})`);
@@ -126,15 +126,20 @@ test("1: recusa caminho que não é literalmente a raiz: barra no fim, symlink, 
 test("1: a saída do git é normalizada, como o C:/x/repo do Windows; o caminho informado continua literal", async () => {
   const repo = clone();
   const binDoGitFalso = mkdtempSync(join(base, "git-falso-"));
-  const gitFalso = join(binDoGitFalso, "git");
-  writeFileSync(
-    gitFalso,
-    `#!/bin/sh\ncase "$*" in *"rev-parse --show-toplevel"*) echo "$FALSO_TOPO"; exit 0 ;; esac\nPATH="$PATH_SEM_GIT_FALSO" exec git "$@"\n`,
+  instalarProgramaFalsoEmNode(
+    binDoGitFalso,
+    "git",
+    `import { spawnSync } from "node:child_process";
+const args = process.argv.slice(2);
+if (args.join(" ").includes("rev-parse --show-toplevel")) {
+  console.log(process.env.FALSO_TOPO);
+  process.exit(0);
+}
+process.exit(spawnSync("git", args, { stdio: "inherit", env: { ...process.env, PATH: process.env.PATH_SEM_GIT_FALSO } }).status ?? 1);`,
   );
-  chmodSync(gitFalso, 0o755);
   const pathOriginal = process.env.PATH;
   process.env.PATH_SEM_GIT_FALSO = pathOriginal;
-  process.env.PATH = `${binDoGitFalso}:${pathOriginal ?? ""}`;
+  process.env.PATH = `${binDoGitFalso}${delimiter}${pathOriginal ?? ""}`;
   try {
     process.env.FALSO_TOPO = `${repo}/sub/..`;
     assert.deepEqual(await conferirProjeto({ raiz_git: repo, branch_base: "main" }), { hospedagem: "github" });

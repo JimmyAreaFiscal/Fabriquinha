@@ -22,6 +22,24 @@ export const MARCA_DO_FIM_DA_ROLAGEM = "fabriquinha:fim-da-rolagem";
 export const ENDERECO_DOS_EVENTOS = "/api/interacao/eventos";
 
 /**
+ * A visita à página, o clique num elemento interativo dela e o fim da visita, como `POST /api/interacao/eventos` os
+ * recebe. O clique guarda só o tipo do elemento, nunca o texto.
+ */
+export type EventoDeVisitaMedido = { visita: string; projeto?: string; demanda?: string } & (
+  | { tipo: "visita_de_tela"; pagina: string }
+  | { tipo: "clique_na_visita"; elemento: "botao" | "link" | "chip" | "aba" }
+  | { tipo: "fim_da_visita" }
+);
+
+function enviar(evento: EventoDeArtefatoMedido | EventoDeVisitaMedido, navegador: Pick<Navigator, "sendBeacon">): void {
+  try {
+    navegador.sendBeacon(ENDERECO_DOS_EVENTOS, new Blob([JSON.stringify(evento)], { type: "application/json" }));
+  } catch {
+    return;
+  }
+}
+
+/**
  * Manda o evento ao servidor sem esperar e sem lançar: medir não pode impedir o artefato de abrir, nem mostrar erro. O
  * `sendBeacon` sobrevive ao fechamento da aba, que é como o Auditor deixa o visualizador.
  * Roda no navegador: módulo puro, sem imports.
@@ -31,9 +49,10 @@ export function medirArtefato(
   evento: EventoDeArtefatoMedido,
   navegador: Pick<Navigator, "sendBeacon"> = navigator,
 ): void {
-  try {
-    navegador.sendBeacon(ENDERECO_DOS_EVENTOS, new Blob([JSON.stringify(evento)], { type: "application/json" }));
-  } catch {
-    return;
-  }
+  enviar(evento, navegador);
+}
+
+/** Manda o evento de visita como `medirArtefato` manda o de artefato: sem esperar e sem lançar. */
+export function medirVisita(evento: EventoDeVisitaMedido, navegador: Pick<Navigator, "sendBeacon"> = navigator): void {
+  enviar(evento, navegador);
 }

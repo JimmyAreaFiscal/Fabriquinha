@@ -1,5 +1,3 @@
-// Encerramento final pelo agendador (CA-15 e CA-16): git real e hospedagem falsa; só o `cicloDoDespacho` conduz as
-// etapas, e o merge do PR final é do humano, que o teste faz na plataforma falsa. O agente do `resolver_conflito` é o pi falso: escreve na worktree da demanda, e a condução fecha o ticket com verificações que passaram.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -26,10 +24,12 @@ import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../apoio-t
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { liberacaoDasDemandas } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
+import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
+
 const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-agendador-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-agendador-")));
 process.env.GH_TOKEN = "token-do-servico";
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
@@ -61,8 +61,8 @@ async function cenario() {
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 3").run();
@@ -135,7 +135,11 @@ async function cenario() {
     ciclo: () => Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco))),
     ag: () => carregarDemanda(banco, D),
     /** O humano aprova e integra o PR final na plataforma. */
-    integrarComoHumano: () => execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" }),
+    integrarComoHumano: () =>
+      execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+        cwd: c.repo,
+        stdio: "pipe",
+      }),
   };
 }
 

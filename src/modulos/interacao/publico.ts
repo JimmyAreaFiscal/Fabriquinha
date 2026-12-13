@@ -1,4 +1,4 @@
-/** A fachada do domínio Interação: os eventos que medem como o Auditor responde às perguntas, conversa com os agentes e abre os artefatos. */
+/** A fachada do domínio Interação: os eventos que medem como o Auditor responde às perguntas, conversa com os agentes, abre os artefatos e usa as telas da web. */
 export {
   CLASSES_DE_ARTEFATO,
   classificarRespostaAPergunta,
@@ -8,11 +8,17 @@ export {
   type EventoDeInteracao,
   type EventoDeMensagemLivre,
   type EventoDeRespostaAPergunta,
+  type EventoDeVisita,
   gravarEventoDeInteracao,
   inicioDaMedicao,
   lerEventosDeArtefato,
   lerEventosDeInteracao,
+  lerEventosDeVisita,
+  type PaginaVisitavel,
+  PAGINAS_VISITAVEIS,
+  problemaNaVisitaDeTela,
   problemaNoEventoDeArtefato,
   TIPO_DE_ARTEFATO_PR,
+  TIPOS_DE_ELEMENTO_CLICADO,
   type TipoDeResposta,
 } from "./auditor/publico.ts";

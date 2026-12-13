@@ -1,4 +1,5 @@
-import { chmodSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, closeSync, constants, fsyncSync, openSync, readlinkSync, statSync } from "node:fs";
 import type { Plataforma } from "./plataforma.ts";
 
 const PROGRAMA_QUE_ABRE_URL = { linux: "xdg-open", darwin: "open" } as const;
@@ -22,6 +23,21 @@ export function criarPosix(sistema: keyof typeof PROGRAMA_QUE_ABRE_URL): Platafo
     },
     restringirAoUsuario: (caminho) => {
       chmodSync(caminho, statSync(caminho).isDirectory() ? 0o700 : 0o600);
+    },
+    sincronizarDiretorio(caminho) {
+      const descritor = openSync(caminho, "r");
+      try {
+        fsyncSync(descritor);
+      } finally {
+        closeSync(descritor);
+      }
+    },
+    abrirArquivoSemSeguirLink: (caminho) =>
+      openSync(caminho, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK),
+    caminhoDoArquivoAberto: (descritor) => readlinkSync(`/proc/self/fd/${String(descritor)}`),
+    criarArquivoEspecialSemEscritor(caminho) {
+      execFileSync("/usr/bin/mkfifo", [caminho]);
+      return caminho;
     },
   };
 }

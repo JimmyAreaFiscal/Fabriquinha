@@ -13,6 +13,10 @@ import { abrirFluxoSse } from "../sse.ts";
 const naoExiste = (sessao: string): ErroDeInexistente =>
   new ErroDeInexistente(`a sessão ${sessao} não existe`, "confira o endereço do chat");
 
+/** O erro do diálogo que já foi respondido ou nunca existiu na sessão: 404, sem dizer que a sessão não existe. */
+const dialogoNaoPendente = (sessao: string, idDoDialogo: string): ErroDeInexistente =>
+  new ErroDeInexistente(`o diálogo ${idDoDialogo} não está pendente na sessão ${sessao}`, "atualize o chat");
+
 /** A sessão da demanda aberta, ou 404. */
 function chatDa(
   banco: DatabaseSync,
@@ -119,7 +123,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
         lerSessaoParaMedicao(banco, cicloDeVida, sessao, relogio),
       );
       const dialogo = medicao?.dialogos.find((pendente) => pendente.id === idDoDialogo);
-      if (medicao && !dialogo) throw naoExiste(sessao);
+      if (medicao && !dialogo) throw dialogoNaoPendente(sessao, idDoDialogo);
       if (!cicloDeVida.responder(sessao, idDoDialogo, resposta)) throw naoExiste(sessao);
       if (!medicao || !dialogo?.pergunta || !("value" in resposta)) return;
       const { etapa, projeto, demanda } = medicao;

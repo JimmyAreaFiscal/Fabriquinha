@@ -1,7 +1,5 @@
-// Condução do resolver_conflito com pi falso, banco real e git real; só as verificações são injetadas (concluir, reprovar e
-// falhar na worktree da demanda).
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Despacho, situacaoDeUmaDemanda } from "../../../despacho/publico.ts";
@@ -17,6 +15,7 @@ import {
   verif,
 } from "../../../../../../apoio-testes/cenarios/cenario_de_implementacao.ts";
 import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import type { OpcoesDaImplementacao } from "../implementar/conducao_de_implementar.ts";
 import { ConducaoDeResolverConflito } from "./conducao_de_resolver_conflito.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
@@ -73,8 +72,9 @@ test("resolver_conflito com o hook reprovado é devolvido, sem commit", async ()
   const c = await cenarioDeImplementacao({ conflito: true });
   const hooks = join(c.worktree, "..", "hooks");
   mkdirSync(hooks, { recursive: true });
-  writeFileSync(join(hooks, "pre-commit"), "#!/bin/sh\necho lint quebrou\nexit 1\n");
-  chmodSync(join(hooks, "pre-commit"), 0o755);
+  const caminhoDoHook = join(hooks, "pre-commit");
+  writeFileSync(caminhoDoHook, `#!/usr/bin/env node\nconsole.log("lint quebrou"); process.exit(1);\n`);
+  plataformaDoSistema().gravarLancadoresDoCliDoAgente(caminhoDoHook);
   rodarGit(c.worktree, "config", "core.hooksPath", hooks);
   await conduzir(c, coletor(todas(true)));
   const t = c.status(RESOLVER);

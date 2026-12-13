@@ -40,10 +40,12 @@ import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do
 import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
 import { montarDemandasDoBanco } from "../../../../../server/system/banco_da_fabriquinha.ts";
 
+import { comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
+
 const ambiente = new AmbienteHostLocal();
 
 const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-demanda-")));
+const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-demanda-")));
 process.env.GH_TOKEN = "token-do-servico";
 
 const hospedagem = hospedagemFalsa(temporario);
@@ -90,8 +92,8 @@ async function cenario({
     hospedagem: "github",
     etapas: [],
     verificacoes: {
-      fitness: [{ nome: "f", comando: "true", descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
     },
   });
   const ticket = (ticket_id: number, etapa: string, st: string, extra: object = {}) => ({
@@ -198,7 +200,10 @@ async function conduzir(banco: DatabaseSync, opcoes: OpcoesDoEncerramentoDaDeman
 test("com o fluxo da conclusão que a composição liga, o pedido fica concluído junto do encerramento do processo", async () => {
   const c = await cenario();
   await conduzir(c.banco);
-  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
   const ag = await conduzir(c.banco);
   assert.equal(ag.demanda.estado, "concluida");
   assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "concluido");
@@ -208,7 +213,10 @@ const merges = () => hospedagem.chamadas().filter((x) => x.args.slice(0, 2).join
 
 /** O humano integra o PR final na plataforma; o próximo ciclo do agendador reserva o ticket e conduz o encerramento. */
 async function integrarComoHumano(c: Awaited<ReturnType<typeof cenario>>) {
-  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
   return conduzir(c.banco);
 }
 
@@ -406,7 +414,10 @@ test("PR final que o humano já integrou antes do check_final: sem esperar o con
   const c = await cenario();
   const aguardando = await conduzir(c.banco);
   assert.equal(aguardando.encerramento?.aguardando_merge_humano, true);
-  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
   hospedagem.mudar(1, { conflito: "calculando" });
   c.banco.prepare("UPDATE encerramento_demanda SET aguardando_merge_humano = 0 WHERE demanda_id = ?").run(D);
 
@@ -540,7 +551,10 @@ test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto
 test("CA-2: a limpeza que falha por arquivo travado leva o caminho e a orientação à falha registrada", async () => {
   const c = await cenario();
   await conduzir(c.banco);
-  execFileSync("gh", ["pr", "merge", "1", "--merge"], { cwd: c.repo, stdio: "pipe" });
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
   const caminhoTravado = join(c.rodada, "preso.txt");
   const erroDeArquivoTravado = new ErroDeRegra(
     `não foi possível apagar ${caminhoTravado}: EBUSY`,
