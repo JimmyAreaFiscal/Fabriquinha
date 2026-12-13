@@ -328,10 +328,11 @@ while (true) {
   const aceitos = [linkRejeitado, `${TEXTO} inocente\n`];
   if (process.platform === "win32") {
     const foraDaOrigem = `ErroDeRegra: ${join(c.worktree, "x.txt")} está fora `;
+    const sumiuNaTrocaAtomica = `ErroDeRegra: ${join(c.worktree, "x.txt")} não existe (confira o caminho do arquivo)`;
     const recusaDoSistemaDeArquivos = /^Error: (EPERM|EBUSY|EACCES|UNKNOWN):/;
     for (const desfecho of desfechos.keys()) {
       const desfechoPermitido =
-        [...aceitos, trocaDetectada].includes(desfecho) ||
+        [...aceitos, trocaDetectada, sumiuNaTrocaAtomica].includes(desfecho) ||
         desfecho.startsWith(foraDaOrigem) ||
         recusaDoSistemaDeArquivos.test(desfecho);
       assert.ok(desfechoPermitido, desfecho);

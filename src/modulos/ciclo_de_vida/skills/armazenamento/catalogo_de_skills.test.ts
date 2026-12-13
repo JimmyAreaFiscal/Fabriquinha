@@ -62,6 +62,9 @@ after(() => {
   for (const pasta of pastasTemporarias) rmSync(pasta, { recursive: true, force: true });
 });
 
+const INSTANTE_1 = "2026-01-01T10:00:00.000Z";
+const INSTANTE_2 = "2026-02-02T10:00:00.000Z";
+
 test("o catálogo lista as embutidas do pacote com o SHA-256 da pasta, e nenhuma outra, num banco recém-migrado", async () => {
   const banco = novoBanco();
   const embutidas = await lerSkillsEmbutidas();
@@ -81,6 +84,7 @@ test("o catálogo lista as embutidas do pacote com o SHA-256 da pasta, e nenhuma
     assert.match(String(skill.sha256), /^[0-9a-f]{64}$/);
     assert.equal(skill.versao, null);
     assert.equal(skill.commitCongelado, null);
+    assert.ok(skill.descricao);
   }
 });
 
@@ -121,6 +125,7 @@ test("instala skill do Git e da pasta, com o commit congelado só quando informa
 
   assert.deepEqual(lerSkillInstalada(banco, "revisao-sql"), {
     nome: "revisao-sql",
+    descricao: null,
     origem: ORIGEM_GIT,
     commitCongelado: null,
     versao: null,
@@ -152,7 +157,7 @@ test("recusa instalar nome que já existe, instalado ou embutido, e o catálogo 
     assert.throws(() => {
       instalarSkillDaPasta(banco, { nome, origem: { tipo: "pasta", caminho: "/host/x" } }, EMBUTIDAS);
     }, recusa);
-    assert.throws(() => criarSkillDeConteudo(banco, skillMdDe(nome), EMBUTIDAS), recusa);
+    assert.throws(() => criarSkillDeConteudo(banco, skillMdDe(nome), EMBUTIDAS, INSTANTE_1), recusa);
   }
 
   assert.deepEqual(listarCatalogo(banco, EMBUTIDAS), antes);
@@ -162,14 +167,15 @@ test("skill de conteúdo: nasce na versão 1, cada save diferente é uma versão
   const banco = novoBanco();
   const primeiro = skillMdDe("checklist-pr", "v1");
 
-  const criada = criarSkillDeConteudo(banco, primeiro, EMBUTIDAS);
+  const criada = criarSkillDeConteudo(banco, primeiro, EMBUTIDAS, INSTANTE_1);
 
   assert.deepEqual(criada, {
     nome: "checklist-pr",
-    versao: { versao: 1, conteudo: primeiro, sha256: sha256(primeiro) },
+    versao: { versao: 1, conteudo: primeiro, sha256: sha256(primeiro), salva_em: INSTANTE_1 },
   });
   assert.deepEqual(lerSkillInstalada(banco, "checklist-pr"), {
     nome: "checklist-pr",
+    descricao: "Use para checklist-pr.",
     origem: { tipo: "conteudo" },
     commitCongelado: null,
     versao: 1,
@@ -177,42 +183,44 @@ test("skill de conteúdo: nasce na versão 1, cada save diferente é uma versão
   });
 
   const segundo = skillMdDe("checklist-pr", "v2");
-  assert.deepEqual(salvarConteudoDaSkill(banco, "checklist-pr", segundo), {
+  assert.deepEqual(salvarConteudoDaSkill(banco, "checklist-pr", segundo, INSTANTE_2), {
     versao: 2,
     conteudo: segundo,
     sha256: sha256(segundo),
+    salva_em: INSTANTE_2,
   });
-  assert.equal(salvarConteudoDaSkill(banco, "checklist-pr", segundo).versao, 2);
+  assert.equal(salvarConteudoDaSkill(banco, "checklist-pr", segundo, "2026-03-03T10:00:00.000Z").salva_em, INSTANTE_2);
 
   assert.deepEqual(listarVersoesDoConteudo(banco, "checklist-pr"), [
-    { versao: 1, conteudo: primeiro, sha256: sha256(primeiro) },
-    { versao: 2, conteudo: segundo, sha256: sha256(segundo) },
+    { versao: 1, conteudo: primeiro, sha256: sha256(primeiro), salva_em: INSTANTE_1 },
+    { versao: 2, conteudo: segundo, sha256: sha256(segundo), salva_em: INSTANTE_2 },
   ]);
   const noCatalogo = listarCatalogo(banco, EMBUTIDAS).find(({ nome }) => nome === "checklist-pr");
   assert.ok(noCatalogo);
   assert.equal(noCatalogo.versao, 2);
+  assert.equal(noCatalogo.descricao, "Use para checklist-pr.");
   assert.equal(noCatalogo.sha256, sha256(segundo));
   assert.deepEqual(listarVersoesDoConteudo(banco, "sem-versoes"), []);
 });
 
 test("recusa SKILL.md sem name ou sem description, de outro name, ou de skill que não é de conteúdo, sem mudar a versão", () => {
   const banco = novoBanco();
-  criarSkillDeConteudo(banco, skillMdDe("checklist-pr", "v1"), EMBUTIDAS);
-  salvarConteudoDaSkill(banco, "checklist-pr", skillMdDe("checklist-pr", "v2"));
+  criarSkillDeConteudo(banco, skillMdDe("checklist-pr", "v1"), EMBUTIDAS, INSTANTE_1);
+  salvarConteudoDaSkill(banco, "checklist-pr", skillMdDe("checklist-pr", "v2"), INSTANTE_2);
   instalarSkillDoGit(banco, { nome: "revisao-sql", origem: ORIGEM_GIT, commitCongelado: null }, EMBUTIDAS);
 
-  assert.throws(() => salvarConteudoDaSkill(banco, "checklist-pr", skillMd("description: sem nome")), {
+  assert.throws(() => salvarConteudoDaSkill(banco, "checklist-pr", skillMd("description: sem nome"), INSTANTE_2), {
     name: "ErroDeRegra",
     message: "SKILL.md sem name",
   });
-  assert.throws(() => criarSkillDeConteudo(banco, skillMd("name: nova"), EMBUTIDAS), {
+  assert.throws(() => criarSkillDeConteudo(banco, skillMd("name: nova"), EMBUTIDAS, INSTANTE_1), {
     message: "SKILL.md sem description",
   });
-  assert.throws(() => salvarConteudoDaSkill(banco, "checklist-pr", skillMdDe("outra-skill")), {
+  assert.throws(() => salvarConteudoDaSkill(banco, "checklist-pr", skillMdDe("outra-skill"), INSTANTE_2), {
     name: "ErroDeRegra",
     message: "SKILL.md com name outra-skill, mas a skill é checklist-pr",
   });
-  assert.throws(() => salvarConteudoDaSkill(banco, "revisao-sql", skillMdDe("revisao-sql")), {
+  assert.throws(() => salvarConteudoDaSkill(banco, "revisao-sql", skillMdDe("revisao-sql"), INSTANTE_2), {
     name: "ErroDeInexistente",
     message: "skill de conteúdo revisao-sql não encontrada",
   });

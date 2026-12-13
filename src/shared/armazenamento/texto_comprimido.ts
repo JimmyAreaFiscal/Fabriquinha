@@ -15,6 +15,7 @@ import {
 } from "node:fs";
 import { dirname } from "node:path";
 import { constants, zstdCompressSync, zstdDecompressSync } from "node:zlib";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 
 const NIVEL_DA_COMPRESSAO = 3;
@@ -52,15 +53,6 @@ function gravarSincronizado(caminho: string, conteudo: Buffer): void {
   }
 }
 
-function sincronizarDiretorio(diretorio: string): void {
-  const fd = openSync(diretorio, "r");
-  try {
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-}
-
 /**
  * Troca `caminho` por `<caminho>.zst` e devolve os bytes liberados (negativo para um arquivo minúsculo). O `.zst` é
  * gravado em temporário, sincronizado e renomeado antes de o original sair, então uma interrupção deixa o original, o
@@ -79,7 +71,7 @@ export function comprimirArquivo(caminho: string): number {
   const temporario = `${destino}.tmp`;
   gravarSincronizado(temporario, comprimido);
   renameSync(temporario, destino);
-  sincronizarDiretorio(dirname(destino));
+  plataformaDoSistema().sincronizarDiretorio(dirname(destino));
   rmSync(caminho);
   return bytesDoOriginal - comprimido.length;
 }

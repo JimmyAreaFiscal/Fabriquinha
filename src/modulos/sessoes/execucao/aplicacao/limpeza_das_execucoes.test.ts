@@ -127,7 +127,7 @@ test("comprimirLogsEPromptsDasExecucoes: pasta abrigada atrás de link é compri
   await comprimirLogsEPromptsDasExecucoes(raiz, ["z2"]);
   assert.equal(existsSync(join(abrigo, "log")), false);
   assert.equal(existsSync(join(abrigo, "log.zst")), true);
-  const fora = mkdtempSync(join(tmpdir(), "fabriquinha-fora-"));
+  const fora = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-fora-")));
   try {
     writeFileSync(join(fora, "log"), "log");
     symlinkSync(fora, pastasDoProcesso(raiz, "z3").dir);
