@@ -1,6 +1,8 @@
-// A condução de uma Etapa (CONCEITOS.md §2): o que a Fabriquinha faz do ticket que o Despacho reservou e lhe entregou, até
-// concluí-lo ou falhá-lo. As etapas agênticas compartilham o ciclo aqui; cada concreta só declara o que difere
-// (preparação, conferência, conclusão).
+/**
+ * A condução de uma Etapa (CONCEITOS.md §2): o que a Fabriquinha faz do ticket que o Despacho reservou e lhe entregou, até
+ * concluí-lo ou falhá-lo. As etapas agênticas compartilham o ciclo aqui; cada concreta só declara o que difere
+ * (preparação, conferência, conclusão).
+ */
 import {
   type DefinicaoDaEtapa,
   Endereco,
@@ -19,16 +21,19 @@ import {
 } from "../../../processo/publico.ts";
 import { encontrado, existe } from "../../../../../shared/nucleo/erros.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
+import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import type { anotar } from "../../../../../shared/infra/registro.ts";
 import { type OpcoesExecucaoDemanda, iniciarExecucaoDemanda } from "../execucao/execucao_demanda.ts";
 import { montarPromptDemanda } from "../prompt/prompt_demanda.ts";
 import type { SecaoDoPrompt } from "../prompt/secoes_do_prompt.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import { execucoesDoTicket } from "../politica_dos_agentes/processo_do_ticket.ts";
 import { projetosCadastrados } from "../projetos_cadastrados.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
+
+const LIMITE_DO_RESUMO_DA_REPROVACAO_TECNICA = 2000;
 
 /** O que a condução de uma Etapa recebe do despacho, a cada ticket que ele entrega. */
 export interface DepsDaConducao extends ModulosDoCiclo {
@@ -101,13 +106,11 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
     const { banco, registro } = this.deps;
     const ticket = this.ticketDe(endereco);
     const preparacao = this.prepararEspaco(ticket);
-    // Sem preparação a execução nasce já, na transação da reserva do Despacho: é ela que ocupa a vaga do limite global.
     if (preparacao === undefined) return this.subir(ticket, undefined);
     let espaco: EspacoPreparado;
     try {
       espaco = await preparacao;
     } catch (erro) {
-      // Com o serviço parando, o erro é efeito da parada: o ticket é retomado em vez de esperar o Auditor.
       const falha = this.deps.emParada() ? falhaPorServicoReiniciado : falhaDoErro(erro);
       registro(`${raizDo(banco)}/log`, `preparação falhou: ${falha.motivo}`);
       await this.falhar(ticket, falha);
@@ -118,8 +121,6 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
 
   private subir(ticket: TicketDemanda, espaco: EspacoPreparado | undefined): ExecucaoIniciada {
     const { banco } = this.deps;
-    // A conferência roda no fechamento do processo, ainda sob o condutor: a parada do serviço a espera e o chat recebe o
-    // estado já final do ticket; o que ela lançar vai ao log do processo e falha o ticket.
     return iniciarExecucaoDemanda(this.deps, ticket, {
       limiteMin: this.deps.limiteMin ?? limitesDasSessoes().timeoutMin(banco),
       modo: this.definicao.executor === "agente_interativo" ? "interativo" : "autonomo",
@@ -177,10 +178,28 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
   /** O que a etapa faz depois do resultado bom, além do que a própria Decisão do gate já fez. */
   protected abstract aoConcluir(endereco: Endereco): Promise<void>;
 
-  /** A reprovação técnica (D05): o ticket volta ao agente com o relatório ou, no limite das Tentativas, falha com ele. */
+  /**
+   * A reprovação técnica (D05): o ticket volta ao agente com o relatório ou, no limite das Tentativas, falha com ele. A
+   * persona da última execução recebe o relatório, até {@link LIMITE_DO_RESUMO_DA_REPROVACAO_TECNICA} caracteres, como
+   * entrada da memória dela.
+   */
   private devolver(ticket: TicketDemanda, instrucao: string): void {
-    const { banco, relogio } = this.deps;
-    devolverTicketAoAgente(banco, ticket, instrucao, relogio);
+    const { banco, sessoes, relogio } = this.deps;
+    escrever(banco, () => {
+      devolverTicketAoAgente(banco, ticket, instrucao, relogio);
+      const execucao = execucoesDoTicket(sessoes, ticket).at(-1);
+      if (execucao?.persona_id === undefined) return;
+      this.deps.registrarEntradaDaMemoria({
+        persona_id: execucao.persona_id,
+        fonte: "reprovacao_tecnica",
+        texto: instrucao.slice(0, LIMITE_DO_RESUMO_DA_REPROVACAO_TECNICA),
+        demanda_id: ticket.demanda_id,
+        rodada_id: ticket.rodada_id,
+        ticket_id: ticket.ticket_id,
+        execucao_id: execucao.id,
+        em: relogio.agora(),
+      });
+    });
   }
 }
 

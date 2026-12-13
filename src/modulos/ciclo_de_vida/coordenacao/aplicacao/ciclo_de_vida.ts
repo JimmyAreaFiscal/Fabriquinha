@@ -9,6 +9,7 @@ import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
   montarSessoesDeAgente,
+  registrarEntradaDaMemoria,
   type RespostaAoDialogo,
   type SessoesDeAgente,
   type SubidaDasSessoes,
@@ -242,6 +243,9 @@ function cicloDeVidaMontado(
     repositorio: montagem.repositorio,
     get sessoes() {
       return sessoesMontadas ?? (sessoesDoBanco ??= montarSessoesDeAgente({ banco }));
+    },
+    registrarEntradaDaMemoria: (entrada) => {
+      registrarEntradaDaMemoria(banco, entrada);
     },
     emParada: () => emParada,
   };

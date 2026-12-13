@@ -78,6 +78,19 @@ export const RespostaRevisaoDecidir = z.object({
 export type RespostaRevisaoDecidir = z.infer<typeof RespostaRevisaoDecidir>;
 
 /**
+ * `POST /api/agente/memoria`: o aprendizado que a persona do agente registra na própria memória. O `texto` é opcional no
+ * contrato para a rota devolver a mensagem do serviço, que pede o texto, em vez de um erro do schema.
+ */
+export const PedidoMemoriaRegistrar = z.object({ texto: z.string().optional() });
+export type PedidoMemoriaRegistrar = z.infer<typeof PedidoMemoriaRegistrar>;
+
+/**
+ * O aprendizado gravado pelo `PedidoMemoriaRegistrar`.
+ */
+export const RespostaMemoriaRegistrar = z.object({ registrado: z.literal(true) });
+export type RespostaMemoriaRegistrar = z.infer<typeof RespostaMemoriaRegistrar>;
+
+/**
  * `GET /api/agente/evidencias/:tipo/schema`: o schema JSON dos dados do tipo e a regra dos arquivos.
  */
 export const RespostaEvidenciaSchema = z.object({ dados: z.record(z.string(), z.unknown()), arquivos: z.unknown() });

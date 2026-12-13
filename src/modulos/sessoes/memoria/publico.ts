@@ -18,3 +18,9 @@ export {
   reverterArquivoDaMemoria,
 } from "./aplicacao/memoria_da_persona.ts";
 export { entregarMemoriaDaPersona } from "./aplicacao/entrega_da_memoria.ts";
+export {
+  listarEntradasDaPersona,
+  listarReprocessamentosDaPersona,
+  registrarEntradaDaMemoria,
+} from "./aplicacao/registro_de_entradas.ts";
+export { type ExecucaoDoReprocessamento, reprocessarMemoriasDaDemanda } from "./aplicacao/reprocessamento.ts";

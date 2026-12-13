@@ -7,6 +7,8 @@ import { Despacho, situacaoDeUmaDemanda } from "../../../despacho/publico.ts";
 import { commitDoTicketDemanda } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
+import { encontrado } from "../../../../../shared/nucleo/erros.ts";
+import { listarEntradasDaPersona } from "../../../../sessoes/publico.ts";
 import {
   type CenarioDeImplementacao,
   cenarioDeImplementacao,
@@ -133,6 +135,44 @@ test("CA-1 e CA-6: a reprovação traz o que falhou, nunca o log do que passou, 
     reprovacao?.resultado?.tipo === "reprovacao" ? reprovacao.resultado.motivo : "",
     /^- execucao_testes: .*FIM$/s,
   );
+});
+
+test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, na persona da execução", async () => {
+  const c = await cenarioDeImplementacao();
+  await conduzir(
+    c,
+    1,
+    coletor([
+      reprovadaPorComando("execucao_testes", [{ nome: "t.log", texto: "x".repeat(3000) }], ["npm test"]),
+      ...todas(true).slice(1),
+    ]),
+  );
+  const entradas = listarEntradasDaPersona(c.banco, 1);
+  assert.equal(entradas.length, 1);
+  const entrada = encontrado(entradas[0], "a persona não recebeu a entrada", "confira o banco");
+  assert.deepEqual(
+    [entrada.fonte, entrada.demanda_id, entrada.rodada_id, entrada.ticket_id, entrada.reprocessamento_id],
+    ["reprovacao_tecnica", DEMANDA, 1, 1, undefined],
+  );
+  assert.equal(entrada.texto.length, 2000);
+  assert.ok(entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\n"));
+  assert.equal(
+    entrada.execucao_id,
+    c.banco.prepare("SELECT id FROM processo_do_trabalho WHERE persona_id = 1").get()?.id,
+  );
+});
+
+test("a reprovação técnica da execução anterior às personas não vira entrada de persona nenhuma", async () => {
+  const c = await cenarioDeImplementacao();
+  const semPersona = {
+    coletarVerificacoes: () => {
+      c.banco.exec("UPDATE processo_do_trabalho SET persona_id = NULL");
+      return Promise.resolve([verif("execucao_testes", false, "npm test saiu com código 1"), ...todas(true).slice(1)]);
+    },
+  };
+  await conduzir(c, 1, semPersona);
+  assert.deepEqual([c.status(1)?.estado, c.reprovacoes(1)], ["aberto", 1]);
+  assert.equal(c.banco.prepare("SELECT COUNT(*) AS n FROM entrada_memoria_persona").get()?.n, 0);
 });
 
 test("CA-1: o bloco do reporter spec vem sem a pilha interna do node, sem o log do E2E que passou", async () => {
