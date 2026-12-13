@@ -194,6 +194,16 @@ export const PaginaDaDemanda = z.object({
       em: Instante,
     }),
   ),
+  /** Os reprocessamentos da memória que o encerramento da demanda disparou, com a persona e o resultado; a falha traz o `motivo`. */
+  reprocessamentos: z.array(
+    z.object({
+      id: z.number(),
+      persona: z.object({ id: z.number(), nome: z.string() }),
+      resultado: z.enum(["sucesso", "falha"]),
+      motivo: z.string().optional(),
+      em: Instante,
+    }),
+  ),
   evidencias: z.array(
     z.object({
       tipo: z.string(),
