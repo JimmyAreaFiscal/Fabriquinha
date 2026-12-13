@@ -1,6 +1,9 @@
-// A consulta do Início: numa leitura só (um snapshot), o mês corrente de todos os projetos, o que aguarda o Auditor, as
-// sessões que rodam e o board, tudo das demandas em andamento. As concluídas, canceladas e arquivadas ficam fora. Fora do
-// Início, o menu conta o que aguarda pela consulta leve de quantidade_de_pendencias.ts, com as mesmas Pendências.
+/**
+ * A consulta do Início: numa leitura só (um snapshot), o mês corrente de todos os projetos, o que aguarda o Auditor, as
+ * sessões que rodam, o board e a previsão dos gates, tudo das demandas em andamento. As concluídas, canceladas e
+ * arquivadas ficam fora. Fora do Início, o menu conta o que aguarda pela consulta leve de quantidade_de_pendencias.ts,
+ * com as mesmas Pendências.
+ */
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
@@ -9,6 +12,7 @@ import {
   type CatalogoDoCicloDeVida,
   type CicloDeVida,
   Endereco,
+  type PrevisaoDosGates,
   type ResumoDaDemanda,
   type TicketDemanda,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -19,6 +23,7 @@ import { sessoesDasDemandas, ticketsComPiAtivo } from "../sessoes/historico_dema
 import { lerPedidosDasMetricas } from "../demandas/leituras/pedidos_das_metricas.ts";
 import { metricasDosMeses } from "../metricas/metricas_do_periodo.ts";
 import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "../demandas/leituras/predecessoras.ts";
+import { previsaoAteOGate } from "../demandas/leituras/demanda.ts";
 import { pendenciasDasDemandas, situacoesDoBanco, type SituacaoDaSessao } from "../demandas/leituras/pendencias.ts";
 
 type TicketDoCartao = NonNullable<CartaoDoBoard["ticket"]>;
@@ -55,7 +60,11 @@ function ticketEmCurso(tickets: readonly TicketDemanda[], apoio: ApoioDosTickets
   };
 }
 
-/** Os cartões da demanda: um por rodada que não concluiu, na execução; senão, um só, o da demanda. */
+/**
+ * Os cartões da demanda: um por rodada que não concluiu, na execução; senão, um só, o da demanda. A execução sem rodada
+ * aberta fica no Desenvolvimento, a coluna da primeira Etapa da rodada, e o cast vale porque todo estado de rodada em
+ * andamento é coluna.
+ */
 function cartoesDaDemanda(ag: ResumoDaDemanda, bloqueios: string[], apoio: ApoioDosTickets): CartaoDoBoard[] {
   const { id: demanda, projeto, titulo, estado } = ag.demanda;
   const identificacao = { demanda, projeto, titulo, bloqueios };
@@ -71,14 +80,32 @@ function cartoesDaDemanda(ag: ResumoDaDemanda, bloqueios: string[], apoio: Apoio
       ),
     }));
   }
-  // A execução sem rodada aberta (antes da primeira ou depois da última, até a revisão abrir) fica no Desenvolvimento, a
-  // coluna da primeira Etapa da rodada; o cast vale porque todo estado de rodada em andamento é coluna.
   const coluna = (estado === "em_execucao" ? apoio.catalogo.rodada.primeiroEstado : estado) as ColunaDoBoard;
   const globais = ag.tickets.filter((t) => t.rodada_id === undefined);
   return [{ coluna, ref: demanda, ...identificacao, ...ticketEmCurso(globais, apoio) }];
 }
 
-/** O Início, lido num snapshot só; o mês corrente e as Pendências saem do instante do `relogio`. */
+/** A previsão do último cálculo, só das demandas em andamento, na ordem delas; a que parou num gate não está nela. */
+function previsaoDoInicio(
+  { calculadaEm, total, demandas: previstas }: PrevisaoDosGates,
+  emAndamento: readonly ResumoDaDemanda[],
+): DadosDoInicio["previsao"] {
+  const previsaoDe = new Map(previstas.map((p) => [p.demanda, p]));
+  return {
+    calculada_em: calculadaEm,
+    ...(total && { total: { restante_ms: total.restanteMs, chega_em: total.chegaEm } }),
+    demandas: emAndamento.flatMap(({ demanda: { id, projeto, titulo } }) => {
+      const prevista = previsaoDe.get(id);
+      return prevista ? [{ demanda: id, projeto, titulo, previsao: previsaoAteOGate(prevista) }] : [];
+    }),
+  };
+}
+
+/**
+ * O Início, lido num snapshot só; as sessões são só as das demandas em andamento, lidas em lote (calcular o estado de
+ * todas as do banco custa segundos), na ordem das demandas e, em cada demanda, da que está assim há mais tempo para a
+ * mais recente; o mês corrente e as Pendências saem do instante do `relogio`.
+ */
 export function consultarInicio(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
@@ -89,7 +116,6 @@ export function consultarInicio(
   return lerEmSnapshot(banco, () => {
     const agora = relogio.agora();
     const mes = mesDoInstante(agora);
-    // Um mês pedido, um mês devolvido.
     const [doMes] = metricasDosMeses(
       {
         banco,
@@ -100,8 +126,6 @@ export function consultarInicio(
       { de: mes, ate: mes },
     ) as [DadosDoInicio["mes"]];
     const demandas = cicloDeVida.andamentos({ soNaoTerminadas: true });
-    // Só as sessões das demandas em andamento, lidas em lote: calcular o estado de todas as do banco custa segundos. Ficam
-    // na ordem das demandas, e as de cada demanda, da que está assim há mais tempo para a mais recente.
     const sessoesDaDemanda = Map.groupBy(
       sessoesDasDemandas(banco, cicloDeVida, demandas, { escopo: "ativas" }),
       (s) => s.demanda,
@@ -123,6 +147,7 @@ export function consultarInicio(
     );
     return {
       mes: doMes,
+      previsao: previsaoDoInicio(cicloDeVida.previsaoDosGates(), demandas),
       aguarda: pendenciasDasDemandas(cicloDeVida, gestaoDeDemandas, demandas, sessoes, situacaoDa, agora),
       rodando: sessoes
         .filter((s) => s.estado === "rodando")

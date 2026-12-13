@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BoardDeDemandas, PaginaDaDemanda, PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import { pagina, quadro } from "./demandas.ts";
-import { escapar } from "../../apresentacao/render.ts";
+import { escapar, hora } from "../../apresentacao/render.ts";
 import { type ArtefatoMedido, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
@@ -1313,4 +1313,21 @@ test("sem persona a página mostra — nos lugares da persona e carrega sem erro
   assert.ok(html.includes('encerrou <span class="muted">—</span>'));
   assert.ok(html.includes('por Agente <span class="muted">—</span>'));
   assert.doesNotThrow(() => pagina(dadosDaPagina()));
+});
+
+test("a página mostra o próximo gate com o restante e o horário, ou «sem previsão», ou nada sem previsão no contrato", () => {
+  const chegaEm = "2026-10-28T16:40:00.000Z";
+  assert.match(
+    pagina(dadosDaPagina({ previsao: { gate: "gate_planejamento", restante_ms: 130 * 60_000, chega_em: chegaEm } })),
+    new RegExp(`Próximo gate: gate_planejamento em ~2 h 10 min · por volta de ${hora(chegaEm)}`),
+  );
+  assert.match(
+    pagina(dadosDaPagina({ previsao: { gate: "gate_pr", restante_ms: 0, chega_em: chegaEm } })),
+    /Próximo gate: gate_pr em ~0 min/,
+  );
+  assert.match(
+    pagina(dadosDaPagina({ previsao: { sem_previsao: "ticket falho" } })),
+    /Próximo gate: <strong>sem previsão<\/strong>/,
+  );
+  assert.doesNotMatch(pagina(dadosDaPagina()), /Próximo gate/);
 });

@@ -1,9 +1,13 @@
-// O contrato da API do Início (comparacao-sdlc §9.1, "Board com demanda"): o mês corrente, o que aguarda o Auditor, as
-// sessões que rodam e o board das demandas em andamento. Só tipos e schemas; quem monta o valor é a consulta da tela (as leituras junto das rotas em system/api/).
+/**
+ * O contrato da API do Início (comparacao-sdlc §9.1, "Board com demanda"): o mês corrente, o que aguarda o Auditor, as
+ * sessões que rodam, o board das demandas em andamento e a previsão dos gates. Só tipos e schemas; quem monta o valor é
+ * a consulta da tela (as leituras junto das rotas em system/api/).
+ */
 import { z } from "zod";
 import { EstadoTicket, EstadoDemanda, EstadoRodada, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { ModoTrabalho } from "../../../../modulos/sessoes/publico.ts";
-import { PendenciaDoInicio, PiAtivo } from "./demanda.ts";
+import { Instante } from "../../../../shared/nucleo/primitivos.ts";
+import { PendenciaDoInicio, PiAtivo, PrevisaoAteOGate } from "./demanda.ts";
 import { SessaoDeDemanda } from "./sessoes/historico.ts";
 import { MetricasDoMes } from "./metricas.ts";
 
@@ -44,6 +48,15 @@ const CartaoDoBoard = z.object({
 });
 export type CartaoDoBoard = z.infer<typeof CartaoDoBoard>;
 
+/** O último cálculo da previsão: quando todas as demandas chegam aos gates (ausente sem demanda prevista) e a de cada uma. */
+const PrevisaoDoInicio = z.object({
+  calculada_em: Instante,
+  total: z.object({ restante_ms: z.number().nonnegative(), chega_em: Instante }).optional(),
+  demandas: z.array(
+    z.object({ demanda: z.string(), projeto: z.string(), titulo: z.string(), previsao: PrevisaoAteOGate }),
+  ),
+});
+
 /** `GET /api/inicio`. */
 export const DadosDoInicio = z.object({
   mes: MetricasDoMes,
@@ -52,6 +65,7 @@ export const DadosDoInicio = z.object({
   /** As demandas em andamento, que o board distribui nos cartões. */
   quantidadeEmAndamento: z.number().int().nonnegative(),
   board: z.array(CartaoDoBoard),
+  previsao: PrevisaoDoInicio,
 });
 export type DadosDoInicio = z.infer<typeof DadosDoInicio>;
 

@@ -10,8 +10,11 @@ import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriq
 import { fotografar, projeto, expect, test } from "../apoio.ts";
 import {
   semearDemandaConcluida,
+  semearDemandaAguardandoMerge,
   semearDemandaOciosa,
   semearDemandas,
+  semearDemandasDaPrevisao,
+  semearHistoricoDaPrevisao,
   semearPlanejamentoComPi,
   semearTicketAberto,
 } from "../demandas-apoio.ts";
@@ -355,4 +358,42 @@ test.describe("I-281 CA-3", () => {
     await expect(parado).toContainText("I-216.T1", { timeout: 90_000 });
     await expect(parado).toContainText("Limite de paralelismo cheio: 1 de 1 em uso");
   });
+});
+
+const HISTORICO_DA_PREVISAO = { planejar: 30, implementar: 20, revisar_rodada: 10, encerrar_rodada: 5 };
+
+test("CA-1, CA-8 e CA-9: o Início prevê o total e cada demanda até o gate, e deixa fora a falha e as paradas num gate", async ({
+  page,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearHistoricoDaPrevisao(fabriquinha.raiz, HISTORICO_DA_PREVISAO);
+  semearDemandasDaPrevisao(fabriquinha.raiz);
+  await page.goto(fabriquinha.link);
+  const bloco = page.locator(".bloco-previsao");
+  await expect(bloco.locator(".previsao-total")).toHaveText(/^todas nos gates em ~.+ · por volta de \d{2}:\d{2}$/);
+  const linhas = bloco.locator(".linha-previsao");
+  await expect(linhas).toHaveCount(3);
+  const linhaDe = (demanda: string) => linhas.filter({ has: page.getByRole("link", { name: demanda, exact: true }) });
+  await expect(linhaDe("I-240")).toContainText(/gate_planejamento\s+~(29|30) min · por volta de \d{2}:\d{2}/);
+  await expect(linhaDe("I-241")).toContainText(/gate_pr\s+~(18|19|20) min · por volta de \d{2}:\d{2}/);
+  await expect(linhaDe("I-242")).toContainText("sem previsão");
+  await expect(linhaDe("I-242")).toContainText("o ticket 1 falhou e espera o Auditor");
+  await expect(bloco).not.toContainText("I-243");
+  await expect(bloco).not.toContainText("I-218");
+});
+
+test("CA-11: com todas as demandas paradas num gate ou concluídas, o Início diz que nada anda até os gates", async ({
+  page,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearDemandaOciosa(fabriquinha.raiz);
+  semearDemandaAguardandoMerge(fabriquinha.raiz);
+  semearDemandaConcluida(fabriquinha.raiz);
+  await page.goto(fabriquinha.link);
+  const bloco = page.locator(".bloco-previsao");
+  await expect(bloco).toContainText("nenhum trabalho em andamento até os gates");
+  await expect(bloco.locator(".previsao-total")).toHaveCount(0);
+  await expect(bloco.locator(".linha-previsao")).toHaveCount(0);
 });
