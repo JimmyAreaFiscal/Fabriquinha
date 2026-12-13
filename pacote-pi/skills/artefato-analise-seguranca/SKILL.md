@@ -18,6 +18,8 @@ Um achado de severidade alta ou crítica reprova a revisão integral.
 3. Onde a mitigação falta ou é fraca, registre um achado com `severidade` (`baixa`, `media`, `alta`, `critica`), o `arquivo` e a `recomendacao`.
 4. Se nada na demanda toca segurança, use `aplicavel: false` com `justificativa`, e `ameacas` e `achados` vazios. Sem justificativa o schema recusa.
 
+**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental", a análise cobre só o diff da correção (do commit revisado da vez anterior ao desta revisão), incluindo quem chama o que mudou; o resto da demanda já foi analisado na revisão anterior. A regra da severidade é a mesma: achado `alta` ou `critica` reprova, e a revisão seguinte volta ao modo completo.
+
 ## Estrutura
 
 `dados`:
@@ -58,7 +60,7 @@ Quando não se aplica:
 
 ## Antes de submeter
 
-- [ ] A análise cobre o diff inteiro da demanda, não só o último ticket.
+- [ ] A análise cobre o diff inteiro da demanda, não só o último ticket; no modo incremental, o diff inteiro da correção.
 - [ ] Cada achado tem severidade coerente: dado exposto, execução de código ou bypass de permissão é `alta` ou `critica`.
 - [ ] Cada achado diz o arquivo e o que corrigir.
 - [ ] Achado alto ou crítico não foi rebaixado para evitar a reprovação.
