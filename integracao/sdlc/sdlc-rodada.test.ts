@@ -15,15 +15,20 @@ import {
   concluirSessaoAjustes,
   MOTIVO_APROVACAO_AUTOMATICA_PR,
   cicloDoDespacho,
+  despachoDasEtapas,
+  executarAgora,
+  VerificacaoDeFitness,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { registrarCorrecoesSessao } from "../../src/modulos/ciclo_de_vida/processo/nucleo/transicoes/transicoes_rodada.ts";
 import { type RespostaAutomatica } from "../../src/modulos/sessoes/publico.ts";
 import { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { caminhoDaWorktreeRodada } from "../../apoio-testes/repositorio_de_teste.ts";
 import {
+  abrirPortao,
   agente,
   agora,
   atual,
+  demandaEmExecucao,
   despacho,
   encerrar,
   execucoesDe,
@@ -35,12 +40,15 @@ import {
   rodadaEmEncerramento,
   rodadaEmRevisao,
   statusDe,
+  ticketDe,
 } from "../apoio-execucao.ts";
 import { AUTOR, base, type Cenario, ciclo, criarCenario, demanda, esperar, git } from "../apoio.ts";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { ghFalso } from "../falsos.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { liberacaoDasDemandas } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { verificacaoDeTeste } from "../../apoio-testes/verificacoes_de_teste.ts";
 import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../apoio-testes/sessoes_de_teste.ts";
 
 const gh = ghFalso(base);
@@ -408,4 +416,52 @@ test("CA-SDLC-12: conflito ou check falho do PR geram correção antes de novo g
   assert.equal(git(worktree, "status", "--porcelain"), "");
   assert.equal(gh.prs().length, 1);
   assert.equal(gh.prs()[0]?.estado, "aberto");
+});
+
+test("I-373: a fitness real que falha devolve o ticket com a linha de falha no motivo e o log completo na execução; ao concluir, a pasta de logs some", async (t) => {
+  const c = criarCenario(t);
+  const projeto = buscarProjeto(c.banco, c.projeto);
+  assert.ok(projeto);
+  const fitnessComComando = (comando: string) => ({
+    ...projeto,
+    verificacoes: { ...projeto.verificacoes, fitness: [{ nome: "integracao", comando, descricao: "d" }] },
+  });
+  const saidaDoTap =
+    "TAP version 13\\nok 1 - passou\\nnot ok 3 - nenhum export sem importador\\n  ---\\n  location: src/a.ts:1:1\\n  error: sobrou export\\n  ...\\n# pass 1\\n# fail 1\\n";
+  gravarProjeto(c.banco, fitnessComComando(`printf '${saidaDoTap}'; exit 1`));
+  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+  const ref = ticketDe(c, id, 1);
+  const pastaDosLogs = join(c.raiz, "devolucoes", id, `T${String(ref.ticket_id)}`);
+  abrirPortao();
+  pi.roteirizar([{ agente }]);
+  const deps = despachoDasEtapas({
+    implementacao: {
+      coletarVerificacoes: async ({ ambiente, projeto: projetoDaColeta, worktree }) => [
+        verificacaoDeTeste("execucao_testes", true),
+        await new VerificacaoDeFitness(projetoDaColeta).coletar({ ambiente, worktree }),
+        verificacaoDeTeste("relatorio_sonar", true),
+      ],
+    },
+  });
+
+  await executarAgora(modulosDoCicloDeTeste(c.banco), ref, c.config, deps, liberacaoDasDemandas(c.banco));
+  const devolvido = demanda(c, id).tickets.find((x) => x.ticket_id === ref.ticket_id);
+  assert.ok(devolvido);
+  assert.equal(devolvido.estado, "aberto");
+  assert.match(devolvido.instrucao ?? "", /not ok 3 - nenhum export sem importador/);
+  assert.match(devolvido.instrucao ?? "", /location: src\/a\.ts:1:1/);
+  assert.doesNotMatch(devolvido.instrucao?.split("\n").slice(1).join("\n") ?? "", /# pass 1/);
+  assert.ok(existsSync(join(pastaDosLogs, "integracao.log")));
+
+  await executarAgora(modulosDoCicloDeTeste(c.banco), ref, c.config, deps, liberacaoDasDemandas(c.banco));
+  const prompt = pi.prompts().at(-1)?.prompt ?? "";
+  const [, caminhoDoLog] = /## Devolução[\s\S]*?\n- `(.*integracao\.log)`/.exec(prompt) ?? [];
+  assert.match(caminhoDoLog ?? "", /\/execucoes\/E-[^/]+\/devolucao\/integracao\.log$/);
+  assert.equal(readFileSync(caminhoDoLog ?? "", "utf8"), readFileSync(join(pastaDosLogs, "integracao.log"), "utf8"));
+  assert.match(readFileSync(caminhoDoLog ?? "", "utf8"), /# pass 1/);
+
+  gravarProjeto(c.banco, fitnessComComando("true"));
+  await executarAgora(modulosDoCicloDeTeste(c.banco), ref, c.config, deps, liberacaoDasDemandas(c.banco));
+  assert.equal(statusDe(c, ref), "concluido");
+  assert.equal(existsSync(pastaDosLogs), false);
 });

@@ -34,7 +34,6 @@ export function gravarLogsDaDevolucao(
 /**
  * Copia os logs da devolução para `<pasta da execução>/devolucao/`, que o container da execução monta. Devolve os
  * caminhos das cópias, vazio quando o ticket não tem logs de devolução.
- * @testes o lançamento da execução ainda não a chama; a condução do implementar só grava e remove
  */
 export function copiarLogsDaDevolucaoParaExecucao(
   raizDaFabriquinha: string,
