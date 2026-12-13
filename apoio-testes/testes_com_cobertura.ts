@@ -26,6 +26,8 @@ const argumentos = [
   "--test-reporter-destination=stdout",
   "--test-reporter=lcov",
   "--test-reporter-destination=coverage/lcov.info",
+  "--test-reporter=./apoio-testes/reporter_de_anotacoes_do_github.ts",
+  "--test-reporter-destination=stderr",
   "src/**/*.test.ts",
   "pacote-pi/**/*.test.ts",
   "estresse/referencia/*.test.ts",
