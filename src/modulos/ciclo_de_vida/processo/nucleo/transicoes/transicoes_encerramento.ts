@@ -1,5 +1,3 @@
-// Transições do encerramento final da demanda (comparacao-sdlc-implementacao.md §5): tentativa, retomada, conflito, falhas, integração e conclusão.
-// Funções puras (agregado, entrada, ator, contexto) → agregado; cada uma recebe o que a aplicação observou fora do domínio.
 import { z } from "zod";
 import {
   type Ator,
@@ -55,6 +53,7 @@ const EntradaIntegracao = z.strictObject({
   limpeza_pendente: z.array(Texto),
 });
 const EntradaSolicitacao = z.strictObject({ demanda_id: DemandaId });
+const EntradaBaseAtualizada = z.strictObject({ demanda_id: DemandaId, sha: Texto });
 const EntradaConclusao = z.strictObject({ demanda_id: DemandaId, limpeza_pendente: z.array(Texto) });
 
 /** O PR final é o PR do Espaço da demanda: troca o anterior e mantém os das rodadas. */
@@ -100,7 +99,6 @@ export function registrarTentativaEncerramento(
   const e = EntradaTentativa.parse(entrada);
   exigirDemandaDaEntrada(ag, e.demanda_id);
   const atual = exigirEncerramento(ag);
-  // o agendador reserva o ticket (em_execucao) antes de despachar
   if (!CICLO_DO_TICKET.estaEmAndamento(atual.estado) || !conflitoLiberado(ag)) {
     throw new ErroDeRegra(
       `a demanda ${ag.demanda.id} não está liberada para nova tentativa de encerramento`,
@@ -115,7 +113,7 @@ export function registrarTentativaEncerramento(
       "reaproveite o PR e a base gravados",
     );
   }
-  const { conflito_pendente: _, falha, ...resto } = enc ?? { limpeza_pendente: [] };
+  const { conflito_pendente: _, aguardando_merge_humano: __, falha, ...resto } = enc ?? { limpeza_pendente: [] };
   return AgregadoDemanda.parse({
     ...ag,
     encerramento: {
@@ -158,6 +156,7 @@ export function registrarConflitoEncerramento(
       "registre o conflito em tentativa ativa",
     );
   }
+  const { aguardando_merge_humano: _, ...semEspera } = enc;
   const resolver = criarTicket(ag, {
     etapa: etapaDoPapel("resolve_o_conflito_da_integracao"),
     criado_por: FABRIQUINHA,
@@ -167,7 +166,37 @@ export function registrarConflitoEncerramento(
   return AgregadoDemanda.parse({
     ...reaberto,
     tickets: [...reaberto.tickets, resolver],
-    encerramento: { ...enc, conflito_pendente: { ticket_id: resolver.ticket_id } },
+    encerramento: { ...semEspera, conflito_pendente: { ticket_id: resolver.ticket_id } },
+  });
+}
+
+/**
+ * A base avançou sem conflito e a Fabriquinha a trouxe para a branch da demanda: tira a espera do merge humano e grava o
+ * SHA do merge, devolvendo `encerrar_demanda` a `aberto` para o `check_final` esperar os checks do PR de novo.
+ */
+export function registrarBaseAtualizada(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "registrar a base atualizada", "fabriquinha");
+  const e = EntradaBaseAtualizada.parse(entrada);
+  exigirDemandaDaEntrada(ag, e.demanda_id);
+  const { atual, enc } = exigirTentativaAtiva(ag, "registrar a base atualizada");
+  if (enc.integracao !== undefined || !enc.aguardando_merge_humano) {
+    throw new ErroDeRegra(
+      `a demanda ${ag.demanda.id} não espera o merge humano do PR final`,
+      "a base só se atualiza enquanto o PR final espera o merge",
+    );
+  }
+  const { aguardando_merge_humano: _, ...semEspera } = enc;
+  return AgregadoDemanda.parse({
+    ...mudarTicket(ag, atual, "aberto", ctx.agora),
+    encerramento: { ...semEspera, sha_verificado: e.sha },
+    pull_requests: ag.pull_requests.map((p) =>
+      p.rodada_id === undefined ? { ...p, head: e.sha, atualizado_em: ctx.agora } : p,
+    ),
   });
 }
 
@@ -297,7 +326,6 @@ export function solicitarIntegracao(
     throw new ErroDeRegra(`a demanda ${ag.demanda.id} não tem PR final`, "registre a tentativa antes de integrar");
   }
   if (enc.aguardando_merge_humano && atual.estado === "aberto") return ag;
-  // A falha de integração anterior (PR fechado, reaberto pelo Auditor) não vale mais: voltou-se a esperar o merge.
   const { falha, ...resto } = enc;
   return AgregadoDemanda.parse({
     ...mudarTicket(ag, atual, "aberto", ctx.agora),
@@ -346,7 +374,6 @@ export function registrarIntegracao(
       ...resto,
       integracao: { sha: e.sha },
       limpeza_pendente: e.limpeza_pendente,
-      // O progresso não afirma falha superada: só a falha de integração some, a de check_final já não existe aqui.
       ...(falha !== undefined && falha.etapa !== "integracao" && { falha }),
     },
     pull_requests: comPrDaDemanda(ag, { ...prFinal, estado: "integrado", atualizado_em: ctx.agora }),

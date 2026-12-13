@@ -354,7 +354,10 @@ export function encerramento(
     const detalhe = [
       ...(motivo ? [escapar(motivo.motivo)] : []),
       ...(estado === "aguardando" && aguardando_merge
-        ? [linkExterno(aguardando_merge.url, "aprove e integre o PR final na plataforma")]
+        ? [
+            linkExterno(aguardando_merge.url, "aprove e integre o PR final na plataforma"),
+            `<button type="button" class="btn btn-pequeno" data-acao="executar" data-caminho="/api/demandas/tickets/${escapar(aguardando_merge.ticket)}/executar">Atualizar</button>`,
+          ]
         : []),
       ...(nome === "Limpeza" && pendentes.length > 0 ? [`pendente: ${pendentes.map(escapar).join(", ")}`] : []),
     ];

@@ -222,7 +222,7 @@ export const PaginaDaDemanda = z.object({
     passos: z.array(z.object({ passo: z.enum(["verificacao", "pr", "integracao"]), feito: z.boolean() })),
     limpeza_pendente: z.array(z.string()),
     falha: z.object({ etapa: z.enum(["check_final", "integracao", "limpeza"]), motivo: z.string() }).optional(),
-    aguardando_merge: z.object({ url: z.string() }).optional(),
+    aguardando_merge: z.object({ url: z.string(), ticket: z.string() }).optional(),
   }),
   dependencias: z.array(Predecessora),
   /** As que o cancelamento leva junto (diretas e indiretas, ainda não terminadas). */

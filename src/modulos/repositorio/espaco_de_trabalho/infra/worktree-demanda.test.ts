@@ -19,6 +19,7 @@ import {
   rodarGit as git,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import {
+  atualizarWorktreeDemandaComBase,
   caminhoDaWorktreeDemanda,
   caminhoDaWorktreeRodada,
   garantirWorktreeDemanda,
@@ -354,4 +355,82 @@ test("no Ambiente que não escreve em todo o .git o core cria a worktree e deixa
   await podarWorktreesNoCore(c.repo);
   assert.ok(!existsSync(entrada));
   assert.deepEqual(readdirSync(join(c.repo, ".git", PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA)), []);
+});
+
+const atualizarComBase = (c: Cenario) => atualizarWorktreeDemandaComBase(ambiente, c.raiz, c.projeto, "D-1", c.log);
+function avancarBaseNoOrigin(c: Cenario, arquivo: string, conteudo: string): string {
+  const outro = join(c.dir, `outro-${arquivo}`);
+  git(c.dir, "clone", "-q", "-b", c.projeto.branch_base, c.bare, outro);
+  const sha = commitarArquivo(outro, arquivo, conteudo);
+  git(outro, "push", "-q", "origin", c.projeto.branch_base);
+  return sha;
+}
+
+test("atualizar a demanda com a base já contida não muda a branch nem empurra", async () => {
+  const c = criarRepositorioDeTeste();
+  const pasta = await garantir(c);
+  const ponta = commitarArquivo(pasta, "demanda.txt", "d\n");
+  assert.deepEqual(await atualizarComBase(c), { status: "sem_alteracao" });
+  assert.equal(git(pasta, "rev-parse", "HEAD"), ponta);
+  assert.equal(git(c.bare, "branch", "--list", branch), "");
+});
+
+test("atualizar a demanda sem conflito faz o merge da base, empurra e devolve o SHA do commit", async () => {
+  const c = criarRepositorioDeTeste([comandoQueAcrescentaAoArquivo("preparacoes", "x")]);
+  writeFileSync(join(c.repo, ".git", "info", "exclude"), "preparacoes\n");
+  const pasta = await garantir(c);
+  git(pasta, "push", "-q", "origin", `${branch}:${branch}`);
+  commitarArquivo(pasta, "demanda.txt", "d\n");
+  git(pasta, "push", "-q", "origin", branch);
+  avancarBaseNoOrigin(c, "base2.txt", "b2\n");
+  const resultado = await atualizarComBase(c);
+  const merge = git(pasta, "rev-parse", "HEAD");
+  assert.deepEqual(resultado, { status: "atualizada", commitDoMerge: merge });
+  assert.equal(git(pasta, "rev-list", "--parents", "-n", "1", "HEAD").split(" ").length, 3);
+  assert.equal(readFileSync(join(pasta, "base2.txt"), "utf8"), "b2\n");
+  assert.equal(git(c.bare, "rev-parse", `refs/heads/${branch}`), merge);
+  assert.equal(git(pasta, "status", "--porcelain"), "");
+  assert.equal(readFileSync(join(pasta, "preparacoes"), "utf8"), "xx");
+  assert.deepEqual(await atualizarComBase(c), { status: "sem_alteracao" });
+});
+
+test("atualizar a demanda com conflito aborta o merge, deixa a worktree limpa e devolve os arquivos", async () => {
+  const c = criarRepositorioDeTeste();
+  const pasta = await garantir(c);
+  const ponta = commitarArquivo(pasta, "base.txt", "demanda\n");
+  avancarBaseNoOrigin(c, "base.txt", "outro\n");
+  assert.deepEqual(await atualizarComBase(c), { status: "conflito", arquivos: ["base.txt"] });
+  assert.equal(git(pasta, "rev-parse", "HEAD"), ponta);
+  assert.equal(git(pasta, "status", "--porcelain"), "");
+  assert.equal(existsSync(git(pasta, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD")), false);
+});
+
+test("atualizar a demanda com a hospedagem fora do ar falha sem mexer na branch", async () => {
+  const c = criarRepositorioDeTeste();
+  const pasta = await garantir(c);
+  const ponta = git(pasta, "rev-parse", "HEAD");
+  git(c.repo, "remote", "set-url", "origin", join(c.dir, "inexistente.git"));
+  await assert.rejects(atualizarComBase(c), ErroDeRegra);
+  assert.equal(git(pasta, "rev-parse", "HEAD"), ponta);
+});
+
+test("atualizar a demanda desfaz o merge local quando o push falha, para a próxima tentativa refazê-lo", async () => {
+  const c = criarRepositorioDeTeste();
+  const pasta = await garantir(c);
+  const ponta = commitarArquivo(pasta, "demanda.txt", "d\n");
+  avancarBaseNoOrigin(c, "base2.txt", "b2\n");
+  git(c.repo, "remote", "set-url", "--push", "origin", join(c.dir, "inexistente.git"));
+  await assert.rejects(atualizarComBase(c), ErroDeRegra);
+  assert.equal(git(pasta, "rev-parse", "HEAD"), ponta);
+  assert.equal(git(pasta, "status", "--porcelain"), "");
+  git(c.repo, "remote", "set-url", "--push", "origin", c.bare);
+  assert.equal((await atualizarComBase(c)).status, "atualizada");
+});
+
+test("atualizar a demanda sem worktree ou com alterações pendentes recusa", async () => {
+  const c = criarRepositorioDeTeste();
+  await assert.rejects(atualizarComBase(c), ErroDeRegra);
+  const pasta = await garantir(c);
+  writeFileSync(join(pasta, "sujo.txt"), "x");
+  await assert.rejects(atualizarComBase(c), ErroDeRegra);
 });

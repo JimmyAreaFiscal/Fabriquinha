@@ -221,6 +221,7 @@ test("I-364 CA-1, CA-3, CA-6, CA-7: a dependente parte da ponta da predecessora,
   await ciclo(c, deps());
   assert.equal(demanda(c, predecessora).demanda.estado, "concluida");
   await ciclo(c, deps());
+  await ciclo(c, deps());
 
   const prFinal = prFinalDa(c, dependente);
   assert.equal(prFinal?.estado, "aberto");

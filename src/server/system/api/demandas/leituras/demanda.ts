@@ -18,6 +18,7 @@ import {
   type CicloDeVida,
   dadosNoFormato,
   Endereco,
+  etapaDoPapel,
   type ResumoDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { usoDaDemanda } from "../../metricas/metricas_do_periodo.ts";
@@ -58,15 +59,23 @@ const classeDoMime = (mime: string): "imagem" | "video" | "html" | "texto" | "ou
 /** Os passos do encerramento final: feito o que o progresso já registra. */
 const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["encerramento"] => {
   const e = agregado.encerramento;
+  const ticketDoEncerramento = agregado.tickets.findLast((t) => t.etapa === etapaDoPapel("integra_a_demanda"));
   return {
     passos: [
-      { passo: "verificacao", feito: e?.sha_verificado !== undefined },
+      { passo: "verificacao", feito: e?.aguardando_merge_humano === true || e?.integracao !== undefined },
       { passo: "pr", feito: pr !== undefined },
       { passo: "integracao", feito: e?.integracao !== undefined },
     ],
     limpeza_pendente: e?.limpeza_pendente ?? [],
     ...(e?.falha && { falha: e.falha }),
-    ...(e?.aguardando_merge_humano && pr && { aguardando_merge: { url: pr.url } }),
+    ...(e?.aguardando_merge_humano &&
+      pr &&
+      ticketDoEncerramento && {
+        aguardando_merge: {
+          url: pr.url,
+          ticket: enderecosNaDemanda(agregado.demanda.id).ticket(ticketDoEncerramento.ticket_id),
+        },
+      }),
   };
 };
 

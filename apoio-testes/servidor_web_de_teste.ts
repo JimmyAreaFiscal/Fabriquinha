@@ -59,7 +59,7 @@ export async function cenarioDemandas() {
  */
 export async function servir(
   banco: DatabaseSync,
-  recusaDoDespacho?: MotivoDeRecusa,
+  recusaDoDespacho?: MotivoDeRecusa | (() => Promise<void>),
   gestaoDoCenario?: GestaoDeAmbientes,
 ) {
   const executados: { demanda_id: string; ticket_id: number }[] = [];
@@ -88,7 +88,7 @@ export async function servir(
         proximaBusca: () => new Date().toISOString(),
         executarAgora(ref) {
           executados.push(ref);
-          return recusaDoDespacho;
+          return typeof recusaDoDespacho === "function" ? recusaDoDespacho() : recusaDoDespacho;
         },
       },
       ambientes,
