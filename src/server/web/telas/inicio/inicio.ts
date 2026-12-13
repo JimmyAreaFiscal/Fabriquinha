@@ -98,11 +98,11 @@ const DECISAO_DO_GATE_NA_FASE: Record<PendenciaDoInicio["fase"], string> = {
 };
 
 /** O que falta fazer na Pendência: o gate pela fase, o merge com o número do PR (quando o motivo o traz) e, nos outros tipos, a ação do tipo. */
-function oQueFaltaFazer(p: PendenciaDoInicio): string {
-  if (p.tipo === "gate_humano") return DECISAO_DO_GATE_NA_FASE[p.fase];
-  const numeroDoPr = p.tipo === "acao_externa" ? /#\d+/.exec(p.motivo)?.[0] : undefined;
+function oQueFaltaFazer(pendencia: PendenciaDoInicio): string {
+  if (pendencia.tipo === "gate_humano") return DECISAO_DO_GATE_NA_FASE[pendencia.fase];
+  const numeroDoPr = pendencia.tipo === "acao_externa" ? /#\d+/.exec(pendencia.motivo)?.[0] : undefined;
   if (numeroDoPr) return `Integrar PR ${numeroDoPr}`;
-  return ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].acao;
+  return ROTULO_DO_TIPO_DE_PENDENCIA[pendencia.tipo].acao;
 }
 
 /** Os tipos cujo motivo diz algo que a ação não diz (a pergunta do agente, a falha, a revisão rejeitada). */
@@ -126,31 +126,32 @@ const SETA_PARA_A_DIREITA =
   '<svg class="seta" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
 /** Linha de uma Pendência em "Para você": a linha inteira abre o chat da sessão ou a página da demanda, onde se resolve. */
-function linhaDaPendencia(p: PendenciaDoInicio, agora: number): string {
-  const destino = p.sessao === undefined ? caminhoDaDemanda(p.demanda) : caminhoDaSessao(p.sessao);
+function linhaDaPendencia(pendencia: PendenciaDoInicio, agora: number): string {
+  const destino =
+    pendencia.sessao === undefined ? caminhoDaDemanda(pendencia.demanda) : caminhoDaSessao(pendencia.sessao);
   const contexto = [
-    escapar(p.projeto),
-    ...(TIPOS_COM_MOTIVO_A_LER.has(p.tipo) ? [escapar(p.motivo)] : []),
-    ...(p.destrava > 0 ? [`destrava ${String(p.destrava)}`] : []),
-    esperaDesde(p.desde, agora),
+    escapar(pendencia.projeto),
+    ...(TIPOS_COM_MOTIVO_A_LER.has(pendencia.tipo) ? [escapar(pendencia.motivo)] : []),
+    ...(pendencia.destrava > 0 ? [`destrava ${String(pendencia.destrava)}`] : []),
+    esperaDesde(pendencia.desde, agora),
   ].join(" · ");
-  return `<a class="linha-da-lista pendencia ${corDaPendencia(p)}" href="${destino}">
+  return `<a class="linha-da-lista pendencia ${corDaPendencia(pendencia)}" href="${destino}">
     <span class="pendencia-ponto" aria-hidden="true"></span>
-    <span class="id pendencia-item">${escapar(p.item)}</span>
-    <span class="pendencia-texto"><span class="pendencia-titulo">${escapar(p.titulo)}</span><span class="pendencia-contexto">${contexto}</span></span>
-    <span class="pendencia-acao">${escapar(oQueFaltaFazer(p))}</span>
+    <span class="id pendencia-item">${escapar(pendencia.item)}</span>
+    <span class="pendencia-texto"><span class="pendencia-titulo">${escapar(pendencia.titulo)}</span><span class="pendencia-contexto">${contexto}</span></span>
+    <span class="pendencia-acao">${escapar(oQueFaltaFazer(pendencia))}</span>
     ${SETA_PARA_A_DIREITA}
   </a>`;
 }
 
 /** Linha de um agente trabalhando: o ticket, o título da demanda e a etapa; abre o chat da sessão, e o que o agente faz fica no `title`. */
-function linhaDaSessaoRodando(s: SessaoRodando): string {
-  const fazendo = s.fazendo === undefined ? "" : ` title="${escapar(s.fazendo)}"`;
-  return `<a class="rodando-linha" href="${caminhoDaSessao(s.sessao)}"${fazendo}>
+function linhaDaSessaoRodando(sessaoRodando: SessaoRodando): string {
+  const fazendo = sessaoRodando.fazendo === undefined ? "" : ` title="${escapar(sessaoRodando.fazendo)}"`;
+  return `<a class="rodando-linha" href="${caminhoDaSessao(sessaoRodando.sessao)}"${fazendo}>
     <span class="rodando-ponto" aria-hidden="true"></span>
-    <span class="id">${escapar(s.ticket)}</span>
-    <span class="rodando-titulo">${escapar(s.titulo)}</span>
-    <span class="rodando-etapa">${nomeDaEtapa(s.etapa)}</span>
+    <span class="id">${escapar(sessaoRodando.ticket)}</span>
+    <span class="rodando-titulo">${escapar(sessaoRodando.titulo)}</span>
+    <span class="rodando-etapa">${nomeDaEtapa(sessaoRodando.etapa)}</span>
   </a>`;
 }
 
@@ -219,14 +220,16 @@ function colunasDoBoard(dados: DadosDoInicio, agora: number): string {
 const FORMATO_DO_MES_POR_EXTENSO = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
 
 /** O resumo do mês numa linha (`Dezembro · US$ 292,95 · 17 demandas concluídas`), que leva às Métricas. */
-function resumoDoMes(m: MetricasDoMes): string {
-  const nome = FORMATO_DO_MES_POR_EXTENSO.format(Date.parse(`${m.mes}-01T12:00:00Z`));
-  return `<a class="inicio-mes" href="/metrics" title="Ver as Métricas">${nome.charAt(0).toUpperCase()}${nome.slice(1)} · ${escapar(m.total.textoDoCusto)} · ${plural(m.demandas.concluidas, "demanda concluída", "demandas concluídas")}</a>`;
+function resumoDoMes(metricasDoMes: MetricasDoMes): string {
+  const nome = FORMATO_DO_MES_POR_EXTENSO.format(Date.parse(`${metricasDoMes.mes}-01T12:00:00Z`));
+  return `<a class="inicio-mes" href="/metrics" title="Ver as Métricas">${nome.charAt(0).toUpperCase()}${nome.slice(1)} · ${escapar(metricasDoMes.total.textoDoCusto)} · ${plural(metricasDoMes.demandas.concluidas, "demanda concluída", "demandas concluídas")}</a>`;
 }
 
 /** Quantos itens esperam e há quanto tempo espera o mais antigo; sem nenhum, que nada aguarda. */
 function resumoDaEspera(aguarda: readonly PendenciaDoInicio[], agora: number): string {
-  const desdeDoMaisAntigo = aguarda.map((p) => p.desde).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  const desdeDoMaisAntigo = aguarda
+    .map((pendencia) => pendencia.desde)
+    .sort((primeiroInstante, segundoInstante) => Date.parse(primeiroInstante) - Date.parse(segundoInstante))[0];
   if (desdeDoMaisAntigo === undefined) return "Nada aguarda você agora.";
   const espera = esperaDesde(desdeDoMaisAntigo, agora);
   return `${plural(aguarda.length, "item", "itens")} · o mais antigo ${espera === "agora" ? "chegou agora" : `espera ${espera}`}`;
@@ -246,11 +249,11 @@ const SETA_DO_RECOLHIDO =
   '<svg class="seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
 /** O board, recolhido: abre pelo título e mostra as demandas em andamento nas colunas por estado. */
-function boardRecolhido(dados: DadosDoInicio, agora: number, aberto: boolean): string {
+function boardRecolhido(dadosDoInicio: DadosDoInicio, agora: number, aberto: boolean): string {
   return `<section class="inicio-board" aria-labelledby="titulo-board">
     <details data-board${aberto ? " open" : ""}>
-      <summary>${SETA_DO_RECOLHIDO}<h2 id="titulo-board">Board</h2><span class="muted">${plural(dados.quantidadeEmAndamento, "demanda", "demandas")} em andamento</span></summary>
-      <div class="board-etapas">${colunasDoBoard(dados, agora)}</div>
+      <summary>${SETA_DO_RECOLHIDO}<h2 id="titulo-board">Board</h2><span class="muted">${plural(dadosDoInicio.quantidadeEmAndamento, "demanda", "demandas")} em andamento</span></summary>
+      <div class="board-etapas">${colunasDoBoard(dadosDoInicio, agora)}</div>
     </details>
   </section>`;
 }
@@ -260,23 +263,23 @@ function boardRecolhido(dados: DadosDoInicio, agora: number, aberto: boolean): s
  * antiga), o mês numa linha, os agentes trabalhando e o board recolhido (aberto quando `boardAberto`).
  */
 export function inicio(
-  dados: DadosDoInicio,
+  dadosDoInicio: DadosDoInicio,
   agora: number,
   recusas: readonly RecusaDoDespacho[],
   boardAberto = false,
 ): string {
-  const { aguarda } = dados;
+  const { aguarda } = dadosDoInicio;
   const pendencias =
     aguarda.length > 0
-      ? `<section class="lista-de-linhas inicio-pendencias" aria-label="Itens que esperam você">${aguarda.map((p) => linhaDaPendencia(p, agora)).join("")}</section>`
+      ? `<section class="lista-de-linhas inicio-pendencias" aria-label="Itens que esperam você">${aguarda.map((pendencia) => linhaDaPendencia(pendencia, agora)).join("")}</section>`
       : "";
   return `<div class="inicio">
   <header class="inicio-cabeca">
     <div><h1>Para você</h1><p class="inicio-espera">${resumoDaEspera(aguarda, agora)}</p></div>
-    ${resumoDoMes(dados.mes)}
+    ${resumoDoMes(dadosDoInicio.mes)}
   </header>
   ${pendencias}
-  ${agentesTrabalhando(dados.rodando, recusas)}
-  ${boardRecolhido(dados, agora, boardAberto)}
+  ${agentesTrabalhando(dadosDoInicio.rodando, recusas)}
+  ${boardRecolhido(dadosDoInicio, agora, boardAberto)}
   </div>`;
 }

@@ -33,20 +33,22 @@ const ICONE_DA_CONVERSA =
  * ticket que teve sessão. Sem nenhuma, nada.
  */
 function conversaComOAgente({ tickets }: Pagina): string {
-  const comSessao = tickets.filter((t) => t.sessao !== undefined);
+  const comSessao = tickets.filter((ticketDaDemanda) => ticketDaDemanda.sessao !== undefined);
   const escolhido =
-    comSessao.find((t) => t.pi_ativo) ?? comSessao.find((t) => t.estado === "em_execucao") ?? comSessao.at(-1);
+    comSessao.find((ticketDaDemanda) => ticketDaDemanda.pi_ativo) ??
+    comSessao.find((ticketDaDemanda) => ticketDaDemanda.estado === "em_execucao") ??
+    comSessao.at(-1);
   if (escolhido?.sessao === undefined) return "";
   return `<a class="dm-conversar" href="${caminhoDaSessao(escolhido.sessao)}"><span class="dm-conversar-icone">${ICONE_DA_CONVERSA}</span><span class="dm-conversar-texto"><span class="dm-conversar-titulo">Conversar com o agente</span><span class="dm-conversar-detalhe">${escapar(`${rotuloDaEtapa(escolhido.etapa)} · ${escolhido.ref} ${nomeDoEstadoDoTicket(escolhido.estado, escolhido.pi_ativo)}`)}</span></span></a>`;
 }
 
 /** O cabeçalho: o projeto e o id, o título, o estado, o tipo, os tickets concluídos e o custo; à direita, a conversa. */
-function cabecalho(p: Pagina): string {
-  const { demanda: d, tickets, uso } = p;
-  const valendo = tickets.filter((t) => t.estado !== "cancelado");
-  const concluidos = valendo.filter((t) => t.estado === "concluido").length;
+function cabecalho(paginaDaDemanda: Pagina): string {
+  const { demanda, tickets, uso } = paginaDaDemanda;
+  const valendo = tickets.filter((ticketDaDemanda) => ticketDaDemanda.estado !== "cancelado");
+  const concluidos = valendo.filter((ticketDaDemanda) => ticketDaDemanda.estado === "concluido").length;
   const fatos = [
-    `<span>${escapar(d.tipo)}</span>`,
+    `<span>${escapar(demanda.tipo)}</span>`,
     ...(valendo.length === 0
       ? []
       : [
@@ -56,11 +58,11 @@ function cabecalho(p: Pagina): string {
   ];
   return `<header class="dm-cabeca">
     <div class="dm-cabeca-texto">
-      <span class="dm-trilha"><a href="/home">← Para você</a> / <a href="/projects/${encodeURIComponent(d.projeto)}">${escapar(d.projeto)}</a> / <span class="id">${escapar(d.id)}</span></span>
-      <h1>${escapar(d.titulo)}</h1>
-      <div class="dm-linha dm-cabeca-fatos">${pilula(aparenciaDoEstado(d.estado))}${fatos.join('<span aria-hidden="true">·</span>')}</div>
+      <span class="dm-trilha"><a href="/home">← Para você</a> / <a href="/projects/${encodeURIComponent(demanda.projeto)}">${escapar(demanda.projeto)}</a> / <span class="id">${escapar(demanda.id)}</span></span>
+      <h1>${escapar(demanda.titulo)}</h1>
+      <div class="dm-linha dm-cabeca-fatos">${pilula(aparenciaDoEstado(demanda.estado))}${fatos.join('<span aria-hidden="true">·</span>')}</div>
     </div>
-    ${conversaComOAgente(p)}
+    ${conversaComOAgente(paginaDaDemanda)}
   </header>`;
 }
 
@@ -76,7 +78,7 @@ interface FaseDoProgresso {
  */
 function fasesDoProgresso(): FaseDoProgresso[] {
   const colunas = colunasDoAndamento();
-  const ehGate = (estado: string) => colunas.some((c) => c.estado === estado && c.gate);
+  const ehGate = (estado: string) => colunas.some((coluna) => coluna.estado === estado && coluna.gate);
   const fases: FaseDoProgresso[] = [];
   for (const estado of estadosDaDemandaEmAndamento()) {
     const ultima = fases.at(-1);
@@ -86,7 +88,9 @@ function fasesDoProgresso(): FaseDoProgresso[] {
       continue;
     }
     const gatesDasRodadas =
-      estado === ESTADO_DA_EXECUCAO ? colunas.filter((c) => c.de === "rodada" && c.gate).map((c) => c.noInicio) : [];
+      estado === ESTADO_DA_EXECUCAO
+        ? colunas.filter((coluna) => coluna.de === "rodada" && coluna.gate).map((coluna) => coluna.noInicio)
+        : [];
     fases.push({ nome: aparenciaDoEstado(estado)[0], estados: [estado], gates: gatesDasRodadas });
   }
   return fases;
@@ -103,17 +107,18 @@ function faseAtual(estado: EstadoDemanda, fases: readonly FaseDoProgresso[]): nu
  * O progresso em cinco fases, com os gates dentro delas (losangos no fim da barra). A fase atual leva o que acontece
  * nela agora: a rodada em execução ou o gate que espera; espera o Auditor em âmbar.
  */
-function progresso(p: Pagina): string {
-  const { estado } = p.demanda;
+function progresso(paginaDaDemanda: Pagina): string {
+  const { estado } = paginaDaDemanda.demanda;
   const fases = fasesDoProgresso();
   const atual = faseAtual(estado, fases);
   if (atual === undefined) return "";
-  const aguarda = p.pendencias.length > 0;
-  const itens = fases.map((fase, i) => {
-    const situacao = i < atual ? "feita" : i === atual ? (aguarda ? "aguarda" : "atual") : "futura";
-    const ultimaRodada = p.rodadas.at(-1)?.ref;
+  const aguarda = paginaDaDemanda.pendencias.length > 0;
+  const itens = fases.map((fase, posicaoDaFase) => {
+    const situacao =
+      posicaoDaFase < atual ? "feita" : posicaoDaFase === atual ? (aguarda ? "aguarda" : "atual") : "futura";
+    const ultimaRodada = paginaDaDemanda.rodadas.at(-1)?.ref;
     const agora =
-      i !== atual
+      posicaoDaFase !== atual
         ? ""
         : estado === ESTADO_DA_EXECUCAO
           ? ultimaRodada === undefined
@@ -123,7 +128,7 @@ function progresso(p: Pagina): string {
             ? ""
             : aparenciaDoEstado(estado)[0];
     const gates = fase.gates.map((gate) => `<span class="dm-fase-gate" title="${escapar(gate)}"></span>`).join("");
-    return `<li class="dm-fase dm-fase-${situacao}"${i === atual ? ' aria-current="step"' : ""}><span class="dm-fase-barra">${gates}</span><span class="dm-fase-nome">${escapar(fase.nome)}${agora === "" ? "" : ` · ${escapar(agora)}`}</span></li>`;
+    return `<li class="dm-fase dm-fase-${situacao}"${posicaoDaFase === atual ? ' aria-current="step"' : ""}><span class="dm-fase-barra">${gates}</span><span class="dm-fase-nome">${escapar(fase.nome)}${agora === "" ? "" : ` · ${escapar(agora)}`}</span></li>`;
   });
   return `<ol class="dm-fases" aria-label="Fases da demanda">${itens.join("")}</ol>`;
 }
@@ -136,7 +141,7 @@ function resumoDaDescricao(descricao: string): string {
   const linhas = descricao.split("\n");
   const titulo = linhas.findIndex((linha) => /^#{1,6}\s*problema(\s*:)?$/i.test(linha.trim()));
   if (titulo !== -1) {
-    const fim = linhas.findIndex((linha, i) => i > titulo && /^#{1,6}\s/.test(linha.trim()));
+    const fim = linhas.findIndex((linha, posicaoDaLinha) => posicaoDaLinha > titulo && /^#{1,6}\s/.test(linha.trim()));
     const secao = linhas
       .slice(titulo + 1, fim === -1 ? undefined : fim)
       .join("\n")
@@ -162,15 +167,18 @@ function sobreADemanda({ demanda: { descricao } }: Pagina): string {
 }
 
 /** Onde, na página, o Auditor resolve a Pendência; a revisão parada não tem lugar na página. */
-function alvoDaPendencia(tipo: Exclude<PendenciaDoInicio["tipo"], "gate_humano">, item: string): string | undefined {
+function alvoDaPendencia(
+  tipo: Exclude<PendenciaDoInicio["tipo"], "gate_humano">,
+  itemDaPendencia: string,
+): string | undefined {
   switch (tipo) {
     case "acao_externa":
       return "titulo-encerramento";
     case "dialogo_do_agente":
-      return item.includes(".R") ? `ajustes-${item}` : item;
+      return itemDaPendencia.includes(".R") ? `ajustes-${itemDaPendencia}` : itemDaPendencia;
     case "item_bloqueado":
     case "despacho_parado":
-      return item;
+      return itemDaPendencia;
     case "revisao_parada":
       return undefined;
   }
@@ -181,10 +189,10 @@ function alvoDaPendencia(tipo: Exclude<PendenciaDoInicio["tipo"], "gate_humano">
  * já tem o painel dele logo abaixo.
  */
 function aguardaVoce({ pendencias }: Pagina): string {
-  const itens = pendencias.flatMap(({ tipo, item, motivo }) => {
+  const itens = pendencias.flatMap(({ tipo, item: itemDaPendencia, motivo }) => {
     if (tipo === "gate_humano") return [];
-    const alvo = alvoDaPendencia(tipo, item);
-    const texto = `${escapar(ROTULO_DO_TIPO_DE_PENDENCIA[tipo].acao)} ${escapar(item)}: ${escapar(motivo)}`;
+    const alvo = alvoDaPendencia(tipo, itemDaPendencia);
+    const texto = `${escapar(ROTULO_DO_TIPO_DE_PENDENCIA[tipo].acao)} ${escapar(itemDaPendencia)}: ${escapar(motivo)}`;
     return [
       alvo === undefined ? `<li>${texto}</li>` : `<li><a class="link" href="#${escapar(alvo)}">${texto} ↓</a></li>`,
     ];
@@ -201,13 +209,17 @@ interface Comprovacao {
  * Os critérios com o resultado da última comprovação; o que falhou diz em quantas comprovações, para a rodada que anda
  * em círculo saltar aos olhos. A lista abre na janela; o fato diz quantos estão comprovados.
  */
-function criteriosNosFatos(p: Pagina, criterios: readonly CriterioDeAceite[]): string {
-  const comprovacoes = p.evidencias
-    .filter((e) => e.tipo === "comprovacao_criterios")
-    .map((e) => (e.dados as Comprovacao).criterios);
+function criteriosNosFatos(paginaDaDemanda: Pagina, criterios: readonly CriterioDeAceite[]): string {
+  const comprovacoes = paginaDaDemanda.evidencias
+    .filter((evidencia) => evidencia.tipo === "comprovacao_criterios")
+    .map((evidencia) => (evidencia.dados as Comprovacao).criterios);
   let comprovados = 0;
-  const itens = criterios.map((c) => {
-    const resultados = comprovacoes.flatMap((lista) => lista.filter((x) => x.id === c.id).map((x) => x.atendido));
+  const itens = criterios.map((criterio) => {
+    const resultados = comprovacoes.flatMap((criteriosComprovados) =>
+      criteriosComprovados
+        .filter((comprovacao) => comprovacao.id === criterio.id)
+        .map((comprovacao) => comprovacao.atendido),
+    );
     const ultimo = resultados.at(-1);
     const falhas = resultados.filter((atendido) => !atendido).length;
     if (ultimo === true) comprovados += 1;
@@ -217,21 +229,21 @@ function criteriosNosFatos(p: Pagina, criterios: readonly CriterioDeAceite[]): s
         : ultimo
           ? ["ok", "comprovado"]
           : ["falha", `não comprovado em ${String(falhas)} ${falhas === 1 ? "comprovação" : "comprovações"}`];
-    return `<li><div class="dm-criterio-cabeca"><span class="dm-bolinha dm-bolinha-${classe}" aria-hidden="true"></span><span class="mono">${escapar(c.id)}</span><span class="muted">${estado}</span></div><div class="dm-ca-entao md">${markdownEmLinha(c.entao)}</div></li>`;
+    return `<li><div class="dm-criterio-cabeca"><span class="dm-bolinha dm-bolinha-${classe}" aria-hidden="true"></span><span class="mono">${escapar(criterio.id)}</span><span class="muted">${estado}</span></div><div class="dm-ca-entao md">${markdownEmLinha(criterio.entao)}</div></li>`;
   });
   return `<dt>Critérios</dt> <dd><button type="button" class="link" data-criterios>${String(comprovados)} de ${String(criterios.length)} comprovados</button><template><ul class="dm-criterios">${itens.join("")}</ul></template></dd>`;
 }
 
 /** Os fatos da demanda no topo da coluna da direita: os critérios, as dependências e o custo. */
-function fatosDaDemanda(p: Pagina): string {
-  const criterios = criteriosDaDemanda(p);
-  const dependencias = p.dependencias.map(
-    (x) =>
-      `<span class="dm-dependencia"><a class="link" href="${caminhoDaDemanda(x.demanda_id)}">${escapar(x.demanda_id)}</a> · ${escapar(aparenciaDoEstado(x.estado)[0].toLowerCase())}</span>`,
+function fatosDaDemanda(paginaDaDemanda: Pagina): string {
+  const criterios = criteriosDaDemanda(paginaDaDemanda);
+  const dependencias = paginaDaDemanda.dependencias.map(
+    (dependencia) =>
+      `<span class="dm-dependencia"><a class="link" href="${caminhoDaDemanda(dependencia.demanda_id)}">${escapar(dependencia.demanda_id)}</a> · ${escapar(aparenciaDoEstado(dependencia.estado)[0].toLowerCase())}</span>`,
   );
-  return `<dl class="dm-fatos">${criterios.length > 0 ? criteriosNosFatos(p, criterios) : ""}${
+  return `<dl class="dm-fatos">${criterios.length > 0 ? criteriosNosFatos(paginaDaDemanda, criterios) : ""}${
     dependencias.length > 0 ? `<dt>Depende de</dt> <dd>${dependencias.join("")}</dd>` : ""
-  }<dt>Custo</dt> <dd>${escapar(p.uso.textoDoCusto)}</dd></dl>`;
+  }<dt>Custo</dt> <dd>${escapar(paginaDaDemanda.uso.textoDoCusto)}</dd></dl>`;
 }
 
 /**
@@ -251,7 +263,7 @@ function acoesDaDemanda({ demanda: { id, terminal, arquivavel }, dependentes }: 
   if (terminal) return "";
   const junto =
     dependentes.length > 0
-      ? `<p class="dm-texto">Estas demandas dependem desta e serão canceladas junto:</p><ul class="dm-dependentes">${dependentes.map((d) => `<li><a class="link id" href="${caminhoDaDemanda(d.demanda_id)}">${escapar(d.demanda_id)}</a> ${escapar(d.titulo)} ${pilula(aparenciaDoEstado(d.estado))}</li>`).join("")}</ul>`
+      ? `<p class="dm-texto">Estas demandas dependem desta e serão canceladas junto:</p><ul class="dm-dependentes">${dependentes.map((dependente) => `<li><a class="link id" href="${caminhoDaDemanda(dependente.demanda_id)}">${escapar(dependente.demanda_id)}</a> ${escapar(dependente.titulo)} ${pilula(aparenciaDoEstado(dependente.estado))}</li>`).join("")}</ul>`
       : '<p class="dm-texto">Nenhuma outra demanda depende desta.</p>';
   return secao(
     `<div class="dm-botoes">${botao("abrir-cancelar", "btn-perigo", "Cancelar a demanda")}</div>${blocoDeAcao(`Cancelar ${escapar(id)}`, `${junto}<div class="dm-botoes">${botao("voltar", "", "Voltar")}${botao("cancelar", "btn-perigo", "Confirmar o cancelamento", ` data-caminho="${caminho}/cancelar"`)}</div>`, true, " data-confirmar-cancelar hidden")}`,
@@ -262,13 +274,18 @@ function acoesDaDemanda({ demanda: { id, terminal, arquivavel }, dependentes }: 
  * A página: no alto, o cabeçalho, as fases e o "Sobre a demanda"; ao centro, o que aguarda o Auditor, os painéis de
  * decisão, as rodadas e o encerramento; à direita, os fatos, os artefatos, quem fez e as ações.
  */
-export function pagina(p: Pagina): string {
-  const lateral = [fatosDaDemanda(p), listaDeArtefatos(p), quemFez(p), acoesDaDemanda(p)];
-  return `${cabecalho(p)}
-  ${progresso(p)}
-  ${sobreADemanda(p)}
+export function pagina(paginaDaDemanda: Pagina): string {
+  const lateral = [
+    fatosDaDemanda(paginaDaDemanda),
+    listaDeArtefatos(paginaDaDemanda),
+    quemFez(paginaDaDemanda),
+    acoesDaDemanda(paginaDaDemanda),
+  ];
+  return `${cabecalho(paginaDaDemanda)}
+  ${progresso(paginaDaDemanda)}
+  ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
-    <div class="dm-principal">${aguardaVoce(p)}${paineisDeDecisao(p)}${rodadasDaDemanda(p)}${encerramento(p.encerramento)}</div>
+    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento)}</div>
     <aside class="dm-lateral" aria-label="Detalhes da demanda">${lateral.join("")}</aside>
   </div>`;
 }

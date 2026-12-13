@@ -130,10 +130,10 @@ test("o topo: o nome, o mês numa linha só, o Configurar e as abas, com a ativa
     html,
     /<h1>loja &#60;api&#62;<\/h1><p class="muted">Dezembro · ≥ US\$ 44,45 · 13 PRs mergeados<\/p><\/div><a class="btn" href="\/config\?projeto=loja%20%3Capi%3E">Configurar<\/a>/,
   );
-  const abas = [...html.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)].map((a) => [
-    a[1],
-    Boolean(a[2]),
-    a[3],
+  const abas = [...html.matchAll(/<a href="([^"]+)"( aria-current="page")?>([^<]+)<\/a>/g)].map((capturasDaAba) => [
+    capturasDaAba[1],
+    Boolean(capturasDaAba[2]),
+    capturasDaAba[3],
   ]);
   assert.deepEqual(abas, [
     ["/projects/loja%20%3Capi%3E", false, "Demandas"],
@@ -149,7 +149,11 @@ test("o topo: o nome, o mês numa linha só, o Configurar e as abas, com a ativa
 
 test("o filtro segmentado: os três com a contagem e o escolhido marcado; Arquivadas só com alguma ou escolhida", () => {
   const botoes = (html: string) =>
-    [...html.matchAll(/data-filtro="(\w+)" aria-pressed="(true|false)">([^<]+)</g)].map((b) => [b[1], b[2], b[3]]);
+    [...html.matchAll(/data-filtro="(\w+)" aria-pressed="(true|false)">([^<]+)</g)].map((capturasDoBotao) => [
+      capturasDoBotao[1],
+      capturasDoBotao[2],
+      capturasDoBotao[3],
+    ]);
   assert.deepEqual(botoes(pagina([], "andamento", { andamento: 2, concluidas: 18, canceladas: 7 })), [
     ["andamento", "true", "Em andamento · 2"],
     ["concluidas", "false", "Concluídas · 18"],
@@ -221,17 +225,17 @@ test("a situação: a primeira Pendência com quantas mais, a predecessora, o ag
 });
 
 test("sob as em andamento, as concluídas mais recentes primeiro, até sete, e o atalho para o filtro Concluídas", () => {
-  const concluidas = Array.from({ length: 9 }, (_, i) =>
-    demanda(`I-${String(10 + i)}`, "concluida", {
-      estadoAlteradoEm: `2026-12-0${String(i + 1)}T12:00:00.000Z`,
-      rodadas: i === 0 ? [{ ref: "I-10.R1", titulo: "r", estado: "concluida" }] : [],
+  const concluidas = Array.from({ length: 9 }, (_, posicao) =>
+    demanda(`I-${String(10 + posicao)}`, "concluida", {
+      estadoAlteradoEm: `2026-12-0${String(posicao + 1)}T12:00:00.000Z`,
+      rodadas: posicao === 0 ? [{ ref: "I-10.R1", titulo: "r", estado: "concluida" }] : [],
     }),
   );
   const html = pagina([demanda("I-1", "em_execucao"), ...concluidas], "andamento", { concluidas: 18 });
   const recentes = html.slice(html.indexOf('<section class="concluidas-recentes"'));
   assert.match(recentes, /<h2 id="titulo-concluidas-recentes">Concluídas recentemente<\/h2>/);
   assert.deepEqual(
-    [...recentes.matchAll(/data-demanda="([^"]+)"/g)].map((m) => m[1]),
+    [...recentes.matchAll(/data-demanda="([^"]+)"/g)].map((capturasDaDemanda) => capturasDaDemanda[1]),
     ["I-18", "I-17", "I-16", "I-15", "I-14", "I-13", "I-12"],
   );
   assert.match(
@@ -256,7 +260,8 @@ test("os filtros das que saíram do andamento listam só as do estado, com as ro
     demanda("I-3", "cancelada"),
     demanda("I-4", "arquivada"),
   ];
-  const ids = (html: string) => [...html.matchAll(/data-demanda="([^"]+)"/g)].map((m) => m[1]);
+  const ids = (html: string) =>
+    [...html.matchAll(/data-demanda="([^"]+)"/g)].map((capturasDaDemanda) => capturasDaDemanda[1]);
   const concluidas = pagina(todas, "concluidas", { concluidas: 1 });
   assert.deepEqual(ids(concluidas), ["I-2"]);
   assert.match(

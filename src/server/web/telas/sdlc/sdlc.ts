@@ -201,7 +201,7 @@ interface OpcoesDoFormulario {
 }
 
 /** O formulário com todos os grupos da seção 7.1 e o Salvar. */
-export function formulario(e: Estado, { erros, falha, salvo }: OpcoesDoFormulario): string {
+export function formulario(estadoDoFormulario: Estado, { erros, falha, salvo }: OpcoesDoFormulario): string {
   const contagem =
     erros.size > 0
       ? `<span class="msg-erro">${String(erros.size)} ${erros.size === 1 ? "campo" : "campos"} com erro</span>`
@@ -210,7 +210,9 @@ export function formulario(e: Estado, { erros, falha, salvo }: OpcoesDoFormulari
     (falha ? `<span class="msg-erro falha" role="alert">${escapar(falha)}</span>` : "") +
     (salvo ? '<span class="ajuda" role="status">Configuração salva.</span>' : "") +
     contagem;
-  const corpo = [projeto(e, erros), ...GRUPOS.map((g) => lista(g, e, erros))].join("");
+  const corpo = [projeto(estadoDoFormulario, erros), ...GRUPOS.map((g) => lista(g, estadoDoFormulario, erros))].join(
+    "",
+  );
   return `<form class="form painel-config superficie" data-sdlc novalidate>${corpo}<div class="rodape-form">${rodape}<button type="submit" class="btn btn-primario">Salvar</button></div></form>`;
 }
 
@@ -279,8 +281,8 @@ export function agentesDasEtapas(
   personas: readonly Persona[],
 ): AgenteDaEtapa[] {
   return etapas.map((etapa) => {
-    const alocacao = alocacoes.find((a) => a.etapa === etapa.nome);
-    const persona = personas.find((p) => p.id === alocacao?.persona_id);
+    const alocacao = alocacoes.find((alocacaoDaEtapa) => alocacaoDaEtapa.etapa === etapa.nome);
+    const persona = personas.find((personaAlocada) => personaAlocada.id === alocacao?.persona_id);
     return persona ? { ...etapa, alocada: { persona, effort: alocacao?.effort ?? persona.effort } } : etapa;
   });
 }

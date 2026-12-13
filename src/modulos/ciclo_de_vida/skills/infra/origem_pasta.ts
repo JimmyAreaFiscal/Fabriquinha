@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFile, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { porUnidadeDeCodigo } from "../../../../shared/nucleo/primitivos.ts";
 import { lerCabecalhoDoSkillMd } from "../nucleo/skill.ts";
 
 const NOME_DO_ARQUIVO_DA_SKILL = "SKILL.md";
@@ -19,9 +20,6 @@ const sha256DoTexto = (conteudo: Buffer | string): string => createHash("sha256"
 
 const ehErroDeArquivoInexistente = (erro: unknown): boolean =>
   erro instanceof Error && "code" in erro && (erro.code === "ENOENT" || erro.code === "ENOTDIR");
-
-/** Ordena como o `sort()` sem argumento, pela unidade de código UTF-16, mas com a comparação explícita. */
-const porUnidadeDeCodigo = (a: string, b: string): number => Number(a > b) - Number(a < b);
 
 async function listarArquivosDaSkill(pasta: string, prefixo = ""): Promise<string[]> {
   const entradas = await readdir(join(pasta, prefixo), { withFileTypes: true });

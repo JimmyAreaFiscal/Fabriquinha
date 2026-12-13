@@ -95,8 +95,8 @@ function abaOndeAtua(personaId: number, projetos: DadosDaPersona["projetos"]): s
   return `<ul class="onde-atua">${linhas.join("")}</ul>`;
 }
 
-const numero = (valor: number, casas: number): string =>
-  valor.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+const numero = (valorDaMetrica: number, casas: number): string =>
+  valorDaMetrica.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
 
 function abaDeMetricas(metricas: DadosDaPersona["metricas"], periodo: DadosDaPersona["periodo"]): string {
   const explicacao = `<p class="explicacao-da-aba">De ${rotuloMes(periodo.de)} a ${rotuloMes(periodo.ate)}; a nota e a reprovação do PR contam para cada persona que atuou na rodada</p>`;
@@ -113,7 +113,7 @@ function abaDeMetricas(metricas: DadosDaPersona["metricas"], periodo: DadosDaPer
   ];
   const semExecucoes =
     metricas.uso.execucoes === 0 ? '<p class="muted">Sem execuções registradas com esta persona no período.</p>' : "";
-  return `${explicacao}<dl class="metricas-da-persona">${cartoes.map(([rotulo, valor]) => `<div class="metrica-da-persona"><dt>${rotulo}</dt><dd>${escapar(valor)}</dd></div>`).join("")}</dl>${semExecucoes}`;
+  return `${explicacao}<dl class="metricas-da-persona">${cartoes.map(([rotulo, valorDaMetrica]) => `<div class="metrica-da-persona"><dt>${rotulo}</dt><dd>${escapar(valorDaMetrica)}</dd></div>`).join("")}</dl>${semExecucoes}`;
 }
 
 function linhaDoHistorico({
@@ -130,11 +130,11 @@ function abaDoHistorico(historico: PersonaComHistorico["historico"]): string {
   return `<div class="rola"><table class="tabela tabela-historico-da-persona"><thead><tr><th>Quando</th><th>Campo</th><th>Antes</th><th></th><th>Depois</th></tr></thead><tbody>${historico.map(linhaDoHistorico).join("")}</tbody></table></div>`;
 }
 
-function conteudoDaAba(dados: DadosDaPersona, aba: AbaDaPersona): string {
-  const { persona } = dados;
-  if (aba === "memoria") return abaDaMemoria(dados.memoria);
-  if (aba === "atua") return abaOndeAtua(persona.id, dados.projetos);
-  if (aba === "metricas") return abaDeMetricas(dados.metricas, dados.periodo);
+function conteudoDaAba(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
+  const { persona } = dadosDaPersona;
+  if (aba === "memoria") return abaDaMemoria(dadosDaPersona.memoria);
+  if (aba === "atua") return abaOndeAtua(persona.id, dadosDaPersona.projetos);
+  if (aba === "metricas") return abaDeMetricas(dadosDaPersona.metricas, dadosDaPersona.periodo);
   if (aba === "prompt") return `<pre class="prompt-da-persona">${escapar(persona.prompt_base)}</pre>`;
   return abaDoHistorico(persona.historico);
 }
@@ -145,8 +145,8 @@ function botaoDaAba(aba: AbaDaPersona, abaAtual: AbaDaPersona): string {
 }
 
 /** O painel à direita: quem é a persona, como roda, e a aba escolhida. */
-export function detalheDaPersona(dados: DadosDaPersona, aba: AbaDaPersona): string {
-  const { persona } = dados;
+export function detalheDaPersona(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
+  const { persona } = dadosDaPersona;
   const { autor_git, modelo } = persona;
   return `<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">
     <div class="topo-da-persona">
@@ -154,6 +154,6 @@ export function detalheDaPersona(dados: DadosDaPersona, aba: AbaDaPersona): stri
       <dl class="dados-da-persona"><div><dt>Modelo</dt><dd title="${escapar(modelo.provedor)}/${escapar(modelo.nome)}">${escapar(modelo.nome)}</dd></div><div><dt>Esforço</dt><dd>${persona.effort}</dd></div><div><dt>Autor Git</dt><dd class="mono" title="${escapar(autor_git.nome)} &lt;${escapar(autor_git.email)}&gt;">${escapar(autor_git.email)}</dd></div></dl>
       <div class="abas abas-da-persona" role="tablist" aria-label="Seções da persona">${ABAS_DA_PERSONA.map((cada) => botaoDaAba(cada, aba)).join("")}</div>
     </div>
-    <div class="conteudo-da-aba" role="tabpanel" id="painel-da-aba-da-persona" aria-labelledby="aba-da-persona-${aba}" tabindex="0">${conteudoDaAba(dados, aba)}</div>
+    <div class="conteudo-da-aba" role="tabpanel" id="painel-da-aba-da-persona" aria-labelledby="aba-da-persona-${aba}" tabindex="0">${conteudoDaAba(dadosDaPersona, aba)}</div>
   </section>`;
 }

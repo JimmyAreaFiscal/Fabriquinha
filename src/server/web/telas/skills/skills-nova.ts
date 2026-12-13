@@ -25,8 +25,8 @@ const MODOS: readonly (readonly [ModoDaNovaSkill, string])[] = [
 const botoesDoRodape = (rotuloDoEnvio: string): string =>
   `<button type="button" class="btn" data-cancelar-nova>Cancelar</button><button type="submit" class="btn btn-primario">${rotuloDoEnvio}</button>`;
 
-function campoDeTexto(id: string, rotulo: string, campo: string, valor: string, exemplo: string): string {
-  return `<div class="skills-campo"><label for="${id}">${rotulo}</label><input id="${id}" class="mono" data-campo="${campo}" value="${escapar(valor)}" placeholder="${exemplo}"></div>`;
+function campoDeTexto(id: string, rotulo: string, campo: string, valorInicial: string, exemplo: string): string {
+  return `<div class="skills-campo"><label for="${id}">${rotulo}</label><input id="${id}" class="mono" data-campo="${campo}" value="${escapar(valorInicial)}" placeholder="${exemplo}"></div>`;
 }
 
 function formularioDeInstalacao(tipo: "git" | "pasta", titulo: string, campos: string, erro?: string): string {

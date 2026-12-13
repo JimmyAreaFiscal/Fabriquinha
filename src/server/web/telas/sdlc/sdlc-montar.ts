@@ -76,12 +76,12 @@ interface DadosDasEtapas {
 }
 
 /** As etapas com quem as faz e as skills; o Ajustar abre uma etapa por vez, e fechar descarta o que não foi salvo. */
-function montarEtapasEAgentes(lugar: HTMLElement, dados: DadosDasEtapas, signal: AbortSignal): void {
-  const caminhoDasSkills = `/api/projects/${encodeURIComponent(dados.nome)}/skills`;
-  const skills = dados.catalogo.map(({ nome, origem }) => ({ nome, embutida: origem.tipo === "embutida" }));
+function montarEtapasEAgentes(lugar: HTMLElement, dadosDasEtapas: DadosDasEtapas, signal: AbortSignal): void {
+  const caminhoDasSkills = `/api/projects/${encodeURIComponent(dadosDasEtapas.nome)}/skills`;
+  const skills = dadosDasEtapas.catalogo.map(({ nome, origem }) => ({ nome, embutida: origem.tipo === "embutida" }));
   const etapas = colunasDaGrade(etapasDoSdlc().etapas);
-  const agentes = agentesDasEtapas(etapas, dados.configuracao.etapas, dados.personas);
-  let skillsDoProjeto = dados.skillsDoProjeto;
+  const agentes = agentesDasEtapas(etapas, dadosDasEtapas.configuracao.etapas, dadosDasEtapas.personas);
+  let skillsDoProjeto = dadosDasEtapas.skillsDoProjeto;
   const desenhar = (opcoes: { aberta?: string; salvo?: boolean } = {}) => {
     lugar.innerHTML = etapasEAgentes(agentes, skills, skillsDoProjeto, opcoes);
   };
@@ -112,9 +112,9 @@ function montarEtapasEAgentes(lugar: HTMLElement, dados: DadosDasEtapas, signal:
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(corpoDoAjusteDeSkills(etapas, marcas)),
       })
-        .then((r) => {
+        .then((skillsSalvas) => {
           if (signal.aborted) return;
-          skillsDoProjeto = r.etapas;
+          skillsDoProjeto = skillsSalvas.etapas;
           desenhar({ salvo: true });
         })
         .catch((error_: unknown) => {

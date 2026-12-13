@@ -19,8 +19,10 @@ type GrupoDaMensagem =
 function passoDaParte(parte: ParteDaMensagem): PassoDaAtividade | undefined {
   if (parte.type === "reasoning") return { tipo: "raciocinio", texto: String(parte.text) };
   if (parte.type !== "tool-call") return undefined;
-  const { chamada, resultado } = parte.artifact as { chamada: Bloco; resultado?: MensagemPi };
-  return resultado ? { tipo: "ferramenta", chamada, resultado } : { tipo: "ferramenta", chamada };
+  const { chamada, resultado: resultadoDaFerramenta } = parte.artifact as { chamada: Bloco; resultado?: MensagemPi };
+  return resultadoDaFerramenta
+    ? { tipo: "ferramenta", chamada, resultado: resultadoDaFerramenta }
+    : { tipo: "ferramenta", chamada };
 }
 
 /**

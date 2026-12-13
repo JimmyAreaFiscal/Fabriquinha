@@ -231,6 +231,33 @@ test("CA-9: a lista de anexos fica acima da visualização, a imagem abre na cai
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Resumo da limpeza" })).toBeVisible();
 });
 
+test("o seletor Documento | Dados sai da janela quando ela fecha e quando o Auditor volta para a página anterior", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearEvidenciasSemVisualizacaoPropria(fabriquinha.raiz);
+  const seletor = pagina.locator("[data-caixa] [data-seletor-de-visao]");
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await pagina.evaluate(() => {
+    history.pushState(null, "", "/demandas/I-222");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const chipDaLimpeza = pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]');
+
+  await chipDaLimpeza.click();
+  await expect(seletor).toHaveCount(1);
+  await pagina.keyboard.press("Escape");
+  await expect(pagina.locator(CAIXA)).toHaveCount(0);
+  await expect(seletor).toHaveCount(0);
+
+  await chipDaLimpeza.click();
+  await expect(seletor).toHaveCount(1);
+  await pagina.goBack();
+  await expect(pagina).toHaveURL(/\/home$/);
+  await expect(seletor).toHaveCount(0);
+});
+
 interface MedidasDaCaixa {
   larguraDoCorpo: [number, number];
   larguraDosDados: [number, number];

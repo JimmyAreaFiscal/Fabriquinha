@@ -48,8 +48,8 @@ test("trocar o projeto mantém o mês em foco; um período que não o contém le
   await expect(focado).toHaveAttribute("data-mes", escolhido);
   await confereAsEtapas(rotuloDoMesEmFoco);
 
-  await page.locator(".grafico-mensal").evaluate((el) => {
-    el.setAttribute("data-antes", "");
+  await page.locator(".grafico-mensal").evaluate((graficoMensal) => {
+    graficoMensal.setAttribute("data-antes", "");
   });
   await page.getByLabel("Projeto").selectOption("site");
   await expect(page.locator(".grafico-mensal[data-antes]")).toHaveCount(0);

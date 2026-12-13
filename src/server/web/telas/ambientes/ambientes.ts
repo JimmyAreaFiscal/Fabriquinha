@@ -61,11 +61,11 @@ function recursoContraOLimite(
   rotulo: string,
   usado: number,
   limite: number,
-  [valor, unidadeELimite]: [string, string],
+  [valorMedido, unidadeELimite]: [string, string],
 ) {
   const porcentagem = Math.round((usado / limite) * 100);
   const marcaDeExcesso = porcentagem > 100 ? " acima-do-limite" : "";
-  return `<div class="recurso"><span class="recurso-rotulo">${rotulo}</span><span class="recurso-medida"><strong>${valor}</strong><span>${unidadeELimite}</span></span><span class="barra-recurso${marcaDeExcesso}"><span style="width: ${String(Math.min(porcentagem, 100))}%"></span></span><span class="recurso-rotulo">${String(porcentagem)}% do limite</span></div>`;
+  return `<div class="recurso"><span class="recurso-rotulo">${rotulo}</span><span class="recurso-medida"><strong>${valorMedido}</strong><span>${unidadeELimite}</span></span><span class="barra-recurso${marcaDeExcesso}"><span style="width: ${String(Math.min(porcentagem, 100))}%"></span></span><span class="recurso-rotulo">${String(porcentagem)}% do limite</span></div>`;
 }
 
 function recursosMedidos({ medido }: ContainerEmUso, limite: LimiteDoContainer): string {

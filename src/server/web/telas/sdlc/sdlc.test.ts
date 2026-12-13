@@ -221,7 +221,7 @@ test("agentesDasEtapas: a persona alocada com o effort da etapa ou, sem ele, o d
     PERSONAS,
   );
   assert.deepEqual(
-    agentes.map((a) => [a.nome, a.alocada?.persona.id, a.alocada?.effort]),
+    agentes.map((agente) => [agente.nome, agente.alocada?.persona.id, agente.alocada?.effort]),
     [
       ["planejar", 1, "high"],
       ["implementar", 7, "low"],

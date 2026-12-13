@@ -78,11 +78,19 @@ test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas,
   }
   for (const largura of [1440, 375]) {
     await page.setViewportSize({ width: largura, height: 900 });
-    for (const item of ["Para você", "Métricas", "Histórico", "Ambientes", "Personas", "Skills", "Configuração"]) {
-      await nav.getByRole("link", { name: item }).click();
-      await expect(nav.getByRole("link", { name: item })).toHaveAttribute("aria-current", "page");
+    for (const rotuloDoMenu of [
+      "Para você",
+      "Métricas",
+      "Histórico",
+      "Ambientes",
+      "Personas",
+      "Skills",
+      "Configuração",
+    ]) {
+      await nav.getByRole("link", { name: rotuloDoMenu }).click();
+      await expect(nav.getByRole("link", { name: rotuloDoMenu })).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), rotuloDoMenu).toBe(true);
     }
     await nav.getByRole("link", { name: "Para você" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Para você");

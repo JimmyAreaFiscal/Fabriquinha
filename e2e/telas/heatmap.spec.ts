@@ -211,6 +211,25 @@ test("CA-12: a URL do heatmap digitada direto abre a aba Heatmap com a raiz list
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
 });
 
+test("a falha das métricas do mês não derruba o Heatmap: o cabeçalho fica sem o resumo e a raiz aparece", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  fabriquinhaComHistorico(fabriquinha.raiz);
+  await pagina.route("**/api/metricas?*", (rota) =>
+    rota.fulfill({
+      status: 500,
+      contentType: "application/json",
+      body: JSON.stringify({ erro: "métricas fora do ar" }),
+    }),
+  );
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/heatmap`);
+  await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("fabriquinha");
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
+  await expect(pagina.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
+});
+
 test("CA-13: projeto inexistente mostra Projeto não encontrado com o link Ver os projetos", async ({
   pagina,
   fabriquinha,

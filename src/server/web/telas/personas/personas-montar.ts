@@ -65,19 +65,20 @@ const ehAbaDaPersona = (aba: string | undefined): aba is AbaDaPersona => ABAS_DA
  */
 async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | undefined, signal: AbortSignal) {
   const listarPersonas = () => api<Persona[]>("/api/personas", { signal });
-  let [personas, dados] = await Promise.all([
+  let [personas, dadosDaPersona] = await Promise.all([
     listarPersonas(),
     idDoCaminho === undefined ? undefined : carregarDadosDaPersona(idDoCaminho, signal),
   ]);
   const primeira = personas[0];
-  if (dados === undefined && primeira) dados = await carregarDadosDaPersona(String(primeira.id), signal);
+  if (dadosDaPersona === undefined && primeira)
+    dadosDaPersona = await carregarDadosDaPersona(String(primeira.id), signal);
   let aba: AbaDaPersona = "memoria";
-  let formulario: FormularioDePersonas | undefined = dados ? undefined : formularioVazio();
+  let formulario: FormularioDePersonas | undefined = dadosDaPersona ? undefined : formularioVazio();
 
   function desenhar(): void {
-    const detalhe: PainelDePersonas | undefined = dados && { modo: "detalhe", dados, aba };
-    const painel = formulario ?? detalhe ?? formularioVazio();
-    main.innerHTML = paginaDePersonas(personas, painel);
+    const detalhe: PainelDePersonas | undefined = dadosDaPersona && { modo: "detalhe", dados: dadosDaPersona, aba };
+    const painelExibido = formulario ?? detalhe ?? formularioVazio();
+    main.innerHTML = paginaDePersonas(personas, painelExibido);
   }
 
   function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
@@ -105,7 +106,10 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       irPara(`/personas/${String(salva.id)}`);
       return;
     }
-    [personas, dados] = await Promise.all([listarPersonas(), carregarDadosDaPersona(String(editando.id), signal)]);
+    [personas, dadosDaPersona] = await Promise.all([
+      listarPersonas(),
+      carregarDadosDaPersona(String(editando.id), signal),
+    ]);
     formulario = undefined;
     desenhar();
   }
@@ -120,14 +124,14 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
         desenhar();
         main.querySelector<HTMLElement>(`[data-aba="${abaEscolhida}"]`)?.focus();
       } else if (alvo?.closest("[data-nova-persona]")) abrirFormulario(formularioVazio(), "nome");
-      else if (alvo?.closest("[data-editar]") && dados) {
-        const { persona } = dados;
+      else if (alvo?.closest("[data-editar]") && dadosDaPersona) {
+        const { persona } = dadosDaPersona;
         abrirFormulario(
           { modo: "formulario", rascunho: rascunhoDaPersona(persona), erros: new Map(), editando: persona },
           "papel",
         );
       } else if (alvo?.closest("[data-cancelar]")) {
-        formulario = dados ? undefined : formularioVazio();
+        formulario = dadosDaPersona ? undefined : formularioVazio();
         desenhar();
       }
     },

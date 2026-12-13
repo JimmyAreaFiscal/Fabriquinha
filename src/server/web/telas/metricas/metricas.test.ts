@@ -164,8 +164,10 @@ const ESTADO: EstadoDasMetricas = {
 };
 
 /** O conteúdo da aba aberta nos detalhes do mês. */
-const painel = (dados: DadosDasMetricas, e: EstadoDasMetricas): string =>
-  /<div class="painel-do-recorte"[^>]*>([\s\S]*)<\/div><\/section>/.exec(paginaDeMetricas(dados, e))?.[1] ?? "";
+const htmlDaAbaAberta = (dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: EstadoDasMetricas): string =>
+  /<div class="painel-do-recorte"[^>]*>([\s\S]*)<\/div><\/section>/.exec(
+    paginaDeMetricas(dadosDasMetricas, estadoDasMetricas),
+  )?.[1] ?? "";
 
 const demanda = (
   d: Partial<MetricasDaDemandaNoPeriodo> & Pick<MetricasDaDemandaNoPeriodo, "demanda">,
@@ -248,11 +250,16 @@ test("filtros: projetos escapados, meses dos últimos 36 sem os que passam de 24
 });
 
 test("cards: os quatro do topo e os outros indicadores, com valor, média dos anteriores e variação; mês sem nota mostra —", () => {
-  const topo = (dados: DadosDasMetricas, e: EstadoDasMetricas) =>
-    texto(/<div class="kpis">[\s\S]*?<\/button><\/div>/.exec(paginaDeMetricas(dados, e))?.[0] ?? "");
-  const outros = (dados: DadosDasMetricas, e: EstadoDasMetricas) =>
+  const topo = (dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: EstadoDasMetricas) =>
     texto(
-      /<div class="kpis kpis-outros">[\s\S]*?<\/button><\/div>/.exec(painel(dados, { ...e, aba: "outros" }))?.[0] ?? "",
+      /<div class="kpis">[\s\S]*?<\/button><\/div>/.exec(paginaDeMetricas(dadosDasMetricas, estadoDasMetricas))?.[0] ??
+        "",
+    );
+  const outros = (dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: EstadoDasMetricas) =>
+    texto(
+      /<div class="kpis kpis-outros">[\s\S]*?<\/button><\/div>/.exec(
+        htmlDaAbaAberta(dadosDasMetricas, { ...estadoDasMetricas, aba: "outros" }),
+      )?.[0] ?? "",
     );
   assert.equal(
     topo(DADOS, ESTADO),
@@ -265,7 +272,7 @@ test("cards: os quatro do topo e os outros indicadores, com valor, média dos an
       "Alterações posteriores (linhas) 2 de 100 adicionadas média 2 = 0%",
   );
   assert.match(
-    painel(DADOS, { ...ESTADO, aba: "outros" }),
+    htmlDaAbaAberta(DADOS, { ...ESTADO, aba: "outros" }),
     /<p>out\/26 · clique num indicador para vê-lo no gráfico por mês<\/p>/,
   );
   assert.match(
@@ -298,7 +305,10 @@ test("evolução: colunas no tom de cada mês, um só eixo com a grade, a linha 
   assert.equal((grafico.match(/class="coluna-do-mes"/g) ?? []).length, 3);
   assert.match(grafico, /<div class="colunas-dos-meses" role="group" aria-label="Mês em foco">/);
   assert.deepEqual(
-    [...grafico.matchAll(/class="barra-do-mes ([a-z-]+)" style="height:([\d.]+%)"/g)].map((m) => [m[1], m[2]]),
+    [...grafico.matchAll(/class="barra-do-mes ([a-z-]+)" style="height:([\d.]+%)"/g)].map((capturasDaBarra) => [
+      capturasDaBarra[1],
+      capturasDaBarra[2],
+    ]),
     [
       ["barra-da-media", "16.7%"],
       ["barra-da-media", "33.3%"],
@@ -312,10 +322,9 @@ test("evolução: colunas no tom de cada mês, um só eixo com a grade, a linha 
   assert.match(grafico, /data-mes="2026-08" aria-pressed="false" aria-label="ago\/26: US\$ 10,00">/);
   assert.equal((grafico.match(/valor-da-coluna/g) ?? []).length, 1);
   assert.deepEqual(
-    [...grafico.matchAll(/<span class="grade-do-eixo" style="bottom:([\d.]+%)"><span>([^<]+)</g)].map((m) => [
-      m[1],
-      m[2],
-    ]),
+    [...grafico.matchAll(/<span class="grade-do-eixo" style="bottom:([\d.]+%)"><span>([^<]+)</g)].map(
+      (capturasDaGrade) => [capturasDaGrade[1], capturasDaGrade[2]],
+    ),
     [
       ["0.0%", "$0"],
       ["33.3%", "$20"],
@@ -407,7 +416,11 @@ test("ver tabela: os números do gráfico mês a mês, com o par quando há", ()
 /** As seções de Etapa da página, com o texto de cada uma. */
 const secoesDaPagina = (html: string) =>
   [...html.matchAll(/<section class="etapa-metricas superficie" aria-label="([^"]+)">([\s\S]*?)<\/section>/g)].map(
-    (m) => ({ titulo: m[1] ?? "", html: m[2] ?? "", texto: texto(m[2] ?? "") }),
+    (capturasDaSecao) => ({
+      titulo: capturasDaSecao[1] ?? "",
+      html: capturasDaSecao[2] ?? "",
+      texto: texto(capturasDaSecao[2] ?? ""),
+    }),
   );
 
 test("por etapa: uma seção para cada uma das nove Etapas, com o título, o modo e as Métricas que o catálogo declara", () => {
@@ -609,7 +622,7 @@ test("por nível: cada nível do agrupamento com a soma do mês, e o aviso quand
     nivel("projeto", 1, textoComSessaoSemCusto),
   ];
   const doNivel = { ...ESTADO, de: "2026-10", aba: "nivel" as const };
-  const secao = painel(
+  const secao = htmlDaAbaAberta(
     {
       ...DADOS,
       meses: [
@@ -633,7 +646,7 @@ test("por nível: cada nível do agrupamento com a soma do mês, e o aviso quand
       `Demanda 1 5 190 ${textoComSessaoSemCusto} Projeto 1 5 190 ${textoComSessaoSemCusto} ` +
       "≥: 2 sessões sem custo informado; o custo delas fica fora da soma.",
   );
-  const completo = painel({ ...DADOS, meses: [mes("2026-10", 2, 1, null, { niveis })] }, doNivel);
+  const completo = htmlDaAbaAberta({ ...DADOS, meses: [mes("2026-10", 2, 1, null, { niveis })] }, doNivel);
   assert.doesNotMatch(texto(completo), /≥:/);
   const uma = {
     ...consumo(2),
@@ -641,7 +654,7 @@ test("por nível: cada nível do agrupamento com a soma do mês, e o aviso quand
     modelos: [],
   };
   assert.match(
-    texto(painel({ ...DADOS, meses: [mes("2026-10", 2, 1, null, { niveis, total: uma })] }, doNivel)),
+    texto(htmlDaAbaAberta({ ...DADOS, meses: [mes("2026-10", 2, 1, null, { niveis, total: uma })] }, doNivel)),
     /≥: 1 sessão sem custo informado;/,
   );
 });
@@ -665,7 +678,7 @@ test("por modelo: custo e tokens por tipo, do mais caro ao mais barato, custo de
     { ...uso("", "", null, 30), modelo: "sem-provedor" },
   ];
   const doModelo = { ...ESTADO, de: "2026-10", aba: "modelo" as const };
-  const secao = painel(
+  const secao = htmlDaAbaAberta(
     { ...DADOS, meses: [mes("2026-10", 9, 0, null, { total: { ...consumo(9), modelos } })] },
     doModelo,
   );
@@ -680,12 +693,12 @@ test("por modelo: custo e tokens por tipo, do mais caro ao mais barato, custo de
   );
   assert.match(secao, /style="width:0.0%"><i style="flex:200;background:var\(--serie-1\)"/);
   assert.equal(
-    painel(DADOS, doModelo),
+    htmlDaAbaAberta(DADOS, doModelo),
     '<div class="descricao-do-recorte"><p>Nenhum modelo usado em out/26.</p></div>',
   );
   assert.match(paginaDeMetricas(DADOS, ESTADO), /<p class="muted">Nenhum modelo usado em out\/26.<\/p>/);
   const semTokens = [uso("m", "p", 0)];
-  const zerado = painel(
+  const zerado = htmlDaAbaAberta(
     { ...DADOS, meses: [mes("2026-10", 0, 0, null, { total: { ...consumo(0), modelos: semTokens } })] },
     doModelo,
   );
@@ -708,7 +721,7 @@ test("custo estimado pelo catálogo: o aviso em destaque próprio, a marca no mo
     },
   ];
   const total = { ...consumo(3), custo: estimado, textoDoCusto, modelos };
-  const dados = {
+  const dadosDasMetricas = {
     ...DADOS,
     meses: [
       mes("2026-10", 3, 1, null, {
@@ -718,7 +731,7 @@ test("custo estimado pelo catálogo: o aviso em destaque próprio, a marca no mo
       }),
     ],
   };
-  const html = paginaDeMetricas(dados, { ...ESTADO, de: "2026-10" });
+  const html = paginaDeMetricas(dadosDasMetricas, { ...ESTADO, de: "2026-10" });
   assert.match(html, /<span class="kpi-valor">US\$ 3,00 <small class="estimado">\(estimado em 1 sessão\)<\/small>/);
   assert.match(
     secoesDaPagina(html)[2]?.html ?? "",
@@ -726,12 +739,12 @@ test("custo estimado pelo catálogo: o aviso em destaque próprio, a marca no mo
   );
   assert.doesNotMatch(html, /class="sem-custo"/);
   assert.match(html, /<b>US\$ 3,00 <small class="estimado">estimado<\/small><\/b>/);
-  const porModelo = painel(dados, { ...ESTADO, de: "2026-10", aba: "modelo" });
+  const porModelo = htmlDaAbaAberta(dadosDasMetricas, { ...ESTADO, de: "2026-10", aba: "modelo" });
   assert.match(
     texto(porModelo),
     /^out\/26 · tokens por tipo e custo como o pi calculou ou, marcado, estimado pelo preço do catálogo /,
   );
-  const porNivel = painel(dados, { ...ESTADO, de: "2026-10", aba: "nivel" });
+  const porNivel = htmlDaAbaAberta(dadosDasMetricas, { ...ESTADO, de: "2026-10", aba: "nivel" });
   assert.match(
     texto(porNivel),
     /estimado: o pi não informou o custo de 1 sessão; ele foi estimado pelo preço do catálogo de modelos\.$/,
@@ -833,21 +846,24 @@ test("milhares: as contagens das tabelas com o separador de milhar", () => {
     niveis: [{ nivel: "execucao", grupos: 12_345, total: grande }],
     etapas: etapas({ implementar: { alteracoes_posteriores: { adicionadas: 289_424, alteradasPorHumanos: 24_929 } } }),
   });
-  const dados = {
+  const dadosDasMetricas = {
     ...DADOS,
     meses: [m],
     demandas: [demanda({ demanda: "I-1", ...grande, reprovacoes: 5_678 })],
     totalDasDemandas: { ...grande, conformidade: null, nota: null },
   };
-  assert.match(texto(painel(dados, { ...ESTADO, de: "2026-10", aba: "nivel" })), /Execução 12\.345 24\.929 /);
-  const html = texto(painel(dados, { ...ESTADO, de: "2026-10", aba: "demanda" }));
+  assert.match(
+    texto(htmlDaAbaAberta(dadosDasMetricas, { ...ESTADO, de: "2026-10", aba: "nivel" })),
+    /Execução 12\.345 24\.929 /,
+  );
+  const html = texto(htmlDaAbaAberta(dadosDasMetricas, { ...ESTADO, de: "2026-10", aba: "demanda" }));
   assert.match(html, /I-1 Demanda I-1 .* 24\.929 1\.234 5\.678 .* 1 demanda .* 24\.929 1\.234 5\.678 /);
 });
 
 const SEM_MUDANCAS = { reprovacao: 0, ajuste_na_conversa: 0, resposta_fora_da_recomendada: 0, nota_abaixo_de_5: 0 };
 
 const secaoDaInteracao = (interacao: DadosDasMetricas["interacao"]) =>
-  texto(painel({ ...DADOS, interacao }, { ...ESTADO, aba: "interacao" }));
+  texto(htmlDaAbaAberta({ ...DADOS, interacao }, { ...ESTADO, aba: "interacao" }));
 
 test("Interação do Auditor: a taxa e a contagem por Etapa e por Gate, só números", () => {
   const secao = secaoDaInteracao({
@@ -971,7 +987,7 @@ const linhaDaPersona = (p: Partial<MetricasPorPersona[number]>): MetricasPorPers
 });
 
 const secaoDasPersonas = (personas: MetricasPorPersona) =>
-  painel({ ...DADOS, personas }, { ...ESTADO, aba: "persona" });
+  htmlDaAbaAberta({ ...DADOS, personas }, { ...ESTADO, aba: "persona" });
 
 test("Por persona: a nota média, as reprovações, as devoluções, os tokens e o custo, com link para a persona (CA-9 a CA-11)", () => {
   const html = secaoDasPersonas([
@@ -984,13 +1000,13 @@ test("Por persona: a nota média, as reprovações, as devoluções, os tokens e
     }),
     linhaDaPersona({ persona_id: 2, nome: "Revisão <b>", papel: "Revisa", media_das_notas_do_pr: 3 }),
   ]);
-  const t = texto(html);
+  const textoDoHtml = texto(html);
   assert.match(
-    t,
+    textoDoHtml,
     /Persona Papel Nota média do PR PRs reprovados Reprovações no planejamento Reprovações técnicas Devoluções do Auditor Tokens Custo/,
   );
-  assert.match(t, /Desenvolvimento Implementa 3,0 0 1 2 1 1,5 mil US\$ 2,50/);
-  assert.match(t, /Revisão &#60;b&#62; Revisa 3,0 0 0 0 0 0 US\$ 0,00/);
+  assert.match(textoDoHtml, /Desenvolvimento Implementa 3,0 0 1 2 1 1,5 mil US\$ 2,50/);
+  assert.match(textoDoHtml, /Revisão &#60;b&#62; Revisa 3,0 0 0 0 0 0 US\$ 0,00/);
   assert.match(html, /href="\/personas\/1">Desenvolvimento</);
   assert.match(html, /href="\/personas\/2">Revisão &#60;b&#62;</);
 });
@@ -1014,7 +1030,7 @@ test("detalhes do mês: fechados mostram só o botão; abertos, as abas com a es
       ...aberta.matchAll(
         /role="tab" id="aba-([a-z]+)" aria-controls="painel-do-recorte" aria-selected="(true|false)" data-aba="\1">([^<]+)</g,
       ),
-    ].map((m) => [m[1], m[2], m[3]]),
+    ].map((capturasDaLinha) => [capturasDaLinha[1], capturasDaLinha[2], capturasDaLinha[3]]),
     [
       ["etapa", "false", "Por etapa"],
       ["persona", "false", "Por persona"],

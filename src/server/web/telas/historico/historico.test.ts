@@ -84,10 +84,9 @@ test("lista: por dia, na ordem em que veio, cada linha um link para a sessão co
     AGORA,
   );
   assert.deepEqual(
-    [...html.matchAll(/<section class="dia" aria-label="Sessões de ([^"]+)"><h2>([^<]+)<\/h2>/g)].map((m) => [
-      m[1],
-      m[2],
-    ]),
+    [...html.matchAll(/<section class="dia" aria-label="Sessões de ([^"]+)"><h2>([^<]+)<\/h2>/g)].map(
+      (capturasDoDia) => [capturasDoDia[1], capturasDoDia[2]],
+    ),
     [
       ["Hoje", "Hoje"],
       ["Ontem", "Ontem"],

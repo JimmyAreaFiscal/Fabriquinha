@@ -51,17 +51,17 @@ function selosDasPersonas(personas: readonly PersonaDoTrabalho[]): string {
 }
 
 /** A persona da última execução do ticket; sem execução, ou anterior à atribuição por persona, `null`. */
-const personaDoTicket = (ref: string, p: Pagina): PersonaDoTrabalho =>
-  p.execucoes
-    .filter((e) => e.ticket === ref)
-    .sort((a, b) => a.inicio.localeCompare(b.inicio))
+const personaDoTicket = (ref: string, paginaDaDemanda: Pagina): PersonaDoTrabalho =>
+  paginaDaDemanda.execucoes
+    .filter((execucao) => execucao.ticket === ref)
+    .sort((execucaoAnterior, execucaoSeguinte) => execucaoAnterior.inicio.localeCompare(execucaoSeguinte.inicio))
     .at(-1)?.persona ?? null;
 
 const ticketsDaEtapa = (etapa: EtapaTicket, tickets: readonly Ticket[]): Ticket[] =>
-  tickets.filter((t) => t.etapa === etapa);
+  tickets.filter((ticketDaLista) => ticketDaLista.etapa === etapa);
 
-const personasDosTickets = (tickets: readonly Ticket[], p: Pagina): PersonaDoTrabalho[] =>
-  tickets.map((t) => personaDoTicket(t.ref, p));
+const personasDosTickets = (tickets: readonly Ticket[], paginaDaDemanda: Pagina): PersonaDoTrabalho[] =>
+  tickets.map((ticketDaLista) => personaDoTicket(ticketDaLista.ref, paginaDaDemanda));
 
 const autoria = (itens: readonly (readonly [papel: string, personas: readonly PersonaDoTrabalho[]])[]): string =>
   itens.map(([papel, personas]) => `<span class="dm-autor">${papel} ${selosDasPersonas(personas)}</span>`).join("");
@@ -70,21 +70,23 @@ const autoria = (itens: readonly (readonly [papel: string, personas: readonly Pe
  * Quem fez a demanda, na coluna da direita: quem planejou, e, na última rodada, quem implementou, revisou e encerrou,
  * e quem revisou a demanda. Só os papéis que a demanda já teve; sem nenhum, nada.
  */
-export function quemFez(p: Pagina): string {
-  const ultima = p.rodadas.at(-1)?.ref;
-  const daUltima = p.tickets.filter((t) => ultima !== undefined && t.rodada === ultima);
+export function quemFez(paginaDaDemanda: Pagina): string {
+  const ultima = paginaDaDemanda.rodadas.at(-1)?.ref;
+  const daUltima = paginaDaDemanda.tickets.filter(
+    (ticketDaDemanda) => ultima !== undefined && ticketDaDemanda.rodada === ultima,
+  );
   const papeis: [string, Ticket[]][] = [
-    ["planejou", ticketsDaEtapa(etapaDoPapel("planeja_a_demanda"), p.tickets)],
+    ["planejou", ticketsDaEtapa(etapaDoPapel("planeja_a_demanda"), paginaDaDemanda.tickets)],
     ["implementou", ticketsDaEtapa(etapaDoPapel("implementa_a_rodada"), daUltima)],
     ["revisou", ticketsDaEtapa(etapaDoPapel("revisa_a_rodada"), daUltima)],
-    ["revisou a demanda", ticketsDaEtapa(etapaDoPapel("revisa_a_demanda"), p.tickets)],
+    ["revisou a demanda", ticketsDaEtapa(etapaDoPapel("revisa_a_demanda"), paginaDaDemanda.tickets)],
     ["encerrou", ticketsDaEtapa(etapaDoPapel("publica_o_pr_da_rodada"), daUltima)],
   ];
   const linhas = papeis
     .filter(([, tickets]) => tickets.length > 0)
     .map(
       ([papel, tickets]) =>
-        `<li><span class="dm-papel">${papel}</span> <span class="dm-selos">${selosDasPersonas(personasDosTickets(tickets, p))}</span></li>`,
+        `<li><span class="dm-papel">${papel}</span> <span class="dm-selos">${selosDasPersonas(personasDosTickets(tickets, paginaDaDemanda))}</span></li>`,
     );
   return linhas.length === 0
     ? ""
@@ -101,8 +103,8 @@ const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"]): st
     ? ""
     : `<div class="dm-defeitos"><strong>Defeitos</strong><ul>${defeitos
         .map(
-          (d) =>
-            `<li><strong>${escapar(d.id)}</strong>${d.criterio === undefined ? "" : ` (${escapar(d.criterio)})`}: ${escapar(d.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(d.caso_concreto)}</div></li>`,
+          (defeito) =>
+            `<li><strong>${escapar(defeito.id)}</strong>${defeito.criterio === undefined ? "" : ` (${escapar(defeito.criterio)})`}: ${escapar(defeito.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(defeito.caso_concreto)}</div></li>`,
         )
         .join("")}</ul></div>`;
 
@@ -111,14 +113,14 @@ const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferenc
     ? ""
     : `<div class="dm-conferencia"><strong>Conferência</strong><ul>${conferencia
         .map(
-          (c) =>
-            `<li><strong>${escapar(c.id)}</strong> ${c.situacao === "corrigido" ? "corrigido" : "persiste"}: ${escapar(c.como_conferido)}</li>`,
+          (itemConferido) =>
+            `<li><strong>${escapar(itemConferido.id)}</strong> ${itemConferido.situacao === "corrigido" ? "corrigido" : "persiste"}: ${escapar(itemConferido.como_conferido)}</li>`,
         )
         .join("")}</ul></div>`;
 
 /** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
-const decisao = (d: Pagina["decisoes"][number]): string =>
-  `<li class="dm-decisao dm-decisao-${d.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[d.resultado][0]}</strong> por ${escapar(d.por.charAt(0).toUpperCase() + d.por.slice(1))}${d.por === "agente" || d.persona !== null ? ` ${selosDasPersonas([d.persona])}` : ""}${d.nota === undefined ? "" : ` · nota ${String(d.nota)}`}${d.motivo === undefined ? "" : `: ${escapar(d.motivo)}`}</div>${d.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(d.defeitos)}${conferenciaDaDecisao(d.conferencia)}</li>`;
+const decisao = (decisaoDoTicket: Pagina["decisoes"][number]): string =>
+  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos)}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}</li>`;
 
 /** O bloco de uma ação do ticket ou da rodada: título e corpo, com a borda na cor do estado. */
 export const blocoDeAcao = (titulo: string, corpo: string, perigo = false, extra = ""): string =>
@@ -142,33 +144,38 @@ function acaoDoTicket({ ref, estado, elegivel }: Ticket): string {
  * O ticket na rodada. No ticket concluído e decidido, a decisão toma o lugar do "Concluído": a revisão reprovada não
  * pode parecer sucesso.
  */
-function ticket(t: Ticket, p: Pagina, contexto: ContextoDasEvidencias): string {
-  const minhas = p.decisoes.filter((d) => d.ticket === t.ref);
+function ticket(ticketDaDemanda: Ticket, paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string {
+  const minhas = paginaDaDemanda.decisoes.filter((decisaoDaDemanda) => decisaoDaDemanda.ticket === ticketDaDemanda.ref);
   const ultima = minhas.at(-1);
-  const decidido = t.satisfaz_dependencia && ultima !== undefined ? ultima.resultado : undefined;
+  const decidido = ticketDaDemanda.satisfaz_dependencia && ultima !== undefined ? ultima.resultado : undefined;
   const estado = decidido
     ? pilula(DECISAO[decidido])
-    : `<span class="pill ${pilulaDoEstadoDoTicket(t.estado, t.pi_ativo)}">${rotuloDoEstadoDoTicket(t.estado, t.pi_ativo)}</span>`;
-  const chat = t.sessao === undefined ? "" : ` <a class="link" href="${caminhoDaSessao(t.sessao)}">chat →</a>`;
-  return `<li class="dm-ticket" id="${escapar(t.ref)}"><div class="dm-no">
-    <div class="dm-no-cabeca"><span class="id">${escapar(t.ref)}</span> <strong>${rotuloDaEtapa(t.etapa)}</strong>${t.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(t.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(t.ref, p)])}<span class="dm-no-estado">${estado}${chat}</span></div>
-    ${t.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(t.instrucao)}</p>`}
-    ${t.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(t.motivo)}</p>`}
+    : `<span class="pill ${pilulaDoEstadoDoTicket(ticketDaDemanda.estado, ticketDaDemanda.pi_ativo)}">${rotuloDoEstadoDoTicket(ticketDaDemanda.estado, ticketDaDemanda.pi_ativo)}</span>`;
+  const chat =
+    ticketDaDemanda.sessao === undefined
+      ? ""
+      : ` <a class="link" href="${caminhoDaSessao(ticketDaDemanda.sessao)}">chat →</a>`;
+  return `<li class="dm-ticket" id="${escapar(ticketDaDemanda.ref)}"><div class="dm-no">
+    <div class="dm-no-cabeca"><span class="id">${escapar(ticketDaDemanda.ref)}</span> <strong>${rotuloDaEtapa(ticketDaDemanda.etapa)}</strong>${ticketDaDemanda.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(ticketDaDemanda.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(ticketDaDemanda.ref, paginaDaDemanda)])}<span class="dm-no-estado">${estado}${chat}</span></div>
+    ${ticketDaDemanda.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(ticketDaDemanda.instrucao)}</p>`}
+    ${ticketDaDemanda.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(ticketDaDemanda.motivo)}</p>`}
     ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map(decisao).join("")}</ul>` : ""}
     ${chipsDasEvidencias(
-      p.evidencias.filter((e) => e.ticket === t.ref),
+      paginaDaDemanda.evidencias.filter((evidencia) => evidencia.ticket === ticketDaDemanda.ref),
       contexto,
     )}
-    ${acaoDoTicket(t)}
+    ${acaoDoTicket(ticketDaDemanda)}
   </div></li>`;
 }
 
-const listaDeTickets = (tickets: readonly Ticket[], p: Pagina, contexto: ContextoDasEvidencias): string =>
-  `<ol class="dm-tickets">${tickets.map((t) => ticket(t, p, contexto)).join("")}</ol>`;
+const listaDeTickets = (tickets: readonly Ticket[], paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string =>
+  `<ol class="dm-tickets">${tickets.map((ticketDaLista) => ticket(ticketDaLista, paginaDaDemanda, contexto)).join("")}</ol>`;
 
 /** O ticket pede o Auditor ou está andando: a linha dele fica aberta. */
-const pedeAtencao = (t: Ticket): boolean =>
-  t.estado === "falhou" || t.estado === "em_execucao" || (t.estado === "aberto" && t.elegivel);
+const pedeAtencao = (ticketDaDemanda: Ticket): boolean =>
+  ticketDaDemanda.estado === "falhou" ||
+  ticketDaDemanda.estado === "em_execucao" ||
+  (ticketDaDemanda.estado === "aberto" && ticketDaDemanda.elegivel);
 
 /**
  * A sessão de ajustes do PR reprovado: a conversa acontece no chat da sessão do ticket; aqui ficam o caminho até ele e
@@ -204,34 +211,47 @@ interface LinhaDoAndamento {
 const linhaDoAndamento = ({ id, ref, titulo, estado, pr, aberta, corpo }: LinhaDoAndamento): string =>
   `<details class="dm-rodada" id="${escapar(id)}" aria-labelledby="titulo-${escapar(id)}"${aberta ? " open" : ""}><summary class="dm-rodada-linha"><span class="dm-rodada-ref">${escapar(ref)}</span><span class="dm-rodada-titulo" id="titulo-${escapar(id)}">${escapar(titulo)}</span><span class="dm-rodada-estado ${tomDoEstado(estado[1])}">${escapar(estado[0])}</span><span class="dm-rodada-pr">${pr}</span></summary><div class="dm-rodada-corpo">${corpo}</div></details>`;
 
-function linhaDaRodada(r: Rodada, p: Pagina, contexto: ContextoDasEvidencias, atual: boolean): string {
-  const meus = p.tickets.filter((t) => t.rodada === r.ref);
-  const ticketAtual = (etapa: EtapaTicket) => meus.find((t) => t.ref === r.ticket_atual_por_etapa[etapa]);
+function linhaDaRodada(
+  rodada: Rodada,
+  paginaDaDemanda: Pagina,
+  contexto: ContextoDasEvidencias,
+  atual: boolean,
+): string {
+  const meus = paginaDaDemanda.tickets.filter((ticketDaRodada) => ticketDaRodada.rodada === rodada.ref);
+  const ticketAtual = (etapa: EtapaTicket) =>
+    meus.find((ticketDaRodada) => ticketDaRodada.ref === rodada.ticket_atual_por_etapa[etapa]);
   const encerra = ticketAtual(etapaDoPapel("publica_o_pr_da_rodada"));
   const etapaDosAjustes = etapaDoPapel("ajusta_o_pr_reprovado");
-  const nota = p.decisoes.findLast((d) => d.ticket === encerra?.ref && d.resultado === "aprovado")?.nota;
-  const { pr } = r;
-  const estado = aparenciaDoEstado(r.estado);
-  const corpo = `<div class="dm-linha">${pilula(estado)}${nota === undefined ? "" : ` <span class="tag">nota ${String(nota)}</span>`}${pr === undefined ? "" : ` ${linkExterno(pr.url, `PR #${escapar(pr.id)}`)} ${selosDasPersonas([encerra === undefined ? null : personaDoTicket(encerra.ref, p)])}`}</div>
+  const nota = paginaDaDemanda.decisoes.findLast(
+    (decisaoDaDemanda) => decisaoDaDemanda.ticket === encerra?.ref && decisaoDaDemanda.resultado === "aprovado",
+  )?.nota;
+  const { pr } = rodada;
+  const estado = aparenciaDoEstado(rodada.estado);
+  const corpo = `<div class="dm-linha">${pilula(estado)}${nota === undefined ? "" : ` <span class="tag">nota ${String(nota)}</span>`}${pr === undefined ? "" : ` ${linkExterno(pr.url, `PR #${escapar(pr.id)}`)} ${selosDasPersonas([encerra === undefined ? null : personaDoTicket(encerra.ref, paginaDaDemanda)])}`}</div>
     <div class="dm-linha dm-autoria-rodada">${autoria([
-      ["planejou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("planeja_a_demanda"), p.tickets), p)],
-      ["implementou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("implementa_a_rodada"), meus), p)],
-      ["revisou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("revisa_a_rodada"), meus), p)],
-      ["encerrou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("publica_o_pr_da_rodada"), meus), p)],
+      [
+        "planejou",
+        personasDosTickets(ticketsDaEtapa(etapaDoPapel("planeja_a_demanda"), paginaDaDemanda.tickets), paginaDaDemanda),
+      ],
+      ["implementou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("implementa_a_rodada"), meus), paginaDaDemanda)],
+      ["revisou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("revisa_a_rodada"), meus), paginaDaDemanda)],
+      ["encerrou", personasDosTickets(ticketsDaEtapa(etapaDoPapel("publica_o_pr_da_rodada"), meus), paginaDaDemanda)],
     ])}</div>
     ${chipsDasEvidencias(
-      p.evidencias.filter((e) => e.rodada === r.ref && e.ticket === undefined),
+      paginaDaDemanda.evidencias.filter(
+        (evidencia) => evidencia.rodada === rodada.ref && evidencia.ticket === undefined,
+      ),
       contexto,
     )}
-    ${meus.length > 0 ? listaDeTickets(meus, p, contexto) : '<p class="muted vazio">Sem tickets.</p>'}
-    ${r.estado === etapaDosAjustes ? sessaoDeAjustes(r.ref, ticketAtual(etapaDosAjustes)?.sessao) : ""}`;
+    ${meus.length > 0 ? listaDeTickets(meus, paginaDaDemanda, contexto) : '<p class="muted vazio">Sem tickets.</p>'}
+    ${rodada.estado === etapaDosAjustes ? sessaoDeAjustes(rodada.ref, ticketAtual(etapaDosAjustes)?.sessao) : ""}`;
   return linhaDoAndamento({
-    id: r.ref,
-    ref: refCurta(r.ref),
-    titulo: r.titulo,
+    id: rodada.ref,
+    ref: refCurta(rodada.ref),
+    titulo: rodada.titulo,
     estado,
     pr: pr === undefined ? "" : `#${escapar(pr.id)}`,
-    aberta: atual || r.estado === etapaDosAjustes || r.estado === "gate_pr" || meus.some(pedeAtencao),
+    aberta: atual || rodada.estado === etapaDosAjustes || rodada.estado === "gate_pr" || meus.some(pedeAtencao),
     corpo,
   });
 }
@@ -241,11 +261,11 @@ function linhaDosGlobais(
   id: string,
   titulo: string,
   tickets: readonly Ticket[],
-  p: Pagina,
+  paginaDaDemanda: Pagina,
   contexto: ContextoDasEvidencias,
   atual: boolean,
 ): string {
-  const deles = tickets.filter((t) => t.rodada === undefined);
+  const deles = tickets.filter((ticketSemRodada) => ticketSemRodada.rodada === undefined);
   const ultimo = deles.at(-1);
   if (ultimo === undefined) return "";
   return linhaDoAndamento({
@@ -258,7 +278,7 @@ function linhaDosGlobais(
     ],
     pr: "",
     aberta: atual || deles.some(pedeAtencao),
-    corpo: listaDeTickets(deles, p, contexto),
+    corpo: listaDeTickets(deles, paginaDaDemanda, contexto),
   });
 }
 
@@ -267,26 +287,28 @@ function linhaDosGlobais(
  * linha atual (a do último ticket, na demanda que não terminou), a que espera o Auditor (o PR ou os ajustes) e a que
  * tem ticket pedindo o Auditor ou andando.
  */
-export function rodadasDaDemanda(p: Pagina): string {
-  if (p.tickets.length === 0 && p.rodadas.length === 0) return "";
-  const contexto = contextoDasEvidencias(p);
-  const primeira = p.tickets.findIndex((t) => t.rodada !== undefined);
-  const corte = primeira === -1 ? p.tickets.length : primeira;
-  const ultimo = p.demanda.terminal ? undefined : p.tickets.at(-1);
+export function rodadasDaDemanda(paginaDaDemanda: Pagina): string {
+  if (paginaDaDemanda.tickets.length === 0 && paginaDaDemanda.rodadas.length === 0) return "";
+  const contexto = contextoDasEvidencias(paginaDaDemanda);
+  const primeira = paginaDaDemanda.tickets.findIndex((ticketDaDemanda) => ticketDaDemanda.rodada !== undefined);
+  const corte = primeira === -1 ? paginaDaDemanda.tickets.length : primeira;
+  const ultimo = paginaDaDemanda.demanda.terminal ? undefined : paginaDaDemanda.tickets.at(-1);
   const contemOUltimo = (tickets: readonly Ticket[]) => ultimo !== undefined && tickets.includes(ultimo);
-  const antes = p.tickets.slice(0, corte);
-  const depois = p.tickets.slice(corte);
+  const antes = paginaDaDemanda.tickets.slice(0, corte);
+  const depois = paginaDaDemanda.tickets.slice(corte);
   const linhas = [
     linhaDosGlobais(
       "depois-das-rodadas",
       "Depois das rodadas",
       depois,
-      p,
+      paginaDaDemanda,
       contexto,
       contemOUltimo(depois) && ultimo?.rodada === undefined,
     ),
-    ...p.rodadas.map((r) => linhaDaRodada(r, p, contexto, ultimo?.rodada === r.ref)).reverse(),
-    linhaDosGlobais("antes-das-rodadas", "Antes das rodadas", antes, p, contexto, contemOUltimo(antes)),
+    ...paginaDaDemanda.rodadas
+      .map((rodada) => linhaDaRodada(rodada, paginaDaDemanda, contexto, ultimo?.rodada === rodada.ref))
+      .reverse(),
+    linhaDosGlobais("antes-das-rodadas", "Antes das rodadas", antes, paginaDaDemanda, contexto, contemOUltimo(antes)),
   ];
   return `<section class="dm-andamento" aria-labelledby="titulo-rodadas"><h2 id="titulo-rodadas">Rodadas</h2>${linhas.join("")}</section>`;
 }
@@ -305,8 +327,8 @@ export function encerramento({
   falha,
   aguardando_merge,
 }: Pagina["encerramento"]): string {
-  const feito = (nome: string) => passos.find((p) => p.passo === nome)?.feito === true;
-  if (!passos.some((p) => p.feito) && !falha && pendentes.length === 0) return "";
+  const feito = (nome: string) => passos.find((passoDoPr) => passoDoPr.passo === nome)?.feito === true;
+  if (!passos.some((passoDoPr) => passoDoPr.feito) && !falha && pendentes.length === 0) return "";
   const limpezaFalhou = falha?.etapa === "limpeza" || pendentes.length > 0;
   const integracao = (): keyof typeof ESTADO_DO_PASSO => {
     if (feito("integracao")) return "feito";

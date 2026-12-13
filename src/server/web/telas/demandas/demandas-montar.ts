@@ -6,7 +6,16 @@ import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { medirArtefato } from "../../compartilhado/medicao.ts";
 import type { BoardDeDemandas, PaginaDaDemanda } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson } from "../../../system/api/contrato/despacho.ts";
-import { abrirCaixa, api, avisar, elemento, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
+import {
+  abrirCaixa,
+  api,
+  avisar,
+  elemento,
+  ErroDaApi,
+  irPara,
+  mostrarErro,
+  removerControlesDaCaixa,
+} from "../../dom.ts";
 import { escapar } from "../../apresentacao/render.ts";
 import { pagina, quadro } from "./demandas.ts";
 import { textoDoMotivoDeRecusa } from "../inicio/inicio.ts";
@@ -59,22 +68,14 @@ function registrarAbertura(artefatoEmJson: string | undefined, demanda: string):
 
 type Visao = "documento" | "dados";
 
-const SELETOR_DE_VISAO = "[data-seletor-de-visao]";
-
 /**
- * O seletor Documento | Dados no cabeçalho da janela, antes do "Abrir em nova aba": só para a evidência com HTML. Sai
- * quando a janela fecha ou abre outro conteúdo.
+ * O seletor Documento | Dados no cabeçalho da janela, antes do "Abrir em nova aba": só para a evidência com HTML. A
+ * janela o tira quando fecha ou abre outro conteúdo.
  */
-function mostrarSeletorDeVisao(visao?: Visao): void {
-  const direita = elemento("[data-caixa] .caixa-cabeca .direita", HTMLElement);
-  direita.querySelector(SELETOR_DE_VISAO)?.remove();
-  if (visao === undefined) return;
+function seletorDeVisao(visao: Visao): string {
   const botao = (opcao: Visao, rotulo: string) =>
     `<button type="button" data-visao="${opcao}" aria-pressed="${String(opcao === visao)}">${rotulo}</button>`;
-  direita.insertAdjacentHTML(
-    "afterbegin",
-    `<div class="segmentado dm-visoes" role="group" aria-label="Visão" data-seletor-de-visao>${botao("documento", "Documento")}${botao("dados", "Dados")}</div>`,
-  );
+  return `<div class="segmentado dm-visoes" role="group" aria-label="Visão" data-seletor-de-visao>${botao("documento", "Documento")}${botao("dados", "Dados")}</div>`;
 }
 
 /**
@@ -84,7 +85,7 @@ function mostrarSeletorDeVisao(visao?: Visao): void {
  */
 function abrirEvidencia(botao: HTMLButtonElement, visao: Visao, demanda: string): void {
   const { titulo = "", origem, origemDocumento, html, artefato, artefatoHtml } = botao.dataset;
-  const arquivo = html === undefined ? {} : { aba: html, baixar: `${html}&baixar` };
+  const arquivo = html === undefined ? {} : { aba: html, baixar: `${html}&baixar`, controles: seletorDeVisao(visao) };
   if (html !== undefined && visao === "documento") {
     abrirCaixa({
       titulo,
@@ -103,14 +104,12 @@ function abrirEvidencia(botao: HTMLButtonElement, visao: Visao, demanda: string)
       aoChegarAoFim: registrarAbertura(artefato, demanda),
     });
   }
-  mostrarSeletorDeVisao(html === undefined ? undefined : visao);
 }
 
 /** Abre na janela o que fica no `<template>` logo depois do botão, sem medir: a situação dos critérios. */
 function abrirConteudoDoBotao(botao: HTMLElement, titulo: string, meta: string): void {
   const conteudo = botao.nextElementSibling;
   abrirCaixa({ titulo, meta, corpo: conteudo instanceof HTMLTemplateElement ? conteudo.innerHTML : "" });
-  mostrarSeletorDeVisao();
 }
 
 /** O clique com o botão principal e sem tecla de nova aba: os demais seguem o link, que abre a imagem em outra aba. */
@@ -127,7 +126,6 @@ function abrirImagem(link: HTMLAnchorElement, demanda: string): void {
     aba: link.href,
     aoChegarAoFim: registrarAbertura(link.dataset.artefato, demanda),
   });
-  mostrarSeletorDeVisao();
 }
 
 /** Mostra a descrição inteira no lugar do resumo, ou volta ao resumo. */
@@ -158,13 +156,7 @@ export async function montarDemanda(main: HTMLElement, params: Parametros, signa
   const demandaDaPagina = params.demanda ?? "";
   const caixa = elemento("[data-caixa]", HTMLDialogElement);
   let evidenciaAberta: HTMLButtonElement | undefined;
-  caixa.addEventListener(
-    "close",
-    () => {
-      mostrarSeletorDeVisao();
-    },
-    { signal },
-  );
+  signal.addEventListener("abort", removerControlesDaCaixa, { once: true });
   caixa.addEventListener(
     "click",
     (evento) => {

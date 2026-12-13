@@ -162,11 +162,11 @@ function abaOndeEUsada(skill: Skill, etapasDaSkill: readonly EtapaComRotulo[]): 
     ({ rotulo }) =>
       `<li class="skills-uso-linha"><span class="skills-uso-etapa">${escapar(rotulo)}</span><span class="skills-uso-como">${como}</span></li>`,
   );
-  const lista =
+  const listaDeUso =
     linhas.length === 0
       ? '<p class="skills-vazio">Nenhuma etapa recebe esta skill.</p>'
       : `<ul class="skills-uso-lista">${linhas.join("")}</ul>`;
-  return `<div class="skills-uso" data-uso><h3 class="skills-uso-titulo">Etapas</h3>${lista}</div>`;
+  return `<div class="skills-uso" data-uso><h3 class="skills-uso-titulo">Etapas</h3>${listaDeUso}</div>`;
 }
 
 function abaDeVersoes(versoes: readonly VersaoDaSkill[]): string {

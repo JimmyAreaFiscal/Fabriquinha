@@ -1,4 +1,3 @@
-// Como cada Métrica é mostrada e recortada: as de Sucesso que as Etapas declaram (CONCEITOS.md §16) e as do SDLC inteiro.
 import type { TipoMetrica } from "../../etapas/publico.ts";
 
 /** Como uma Métrica é mostrada: o rótulo da tela e de onde ela deriva; o tipo da de uma Etapa é o que a Etapa declara. */
@@ -40,8 +39,5 @@ export const registroDoPedido = (pedido: PedidoDasMetricas, primeiraEvidencia: s
   pedido.criadaEm ?? primeiraEvidencia ?? pedido.estadoAlteradoEm;
 
 /** O instante está no período do recorte; a ponta ausente não restringe. */
-/** Ordena como o `sort()` sem argumento, pela unidade de código UTF-16, mas com a comparação explícita. */
-export const porUnidadeDeCodigo = (a: string, b: string): number => Number(a > b) - Number(a < b);
-
 export const noPeriodo = (instante: string, { inicio, fim }: Pick<Recorte, "inicio" | "fim">): boolean =>
   (inicio === undefined || instante >= inicio) && (fim === undefined || instante < fim);

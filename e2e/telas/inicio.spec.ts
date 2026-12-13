@@ -194,7 +194,7 @@ test("o Início lista uma Pendência de cada fase e de cada erro, inclusive o me
   await expect(pagina.locator(".inicio-espera")).toHaveText(/^8 itens · /);
   await expect(nav.getByRole("link", { name: /^Para você/ }).locator(".contador")).toHaveText("8");
   await expect(aguarda.locator(".pendencia-acao")).toHaveText(
-    PENDENCIAS_ESPERADAS.map((p) => O_QUE_FALTA_FAZER[p.item] ?? ""),
+    PENDENCIAS_ESPERADAS.map((pendenciaEsperada) => O_QUE_FALTA_FAZER[pendenciaEsperada.item] ?? ""),
   );
   for (const [i, { item }] of PENDENCIAS_ESPERADAS.entries()) {
     await expect(aguarda.locator(".pendencia").nth(i)).toContainText(item);
@@ -272,7 +272,7 @@ test("cada Pendência tem o que falta fazer na cor da fase ou do erro, igual em 
   for (const { item } of PENDENCIAS_ESPERADAS) {
     const { cor } = aparenciaDe(item);
     const token = await corDoToken(pagina, TOKEN_DA_COR[cor]);
-    const linha = linhas.find((l) => l.ref === item);
+    const linha = linhas.find((linhaMedida) => linhaMedida.ref === item);
     expect(linha, item).toMatchObject({ acao: O_QUE_FALTA_FAZER[item], cor, corDaAcao: token });
     corDaLinhaPorItem.set(item, token);
   }
@@ -280,7 +280,7 @@ test("cada Pendência tem o que falta fazer na cor da fase ou do erro, igual em 
   const marcasDoBoard = await medirMarcasDoBoard(pagina);
   expect(marcasDoBoard).toHaveLength(PENDENCIAS_ESPERADAS.length);
   for (const marca of marcasDoBoard) {
-    const linha = linhas.find((l) => demandaDoItem(l.ref) === demandaDoItem(marca.ref));
+    const linha = linhas.find((linhaMedida) => demandaDoItem(linhaMedida.ref) === demandaDoItem(marca.ref));
     expect(marca.cor, `a marca do board de ${marca.ref}`).toBe(linha?.corDaAcao);
   }
 
@@ -328,7 +328,7 @@ test("o que falta fazer, em cada cor, tem contraste de ao menos 4,5:1 contra a l
     await expect(pagina.locator("html")).toHaveAttribute("data-theme", tema);
     const linhas = await medirLinhasDasPendencias(pagina, COR_DAS_PENDENCIAS);
     for (const cor of COR_DAS_PENDENCIAS) {
-      const daCor = linhas.filter((l) => l.cor === cor);
+      const daCor = linhas.filter((linhaMedida) => linhaMedida.cor === cor);
       expect(daCor.length, `linhas ${cor}`).toBeGreaterThan(0);
       for (const linha of daCor) {
         expect(

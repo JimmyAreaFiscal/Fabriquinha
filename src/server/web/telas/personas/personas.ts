@@ -105,20 +105,22 @@ function itemDaLista(persona: Persona, escolhida: number | undefined): string {
 }
 
 /** A persona marcada na lista: a do detalhe, a que se edita ou, ao cadastrar uma nova, nenhuma. */
-function personaEscolhida(painel: PainelDePersonas): number | undefined {
-  if (painel.modo === "detalhe") return painel.dados.persona.id;
-  return painel.editando?.id;
+function personaEscolhida(painelEscolhido: PainelDePersonas): number | undefined {
+  if (painelEscolhido.modo === "detalhe") return painelEscolhido.dados.persona.id;
+  return painelEscolhido.editando?.id;
 }
 
 /** As páginas `/personas` e `/personas/:id`: as personas à esquerda e o painel à direita. */
-export function paginaDePersonas(personas: readonly Persona[], painel: PainelDePersonas): string {
-  const escolhida = personaEscolhida(painel);
-  const lista =
+export function paginaDePersonas(personas: readonly Persona[], painelEscolhido: PainelDePersonas): string {
+  const escolhida = personaEscolhida(painelEscolhido);
+  const listaDePersonas =
     personas.length > 0
       ? `<ul class="lista-de-personas" aria-label="Personas">${personas.map((persona) => itemDaLista(persona, escolhida)).join("")}</ul>`
       : '<p class="muted lista-de-personas">Nenhuma persona cadastrada.</p>';
   const conteudoDoPainel =
-    painel.modo === "detalhe" ? detalheDaPersona(painel.dados, painel.aba) : formularioDePersona(painel);
+    painelEscolhido.modo === "detalhe"
+      ? detalheDaPersona(painelEscolhido.dados, painelEscolhido.aba)
+      : formularioDePersona(painelEscolhido);
   return `<div class="cabeca-pagina cabeca-de-personas"><div class="titulo-de-personas"><h1>Personas</h1><p class="muted">Quem trabalha nas demandas, com o que sabe e como se sai</p></div><span class="acoes"><button type="button" class="btn btn-primario" data-nova-persona>Nova persona</button></span></div>
-  <div class="personas">${lista}${conteudoDoPainel}</div>`;
+  <div class="personas">${listaDePersonas}${conteudoDoPainel}</div>`;
 }

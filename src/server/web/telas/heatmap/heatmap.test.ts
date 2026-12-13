@@ -110,6 +110,13 @@ test("a página: o topo do projeto, a aba Heatmap ativa, janela em datas, branch
   assert.doesNotMatch(html, /Nenhuma alteração/);
 });
 
+test("sem as métricas do mês, o topo fica sem o resumo e o heatmap aparece inteiro", () => {
+  const html = paginaDoHeatmap("fabriquinha", undefined, DADOS);
+  assert.match(html, /<div class="titulo-do-projeto"><h1>fabriquinha<\/h1><\/div>/);
+  assert.doesNotMatch(html, /PRs mergeados/);
+  assert.equal(html.match(/<details /g)?.length, 3);
+});
+
 test("sem alterações na janela: a mensagem e todos os totais em 0", () => {
   const parado: Heatmap = { ...DADOS, raiz: { nome: "r", alteracoes: 0, filhos: [arquivo("a.ts", [])] }, commits: {} };
   const html = paginaDoHeatmap("fabriquinha", MES, parado);

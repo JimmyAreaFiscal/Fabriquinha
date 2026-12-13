@@ -34,14 +34,14 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
 };
 
 /** Uma Pendência como o servidor a manda; o `motivo` é o texto pronto. */
-const pendencia = (tipo: PendenciaDoInicio["tipo"], item: string, motivo = "motivo"): PendenciaDoInicio => ({
+const pendencia = (tipo: PendenciaDoInicio["tipo"], itemDaPendencia: string, motivo = "motivo"): PendenciaDoInicio => ({
   tipo,
-  item,
+  item: itemDaPendencia,
   motivo,
   acao_esperada: ACAO_DO_TIPO[tipo],
   fase: "desenvolvimento",
   desde: "2026-11-05T10:00:00.000Z",
-  demanda: item.split(".")[0] ?? item,
+  demanda: itemDaPendencia.split(".")[0] ?? itemDaPendencia,
   projeto: "loja",
   titulo: "t",
   destrava: 0,
@@ -102,11 +102,11 @@ const rodadaDe = (ref: string, estado: Rodada["estado"], resto: Partial<Rodada> 
   ...resto,
 });
 
-const evidenciaDe = (tipo: string, dados: unknown, resto: Partial<Evidencia> = {}): Evidencia => ({
+const evidenciaDe = (tipo: string, dadosDaEvidencia: unknown, resto: Partial<Evidencia> = {}): Evidencia => ({
   tipo,
   em: EM,
   persona: null,
-  dados,
+  dados: dadosDaEvidencia,
   anexos: [],
   ...resto,
 });
@@ -162,7 +162,7 @@ test("o cabeçalho conta os tickets que valem e mostra o custo que a rota entreg
 });
 
 test("Conversar com o agente leva à sessão do pi de pé, senão à do ticket em execução, senão à última; sem sessão, some", () => {
-  const sessao = (t: Ticket) => ({ ...t, sessao: `s/${t.ref}` });
+  const sessao = (ticketDaDemanda: Ticket) => ({ ...ticketDaDemanda, sessao: `s/${ticketDaDemanda.ref}` });
   const conversa = (tickets: Ticket[]) => trecho(pagina(dadosDaPagina({ tickets })), '<a class="dm-conversar"');
   const planejar = sessao(ticketDe("I-206.T1", "planejar"));
   const executando = sessao(ticketDe("I-206.T2", "implementar", { estado: "em_execucao" }));
@@ -489,7 +489,7 @@ test("as rodadas: uma linha cada, da mais recente para a mais antiga, entre os g
     andamento.indexOf(`<details class="dm-rodada" id="${id}"`),
   );
   assert.deepEqual(
-    [...ordem].sort((a, b) => a - b),
+    [...ordem].sort((primeiraPosicao, segundaPosicao) => primeiraPosicao - segundaPosicao),
     ordem,
   );
   assert.match(
@@ -670,7 +670,7 @@ test("a sessão de ajustes leva ao chat da sessão do ticket e conclui pela pág
 test("o gate da demanda: o painel com o resumo do desenho, os indicadores e Aprovar/Reprovar com o motivo (CA-14 a CA-16)", () => {
   const naAprovacao = (evidencias: Evidencia[]) =>
     trecho(pagina(dadosDaPagina({ demanda: demandaNoEstado("gate_demanda"), evidencias })), 'id="gate"');
-  const painel = naAprovacao([
+  const painelDaAprovacao = naAprovacao([
     evidenciaDe("comportamento", { descricao: "Hoje" }),
     evidenciaDe("criterios_aceite", { criterios: [{ id: "CA-1", dado: "d", quando: "q", entao: "e" }] }),
     evidenciaDe("desenho_solucao", { resumo: "Guardar na `sessao`.", arquivosPrevistos: [{}, {}] }),
@@ -678,30 +678,30 @@ test("o gate da demanda: o painel com o resumo do desenho, os indicadores e Apro
     evidenciaDe("criterios_aceite", { criterios: [] }, { ticket: "I-206.T1" }),
   ]);
   assert.match(
-    painel,
+    painelDaAprovacao,
     /^id="gate" aria-labelledby="titulo-gate"><span class="dm-painel-origem">I-206 · aprovação da demanda<\/span><h2 id="titulo-gate">Aprovação da demanda<\/h2>/,
   );
-  assert.match(painel, /<div class="md dm-painel-texto"><p>Guardar na <code>sessao<\/code>\.<\/p>/);
+  assert.match(painelDaAprovacao, /<div class="md dm-painel-texto"><p>Guardar na <code>sessao<\/code>\.<\/p>/);
   const indicadores = [
-    ...painel.matchAll(
+    ...painelDaAprovacao.matchAll(
       /<span class="dm-indicador-nome">([^<]*)<\/span><span class="dm-indicador-valor">([^<]*)<\/span>/g,
     ),
-  ].map(([, nome, valor]) => `${String(nome)}: ${String(valor)}`);
+  ].map(([, nome, valorDoIndicador]) => `${String(nome)}: ${String(valorDoIndicador)}`);
   assert.deepEqual(indicadores, ["Comportamento: abrir", "Critérios: 1", "Desenho: 2 arquivos", "Impacto: alto"]);
   assert.match(
-    painel,
+    painelDaAprovacao,
     /class="dm-chip dm-indicador dm-indicador-falha" data-evidencia="Impactos na arquitetura · demanda"/,
   );
   assert.match(
-    painel,
+    painelDaAprovacao,
     /<label class="dm-campo" for="motivo-decisao"><span>Motivo \(obrigatório para reprovar\)<\/span><textarea id="motivo-decisao"/,
   );
   assert.match(
-    painel,
+    painelDaAprovacao,
     /class="btn btn-primario" data-gate="aprovado" data-caminho="\/api\/demandas\/I-206\/decisao" data-campo="motivo-decisao">Aprovar</,
   );
   assert.match(
-    painel,
+    painelDaAprovacao,
     /class="btn " data-gate="reprovado" data-caminho="\/api\/demandas\/I-206\/decisao" data-campo="motivo-decisao">Reprovar</,
   );
   const vazio = naAprovacao([evidenciaDe("desenho_solucao", {})]);
@@ -726,7 +726,7 @@ test("o gate do planejamento: a rota do planejamento, o último plano e as decis
       ),
       'id="gate"',
     );
-  const painel = noGate([
+  const painelDoGateDoPlano = noGate([
     evidenciaDe("plano", { rodadas: [{}], decisoes: [] }, { ticket: "I-206.T2" }),
     evidenciaDe(
       "plano",
@@ -742,25 +742,25 @@ test("o gate do planejamento: a rota do planejamento, o último plano e as decis
     evidenciaDe("comportamento", {}, { ticket: "I-206.T1" }),
   ]);
   assert.match(
-    painel,
+    painelDoGateDoPlano,
     /data-caminho="\/api\/demandas\/I-206\/planejamento\/decisao" data-campo="motivo-planejamento-decisao">Reprovar planejamento</,
   );
-  assert.match(painel, />Aprovar planejamento</);
-  assert.match(painel, /Motivo \(obrigatório para reprovar planejamento\)/);
+  assert.match(painelDoGateDoPlano, />Aprovar planejamento</);
+  assert.match(painelDoGateDoPlano, /Motivo \(obrigatório para reprovar planejamento\)/);
   assert.match(
-    painel,
+    painelDoGateDoPlano,
     /<div class="dm-bloco-do-painel"><div class="titulo-bloco">Decisões do plano<\/div><ul class="dm-decisoes-do-plano">/,
   );
   assert.match(
-    painel,
+    painelDoGateDoPlano,
     /Duas rodadas<\/strong><div class="md">Isola a &lt;UI&gt;<\/div><div class="muted">Alternativas descartadas: Uma rodada; Três<\/div>/,
   );
-  assert.match(painel, /Sem migração<\/strong><div class="md">Compatível<\/div><\/li>/);
+  assert.match(painelDoGateDoPlano, /Sem migração<\/strong><div class="md">Compatível<\/div><\/li>/);
   assert.match(
-    painel,
+    painelDoGateDoPlano,
     /data-evidencia="Plano · I-206\.T3"[^>]*><span class="dm-indicador-nome">Plano<\/span><span class="dm-indicador-valor">2 rodadas</,
   );
-  assert.doesNotMatch(painel, /Comportamento/);
+  assert.doesNotMatch(painelDoGateDoPlano, /Comportamento/);
   assert.match(noGate([]), /O plano não registrou decisões\./);
 });
 
@@ -796,16 +796,16 @@ test("o painel do PR: a origem, os indicadores da rodada, a nota, o motivo e Apr
       ],
     }),
   );
-  const painel = trecho(html, 'id="pr-I-206.R2"');
+  const painelDoPr = trecho(html, 'id="pr-I-206.R2"');
   assert.match(
-    painel,
+    painelDoPr,
     /<span class="dm-painel-origem">I-206\.R2 · PR #7 · rodada 2 de 2<\/span><h2 id="titulo-pr-I-206\.R2">Impedir &#60;dev&#62;<\/h2>/,
   );
   const indicadores = [
-    ...painel.matchAll(
+    ...painelDoPr.matchAll(
       /dm-indicador-(\w+)"[^>]*><span class="dm-indicador-nome">([^<]*)<\/span><span class="dm-indicador-valor">([^<]*)</g,
     ),
-  ].map(([, tom, nome, valor]) => `${String(nome)}: ${String(valor)} (${String(tom)})`);
+  ].map(([, tom, nome, valorDoIndicador]) => `${String(nome)}: ${String(valorDoIndicador)} (${String(tom)})`);
   assert.deepEqual(indicadores, [
     "Critérios: 1 de 1 (ok)",
     "Testes: passaram (ok)",
@@ -814,21 +814,21 @@ test("o painel do PR: a origem, os indicadores da rodada, a nota, o motivo e Apr
     "Arquivos: 1 · +3 −0 (neutro)",
   ]);
   assert.match(
-    painel,
+    painelDoPr,
     /<select id="nota-I-206\.R2" aria-describedby="nota-I-206\.R2-erro"><option value="">Escolha a nota<\/option><option value="1">1<\/option>/,
   );
-  assert.match(painel, /<option value="5">5<\/option>/);
-  assert.match(painel, /<textarea id="motivo-I-206\.R2"/);
+  assert.match(painelDoPr, /<option value="5">5<\/option>/);
+  assert.match(painelDoPr, /<textarea id="motivo-I-206\.R2"/);
   assert.match(
-    painel,
+    painelDoPr,
     /data-gate="aprovado" data-caminho="\/api\/demandas\/rodadas\/I-206\.R2\/pr" data-nota="nota-I-206\.R2">Aprovar PR #7</,
   );
   assert.match(
-    painel,
+    painelDoPr,
     /data-gate="reprovado" data-caminho="\/api\/demandas\/rodadas\/I-206\.R2\/pr" data-campo="motivo-I-206\.R2">Pedir ajustes</,
   );
   assert.match(
-    painel,
+    painelDoPr,
     /<a class="link dm-abrir-pr" href="https:\/\/github\.com\/o\/r\/pull\/7" target="_blank" rel="noopener" data-artefato="\{&#34;tipoDeArtefato&#34;:&#34;pr&#34;,&#34;ticket&#34;:&#34;I-206\.T3&#34;,&#34;classe&#34;:&#34;pr&#34;\}">Abrir PR #7 no GitHub ↗<\/a>/,
   );
   assert.doesNotMatch(html, /id="pr-I-206\.R1"/);
@@ -969,8 +969,8 @@ test("os artefatos da direita: os da demanda e os da última rodada, o último d
 });
 
 test("a leitura de cada tipo que a Fabriquinha resume, e nada quando os dados não têm o formato", () => {
-  const leitura = (tipo: string, dados: unknown) => {
-    const { texto, tom } = leituraDaEvidencia({ tipo, dados });
+  const leitura = (tipo: string, dadosDaEvidencia: unknown) => {
+    const { texto, tom } = leituraDaEvidencia({ tipo, dados: dadosDaEvidencia });
     return `${texto} (${tom})`;
   };
   assert.equal(
@@ -1100,12 +1100,12 @@ test("o ticket, o PR e a decisão têm o selo da persona, que leva a /personas/:
 });
 
 test("a persona do ticket é a da última execução, várias no mesmo papel saem sem repetição e a fora do padrão fica neutra", () => {
-  const p = demandaComAutoria(true);
+  const paginaComAutoria = demandaComAutoria(true);
   const html = pagina({
-    ...p,
-    tickets: [...p.tickets, ticketDe("I-206.T6", "implementar", { rodada: "I-206.R1" })],
+    ...paginaComAutoria,
+    tickets: [...paginaComAutoria.tickets, ticketDe("I-206.T6", "implementar", { rodada: "I-206.R1" })],
     execucoes: [
-      ...p.execucoes,
+      ...paginaComAutoria.execucoes,
       execucaoDoTicket("I-206.T3", REVISAO, "2026-11-06T10:00:00.000Z"),
       execucaoDoTicket("I-206.T6", REVISAO),
     ],

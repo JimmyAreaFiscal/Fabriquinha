@@ -70,11 +70,11 @@ export function conteudo(raiz: NoDoHeatmap, caminho: string, total: number, comm
 }
 
 /** O topo do projeto com a aba Heatmap ativa e o aviso de que o git está sendo lido. */
-export const heatmapEmLeitura = (nome: string, mes: MetricasDoMes): string =>
+export const heatmapEmLeitura = (nome: string, mes: MetricasDoMes | undefined): string =>
   `${topoDoProjeto(nome, mes, "heatmap")}<p class="muted">Lendo o git…</p>`;
 
 /** A aba `/projects/:projeto/heatmap`: o cabeçalho com a janela, a branch e o total, e a raiz do repositório. */
-export function paginaDoHeatmap(nome: string, mes: MetricasDoMes, heatmap: Heatmap): string {
+export function paginaDoHeatmap(nome: string, mes: MetricasDoMes | undefined, heatmap: Heatmap): string {
   const { branch, desde, ate, raiz } = heatmap;
   return `${topoDoProjeto(nome, mes, "heatmap")}
   <div class="hm-cabeca">
@@ -88,5 +88,5 @@ export function paginaDoHeatmap(nome: string, mes: MetricasDoMes, heatmap: Heatm
 }
 
 /** O erro do git (repositório ou branch ausente) sob as abas, com o motivo e o que corrigir como o servidor os mandou. */
-export const erroDoHeatmap = (nome: string, mes: MetricasDoMes, mensagem: string): string =>
+export const erroDoHeatmap = (nome: string, mes: MetricasDoMes | undefined, mensagem: string): string =>
   `${topoDoProjeto(nome, mes, "heatmap")}<div class="hm-erro" role="alert"><strong>Não foi possível montar o heatmap.</strong><p>${escapar(mensagem)}</p></div>`;

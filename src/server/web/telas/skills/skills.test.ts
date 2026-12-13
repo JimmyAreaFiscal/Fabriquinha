@@ -72,7 +72,7 @@ const detalhe = (mudancas: Partial<Parameters<typeof detalheDaSkill>[0]>): strin
   detalheDaSkill({ skill: CONTEUDO, aba: "conteudo", versoes: VERSOES, etapas: ETAPAS, atribuicoes: {}, ...mudancas });
 
 const itemDe = (html: string, nome: string): string =>
-  html.split("<button").find((item) => item.includes(`data-skill="${nome}"`)) ?? "";
+  html.split("<button").find((botaoDaSkill) => botaoDaSkill.includes(`data-skill="${nome}"`)) ?? "";
 
 test("catalogoDeSkills: o total, o filtro com a contagem de cada origem e uma linha por skill com nome, selo e descrição", () => {
   const html = catalogoDeSkills(

@@ -456,6 +456,10 @@
 .caixa-de-mensagem:focus-within {
   border-color: var(--acento-borda);
 }
+.caixa-de-mensagem:has(:is(textarea, input):focus-visible) {
+  outline: 2px solid var(--acento);
+  outline-offset: 2px;
+}
 .caixa-de-mensagem :is(textarea, input) {
   width: 100%;
   padding: var(--s-1) 0 0;

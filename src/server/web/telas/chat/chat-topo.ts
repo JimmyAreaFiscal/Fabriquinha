@@ -27,12 +27,12 @@ const ICONE_DOS_DETALHES =
  * O topo da sessão: a Etapa, a demanda e o ticket, o estado, **Abrir a demanda** e o botão que mostra os detalhes,
  * marcado como aberto ou fechado.
  */
-export function topoDaSessao(c: Cabecalho, detalhesAbertos: boolean): string {
-  const paginaDaDemanda = caminhoDaPaginaDaDemanda(c.demanda);
+export function topoDaSessao(cabecalho: Cabecalho, detalhesAbertos: boolean): string {
+  const paginaDaDemanda = caminhoDaPaginaDaDemanda(cabecalho.demanda);
   return (
-    `<div class="identificacao-da-sessao"><h1>${escapar(rotuloDaEtapa(c.etapa))}</h1>` +
-    `<a class="enderecos-da-sessao" href="${paginaDaDemanda}">${escapar(c.demanda)} · ${escapar(c.ticket)}</a>` +
-    `${etiquetaDoEstado(c.sessao)}</div>` +
+    `<div class="identificacao-da-sessao"><h1>${escapar(rotuloDaEtapa(cabecalho.etapa))}</h1>` +
+    `<a class="enderecos-da-sessao" href="${paginaDaDemanda}">${escapar(cabecalho.demanda)} · ${escapar(cabecalho.ticket)}</a>` +
+    `${etiquetaDoEstado(cabecalho.sessao)}</div>` +
     `<a class="btn btn-fantasma" href="${paginaDaDemanda}">Abrir a demanda</a>` +
     `<button type="button" class="btn btn-icone botao-dos-detalhes" data-alternar-detalhes aria-controls="detalhes-da-sessao" aria-expanded="${String(detalhesAbertos)}" aria-label="Detalhes da sessão" title="Detalhes da sessão">${ICONE_DOS_DETALHES}</button>`
   );
@@ -42,27 +42,28 @@ export function topoDaSessao(c: Cabecalho, detalhesAbertos: boolean): string {
 function pendenciasDaDemanda({ pendencias }: Pick<Cabecalho, "pendencias">): string {
   if (pendencias.length === 0) return "";
   const itens = pendencias.map(
-    (p) =>
-      `<li class="pendencia-do-chat" data-tipo="${p.tipo}" data-item="${escapar(p.item)}">` +
-      `<span class="tag">${ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].titulo}</span> <span class="id">${escapar(p.item)}</span> ` +
-      `<span class="muted">${escapar(p.motivo)}</span></li>`,
+    (pendencia) =>
+      `<li class="pendencia-do-chat" data-tipo="${pendencia.tipo}" data-item="${escapar(pendencia.item)}">` +
+      `<span class="tag">${ROTULO_DO_TIPO_DE_PENDENCIA[pendencia.tipo].titulo}</span> <span class="id">${escapar(pendencia.item)}</span> ` +
+      `<span class="muted">${escapar(pendencia.motivo)}</span></li>`,
   );
   return `<section class="pendencias-da-sessao"><h2>Aguarda você</h2><ul>${itens.join("")}</ul></section>`;
 }
 
-const dado = (rotulo: string, valor: string): string => `<dt>${rotulo}</dt><dd>${valor}</dd>`;
+const linhaDoDetalhe = (rotulo: string, valorDoDetalhe: string): string =>
+  `<dt>${rotulo}</dt><dd>${valorDoDetalhe}</dd>`;
 
 /** O modo e quando a primeira execução começou: "interativa · 07/12, 14:42". */
-function modoDaSessao(c: Cabecalho): string {
-  const modo = MODO_DA_SESSAO[c.sessao.modo];
-  const [primeira] = c.execucoes;
+function modoDaSessao(cabecalho: Cabecalho): string {
+  const modo = MODO_DA_SESSAO[cabecalho.sessao.modo];
+  const [primeira] = cabecalho.execucoes;
   return primeira ? `${modo} · ${diaMes(primeira.inicio)}, ${hora(primeira.inicio)}` : modo;
 }
 
 /** A execução atual e o tempo dela: "14:42 a 14:46 · 4 min", ou "desde 14:42" enquanto não acabou. */
-function execucaoDaSessao(c: Cabecalho): string {
-  const atual = c.execucoes.find((e) => e.id === c.sessao.execucao);
-  const rotulo = `<span class="id">${rotuloDaExecucao(c.sessao.execucao)}</span>`;
+function execucaoDaSessao(cabecalho: Cabecalho): string {
+  const atual = cabecalho.execucoes.find((execucao) => execucao.id === cabecalho.sessao.execucao);
+  const rotulo = `<span class="id">${rotuloDaExecucao(cabecalho.sessao.execucao)}</span>`;
   if (!atual) return rotulo;
   const tempo = atual.fim
     ? `${hora(atual.inicio)} a ${hora(atual.fim)} · ${duracao(Date.parse(atual.fim) - Date.parse(atual.inicio))}`
@@ -74,13 +75,16 @@ function execucaoDaSessao(c: Cabecalho): string {
  * O painel de detalhes da sessão: modo, modelo, esforço, rodada e execução, as Pendências da demanda e **Exportar a
  * conversa** (F4 §6.8).
  */
-export function detalhesDaSessao(c: Cabecalho, modelo: string): string {
-  const esforco = c.execucoes.find((e) => e.id === c.sessao.execucao)?.configuracao_agente?.effort;
+export function detalhesDaSessao(cabecalho: Cabecalho, modelo: string): string {
+  const esforco = cabecalho.execucoes.find((execucao) => execucao.id === cabecalho.sessao.execucao)?.configuracao_agente
+    ?.effort;
   return (
-    `<dl class="dados-da-sessao">${dado("Modo", modoDaSessao(c))}${dado("Modelo", rotuloDoModelo(modelo))}` +
-    (esforco ? dado("Esforço", esforco) : "") +
-    (c.rodada === undefined ? "" : dado("Rodada", `<span class="id">${escapar(c.rodada)}</span>`)) +
-    `${dado("Execução", execucaoDaSessao(c))}</dl>${pendenciasDaDemanda(c)}` +
-    `<a class="link exportar-a-conversa" href="/api/sessoes/${encodeURIComponent(c.sessao.sessao)}/historico.md" download>Exportar a conversa</a>`
+    `<dl class="dados-da-sessao">${linhaDoDetalhe("Modo", modoDaSessao(cabecalho))}${linhaDoDetalhe("Modelo", rotuloDoModelo(modelo))}` +
+    (esforco ? linhaDoDetalhe("Esforço", esforco) : "") +
+    (cabecalho.rodada === undefined
+      ? ""
+      : linhaDoDetalhe("Rodada", `<span class="id">${escapar(cabecalho.rodada)}</span>`)) +
+    `${linhaDoDetalhe("Execução", execucaoDaSessao(cabecalho))}</dl>${pendenciasDaDemanda(cabecalho)}` +
+    `<a class="link exportar-a-conversa" href="/api/sessoes/${encodeURIComponent(cabecalho.sessao.sessao)}/historico.md" download>Exportar a conversa</a>`
   );
 }

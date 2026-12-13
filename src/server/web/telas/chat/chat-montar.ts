@@ -111,9 +111,9 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
   }
 
   /** O topo e o painel de detalhes, com o modelo atual. */
-  function desenharTopo(c: Cabecalho): void {
-    topo.innerHTML = topoDaSessao(c, detalhesAbertos);
-    detalhes.innerHTML = detalhesDaSessao(c, modelo);
+  function desenharTopo(cabecalho: Cabecalho): void {
+    topo.innerHTML = topoDaSessao(cabecalho, detalhesAbertos);
+    detalhes.innerHTML = detalhesDaSessao(cabecalho, modelo);
   }
 
   /** Abre ou fecha o painel de detalhes, e marca o botão do topo. */

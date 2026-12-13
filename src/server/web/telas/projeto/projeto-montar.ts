@@ -33,9 +33,9 @@ function lerDoArmazenamento(chave: string): string | undefined {
   }
 }
 
-function gravarNoArmazenamento(chave: string, valor: string): void {
+function gravarNoArmazenamento(chave: string, valorGuardado: string): void {
   try {
-    localStorage.setItem(chave, valor);
+    localStorage.setItem(chave, valorGuardado);
   } catch {
     return;
   }
@@ -93,14 +93,14 @@ export async function montarProjeto(main: HTMLElement, params: Parametros, signa
   }
   gravarNoArmazenamento(CHAVE_DO_ULTIMO_PROJETO, nome);
   const filtro = filtroLembrado();
-  const [lista, mes] = await Promise.all([
+  const [listaDoProjeto, mes] = await Promise.all([
     api<ListaDoProjeto>(`/api/projetos/${encodeURIComponent(nome)}/demandas?${consultaDoFiltro(filtro)}`, { signal }),
     lerMesCorrenteDoProjeto(nome, signal),
   ]);
   if (filtroLembrado() !== filtro || main.querySelector("dialog[open]")) return;
 
   const filtroComFoco = document.activeElement?.closest<HTMLElement>("main [data-filtro]")?.dataset.filtro;
-  main.innerHTML = paginaDoProjeto(nome, lista, mes, filtro, agoraNoNavegador());
+  main.innerHTML = paginaDoProjeto(nome, listaDoProjeto, mes, filtro, agoraNoNavegador());
   if (filtroComFoco) main.querySelector<HTMLElement>(`.segmentado [data-filtro="${filtroComFoco}"]`)?.focus();
 
   const redesenhar = (): void => {

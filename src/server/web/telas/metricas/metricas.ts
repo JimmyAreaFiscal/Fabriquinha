@@ -291,18 +291,18 @@ function custoEmDestaque(texto: string, { trabalhosSemCusto }: CustoDoUso): stri
 /** Os cards das `chaves`: valor do mês em foco, média dos anteriores e variação; o escolhido fica marcado. */
 function cards(
   meses: readonly MetricasMes[],
-  e: EstadoDasMetricas,
+  estadoDasMetricas: EstadoDasMetricas,
   chaves: readonly Metrica[],
   classe: string,
 ): string {
-  const { atual, anteriores } = recorte(meses, e.foco);
+  const { atual, anteriores } = recorte(meses, estadoDasMetricas.foco);
   const card = (chave: Metrica) => {
     const def = METRICAS[chave];
     const valor = def.valor(atual);
     const med = media(anteriores.map((m) => def.valor(m)));
     const fmt = (v: number | null) => (v === null ? "—" : def.formato(v));
     const comparacao = anteriores.length === 0 ? "sem meses anteriores" : `média ${fmt(med)}`;
-    return `<button type="button" class="kpi" data-metrica="${chave}" aria-pressed="${String(e.metrica === chave)}">
+    return `<button type="button" class="kpi" data-metrica="${chave}" aria-pressed="${String(estadoDasMetricas.metrica === chave)}">
       <span class="rotulo">${def.nome}</span><span class="kpi-valor">${chave === "custo" ? custoEmDestaque(atual.total.textoDoCusto, atual.total.custo) : fmt(valor)}${def.extra(atual)}</span>
       <span class="kpi-media">${comparacao}${variacao(valor, med)}</span></button>`;
   };
@@ -320,18 +320,18 @@ function passo(topo: number): number {
 }
 
 /** O mês em foco destacado, os da média num tom e os posteriores apagados. */
-function classeDaColuna(i: number, foco: number): string {
-  if (i === foco) return "barra-do-foco";
-  return i < foco ? "barra-da-media" : "barra-posterior";
+function classeDaColuna(posicaoDaColuna: number, foco: number): string {
+  if (posicaoDaColuna === foco) return "barra-do-foco";
+  return posicaoDaColuna < foco ? "barra-da-media" : "barra-posterior";
 }
 
 /** A escala do eixo: o passo da grade, quantas linhas cabem e a altura, em %, de um valor. */
 function escalaDoEixo(def: DefMetrica, topo: number) {
   const minimo = def.inteiro ? 1 : 0;
-  const p = def.teto ? 1 : Math.max(minimo, passo(topo));
-  const linhas = Math.max(1, Math.ceil(topo / p));
-  const maximo = p * linhas;
-  return { p, linhas, altura: (v: number) => `${((v / maximo) * 100).toFixed(1)}%` };
+  const passoDaGrade = def.teto ? 1 : Math.max(minimo, passo(topo));
+  const linhas = Math.max(1, Math.ceil(topo / passoDaGrade));
+  const maximo = passoDaGrade * linhas;
+  return { passoDaGrade, linhas, altura: (valorNoEixo: number) => `${((valorNoEixo / maximo) * 100).toFixed(1)}%` };
 }
 
 /**
@@ -340,34 +340,35 @@ function escalaDoEixo(def: DefMetrica, topo: number) {
  * Cada mês é um botão da altura do gráfico, que mostra a dica e, no clique, leva o foco para ele.
  */
 /** @testes função pura da tela, testada sem montar o DOM */
-export function evolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
-  const def = METRICAS[e.metrica];
-  const { k: kFoco, anteriores } = recorte(meses, e.foco);
+export function evolucao(meses: readonly MetricasMes[], estadoDasMetricas: EstadoDasMetricas): string {
+  const def = METRICAS[estadoDasMetricas.metrica];
+  const { k: kFoco, anteriores } = recorte(meses, estadoDasMetricas.foco);
   const valores = meses.map((m) => def.valor(m));
   const med = media(anteriores.map((m) => def.valor(m)));
-  const { p, linhas, altura } = escalaDoEixo(def, def.teto ?? Math.max(...valores.map(Number), med ?? 0));
+  const { passoDaGrade, linhas, altura } = escalaDoEixo(def, def.teto ?? Math.max(...valores.map(Number), med ?? 0));
   const grade = Array.from(
     { length: linhas + 1 },
-    (_, i) => `<span class="grade-do-eixo" style="bottom:${altura(p * i)}"><span>${def.eixo(p * i)}</span></span>`,
+    (_, posicaoDaGrade) =>
+      `<span class="grade-do-eixo" style="bottom:${altura(passoDaGrade * posicaoDaGrade)}"><span>${def.eixo(passoDaGrade * posicaoDaGrade)}</span></span>`,
   ).join("");
   const linhaDaMedia =
     med === null
       ? ""
       : `<span class="linha-da-media" style="bottom:${altura(med)}"><span>média ${def.formato(med)}</span></span>`;
-  const colunas = meses.map((mes, i) => {
-    const valor = def.valor(mes);
-    const texto = valor === null ? "—" : def.formato(valor);
-    const barra = valor
-      ? `<span class="barra-do-mes ${classeDaColuna(i, kFoco)}" style="height:${altura(valor)}"></span>`
+  const colunas = meses.map((mes, posicaoDoMes) => {
+    const valorDoMes = def.valor(mes);
+    const texto = valorDoMes === null ? "—" : def.formato(valorDoMes);
+    const barra = valorDoMes
+      ? `<span class="barra-do-mes ${classeDaColuna(posicaoDoMes, kFoco)}" style="height:${altura(valorDoMes)}"></span>`
       : "";
     const rotulo =
-      i === kFoco && valor !== null
-        ? `<span class="valor-da-coluna" style="bottom:${altura(valor)}">${texto}</span>`
+      posicaoDoMes === kFoco && valorDoMes !== null
+        ? `<span class="valor-da-coluna" style="bottom:${altura(valorDoMes)}">${texto}</span>`
         : "";
-    return `<button type="button" class="coluna-do-mes" data-mes="${mes.mes}" aria-pressed="${String(i === kFoco)}" aria-label="${rotuloMes(mes.mes)}: ${texto}">${barra}${rotulo}</button>`;
+    return `<button type="button" class="coluna-do-mes" data-mes="${mes.mes}" aria-pressed="${String(posicaoDoMes === kFoco)}" aria-label="${rotuloMes(mes.mes)}: ${texto}">${barra}${rotulo}</button>`;
   });
   const rotulosDosMeses = meses.map(
-    (mes, i) => `<span${i === kFoco ? ' class="foco"' : ""}>${rotuloMes(mes.mes)}</span>`,
+    (mes, posicaoDoMes) => `<span${posicaoDoMes === kFoco ? ' class="foco"' : ""}>${rotuloMes(mes.mes)}</span>`,
   );
   return `<div class="grafico-mensal"><div class="plano-do-grafico"><div class="grade-e-media" aria-hidden="true">${grade}${linhaDaMedia}</div>
     <div class="colunas-dos-meses" role="group" aria-label="Mês em foco">${colunas.join("")}</div></div>
@@ -386,10 +387,12 @@ export function dica(
   const def = METRICAS[e.metrica];
   const { anteriores } = recorte(meses, e.foco);
   const m = doPeriodo(meses, mes);
-  const v = def.valor(m);
-  const linhas: LinhaDaDica[] = [["var(--acento)", v === null ? "—" : def.formato(v), def.nome.toLowerCase()]];
+  const valorDoMes = def.valor(m);
+  const linhas: LinhaDaDica[] = [
+    ["var(--acento)", valorDoMes === null ? "—" : def.formato(valorDoMes), def.nome.toLowerCase()],
+  ];
   if (def.par) linhas.push(["var(--mudo)", qtd(def.par.valor(m)), def.par.nome]);
-  const med = media(anteriores.map((x) => def.valor(x)));
+  const med = media(anteriores.map((mesAnterior) => def.valor(mesAnterior)));
   if (m.mes === e.foco && med !== null) linhas.push(["var(--mudo)", def.formato(med), "média dos anteriores"]);
   return { titulo: `${rotuloMes(m.mes)} · ${m.mes === e.foco ? "em foco" : "clique para focar"}`, linhas };
 }
@@ -409,12 +412,12 @@ export function tabelaDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetr
 }
 
 /** A legenda do gráfico: só as marcas que ele desenha. */
-function legendaDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
-  const temMedia = recorte(meses, e.foco).anteriores.length > 0;
+function legendaDaEvolucao(meses: readonly MetricasMes[], estadoDasMetricas: EstadoDasMetricas): string {
+  const temMedia = recorte(meses, estadoDasMetricas.foco).anteriores.length > 0;
   const daMedia = temMedia
     ? '<span><i class="marca-da-media"></i>meses da média</span><span><i class="marca-da-linha"></i>média</span>'
     : "";
-  return `<div class="legenda-do-grafico"><span><i class="marca-do-foco"></i>${rotuloMes(e.foco)}</span>${daMedia}</div>`;
+  return `<div class="legenda-do-grafico"><span><i class="marca-do-foco"></i>${rotuloMes(estadoDasMetricas.foco)}</span>${daMedia}</div>`;
 }
 
 function blocoDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
@@ -596,10 +599,10 @@ function porEtapa(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
     const { exibicao, escopo: escopoDaEtapa } = etapaDoSdlc(etapa.etapa);
     const { titulo, modo } = exibicao.nasMetricas;
     const escopo = escopoDaEtapa.charAt(0).toUpperCase() + escopoDaEtapa.slice(1);
-    const deSucesso = etapa.metricas.filter((m) => m.definicao.tipo !== "uso");
+    const deSucesso = etapa.metricas.filter((metricaDaEtapa) => metricaDaEtapa.definicao.tipo !== "uso");
     const metricas =
       deSucesso.length > 0
-        ? deSucesso.map((m) => metricaDeSucesso(m, etapa.etapa, contexto)).join("")
+        ? deSucesso.map((metricaDaEtapa) => metricaDeSucesso(metricaDaEtapa, etapa.etapa, contexto)).join("")
         : '<p class="muted">Só Uso: o catálogo não declara outra Métrica.</p>';
     return `<section class="etapa-metricas superficie" aria-label="${escapar(titulo)}">
     <div class="cabeca-da-etapa"><h3>${escapar(titulo)}</h3><span class="sub">${escapar(modo)} · por ${escopo}</span></div>
@@ -649,8 +652,10 @@ function porModelo(m: MetricasMes): string {
   const rotulo = rotuloMes(m.mes);
   const modelos = modelosPorCusto(m.total.modelos);
   const maximo = Math.max(...modelos.map(tokensDoModelo)) || 1;
-  const itens = modelos.map((x) => linhaDoModelo(x, maximo));
-  const estimado = modelos.some((x) => x.custo_estimado) ? " ou, marcado, estimado pelo preço do catálogo" : "";
+  const itens = modelos.map((linhaDeUso) => linhaDoModelo(linhaDeUso, maximo));
+  const estimado = modelos.some((linhaDeUso) => linhaDeUso.custo_estimado)
+    ? " ou, marcado, estimado pelo preço do catálogo"
+    : "";
   if (itens.length === 0) return descricaoDoRecorte(`Nenhum modelo usado em ${rotulo}.`);
   return `${descricaoDoRecorte(`${rotulo} · tokens por tipo e custo como o pi calculou${estimado}`, LEGENDA_DOS_TOKENS)}
     <div class="lista-de-modelos">${itens.join("")}</div>`;
@@ -759,9 +764,9 @@ function tabelaPorPersona(personas: MetricasPorPersona): string {
     <tbody>${linhas.join("")}</tbody></table></div>`;
 }
 
-function porPersona(personas: MetricasPorPersona, e: EstadoDasMetricas): string {
+function porPersona(personas: MetricasPorPersona, estadoDasMetricas: EstadoDasMetricas): string {
   const corpo = personas.length > 0 ? tabelaPorPersona(personas) : '<p class="muted">Nenhuma persona cadastrada.</p>';
-  return `${descricaoDoRecorte(`Personas de ${rotuloMes(e.de)} a ${rotuloMes(e.ate)} · nota e reprovação do PR contam para cada persona que atuou na rodada · execução sem persona fica de fora`)}
+  return `${descricaoDoRecorte(`Personas de ${rotuloMes(estadoDasMetricas.de)} a ${rotuloMes(estadoDasMetricas.ate)} · nota e reprovação do PR contam para cada persona que atuou na rodada · execução sem persona fica de fora`)}
     ${corpo}`;
 }
 
@@ -851,43 +856,68 @@ function telasVisitadas({ telas }: InteracaoDoAuditor): string {
   );
 }
 
-function interacaoDoAuditor(interacao: InteracaoDoAuditor, e: EstadoDasMetricas): string {
-  return `${descricaoDoRecorte(`${rotuloMes(e.de)} a ${rotuloMes(e.ate)} · só números, contados desde a entrega da medição`)}
+function interacaoDoAuditor(interacao: InteracaoDoAuditor, estadoDasMetricas: EstadoDasMetricas): string {
+  return `${descricaoDoRecorte(`${rotuloMes(estadoDasMetricas.de)} a ${rotuloMes(estadoDasMetricas.ate)} · só números, contados desde a entrega da medição`)}
   ${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}\n  ${artefatosAbertos(interacao)}\n  ${telasVisitadas(interacao)}`;
 }
 
-function outrosIndicadores(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
-  return `${descricaoDoRecorte(`${rotuloMes(e.foco)} · clique num indicador para vê-lo no gráfico por mês`)}
-  ${cards(meses, e, OUTROS_INDICADORES, "kpis kpis-outros")}`;
+function outrosIndicadores(meses: readonly MetricasMes[], estadoDasMetricas: EstadoDasMetricas): string {
+  return `${descricaoDoRecorte(`${rotuloMes(estadoDasMetricas.foco)} · clique num indicador para vê-lo no gráfico por mês`)}
+  ${cards(meses, estadoDasMetricas, OUTROS_INDICADORES, "kpis kpis-outros")}`;
 }
 
 /** O conteúdo de cada aba dos detalhes do mês, na ordem em que as abas aparecem. */
 const ABAS_DOS_DETALHES: Record<
   AbaDosDetalhes,
-  { rotulo: string; conteudo: (dados: DadosDasMetricas, e: EstadoDasMetricas) => string }
+  { rotulo: string; conteudo: (dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: EstadoDasMetricas) => string }
 > = {
-  etapa: { rotulo: "Por etapa", conteudo: (dados, e) => porEtapa(dados.meses, e) },
-  persona: { rotulo: "Por persona", conteudo: (dados, e) => porPersona(dados.personas, e) },
-  modelo: { rotulo: "Por modelo", conteudo: (dados, e) => porModelo(recorte(dados.meses, e.foco).atual) },
-  demanda: { rotulo: "Por demanda", conteudo: (dados, e) => porDemanda(dados, e) },
-  nivel: { rotulo: "Por nível", conteudo: (dados, e) => porNivel(recorte(dados.meses, e.foco).atual) },
-  interacao: { rotulo: "Interação do Auditor", conteudo: (dados, e) => interacaoDoAuditor(dados.interacao, e) },
-  outros: { rotulo: "Outros indicadores", conteudo: (dados, e) => outrosIndicadores(dados.meses, e) },
+  etapa: {
+    rotulo: "Por etapa",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) => porEtapa(dadosDasMetricas.meses, estadoDasMetricas),
+  },
+  persona: {
+    rotulo: "Por persona",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) => porPersona(dadosDasMetricas.personas, estadoDasMetricas),
+  },
+  modelo: {
+    rotulo: "Por modelo",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) =>
+      porModelo(recorte(dadosDasMetricas.meses, estadoDasMetricas.foco).atual),
+  },
+  demanda: {
+    rotulo: "Por demanda",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) => porDemanda(dadosDasMetricas, estadoDasMetricas),
+  },
+  nivel: {
+    rotulo: "Por nível",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) =>
+      porNivel(recorte(dadosDasMetricas.meses, estadoDasMetricas.foco).atual),
+  },
+  interacao: {
+    rotulo: "Interação do Auditor",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) =>
+      interacaoDoAuditor(dadosDasMetricas.interacao, estadoDasMetricas),
+  },
+  outros: {
+    rotulo: "Outros indicadores",
+    conteudo: (dadosDasMetricas, estadoDasMetricas) => outrosIndicadores(dadosDasMetricas.meses, estadoDasMetricas),
+  },
 };
 
 /** O botão "Ver os detalhes do mês" e, aberto, as abas com o conteúdo da escolhida. */
-function detalhesDoMes(dados: DadosDasMetricas, e: EstadoDasMetricas): string {
-  const botao = `<button type="button" class="btn alternar-detalhes" data-detalhes aria-expanded="${String(e.detalhes)}">${SETA_PARA_A_DIREITA}${e.detalhes ? "Esconder os detalhes" : "Ver os detalhes do mês"}</button>`;
-  if (!e.detalhes) return `<section class="detalhes-do-mes" aria-label="Detalhes do mês">${botao}</section>`;
+function detalhesDoMes(dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: EstadoDasMetricas): string {
+  const botao = `<button type="button" class="btn alternar-detalhes" data-detalhes aria-expanded="${String(estadoDasMetricas.detalhes)}">${SETA_PARA_A_DIREITA}${estadoDasMetricas.detalhes ? "Esconder os detalhes" : "Ver os detalhes do mês"}</button>`;
+  if (!estadoDasMetricas.detalhes)
+    return `<section class="detalhes-do-mes" aria-label="Detalhes do mês">${botao}</section>`;
   const abas = (Object.keys(ABAS_DOS_DETALHES) as AbaDosDetalhes[])
     .map(
       (aba) =>
-        `<button type="button" role="tab" id="aba-${aba}" aria-controls="painel-do-recorte" aria-selected="${String(aba === e.aba)}" data-aba="${aba}">${ABAS_DOS_DETALHES[aba].rotulo}</button>`,
+        `<button type="button" role="tab" id="aba-${aba}" aria-controls="painel-do-recorte" aria-selected="${String(aba === estadoDasMetricas.aba)}" data-aba="${aba}">${ABAS_DOS_DETALHES[aba].rotulo}</button>`,
     )
     .join("");
   return `<section class="detalhes-do-mes" aria-label="Detalhes do mês">${botao}
     <div class="abas" role="tablist" aria-label="Recorte">${abas}</div>
-    <div class="painel-do-recorte" role="tabpanel" id="painel-do-recorte" aria-labelledby="aba-${e.aba}">${ABAS_DOS_DETALHES[e.aba].conteudo(dados, e)}</div></section>`;
+    <div class="painel-do-recorte" role="tabpanel" id="painel-do-recorte" aria-labelledby="aba-${estadoDasMetricas.aba}">${ABAS_DOS_DETALHES[estadoDasMetricas.aba].conteudo(dadosDasMetricas, estadoDasMetricas)}</div></section>`;
 }
 
 /** A página `/metrics`: o título com os filtros, os quatro cards, o gráfico por mês e os detalhes atrás de um clique. */

@@ -16,7 +16,8 @@ export interface Filtros {
 
 const rotuloEscapadoDaEtapa = (nomeDaEtapa: EtapaTicket): string => escapar(rotuloDaEtapa(nomeDaEtapa));
 
-const marcaDeSelecionada = (valor: string, escolhido: string): string => (valor === escolhido ? " selected" : "");
+const marcaDeSelecionada = (valorDaOpcao: string, escolhido: string): string =>
+  valorDaOpcao === escolhido ? " selected" : "";
 
 const ICONE_DA_BUSCA =
   '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
@@ -62,7 +63,7 @@ const FORMATO_DA_CONTAGEM = new Intl.NumberFormat("pt-BR");
 
 /** O subtítulo da página com quantas sessões terminadas a lista tem e a ordem dela. */
 export const contagem = (quantidade: number): string =>
-  `${plural(quantidade, "sessão terminada", "sessões terminadas", (n) => FORMATO_DA_CONTAGEM.format(n))} · ${ORDEM_DA_LISTA}`;
+  `${plural(quantidade, "sessão terminada", "sessões terminadas", (quantidadeDeSessoes) => FORMATO_DA_CONTAGEM.format(quantidadeDeSessoes))} · ${ORDEM_DA_LISTA}`;
 
 const FORMATO_DATA = new Intl.DateTimeFormat("pt-BR", { year: "numeric", month: "numeric", day: "numeric" });
 

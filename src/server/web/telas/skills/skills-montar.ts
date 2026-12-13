@@ -212,8 +212,8 @@ export async function montarSkills(main: HTMLElement, _params: Parametros, signa
     for (const botao of raiz.querySelectorAll<HTMLElement>("[data-modo]")) {
       botao.setAttribute("aria-selected", String(botao.dataset.modo === modo));
     }
-    for (const painel of raiz.querySelectorAll<HTMLElement>("[data-painel-da-nova]")) {
-      painel.hidden = painel.dataset.painelDaNova !== modo;
+    for (const painelDaNova of raiz.querySelectorAll<HTMLElement>("[data-painel-da-nova]")) {
+      painelDaNova.hidden = painelDaNova.dataset.painelDaNova !== modo;
     }
   };
 

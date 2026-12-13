@@ -36,7 +36,7 @@ const metricas: MetricasPorPersona[number] = {
   uso,
 };
 
-const dados: DadosDaPersona = {
+const dadosDaPersona: DadosDaPersona = {
   persona: {
     id: 1,
     nome: "Desenvolvimento",
@@ -78,7 +78,7 @@ const dados: DadosDaPersona = {
 };
 
 test("o cabeçalho traz o avatar, o nome, o papel, o modelo, o esforço, o autor Git e o botão de editar", () => {
-  const html = detalheDaPersona(dados, "memoria");
+  const html = detalheDaPersona(dadosDaPersona, "memoria");
   assert.match(html, /<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">/);
   assert.match(
     html,
@@ -94,7 +94,7 @@ test("o cabeçalho traz o avatar, o nome, o papel, o modelo, o esforço, o autor
 });
 
 test("as abas são Memória, Onde atua, Métricas, Prompt base e Histórico, e só a escolhida fica selecionada", () => {
-  const html = detalheDaPersona(dados, "atua");
+  const html = detalheDaPersona(dadosDaPersona, "atua");
   assert.match(html, /role="tablist" aria-label="Seções da persona"/);
   assert.deepEqual(
     [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(([, rotulo]) => rotulo),
@@ -106,30 +106,30 @@ test("as abas são Memória, Onde atua, Métricas, Prompt base e Histórico, e s
 });
 
 test("a memória lista cada arquivo com a primeira linha, a versão e a origem", () => {
-  const html = detalheDaPersona(dados, "memoria");
+  const html = detalheDaPersona(dadosDaPersona, "memoria");
   assert.match(html, /Arquivos por tema, entregues em toda execução desta persona/);
   assert.match(texto(html), /testes\.md Testes &#60;rápidos&#62; versão 2 · usuário/);
   assert.match(html, /<span class="resumo-do-arquivo"><\/span><span class="versao-do-arquivo">versão 3 · reversão/);
 });
 
 test("sem arquivo na memória, a aba diz que não há", () => {
-  assert.match(detalheDaPersona({ ...dados, memoria: [] }, "memoria"), /Nenhum arquivo na memória\./);
+  assert.match(detalheDaPersona({ ...dadosDaPersona, memoria: [] }, "memoria"), /Nenhum arquivo na memória\./);
 });
 
 test("onde atua: as etapas de cada projeto na ordem do SDLC, o Auditor automático e o link para a alocação", () => {
-  const html = detalheDaPersona(dados, "atua");
+  const html = detalheDaPersona(dadosDaPersona, "atua");
   assert.match(texto(html), /loja Planejar, Implementar, Auditor automático auditor Auditor automático$/);
   assert.match(html, /href="\/config\?projeto=loja"/);
   assert.doesNotMatch(html, /só revisão/);
 });
 
 test("onde atua: sem alocação em nenhum projeto, a aba diz que não há", () => {
-  const html = detalheDaPersona({ ...dados, projetos: [] }, "atua");
+  const html = detalheDaPersona({ ...dadosDaPersona, projetos: [] }, "atua");
   assert.match(html, /Não está alocada a nenhuma etapa dos projetos cadastrados\./);
 });
 
 test("as métricas do período em cartões, com a nota de uma casa, os tokens compactos e o custo", () => {
-  const html = detalheDaPersona(dados, "metricas");
+  const html = detalheDaPersona(dadosDaPersona, "metricas");
   assert.match(texto(html), /De jan\/26 a dez\/26/);
   assert.match(
     texto(html),
@@ -140,22 +140,25 @@ test("as métricas do período em cartões, com a nota de uma casa, os tokens co
 
 test("sem nota nem execução no período, a nota vira travessão e a aba avisa", () => {
   const semExecucoes = { ...metricas, media_das_notas_do_pr: null, uso: { ...uso, execucoes: 0 } };
-  const html = detalheDaPersona({ ...dados, metricas: semExecucoes }, "metricas");
+  const html = detalheDaPersona({ ...dadosDaPersona, metricas: semExecucoes }, "metricas");
   assert.match(texto(html), /Nota média do PR — /);
   assert.match(html, /Sem execuções registradas com esta persona no período\./);
-  assert.match(detalheDaPersona({ ...dados, metricas: undefined }, "metricas"), /Sem métricas no período\./);
+  assert.match(detalheDaPersona({ ...dadosDaPersona, metricas: undefined }, "metricas"), /Sem métricas no período\./);
 });
 
 test("o prompt base sai inteiro e escapado", () => {
-  const html = detalheDaPersona(dados, "prompt");
+  const html = detalheDaPersona(dadosDaPersona, "prompt");
   assert.match(html, /<pre class="prompt-da-persona">Você &#60;desenvolve&#62;\.\nCom testes\.<\/pre>/);
 });
 
 test("o histórico mostra o campo antigo → novo com o instante (CA-3)", () => {
-  const html = detalheDaPersona(dados, "historico");
+  const html = detalheDaPersona(dadosDaPersona, "historico");
   assert.match(html, /<time datetime="2026-12-10T12:30:00.000Z">/);
   assert.match(texto(html), /effort medium → high/);
-  const semTrocas = detalheDaPersona({ ...dados, persona: { ...dados.persona, historico: [] } }, "historico");
+  const semTrocas = detalheDaPersona(
+    { ...dadosDaPersona, persona: { ...dadosDaPersona.persona, historico: [] } },
+    "historico",
+  );
   assert.match(semTrocas, /Nenhuma alteração desde o cadastro\./);
 });
 

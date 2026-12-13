@@ -89,50 +89,53 @@ function abasDoProjeto(nome: string, ativa: AbaDoProjeto): string {
   return `<nav class="abas abas-do-projeto" aria-label="Abas do projeto">${aba("demandas", caminho, "Demandas")}${aba("etapas", `${caminho}/sdlc`, "Etapas e agentes")}${aba("heatmap", `${caminho}/heatmap`, "Heatmap")}</nav>`;
 }
 
-/** O topo de toda aba do projeto: o nome, o resumo do mês, o Configurar e as abas. */
-export const topoDoProjeto = (nome: string, mes: MetricasDoMes, ativa: AbaDoProjeto): string =>
-  `<header class="cabeca-do-projeto"><div class="titulo-do-projeto"><h1>${escapar(nome)}</h1><p class="muted">${resumoDoMes(mes)}</p></div><a class="btn" href="/config?projeto=${encodeURIComponent(nome)}">Configurar</a></header>${abasDoProjeto(nome, ativa)}`;
+/** O topo de toda aba do projeto: o nome, o resumo do mês (sem ele, quando as métricas falharam), o Configurar e as abas. */
+export const topoDoProjeto = (nome: string, mes: MetricasDoMes | undefined, ativa: AbaDoProjeto): string =>
+  `<header class="cabeca-do-projeto"><div class="titulo-do-projeto"><h1>${escapar(nome)}</h1>${mes === undefined ? "" : `<p class="muted">${resumoDoMes(mes)}</p>`}</div><a class="btn" href="/config?projeto=${encodeURIComponent(nome)}">Configurar</a></header>${abasDoProjeto(nome, ativa)}`;
 
 /** O controle segmentado dos filtros, com a contagem de cada um; Arquivadas só aparece quando há alguma. */
 function filtroSegmentado(contagem: ListaDoProjeto["contagem"], filtro: FiltroDasDemandas): string {
-  const botoes = FILTROS_DAS_DEMANDAS.filter((f) => f !== "arquivadas" || contagem.arquivadas > 0 || f === filtro).map(
-    (f) =>
-      `<button type="button" data-filtro="${f}" aria-pressed="${String(f === filtro)}">${ROTULO_DO_FILTRO[f]} · ${String(contagem[f])}</button>`,
+  const botoes = FILTROS_DAS_DEMANDAS.filter(
+    (filtroDasDemandas) =>
+      filtroDasDemandas !== "arquivadas" || contagem.arquivadas > 0 || filtroDasDemandas === filtro,
+  ).map(
+    (filtroDasDemandas) =>
+      `<button type="button" data-filtro="${filtroDasDemandas}" aria-pressed="${String(filtroDasDemandas === filtro)}">${ROTULO_DO_FILTRO[filtroDasDemandas]} · ${String(contagem[filtroDasDemandas])}</button>`,
   );
   return `<div class="segmentado" role="group" aria-label="Filtrar demandas">${botoes.join("")}</div>`;
 }
 
 /** O que falta fazer na Pendência: a ação dela e, se for de rodada ou de ticket, qual. */
-function oQueFazerNaPendencia(p: DemandaDoProjeto["pendencias"][number], demanda: string): string {
-  const acao = ROTULO_DO_TIPO_DE_PENDENCIA[p.tipo].acao;
-  const parte = p.item.startsWith(`${demanda}.`) ? p.item.slice(demanda.length + 1) : "";
+function oQueFazerNaPendencia(pendencia: DemandaDoProjeto["pendencias"][number], demanda: string): string {
+  const acao = ROTULO_DO_TIPO_DE_PENDENCIA[pendencia.tipo].acao;
+  const parte = pendencia.item.startsWith(`${demanda}.`) ? pendencia.item.slice(demanda.length + 1) : "";
   if (parte === "") return acao;
   return parte.startsWith("R") ? `${acao} rodada ${parte}` : `${acao} ${parte}`;
 }
 
 /** A situação da demanda em andamento: a Pendência, a predecessora que falta, o agente que trabalha ou o estado. */
-function situacaoDaDemanda(d: DemandaDoProjeto): string {
-  const [primeira, ...outras] = d.pendencias;
+function situacaoDaDemanda(demanda: DemandaDoProjeto): string {
+  const [primeira, ...outras] = demanda.pendencias;
   if (primeira) {
     const mais = outras.length > 0 ? ` +${String(outras.length)}` : "";
-    return `<span class="pill situacao-da-demanda ${pilulaDaPendencia(primeira)}" data-pendencia="${primeira.tipo}" data-item="${escapar(primeira.item)}">${escapar(oQueFazerNaPendencia(primeira, d.id))}${mais}</span>`;
+    return `<span class="pill situacao-da-demanda ${pilulaDaPendencia(primeira)}" data-pendencia="${primeira.tipo}" data-item="${escapar(primeira.item)}">${escapar(oQueFazerNaPendencia(primeira, demanda.id))}${mais}</span>`;
   }
-  if (d.bloqueadaPor.length > 0) {
-    return `<span class="pill situacao-da-demanda pill-neutro">Aguarda ${d.bloqueadaPor.map(escapar).join(", ")}</span>`;
+  if (demanda.bloqueadaPor.length > 0) {
+    return `<span class="pill situacao-da-demanda pill-neutro">Aguarda ${demanda.bloqueadaPor.map(escapar).join(", ")}</span>`;
   }
-  const emExecucao = d.tickets.find((t) => t.estado === "em_execucao");
+  const emExecucao = demanda.tickets.find((ticket) => ticket.estado === "em_execucao");
   if (emExecucao) {
     return `<span class="pill situacao-da-demanda pill-rodando">${escapar(rotuloDaEtapa(emExecucao.etapa))}</span>`;
   }
-  const [rotulo, pilula] = aparenciaDoEstado(d.estado);
+  const [rotulo, pilula] = aparenciaDoEstado(demanda.estado);
   return `<span class="pill situacao-da-demanda ${pilula}">${escapar(rotulo)}</span>`;
 }
 
 /** Os tickets concluídos sobre o total, com a barra. */
-function progressoDosTickets(d: DemandaDoProjeto): string {
-  const feitos = d.tickets.filter((t) => t.satisfazDependencia).length;
-  const largura = (100 * feitos) / Math.max(1, d.tickets.length);
-  return `<span class="progresso-da-demanda" title="tickets concluídos"><span class="trilho-do-progresso"><span style="width:${String(largura)}%"></span></span>${String(feitos)}/${String(d.tickets.length)}</span>`;
+function progressoDosTickets(demanda: DemandaDoProjeto): string {
+  const feitos = demanda.tickets.filter((ticket) => ticket.satisfazDependencia).length;
+  const largura = (100 * feitos) / Math.max(1, demanda.tickets.length);
+  return `<span class="progresso-da-demanda" title="tickets concluídos"><span class="trilho-do-progresso"><span style="width:${String(largura)}%"></span></span>${String(feitos)}/${String(demanda.tickets.length)}</span>`;
 }
 
 /** Há quanto tempo a demanda está no estado: em dias, a partir de um dia; antes, em horas e minutos. */
@@ -141,13 +144,13 @@ function haQuantoTempo(desde: string, agora: number): string {
   return dias >= 1 ? `há ${plural(dias, "dia", "dias").replaceAll(" ", "\u00a0")}` : ha(desde, agora);
 }
 
-function linhaEmAndamento(d: DemandaDoProjeto, agora: number): string {
-  return `<a class="linha-da-lista demanda-em-andamento" href="${caminhoDaDemanda(d.id)}" data-demanda="${escapar(d.id)}"><span class="id">${escapar(d.id)}</span><span class="titulo-da-demanda">${escapar(d.titulo)}</span>${situacaoDaDemanda(d)}${progressoDosTickets(d)}<span class="quando-da-demanda">${haQuantoTempo(d.estadoAlteradoEm, agora)}</span></a>`;
+function linhaEmAndamento(demanda: DemandaDoProjeto, agora: number): string {
+  return `<a class="linha-da-lista demanda-em-andamento" href="${caminhoDaDemanda(demanda.id)}" data-demanda="${escapar(demanda.id)}"><span class="id">${escapar(demanda.id)}</span><span class="titulo-da-demanda">${escapar(demanda.titulo)}</span>${situacaoDaDemanda(demanda)}${progressoDosTickets(demanda)}<span class="quando-da-demanda">${haQuantoTempo(demanda.estadoAlteradoEm, agora)}</span></a>`;
 }
 
 /** A linha de quem saiu do andamento: o endereço, o título, as rodadas e o dia em que saiu. */
-function linhaEncerrada(d: DemandaDoProjeto): string {
-  return `<a class="linha-da-lista demanda-encerrada" href="${caminhoDaDemanda(d.id)}" data-demanda="${escapar(d.id)}"><span class="id">${escapar(d.id)}</span><span class="titulo-da-demanda">${escapar(d.titulo)}</span><span class="rodadas-da-demanda">${plural(d.rodadas.length, "rodada", "rodadas")}</span><span class="quando-da-demanda">${diaMes(d.estadoAlteradoEm)}</span></a>`;
+function linhaEncerrada(demanda: DemandaDoProjeto): string {
+  return `<a class="linha-da-lista demanda-encerrada" href="${caminhoDaDemanda(demanda.id)}" data-demanda="${escapar(demanda.id)}"><span class="id">${escapar(demanda.id)}</span><span class="titulo-da-demanda">${escapar(demanda.titulo)}</span><span class="rodadas-da-demanda">${plural(demanda.rodadas.length, "rodada", "rodadas")}</span><span class="quando-da-demanda">${diaMes(demanda.estadoAlteradoEm)}</span></a>`;
 }
 
 const QUANTAS_CONCLUIDAS_RECENTES = 7;
@@ -155,8 +158,11 @@ const QUANTAS_CONCLUIDAS_RECENTES = 7;
 /** As concluídas mais recentes sob as em andamento, com o atalho para o filtro Concluídas. */
 function concluidasRecentes(demandas: readonly DemandaDoProjeto[], total: number): string {
   const recentes = demandas
-    .filter((d) => d.estado === "concluida")
-    .toSorted((a, b) => Date.parse(b.estadoAlteradoEm) - Date.parse(a.estadoAlteradoEm))
+    .filter((demanda) => demanda.estado === "concluida")
+    .toSorted(
+      (primeiraDemanda, segundaDemanda) =>
+        Date.parse(segundaDemanda.estadoAlteradoEm) - Date.parse(primeiraDemanda.estadoAlteradoEm),
+    )
     .slice(0, QUANTAS_CONCLUIDAS_RECENTES);
   if (recentes.length === 0) return "";
   return `<section class="concluidas-recentes" aria-labelledby="titulo-concluidas-recentes"><h2 id="titulo-concluidas-recentes">Concluídas recentemente</h2>${recentes.map(linhaEncerrada).join("")}<button type="button" class="ver-todas-as-concluidas" data-filtro="concluidas">Ver as ${String(total)} →</button></section>`;
@@ -168,14 +174,14 @@ const listaVazia = (filtro: FiltroDasDemandas): string =>
 /** As demandas do filtro: as em andamento com as concluídas recentes, ou só as que saíram do andamento daquele jeito. */
 function demandasDoFiltro({ demandas, contagem }: ListaDoProjeto, filtro: FiltroDasDemandas, agora: number): string {
   if (filtro === "andamento") {
-    const andamento = demandas.filter((d) => !d.terminal);
-    const lista =
+    const andamento = demandas.filter((demanda) => !demanda.terminal);
+    const listaEmAndamento =
       andamento.length > 0
-        ? `<section class="lista-de-linhas" aria-label="Em andamento">${andamento.map((d) => linhaEmAndamento(d, agora)).join("")}</section>`
+        ? `<section class="lista-de-linhas" aria-label="Em andamento">${andamento.map((demanda) => linhaEmAndamento(demanda, agora)).join("")}</section>`
         : listaVazia(filtro);
-    return lista + concluidasRecentes(demandas, contagem.concluidas);
+    return listaEmAndamento + concluidasRecentes(demandas, contagem.concluidas);
   }
-  const encerradas = demandas.filter((d) => d.estado === ESTADO_DO_FILTRO[filtro]);
+  const encerradas = demandas.filter((demanda) => demanda.estado === ESTADO_DO_FILTRO[filtro]);
   return encerradas.length > 0
     ? `<section class="lista-de-linhas" aria-label="${ROTULO_DO_FILTRO[filtro]}">${encerradas.map(linhaEncerrada).join("")}</section>`
     : listaVazia(filtro);
@@ -184,15 +190,15 @@ function demandasDoFiltro({ demandas, contagem }: ListaDoProjeto, filtro: Filtro
 /** A página `/projects/:projeto`: o topo, o filtro e as demandas dele; em Concluídas, o Arquivar concluídas. */
 export function paginaDoProjeto(
   nome: string,
-  lista: ListaDoProjeto,
+  listaDoProjeto: ListaDoProjeto,
   mes: MetricasDoMes,
   filtro: FiltroDasDemandas,
   agora: number,
 ): string {
-  const { concluidas } = lista.contagem;
+  const { concluidas } = listaDoProjeto.contagem;
   const arquivar =
     filtro === "concluidas"
       ? `<button type="button" class="btn btn-fantasma" data-arquivar${concluidas === 0 ? " disabled" : ""}>Arquivar concluídas</button>${confirmacaoDeArquivar(concluidas, nome)}`
       : "";
-  return `${topoDoProjeto(nome, mes, "demandas")}<div class="ferramentas-do-projeto">${filtroSegmentado(lista.contagem, filtro)}${arquivar}</div>${demandasDoFiltro(lista, filtro, agora)}`;
+  return `${topoDoProjeto(nome, mes, "demandas")}<div class="ferramentas-do-projeto">${filtroSegmentado(listaDoProjeto.contagem, filtro)}${arquivar}</div>${demandasDoFiltro(listaDoProjeto, filtro, agora)}`;
 }

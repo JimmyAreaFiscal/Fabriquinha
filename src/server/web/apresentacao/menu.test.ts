@@ -14,7 +14,9 @@ const estado = (parcial: Partial<EstadoDoMenu> = {}): EstadoDoMenu => ({
 });
 
 const itensMarcados = (html: string): string[] =>
-  [...html.matchAll(/<a class="menu-item[^"]*" href="([^"]+)" aria-current="page">/g)].map((m) => m[1] ?? "");
+  [...html.matchAll(/<a class="menu-item[^"]*" href="([^"]+)" aria-current="page">/g)].map(
+    (capturasDoLink) => capturasDoLink[1] ?? "",
+  );
 
 test("o menu tem a marca, o Para você, os grupos e a Configuração, sem Demandas", () => {
   const html = menuLateral(estado({ projetos: ["aira-backend", "fabriquinha"] }));
@@ -24,7 +26,7 @@ test("o menu tem a marca, o Para você, os grupos e a Configuração, sem Demand
     /<span class="menu-marca"><img src="\/static\/marca\/fabriquinha-icone-escuro\.svg" width="24" height="24" alt=""><span>Fabriquinha<\/span><\/span>/,
   );
   assert.deepEqual(
-    [...html.matchAll(/<a class="menu-item[^"]*" href="([^"]+)"/g)].map((m) => m[1]),
+    [...html.matchAll(/<a class="menu-item[^"]*" href="([^"]+)"/g)].map((capturasDoLink) => capturasDoLink[1]),
     [
       "/home",
       "/projects/aira-backend",
@@ -38,7 +40,7 @@ test("o menu tem a marca, o Para você, os grupos e a Configuração, sem Demand
     ],
   );
   assert.deepEqual(
-    [...html.matchAll(/<span class="menu-grupo">([^<]+)<\/span>/g)].map((m) => m[1]),
+    [...html.matchAll(/<span class="menu-grupo">([^<]+)<\/span>/g)].map((capturasDoGrupo) => capturasDoGrupo[1]),
     ["Projetos", "Agentes", "Acompanhar"],
   );
   assert.doesNotMatch(html, /Demandas|Auditoria/);

@@ -386,7 +386,7 @@ test("conversa: o prompt recolhido, as mensagens e as linhas das execuções por
   const [, prompt, agente] = itens;
   assert.deepEqual(prompt, doSistema(promptDaFabriquinha("user-1", "# Contexto")));
   assert.deepEqual(
-    partesDe(agente).map((p) => p.type),
+    partesDe(agente).map((parte) => parte.type),
     ["tool-call", "text"],
   );
   assert.deepEqual(partesDe(agente)[0]?.artifact?.resultado, {
@@ -622,12 +622,12 @@ const chamada = (id: string, name: string, args: Record<string, unknown> = {}) =
 });
 
 test("grupos da mensagem: cada texto sozinho e os raciocínios e as chamadas seguidos numa atividade", () => {
-  const resultado = { role: "toolResult", content: "ok" };
+  const resultadoDaFerramenta = { role: "toolResult", content: "ok" };
   const grupos = gruposDaMensagem([
     { type: "reasoning", text: "penso" },
     chamada("t1", "read", { path: "a.ts" }),
     { type: "text", text: "Li." },
-    { type: "tool-call", artifact: { chamada: { id: "t2", name: "bash" }, resultado } },
+    { type: "tool-call", artifact: { chamada: { id: "t2", name: "bash" }, resultado: resultadoDaFerramenta } },
     { type: "image" },
     { type: "text", text: "Pronto." },
   ]);
@@ -644,7 +644,7 @@ test("grupos da mensagem: cada texto sozinho e os raciocínios e as chamadas seg
     {
       tipo: "atividade",
       chave: "atividade-3",
-      passos: [{ tipo: "ferramenta", chamada: { id: "t2", name: "bash" }, resultado }],
+      passos: [{ tipo: "ferramenta", chamada: { id: "t2", name: "bash" }, resultado: resultadoDaFerramenta }],
     },
     { tipo: "texto", chave: "texto-5", texto: "Pronto." },
   ]);
@@ -652,7 +652,9 @@ test("grupos da mensagem: cada texto sozinho e os raciocínios e as chamadas seg
 
 test("resumo da atividade: o que o agente fez, por verbo, na ordem, com as skills à parte e as chamadas com erro", () => {
   const passos = (partes: ParteDaMensagem[]): PassoDaAtividade[] =>
-    gruposDaMensagem(partes).flatMap((g) => (g.tipo === "atividade" ? g.passos : []));
+    gruposDaMensagem(partes).flatMap((grupoDaMensagem) =>
+      grupoDaMensagem.tipo === "atividade" ? grupoDaMensagem.passos : [],
+    );
   const leituraDeSkill = chamada("s", "read", { path: "pacote-pi/skills/plano/SKILL.md" });
   const varios = passos([
     leituraDeSkill,

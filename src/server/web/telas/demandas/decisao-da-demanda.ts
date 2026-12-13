@@ -25,10 +25,10 @@ const campoDeTexto = (id: string, rotulo: string): string =>
   `<label class="dm-campo" for="${id}"><span>${rotulo}</span><textarea id="${id}" rows="2" aria-describedby="${id}-erro"></textarea><span class="msg-erro" id="${id}-erro" role="alert" hidden></span></label>`;
 
 /** Um indicador: o nome em cima, a leitura em baixo com a bolinha do tom, e o clique que abre o artefato. */
-function indicador(rotulo: string, e: Evidencia, contexto: ContextoDasEvidencias): string {
-  const { texto, tom } = leituraDaEvidencia(e);
+function indicador(rotulo: string, evidencia: Evidencia, contexto: ContextoDasEvidencias): string {
+  const { texto, tom } = leituraDaEvidencia(evidencia);
   return abridorDaEvidencia(
-    e,
+    evidencia,
     contexto,
     `dm-chip dm-indicador dm-indicador-${tom}`,
     `<span class="dm-indicador-nome">${escapar(rotulo)}</span><span class="dm-indicador-valor">${escapar(texto === "" ? "abrir" : texto)}</span>`,
@@ -43,8 +43,8 @@ function indicadores(
 ): string {
   const ultimas = ultimaDeCadaTipo(evidencias);
   const html = pedidos.flatMap(([tipo, rotulo]) => {
-    const e = ultimas.find((candidata) => candidata.tipo === tipo);
-    return e === undefined ? [] : [indicador(rotulo, e, contexto)];
+    const evidencia = ultimas.find((candidata) => candidata.tipo === tipo);
+    return evidencia === undefined ? [] : [indicador(rotulo, evidencia, contexto)];
   });
   return html.length > 0 ? `<div class="dm-indicadores">${html.join("")}</div>` : "";
 }
@@ -58,7 +58,7 @@ interface PainelDeDecisao {
   acoes: string;
 }
 
-const painel = ({ id, origem, titulo, corpo, campos, acoes }: PainelDeDecisao): string =>
+const htmlDoPainelDeDecisao = ({ id, origem, titulo, corpo, campos, acoes }: PainelDeDecisao): string =>
   `<section class="dm-painel-decisao" id="${escapar(id)}" aria-labelledby="titulo-${escapar(id)}"><span class="dm-painel-origem">${origem}</span><h2 id="titulo-${escapar(id)}">${titulo}</h2>${corpo}<div class="dm-painel-campos">${campos}</div><div class="dm-painel-acoes">${acoes}</div></section>`;
 
 const INDICADORES_DA_DEMANDA = [
@@ -89,7 +89,7 @@ interface DecisaoDoPlano {
 
 /** As decisões que o agente registrou no último plano; sem nenhuma, o bloco diz que o plano não registrou. */
 function decisoesDoPlano(evidenciasDoPlanejamento: readonly Evidencia[]): string {
-  const plano = evidenciasDoPlanejamento.findLast((e) => e.tipo === "plano")?.dados as
+  const plano = evidenciasDoPlanejamento.findLast((evidencia) => evidencia.tipo === "plano")?.dados as
     { decisoes?: DecisaoDoPlano[] } | undefined;
   const decisoes = plano?.decisoes ?? [];
   const corpo =
@@ -97,10 +97,10 @@ function decisoesDoPlano(evidenciasDoPlanejamento: readonly Evidencia[]): string
       ? '<p class="muted">O plano não registrou decisões.</p>'
       : `<ul class="dm-decisoes-do-plano">${decisoes
           .map(
-            (d) =>
-              `<li><strong>${escapar(d.decisao)}</strong><div class="md">${markdownEmLinha(d.motivo)}</div>${
-                d.alternativas_descartadas.length > 0
-                  ? `<div class="muted">Alternativas descartadas: ${d.alternativas_descartadas.map(escapar).join("; ")}</div>`
+            (decisaoDoPlano) =>
+              `<li><strong>${escapar(decisaoDoPlano.decisao)}</strong><div class="md">${markdownEmLinha(decisaoDoPlano.motivo)}</div>${
+                decisaoDoPlano.alternativas_descartadas.length > 0
+                  ? `<div class="muted">Alternativas descartadas: ${decisaoDoPlano.alternativas_descartadas.map(escapar).join("; ")}</div>`
                   : ""
               }</li>`,
           )
@@ -109,14 +109,20 @@ function decisoesDoPlano(evidenciasDoPlanejamento: readonly Evidencia[]): string
 }
 
 /** As evidências da própria demanda, sem rodada nem ticket. */
-const daPropriaDemanda = (p: Pagina): Evidencia[] =>
-  p.evidencias.filter((e) => e.rodada === undefined && e.ticket === undefined);
+const daPropriaDemanda = (paginaDaDemanda: Pagina): Evidencia[] =>
+  paginaDaDemanda.evidencias.filter((evidencia) => evidencia.rodada === undefined && evidencia.ticket === undefined);
 
 /** Os gates que o estado pede: a rota da decisão, os rótulos dos dois botões e o que o painel mostra para decidir. */
 const GATES: Partial<
   Record<
     EstadoDemanda,
-    { titulo: string; rota: string; aprovar: string; reprovar: string; leitura: (p: Pagina) => LeituraDoGate }
+    {
+      titulo: string;
+      rota: string;
+      aprovar: string;
+      reprovar: string;
+      leitura: (paginaDaDemanda: Pagina) => LeituraDoGate;
+    }
   >
 > = {
   gate_demanda: {
@@ -124,10 +130,10 @@ const GATES: Partial<
     rota: "decisao",
     aprovar: "Aprovar",
     reprovar: "Reprovar",
-    leitura: (p) => {
-      const desenho = evidenciaDaDemanda(p, "desenho_solucao")?.dados as { resumo?: unknown } | undefined;
+    leitura: (paginaDaDemanda) => {
+      const desenho = evidenciaDaDemanda(paginaDaDemanda, "desenho_solucao")?.dados as { resumo?: unknown } | undefined;
       return {
-        consultadas: daPropriaDemanda(p),
+        consultadas: daPropriaDemanda(paginaDaDemanda),
         pedidos: INDICADORES_DA_DEMANDA,
         corpo:
           typeof desenho?.resumo === "string"
@@ -141,11 +147,15 @@ const GATES: Partial<
     rota: "planejamento/decisao",
     aprovar: "Aprovar planejamento",
     reprovar: "Reprovar planejamento",
-    leitura: (p) => {
-      const planejadores = p.tickets.filter((t) => t.etapa === etapaDoPapel("planeja_a_demanda")).map((t) => t.ref);
-      const doPlanejamento = p.evidencias.filter((e) => e.ticket !== undefined && planejadores.includes(e.ticket));
+    leitura: (paginaDaDemanda) => {
+      const planejadores = paginaDaDemanda.tickets
+        .filter((ticketDaDemanda) => ticketDaDemanda.etapa === etapaDoPapel("planeja_a_demanda"))
+        .map((ticketDaDemanda) => ticketDaDemanda.ref);
+      const doPlanejamento = paginaDaDemanda.evidencias.filter(
+        (evidencia) => evidencia.ticket !== undefined && planejadores.includes(evidencia.ticket),
+      );
       return {
-        consultadas: daPropriaDemanda(p).concat(doPlanejamento),
+        consultadas: daPropriaDemanda(paginaDaDemanda).concat(doPlanejamento),
         pedidos: INDICADORES_DO_PLANEJAMENTO,
         corpo: decisoesDoPlano(doPlanejamento),
       };
@@ -163,21 +173,21 @@ interface LeituraDoGate {
  * O painel do gate do estado (aprovação da demanda ou do planejamento); fora de um gate, nada. O motivo só vale para
  * reprovar.
  */
-function painelDoGate(p: Pagina, contexto: ContextoDasEvidencias): string {
-  const { id, estado } = p.demanda;
-  const g = GATES[estado];
-  if (!g) return "";
-  const campo = `motivo-${g.rota.replaceAll("/", "-")}`;
-  const { consultadas, pedidos, corpo } = g.leitura(p);
-  const botao = (resultado: "aprovado" | "reprovado", rotulo: string) =>
-    `<button type="button" class="btn ${resultado === "aprovado" ? "btn-primario" : ""}" data-gate="${resultado}" data-caminho="/api/demandas/${escapar(id)}/${g.rota}" data-campo="${campo}">${rotulo}</button>`;
-  return painel({
+function painelDoGate(paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string {
+  const { id, estado } = paginaDaDemanda.demanda;
+  const gateDoEstado = GATES[estado];
+  if (!gateDoEstado) return "";
+  const campo = `motivo-${gateDoEstado.rota.replaceAll("/", "-")}`;
+  const { consultadas, pedidos, corpo } = gateDoEstado.leitura(paginaDaDemanda);
+  const botao = (resultadoDaDecisao: "aprovado" | "reprovado", rotulo: string) =>
+    `<button type="button" class="btn ${resultadoDaDecisao === "aprovado" ? "btn-primario" : ""}" data-gate="${resultadoDaDecisao}" data-caminho="/api/demandas/${escapar(id)}/${gateDoEstado.rota}" data-campo="${campo}">${rotulo}</button>`;
+  return htmlDoPainelDeDecisao({
     id: "gate",
-    origem: `${escapar(id)} · ${escapar(g.titulo.toLowerCase())}`,
-    titulo: g.titulo,
+    origem: `${escapar(id)} · ${escapar(gateDoEstado.titulo.toLowerCase())}`,
+    titulo: gateDoEstado.titulo,
     corpo: `${corpo}${indicadores(pedidos, consultadas, contexto)}`,
-    campos: campoDeTexto(campo, `Motivo (obrigatório para ${g.reprovar.toLowerCase()})`),
-    acoes: `${botao("aprovado", g.aprovar)}${botao("reprovado", g.reprovar)}`,
+    campos: campoDeTexto(campo, `Motivo (obrigatório para ${gateDoEstado.reprovar.toLowerCase()})`),
+    acoes: `${botao("aprovado", gateDoEstado.aprovar)}${botao("reprovado", gateDoEstado.reprovar)}`,
   });
 }
 
@@ -197,26 +207,30 @@ function linkDoPR(
 }
 
 /** O painel do PR da rodada (CA-20 a CA-23): aprovar com nota 1–5, ou pedir ajustes com motivo e sem nota (D03). */
-function painelDoPR(r: Pagina["rodadas"][number], p: Pagina, contexto: ContextoDasEvidencias): string {
-  const { ref, pr } = r;
+function painelDoPR(
+  rodada: Pagina["rodadas"][number],
+  paginaDaDemanda: Pagina,
+  contexto: ContextoDasEvidencias,
+): string {
+  const { ref, pr } = rodada;
   const base = `/api/demandas/rodadas/${escapar(ref)}/pr`;
   const motivo = `motivo-${escapar(ref)}`;
   const nota = `nota-${escapar(ref)}`;
-  const posicao = p.rodadas.indexOf(r) + 1;
-  const encerra = r.ticket_atual_por_etapa[etapaDoPapel("publica_o_pr_da_rodada")];
-  const notas = [1, 2, 3, 4, 5].map((n) => `<option value="${String(n)}">${String(n)}</option>`).join("");
+  const posicao = paginaDaDemanda.rodadas.indexOf(rodada) + 1;
+  const encerra = rodada.ticket_atual_por_etapa[etapaDoPapel("publica_o_pr_da_rodada")];
+  const notas = [1, 2, 3, 4, 5].map((nota) => `<option value="${String(nota)}">${String(nota)}</option>`).join("");
   const origem = [
     escapar(ref),
     ...(pr === undefined ? [] : [`PR #${escapar(pr.id)}`]),
-    `rodada ${String(posicao)} de ${String(p.rodadas.length)}`,
+    `rodada ${String(posicao)} de ${String(paginaDaDemanda.rodadas.length)}`,
   ].join(" · ");
-  return painel({
+  return htmlDoPainelDeDecisao({
     id: `pr-${ref}`,
     origem,
-    titulo: escapar(r.titulo),
+    titulo: escapar(rodada.titulo),
     corpo: indicadores(
       INDICADORES_DO_PR,
-      p.evidencias.filter((e) => contexto.rodadaDe(e) === ref),
+      paginaDaDemanda.evidencias.filter((evidencia) => contexto.rodadaDe(evidencia) === ref),
       contexto,
     ),
     campos: `<label class="dm-campo dm-campo-nota" for="${nota}"><span>Nota (obrigatória para aprovar o PR)</span><select id="${nota}" aria-describedby="${nota}-erro"><option value="">Escolha a nota</option>${notas}</select><span class="msg-erro" id="${nota}-erro" role="alert" hidden></span></label>${campoDeTexto(motivo, "Motivo (obrigatório para pedir ajustes)")}`,
@@ -225,10 +239,12 @@ function painelDoPR(r: Pagina["rodadas"][number], p: Pagina, contexto: ContextoD
 }
 
 /** Os painéis do que espera a decisão do Auditor: o gate do estado e o PR de cada rodada em aprovação. */
-export function paineisDeDecisao(p: Pagina): string {
-  const contexto = contextoDasEvidencias(p);
+export function paineisDeDecisao(paginaDaDemanda: Pagina): string {
+  const contexto = contextoDasEvidencias(paginaDaDemanda);
   return [
-    painelDoGate(p, contexto),
-    ...p.rodadas.filter((r) => r.estado === "gate_pr").map((r) => painelDoPR(r, p, contexto)),
+    painelDoGate(paginaDaDemanda, contexto),
+    ...paginaDaDemanda.rodadas
+      .filter((rodada) => rodada.estado === "gate_pr")
+      .map((rodada) => painelDoPR(rodada, paginaDaDemanda, contexto)),
   ].join("");
 }

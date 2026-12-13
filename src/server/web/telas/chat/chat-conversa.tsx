@@ -27,7 +27,8 @@ interface PropsDaConversa {
 
 const html = (h: string) => ({ __html: h });
 
-const useNoFluxo = () => useAuiState((s) => s.message.metadata.custom.emFluxo === true);
+const useNoFluxo = () =>
+  useAuiState((estadoDoAssistente) => estadoDoAssistente.message.metadata.custom.emFluxo === true);
 
 function TextoDoAgente({ texto, comOCursor }: Readonly<{ texto: string; comOCursor: boolean }>) {
   return (
@@ -107,17 +108,17 @@ const DoAuditor = () => (
 
 /** A mensagem do agente: o texto corrido e, entre os textos, cada atividade recolhida numa linha. */
 function DoAgente() {
-  const partes = useAuiState((s) => s.message.content) as readonly ParteDaMensagem[];
+  const partes = useAuiState((estadoDoAssistente) => estadoDoAssistente.message.content) as readonly ParteDaMensagem[];
   const noFluxo = useNoFluxo();
   const grupos = gruposDaMensagem(partes);
   return (
     <MessagePrimitive.Root className={noFluxo ? "msg agente fluxo" : "msg agente"}>
-      {grupos.map((grupo, posicao) => {
+      {grupos.map((grupoDaMensagem, posicao) => {
         const ultimoNoFluxo = noFluxo && posicao === grupos.length - 1;
-        return grupo.tipo === "texto" ? (
-          <TextoDoAgente key={grupo.chave} texto={grupo.texto} comOCursor={ultimoNoFluxo} />
+        return grupoDaMensagem.tipo === "texto" ? (
+          <TextoDoAgente key={grupoDaMensagem.chave} texto={grupoDaMensagem.texto} comOCursor={ultimoNoFluxo} />
         ) : (
-          <Atividade key={grupo.chave} passos={grupo.passos} emFluxo={ultimoNoFluxo} />
+          <Atividade key={grupoDaMensagem.chave} passos={grupoDaMensagem.passos} emFluxo={ultimoNoFluxo} />
         );
       })}
     </MessagePrimitive.Root>

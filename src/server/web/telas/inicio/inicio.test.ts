@@ -163,7 +163,7 @@ test("para você: uma linha por Pendência, na ordem que veio, com o item, o tí
   const linhas = html.split('<a class="linha-da-lista pendencia').slice(1);
   const parte = (linha: string, classe: string) => new RegExp(`class="${classe}">([^<]*)<`).exec(linha)?.[1];
   assert.deepEqual(
-    linhas.map((l) => parte(l, "pendencia-acao")),
+    linhas.map((linhaDaPendencia) => parte(linhaDaPendencia, "pendencia-acao")),
     [
       "Aprovar demanda",
       "Aprovar planejamento",
@@ -178,11 +178,11 @@ test("para você: uma linha por Pendência, na ordem que veio, com o item, o tí
     ],
   );
   assert.deepEqual(
-    linhas.map((l) => parte(l, "id pendencia-item")),
+    linhas.map((linhaDaPendencia) => parte(linhaDaPendencia, "id pendencia-item")),
     ["I-206", "I-206.R1", "I-206.R2", "I-206", "I-206.T3", "I-206.T4", "I-206", "I-206", "I-206", "I-206.T5"],
   );
   assert.deepEqual(
-    linhas.map((l) => parte(l, "pendencia-contexto")),
+    linhas.map((linhaDaPendencia) => parte(linhaDaPendencia, "pendencia-contexto")),
     [
       "loja · destrava 2 · há 45 min",
       "loja · há 45 min",
@@ -197,7 +197,7 @@ test("para você: uma linha por Pendência, na ordem que veio, com o item, o tí
     ],
   );
   assert.deepEqual(
-    linhas.map((l) => /^ (\w+)" href="([^"]+)"/.exec(l)?.slice(1).join(" ")),
+    linhas.map((linhaDaPendencia) => /^ (\w+)" href="([^"]+)"/.exec(linhaDaPendencia)?.slice(1).join(" ")),
     [
       "verde /demandas/I-206",
       "verde /demandas/I-206",

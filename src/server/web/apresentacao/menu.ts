@@ -16,24 +16,24 @@ interface EstadoDoMenu {
   tema: Tema;
 }
 
-const icone = (desenho: string): string =>
+const svgDoIcone = (desenho: string): string =>
   `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${desenho}</svg>`;
 
-const ICONE_PARA_VOCE = icone('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/>');
-const ICONE_PERSONAS = icone(
+const ICONE_PARA_VOCE = svgDoIcone('<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5h13L22 12v7H2v-7z"/>');
+const ICONE_PERSONAS = svgDoIcone(
   '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/>',
 );
-const ICONE_SKILLS = icone('<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>');
-const ICONE_METRICAS = icone('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>');
-const ICONE_HISTORICO = icone('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
-const ICONE_AMBIENTES = icone(
+const ICONE_SKILLS = svgDoIcone('<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>');
+const ICONE_METRICAS = svgDoIcone('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>');
+const ICONE_HISTORICO = svgDoIcone('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
+const ICONE_AMBIENTES = svgDoIcone(
   '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/>',
 );
-const ICONE_CONFIGURACAO = icone(
+const ICONE_CONFIGURACAO = svgDoIcone(
   '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 );
-const ICONE_LUA = icone('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
-const ICONE_SOL = icone(
+const ICONE_LUA = svgDoIcone('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+const ICONE_SOL = svgDoIcone(
   '<circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
 );
 
@@ -82,15 +82,18 @@ function htmlDosProjetos({ pagina, projetoAtual, projetos }: EstadoDoMenu): stri
 const htmlDoBotaoDoTema = (tema: Tema): string =>
   `<button type="button" class="menu-tema" data-alternar-tema aria-label="Alternar tema claro e escuro" title="Alternar tema">${tema === "light" ? ICONE_SOL : ICONE_LUA}</button>`;
 
-const grupo = (titulo: string, itens: string): string => `<span class="menu-grupo">${titulo}</span>${itens}`;
+const grupoDoMenu = (titulo: string, itens: string): string => `<span class="menu-grupo">${titulo}</span>${itens}`;
 
 /** O conteúdo de `<aside class="menu">`: a navegação inteira, com o item da página atual marcado. */
 export function menuLateral(estado: EstadoDoMenu): string {
   const { pagina, projetos, tema } = estado;
   const marca = `<span class="menu-marca"><img src="${caminhoDoIconeDaMarca(tema)}" width="24" height="24" alt=""><span>Fabriquinha</span></span>`;
-  const projetosDoMenu = projetos.length > 0 ? grupo("Projetos", htmlDosProjetos(estado)) : "";
-  const agentes = grupo("Agentes", AGENTES.map((item) => htmlDoItemFixo(item, pagina)).join(""));
-  const acompanhar = grupo("Acompanhar", ACOMPANHAR.map((item) => htmlDoItemFixo(item, pagina)).join(""));
+  const projetosDoMenu = projetos.length > 0 ? grupoDoMenu("Projetos", htmlDosProjetos(estado)) : "";
+  const agentes = grupoDoMenu("Agentes", AGENTES.map((itemDoMenu) => htmlDoItemFixo(itemDoMenu, pagina)).join(""));
+  const acompanhar = grupoDoMenu(
+    "Acompanhar",
+    ACOMPANHAR.map((itemDoMenu) => htmlDoItemFixo(itemDoMenu, pagina)).join(""),
+  );
   const rodape = `<div class="menu-rodape">${htmlDoItemFixo(CONFIGURACAO, pagina)}${htmlDoBotaoDoTema(tema)}</div>`;
   return `<nav aria-label="Páginas">${marca}${htmlDoParaVoce(estado)}${projetosDoMenu}${agentes}${acompanhar}<span class="menu-espaco"></span>${rodape}</nav>`;
 }
