@@ -12,6 +12,7 @@ import { carregarDemanda } from "../../processo/publico.ts";
 import { comDemanda } from "../../processo/armazenamento/agregado_da_demanda.ts";
 import {
   anexosDaDemanda,
+  anexosDeTexto,
   evidenciasDoTipoDasDemandas,
   gravarAnexos,
   lerAnexo,
@@ -174,6 +175,15 @@ test("CA-7: o arquivo compartilhado com um anexo de demanda fica quando o projet
     INSERT INTO arquivo_evidencia VALUES ('e9', 1, 'a.txt', '${a.sha256}', 'text/plain', 2);`);
   await removerProjetoComOQueDependeDele(b, montarCicloDeVidaDoBanco(b), montarDemandasDoBanco(b), "q");
   assert.equal(existsSync(caminhoArquivo(b, a.sha256)), true);
+});
+
+test("anexosDeTexto: só os hashes dos anexos de mime text/*, sem repetir", () => {
+  const b = novoBanco();
+  const a = anexoDe(b, "a.txt", "um");
+  const c = anexoDe(b, "c.png", "dois!");
+  submeter(b, [a, c]);
+  b.exec("UPDATE arquivo_evidencia SET mime = 'image/png' WHERE caminho = 'c.png'");
+  assert.deepEqual(anexosDeTexto(b), [a.sha256]);
 });
 
 test("anexosDaDemanda: nome, mime, bytes, sha256, dono e tipo, na ordem", () => {

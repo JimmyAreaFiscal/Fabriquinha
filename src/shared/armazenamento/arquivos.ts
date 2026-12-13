@@ -20,7 +20,7 @@ import { raizDo } from "./banco.ts";
 
 const BLOCO = 1 << 20;
 const EXTENSAO_COMPRIMIDO = ".zst";
-const OPCOES_ZSTD = { params: { [constants.ZSTD_c_compressionLevel]: 3, [constants.ZSTD_c_checksumFlag]: 1 } };
+export const OPCOES_ZSTD = { params: { [constants.ZSTD_c_compressionLevel]: 3, [constants.ZSTD_c_checksumFlag]: 1 } };
 
 /** Caminho no disco do arquivo com esse hash. Só aceita um SHA-256: nenhum caminho de fora vira caminho daqui. */
 export function caminhoArquivo(banco: DatabaseSync, sha256: string): string {
@@ -35,7 +35,7 @@ export function caminhoArquivoComprimido(banco: DatabaseSync, sha256: string): s
   return `${caminhoArquivo(banco, sha256)}${EXTENSAO_COMPRIMIDO}`;
 }
 
-function sincronizarDiretorio(diretorio: string): void {
+export function sincronizarDiretorio(diretorio: string): void {
   const fd = openSync(diretorio, "r");
   try {
     fsyncSync(fd);
@@ -44,7 +44,7 @@ function sincronizarDiretorio(diretorio: string): void {
   }
 }
 
-function gravarSincronizado(caminho: string, conteudo: Buffer): void {
+export function gravarSincronizado(caminho: string, conteudo: Buffer): void {
   const copia = openSync(caminho, "wx", 0o600);
   try {
     for (let escritos = 0; escritos < conteudo.length;) escritos += writeSync(copia, conteudo, escritos);

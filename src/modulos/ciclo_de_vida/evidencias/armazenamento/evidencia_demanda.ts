@@ -211,6 +211,13 @@ export const anexosDasDemandasEmLote = (banco: DatabaseSync, demandaIds: readonl
     .all(JSON.stringify(demandaIds))
     .map((linha) => String(linha.sha256));
 
+/** O SHA-256 de cada anexo de texto (`mime` `text/*`) que alguma evidência cita, sem repetir. */
+export const anexosDeTexto = (banco: DatabaseSync): string[] =>
+  banco
+    .prepare("SELECT DISTINCT sha256 FROM arquivo_evidencia WHERE mime LIKE 'text/%' ORDER BY sha256")
+    .all()
+    .map((linha) => String(linha.sha256));
+
 /** Dos anexos `sha256s`, os que alguma evidência ainda cita. */
 export const anexosCitadosPorEvidencia = (banco: DatabaseSync, sha256s: readonly string[]): Set<string> =>
   new Set(
