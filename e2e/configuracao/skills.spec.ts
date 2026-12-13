@@ -38,9 +38,22 @@ async function chamarApi(pagina: Page, metodo: string, caminho: string, corpo: o
 
 const semear = (pagina: Page, origem: object): Promise<void> => chamarApi(pagina, "POST", "/api/skills", { origem });
 
-const linhaDaSkill = (pagina: Page, nome: string) => pagina.locator(`[data-secao="catalogo"] tr[data-skill="${nome}"]`);
+const itemDaSkill = (pagina: Page, nome: string) => pagina.locator(`[data-secao="lista"] [data-skill="${nome}"]`);
+const itensDaLista = (pagina: Page) => pagina.locator('[data-secao="lista"] [data-skill]');
+const detalhe = (pagina: Page) => pagina.locator('[data-secao="detalhe"]');
+const detalheDaOrigem = (pagina: Page) => detalhe(pagina).locator(".skills-origem-detalhe");
 
-test("o catálogo lista nome, descrição, origem e versão de cada skill, e as embutidas não têm Editar; a grade trava a embutida (CA-1, CA-10)", async ({
+async function escolher(pagina: Page, nome: string): Promise<void> {
+  await itemDaSkill(pagina, nome).click();
+  await expect(detalhe(pagina).locator("header h2")).toHaveText(nome);
+}
+
+async function abrirNovaSkill(pagina: Page, modo: "Escrever aqui" | "Do Git" | "De uma pasta"): Promise<void> {
+  await pagina.getByRole("button", { name: "Nova skill" }).click();
+  await detalhe(pagina).getByRole("tab", { name: modo }).click();
+}
+
+test("a lista mostra nome, descrição e origem de cada skill; o detalhe mostra a versão, só a de conteúdo edita e a embutida fica travada na etapa (CA-1, CA-10)", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -58,34 +71,58 @@ test("o catálogo lista nome, descrição, origem e versão de cada skill, e as 
   await pagina.getByRole("link", { name: "Skills", exact: true }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/skills`);
 
-  const embutida = linhaDaSkill(pagina, "artefato-plano");
-  await expect(embutida).toContainText("Embutida");
-  await expect(embutida.locator("td").nth(1)).not.toHaveText("—");
-  await expect(embutida.locator("td").nth(3)).toHaveText(/^[0-9a-f]{12}$/);
-  await expect(embutida.getByRole("button", { name: "Editar" })).toHaveCount(0);
+  const embutida = itemDaSkill(pagina, "artefato-plano");
+  await expect(embutida.locator(".skills-selo")).toHaveText("embutida");
+  await expect(embutida.locator(".skills-item-descricao")).not.toHaveText("—");
+  await escolher(pagina, "artefato-plano");
+  await expect(detalhe(pagina)).toContainText("Embutida no pacote");
+  await expect(detalheDaOrigem(pagina)).toHaveText(/^[0-9a-f]{12}$/);
+  await expect(detalhe(pagina).getByRole("button", { name: "Editar" })).toBeDisabled();
+  await expect(detalhe(pagina)).toContainText("Embutidas não podem ser editadas");
+  await expect(detalhe(pagina).getByRole("tab", { name: /^Versões/ })).toHaveCount(0);
 
-  const doGit = linhaDaSkill(pagina, "revisao-sql");
-  await expect(doGit).toContainText("Git");
-  await expect(doGit.locator("td").nth(1)).toHaveText("Revisa SQL antes do merge");
-  await expect(doGit.locator("td").nth(3)).toHaveText(commit.slice(0, 7));
-  await expect(doGit.getByRole("button", { name: "Editar" })).toHaveCount(0);
+  await expect(itemDaSkill(pagina, "revisao-sql").locator(".skills-selo")).toHaveText("git");
+  await expect(itemDaSkill(pagina, "revisao-sql")).toContainText("Revisa SQL antes do merge");
+  await escolher(pagina, "revisao-sql");
+  await expect(detalhe(pagina)).toContainText("Instalada do Git");
+  await expect(detalheDaOrigem(pagina)).toHaveText(`${url} · main · skills/revisao-sql · ${commit.slice(0, 7)}`);
+  await expect(detalhe(pagina).getByRole("button", { name: "Editar" })).toBeDisabled();
 
-  const daPasta = linhaDaSkill(pagina, "estilo-da-casa");
-  await expect(daPasta).toContainText("Pasta");
-  await expect(daPasta.locator("td").nth(1)).toHaveText("Estilo do time");
-  await expect(daPasta).toContainText(pasta);
-  await expect(daPasta.locator("td").nth(3)).toHaveText(/^[0-9a-f]{12}$/);
+  await expect(itemDaSkill(pagina, "estilo-da-casa").locator(".skills-selo")).toHaveText("pasta");
+  await expect(itemDaSkill(pagina, "estilo-da-casa")).toContainText("Estilo do time");
+  await escolher(pagina, "estilo-da-casa");
+  await expect(detalhe(pagina)).toContainText("Instalada de pasta");
+  await expect(detalheDaOrigem(pagina)).toHaveText(new RegExp(`^${pasta} · [0-9a-f]{12}$`));
 
-  const doConteudo = linhaDaSkill(pagina, "checklist-pr");
-  await expect(doConteudo).toContainText("Conteúdo");
-  await expect(doConteudo).toContainText("Checklist de PR revisado");
-  await expect(doConteudo.locator("td").nth(3)).toHaveText("versão 2");
-  await expect(doConteudo.getByRole("button", { name: "Editar" })).toBeVisible();
+  await expect(itemDaSkill(pagina, "checklist-pr").locator(".skills-selo")).toHaveText("criada aqui");
+  await expect(itemDaSkill(pagina, "checklist-pr")).toContainText("Checklist de PR revisado");
+  await escolher(pagina, "checklist-pr");
+  await expect(detalhe(pagina)).toContainText("Criada aqui");
+  await expect(detalheDaOrigem(pagina)).toHaveText("versão 2");
+  await expect(detalhe(pagina).getByRole("button", { name: "Editar" })).toBeEnabled();
+  await expect(detalhe(pagina).locator("[data-conteudo]")).toContainText("Corpo da skill checklist-pr.");
+  await expect(detalhe(pagina).getByRole("tab", { name: "Versões (2)" })).toBeVisible();
 
-  const celula = pagina.getByLabel("artefato-plano em planejar");
-  await expect(celula).toBeChecked();
-  await expect(celula).toBeDisabled();
-  await expect(celula).toHaveAttribute("title", "embutida e obrigatória");
+  await pagina.getByRole("tab", { name: /^Instaladas/ }).click();
+  await expect(itensDaLista(pagina)).toHaveCount(3);
+  await pagina.getByRole("tab", { name: /^Embutidas/ }).click();
+  await expect(itemDaSkill(pagina, "revisao-sql")).toHaveCount(0);
+  await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
+
+  await escolher(pagina, "artefato-plano");
+  await detalhe(pagina)
+    .getByRole("tab", { name: /^Onde é usada/ })
+    .click();
+  await expect(detalhe(pagina).locator("[data-uso]")).toContainText("vem com a etapa · não sai");
+  await detalhe(pagina).getByRole("button", { name: "Atribuir" }).click();
+  const janela = pagina.getByRole("dialog", { name: "Atribuir skill" });
+  const planejamento = janela.getByRole("checkbox", { name: /Planejamento/ });
+  await expect(planejamento).toBeChecked();
+  await expect(planejamento).toBeDisabled();
+  await expect(janela.locator("label", { hasText: "Planejamento" })).toContainText("vem com a etapa");
+  await expect(janela.getByRole("button", { name: "Salvar" })).toHaveCount(0);
+  await janela.getByRole("button", { name: "Fechar" }).first().click();
+  await expect(janela).toBeHidden();
 });
 
 test("instala por Git sem recarregar a página; o SKILL.md sem description mostra o erro ao lado e mantém os campos (CA-2, CA-3)", async ({
@@ -97,10 +134,10 @@ test("instala por Git sem recarregar a página; o SKILL.md sem description mostr
   await pagina.evaluate(() => {
     (window as unknown as { semRecarga: boolean }).semRecarga = true;
   });
+  await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
+  const antes = await itensDaLista(pagina).count();
+  await abrirNovaSkill(pagina, "Do Git");
   const formulario = pagina.locator('form[data-instalar="git"]');
-  const linhas = pagina.locator('[data-secao="catalogo"] tbody tr');
-  await expect(linhaDaSkill(pagina, "artefato-plano")).toBeVisible();
-  const antes = await linhas.count();
 
   await formulario.getByLabel("URL").fill(url);
   await formulario.getByLabel("Ref").fill("main");
@@ -110,14 +147,16 @@ test("instala por Git sem recarregar a página; o SKILL.md sem description mostr
   await expect(formulario.getByLabel("URL")).toHaveValue(url);
   await expect(formulario.getByLabel("Ref")).toHaveValue("main");
   await expect(formulario.getByLabel("Caminho")).toHaveValue("skills/sem-descricao");
-  await expect(linhas).toHaveCount(antes);
+  await expect(itensDaLista(pagina)).toHaveCount(antes);
 
   await formulario.getByLabel("Caminho").fill("skills/revisao-sql");
   await formulario.getByRole("button", { name: "Instalar" }).click();
-  const instalada = linhaDaSkill(pagina, "revisao-sql");
-  await expect(instalada).toContainText("Git");
-  await expect(instalada.locator("td").nth(3)).toHaveText(commit.slice(0, 7));
-  await expect(linhas).toHaveCount(antes + 1);
+  await expect(detalhe(pagina).locator("header h2")).toHaveText("revisao-sql");
+  await expect(detalhe(pagina).getByRole("status")).toHaveText("Skill instalada.");
+  await expect(detalhe(pagina)).toContainText("Instalada do Git");
+  await expect(detalheDaOrigem(pagina)).toContainText(commit.slice(0, 7));
+  await expect(itemDaSkill(pagina, "revisao-sql")).toHaveAttribute("aria-current", "true");
+  await expect(itensDaLista(pagina)).toHaveCount(antes + 1);
   expect(await pagina.evaluate(() => (window as unknown as { semRecarga?: boolean }).semRecarga)).toBe(true);
 });
 
@@ -128,23 +167,23 @@ test("instala por pasta do host; pasta inexistente mostra o erro ao lado e a lis
   const pasta = pastaComSkill(join(fabriquinha.raiz, "estilo-da-casa"), "estilo-da-casa", "Estilo do time");
   const inexistente = join(fabriquinha.raiz, "nao-existe");
   await pagina.goto(`${fabriquinha.base}/skills`);
+  await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
+  const antes = await itensDaLista(pagina).count();
+  await abrirNovaSkill(pagina, "De uma pasta");
   const formulario = pagina.locator('form[data-instalar="pasta"]');
-  const linhas = pagina.locator('[data-secao="catalogo"] tbody tr');
-  await expect(linhaDaSkill(pagina, "artefato-plano")).toBeVisible();
-  const antes = await linhas.count();
 
   await formulario.getByLabel("Caminho da pasta no host").fill(inexistente);
   await formulario.getByRole("button", { name: "Instalar" }).click();
   await expect(formulario.getByRole("alert")).toHaveText(`pasta não encontrada: ${inexistente}`);
   await expect(formulario.getByLabel("Caminho da pasta no host")).toHaveValue(inexistente);
-  await expect(linhas).toHaveCount(antes);
+  await expect(itensDaLista(pagina)).toHaveCount(antes);
 
   await formulario.getByLabel("Caminho da pasta no host").fill(pasta);
   await formulario.getByRole("button", { name: "Instalar" }).click();
-  const instalada = linhaDaSkill(pagina, "estilo-da-casa");
-  await expect(instalada).toContainText("Pasta");
-  await expect(instalada).toContainText(pasta);
-  await expect(linhas).toHaveCount(antes + 1);
+  await expect(detalhe(pagina).locator("header h2")).toHaveText("estilo-da-casa");
+  await expect(detalhe(pagina)).toContainText("Instalada de pasta");
+  await expect(detalheDaOrigem(pagina)).toContainText(pasta);
+  await expect(itensDaLista(pagina)).toHaveCount(antes + 1);
 });
 
 test("cria a skill de conteúdo, edita com histórico e preserva o texto quando a validação falha (CA-6, CA-7, CA-8)", async ({
@@ -152,51 +191,70 @@ test("cria a skill de conteúdo, edita com histórico e preserva o texto quando 
   fabriquinha,
 }) => {
   await pagina.goto(`${fabriquinha.base}/skills`);
-  const editor = pagina.locator("form[data-editor]");
+  await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
+  await abrirNovaSkill(pagina, "Escrever aqui");
+  const nova = pagina.locator('form[data-editor="nova"]');
+  await nova.getByLabel("SKILL.md").fill(skillMd("checklist-pr", "Checklist de PR"));
+  await nova.getByRole("button", { name: "Criar skill" }).click();
+  await expect(detalhe(pagina).locator("header h2")).toHaveText("checklist-pr");
+  await expect(detalhe(pagina).getByRole("status")).toHaveText("Versão 1 salva.");
+  await expect(itemDaSkill(pagina, "checklist-pr").locator(".skills-selo")).toHaveText("criada aqui");
+  await expect(detalheDaOrigem(pagina)).toHaveText("versão 1");
+
+  const editor = pagina.locator('form[data-editor="versao"]');
   const texto = editor.getByLabel("SKILL.md");
-
-  await pagina.getByRole("button", { name: "Nova skill" }).click();
-  await texto.fill(skillMd("checklist-pr", "Checklist de PR"));
-  await editor.getByRole("button", { name: "Salvar" }).click();
-  const linha = linhaDaSkill(pagina, "checklist-pr");
-  await expect(linha).toContainText("Conteúdo");
-  await expect(linha.locator("td").nth(3)).toHaveText("versão 1");
-
-  await editor.getByRole("button", { name: "Fechar" }).click();
-  await expect(editor).toHaveCount(0);
-  await linha.getByRole("button", { name: "Editar" }).click();
+  await detalhe(pagina).getByRole("button", { name: "Editar" }).click();
   await expect(texto).toHaveValue(skillMd("checklist-pr", "Checklist de PR"));
-  const editado = skillMd("checklist-pr", "Checklist de PR revisado");
-  await texto.fill(editado);
-  await editor.getByRole("button", { name: "Salvar" }).click();
-  await expect(linha.locator("td").nth(3)).toHaveText("versão 2");
-  await expect(editor.locator("[data-historico] li")).toHaveCount(2);
-  await expect(editor.locator("[data-historico] li").nth(0)).toContainText("versão 1");
-  await expect(editor.locator("[data-historico] li").nth(1)).toContainText("versão 2");
-  await expect(editor.locator("[data-historico] li time")).toHaveCount(2);
-  await expect(editor.locator("[data-historico] li").nth(0).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
-  await expect(editor.locator("[data-historico] li").nth(1).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
+  await editor.getByRole("button", { name: "Cancelar" }).click();
+  await expect(editor).toHaveCount(0);
+
+  await detalhe(pagina).getByRole("button", { name: "Editar" }).click();
+  await texto.fill(skillMd("checklist-pr", "Checklist de PR revisado"));
+  await editor.getByRole("button", { name: "Salvar versão 2" }).click();
+  await expect(detalhe(pagina).getByRole("status")).toHaveText("Versão 2 salva.");
+  await expect(detalheDaOrigem(pagina)).toHaveText("versão 2");
+  await expect(itemDaSkill(pagina, "checklist-pr")).toContainText("Checklist de PR revisado");
+  await detalhe(pagina).getByRole("tab", { name: "Versões (2)" }).click();
+  const versoes = detalhe(pagina).locator("[data-historico] li");
+  await expect(versoes).toHaveCount(2);
+  await expect(versoes.nth(0)).toContainText("v2");
+  await expect(versoes.nth(0)).toContainText("atual");
+  await expect(versoes.nth(1)).toContainText("v1");
+  await expect(versoes.nth(0).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
+  await expect(versoes.nth(1).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
 
   const semDescricao = skillMd("checklist-pr", undefined);
+  await detalhe(pagina).getByRole("button", { name: "Editar" }).click();
   await texto.fill(semDescricao);
-  await editor.getByRole("button", { name: "Salvar" }).click();
+  await editor.getByRole("button", { name: "Salvar versão 3" }).click();
   await expect(editor.getByRole("alert")).toHaveText("SKILL.md sem description");
   await expect(texto).toHaveValue(semDescricao);
-  await expect(linha.locator("td").nth(3)).toHaveText("versão 2");
-  await expect(editor.locator("[data-historico] li")).toHaveCount(2);
+  await expect(detalheDaOrigem(pagina)).toHaveText("versão 2");
+  await expect(detalhe(pagina).getByRole("tab", { name: "Versões (2)" })).toBeVisible();
 });
 
 test("o padrão global marcado em implementar sobrevive ao recarregamento (CA-9)", async ({ pagina, fabriquinha }) => {
   const { url } = repositorioDeSkills(fabriquinha.raiz);
   await semear(pagina, { tipo: "git", url, ref: "main", caminho: "skills/revisao-sql" });
   await pagina.goto(`${fabriquinha.base}/skills`);
-  const marca = pagina.getByLabel("revisao-sql em implementar");
-  await expect(marca).not.toBeChecked();
+  await escolher(pagina, "revisao-sql");
+  await expect(detalhe(pagina).getByRole("tab", { name: "Onde é usada (0)" })).toBeVisible();
+  await detalhe(pagina).getByRole("button", { name: "Atribuir" }).click();
+  const janela = pagina.getByRole("dialog", { name: "Atribuir skill" });
+  const implementacao = janela.getByRole("checkbox", { name: "Implementação" });
+  await expect(implementacao).not.toBeChecked();
 
-  await marca.check();
-  await pagina.locator("form[data-grade]").getByRole("button", { name: "Salvar" }).click();
-  await expect(pagina.locator("form[data-grade]").getByRole("status")).toHaveText("Padrão global salvo.");
+  await implementacao.check();
+  await janela.getByRole("button", { name: "Salvar" }).click();
+  await expect(janela).toBeHidden();
+  await expect(detalhe(pagina).getByRole("status")).toHaveText("Atribuição salva.");
+  await expect(detalhe(pagina).getByRole("tab", { name: "Onde é usada (1)" })).toBeVisible();
 
   await pagina.reload();
-  await expect(pagina.getByLabel("revisao-sql em implementar")).toBeChecked();
+  await escolher(pagina, "revisao-sql");
+  await detalhe(pagina).getByRole("tab", { name: "Onde é usada (1)" }).click();
+  await expect(detalhe(pagina).locator("[data-uso]")).toContainText("Implementação");
+  await expect(detalhe(pagina).locator("[data-uso]")).toContainText("padrão global · todos os projetos");
+  await detalhe(pagina).getByRole("button", { name: "Atribuir" }).click();
+  await expect(janela.getByRole("checkbox", { name: "Implementação" })).toBeChecked();
 });
