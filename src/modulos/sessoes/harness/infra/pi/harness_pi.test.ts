@@ -17,6 +17,7 @@ import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { comprimirArquivo } from "../../../../../shared/infra/texto_comprimido.ts";
 import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
 import type { Ambiente } from "../../../../ambiente/execucao/infra/ambiente.ts";
@@ -363,7 +364,9 @@ test("perguntar: o modo consulta roda o pi uma vez, sem ferramentas e sem creden
     (codigo: number | null): typeof executar =>
     (_comando, args, opcoes) => {
       chamadas.push({ args, env: opcoes?.env ?? {} });
-      writeFileSync(join(args[args.indexOf("--session-dir") + 1] ?? "", "consulta.jsonl"), sessao + "\n");
+      const dirDaSessao = args[args.indexOf("--session-dir") + 1] ?? "";
+      writeFileSync(join(dirDaSessao, "consulta.jsonl"), sessao + "\n");
+      symlinkSync("inexistente.jsonl", join(dirDaSessao, "ausente.jsonl"));
       return Promise.resolve({ codigo, saida: "resposta", erro: "", limiteEstourado: false });
     };
   try {
@@ -431,6 +434,18 @@ test("a sessão tem pasta própria, e o core a acha pelo caminho de sempre mesmo
     join(raiz, "sessoes", "s-7", "2026-10-11T00-00-00-000Z_s-7.jsonl"),
   );
   assert.equal(harness.pastaDaSessao(raiz, "s-7"), join(raiz, "sessoes", "s-7"));
+});
+
+test("arquivoDaSessao: localiza o nome lógico de transcripts .jsonl.zst", () => {
+  const raiz = join(base, "sessoes-comprimidas");
+  const dir = join(raiz, "sessoes", "s-10");
+  mkdirSync(dir, { recursive: true });
+  const arquivo = join(dir, "2026-10-11T00-00-00-000Z_s-10.jsonl");
+  writeFileSync(arquivo, "{}");
+  comprimirArquivo(arquivo);
+  writeFileSync(arquivo, "{}");
+  assert.equal(harness.arquivoDaSessao(raiz, "s-10"), arquivo);
+  assert.deepEqual(harness.lerUsoDaSessao(raiz, "s-10", 0, Infinity), []);
 });
 
 test("a sessão que já nasceu solta em sessoes/ (antes da pasta própria) continua lá, para o pi retomá-la", () => {
@@ -507,6 +522,31 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
   } finally {
     delete process.env.FABRIQUINHA_PI;
   }
+});
+
+test("lerUsoDaSessao: lê o Uso de um JSONL comprimido", () => {
+  const raiz = join(base, "uso-comprimido-da-sessao");
+  const dir = join(raiz, "sessoes", "s-11");
+  mkdirSync(dir, { recursive: true });
+  const arquivo = join(dir, "2026-10-11T00-00-00-000Z_s-11.jsonl");
+  writeFileSync(
+    arquivo,
+    JSON.stringify({
+      type: "message",
+      timestamp: "2026-10-11T00:00:00.000Z",
+      message: {
+        role: "assistant",
+        provider: "p",
+        model: "m",
+        usage: { input: 1, output: 2, cacheRead: 0, cacheWrite: 0, cost: { total: 0.5 } },
+      },
+    }),
+  );
+  comprimirArquivo(arquivo);
+  assert.deepEqual(
+    harness.lerUsoDaSessao(raiz, "s-11", 0, Infinity).map((linha) => linha.chamadas),
+    [1],
+  );
 });
 
 test("lerUsoDaSessao: o Uso do JSONL da sessão na janela, e nenhum sem o arquivo", () => {

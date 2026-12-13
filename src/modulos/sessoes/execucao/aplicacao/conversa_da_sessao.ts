@@ -5,7 +5,7 @@
  * a compressão que a faxina das demandas terminais aplica ao `prompt.md` e ao `log`.
  */
 import { join } from "node:path";
-import { lerTextoTalvezComprimido } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
 import { PREFIXO_DA_RESPOSTA_AUTOMATICA, type RespostaAutomatica } from "../../chat/publico.ts";
 import { lerConversaDoArquivo, type Mensagem, perguntasRespondidasNaConversa, texto } from "../../historico/publico.ts";
 

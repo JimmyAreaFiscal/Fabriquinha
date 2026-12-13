@@ -13,7 +13,7 @@ import {
   type SessoesDeAgente,
 } from "../../../sessoes/publico.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
-import { comprimirArquivo } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { comprimirArquivo } from "../../../../shared/infra/texto_comprimido.ts";
 import { logsDeOperacaoDaDemanda } from "../../../../shared/infra/registro.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 

@@ -21,7 +21,7 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { comSessoesDoContexto, pastasDoProcesso } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
-import { lerTextoTalvezComprimido } from "../../../../shared/armazenamento/texto_comprimido.ts";
+import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import type { EstadoDemanda } from "../../processo/publico.ts";
 import { faxinaDasDemandasTerminais } from "./faxina_das_demandas_terminais.ts";
