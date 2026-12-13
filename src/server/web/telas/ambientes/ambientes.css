@@ -115,3 +115,25 @@
 .demanda-do-slot:hover .corta {
   color: var(--link);
 }
+.recurso .barra-recurso {
+  margin-top: 2px;
+}
+.sessao-do-slot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.etapa-do-slot {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto-2);
+}
+.sessao-do-slot a {
+  flex: none;
+  color: var(--link);
+  white-space: nowrap;
+}
