@@ -60,16 +60,19 @@ test("o catálogo lista nome, descrição, origem e versão de cada skill, e as 
 
   const embutida = linhaDaSkill(pagina, "artefato-plano");
   await expect(embutida).toContainText("Embutida");
+  await expect(embutida.locator("td").nth(1)).not.toHaveText("—");
   await expect(embutida.locator("td").nth(3)).toHaveText(/^[0-9a-f]{12}$/);
   await expect(embutida.getByRole("button", { name: "Editar" })).toHaveCount(0);
 
   const doGit = linhaDaSkill(pagina, "revisao-sql");
   await expect(doGit).toContainText("Git");
+  await expect(doGit.locator("td").nth(1)).toHaveText("Revisa SQL antes do merge");
   await expect(doGit.locator("td").nth(3)).toHaveText(commit.slice(0, 7));
   await expect(doGit.getByRole("button", { name: "Editar" })).toHaveCount(0);
 
   const daPasta = linhaDaSkill(pagina, "estilo-da-casa");
   await expect(daPasta).toContainText("Pasta");
+  await expect(daPasta.locator("td").nth(1)).toHaveText("Estilo do time");
   await expect(daPasta).toContainText(pasta);
   await expect(daPasta.locator("td").nth(3)).toHaveText(/^[0-9a-f]{12}$/);
 
@@ -159,6 +162,8 @@ test("cria a skill de conteúdo, edita com histórico e preserva o texto quando 
   await expect(linha).toContainText("Conteúdo");
   await expect(linha.locator("td").nth(3)).toHaveText("versão 1");
 
+  await editor.getByRole("button", { name: "Fechar" }).click();
+  await expect(editor).toHaveCount(0);
   await linha.getByRole("button", { name: "Editar" }).click();
   await expect(texto).toHaveValue(skillMd("checklist-pr", "Checklist de PR"));
   const editado = skillMd("checklist-pr", "Checklist de PR revisado");
@@ -168,6 +173,9 @@ test("cria a skill de conteúdo, edita com histórico e preserva o texto quando 
   await expect(editor.locator("[data-historico] li")).toHaveCount(2);
   await expect(editor.locator("[data-historico] li").nth(0)).toContainText("versão 1");
   await expect(editor.locator("[data-historico] li").nth(1)).toContainText("versão 2");
+  await expect(editor.locator("[data-historico] li time")).toHaveCount(2);
+  await expect(editor.locator("[data-historico] li").nth(0).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
+  await expect(editor.locator("[data-historico] li").nth(1).locator("time")).toHaveText(/\d{2}\/\d{2}\/\d{2,4}/);
 
   const semDescricao = skillMd("checklist-pr", undefined);
   await texto.fill(semDescricao);

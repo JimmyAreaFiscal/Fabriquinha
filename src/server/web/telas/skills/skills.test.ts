@@ -7,7 +7,6 @@ import {
   catalogoDeSkills,
   colunasDaGrade,
   corpoDasAtribuicoesGlobais,
-  descricaoDoSkillMd,
   editorDeSkill,
   gradeDoPadraoGlobal,
   INSTALACAO_POR_GIT_EM_BRANCO,
@@ -22,7 +21,7 @@ const SHA256 = "a".repeat(64);
 
 const EMBUTIDA: Skill = {
   nome: "artefato-plano",
-  descricao: null,
+  descricao: "Escreve o plano",
   origem: { tipo: "embutida" },
   commitCongelado: null,
   commit: null,
@@ -31,7 +30,7 @@ const EMBUTIDA: Skill = {
 };
 const GIT: Skill = {
   nome: "revisao-sql",
-  descricao: null,
+  descricao: "Revisa SQL antes do merge",
   origem: { tipo: "git", url: "https://exemplo.com/skills.git", ref: "main", caminho: "skills/revisao-sql" },
   commitCongelado: null,
   commit: COMMIT,
@@ -40,7 +39,7 @@ const GIT: Skill = {
 };
 const PASTA: Skill = {
   nome: "estilo-da-casa",
-  descricao: null,
+  descricao: "Estilo do time",
   origem: { tipo: "pasta", caminho: "/host/estilo" },
   commitCongelado: null,
   commit: null,
@@ -49,7 +48,7 @@ const PASTA: Skill = {
 };
 const CONTEUDO: Skill = {
   nome: "checklist-pr",
-  descricao: null,
+  descricao: "Checklist <do> PR",
   origem: { tipo: "conteudo" },
   commitCongelado: null,
   commit: null,
@@ -63,10 +62,11 @@ const linhaDe = (html: string, nome: string): string =>
   html.split("<tr").find((linha) => linha.includes(`"${nome}"`)) ?? "";
 
 test("catalogoDeSkills: a versão atual é o commit curto no Git, o SHA-256 curto na pasta e na embutida, 'versão N' no conteúdo e traço sem identificador", () => {
-  const html = catalogoDeSkills(
-    [...SKILLS, { ...GIT, nome: "git-sem-commit", commit: null }, { ...PASTA, nome: "pasta-sem-sha", sha256: null }],
-    {},
-  );
+  const html = catalogoDeSkills([
+    ...SKILLS,
+    { ...GIT, nome: "git-sem-commit", commit: null },
+    { ...PASTA, nome: "pasta-sem-sha", sha256: null },
+  ]);
   assert.match(linhaDe(html, "revisao-sql"), /<td class="mono">0123456<\/td>/);
   assert.match(linhaDe(html, "estilo-da-casa"), /<td class="mono">aaaaaaaaaaaa<\/td>/);
   assert.match(linhaDe(html, "artefato-plano"), /<td class="mono">aaaaaaaaaaaa<\/td>/);
@@ -75,24 +75,21 @@ test("catalogoDeSkills: a versão atual é o commit curto no Git, o SHA-256 curt
   assert.match(linhaDe(html, "pasta-sem-sha"), /<td class="mono">—<\/td>/);
 });
 
-test("descricaoDoSkillMd: lê a description do cabeçalho, sem aspas; vazia sem cabeçalho ou sem description", () => {
-  assert.equal(descricaoDoSkillMd("---\nname: a\ndescription: Revisa o SQL.\n---\ncorpo"), "Revisa o SQL.");
-  assert.equal(descricaoDoSkillMd('---\r\nname: a\r\ndescription: "Entre aspas"\r\n---\r\n'), "Entre aspas");
-  assert.equal(descricaoDoSkillMd("---\nname: a\n---\ndescription: no corpo"), "");
-  assert.equal(descricaoDoSkillMd("sem cabeçalho"), "");
-});
-
 test("catalogoDeSkills: lista nome, descrição, origem e versão atual; só a skill de conteúdo tem Editar", () => {
-  const html = catalogoDeSkills(SKILLS, { "checklist-pr": "Checklist <do> PR" });
+  const html = catalogoDeSkills([...SKILLS, { ...GIT, nome: "sem-descricao", descricao: null }]);
   assert.match(linhaDe(html, "artefato-plano"), /Embutida.*aaaaaaaaaaaa/s);
+  assert.match(linhaDe(html, "artefato-plano"), /Escreve o plano/);
+  assert.match(linhaDe(html, "sem-descricao"), /<td>—<\/td>/);
   assert.doesNotMatch(linhaDe(html, "artefato-plano"), /data-editar/);
   const git = linhaDe(html, "revisao-sql");
   assert.match(git, /Git/);
   assert.match(git, /https:\/\/exemplo\.com\/skills\.git · main · skills\/revisao-sql/);
   assert.match(git, /0123456/);
+  assert.match(git, /Revisa SQL antes do merge/);
   assert.doesNotMatch(git, /data-editar/);
   const pasta = linhaDe(html, "estilo-da-casa");
   assert.match(pasta, /Pasta.*\/host\/estilo/s);
+  assert.match(pasta, /Estilo do time/);
   assert.doesNotMatch(pasta, /data-editar/);
   const conteudo = linhaDe(html, "checklist-pr");
   assert.match(conteudo, /Conteúdo/);
@@ -139,7 +136,10 @@ test("editorDeSkill: vazio sem estado; Nova skill com o modelo; Editar com o his
   assert.match(editando, /<textarea[^>]*>---\nname: checklist-pr\n---\n&#60;b&#62;<\/textarea>/);
   assert.match(editando, /data-erro[^>]*>SKILL\.md sem description</);
   assert.match(editando, /Skill salva/);
-  assert.match(editando, /versão 1 .*aaaaaaaaaaaa.*versão 2 .*bbbbbbbbbbbb/s);
+  assert.match(
+    editando,
+    /versão 1 <time datetime="2026-01-01T10:00:00\.000Z">\d{2}\/\d{2}\/\d{2,4}.*aaaaaaaaaaaa.*versão 2 <time datetime="2026-01-02T10:00:00\.000Z">\d{2}\/\d{2}\/\d{2,4}.*bbbbbbbbbbbb/s,
+  );
   assert.doesNotMatch(editando, /data-editar/);
 });
 

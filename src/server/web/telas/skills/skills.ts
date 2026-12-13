@@ -43,17 +43,7 @@ const ROTULO_DA_ORIGEM: Record<Skill["origem"]["tipo"], string> = {
 };
 const TAMANHO_DO_COMMIT_CURTO = 7;
 const TAMANHO_DO_SHA256_CURTO = 12;
-const VALOR_ENTRE_ASPAS = /^(["'])(.*)\1$/;
-const PREFIXO_DA_DESCRICAO = "description:";
-
-/** A `description` do cabeçalho do `SKILL.md`, sem aspas; vazia se não houver. */
-export function descricaoDoSkillMd(conteudo: string): string {
-  const linhas = conteudo.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const fimDoCabecalho = linhas.indexOf("---", 1);
-  if (linhas[0] !== "---" || fimDoCabecalho === -1) return "";
-  const linha = linhas.slice(1, fimDoCabecalho).find((candidata) => candidata.startsWith(PREFIXO_DA_DESCRICAO));
-  return (linha ?? PREFIXO_DA_DESCRICAO).slice(PREFIXO_DA_DESCRICAO.length).trim().replace(VALOR_ENTRE_ASPAS, "$2");
-}
+const FORMATO_DA_DATA_DA_VERSAO = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
 /** A versão atual como o catálogo a mostra: commit curto (Git), SHA-256 curto (Pasta e Embutida) ou "versão N" (Conteúdo). */
 function versaoAtualDaSkill({ origem, commit, versao, sha256 }: Skill): string {
@@ -68,17 +58,17 @@ function detalheDaOrigem(origem: Skill["origem"]): string {
   return origem.tipo === "pasta" ? origem.caminho : "";
 }
 
-function linhaDoCatalogo(skill: Skill, descricao: string | undefined): string {
+function linhaDoCatalogo(skill: Skill): string {
   const nome = escapar(skill.nome);
   const botaoEditar =
     skill.origem.tipo === "conteudo" ? `<button type="button" class="link" data-editar="${nome}">Editar</button>` : "";
   const origem = `${ROTULO_DA_ORIGEM[skill.origem.tipo]} <span class="ajuda mono">${escapar(detalheDaOrigem(skill.origem))}</span>`;
-  return `<tr data-skill="${nome}"><td class="mono">${nome}</td><td>${escapar(descricao ?? "—")}</td><td>${origem}</td><td class="mono">${escapar(versaoAtualDaSkill(skill))}</td><td>${botaoEditar}</td></tr>`;
+  return `<tr data-skill="${nome}"><td class="mono">${nome}</td><td>${escapar(skill.descricao ?? "—")}</td><td>${origem}</td><td class="mono">${escapar(versaoAtualDaSkill(skill))}</td><td>${botaoEditar}</td></tr>`;
 }
 
 /** O catálogo: uma linha por skill com nome, descrição, origem e versão atual; só a de conteúdo tem Editar. */
-export function catalogoDeSkills(skills: readonly Skill[], descricoes: Readonly<Record<string, string>>): string {
-  const linhas = skills.map((skill) => linhaDoCatalogo(skill, descricoes[skill.nome]));
+export function catalogoDeSkills(skills: readonly Skill[]): string {
+  const linhas = skills.map(linhaDoCatalogo);
   return `<section class="grupo" data-secao="catalogo" aria-label="Catálogo"><h3>Catálogo</h3><div class="rola"><table class="tabela"><thead><tr><th>Nome</th><th>Descrição</th><th>Origem</th><th>Versão</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div></section>`;
 }
 
@@ -120,8 +110,8 @@ export function instalacaoPorPasta(caminho: string, erro?: string): string {
 
 function historicoDeVersoes(versoes: readonly VersaoDaSkill[]): string {
   const itens = versoes.map(
-    ({ versao, sha256 }) =>
-      `<li>versão ${String(versao)} <span class="ajuda mono">${sha256.slice(0, TAMANHO_DO_SHA256_CURTO)}</span></li>`,
+    ({ versao, sha256, salva_em }) =>
+      `<li>versão ${String(versao)} <time datetime="${escapar(salva_em)}">${FORMATO_DA_DATA_DA_VERSAO.format(Date.parse(salva_em))}</time> <span class="ajuda mono">${sha256.slice(0, TAMANHO_DO_SHA256_CURTO)}</span></li>`,
   );
   return `<h4>Histórico de versões</h4><ul data-historico>${itens.join("")}</ul>`;
 }

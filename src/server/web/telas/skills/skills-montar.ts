@@ -11,7 +11,6 @@ import {
   catalogoDeSkills,
   colunasDaGrade,
   corpoDasAtribuicoesGlobais,
-  descricaoDoSkillMd,
   editorDeSkill,
   type EstadoDoEditor,
   gradeDoPadraoGlobal,
@@ -58,34 +57,18 @@ async function bloquearBotaoEnquanto(formulario: HTMLFormElement, trabalho: () =
   }
 }
 
-async function lerDescricoesDasSkillsDeConteudo(
-  skills: readonly Skill[],
-  signal: AbortSignal,
-): Promise<Record<string, string>> {
-  const pares = await Promise.all(
-    skills
-      .filter(({ origem }) => origem.tipo === "conteudo")
-      .map(async ({ nome }) => {
-        const versoes = await api<VersaoDaSkill[]>(`${caminhoDaSkill(nome)}/versoes`, { signal });
-        return [nome, descricaoDoSkillMd(versoes.at(-1)?.conteudo ?? "")] as const;
-      }),
-  );
-  return Object.fromEntries(pares);
-}
-
 export async function montarSkills(main: HTMLElement, _params: Parametros, signal: AbortSignal): Promise<void> {
   const [skillsIniciais, globais] = await Promise.all([
     api<Skill[]>("/api/skills", { signal }),
     api<{ etapas: SkillsPorEtapa }>("/api/skills/atribuicoes", { signal }),
   ]);
   let skills = skillsIniciais;
-  let descricoes = await lerDescricoesDasSkillsDeConteudo(skills, signal);
   let atribuicoes = globais.etapas;
   let editor: EstadoDoEditor | undefined;
   const colunas = colunasDaGrade(etapasDoSdlc().etapas);
   if (signal.aborted) return;
 
-  main.innerHTML = `<div data-skills>${cabecalhoDaPagina()}${catalogoDeSkills(skills, descricoes)}${editorDeSkill(undefined)}${instalacaoPorGit(INSTALACAO_POR_GIT_EM_BRANCO)}${instalacaoPorPasta("")}${gradeDoPadraoGlobal(skills, colunas, atribuicoes)}</div>`;
+  main.innerHTML = `<div data-skills>${cabecalhoDaPagina()}${catalogoDeSkills(skills)}${editorDeSkill(undefined)}${instalacaoPorGit(INSTALACAO_POR_GIT_EM_BRANCO)}${instalacaoPorPasta("")}${gradeDoPadraoGlobal(skills, colunas, atribuicoes)}</div>`;
   const raiz = main.querySelector<HTMLElement>("[data-skills]");
   if (!raiz) return;
 
@@ -109,12 +92,10 @@ export async function montarSkills(main: HTMLElement, _params: Parametros, signa
 
   const recarregarCatalogo = async (): Promise<void> => {
     const novoCatalogo = await api<Skill[]>("/api/skills", { signal });
-    const novasDescricoes = await lerDescricoesDasSkillsDeConteudo(novoCatalogo, signal);
     if (signal.aborted) return;
     skills = novoCatalogo;
-    descricoes = novasDescricoes;
     atribuicoes = lerAtribuicoesMarcadasNaGrade();
-    trocarSecao("catalogo", catalogoDeSkills(skills, descricoes));
+    trocarSecao("catalogo", catalogoDeSkills(skills));
     trocarSecao("grade", gradeDoPadraoGlobal(skills, colunas, atribuicoes));
   };
 
