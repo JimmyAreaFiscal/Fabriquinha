@@ -3,15 +3,19 @@ import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
+import { after, test as testeDoNode } from "node:test";
 import { once } from "node:events";
-import { instalarDockerFalso } from "./docker_falso.ts";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "./docker_falso.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-docker-falso-"));
 const falso = instalarDockerFalso(base);
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
+
+const test = (nome: string, funcao: () => void | Promise<void>): void => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, funcao);
+};
 
 const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, mock, test } from "node:test";
+import { rodandoNoWindows } from "../../../apoio-testes/rodando_no_windows.ts";
+import { plataformaDoSistema } from "../infra/plataforma/plataforma.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { abrir, escrever, instrucaoPreparada, migrar, novoId } from "./banco.ts";
 import { MIGRACOES, VERSAO_LINHA_DE_BASE } from "./migracoes/migracoes.ts";
@@ -15,6 +17,17 @@ after(() => {
 const raizTemp = () => mkdtempSync(join(base, "raiz-"));
 const permissao = (caminho: string) => statSync(caminho).mode & 0o777;
 const valor = (banco: DatabaseSync, sql: string): unknown => Object.values(banco.prepare(sql).get() ?? {})[0];
+
+/** Roda `trabalho` e devolve o que ele mandou a Plataforma restringir ao usuário, na ordem; a restrição continua valendo de verdade. */
+function caminhosRestritosAoUsuario<T>(trabalho: () => T): { resultado: T; caminhos: string[] } {
+  const restricao = mock.method(plataformaDoSistema(), "restringirAoUsuario");
+  try {
+    const resultado = trabalho();
+    return { resultado, caminhos: restricao.mock.calls.map((chamada) => chamada.arguments[0]) };
+  } finally {
+    restricao.mock.restore();
+  }
+}
 
 /** Roda `trabalho` com as variáveis de ambiente trocadas (`undefined` remove) e restaura as originais. */
 function comAmbiente<T>(variaveis: Record<string, string | undefined>, trabalho: () => T): T {
@@ -33,34 +46,49 @@ function comAmbiente<T>(variaveis: Record<string, string | undefined>, trabalho:
   }
 }
 
-test("abrir() usa $FABRIQUINHA_ROOT, com diretório 0700 e banco, -wal e -shm 0600", () => {
+test("abrir() usa $FABRIQUINHA_ROOT e restringe ao usuário a raiz e o banco; no POSIX, 0700 e banco, -wal e -shm 0600", () => {
   const raiz = join(raizTemp(), "aninhada", "fabriquinha");
-  const banco = comAmbiente({ FABRIQUINHA_ROOT: raiz }, () => abrir());
+  const { resultado: banco, caminhos } = caminhosRestritosAoUsuario(() =>
+    comAmbiente({ FABRIQUINHA_ROOT: raiz }, () => abrir()),
+  );
   escrever(banco, () => novoId(banco, "demanda"));
 
-  assert.equal(permissao(raiz), 0o700);
-  for (const arquivo of ["fabriquinha.db", "fabriquinha.db-wal", "fabriquinha.db-shm"]) {
-    assert.equal(permissao(join(raiz, arquivo)), 0o600, arquivo);
+  assert.deepEqual(caminhos, [raiz, join(raiz, "fabriquinha.db")]);
+  if (!rodandoNoWindows) {
+    assert.equal(permissao(raiz), 0o700);
+    for (const arquivo of ["fabriquinha.db", "fabriquinha.db-wal", "fabriquinha.db-shm"]) {
+      assert.equal(permissao(join(raiz, arquivo)), 0o600, arquivo);
+    }
   }
   banco.close();
 });
 
 test("abrir() sem $FABRIQUINHA_ROOT usa ~/fabriquinha", () => {
   const home = raizTemp();
-  comAmbiente({ HOME: home, FABRIQUINHA_ROOT: undefined }, () => {
+  comAmbiente({ HOME: home, USERPROFILE: home, FABRIQUINHA_ROOT: undefined }, () => {
     abrir().close();
   });
   assert.ok(statSync(join(home, "fabriquinha", "fabriquinha.db")).isFile());
 });
 
-test("abrir() corrige a permissão de raiz e banco que já existiam abertos demais", () => {
-  const raiz = raizTemp();
-  abrir(raiz).close();
-  chmodSync(raiz, 0o755);
-  chmodSync(join(raiz, "fabriquinha.db"), 0o644);
-  abrir(raiz).close();
-  assert.equal(permissao(raiz), 0o700);
-  assert.equal(permissao(join(raiz, "fabriquinha.db")), 0o600);
+test("abrir() restringe de novo raiz e banco que já existiam; no POSIX, corrige a permissão aberta demais", () => {
+  const raiz = join(raizTemp(), "aberta");
+  const arquivo = join(raiz, "fabriquinha.db");
+  const umaskOriginal = process.umask(0);
+  try {
+    mkdirSync(raiz, { mode: 0o755 });
+    writeFileSync(arquivo, "", { mode: 0o644 });
+  } finally {
+    process.umask(umaskOriginal);
+  }
+  const { caminhos } = caminhosRestritosAoUsuario(() => {
+    abrir(raiz).close();
+  });
+  assert.deepEqual(caminhos, [raiz, arquivo]);
+  if (!rodandoNoWindows) {
+    assert.equal(permissao(raiz), 0o700);
+    assert.equal(permissao(arquivo), 0o600);
+  }
 });
 
 test("toda conexão aplica WAL, foreign_keys, busy_timeout=5000 e synchronous=NORMAL", () => {

@@ -4,11 +4,13 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { comandoQueEscreveArquivo } from "../../src/modulos/comandos_de_shell_para_teste.ts";
+import { rodandoNoWindows } from "../rodando_no_windows.ts";
 import { instalarPiFalso, type PassoPi } from "./pi_falso.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-pi-falso-"));
 const piFalso = join(import.meta.dirname, "pi_falso.ts");
-// O pi falso que o teste dirige é o do arquivo; nada aqui chama o CLI sem uma raiz temporária.
+const argumentosDoNode = (argumentos: string[]) => ["--disable-warning=ExperimentalWarning", piFalso, ...argumentos];
 const ambiente = (roteiro: PassoPi[] | undefined, extra: Record<string, string> = {}) => ({
   ...process.env,
   FABRIQUINHA_ROOT: join(base, "raiz"),
@@ -28,7 +30,10 @@ type Evento = Record<string, unknown> & { type: string };
 /** Um pi em RPC: manda comandos pelo stdin e espera eventos do stdout. */
 function subir(roteiro: PassoPi[] | undefined, argumentos: string[] = [], extra: Record<string, string> = {}) {
   const cwd = pasta();
-  const filho: ChildProcess = spawn(piFalso, ["--mode", "rpc", ...argumentos], { cwd, env: ambiente(roteiro, extra) });
+  const filho: ChildProcess = spawn(process.execPath, argumentosDoNode(["--mode", "rpc", ...argumentos]), {
+    cwd,
+    env: ambiente(roteiro, extra),
+  });
   const eventos: Evento[] = [];
   let resto = "";
   let stderr = "";
@@ -72,7 +77,12 @@ async function umPrompt(roteiro: PassoPi[] | undefined, texto = "oi", argumentos
 }
 
 const rodar = (argumentos: string[], roteiro?: PassoPi[], extra: Record<string, string> = {}) =>
-  spawnSync(piFalso, argumentos, { cwd: pasta(), env: ambiente(roteiro, extra), encoding: "utf8", input: "" });
+  spawnSync(process.execPath, argumentosDoNode(argumentos), {
+    cwd: pasta(),
+    env: ambiente(roteiro, extra),
+    encoding: "utf8",
+    input: "",
+  });
 
 test("--version e --list-models respondem como o pi, sem roteiro", () => {
   assert.equal(rodar(["--version"]).stdout.trim(), "0.0.0-falso");
@@ -92,7 +102,10 @@ test("--list-models aceita tabela crua, stderr e código do roteiro", () => {
 test("saída crua preserva stdout, stderr e código; esperaEof mantém o processo até fechar o stdin", async () => {
   const saida = rodar([], [{ saidaDoProcesso: { stdout: "null\n5\naviso\n", stderr: "erro", codigo: 3 } }]);
   assert.deepEqual([saida.status, saida.stdout, saida.stderr], [3, "null\n5\naviso\n", "erro"]);
-  const pi = spawn(piFalso, [], { cwd: pasta(), env: ambiente([{ saidaDoProcesso: { esperaEof: true } }]) });
+  const pi = spawn(process.execPath, argumentosDoNode([]), {
+    cwd: pasta(),
+    env: ambiente([{ saidaDoProcesso: { esperaEof: true } }]),
+  });
   const fim = new Promise((pronto) => pi.on("close", pronto));
   await new Promise((pronto) => setTimeout(pronto, 200));
   assert.equal(pi.exitCode, null);
@@ -278,31 +291,45 @@ test("RPC: sai com código e stderr no prompt, ao iniciar (com sessão) ou antes
   assert.equal(readdirSync(sessoes).length, 1);
 });
 
-test("RPC: SIGTERM mata o pi, ou assenta e sai com 0 quando o passo manda", async () => {
+const MOTIVO_SEM_SIGTERM_NO_WINDOWS = "o Windows encerra o filho à força no kill, sem entregar SIGTERM ao handler";
+
+test("RPC: SIGTERM mata o pi", async () => {
   const mata = subir([{ termina: "nunca" }]);
   mata.enviar({ type: "prompt", message: "x" });
   await mata.esperarEvento("agent_start");
   mata.filho.kill("SIGTERM");
   assert.equal((await mata.saida).sinal, "SIGTERM");
-
-  const assenta = subir([{ termina: "nunca", sigterm: "assenta" }]);
-  assenta.enviar({ type: "prompt", message: "x" });
-  await assenta.esperarEvento("agent_start");
-  assenta.filho.kill("SIGTERM");
-  assert.deepEqual(await assenta.saida, { codigo: 0, sinal: null });
-  assert.equal(assenta.tipos().at(-1), "agent_settled");
-
-  const ignora = subir([{ termina: "trava", sigterm: "ignora" }]);
-  ignora.enviar({ type: "prompt", message: "x" });
-  await ignora.esperarEvento("agent_start");
-  ignora.filho.kill("SIGTERM");
-  await new Promise((p) => setTimeout(p, 300));
-  assert.equal(ignora.filho.exitCode, null);
-  ignora.filho.kill("SIGKILL");
-  assert.equal((await ignora.saida).sinal, "SIGKILL");
 });
 
-// Com a regressão, o pi não sai: o limite reprova o teste e o SIGKILL do `after` impede que ele trave o `node --test`.
+test(
+  "RPC: SIGTERM assenta e sai com 0 quando o passo manda",
+  { skip: rodandoNoWindows && MOTIVO_SEM_SIGTERM_NO_WINDOWS },
+  async () => {
+    const assenta = subir([{ termina: "nunca", sigterm: "assenta" }]);
+    assenta.enviar({ type: "prompt", message: "x" });
+    await assenta.esperarEvento("agent_start");
+    assenta.filho.kill("SIGTERM");
+    assert.deepEqual(await assenta.saida, { codigo: 0, sinal: null });
+    assert.equal(assenta.tipos().at(-1), "agent_settled");
+  },
+);
+
+test(
+  "RPC: SIGTERM é ignorado quando o passo manda; só o SIGKILL encerra",
+  { skip: rodandoNoWindows && MOTIVO_SEM_SIGTERM_NO_WINDOWS },
+  async () => {
+    const ignora = subir([{ termina: "trava", sigterm: "ignora" }]);
+    ignora.enviar({ type: "prompt", message: "x" });
+    await ignora.esperarEvento("agent_start");
+    ignora.filho.kill("SIGTERM");
+    await new Promise((p) => setTimeout(p, 300));
+    assert.equal(ignora.filho.exitCode, null);
+    ignora.filho.kill("SIGKILL");
+    assert.equal((await ignora.saida).sinal, "SIGKILL");
+  },
+);
+
+/** Com a regressão, o pi não sai: o limite reprova o teste e o SIGKILL do `after` impede que ele trave o `node --test`. */
 test("RPC: o pi que trava sai sozinho quando a pasta do teste que o instalou some", { timeout: 5000 }, async (t) => {
   const pastaDoTeste = pasta();
   const trava = subir([{ termina: "trava", sigterm: "ignora" }], [], {
@@ -326,12 +353,15 @@ test("RPC: o agente escreve, apaga, acrescenta, roda shell, chama o CLI e um mó
   const passo: PassoPi = {
     escreve: { novo: "conteudo", velho: null },
     anexa: { "achados.jsonl": "a\n" },
-    shell: "echo ok > pelo-shell",
+    shell: comandoQueEscreveArquivo("pelo-shell", "ok"),
     cli: [["--help"]],
     agente,
     fimDoAgente: true,
   };
-  const pi = spawn(piFalso, ["--mode", "rpc"], { cwd, env: ambiente([passo, { ...passo, escreve: undefined }]) });
+  const pi = spawn(process.execPath, argumentosDoNode(["--mode", "rpc"]), {
+    cwd,
+    env: ambiente([passo, { ...passo, escreve: undefined }]),
+  });
   const eventos: string[] = [];
   pi.stdout.on("data", (parte: Buffer) => eventos.push(parte.toString()));
   pi.stdin.write(`${JSON.stringify({ type: "prompt", message: "x" })}\n`);
@@ -402,13 +432,16 @@ test("instalarPiFalso aponta o ambiente para o pi, roteiriza e registra início,
   try {
     const dir = pasta();
     const falso = instalarPiFalso(dir);
-    assert.equal(process.env.FABRIQUINHA_PI, falso.caminho);
+    assert.equal(process.env.FABRIQUINHA_PI, falso.lancador);
     assert.equal(process.env.FALSO_PI_ROTEIRO, join(dir, "pi-roteiro.json"));
     assert.deepEqual(JSON.parse(readFileSync(join(dir, "pi-roteiro.json"), "utf8")), [{}]);
     falso.roteirizar([{ resposta: "a" }, { resposta: "b" }]);
     const cwd = pasta();
     for (const texto of ["um", "dois"]) {
-      const pi = spawn(falso.caminho, ["--mode", "rpc", "--session-id", "reg"], { cwd, env: process.env });
+      const pi = spawn(process.execPath, argumentosDoNode(["--mode", "rpc", "--session-id", "reg"]), {
+        cwd,
+        env: process.env,
+      });
       pi.stdin.end(`${JSON.stringify({ type: "prompt", message: texto })}\n`);
       await new Promise((p) => pi.on("close", p));
     }
@@ -423,7 +456,6 @@ test("instalarPiFalso aponta o ambiente para o pi, roteiriza e registra início,
       falso.registro().map((e) => e.evento),
       ["inicio", "comando", "inicio", "comando"],
     );
-    // Outro pi no meio da escrita de uma linha: a leitura a ignora até ela terminar.
     writeFileSync(join(dir, "pi-registro.jsonl"), '{"evento":"inicio"}\n{"evento":"com');
     assert.deepEqual(
       falso.registro().map((e) => e.evento),

@@ -3,19 +3,22 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { after, test } from "node:test";
-import { instalarDockerFalso } from "./docker_falso.ts";
+import { after, test as testeDoNode } from "node:test";
+import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "./docker_falso.ts";
 import { instalarDockerQueCai } from "./docker_que_cai.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-docker-que-cai-"));
 const pathDeAntes = process.env.PATH;
-// O docker "de verdade" por trás do que cai é o falso, que não precisa do Docker da máquina.
 const falso = instalarDockerFalso(join(base, "falso"));
 const dockerQueCai = instalarDockerQueCai(join(base, "que-cai"));
 after(() => {
   dockerQueCai.desinstalar();
   rmSync(base, { recursive: true, force: true });
 });
+
+const test = (nome: string, funcao: () => void | Promise<void>): void => {
+  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, funcao);
+};
 
 const docker = (...args: string[]) => spawnSync("docker", args, { encoding: "utf8" });
 const listarDoConjunto = () => docker("ps", "--all", "--filter", "label=fabriquinha.ambiente", "--format", "{{.ID}}");

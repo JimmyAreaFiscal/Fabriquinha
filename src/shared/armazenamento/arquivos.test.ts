@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import {
-  chmodSync,
+import fs, {
   closeSync,
   fstatSync,
   mkdirSync,
@@ -12,10 +11,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../apoio-testes/banco/banco_temporario.ts";
+import { rodandoNoWindows } from "../../../apoio-testes/rodando_no_windows.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { caminhoArquivo, guardarArquivos, guardarBytes } from "./arquivos.ts";
 import { raizDo } from "./banco.ts";
@@ -24,6 +25,18 @@ const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
 const sha = (conteudo: string) => createHash("sha256").update(conteudo).digest("hex");
 const permissao = (caminho: string) => statSync(caminho).mode & 0o777;
+
+/** Faz o `link` do sistema de arquivos recusar com EACCES, como uma pasta sem permissão de escrita no POSIX ou com ACL no Windows. */
+function recusarLigacaoDeArquivos(t: TestContext): void {
+  t.mock.method(fs, "linkSync", () => {
+    throw Object.assign(new Error("EACCES: permission denied, link"), { code: "EACCES" });
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+}
 
 /** Guarda os arquivos dos caminhos pelos descritores, com a conferência dada (por padrão, aceita tudo). */
 function guardarTodos(
@@ -63,16 +76,18 @@ test("raizDo() é a pasta do banco aberto", () => {
 
 test("guardarArquivos grava por SHA-256 em arquivos/<ab>/<hash>, 0600 em pastas 0700, sem sobra de temporário", () => {
   const { raiz, banco, origem } = preparar();
-  const conteudo = "x".repeat(3 * 1024 * 1024 + 7); // mais de um bloco de cópia
+  const conteudo = "x".repeat(3 * 1024 * 1024 + 7);
   const guardado = guardar(banco, origem("log.txt", conteudo));
 
   assert.deepEqual(guardado, { sha256: sha(conteudo), bytes: conteudo.length });
   const caminho = caminhoArquivo(banco, guardado.sha256);
   assert.equal(caminho, join(raiz, "arquivos", guardado.sha256.slice(0, 2), guardado.sha256));
   assert.equal(readFileSync(caminho, "utf8"), conteudo);
-  assert.equal(permissao(caminho), 0o600);
-  assert.equal(permissao(join(raiz, "arquivos")), 0o700);
-  assert.equal(permissao(join(raiz, "arquivos", guardado.sha256.slice(0, 2))), 0o700);
+  if (!rodandoNoWindows) {
+    assert.equal(permissao(caminho), 0o600);
+    assert.equal(permissao(join(raiz, "arquivos")), 0o700);
+    assert.equal(permissao(join(raiz, "arquivos", guardado.sha256.slice(0, 2))), 0o700);
+  }
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), [guardado.sha256.slice(0, 2)]);
   assert.deepEqual(guardar(banco, origem("vazio", "")), { sha256: sha(""), bytes: 0 });
   banco.close();
@@ -91,13 +106,12 @@ test("o mesmo conteúdo guardado duas vezes ocupa um arquivo só, que não é to
   banco.close();
 });
 
-test("guardarArquivos propaga a falha ao ligar o arquivo e não deixa temporário", () => {
+test("guardarArquivos propaga a falha ao ligar o arquivo e não deixa temporário", (t) => {
   const { raiz, banco, origem } = preparar();
   const pasta = join(raiz, "arquivos", sha("bloqueado").slice(0, 2));
   mkdirSync(pasta, { recursive: true });
-  chmodSync(pasta, 0o500);
+  recusarLigacaoDeArquivos(t);
   assert.throws(() => guardar(banco, origem("x", "bloqueado")), { code: "EACCES" });
-  chmodSync(pasta, 0o700);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), [sha("bloqueado").slice(0, 2)]);
   banco.close();
 });
@@ -105,25 +119,27 @@ test("guardarArquivos propaga a falha ao ligar o arquivo e não deixa temporári
 test("conferir valida a cópia privada antes de ligá-la; uma recusa não guarda nenhum dos arquivos", () => {
   const { raiz, banco, origem } = preparar();
   const [a, b] = [origem("a.txt", "abc"), origem("b.txt", "rejeitado")];
-  const vistos: [string, number, number, string][] = [];
+  const vistos: [string, number, string][] = [];
+  const modosDasCopias: number[] = [];
   assert.throws(
     () =>
       guardarTodos(banco, [a, b], (copia, bytes, { caminho }) => {
         const conteudo = Buffer.alloc(bytes);
         readSync(copia, conteudo, 0, bytes, 0);
-        vistos.push([caminho, bytes, fstatSync(copia).mode & 0o777, conteudo.toString()]);
+        vistos.push([caminho, bytes, conteudo.toString()]);
+        modosDasCopias.push(fstatSync(copia).mode & 0o777);
         if (conteudo.toString() === "rejeitado") throw new ErroDeRegra("rejeitado", "teste");
         return {};
       }),
     ErroDeRegra,
   );
   assert.deepEqual(vistos, [
-    [a, 3, 0o600, "abc"],
-    [b, 9, 0o600, "rejeitado"],
+    [a, 3, "abc"],
+    [b, 9, "rejeitado"],
   ]);
+  if (!rodandoNoWindows) assert.deepEqual(modosDasCopias, [0o600, 0o600]);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), []);
 
-  // O que conferir devolve vai junto do resultado; a cópia começa do byte 0, qualquer que seja a posição do fd.
   const fd = openSync(a, "r");
   readFileSync(fd);
   assert.deepEqual(
@@ -134,14 +150,15 @@ test("conferir valida a cópia privada antes de ligá-la; uma recusa não guarda
   banco.close();
 });
 
-test("guardarArquivos para de ler em teto + 1 bytes e recusa, mesmo de uma origem que não acaba", () => {
-  const { raiz, banco } = preparar();
-  const fd = openSync("/dev/zero", "r");
+test("guardarArquivos para de ler em teto + 1 bytes e recusa a origem que passa do teto", () => {
+  const { raiz, banco, origem } = preparar();
+  const teto = 3 * 1024 * 1024;
+  const fd = openSync(origem("passou-do-teto.bin", "a".repeat(teto + 1)), "r");
   const recusa = (e: unknown) =>
     e instanceof ErroDeRegra &&
     e.message ===
       "um anexo passou de 3145728 bytes durante a cópia (anexe um arquivo menor, que não esteja sendo escrito)";
-  assert.throws(() => guardarArquivos(banco, [{ fd }], () => ({}), 3 * 1024 * 1024), recusa);
+  assert.throws(() => guardarArquivos(banco, [{ fd }], () => ({}), teto), recusa);
   closeSync(fd);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), []);
   banco.close();
@@ -163,8 +180,10 @@ test("guardarBytes grava o Buffer por SHA-256, 0600, deduplica e não deixa temp
   assert.deepEqual(guardado, { sha256: sha(conteudo.toString()), bytes: conteudo.length });
   const caminho = caminhoArquivo(banco, guardado.sha256);
   assert.deepEqual(readFileSync(caminho), conteudo);
-  assert.equal(permissao(caminho), 0o600);
-  assert.equal(permissao(join(raiz, "arquivos", guardado.sha256.slice(0, 2))), 0o700);
+  if (!rodandoNoWindows) {
+    assert.equal(permissao(caminho), 0o600);
+    assert.equal(permissao(join(raiz, "arquivos", guardado.sha256.slice(0, 2))), 0o700);
+  }
 
   const antes = statSync(caminho);
   assert.deepEqual(guardarBytes(banco, conteudo), guardado);
@@ -178,13 +197,12 @@ test("guardarBytes grava o Buffer por SHA-256, 0600, deduplica e não deixa temp
   banco.close();
 });
 
-test("guardarBytes propaga a falha ao ligar o arquivo e não deixa temporário", () => {
+test("guardarBytes propaga a falha ao ligar o arquivo e não deixa temporário", (t) => {
   const { raiz, banco } = preparar();
   const pasta = join(raiz, "arquivos", sha("bloqueado").slice(0, 2));
   mkdirSync(pasta, { recursive: true });
-  chmodSync(pasta, 0o500);
+  recusarLigacaoDeArquivos(t);
   assert.throws(() => guardarBytes(banco, Buffer.from("bloqueado")), { code: "EACCES" });
-  chmodSync(pasta, 0o700);
   assert.deepEqual(readdirSync(join(raiz, "arquivos")), [sha("bloqueado").slice(0, 2)]);
   banco.close();
 });
