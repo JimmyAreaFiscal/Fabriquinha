@@ -29,6 +29,15 @@ function processoExiste(pid: number): boolean {
  */
 export function grupoEstaVivo(pgid: number): boolean {
   if (!existsSync("/proc/self/stat")) return processoExiste(pgid);
+  const duasVarreduras = [1, 2];
+  return duasVarreduras.some(() => grupoTemProcessoNaoZumbi(pgid));
+}
+
+/**
+ * Uma varredura de `/proc`. A lista de PIDs é tirada antes de ler cada `stat`: o líder pode sair, como zumbi, depois que a
+ * lista foi lida e o filho que ele criou nesse meio-tempo não estar nela; por isso `grupoEstaVivo` varre duas vezes.
+ */
+function grupoTemProcessoNaoZumbi(pgid: number): boolean {
   return readdirSync("/proc")
     .filter((nome) => /^\d+$/.test(nome))
     .some((pid) => {
