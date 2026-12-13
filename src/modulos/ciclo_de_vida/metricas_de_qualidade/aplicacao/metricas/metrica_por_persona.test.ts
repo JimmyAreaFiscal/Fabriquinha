@@ -139,7 +139,26 @@ test("CA-10: a reprovação técnica e a devolução do Auditor saem das Tentati
   assert.equal(metricas.reprovacoes_no_planejamento, 0);
 });
 
-test("a Tentativa sem execução, ou de execução sem persona, não é de nenhuma persona", () => {
+test("CA-10: a reabertura do Auditor, sem execução, conta para a persona da última execução anterior do ticket", () => {
+  const b = bancoDaDemanda();
+  gravarExecucaoDaPersona(b, { ticket: 4, id: "x1", persona: DESENVOLVIMENTO });
+  gravarExecucaoDaPersona(b, { ticket: 4, id: "x2", persona: DESENVOLVIMENTO });
+  gravarExecucaoDaPersona(b, { ticket: 4, id: "x3", persona: REVISAO });
+  gravarExecucaoDaPersona(b, { ticket: 4, id: "x4", persona: null });
+  gravarTentativa(b, [4, 1, "x1"], { resultado: "reprovacao" });
+  gravarTentativa(b, [4, 2, "x2"], { resultado: "reprovacao" });
+  gravarTentativa(b, [4, 3, null], { instrucao: "refaça o teste" });
+  gravarTentativa(b, [4, 4, "x3"], { resultado: "sucesso" });
+  gravarTentativa(b, [4, 5, "x4"], { resultado: "sucesso" });
+  gravarTentativa(b, [4, 6, null], { instrucao: "de novo" });
+  gravarTentativa(b, [5, 1, null], { instrucao: "outro ticket" });
+  const desenvolvimento = verDaPersona(b, DESENVOLVIMENTO);
+  assert.equal(desenvolvimento.reprovacoes_tecnicas, 2);
+  assert.equal(desenvolvimento.devolucoes_do_auditor, 1);
+  assert.equal(verDaPersona(b, REVISAO).devolucoes_do_auditor, 1);
+});
+
+test("a Tentativa de execução sem persona, ou a reabertura sem execução anterior com persona, não é de ninguém", () => {
   const b = bancoDaDemanda();
   gravarExecucaoDaPersona(b, { ticket: 4, id: "x1", persona: null });
   gravarTentativa(b, [4, 1, "x1"], { resultado: "reprovacao" });
