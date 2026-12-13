@@ -281,12 +281,13 @@ export function resumosDasSessoesEmLote(banco: DatabaseSync, filtro: FiltroDeSes
 
 /**
  * Na remoção do projeto: as sessões das `demandas`, as execuções delas e o Uso medido e declarado, na ordem das chaves
- * estrangeiras. Devolve o que sobra para apagar no disco: as execuções e as conversas das sessões.
+ * estrangeiras. Devolve o que sobra para apagar no disco: as execuções, as conversas das sessões e as imagens que elas
+ * citavam em `arquivos/`.
  */
 export function apagarSessoesDasDemandas(
   banco: DatabaseSync,
   demandas: readonly string[],
-): { execucoes: string[]; sessoes: string[] } {
+): { execucoes: string[]; sessoes: string[]; imagens: string[] } {
   const dasDemandas = JSON.stringify(demandas);
   const sessoesDasDemandas = "SELECT id FROM trabalho_agentico WHERE demanda_id IN (SELECT value FROM json_each(?))";
   const execucoes = banco
@@ -297,6 +298,7 @@ export function apagarSessoesDasDemandas(
     .prepare(`SELECT conversa_referencia FROM trabalho_agentico WHERE id IN (${sessoesDasDemandas})`)
     .all(dasDemandas)
     .map((linha) => String(linha.conversa_referencia));
+  const imagens = apagarImagensDasConversas(banco, sessoes);
   apagarUsoDasExecucoes(banco, execucoes);
   banco
     .prepare(
@@ -306,10 +308,31 @@ export function apagarSessoesDasDemandas(
   banco.prepare(`DELETE FROM processo_do_trabalho WHERE trabalho_id IN (${sessoesDasDemandas})`).run(dasDemandas);
   banco.prepare("DELETE FROM trabalho_agentico WHERE demanda_id IN (SELECT value FROM json_each(?))").run(dasDemandas);
   apagarUsoDeclaradoDasDemandas(banco, demandas);
-  return { execucoes, sessoes };
+  return { execucoes, sessoes, imagens };
 }
 
 /** Registra que a conversa da `sessao` cita a imagem guardada em `arquivos/` com esse `sha256`; repetir não duplica. */
 export function registrarImagemDaConversa(banco: DatabaseSync, sessao: string, sha256: string): void {
   banco.prepare("INSERT OR IGNORE INTO imagem_da_conversa (sessao, sha256) VALUES (?, ?)").run(sessao, sha256);
 }
+
+/** Apaga o registro das imagens das `sessoes`; devolve os SHA-256 que elas citavam. */
+function apagarImagensDasConversas(banco: DatabaseSync, sessoes: readonly string[]): string[] {
+  const dasSessoes = JSON.stringify(sessoes);
+  const doRegistro = "sessao IN (SELECT value FROM json_each(?))";
+  const imagens = banco
+    .prepare(`SELECT DISTINCT sha256 FROM imagem_da_conversa WHERE ${doRegistro}`)
+    .all(dasSessoes)
+    .map((linha) => String(linha.sha256));
+  banco.prepare(`DELETE FROM imagem_da_conversa WHERE ${doRegistro}`).run(dasSessoes);
+  return imagens;
+}
+
+/** Dos `sha256s`, os que alguma conversa ainda cita em `imagem_da_conversa`. */
+export const imagensCitadasPorConversas = (banco: DatabaseSync, sha256s: readonly string[]): Set<string> =>
+  new Set(
+    banco
+      .prepare("SELECT sha256 FROM imagem_da_conversa WHERE sha256 IN (SELECT value FROM json_each(?))")
+      .all(JSON.stringify(sha256s))
+      .map((linha) => String(linha.sha256)),
+  );
