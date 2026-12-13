@@ -20,6 +20,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run check
       - run: npm run integracao
+        env:
+          FABRIQUINHA_TESTE_DOCKER: "1"
       - run: npm run e2e
       - run: npm run estresse:referencia
 
