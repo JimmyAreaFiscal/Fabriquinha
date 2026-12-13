@@ -211,7 +211,7 @@ test("CA-12: a URL do heatmap digitada direto abre a aba Heatmap com a raiz list
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
 });
 
-test("a falha das métricas do mês não derruba o Heatmap: o cabeçalho fica sem o resumo e a raiz aparece", async ({
+test("a falha das métricas do mês não derruba as abas do projeto: o cabeçalho fica sem o resumo e o conteúdo aparece", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -228,6 +228,14 @@ test("a falha das métricas do mês não derruba o Heatmap: o cabeçalho fica se
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("fabriquinha");
   await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
   await expect(pagina.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
+
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha`);
+  await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
+
+  await pagina.goto(`${fabriquinha.base}/projects/fabriquinha/sdlc`);
+  await expect(pagina.getByRole("heading", { name: "Configuração SDLC" })).toBeVisible();
+  await expect(pagina.locator(".titulo-do-projeto p")).toHaveCount(0);
 });
 
 test("CA-13: projeto inexistente mostra Projeto não encontrado com o link Ver os projetos", async ({

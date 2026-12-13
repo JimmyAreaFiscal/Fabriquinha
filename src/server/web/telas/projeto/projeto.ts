@@ -191,7 +191,7 @@ function demandasDoFiltro({ demandas, contagem }: ListaDoProjeto, filtro: Filtro
 export function paginaDoProjeto(
   nome: string,
   listaDoProjeto: ListaDoProjeto,
-  mes: MetricasDoMes,
+  mes: MetricasDoMes | undefined,
   filtro: FiltroDasDemandas,
   agora: number,
 ): string {

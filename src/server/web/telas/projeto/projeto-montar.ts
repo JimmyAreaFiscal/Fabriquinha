@@ -47,14 +47,22 @@ function filtroLembrado(): FiltroDasDemandas {
   return FILTROS_DAS_DEMANDAS.find((filtro) => filtro === lembrado) ?? "andamento";
 }
 
-/** O mês corrente do projeto, que o topo de toda aba resume numa linha. */
-export async function lerMesCorrenteDoProjeto(nome: string, signal: AbortSignal): Promise<MetricasDoMes> {
+/**
+ * O mês corrente do projeto, que o topo de toda aba resume numa linha. Se as métricas falham, a aba segue com o topo
+ * sem o resumo; só a saída da página (`signal`) interrompe.
+ */
+export async function lerMesCorrenteDoProjeto(nome: string, signal: AbortSignal): Promise<MetricasDoMes | undefined> {
   const atual = mesDe(agoraNoNavegador());
-  const [mes] = await api<[MetricasDoMes]>(
-    `/api/metricas?projeto=${encodeURIComponent(nome)}&de=${atual}&ate=${atual}`,
-    { signal },
-  );
-  return mes;
+  try {
+    const [mes] = await api<[MetricasDoMes]>(
+      `/api/metricas?projeto=${encodeURIComponent(nome)}&de=${atual}&ate=${atual}`,
+      { signal },
+    );
+    return mes;
+  } catch (erroDasMetricas) {
+    if (signal.aborted) throw erroDasMetricas;
+    return undefined;
+  }
 }
 
 /** Liga o Arquivar concluídas à confirmação; ao arquivar, a página se redesenha. */

@@ -183,7 +183,7 @@ function lista(g: (typeof GRUPOS)[number], e: Estado, erros: Erros): string {
 }
 
 /** A aba `/projects/:projeto/sdlc`: o topo do projeto, o lugar das etapas e o da configuração SDLC. */
-export const paginaDeEtapas = (nome: string, mes: MetricasDoMes): string =>
+export const paginaDeEtapas = (nome: string, mes: MetricasDoMes | undefined): string =>
   `${topoDoProjeto(nome, mes, "etapas")}<div data-etapas-e-agentes></div><section class="configuracao-sdlc" aria-labelledby="titulo-configuracao-sdlc"><h2 id="titulo-configuracao-sdlc">Configuração SDLC</h2><div data-configuracao-sdlc></div></section>`;
 
 /** O projeto sem configuração SDLC gravada: a mensagem e o botão que abre os grupos. */
