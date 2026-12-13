@@ -34,7 +34,6 @@ export function caminhoArquivo(banco: DatabaseSync, sha256: string): string {
  * `rename`, então um arquivo já presente é sempre completo e a retomada o reaproveita. Devolve os sha256 ausentes do
  * armazenamento, sem lançar erro por eles.
  */
-/** @testes o importador de produção (preparar a execução do ticket) vem em outro ticket da I-376.R1 */
 export function copiarArquivosParaPasta(banco: DatabaseSync, pasta: string, sha256s: readonly string[]): string[] {
   mkdirSync(pasta, { recursive: true });
   const ausentes: string[] = [];
