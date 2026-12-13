@@ -17,6 +17,7 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
   assert.deepEqual(rotear("/personas"), { pagina: "personas", params: {} });
   assert.deepEqual(rotear("/personas/3"), { pagina: "persona", params: { id: "3" } });
   assert.deepEqual(rotear("/config"), { pagina: "configuracao", params: {} });
+  assert.deepEqual(rotear("/skills"), { pagina: "skills", params: {} });
   const urlLegadaDaIssue = `/projects/loja/${"iss" + "ues"}/I-3`;
   for (const legado of [
     "/demandas",
@@ -28,6 +29,7 @@ test("rotear escolhe a página do F7 §4.4 pelo caminho", () => {
     "/evaluations",
     "/evaluations/a",
     "/nada",
+    "/skills/x",
   ])
     assert.equal(rotear(legado), undefined);
 });

@@ -213,6 +213,25 @@ test("devolução e reabertura trazem o motivo (CA-7)", () => {
   assert.ok(!montar("implementar").includes("Motivo:"));
 });
 
+test("a devolução lista os logs completos ao fim da seção e não lista nada sem logs (CA-8, CA-9)", () => {
+  const retomada = devolvido("testes falharam");
+  const comLogs = promptDaEtapa({
+    ...base,
+    ticket: ticket("implementar"),
+    retomada,
+    logsDaDevolucao: ["/e/devolucao/e2e.log"],
+  });
+  assert.match(
+    comLogs,
+    /Motivo: testes falharam\n\nLog completo de cada comando que falhou[^\n]*\n\n- `\/e\/devolucao\/e2e\.log`\n\n## /,
+  );
+  assert.doesNotMatch(montar("implementar", {}, retomada), /Log completo de cada comando/);
+  assert.doesNotMatch(
+    promptDaEtapa({ ...base, ticket: ticket("implementar"), logsDaDevolucao: ["/e/devolucao/e2e.log"] }),
+    /e2e\.log/,
+  );
+});
+
 test("o ticket devolvido por falta de alteração traz o motivo no prompt (I-295 CA-3)", () => {
   const motivo =
     "o ticket I-1.T5 terminou sem alteração na worktree e não gera commit vazio: faça nos arquivos da worktree a correção que o ticket pede";

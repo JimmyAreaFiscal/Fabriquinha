@@ -24,6 +24,7 @@ import { montarMetricas } from "./telas/metricas/metricas-montar.ts";
 import { montarPersona, montarPersonas } from "./telas/personas/personas-montar.ts";
 import { montarProjeto } from "./telas/projeto/projeto-montar.ts";
 import { montarSdlc } from "./telas/sdlc/sdlc-montar.ts";
+import { montarSkills } from "./telas/skills/skills-montar.ts";
 import { montarVisualizador } from "./telas/visualizador/visualizador-montar.ts";
 import { CAMINHO_DO_VISUALIZADOR } from "./telas/visualizador/visualizador.ts";
 
@@ -48,6 +49,7 @@ const MONTAR: Record<Pagina, Montar> = {
   chat: montarChat,
   configuracao: montarConfiguracao,
   sdlc: montarSdlc,
+  skills: montarSkills,
   demandas: montarDemandas,
   demanda: montarDemanda,
 };

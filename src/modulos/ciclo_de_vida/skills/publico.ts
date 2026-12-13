@@ -16,7 +16,7 @@ export {
   salvarConteudoDaSkill,
   type SkillEmbutida,
 } from "./armazenamento/catalogo_de_skills.ts";
-export { extrairSkillDoGit } from "./infra/origem_git.ts";
+export { extrairSkillDoGit, lerDescricaoDaSkillDoGitEmCache } from "./infra/origem_git.ts";
 export { lerSkillDaPasta } from "./infra/origem_pasta.ts";
 export {
   exigirSkillRetiravelDaEtapa,

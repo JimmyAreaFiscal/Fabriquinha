@@ -26,6 +26,7 @@ import {
   coletarVerificacoes,
   type Falha,
   HooksDoCommit,
+  linhasDeFalha,
   montarVerificacoesDaEtapa,
   type OpcoesSonar,
   type RegistroDaVerificacao,
@@ -34,6 +35,7 @@ import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { buscarPersona } from "../../../../sessoes/publico.ts";
 import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
+import { gravarLogsDaDevolucao, removerLogsDaDevolucao } from "./logs_da_devolucao.ts";
 import {
   ConducaoAgentica,
   type DepsDaConducao,
@@ -49,8 +51,11 @@ export interface OpcoesDaImplementacao {
   limiteCommitMs?: number;
 }
 
-/** Caracteres do fim dos logs que vão à instrução de devolução. */
+/** Caracteres do fim do log de um comando de formato não reconhecido que vão à instrução de devolução. */
 const FIM_DO_LOG = 2000;
+
+/** Caracteres que o motivo de cada comando que falhou ocupa, no máximo. */
+const LIMITE_DO_MOTIVO_DO_COMANDO = 3000;
 
 /** Uma verificação que o Avaliador recusou, com o motivo dele. */
 interface Recusa {
@@ -95,13 +100,45 @@ function submeterVerificacao(
   }
 }
 
-/** `- <tipo>: <motivo>` de cada verificação recusada e o fim dos logs dela. */
+/** O log do comando da falha técnica; a infraestrutura e a falha sem o nome do log não têm. */
+function logDaFalha(verificacao: RegistroDaVerificacao, falha: Falha): { nome: string; texto: string } | undefined {
+  return falha.classe === "tecnica" ? verificacao.logs.find((l) => l.nome === falha.log) : undefined;
+}
+
+/** Os logs, sem repetição, dos comandos que falharam nas verificações recusadas: os que passaram ficam de fora. */
+function logsDosComandosQueFalharam(recusas: Recusa[]): { nome: string; texto: string }[] {
+  const logs = recusas.flatMap(({ verificacao }) =>
+    verificacao.falhas.flatMap((falha) => logDaFalha(verificacao, falha) ?? []),
+  );
+  return [...new Map(logs.map((log) => [log.nome, log])).values()];
+}
+
+/** A linha do comando que falhou e o que falhou nele, dentro do limite; o que não cabe vira "e mais N falhas". */
+function motivoDoComandoQueFalhou(linhaDoComando: string, log: string): string {
+  const falhas = linhasDeFalha(log);
+  if (falhas.length === 0) return `${linhaDoComando}\n${log.slice(-FIM_DO_LOG)}`.trimEnd();
+  const motivoComAsPrimeiras = (quantas: number): string => {
+    const restantes = falhas.length - quantas;
+    const aviso = restantes > 0 ? [`e mais ${String(restantes)} falhas: veja o log completo`] : [];
+    return [linhaDoComando, ...falhas.slice(0, quantas), ...aviso].join("\n");
+  };
+  let quantas = falhas.length;
+  while (quantas > 1 && motivoComAsPrimeiras(quantas).length > LIMITE_DO_MOTIVO_DO_COMANDO) quantas--;
+  return motivoComAsPrimeiras(quantas).slice(0, LIMITE_DO_MOTIVO_DO_COMANDO);
+}
+
+/** `- <tipo>: <motivo>` de cada comando que falhou, com o que falhou nele; o log dos que passaram não entra. */
 function relatorioDeReprovacao(recusas: Recusa[]): string {
-  const linhas = recusas
-    .map(({ verificacao: v, motivo }) => `- ${v.tipo}: ${v.falhas.map((f) => f.motivo).join("; ") || motivo}`)
-    .join("\n");
-  const log = recusas.flatMap(({ verificacao }) => verificacao.logs.map((l) => l.texto)).join("\n");
-  return `${linhas}\n\n${log.slice(-FIM_DO_LOG)}`.trimEnd();
+  return recusas
+    .flatMap(({ verificacao, motivo }) => {
+      if (verificacao.falhas.length === 0) return [`- ${verificacao.tipo}: ${motivo}`];
+      return verificacao.falhas.map((falha) => {
+        const linhaDoComando = `- ${verificacao.tipo}: ${falha.motivo}`;
+        const log = logDaFalha(verificacao, falha);
+        return log ? motivoDoComandoQueFalhou(linhaDoComando, log.texto) : linhaDoComando;
+      });
+    })
+    .join("\n\n");
 }
 
 export class ConducaoDeImplementar extends ConducaoAgentica {
@@ -183,7 +220,9 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
       };
     }
     const recusas = verificacoes.flatMap((v) => submeterVerificacao(banco, ticket, worktree, v) ?? []);
-    return recusas.length > 0 ? { tipo: "reprovacao", motivo: relatorioDeReprovacao(recusas) } : undefined;
+    if (recusas.length === 0) return undefined;
+    gravarLogsDaDevolucao(raizDo(banco), ticket, logsDosComandosQueFalharam(recusas));
+    return { tipo: "reprovacao", motivo: relatorioDeReprovacao(recusas) };
   }
 
   /** A persona e o modelo e o effort da última execução do ticket; `undefined` na execução anterior às personas. */
@@ -258,6 +297,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
     const { banco, relogio } = this.deps;
     const ticket = this.ticketDe(endereco);
     concluirTicketDeImplementacao(banco, ticket, relogio);
+    removerLogsDaDevolucao(raizDo(banco), ticket);
     return Promise.resolve();
   }
 }
