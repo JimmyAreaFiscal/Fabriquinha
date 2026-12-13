@@ -24,6 +24,7 @@ import {
   arquivarConcluidas,
   cancelarDemanda,
   cancelarProcessosEmCascata,
+  carregarDemanda,
   comCampoInvalidoComoErroDeRegra,
   type ContextoDemanda,
   criarProcessoDoPedido,
@@ -157,8 +158,12 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   /** As 4 decisões do Auditor: o Gate da demanda (na transação do cancelamento), o do planejamento, o do PR e os ajustes. */
   decidir(decisao: DecisaoDoGateDaDemanda): CascataDoCancelamento;
   decidir(decisao: DecisaoComEfeitos): Promise<ResultadoDaDecisao>;
-  /** O "Executar agora": a mesma seleção, limite e reserva do ciclo; o que o Despacho recusa volta como motivo. */
-  executarAgora(ticket: RefTicket): MotivoDeRecusa | undefined;
+  /**
+   * O "Executar agora": a mesma seleção, limite e reserva do ciclo; o que o Despacho recusa volta como motivo. No ticket
+   * do encerramento à espera do merge humano volta a promessa da conferência do PR final, que rejeita com o erro da
+   * hospedagem.
+   */
+  executarAgora(ticket: RefTicket): MotivoDeRecusa | Promise<void> | undefined;
   /** Só o Auditor reabre o ticket falho, com a instrução para a sessão que o retomar; devolve o ticket já aberto. */
   reabrir(ticket: RefTicket, instrucao: string): TicketDemanda;
   /** A mensagem do Auditor à sessão do ticket; `false` se o id não é de uma sessão da demanda. */
@@ -308,7 +313,10 @@ function cicloDeVidaMontado(
         predecessorasPendentes,
         relogio,
       );
-      return aceitoOuRecusa instanceof Promise ? undefined : aceitoOuRecusa;
+      if (!(aceitoOuRecusa instanceof Promise)) return aceitoOuRecusa;
+      const aguardaOMergeHumano =
+        carregarDemanda(banco, ticket.demanda_id).encerramento?.aguardando_merge_humano === true;
+      return aguardaOMergeHumano ? aceitoOuRecusa : undefined;
     },
     reabrir: (ticket, instrucao) =>
       reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, AUDITOR, relogio),

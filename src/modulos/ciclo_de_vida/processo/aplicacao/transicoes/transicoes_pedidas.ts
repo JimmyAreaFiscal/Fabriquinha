@@ -32,6 +32,7 @@ import {
 import {
   concluirEncerramento,
   concluirResolucaoConflito,
+  registrarBaseAtualizada,
   registrarConflitoEncerramento,
   registrarFalhaEncerramento,
   registrarIntegracao,
@@ -182,6 +183,7 @@ export const ensaiarConclusaoDaSessaoDeAjustes = (
 };
 
 export const registrarTentativaDoEncerramento = pedidoDa(registrarTentativaEncerramento);
+export const registrarBaseAtualizadaDoEncerramento = pedidoDa(registrarBaseAtualizada);
 export const registrarConflitoDoEncerramento = pedidoDa(registrarConflitoEncerramento);
 export const concluirResolucaoDoConflito = pedidoDa(concluirResolucaoConflito);
 export const solicitarIntegracaoFinal = pedidoDa(solicitarIntegracao);

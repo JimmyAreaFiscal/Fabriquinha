@@ -92,7 +92,7 @@ const plano = {
  * I-206 num dos três gates: `demanda` (aprovação da demanda), `planejamento` (plano submetido) ou `pr` (R2 com o PR 1
  * aberto, branches no origin e worktrees prontas). A I-207 depende dela e está em planejamento.
  */
-async function cenario(gate: "demanda" | "planejamento" | "pr", recusa?: MotivoDeRecusa) {
+async function cenario(gate: "demanda" | "planejamento" | "pr", recusa?: MotivoDeRecusa | (() => Promise<void>)) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   banco
@@ -555,6 +555,30 @@ test("Executar agora recusado por dependência responde os endereços em texto",
   });
   const r = await pedir("/api/demandas/tickets/I-206.T1/executar", POST);
   assert.deepEqual(r.json(), { tipo: "dependencia_pendente", aguarda: ["I-206.T2"] });
+});
+
+test("CA-10: o Atualizar do encerramento responde o erro da hospedagem e a demanda continua aguardando o merge", async () => {
+  const { pedir, banco, ag } = await cenario("demanda", () => Promise.reject(new Error("hospedagem fora do ar")));
+  comDemanda(banco, "I-206", (agregado) => ({
+    ...agregado,
+    demanda: { ...agregado.demanda, estado: "encerrar_demanda" },
+    tickets: [
+      {
+        demanda_id: "I-206",
+        ticket_id: 9,
+        etapa: "encerrar_demanda",
+        criado_por: { tipo: "fabriquinha" },
+        estado: "aberto",
+        estado_alterado_em: em,
+      },
+    ],
+    encerramento: { ...encerramentoIntegrado("I-206"), integracao: undefined, aguardando_merge_humano: true as const },
+    pull_requests: [prFinal],
+  }));
+  const r = await pedir("/api/demandas/tickets/I-206.T9/executar", POST);
+  assert.equal(r.status, 500);
+  assert.match(erro(r), /hospedagem fora do ar/);
+  assert.equal(ag().encerramento?.aguardando_merge_humano, true);
 });
 
 test("CA-32: cancelar leva a dependente e o histórico fica", async () => {

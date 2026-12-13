@@ -1,6 +1,7 @@
 import { ErroDeRegra, existe, mensagem } from "../../../../shared/nucleo/erros.ts";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import {
+  atualizarWorktreeDemandaComBase,
   atualizarWorktreeRodada,
   espacoDaDemanda,
   type EspacoDeTrabalho,
@@ -159,12 +160,14 @@ export class CicloDoEspacoDaDemanda extends CicloDoEspaco {
     return { pasta: caminho, buscouBase, ...(commitDePartida !== undefined && { commitDePartida }) };
   }
 
-  atualizarComBase(): Promise<ResultadoAtualizacao> {
-    return Promise.reject(
-      new ErroDeRegra(
-        `a Fabriquinha não atualiza o Espaço ${this.espaco.branch} com a base`,
-        "a demanda parte da base ao ser criada; o que muda depois é decisão do humano",
-      ),
+  async atualizarComBase(): Promise<ResultadoAtualizacao> {
+    await this.alocarAmbiente();
+    return atualizarWorktreeDemandaComBase(
+      this.ambiente,
+      this.registro.raiz,
+      this.projeto,
+      this.espaco.dono.demanda_id,
+      this.registro.log,
     );
   }
 

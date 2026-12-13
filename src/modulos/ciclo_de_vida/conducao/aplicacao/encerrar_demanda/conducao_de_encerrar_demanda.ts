@@ -11,6 +11,7 @@ import {
   carregarDemanda,
   concluirEncerramentoDaDemanda,
   prDaDemanda,
+  registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
@@ -34,7 +35,7 @@ import {
   type PassoDaEtapa,
   type ResultadoDoPasso,
 } from "../conducao_de_etapa/conducao_de_etapa.ts";
-import { projetosCadastrados } from "../projetos_cadastrados.ts";
+import { type ProjetoConduzido, projetosCadastrados } from "../projetos_cadastrados.ts";
 
 /**
  * Grava o encerramento do processo (`gravarEncerramentoDoProcesso`) junto da conclusão do pedido `demandaId`, na mesma
@@ -76,7 +77,8 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
  *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou erro da hospedagem falha o ticket;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
- *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA;
+ *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA; aberto, traz a base para a branch da
+ *   demanda: base avançada sem conflito volta ao `check_final`, com conflito cria o `resolver_conflito`;
  * - `limpeza`: sobras falham o ticket e só elas se repetem; sem sobras, grava as evidências e conclui a demanda.
  */
 export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
@@ -185,7 +187,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       return "parar";
     }
     if (leitura.estado !== "mergeado") {
-      devolverParaEspera();
+      await this.trazerBaseParaABranchDaDemanda(endereco, projeto, devolverParaEspera);
       return "parar";
     }
     const sha = existe(
@@ -202,6 +204,46 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       relogio,
     );
     return "seguir";
+  }
+
+  private async trazerBaseParaABranchDaDemanda(
+    endereco: Endereco,
+    projeto: ProjetoConduzido,
+    devolverParaEspera: () => void,
+  ): Promise<void> {
+    const { banco, relogio } = this.deps;
+    const { demanda_id } = endereco;
+    let atualizacao;
+    try {
+      ({ atualizacao } = await this.deps.repositorio.prepararEspaco(
+        projeto,
+        espacoDaDemanda(projeto, demanda_id, raizDo(banco)),
+        this.logDoEncerramento(demanda_id),
+        { atualizarComBase: true },
+      ));
+    } catch (erro) {
+      devolverParaEspera();
+      await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+      throw erro;
+    }
+    const resultado = existe(
+      atualizacao,
+      `a atualização da demanda ${demanda_id} com a base não devolveu resultado`,
+      "confira o repositório do projeto",
+    );
+    if (resultado.status === "conflito") {
+      registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
+    } else if (resultado.status === "atualizada") {
+      const sha = existe(
+        resultado.commitDoMerge,
+        `a atualização da demanda ${demanda_id} não informou o commit do merge`,
+        "confira a branch da demanda",
+      );
+      registrarBaseAtualizadaDoEncerramento(banco, demanda_id, { demanda_id, sha }, FABRIQUINHA, relogio);
+    } else {
+      devolverParaEspera();
+      await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+    }
   }
 
   private async limpar(endereco: Endereco): Promise<ResultadoDoPasso> {

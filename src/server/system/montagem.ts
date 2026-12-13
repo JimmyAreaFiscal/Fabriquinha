@@ -147,7 +147,7 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
   // Síncrono até a reserva: a recusa do Despacho volta como motivo, o erro de regra vira rejeição e a etapa segue em segundo plano.
   function executarAgoraDaDemanda(ref: { demanda_id: string; ticket_id: number }): Promise<MotivoDeRecusa | undefined> {
     try {
-      return Promise.resolve(cicloDeVida.executarAgora(ref));
+      return Promise.resolve(cicloDeVida.executarAgora(ref)).then((recusa) => recusa ?? undefined);
     } catch (error_) {
       const erro = error_ as Error; // os comandos e a persistência só lançam Error (F1 §7)
       return Promise.reject(erro);

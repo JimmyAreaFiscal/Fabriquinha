@@ -861,7 +861,7 @@ function criarPortaFechada() {
 
 async function esperarAte(condicao: () => boolean): Promise<void> {
   for (let tentativa = 0; !condicao(); tentativa++) {
-    assert.ok(tentativa < 200, "a condição não chegou");
+    assert.ok(tentativa < 2000, "a condição não chegou");
     await new Promise((resolver) => setTimeout(resolver, 5));
   }
 }

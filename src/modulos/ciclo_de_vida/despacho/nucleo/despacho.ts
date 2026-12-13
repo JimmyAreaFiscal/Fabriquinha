@@ -80,6 +80,13 @@ type Recusar = (ticket: TicketDemanda, motivoDaRecusa: MotivoDeRecusa) => void;
 
 const enderecoDoTicket = (t: TicketDemanda): Endereco => Endereco.doTicket(t.demanda_id, t.ticket_id);
 
+/**
+ * O "Executar agora" do Auditor fura a espera do merge humano (é o "Atualizar" do PR final) e a recusa do limite quando
+ * ainda há vaga; qualquer outro motivo o impede.
+ */
+export const recusaImpedeExecutarAgora = (recusa: MotivoDeRecusa): boolean =>
+  recusa.tipo !== "aguarda_acao_externa" && !(recusa.tipo === "limite_de_paralelismo" && recusa.em_uso < recusa.limite);
+
 /** `recusas` é indexado pela instância de `Endereco`; quem procura um item usa esta busca pelo endereço público. */
 export const motivoDeRecusaDoItem = (
   recusas: ReadonlyMap<Endereco, MotivoDeRecusa>,
