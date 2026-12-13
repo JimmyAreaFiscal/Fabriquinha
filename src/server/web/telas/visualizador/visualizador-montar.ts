@@ -4,7 +4,7 @@
  */
 import { medirArtefato } from "../../compartilhado/medicao.ts";
 import { elemento } from "../../dom.ts";
-import { pedidoDoVisualizador, visualizador } from "./visualizador.ts";
+import { mensagemDaFalhaDoAnexo, pedidoDoVisualizador, visualizador } from "./visualizador.ts";
 
 const NAO_ENCONTRADO =
   '<div class="cabeca-pagina"><h1>Anexo não encontrado</h1></div><p class="muted">Este endereço não aponta um vídeo ou texto de uma demanda. <a class="link" href="/home">Ir para o Início</a></p>';
@@ -35,7 +35,7 @@ export async function montarVisualizador(
     return;
   }
   const resposta = await fetch(link, { signal });
-  if (!resposta.ok) throw new Error(`Não foi possível abrir o anexo (${String(resposta.status)})`);
+  if (!resposta.ok) throw new Error(await mensagemDaFalhaDoAnexo(resposta));
   elemento("[data-texto]", HTMLElement).textContent = await resposta.text();
   let fimGravado = false;
   const conferirFim = (): void => {

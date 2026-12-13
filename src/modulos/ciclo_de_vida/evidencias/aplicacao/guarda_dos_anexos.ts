@@ -1,4 +1,4 @@
-// A guarda dos anexos de uma evidência (F3 §5, passos 4 e 6): origem, classe e limite de cada arquivo, e a guarda.
+/** A guarda dos anexos de uma evidência (F3 §5, passos 4 e 6): origem, classe e limite de cada arquivo, e a guarda. */
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, openSync, readlinkSync, readSync, realpathSync } from "node:fs";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
@@ -17,6 +17,7 @@ export interface ArquivoEvidencia {
 
 const MiB = 1024 * 1024;
 const mib = (bytes: number) => `${(bytes / MiB).toFixed(1)} MiB`;
+const CLASSES_COMPRIMIDAS: ReadonlySet<Classe> = new Set(["texto", "html"]);
 const MAIOR = Math.max(...Object.values(LIMITE));
 
 /** F3 §3.1: assinaturas dos formatos binários aceitos. */
@@ -89,7 +90,7 @@ function origemReal(raiz: string): string {
   try {
     return realpathSync(raiz);
   } catch {
-    return raiz; // a origem ainda não existe (por exemplo, sem diretório de saída): vale o nome dado
+    return raiz;
   }
 }
 
@@ -119,16 +120,12 @@ function abrir(caminho: string, origens: Origens, abrirEm: string = caminho): nu
     throw error_;
   }
   try {
-    // O kernel dá o caminho do inode aberto, sem link algum. `realpath` aqui reabriria pelo nome e voltaria a
-    // corrida. Se o arquivo foi trocado depois da abertura, vem com " (deleted)": é o último lugar dele, e o
-    // conteúdo é o que estava lá.
     const alvo = readlinkSync(`/proc/self/fd/${String(fd)}`);
     if (![origens.worktree, origens.saida].some((raiz) => dentro(origemReal(raiz), alvo))) {
       throw new ErroDeRegra(`${caminho} está fora ${origens.fora}`, `copie-o para ${origens.copie}`);
     }
     const estado = fstatSync(fd);
     if (!estado.isFile()) throw new ErroDeRegra(`${caminho} não é um arquivo regular`, "anexe um arquivo comum");
-    // Recusa cedo o que nenhuma classe aceita, sem copiar; o limite de cada classe é conferido na cópia.
     if (estado.size > MAIOR) {
       throw new ErroDeRegra(
         `${caminho} tem ${mib(estado.size)}, e nenhum anexo passa de ${mib(MAIOR)}`,
@@ -153,7 +150,6 @@ interface AnexoAAbrir {
 function sha256Do(fd: number, bytes: number): string {
   const hash = createHash("sha256");
   const bloco = Buffer.alloc(MiB);
-  // `fd` é a cópia privada, com exatamente `bytes` bytes: a leitura nunca volta vazia antes do fim.
   for (let lidos = 0; lidos < bytes;) {
     const n = readSync(fd, bloco, 0, Math.min(MiB, bytes - lidos), lidos);
     hash.update(bloco.subarray(0, n));
@@ -203,10 +199,9 @@ function guardarAbertos(
           );
         }
         classes.push(classe);
-        return { nome, mime };
+        return { nome, mime, comprimir: CLASSES_COMPRIMIDAS.has(classe) };
       },
       MAIOR,
-      // A regra do conjunto, depois de classificar o último e antes de guardar qualquer um.
       () => {
         const exigida = regra.temClasse;
         if (exigida && !classes.some((c) => exigida.classes.includes(c))) {
@@ -281,7 +276,6 @@ export function guardarAnexosEnviados(
     if (!isAbsolute(caminho)) {
       throw new ErroDeRegra(`${caminho} não é um caminho absoluto`, "informe o caminho completo do arquivo");
     }
-    // O `open` lança TypeError (500) para byte nulo.
     if (caminho.includes("\0")) {
       throw new ErroDeRegra(`${JSON.stringify(caminho)} tem byte nulo no caminho`, "informe o caminho real do arquivo");
     }
