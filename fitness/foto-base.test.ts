@@ -59,6 +59,10 @@ const MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA =
   "I-322: a revisar_demanda recebe a matriz de fitness rodada na worktree da demanda, e matriz com falha impede aprovar";
 const SECAO_MATRIZ_SEM_LINHAS =
   "## Matriz de fitness functions\n\nA Fabriquinha rodou cada fitness function na worktree antes desta execução:\n\n(nenhuma)\n\nOs logs, em arquivos que você lê:\n\n(nenhum)\n\n";
+const MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS =
+  "I-371: a revisar_demanda recebe a seção das revisões integrais anteriores com o modo da revisão";
+const SECAO_PRIMEIRA_REVISAO_INTEGRAL =
+  "## Revisões integrais anteriores\n\nModo desta revisão: **completo** (primeira revisão integral da demanda). A Fabriquinha decidiu o modo antes desta execução; você não o muda.\nCommit revisado agora: `(não registrado)`.\nNão há revisão integral anterior: revise a demanda inteira, como o modo da etapa descreve.\n\n";
 const PASSO_4_DO_PLANEJAR =
   "4. Monte o plano: rodadas com os critérios que cada uma atende, tickets de implementação com dependências e caminhos.\n";
 const PERMISSAO_DO_IMPLEMENTAR =
@@ -352,6 +356,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: `${SECAO_MATRIZ_SEM_LINHAS}${SECAO_VERIFICACOES_JA_FEITAS}`,
     motivo: MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA,
   },
+  {
+    arquivo: "prompts/revisar_demanda.txt",
+    de: SECAO_MATRIZ_SEM_LINHAS,
+    para: `${SECAO_PRIMEIRA_REVISAO_INTEGRAL}${SECAO_MATRIZ_SEM_LINHAS}`,
+    motivo: MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS,
+  },
   ...emPromptETexto("revisar_demanda").map((arquivo) => ({
     arquivo,
     de: ", o plano e o resultado de cada rodada.\n2. Confira",
@@ -363,6 +373,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     de: "A Fabriquinha não produz evidência nesta etapa.\n\n",
     para: "A Fabriquinha produz:\n\n- `matriz_fitness`\n\n",
     motivo: MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA,
+  },
+  {
+    arquivo: "prompts/revisar_demanda.txt",
+    de: "- `matriz_fitness`\n\n",
+    para: "- `arquivos_alterados` (opcional)\n- `matriz_fitness`\n\n",
+    motivo: MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS,
   },
   ...(
     [
