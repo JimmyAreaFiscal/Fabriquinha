@@ -1,0 +1,254 @@
+.mesa {
+  --ceu-fundo: #07080a;
+  --ceu-halo: #11131a;
+  --ceu-borda: #15171b;
+  --ceu-cintilar: #c4c7ce;
+  --ceu-estrela: #c9d0ff;
+  --ceu-brilho-da-estrela: rgb(124 140 255 / 0.75);
+  --ceu-rastro: #c4c7ce;
+  --ceu-linha-do-rastro: rgb(196 199 206 / 0.22);
+  --ceu-agente: rgb(124 140 255 / 0.45);
+  --ceu-rotulo: #c4c7ce;
+  --ceu-eixo: #6e727b;
+  --ceu-eixo-gate: #c79a45;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  line-height: normal;
+}
+[data-theme="light"] .mesa {
+  --ceu-fundo: #f3f4f8;
+  --ceu-halo: #ffffff;
+  --ceu-borda: var(--borda);
+  --ceu-cintilar: #9aa0ad;
+  --ceu-estrela: #4f5bd5;
+  --ceu-brilho-da-estrela: rgb(79 91 213 / 0.45);
+  --ceu-rastro: #656973;
+  --ceu-linha-do-rastro: rgb(60 64 72 / 0.25);
+  --ceu-agente: rgb(79 91 213 / 0.45);
+  --ceu-rotulo: #3b3e45;
+  --ceu-eixo: #656973;
+  --ceu-eixo-gate: #8a5a00;
+}
+.mesa-cabeca {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+.mesa-titulo p {
+  margin: 2px 0 0;
+}
+.mesa-acoes {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+}
+.mesa-resumo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  margin: 0;
+  font-size: var(--fs-ui);
+  color: var(--texto-2);
+}
+.mesa-resumo b {
+  font-weight: var(--w-strong);
+}
+.resumo-agente {
+  color: var(--link);
+}
+.resumo-aguarda {
+  color: var(--aguarda-texto);
+}
+.resumo-entregue {
+  color: var(--ok-texto);
+}
+.mesa-ceu {
+  position: relative;
+  border: 1px solid var(--ceu-borda);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 45% 40%, var(--ceu-halo) 0%, var(--ceu-fundo) 70%);
+}
+.mesa-ceu-rolagem {
+  overflow-x: auto;
+}
+.mesa-ceu svg {
+  display: block;
+  width: 100%;
+  min-width: 880px;
+  height: auto;
+  font-family: var(--font);
+}
+.mesa-vazia {
+  position: absolute;
+  inset: 40% 0 auto;
+  margin: 0;
+  text-align: center;
+}
+.ceu-fundo circle {
+  fill: var(--ceu-cintilar);
+  animation: ceu-cintilar 4s ease-in-out infinite;
+}
+.eixo-rotulo {
+  font-size: 10px;
+  fill: var(--ceu-eixo);
+  text-anchor: middle;
+}
+.eixo-gate {
+  fill: var(--ceu-eixo-gate);
+}
+.eixo-entregues {
+  fill: var(--ok-texto);
+}
+.linha-rastro {
+  stroke: var(--ceu-linha-do-rastro);
+  stroke-width: 1;
+}
+.linha-agente {
+  stroke: var(--ceu-agente);
+  stroke-width: 1;
+}
+.linha-voce {
+  stroke: var(--aguarda);
+  stroke-width: 1;
+}
+.linha-bloqueio {
+  stroke: var(--perigo);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  opacity: 0.6;
+}
+.linha-entrega {
+  stroke: var(--ok);
+  stroke-width: 1;
+  stroke-opacity: 0.35;
+}
+.ponto-rastro {
+  fill: var(--ceu-rastro);
+}
+.ponto-entrega {
+  fill: var(--ok);
+  filter: drop-shadow(0 0 3px var(--ok));
+}
+.polo circle {
+  fill: var(--ceu-fundo);
+  stroke: var(--ceu-agente);
+  stroke-width: 2;
+}
+.polo text {
+  font-size: 12px;
+  fill: var(--ceu-eixo);
+  text-anchor: middle;
+}
+.polo-etapa circle {
+  stroke: var(--acento);
+  filter: drop-shadow(0 0 5px var(--ceu-brilho-da-estrela));
+}
+.polo-etapa text {
+  fill: var(--link);
+}
+.polo-voce circle {
+  stroke: var(--ceu-eixo);
+}
+.polo-voce.polo-ativo circle {
+  stroke: var(--aguarda);
+  filter: drop-shadow(0 0 6px var(--aguarda));
+}
+.polo-voce.polo-ativo text {
+  fill: var(--aguarda-texto);
+}
+.estrela {
+  cursor: pointer;
+}
+.estrela circle {
+  fill: var(--ceu-estrela);
+  filter: drop-shadow(0 0 5px var(--ceu-brilho-da-estrela));
+}
+.estrela text {
+  font-size: 12px;
+  fill: var(--ceu-rotulo);
+}
+.estrela:hover text,
+.estrela:focus-visible text {
+  fill: var(--texto);
+  text-decoration: underline;
+}
+.estrela:focus-visible {
+  outline: none;
+}
+.estrela:focus-visible circle {
+  stroke: var(--texto);
+  stroke-width: 2;
+}
+.estrela-aguarda circle {
+  fill: var(--aguarda);
+  animation: estrela-pulsar 1.8s ease-in-out infinite;
+}
+.mesa-agora {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--borda);
+  border-radius: var(--r-md);
+  background: var(--painel);
+  font-size: var(--fs-sm);
+  overflow: hidden;
+}
+.mesa-agora-ponto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.mesa-agora ul {
+  display: flex;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.evento-andou {
+  color: var(--texto-2);
+}
+.evento-aguarda {
+  color: var(--aguarda-texto);
+}
+.evento-entregue {
+  color: var(--ok-texto);
+}
+@keyframes ceu-cintilar {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+@keyframes estrela-pulsar {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 3px var(--aguarda));
+  }
+  50% {
+    filter: drop-shadow(0 0 10px var(--aguarda));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ceu-fundo circle,
+  .estrela-aguarda circle {
+    animation: none;
+  }
+}
+@media (max-width: 760px) {
+  .mesa-agora ul {
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--s-2) 0;
+    white-space: normal;
+  }
+}

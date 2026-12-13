@@ -18,7 +18,7 @@ const itensMarcados = (html: string): string[] =>
     (capturasDoLink) => capturasDoLink[1] ?? "",
   );
 
-test("o menu tem a marca, o Para você, os grupos e a Configuração, sem Demandas", () => {
+test("o menu tem a marca, o Para você, a Mesa de Trabalho logo abaixo, os grupos e a Configuração, sem Demandas", () => {
   const html = menuLateral(estado({ projetos: ["aira-backend", "fabriquinha"] }));
   assert.match(html, /^<nav aria-label="Páginas">/);
   assert.match(
@@ -29,6 +29,7 @@ test("o menu tem a marca, o Para você, os grupos e a Configuração, sem Demand
     [...html.matchAll(/<a class="menu-item[^"]*" href="([^"]+)"/g)].map((capturasDoLink) => capturasDoLink[1]),
     [
       "/home",
+      "/mesa",
       "/projects/aira-backend",
       "/projects/fabriquinha",
       "/personas",
@@ -66,6 +67,7 @@ test("o item da página atual fica marcado: a demanda no Para você, o projeto a
   const projetos = ["loja", "outra"];
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "inicio" }))), ["/home"]);
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "demanda" }))), ["/home"]);
+  assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "mesa" }))), ["/mesa"]);
   for (const pagina of ["projeto", "heatmap", "sdlc", "demandas"] as const) {
     assert.deepEqual(itensMarcados(menuLateral(estado({ pagina, projetoAtual: "loja", projetos }))), [
       "/projects/loja",

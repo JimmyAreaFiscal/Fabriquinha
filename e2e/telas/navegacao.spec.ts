@@ -47,7 +47,7 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
   expect(await page.evaluate(() => "semRecarregar" in window)).toBe(true);
 });
 
-test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas, abre cada página sem erro no console, a 1440 e 375 px", async ({
+test("/, /entrar e /demandas levam a /home; o menu com Para você e a Mesa de Trabalho, sem Demandas, abre cada página sem erro no console, a 1440 e 375 px", async ({
   page,
   fabriquinha,
 }, info: TestInfo) => {
@@ -65,6 +65,7 @@ test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas,
   const nav = page.getByRole("navigation", { name: "Páginas" });
   await expect(nav.getByRole("link")).toHaveText([
     "Para você",
+    "Mesa de Trabalho",
     "Personas",
     "Skills",
     "Métricas",
@@ -80,6 +81,7 @@ test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas,
     await page.setViewportSize({ width: largura, height: 900 });
     for (const rotuloDoMenu of [
       "Para você",
+      "Mesa de Trabalho",
       "Métricas",
       "Histórico",
       "Ambientes",

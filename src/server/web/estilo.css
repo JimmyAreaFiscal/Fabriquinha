@@ -6,6 +6,7 @@
 @import url("telas/heatmap/heatmap.css") layer(telas);
 @import url("telas/historico/historico.css") layer(telas);
 @import url("telas/inicio/inicio.css") layer(telas);
+@import url("telas/mesa/mesa.css") layer(telas);
 @import url("telas/metricas/metricas.css") layer(telas);
 @import url("telas/personas/personas.css") layer(telas);
 @import url("telas/projeto/projeto.css") layer(telas);

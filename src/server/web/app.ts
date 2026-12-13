@@ -23,6 +23,7 @@ import { montarDemanda, montarDemandas } from "./telas/demandas/demandas-montar.
 import { montarHeatmap } from "./telas/heatmap/heatmap-montar.ts";
 import { montarHistorico } from "./telas/historico/historico-montar.ts";
 import { montarInicio } from "./telas/inicio/inicio-montar.ts";
+import { montarMesa } from "./telas/mesa/mesa-montar.ts";
 import { montarMetricas } from "./telas/metricas/metricas-montar.ts";
 import { montarPersona, montarPersonas } from "./telas/personas/personas-montar.ts";
 import { montarProjeto } from "./telas/projeto/projeto-montar.ts";
@@ -42,6 +43,7 @@ const MONTAR: Record<Pagina, Montar> = {
   inicio: async (main, params, sinal) => {
     desenharOQueAguarda(await montarInicio(main, params, sinal));
   },
+  mesa: montarMesa,
   projeto: montarProjeto,
   heatmap: montarHeatmap,
   metricas: montarMetricas,
@@ -175,7 +177,7 @@ caixa.addEventListener("click", (evento) => {
 });
 
 /** As páginas que se redesenham sozinhas (F7 §4.4). */
-const ATUALIZAM: ReadonlySet<Pagina> = new Set(["inicio", "demandas", "projeto", "ambientes"]);
+const ATUALIZAM: ReadonlySet<Pagina> = new Set(["inicio", "mesa", "demandas", "projeto", "ambientes"]);
 
 /** A cada 5 s com a aba visível, e ao voltar a ela: o contador do menu e a página, se ela se atualiza. */
 function atualizar(): void {
