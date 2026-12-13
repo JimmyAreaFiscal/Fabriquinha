@@ -1,7 +1,3 @@
-// Projeto (F7 §4.4): /projects abre o primeiro projeto e depois o último visto; a aba Demandas tem os cards do mês e a
-// lista das demandas do projeto, com a linha do tempo dos estados, as rodadas da execução, a gaveta de tickets, os
-// filtros lembrados e o Arquivar concluídas; o heatmap e a Configuração SDLC abrem; prints a 1440 e 375 px sem
-// rolagem horizontal.
 import type { TestInfo } from "@playwright/test";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { semearDemandaConcluida, semearDemandaOciosa, semearDemandas } from "../demandas-apoio.ts";
@@ -21,7 +17,8 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   });
   pagina.on("pageerror", (e) => erros.push(e.message));
 
-  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "Projetos" }).click();
+  await pagina.reload();
+  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "loja" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
@@ -29,7 +26,6 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   const contagem = pagina.locator(".contagem");
   await expect(contagem).toHaveText("3 em andamento · 1 concluída · 0 arquivadas · 0 canceladas");
 
-  // As em andamento, das mais novas às mais antigas, cada uma com o estado atual na linha do tempo.
   const linhas = pagina.locator(".pista-item");
   await expect(linhas.locator(".titulo")).toHaveText(["Demanda I-208", "Demanda I-207", "Demanda I-206"]);
   const i208 = pagina.locator('[data-demanda="I-208"]');
@@ -41,7 +37,6 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   await expect(i207).toHaveClass(/falha/);
   await expect(i207.locator(".bloqueia")).toHaveText("bloqueada por I-206");
 
-  // Na execução, uma sub-linha por rodada com o estado dela e o PR.
   const i206 = pagina.locator('[data-demanda="I-206"]');
   const rodadas = i206.locator(".pista-rodada");
   await expect(rodadas).toHaveCount(2);
@@ -51,7 +46,6 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   await expect(rodadas.nth(1).locator('[aria-current="step"]')).toHaveText("Desenvolvimento");
   await expect(rodadas.nth(1).getByRole("list")).toHaveClass(/rodando/);
 
-  // A gaveta: aberta porque aguarda o PR; o clique na linha a fecha e o ▼ a abre de novo.
   const tickets = i206.locator(".gaveta tr");
   await expect(tickets).toHaveCount(3);
   await expect(tickets.nth(2)).toContainText("implementação");
@@ -70,7 +64,6 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
-  // Mostrar concluídas traz a I-217 e fica lembrado ao voltar à página.
   await pagina.getByLabel("Mostrar concluídas").check();
   await expect(linhas).toHaveCount(4);
   await expect(pagina.locator('[data-demanda="I-217"]')).toContainText(/concluída em \d\d\/\d\d/);
@@ -78,7 +71,6 @@ test("a aba Demandas: a lista com as rodadas, a gaveta, os filtros lembrados e o
   await expect(pagina.getByLabel("Mostrar concluídas")).toBeChecked();
   await expect(linhas).toHaveCount(4);
 
-  // Arquivar concluídas confirma, tira a I-217 da lista, e ela volta com Mostrar arquivadas.
   await pagina.getByRole("button", { name: "Arquivar concluídas" }).click();
   const caixa = pagina.getByRole("dialog", { name: "Arquivar concluídas" });
   await expect(caixa).toContainText(
@@ -106,13 +98,11 @@ test("ticket sem título mostra a etapa, Ajustes do PR que não houve não quebr
   await expect(i206.locator(".gaveta .titulo-cel")).toHaveText(["Implementar", "Encerrar a rodada", "Implementar"]);
   await expect(pagina.locator("main")).not.toContainText("sem título");
 
-  // A R1 aguarda o PR: Ajustes do PR ainda pode vir, fica pendente. A I-217 concluiu sem ele: a linha passa contínua.
   const ajustes = (linha: string) => pagina.getByRole("list", { name: linha }).getByRole("listitem").nth(8);
   await expect(ajustes("Fases da rodada I-206.R1")).toHaveClass("passo");
   await pagina.getByLabel("Mostrar concluídas").check();
   await expect(ajustes("Fases da demanda I-217")).toHaveClass("passo pulada");
 
-  // Sem recarregar: a demanda nova aparece no próximo redesenho, a cada 5 s.
   const linhas = pagina.locator(".pista-item");
   await expect(linhas).toHaveCount(4);
   semearDemandaOciosa(fabriquinha.raiz);
@@ -142,15 +132,16 @@ test("/projects volta ao último visto; o heatmap e a Configuração SDLC abrem"
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('site', '/nao/existe/site', 'main', 'github', 'site')`);
   banco.close();
-  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "Projetos" }).click();
-  // A URL muda na hora, mas a página do projeto só se desenha (e o último visto só é lembrado) depois das respostas da
-  // API: o seletor com o projeto, que o Início não tem, é o sinal de que ela está pronta.
+  await pagina.goto(`${fabriquinha.base}/projects`);
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
   await expect(pagina.getByLabel("Projeto", { exact: true })).toHaveValue("loja");
+  await expect(pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "loja" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(pagina.getByRole("button", { name: /Registrar necessidade/ })).toHaveCount(0);
   await expect(pagina.locator(".vazio")).toHaveText("Nenhuma demanda.");
 
-  // O seletor troca de projeto, e /projects volta ao último visto.
   await pagina.getByLabel("Projeto", { exact: true }).selectOption("site");
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/site`);
   await expect(pagina.getByRole("link", { name: "Configuração SDLC", exact: true })).toHaveAttribute(
@@ -161,8 +152,6 @@ test("/projects volta ao último visto; o heatmap e a Configuração SDLC abrem"
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/site`);
   await pagina.getByLabel("Projeto", { exact: true }).selectOption("loja");
 
-  // A Configuração SDLC do projeto abre pelo link ao lado do seletor; até a página nova se desenhar, o link ainda aponta
-  // para o projeto anterior.
   await expect(pagina.getByRole("link", { name: "Configuração SDLC", exact: true })).toHaveAttribute(
     "href",
     "/projects/loja/sdlc",

@@ -76,6 +76,7 @@ const TIPOS: Record<string, string> = {
   ".tsx": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".woff2": "font/woff2",
+  ".svg": "image/svg+xml",
 };
 
 const ESTATICOS = new Map([

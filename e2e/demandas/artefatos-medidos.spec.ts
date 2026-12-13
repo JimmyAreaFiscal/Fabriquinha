@@ -403,7 +403,7 @@ test("CA-13: baixar o HTML da caixa entrega o arquivo original, com o mesmo SHA-
 
   const [download] = await Promise.all([
     pagina.waitForEvent("download"),
-    pagina.locator("dialog[open]").getByRole("link", { name: "baixar" }).click(),
+    pagina.locator("dialog[open]").getByRole("link", { name: "Baixar" }).click(),
   ]);
   expect(
     createHash("sha256")

@@ -14,6 +14,9 @@ export const PAGINAS_VISITAVEIS = [
   "ambientes",
   "chat",
   "configuracao",
+  "personas",
+  "persona",
+  "skills",
   "visualizador",
 ] as const;
 /** @testes os consumidores entram nos tickets seguintes */

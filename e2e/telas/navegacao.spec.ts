@@ -1,8 +1,6 @@
-// Entrada pelo link de `web.url` e navegação entre as páginas (F7 §4.1, §4.4, §7): a página inicial é o Início, em
-// /home, e o menu não tem Demandas nem Auditoria.
 import type { TestInfo } from "@playwright/test";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
-import { expect, fotografar, test } from "../apoio.ts";
+import { expect, fotografar, projeto, test } from "../apoio.ts";
 
 const SESSAO = "0b7c5a52-3f0e-4c1e-9d3a-6f1f2b9e8a10";
 
@@ -14,23 +12,22 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
   await expect(page).toHaveURL(`${fabriquinha.base}/home`);
   await expect(page).toHaveTitle("Início · Fabriquinha");
   const nav = page.getByRole("navigation", { name: "Páginas" });
-  await expect(nav.getByRole("link", { name: "Início" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Para você" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início");
-  // O Início desenhado com o que a API respondeu: o navegador entrou, e não há aviso.
   await expect(page.getByText("Nada aguarda você agora.")).toBeVisible();
   await expect(page.getByRole("alert")).toBeHidden();
 
-  // Uma marca na janela some se a página recarregar.
   await page.evaluate(() => {
     Object.assign(window, { semRecarregar: true });
   });
   const paginas = [
-    ["Projetos", "/projects", "Projetos"],
+    ["Personas", "/personas", "Personas"],
+    ["Skills", "/skills", "Skills"],
     ["Métricas", "/metrics", "Métricas"],
     ["Histórico", "/history", "Histórico"],
     ["Ambientes", "/ambientes", "Ambientes"],
     ["Configuração", "/config", "Configuração"],
-    ["Início", "/home", "Início"],
+    ["Para você", "/home", "Início"],
   ] as const;
   for (const [item, caminho, titulo] of paginas) {
     await nav.getByRole("link", { name: item }).click();
@@ -42,7 +39,6 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
   }
   expect(await page.evaluate(() => "semRecarregar" in window)).toBe(true);
 
-  // Voltar e avançar do navegador trocam a página pelo caminho.
   await page.goBack();
   await expect(page).toHaveURL(`${fabriquinha.base}/config`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Configuração");
@@ -51,7 +47,7 @@ test("entra pelo link de web.url e navega entre as páginas pela navegação fix
   expect(await page.evaluate(() => "semRecarregar" in window)).toBe(true);
 });
 
-test("/, /entrar e /demandas levam a /home; o menu com Início, sem Demandas, abre cada página sem erro no console, a 1440 e 375 px", async ({
+test("/, /entrar e /demandas levam a /home; o menu com Para você, sem Demandas, abre cada página sem erro no console, a 1440 e 375 px", async ({
   page,
   fabriquinha,
 }, info: TestInfo) => {
@@ -68,29 +64,27 @@ test("/, /entrar e /demandas levam a /home; o menu com Início, sem Demandas, ab
   await expect(page).toHaveURL(`${fabriquinha.base}/home`);
   const nav = page.getByRole("navigation", { name: "Páginas" });
   await expect(nav.getByRole("link")).toHaveText([
-    "Início",
-    "Projetos",
+    "Para você",
+    "Personas",
+    "Skills",
     "Métricas",
     "Histórico",
     "Ambientes",
-    "Skills",
-    "Personas",
     "Configuração",
   ]);
-  // A Simulação e a Avaliação saíram (ticket 02): os endereços delas não são de nenhuma página.
   for (const caminho of ["/simulation", "/simulation/loja", "/evaluations", "/evaluations/a"]) {
     await page.goto(`${fabriquinha.base}${caminho}`);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Página não encontrada");
   }
   for (const largura of [1440, 375]) {
     await page.setViewportSize({ width: largura, height: 900 });
-    for (const item of ["Início", "Métricas", "Histórico", "Ambientes", "Projetos", "Skills", "Configuração"]) {
+    for (const item of ["Para você", "Métricas", "Histórico", "Ambientes", "Personas", "Skills", "Configuração"]) {
       await nav.getByRole("link", { name: item }).click();
       await expect(nav.getByRole("link", { name: item })).toHaveAttribute("aria-current", "page");
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), item).toBe(true);
     }
-    await nav.getByRole("link", { name: "Início" }).click();
+    await nav.getByRole("link", { name: "Para você" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Início");
     await fotografar(page, info, `navegacao-inicio-${String(largura)}`);
   }
@@ -103,7 +97,6 @@ test("os links são de verdade: qualquer página abre direto numa aba nova", asy
   await expect(aba.getByRole("heading", { level: 1 })).toHaveText("Métricas");
   await expect(aba.getByRole("link", { name: "Métricas" })).toHaveAttribute("aria-current", "page");
 
-  // Sessão que não existe: o chat abre e o aviso diz o que o servidor respondeu.
   await aba.goto(`${fabriquinha.base}/sessions/${SESSAO}`);
   await expect(aba).toHaveTitle("Chat · Fabriquinha");
   await expect(aba.getByRole("alert")).toHaveText(`a sessão ${SESSAO} não existe (confira o endereço do chat)`);
@@ -112,7 +105,6 @@ test("os links são de verdade: qualquer página abre direto numa aba nova", asy
   await aba.goto(`${fabriquinha.base}/`);
   await expect(aba).toHaveURL(`${fabriquinha.base}/home`);
 
-  // As páginas do fluxo legado saíram: a página da demanda antiga e a Auditoria não existem mais.
   for (const legado of ["/nada/aqui", "/projects/loja/issues/I-1", "/audits/abc"]) {
     await aba.goto(`${fabriquinha.base}${legado}`);
     await expect(aba.getByRole("heading", { level: 1 })).toHaveText("Página não encontrada");
@@ -152,7 +144,7 @@ test("o Início da navegação conta o que aguarda o Auditor nas demandas em and
   pagina,
   fabriquinha,
 }) => {
-  const inicio = pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: /^Início/ });
+  const inicio = pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: /^Para você/ });
   await expect(inicio.locator(".contador")).toHaveCount(0);
   sessaoDeDemandaAguardando(fabriquinha.raiz);
   await pagina.getByRole("link", { name: "Métricas", exact: true }).click();
@@ -168,10 +160,9 @@ test("o contador do menu tem rota própria, e o Início faz uma única chamada p
   pagina.on("request", (pedido) => pedidos.push(new URL(pedido.url()).pathname));
   const quantos = (caminho: string) => pedidos.filter((p) => p === caminho).length;
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
-  const contador = nav.getByRole("link", { name: /^Início/ }).locator(".contador");
+  const contador = nav.getByRole("link", { name: /^Para você/ }).locator(".contador");
   sessaoDeDemandaAguardando(fabriquinha.raiz);
 
-  // Fora do Início, o menu conta pela rota leve, sem pedir o Início, ao abrir a página e a cada atualização (5 s).
   await nav.getByRole("link", { name: "Métricas", exact: true }).click();
   await expect(contador).toHaveText("1");
   await fotografar(pagina, info, "menu-com-contador-1440");
@@ -179,13 +170,11 @@ test("o contador do menu tem rota própria, e o Início faz uma única chamada p
   await pagina.waitForResponse("**/api/pendencias/quantidade");
   expect([quantos("/api/inicio"), quantos("/api/pendencias/quantidade")]).toEqual([0, 1]);
 
-  // No Início, o menu reaproveita a resposta que a tela pediu: uma chamada ao abrir (a atualização seguinte está a 5 s)...
   pedidos.length = 0;
-  await nav.getByRole("link", { name: "Início" }).click();
+  await nav.getByRole("link", { name: "Para você" }).click();
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
   await expect(contador).toHaveText("1");
   expect([quantos("/api/inicio"), quantos("/api/pendencias/quantidade")]).toEqual([1, 0]);
-  // ... e uma a cada atualização.
   pedidos.length = 0;
   await pagina.waitForResponse("**/api/inicio");
   await expect(contador).toHaveText("1");
@@ -198,7 +187,7 @@ test("só o chat baixa o componente React da conversa", async ({ pagina, fabriqu
   const conversa = "/static/telas/chat/chat-conversa.tsx";
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   for (const [item, titulo] of [
-    ["Início", "Início"],
+    ["Para você", "Início"],
     ["Histórico", "Histórico"],
     ["Configuração", "Configuração"],
   ] as const) {
@@ -218,7 +207,6 @@ test("sem entrar, a página abre e o aviso manda rodar fabriquinha abrir", async
   await expect(page).toHaveTitle("Métricas · Fabriquinha");
   await expect(page.getByRole("alert")).toHaveText("o navegador não entrou nesta Fabriquinha (rode fabriquinha abrir)");
 
-  // Um link velho, de antes de reiniciar o serviço, também não entra.
   await page.goto(`${fabriquinha.base}/entrar?token=antigo`);
   await expect(page).toHaveURL(`${fabriquinha.base}/home`);
   await expect(page.getByRole("alert")).toContainText("rode fabriquinha abrir");
@@ -231,7 +219,6 @@ test("sem entrar, a página abre e o aviso manda rodar fabriquinha abrir", async
 test("a caixa abre sobre a página e fecha com Esc, com o ✕ e clicando fora", async ({ pagina }) => {
   const abrirCaixa = () =>
     pagina.evaluate(async () => {
-      // O módulo é o mesmo que o app.ts carregou: o navegador guarda um por endereço.
       const modulo = "/static/dom.ts";
       const dom = (await import(modulo)) as typeof import("../../src/server/web/dom.ts");
       dom.abrirCaixa({
@@ -246,8 +233,8 @@ test("a caixa abre sobre a página e fecha com Esc, com o ✕ e clicando fora", 
   await abrirCaixa();
   await expect(caixa).toBeVisible();
   await expect(caixa.getByText("desenho_solucao · desenho · T-109")).toBeVisible();
-  await expect(caixa.getByRole("link", { name: "abrir em nova aba ↗" })).toHaveAttribute("href", "/arquivos/abc");
-  await expect(caixa.getByRole("link", { name: "baixar" })).toBeHidden();
+  await expect(caixa.getByRole("link", { name: "Abrir em nova aba" })).toHaveAttribute("href", "/arquivos/abc");
+  await expect(caixa.getByRole("link", { name: "Baixar" })).toBeHidden();
   await pagina.keyboard.press("Escape");
   await expect(caixa).toBeHidden();
 
@@ -259,4 +246,57 @@ test("a caixa abre sobre a página e fecha com Esc, com o ✕ e clicando fora", 
   await expect(caixa).toBeVisible();
   await pagina.mouse.click(10, 10);
   await expect(caixa).toBeHidden();
+});
+
+test("o menu lista os projetos cadastrados e marca o aberto, também quando /projects escolhe o projeto", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  const nav = pagina.getByRole("navigation", { name: "Páginas" });
+  await expect(nav.getByText("Projetos", { exact: true })).toHaveCount(0);
+  projeto(fabriquinha.raiz);
+  await nav.getByRole("link", { name: "Métricas" }).click();
+  const loja = nav.getByRole("link", { name: "loja" });
+  await expect(loja).toHaveAttribute("href", "/projects/loja");
+  await expect(nav.getByText("Projetos", { exact: true })).toBeVisible();
+  await loja.click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
+  await expect(loja).toHaveAttribute("aria-current", "page");
+  await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
+  await nav.getByRole("link", { name: "Histórico" }).click();
+  await expect(loja).not.toHaveAttribute("aria-current", "page");
+  await pagina.goto(`${fabriquinha.base}/projects`);
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/loja`);
+  await expect(loja).toHaveAttribute("aria-current", "page");
+});
+
+test("o botão do tema troca o tema, o ícone, o logo e o favicon, e a escolha vale depois de recarregar", async ({
+  pagina,
+}) => {
+  const html = pagina.locator("html");
+  const botao = pagina.getByRole("button", { name: "Alternar tema claro e escuro" });
+  const favicon = pagina.locator("link[rel=icon]");
+  const logo = pagina.locator(".menu-marca img");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(favicon).toHaveAttribute("href", "/static/marca/fabriquinha-icone-escuro.svg");
+  await expect(logo).toHaveAttribute("src", "/static/marca/fabriquinha-icone-escuro.svg");
+  expect(
+    (await pagina.request.get(new URL("/static/marca/fabriquinha-icone-escuro.svg", pagina.url()).href)).headers()[
+      "content-type"
+    ],
+  ).toBe("image/svg+xml");
+
+  await botao.click();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(botao).toBeFocused();
+  await expect(favicon).toHaveAttribute("href", /\/static\/marca\/fabriquinha-icone-claro\.svg$/);
+  await expect(logo).toHaveAttribute("src", "/static/marca/fabriquinha-icone-claro.svg");
+  await expect(botao.locator('circle[r="4"]')).toHaveCount(1);
+
+  await pagina.reload();
+  await expect(html).toHaveAttribute("data-theme", "light");
+  await expect(favicon).toHaveAttribute("href", "/static/marca/fabriquinha-icone-claro.svg");
+  await botao.click();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await expect(botao.locator('circle[r="4"]')).toHaveCount(0);
 });

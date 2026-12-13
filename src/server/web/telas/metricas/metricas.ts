@@ -312,8 +312,8 @@ function coluna(x: number, y: number, w: number, h: number): string {
 
 /** O mês em foco destacado, os da média num tom e os posteriores apagados. */
 function corDaColuna(i: number, foco: number): string {
-  if (i === foco) return "var(--foco)";
-  return i < foco ? "var(--base)" : "var(--resto)";
+  if (i === foco) return "var(--acento)";
+  return i < foco ? "var(--barra-media)" : "var(--trilho)";
 }
 
 /**
@@ -344,7 +344,7 @@ export function evolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas, la
   let s = `<svg class="barras" viewBox="0 0 ${String(W)} ${String(H)}" role="img" aria-label="Evolução de ${def.nome} por mês">`;
   for (let i = 0; i <= linhas; i++) {
     const yy = f(y(p * i));
-    s += `<line x1="${String(m.l)}" x2="${String(W - m.r)}" y1="${yy}" y2="${yy}" stroke="var(--grade)"/><text x="${String(m.l - 8)}" y="${f(y(p * i) + 4)}" text-anchor="end">${def.eixo(p * i)}</text>`;
+    s += `<line x1="${String(m.l)}" x2="${String(W - m.r)}" y1="${yy}" y2="${yy}" stroke="var(--borda)"/><text x="${String(m.l - 8)}" y="${f(y(p * i) + 4)}" text-anchor="end">${def.eixo(p * i)}</text>`;
   }
   meses.forEach((mes, i) => {
     const x = m.l + banda * i;
@@ -358,14 +358,14 @@ export function evolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas, la
   });
   if (med !== null) {
     const yy = f(y(med));
-    s += `<line x1="${String(m.l)}" x2="${f(m.l + banda * kFoco)}" y1="${yy}" y2="${yy}" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`;
+    s += `<line x1="${String(m.l)}" x2="${f(m.l + banda * kFoco)}" y1="${yy}" y2="${yy}" stroke="var(--texto)" stroke-width="2" stroke-linecap="round"/>`;
     s += `<text class="rot-media" x="${String(m.l + 4)}" y="${f(y(med) - 6)}">média ${def.formato(med)}</text>`;
   }
   const vFoco = valores[kFoco];
   if (vFoco !== null && vFoco !== undefined) {
     s += `<text class="valor" x="${f(m.l + banda * kFoco + banda / 2)}" y="${f(y(vFoco) - 6)}" text-anchor="middle">${def.formato(vFoco)}</text>`;
   }
-  return `${s}<line x1="${String(m.l)}" x2="${String(W - m.r)}" y1="${f(y(0))}" y2="${f(y(0))}" stroke="var(--line)"/></svg>`;
+  return `${s}<line x1="${String(m.l)}" x2="${String(W - m.r)}" y1="${f(y(0))}" y2="${f(y(0))}" stroke="var(--borda)"/></svg>`;
 }
 
 /** Uma linha da dica: a cor da marca, o valor e o nome. */
@@ -381,10 +381,10 @@ export function dica(
   const { anteriores } = recorte(meses, e.foco);
   const m = doPeriodo(meses, mes);
   const v = def.valor(m);
-  const linhas: LinhaDaDica[] = [["var(--foco)", v === null ? "—" : def.formato(v), def.nome.toLowerCase()]];
-  if (def.par) linhas.push(["var(--muted)", qtd(def.par.valor(m)), def.par.nome]);
+  const linhas: LinhaDaDica[] = [["var(--acento)", v === null ? "—" : def.formato(v), def.nome.toLowerCase()]];
+  if (def.par) linhas.push(["var(--mudo)", qtd(def.par.valor(m)), def.par.nome]);
   const med = media(anteriores.map((x) => def.valor(x)));
-  if (m.mes === e.foco && med !== null) linhas.push(["var(--ink)", def.formato(med), "média dos anteriores"]);
+  if (m.mes === e.foco && med !== null) linhas.push(["var(--texto)", def.formato(med), "média dos anteriores"]);
   return { titulo: `${rotuloMes(m.mes)} · ${m.mes === e.foco ? "em foco" : "clique para focar"}`, linhas };
 }
 
@@ -405,7 +405,7 @@ export function tabelaDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetr
 function blocoDaEvolucao(meses: readonly MetricasMes[], e: EstadoDasMetricas): string {
   const def = METRICAS[e.metrica];
   return `<section class="grafico superficie"><div class="grafico-cabeca"><h3>${def.nome}</h3><span class="sub">${rotuloMes(e.de)} a ${rotuloMes(e.ate)}</span>
-    <div class="legenda"><span><i style="background:var(--foco)"></i>mês em foco</span><span><i style="background:var(--base)"></i>meses da média</span><span><i class="linha" style="background:var(--ink)"></i>média</span></div>
+    <div class="legenda"><span><i style="background:var(--acento)"></i>mês em foco</span><span><i style="background:var(--barra-media)"></i>meses da média</span><span><i class="linha" style="background:var(--texto)"></i>média</span></div>
     <button type="button" class="ver" data-tabela>${e.tabela ? "ver gráfico" : "ver tabela"}</button></div>
     <div class="area" data-evolucao>${e.tabela ? tabelaDaEvolucao(meses, e) : ""}</div></section>`;
 }

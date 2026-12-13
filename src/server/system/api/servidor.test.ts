@@ -1,4 +1,3 @@
-// Servidor web do F7 §4.1 e §7 (web) contra o serviço de verdade, numa raiz temporária e numa porta livre.
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -52,7 +51,6 @@ async function pedir(
     corpo,
   }: { metodo?: string; headers?: Record<string, string>; corpo?: string | Buffer } = {},
 ): Promise<Resposta> {
-  // Com o tamanho, como o navegador: sem ele, o cliente do Node manda o corpo do DELETE solto na conexão.
   const tamanho = corpo === undefined ? {} : { "content-length": String(Buffer.byteLength(corpo)) };
   const pedido = request(`http://${origem}${caminho}`, {
     method: metodo,
@@ -150,12 +148,10 @@ test("rota inexistente dá 404 com { erro }", async () => {
   assert.equal((await pedir("/arquivos/abc", { headers: comCookie() })).status, 404);
   const post = await pedir("/api/nada", { metodo: "POST", headers: mesmaOrigem(), corpo: '{"a":1}' });
   assert.deepEqual(post.json(), { erro: "POST /api/nada não existe" });
-  // Rota de API com outro método também não existe.
   assert.equal((await pedir("/api/sessoes", { metodo: "DELETE", headers: mesmaOrigem() })).status, 404);
   assert.equal((await pedir("/demandas", { metodo: "POST", headers: mesmaOrigem() })).status, 404);
 });
 
-// Montado por concatenação para o `grep` de nomes legados (CA-2) não achar a palavra nas URLs que o teste prova que saíram.
 const SEGMENTO_LEGADO_ISSUES = "iss" + "ues";
 
 test("CA-3: as rotas do fluxo legado saíram e dão 404", async () => {
@@ -185,7 +181,6 @@ test("corpo de mutação: JSON até 64 KiB; inválido ou grande demais dá 422",
     corpo: JSON.stringify("x".repeat(64 * 1024)),
   });
   assert.deepEqual([grande.status, grande.json()], [422, { erro: "o corpo passa de 64 KiB" }]);
-  // No limite e vazio, o corpo passa e a rota é que não existe.
   const noLimite = JSON.stringify("x".repeat(64 * 1024 - 2));
   assert.equal((await pedir("/api/nada", { metodo: "POST", headers: mesmaOrigem(), corpo: noLimite })).status, 404);
   assert.equal((await pedir("/api/nada", { metodo: "POST", headers: mesmaOrigem() })).status, 404);
@@ -212,7 +207,6 @@ test("estáticos sem token: o cliente TypeScript sai como JavaScript, CSS e font
   assert.doesNotMatch(app.texto, /: Montar|import type|<HTMLElement>/);
   assert.doesNotMatch((await pedir("/static/apresentacao/render.ts")).texto, /import type/);
 
-  // O markdown-it do navegador, que o import map do index.html resolve.
   const md = await pedir("/static/markdown-it.js");
   assert.equal(md.headers["content-type"], "text/javascript; charset=utf-8");
   assert.match(md.texto, /^\/\*! markdown-it /);
@@ -221,33 +215,40 @@ test("estáticos sem token: o cliente TypeScript sai como JavaScript, CSS e font
     /"markdown-it\/browser": "\/static\/markdown-it.js"/,
   );
 
-  // O casar compartilhado com o servidor, que o cliente importa de web/compartilhado/.
   const compartilhado = await pedir("/static/compartilhado/caminhos.ts");
   assert.equal(compartilhado.headers["content-type"], "text/javascript; charset=utf-8");
   assert.match(compartilhado.texto, /export function casar\(/);
 
   const css = await pedir("/static/estilo.css");
   assert.equal(css.headers["content-type"], "text/css; charset=utf-8");
-  assert.match(css.texto, /url\("fontes\/plex-sans-400\.woff2"\)/);
+  assert.match(css.texto, /url\("fontes\/inter-400\.woff2"\)/);
+  assert.match(css.texto, /@import url\("telas\/inicio\/inicio\.css"\) layer\(telas\);/);
 
-  const fonte = await pedir("/static/fontes/plex-sans-400.woff2");
+  const folhaDaTela = await pedir("/static/telas/inicio/inicio.css");
+  assert.equal(folhaDaTela.status, 200);
+  assert.equal(folhaDaTela.headers["content-type"], "text/css; charset=utf-8");
+
+  const fonte = await pedir("/static/fontes/inter-400.woff2");
   assert.equal(fonte.headers["content-type"], "font/woff2");
   assert.deepEqual(
     fonte.corpo,
-    readFileSync(join(import.meta.dirname, "..", "..", "web", "fontes", "plex-sans-400.woff2")),
+    readFileSync(join(import.meta.dirname, "..", "..", "web", "fontes", "inter-400.woff2")),
   );
+
+  const icone = await pedir("/static/marca/fabriquinha-icone-escuro.svg");
+  assert.equal(icone.headers["content-type"], "image/svg+xml");
+  assert.match(icone.texto, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
 
   for (const caminho of [
     "/static/apresentacao/render.test.ts",
     "/static/compartilhado/caminhos.test.ts",
     "/static/index.html",
-    "/static/fontes/OFL.txt",
+    "/static/fontes/OFL-inter.txt",
     "/static/nada.ts",
     "/static/..%2fservidor.ts",
   ]) {
     assert.equal((await pedir(caminho)).status, 404, caminho);
   }
-  // `..` sai de /static/ antes de chegar ao servidor: vira um caminho de página.
   assert.match((await pedir("/static/%2e%2e/servidor.ts")).texto, /^<!doctype html>/);
 });
 
@@ -349,7 +350,6 @@ test("parar não espera conexão aberta: um pedido pela metade (como o SSE) é c
   const conexao = connect(Number(process.env.FABRIQUINHA_PORTA), "127.0.0.1");
   await once(conexao, "connect");
   conexao.write(`GET /api/sessoes HTTP/1.1\r\nHost: ${origem}\r\n`);
-  // O corte chega como ECONNRESET: `once` rejeitaria com ele.
   const fechou = new Promise((fechada) => conexao.on("error", () => undefined).once("close", fechada));
   await servico.parar();
   await fechou;
@@ -366,7 +366,6 @@ function lerContratoDeCadaRotaDeclarada(): Map<string, { schema: string; textoDo
   )) {
     const caminho = join(PASTA_DAS_ROTAS, arquivo);
     const fonte = ts.createSourceFile(caminho, readFileSync(caminho, "utf8"), ts.ScriptTarget.Latest, true);
-    // O teste irmão é lido só quando o arquivo declara rota: as leituras das telas moram junto das rotas.
     const lerTextoDoTeste = (): string => readFileSync(caminho.replace(/\.ts$/, ".test.ts"), "utf8");
     const visitar = (no: ts.Node): void => {
       if (ts.isObjectLiteralExpression(no)) {
@@ -388,7 +387,6 @@ function lerContratoDeCadaRotaDeclarada(): Map<string, { schema: string; textoDo
   return declaradas;
 }
 
-// shortcut: o teste de contrato é achado pelo texto (`Schema.parse(` ou `rota.resposta.parse(` no teste irmão da rota), não por execução; upgrade: registrar em tempo de execução se a conferência passar a ser compartilhada entre arquivos.
 test("CA-3: toda rota /api/* que responde JSON tem schema de contrato e um teste que passa o corpo 2xx por ele", () => {
   const declaradas = lerContratoDeCadaRotaDeclarada();
   const semContrato = ROTAS.filter(

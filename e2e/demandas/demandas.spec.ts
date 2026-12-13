@@ -384,7 +384,7 @@ test.describe("CA-26", () => {
       .toContain("I-216.T1");
     await pagina
       .getByRole("navigation", { name: "Páginas" })
-      .getByRole("link", { name: /^Início/ })
+      .getByRole("link", { name: /^Para você/ })
       .click();
     await expect(pagina.locator(".rodando-linha")).toContainText("I-216.T1");
   });

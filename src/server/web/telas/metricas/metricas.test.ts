@@ -300,14 +300,14 @@ test("evolução: colunas no tom de cada mês, linha da média até o foco, valo
   assert.match(svg, /viewBox="0 0 800 210" role="img" aria-label="Evolução de Custo por mês"/);
   assert.equal((svg.match(/class="hit"/g) ?? []).length, 3);
   assert.deepEqual(
-    [...svg.matchAll(/fill="(var\(--[a-z]+\))"/g)].map((m) => m[1]),
-    ["var(--base)", "var(--base)", "var(--foco)"],
+    [...svg.matchAll(/fill="(var\(--[a-z-]+\))"/g)].map((m) => m[1]),
+    ["var(--barra-media)", "var(--barra-media)", "var(--acento)"],
   );
-  assert.match(svg, /<line x1="46" x2="[\d.]+" y1="[\d.]+" y2="[\d.]+" stroke="var\(--ink\)" stroke-width="2"/);
+  assert.match(svg, /<line x1="46" x2="[\d.]+" y1="[\d.]+" y2="[\d.]+" stroke="var\(--texto\)" stroke-width="2"/);
   assert.match(svg, /class="rot-media"[^>]*>média US\$ 15,00</);
   assert.match(svg, /class="valor"[^>]*text-anchor="middle">US\$ 60,00</);
   assert.match(svg, />\$60</);
-  assert.match(evolucao(MESES, { ...ESTADO, foco: "2026-09" }, 800), /fill="var\(--resto\)"/);
+  assert.match(evolucao(MESES, { ...ESTADO, foco: "2026-09" }, 800), /fill="var\(--trilho\)"/);
   assert.doesNotMatch(evolucao(MESES, { ...ESTADO, foco: "2026-08" }, 800), /rot-media/);
   const estreito = evolucao(MESES, { ...ESTADO, foco: "2026-09" }, 100);
   assert.match(estreito, /viewBox="0 0 300 210"/);
@@ -327,15 +327,15 @@ test("dica: o valor, o par e, no foco, a média dos anteriores; mês fora do per
   assert.deepEqual(dica(MESES, ESTADO, "2026-10"), {
     titulo: "out/26 · em foco",
     linhas: [
-      ["var(--foco)", "US$ 60,00", "custo"],
-      ["var(--ink)", "US$ 15,00", "média dos anteriores"],
+      ["var(--acento)", "US$ 60,00", "custo"],
+      ["var(--texto)", "US$ 15,00", "média dos anteriores"],
     ],
   });
   assert.deepEqual(dica(MESES, { ...ESTADO, metrica: "nota" }, "2026-09"), {
     titulo: "set/26 · clique para focar",
     linhas: [
-      ["var(--foco)", "—", "nota humana média"],
-      ["var(--muted)", "0", "notas dadas"],
+      ["var(--acento)", "—", "nota humana média"],
+      ["var(--mudo)", "0", "notas dadas"],
     ],
   });
   assert.equal(dica(MESES, { ...ESTADO, foco: "2026-08" }, "2026-08").linhas.length, 1);

@@ -23,16 +23,17 @@ async function registrarEventosDeVisitaEnviados(pagina: Page): Promise<EventoDeV
 }
 
 test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e os cliques que a tabela de telas mostra", async ({
-  pagina,
+  page: pagina,
   fabriquinha,
 }) => {
   const eventos = await registrarEventosDeVisitaEnviados(pagina);
   projeto(fabriquinha.raiz);
+  await pagina.goto(fabriquinha.link);
   await pagina.setViewportSize({ width: 1440, height: ALTURA_QUE_CABE_AS_PAGINAS });
   const menu = pagina.getByRole("navigation", { name: "Páginas" });
 
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
-  await menu.getByRole("link", { name: "Projetos" }).click();
+  await menu.getByRole("link", { name: "loja" }).click();
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Projeto");
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await abas.getByRole("link", { name: "Heatmap" }).click();
@@ -101,7 +102,7 @@ test("CA-10: com a rota de eventos respondendo erro, as páginas abrem e os bot�
     await rota.fulfill({ status: 500, json: { erro: "sem gravar" } });
   });
   const menu = pagina.getByRole("navigation", { name: "Páginas" });
-  const botaoDoTema = pagina.getByRole("button", { name: /^Tema (claro|escuro)$/ });
+  const botaoDoTema = pagina.getByRole("button", { name: "Alternar tema claro e escuro" });
   const temaDaPagina = () => pagina.evaluate(() => document.documentElement.dataset.theme);
 
   await pagina.goto(`${fabriquinha.base}/home`);

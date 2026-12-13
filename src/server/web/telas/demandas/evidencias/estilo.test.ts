@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const estilo = readFileSync(new URL("../../../estilo.css", import.meta.url), "utf8");
+const estilo = readFileSync(new URL("../demandas.css", import.meta.url), "utf8");
 const regra = (seletor: string): string =>
   new RegExp(`${seletor.replaceAll(".", "\\.")}\\s*\\{([^}]*)\\}`).exec(estilo)?.[1] ?? "";
 

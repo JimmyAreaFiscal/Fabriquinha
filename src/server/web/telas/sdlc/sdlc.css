@@ -1,0 +1,68 @@
+.sdlc-linha {
+  display: grid;
+  gap: 0 var(--s-2);
+  align-items: start;
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--borda);
+}
+.sdlc-linha .celula {
+  position: relative;
+  gap: 0;
+  padding-bottom: 22px;
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+}
+.sdlc-linha label {
+  height: 18px;
+  line-height: 18px;
+}
+.sdlc-linha input {
+  height: 34px;
+}
+.sdlc-linha > .btn {
+  height: 34px;
+  margin-top: 18px;
+}
+.sdlc-linha .msg-erro {
+  position: absolute;
+  top: 54px;
+  left: 0;
+  right: 0;
+  line-height: 18px;
+}
+.sdlc-projeto {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sdlc-fitness {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.5fr) auto;
+}
+.sdlc-linguagens {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+}
+.sdlc-e2e {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 140px auto;
+}
+.sdlc-globs {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+}
+.vazio-sdlc {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  padding: var(--s-5);
+}
+@container pagina (max-width: 652px) {
+  .sdlc-linha {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sdlc-linha .celula {
+    padding-bottom: 18px;
+  }
+  .sdlc-linha .msg-erro {
+    top: 52px;
+  }
+  .sdlc-linha > .btn {
+    justify-self: start;
+  }
+}

@@ -1,5 +1,3 @@
-// Ambientes (I-307): pelo menu, a tabela do conjunto com o nome do slot, a imagem, o estado, o uso medido agora e o que
-// roda em cada container; o uso muda na tela sem recarregar, e a rolagem lateral sobrevive à atualização de 5 s.
 import type { TestInfo } from "@playwright/test";
 import { inserirAmbienteAlocado, liberarAmbiente } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import {
@@ -98,9 +96,8 @@ test("pelo menu, a linha do container ocupado traz o slot, a imagem, o estado, o
     "—",
   ]);
 
-  // Na largura de um notebook a tabela cabe sem rolar; no celular ela rola de lado dentro dela, nunca a página.
   const tabelaRolavel = pagina.locator("[data-rolagem-dos-ambientes]");
-  const botaoDoTema = pagina.getByRole("button", { name: /Tema (claro|escuro)/ });
+  const botaoDoTema = pagina.getByRole("button", { name: "Alternar tema claro e escuro" });
   for (const tema of ["escuro", "claro"]) {
     for (const largura of [1440, 1024, 375]) {
       await pagina.setViewportSize({ width: largura, height: 700 });
@@ -111,7 +108,6 @@ test("pelo menu, a linha do container ocupado traz o slot, a imagem, o estado, o
     }
     await botaoDoTema.click();
   }
-  // Rolada até o fim no celular, a Worktree e a Branch aparecem.
   await pagina.setViewportSize({ width: 375, height: 700 });
   await celulasDoOcupado.nth(9).scrollIntoViewIfNeeded();
   await expect(celulasDoOcupado.nth(8)).toBeInViewport();
@@ -144,7 +140,6 @@ test("o uso do container muda na tela em poucos segundos, sem recarregar e sem p
   await pagina.goto(`${fabriquinha.base}/ambientes`);
   const celulasDoOcupado = pagina.locator('tr[data-container="amb-1"] td');
   await expect(celulasDoOcupado.nth(3)).toHaveText("0,38 CPUs");
-  // Uma marca no `window` some se a página recarregar. A tela se redesenha a cada 5 s; os 15 s cobrem a máquina carregada.
   await pagina.evaluate(() => {
     Object.assign(window, { marcaSemRecarregar: true });
   });

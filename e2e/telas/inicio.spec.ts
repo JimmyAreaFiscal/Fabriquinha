@@ -1,7 +1,7 @@
 /**
  * Início (comparacao-sdlc §9.1, "Board com demanda"): a frase do mês, o que aguarda o Auditor, o que roda e o board só com
  * as demandas em andamento, com as colunas por estado da demanda e, na execução, por estado da rodada; prints a 1440 e
- * 375 px, sem rolagem horizontal da página (abaixo de 1320 px o board rola dentro dele). As Pendências têm a cor da fase
+ * 375 px, sem rolagem horizontal da página (o board, mais largo que a página de 1180 px, rola dentro dele). As Pendências têm a cor da fase
  * ou do erro, com contraste legível nos dois temas.
  */
 import type { Locator, Page } from "@playwright/test";
@@ -52,7 +52,7 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   sessaoRodando(fabriquinha.raiz);
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   await nav.getByRole("link", { name: "Métricas" }).click();
-  await nav.getByRole("link", { name: /^Início/ }).click();
+  await nav.getByRole("link", { name: /^Para você/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Início");
   await expect(pagina.locator(".frase-mes")).toContainText("todos os projetos:");
@@ -63,7 +63,7 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
 
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(aguarda.locator(".contador")).toHaveText("3");
-  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("3");
+  await expect(nav.getByRole("link", { name: /^Para você/ }).locator(".contador")).toHaveText("3");
   await expect(aguarda.locator(".decisao-motivo")).toHaveText([/^Gate · /, /^Bloqueado · /, /^Gate · /]);
   await expect(aguarda.locator(".decisao").first()).toContainText("PR #7 da rodada aguarda decisão");
   await expect(aguarda).toContainText("por demandas destravadas, depois da mais antiga");
@@ -93,34 +93,23 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
   await expect(coluna(pagina, "Aprovação da demanda").locator(".cartao")).toContainText("aguarda você · gate");
   await expect(pagina.locator(".coluna-gate")).toHaveCount(3);
 
-  for (const largura of [1440, 1320, 375]) {
+  for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     const medidas = await pagina.evaluate(() => {
       const etapas = document.querySelector(".board-etapas");
-      const ultima = [...(etapas?.querySelectorAll(".coluna") ?? [])].find((c) =>
-        c.querySelector(".coluna-cabeca")?.textContent.startsWith("Encerramento da demanda "),
-      );
-      if (!etapas || !ultima) throw new Error("o board ou a coluna do encerramento não está na página");
+      if (!etapas) throw new Error("o board não está na página");
       return {
         paginaRola: document.documentElement.scrollWidth > innerWidth,
         boardRola: etapas.scrollWidth > etapas.clientWidth,
-        ultimaColunaCabe: ultima.getBoundingClientRect().right <= etapas.getBoundingClientRect().right,
-        textosCortados: [...etapas.querySelectorAll("*")]
-          .filter((e) => e.scrollWidth > e.clientWidth)
-          .map((e) => `${e.className} ${String(e.scrollWidth)}/${String(e.clientWidth)}`),
         enderecosQuebrados: [...etapas.querySelectorAll(".id, .mono, .endereco")]
           .filter((e) => e.getClientRects().length > 1)
           .map((e) => e.textContent),
       };
     });
     expect(medidas.paginaRola).toBe(false);
-    expect(medidas.boardRola, `o board rola a ${String(largura)} px`).toBe(largura < 1320);
-    if (largura >= 1320) {
-      expect(medidas.ultimaColunaCabe).toBe(true);
-      expect(medidas.textosCortados, "texto cortado no board").toEqual([]);
-    }
+    expect(medidas.boardRola, `o board rola dentro dele a ${String(largura)} px`).toBe(true);
     expect(medidas.enderecosQuebrados, "endereço quebrado no board").toEqual([]);
-    if (largura !== 1320) await fotografar(pagina, info, `inicio-${String(largura)}`);
+    await fotografar(pagina, info, `inicio-${String(largura)}`);
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
@@ -130,7 +119,7 @@ test("o Início mostra o que aguarda, o que roda e o board das demandas em andam
 
   await aguarda.getByRole("link", { name: /PR #7 da rodada aguarda decisão/ }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-206`);
-  await expect(nav.getByRole("link", { name: /^Início/ })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: /^Para você/ })).toHaveAttribute("aria-current", "page");
   await pagina.getByRole("link", { name: "← Início" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/home`);
   await coluna(pagina, "Desenvolvimento").locator(".cartao").last().click();
@@ -173,10 +162,10 @@ test("o Início lista uma Pendência de cada fase e de cada erro, inclusive o me
   semearPendencias(fabriquinha.raiz);
   const nav = pagina.getByRole("navigation", { name: "Páginas" });
   await nav.getByRole("link", { name: "Métricas" }).click();
-  await nav.getByRole("link", { name: /^Início/ }).click();
+  await nav.getByRole("link", { name: /^Para você/ }).click();
   const aguarda = pagina.getByRole("region", { name: "Aguarda você" });
   await expect(aguarda.locator(".contador")).toHaveText("8");
-  await expect(nav.getByRole("link", { name: /^Início/ }).locator(".contador")).toHaveText("8");
+  await expect(nav.getByRole("link", { name: /^Para você/ }).locator(".contador")).toHaveText("8");
   await expect(aguarda.locator(".decisao-motivo")).toHaveText(
     PENDENCIAS_ESPERADAS.map((p) => aparenciaDe(p.item).rotulo),
   );

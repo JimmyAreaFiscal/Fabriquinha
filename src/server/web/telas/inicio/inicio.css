@@ -1,0 +1,219 @@
+.coluna {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.bloco-rodando {
+  margin-top: var(--s-6);
+}
+.decisao.verde {
+  border-left-color: var(--ok-texto);
+}
+.decisao.amarela {
+  border-left-color: var(--aguarda-texto);
+}
+.decisao.vermelha {
+  border-left-color: var(--perigo);
+}
+.decisao-motivo {
+  grid-column: 1;
+  align-self: center;
+  font-size: var(--fs-xs);
+  font-weight: var(--w-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--aguarda-texto);
+}
+.decisao.verde .decisao-motivo {
+  color: var(--ok-texto);
+}
+.decisao.amarela .decisao-motivo {
+  color: var(--aguarda-texto);
+}
+.decisao.vermelha .decisao-motivo {
+  color: var(--perigo);
+}
+.decisao-titulo {
+  grid-column: 1 / -1;
+  font-size: var(--fs-lg);
+  font-weight: var(--w-strong);
+  line-height: 1.35;
+}
+.decisao-texto {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--fs-sm);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.decisao-pe {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin-top: var(--s-1);
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.decisao-pe .mono {
+  white-space: nowrap;
+}
+.rodando-linhas {
+  display: flex;
+  flex-direction: column;
+}
+.rodando-linha {
+  display: grid;
+  grid-template-columns: 96px 64px minmax(0, 1fr) 200px 220px minmax(90px, max-content);
+  align-items: center;
+  gap: var(--s-3);
+  height: 40px;
+  padding: 0 var(--s-4);
+  font-size: var(--fs-sm);
+  border-bottom: 1px solid var(--borda);
+}
+.rodando-linha:last-child {
+  border-bottom: 0;
+}
+.rodando-linha:hover {
+  background: var(--realce);
+}
+.rodando-linha .titulo {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texto);
+}
+.rodando-linha .esconde {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rodando-linha .tempo {
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.board-etapas {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(158px, 1fr));
+  gap: var(--s-2) 10px;
+  overflow-x: auto;
+  padding-bottom: var(--s-2);
+}
+@container pagina (min-width: 1272px) {
+  .board-etapas {
+    grid-template-columns: repeat(11, minmax(0, 1fr));
+    column-gap: 6px;
+  }
+  .board-etapas .coluna-cabeca {
+    padding-inline: 0;
+  }
+  .board-etapas .coluna-corpo {
+    padding: 4px;
+  }
+  .board-etapas .cartao {
+    padding: var(--s-2) 6px;
+  }
+  .board-etapas .cartao-marcas .pill {
+    padding-inline: 5px;
+  }
+}
+.board-etapas .coluna {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+.board-etapas .coluna > * {
+  min-width: 0;
+}
+.board-etapas .coluna-cabeca {
+  display: block;
+  align-self: end;
+}
+.board-etapas .coluna-cabeca .n,
+.board-etapas .coluna-cabeca .tag-gate {
+  margin-left: 2px;
+}
+.board-etapas .cartao-titulo {
+  overflow-wrap: anywhere;
+}
+.endereco {
+  white-space: nowrap;
+}
+.board-etapas .cartao-topo {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.board-etapas .cartao-topo .tag {
+  overflow: visible;
+}
+.coluna-cabeca {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 var(--s-1) 6px;
+  font-size: var(--fs-sm);
+  font-weight: var(--w-strong);
+  line-height: 1.3;
+}
+.coluna-cabeca .n {
+  font: var(--fs-xs) var(--mono);
+  color: var(--mudo);
+}
+.coluna-corpo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 120px;
+  padding: 6px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-lg);
+}
+.coluna-vazia {
+  margin: auto;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.coluna-gate .coluna-corpo {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--painel),
+    var(--painel) 8px,
+    var(--realce) 8px,
+    var(--realce) 16px
+  );
+  border-color: var(--aguarda-borda);
+}
+.tag-gate {
+  color: var(--aguarda-texto);
+  border-color: var(--aguarda-borda);
+}
+.cartao-ticket {
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+  line-height: 1.4;
+}
+.cartao-ticket .mono {
+  color: var(--texto);
+}
+.cartao.bloqueada {
+  opacity: 0.6;
+}
+@container pagina (max-width: 1052px) {
+  .rodando-linha {
+    grid-template-columns: auto 44px minmax(0, 1fr) auto;
+    padding: 0 var(--s-3);
+  }
+  .rodando-linha .esconde,
+  .rodando-linha .modelo {
+    display: none;
+  }
+}

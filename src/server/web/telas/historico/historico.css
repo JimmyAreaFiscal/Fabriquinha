@@ -1,0 +1,121 @@
+.pagina-historico .filtros input {
+  width: 120px;
+  font-family: var(--mono);
+}
+.pagina-historico .filtros .contagem {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.pagina-historico .mestre {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  gap: var(--s-5);
+  align-items: start;
+}
+.pagina-historico .sessoes {
+  display: grid;
+  grid-template-columns: 46px max-content minmax(0, 1fr) max-content;
+  column-gap: var(--s-3);
+}
+.pagina-historico .dia {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  margin-bottom: var(--s-4);
+}
+.pagina-historico .dia h3 {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0 0 var(--s-2);
+}
+.pagina-historico .linha {
+  all: unset;
+  box-sizing: border-box;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  width: 100%;
+  height: 42px;
+  padding: 0 var(--s-3);
+  font-size: var(--fs-sm);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  cursor: pointer;
+}
+.pagina-historico .linha:hover {
+  background: var(--painel);
+}
+.pagina-historico .linha:focus-visible {
+  outline: 2px solid var(--acento);
+}
+.pagina-historico .linha[aria-selected="true"] {
+  background: var(--painel);
+  border-color: var(--acento);
+}
+.pagina-historico .linha .hora {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+}
+.pagina-historico .linha .meio {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pagina-historico .previa {
+  position: sticky;
+  top: var(--s-4);
+  padding: var(--s-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  max-height: calc(100vh - 88px);
+  overflow: auto;
+}
+.pagina-historico .previa h2 {
+  font-size: var(--fs-lg);
+  line-height: 1.35;
+}
+.pagina-historico .trecho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+.pagina-historico .trecho .quem {
+  font-size: var(--fs-xs);
+  font-weight: var(--w-strong);
+  color: var(--mudo);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.pagina-historico .previa .botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+@container pagina (max-width: 1052px) {
+  .pagina-historico .mestre {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pagina-historico .previa {
+    position: static;
+    max-height: none;
+  }
+  .pagina-historico .sessoes {
+    grid-template-columns: 46px max-content minmax(0, 1fr);
+  }
+  .pagina-historico .linha .esconde {
+    display: none;
+  }
+}
