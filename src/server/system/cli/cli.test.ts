@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { after, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../apoio-testes/banco/banco_temporario.ts";
-import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
+import { instalarNavegadorFalso, programaQueAbreUrl } from "../../../../apoio-testes/falsos/navegador_falso.ts";
+import { rodandoNoWindows } from "../../../../apoio-testes/rodando_no_windows.ts";
 import { executarFabriquinha } from "../executar_fabriquinha.ts";
 
 const novoBancoTemporario = fabricaDeBancosTemporarios();
@@ -203,25 +205,22 @@ test("abrir lê web.url e abre o navegador; sem o arquivo, diz que o serviço n�
   const raiz = mkdtempSync(join(base, "abrir-"));
   const bin = mkdtempSync(join(base, "bin-"));
   const aberto = join(bin, "aberto");
-  const navegador = join(bin, plataformaDoSistema().comandoQueAbreUrl("").programa);
-  writeFileSync(navegador, `#!/bin/sh\nprintf '%s' "$1" > ${aberto}\n`);
-  chmodSync(navegador, 0o755);
-  const env = { FABRIQUINHA_ROOT: raiz, PATH: bin };
+  const env = { FABRIQUINHA_ROOT: raiz, ...instalarNavegadorFalso(bin, aberto) };
 
   falha(
     await cli(env, ["abrir"]),
     `o serviço não está rodando: falta ${join(raiz, "web.url")} (suba-o com fabriquinha servidor)`,
   );
 
-  const url = "http://127.0.0.1:8123/entrar?token=abc";
+  const url = "http://127.0.0.1:8123/entrar/abc";
   writeFileSync(join(raiz, "web.url"), `${url}\n`);
   assert.deepEqual(json(await cli(env, ["abrir"])), { url });
   while (!existsSync(aberto) || readFileSync(aberto, "utf8") === "") await dormir(10);
-  assert.equal(readFileSync(aberto, "utf8"), url);
+  assert.ok(readFileSync(aberto, "utf8").includes(url));
 
   falha(
     await cli({ ...env, PATH: raiz }, ["abrir"]),
-    `a Fabriquinha não conseguiu abrir o navegador: spawn xdg-open ENOENT (abra ${url} no navegador)`,
+    `a Fabriquinha não conseguiu abrir o navegador: spawn ${programaQueAbreUrl()} ENOENT (abra ${url} no navegador)`,
   );
 });
 
@@ -235,11 +234,21 @@ test("sistema fora do mapa de Plataformas: sai com código 1 e a mensagem, sem t
   }
 });
 
+const ENTRADA_DO_CLI = join(import.meta.dirname, "..", "fabriquinha.ts");
+const AMBIENTE_DO_SISTEMA = { PATH: process.env.PATH, SYSTEMROOT: process.env.SYSTEMROOT };
+
+/** No POSIX o shebang do próprio arquivo; o Windows não o lê, então o node roda o arquivo com a opção do shebang. */
+function comandoDoExecutavel(argumentos: string[], opcoesDoNode: string[] = []): [string, string[]] {
+  return rodandoNoWindows
+    ? [process.execPath, ["--disable-warning=ExperimentalWarning", ...opcoesDoNode, ENTRADA_DO_CLI, ...argumentos]]
+    : [ENTRADA_DO_CLI, argumentos];
+}
+
 test("o executável roda o CLI direto, sem aviso no stderr, com os códigos de saída", () => {
-  const bin = join(import.meta.dirname, "..", "fabriquinha.ts");
   const rodar = (args: string[], env: NodeJS.ProcessEnv) => {
-    const { status, stdout, stderr } = spawnSync(bin, args, {
-      env: { PATH: process.env.PATH, ...env },
+    const [programa, argumentos] = comandoDoExecutavel(args);
+    const { status, stdout, stderr } = spawnSync(programa, argumentos, {
+      env: { ...AMBIENTE_DO_SISTEMA, ...env },
       encoding: "utf8",
     });
     return { status, stdout, stderr };
@@ -257,13 +266,20 @@ test("o executável sobe o servidor e para com SIGTERM, fechando o serviço", as
   const raiz = mkdtempSync(join(base, "executavel-"));
   const porta = await portaLivre();
   const { FABRIQUINHA_EXECUCAO: _, ...env } = process.env;
-  const servidor = spawn(join(import.meta.dirname, "..", "fabriquinha.ts"), ["servidor"], {
+  const emissorDeSigterm = join(raiz, "emitir_sigterm_ao_receber_stdin.mjs");
+  writeFileSync(emissorDeSigterm, 'process.stdin.once("data", () => process.emit("SIGTERM"));\n');
+  const [programa, argumentos] = comandoDoExecutavel(
+    ["servidor"],
+    [`--import=${pathToFileURL(emissorDeSigterm).href}`],
+  );
+  const servidor = spawn(programa, argumentos, {
     env: { ...env, FABRIQUINHA_ROOT: raiz, FABRIQUINHA_PORTA: String(porta) },
-    stdio: ["ignore", "pipe", "inherit"],
+    stdio: ["pipe", "pipe", "inherit"],
   });
   const [linha] = (await once(servidor.stdout, "data")) as [Buffer];
   assert.equal(linha.toString(), `{"porta":${String(porta)}}\n`);
-  servidor.kill("SIGTERM");
+  if (rodandoNoWindows) servidor.stdin.write("parar\n");
+  else servidor.kill("SIGTERM");
   assert.deepEqual(await once(servidor, "exit"), [0, null]);
   assert.ok(existsSync(join(raiz, "fabriquinha.db")));
 });

@@ -1,9 +1,9 @@
-// Rota do navegador de pastas: lista só as subpastas, marca as de Git e as ilegíveis, com o corpo conferido pelo contrato.
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import { ListaDePastas } from "../contrato/pastas.ts";
@@ -11,15 +11,31 @@ import { ROTAS_DAS_PASTAS } from "./pastas.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 const raiz = mkdtempSync(join(tmpdir(), "pastas-"));
+const fechada = join(raiz, "fechada");
 after(() => {
-  chmodSync(join(raiz, "fechada"), 0o700);
+  mock.restoreAll();
+  syncBuiltinESMExports();
   rmSync(raiz, { recursive: true, force: true });
 });
+
+/** Faz a pasta `fechada` recusar a leitura e a listagem, como o POSIX com permissão 000 e o Windows com ACL negando o usuário. */
+function recusarAcessoAPastaFechada(): void {
+  const recusar =
+    (original: (...argumentos: never[]) => unknown) =>
+    (alvo: fs.PathLike, ...resto: never[]) => {
+      if (String(alvo) === fechada)
+        throw Object.assign(new Error(`EACCES: permission denied, '${fechada}'`), { code: "EACCES" });
+      return original(alvo as never, ...resto);
+    };
+  mock.method(fs, "accessSync", recusar(fs.accessSync as never) as never);
+  mock.method(fs, "readdirSync", recusar(fs.readdirSync as never) as never);
+  syncBuiltinESMExports();
+}
 mkdirSync(join(raiz, "repo", ".git"), { recursive: true });
 mkdirSync(join(raiz, "comum", "filha"), { recursive: true });
-mkdirSync(join(raiz, "fechada"));
+mkdirSync(fechada);
 writeFileSync(join(raiz, "arquivo.txt"), "x");
-chmodSync(join(raiz, "fechada"), 0o000);
+recusarAcessoAPastaFechada();
 
 const pedirPastas = async (caminho?: string) => {
   const { pedir } = await servir(abrirBancoTemporario().banco);
@@ -49,7 +65,7 @@ test("lista só as subpastas em ordem, marcando as de Git e as sem permissão de
       ["repo", true],
     ],
   );
-  assert.equal(lista.pastas.find(({ nome }) => nome === "fechada")?.acessivel, process.getuid?.() === 0);
+  assert.equal(lista.pastas.find(({ nome }) => nome === "fechada")?.acessivel, false);
   assert.equal(lista.pai, tmpdir());
 });
 
@@ -62,9 +78,11 @@ test("entrar e voltar mostra as subpastas de cada pasta; a pasta ilegível volta
   assert.equal(filha.pai, raiz);
   assert.equal(ListaDePastas.parse((await pedirPastas(filha.pai)).resposta.json()).pastas.length, 3);
   assert.equal(ListaDePastas.parse((await pedirPastas("/")).resposta.json()).pai, null);
-  if (process.getuid?.() === 0) return;
-  const fechada = ListaDePastas.parse((await pedirPastas(join(raiz, "fechada"))).resposta.json());
-  assert.deepEqual({ acessivel: fechada.acessivel, pastas: fechada.pastas }, { acessivel: false, pastas: [] });
+  const listaDaFechada = ListaDePastas.parse((await pedirPastas(fechada)).resposta.json());
+  assert.deepEqual(
+    { acessivel: listaDaFechada.acessivel, pastas: listaDaFechada.pastas },
+    { acessivel: false, pastas: [] },
+  );
 });
 
 test("caminho relativo ou inexistente é erro de validação, e sem cookie é 401", async () => {

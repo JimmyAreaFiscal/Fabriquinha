@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -22,6 +22,7 @@ import { noLog } from "../../../../shared/infra/registro.ts";
 import { buscarProjeto, gravarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../modulos/programa_falso_para_teste.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-config-")));
 after(() => {
@@ -35,9 +36,8 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const bin = join(base, "bin");
 mkdirSync(bin);
-writeFileSync(join(bin, "gh"), "#!/bin/sh\nexit 0\n");
-chmodSync(join(bin, "gh"), 0o755);
-process.env.PATH = `${bin}:${process.env.PATH ?? ""}`;
+instalarProgramaFalsoEmNode(bin, "gh", "process.exit(0);");
+process.env.PATH = `${bin}${delimiter}${process.env.PATH ?? ""}`;
 const piFalso = instalarPiFalso(base);
 const modelos: PassoPi = {
   listaDeModelos: {

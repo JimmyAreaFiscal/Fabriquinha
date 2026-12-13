@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { after, test } from "node:test";
-import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
+import { instalarNavegadorFalso } from "../../../../apoio-testes/falsos/navegador_falso.ts";
 import { executarFabriquinha as principal } from "../executar_fabriquinha.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-fotos-servico-"));
@@ -76,10 +76,7 @@ test("foto servidor: sobe o serviço e escreve a porta; porta ocupada é recusad
 test("foto abrir: abre o navegador na URL de web.url; sem o arquivo é recusado; opção desconhecida é uso inválido", async () => {
   const raiz = mkdtempSync(join(base, "abrir-"));
   const bin = mkdtempSync(join(base, "bin-"));
-  const navegador = join(bin, plataformaDoSistema().comandoQueAbreUrl("").programa);
-  writeFileSync(navegador, "#!/bin/sh\n");
-  chmodSync(navegador, 0o755);
-  const env = { FABRIQUINHA_ROOT: raiz, PATH: bin };
+  const env = { FABRIQUINHA_ROOT: raiz, ...instalarNavegadorFalso(bin, join(bin, "aberto")) };
 
   foto(await cli(env, ["abrir"]), {
     codigo: 1,

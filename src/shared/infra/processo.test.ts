@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { rodandoNoWindows } from "../../../apoio-testes/rodando_no_windows.ts";
 import { ErroDeRegra } from "../nucleo/erros.ts";
 import { erroDeProgramaQueNaoRodou, executar, executarNoShell, lancarSolto, sinalNoGrupo } from "./processo.ts";
 
@@ -17,9 +18,9 @@ const LIMITE_DO_LOG = 1024;
 
 const normalizarQuebras = (texto: string): string => texto.replaceAll("\r\n", "\n");
 
-const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = process.platform !== "win32";
+const ORDEM_ENTRE_STDOUT_E_STDERR_GARANTIDA = !rodandoNoWindows;
 
-const ULTIMOS_DEZ_BYTES_ESPERADOS = process.platform === "win32" ? /^é{3,4}a$/ : /^ééééa$/;
+const ULTIMOS_DEZ_BYTES_ESPERADOS = rodandoNoWindows ? /^é{3,4}a$/ : /^ééééa$/;
 
 const linhasComOrdemSoOndeGarantida = (texto: string): string[] => {
   const linhas = normalizarQuebras(texto).split("\n");
@@ -112,7 +113,7 @@ test("executarNoShell: erro de sintaxe sai com código diferente de zero e a men
   for (const linha of ["npm test (", 'echo "sem fim', "true &&"]) {
     const registroDoShell = await executarNoShell(linha, base, { limiteLog: LIMITE_DO_LOG });
     assert.notEqual(registroDoShell.codigo, 0, linha);
-    if (process.platform === "win32") {
+    if (rodandoNoWindows) {
       assert.match(registroDoShell.log, /\S/, linha);
     } else {
       assert.equal(registroDoShell.codigo, 2, linha);
@@ -126,7 +127,7 @@ test("executarNoShell: comando que não existe sai com código diferente de zero
     limiteLog: LIMITE_DO_LOG,
   });
   assert.notEqual(registroDoShell.codigo, 0);
-  if (process.platform === "win32") {
+  if (rodandoNoWindows) {
     assert.match(registroDoShell.log, /comando-que-nao-existe-na-fabriquinha/);
   } else {
     assert.equal(registroDoShell.codigo, 127);
@@ -136,7 +137,7 @@ test("executarNoShell: comando que não existe sai com código diferente de zero
 
 test(
   "executarNoShell: erro de cmdlet sem código nativo sai com código diferente de zero",
-  { skip: process.platform !== "win32" },
+  { skip: !rodandoNoWindows },
   async () => {
     const falha = await executarNoShell("Get-Item /nao/existe", base, { limiteLog: LIMITE_DO_LOG });
     assert.notEqual(falha.codigo, 0);
