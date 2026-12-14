@@ -1,14 +1,14 @@
-/**
- * A consulta do board das demandas: as demandas fora das arquivadas e o trabalho global ativo, montados no contrato da
- * API (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
- */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import type { GestaoDeDemandas } from "../../../../../modulos/demandas/publico.ts";
 import { montarRepositorio } from "../../../../../modulos/repositorio/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
-import type { CicloDeVida, ResumoDaDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import {
+  ticketsDasDemandas,
+  type CicloDeVida,
+  type ResumoDaDemanda,
+} from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import type { BoardDeDemandas } from "../../contrato/demanda.ts";
 import { sessoesDasDemandas, ticketsComPiAtivo } from "../../sessoes/historico_demanda.ts";
 import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "./predecessoras.ts";
@@ -18,7 +18,6 @@ import { lerPedidosDasMetricas } from "./pedidos_das_metricas.ts";
 import { conclusoesDasArquivadas, custosDasDemandas } from "./custo_das_demandas.ts";
 import { custosConhecidosDasDemandas } from "../../metricas/metricas_do_periodo.ts";
 
-/** Os tickets `em_execucao` da demanda, com a rodada quando têm e `pi_ativo` quando é o pi que roda. */
 const emExecucao = (ag: ResumoDaDemanda, comPiAtivo: ReadonlySet<string>): BoardDeDemandas["trabalho"] =>
   ag.tickets
     .filter((t) => t.estado === "em_execucao")
@@ -32,14 +31,12 @@ const emExecucao = (ag: ResumoDaDemanda, comPiAtivo: ReadonlySet<string>): Board
       };
     });
 
-/** Quantos tickets da demanda já foram executados (concluídos ou falhos) e quantos estão por fazer; os cancelados ficam fora. */
 function contagemDosTickets(ag: ResumoDaDemanda): BoardDeDemandas["demandas"][number]["tickets"] {
   const executados = ag.tickets.filter((t) => t.estado === "concluido" || t.estado === "falhou").length;
   const porFazer = ag.tickets.filter((t) => t.estado === "aberto" || t.estado === "em_execucao").length;
   return { executados, por_fazer: porFazer };
 }
 
-/** O board: as demandas fora das arquivadas e, no total, o trabalho global ativo. */
 export function consultarBoardDeDemandas(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
@@ -63,9 +60,10 @@ export function consultarBoardDeDemandas(
       custosConhecidosDasDemandas(origemDasMetricas),
       agora,
       conclusoesDasArquivadas(
-        cicloDeVida.andamentos({
-          demandas: pedidos.filter((pedido) => pedido.estado === "arquivada").map((pedido) => pedido.id),
-        }),
+        ticketsDasDemandas(
+          banco,
+          pedidos.filter((pedido) => pedido.estado === "arquivada").map((pedido) => pedido.id),
+        ),
       ),
     );
     const comPiAtivo = ticketsComPiAtivo(banco);

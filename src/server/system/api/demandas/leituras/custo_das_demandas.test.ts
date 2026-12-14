@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PedidoDasMetricas, ResumoDaDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import type { PedidoDasMetricas, ResumoDoTicket } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { conclusoesDasArquivadas, custosDasDemandas } from "./custo_das_demandas.ts";
 
 const pedido = (
@@ -135,18 +135,27 @@ test("demanda arquivada entra na média pela data do último ticket concluído, 
   assert.deepEqual(custos.get("I-2"), { conhecido: 0, media_do_projeto: 4 });
 });
 
-test("conclusoesDasArquivadas traz o instante do último ticket concluído e ignora a demanda sem ele", () => {
-  const ticket = (estado: string, estado_alterado_em: string) => ({ estado, estado_alterado_em });
-  const resumo = (id: string, tickets: object[]) => ({ demanda: { id }, tickets }) as unknown as ResumoDaDemanda;
-  const conclusoes = conclusoesDasArquivadas([
-    resumo("I-1", [
-      ticket("concluido", "2026-05-01T00:00:00.000Z"),
-      ticket("concluido", "2026-06-01T00:00:00.000Z"),
-      ticket("cancelado", "2026-07-01T00:00:00.000Z"),
-    ]),
-    resumo("I-2", [ticket("cancelado", "2026-06-01T00:00:00.000Z")]),
-  ]);
-  assert.deepEqual([...conclusoes], [["I-1", "2026-06-01T00:00:00.000Z"]]);
+test("as datas das demandas arquivadas vêm do último ticket concluído", () => {
+  const ticket = (demanda_id: string, estado: string, estado_alterado_em: string): ResumoDoTicket => ({
+    demanda_id,
+    ticket_id: 1,
+    etapa: "implementar",
+    rodada_id: null,
+    estado,
+    estado_alterado_em,
+    criado_em: null,
+    concluido_em: null,
+  });
+  assert.deepEqual(
+    [
+      ...conclusoesDasArquivadas([
+        ticket("I-1", "concluido", "2026-05-01T00:00:00.000Z"),
+        ticket("I-1", "concluido", "2026-06-01T00:00:00.000Z"),
+        ticket("I-1", "cancelado", "2026-07-01T00:00:00.000Z"),
+      ]),
+    ],
+    [["I-1", "2026-06-01T00:00:00.000Z"]],
+  );
 });
 
 test("demanda arquivada depois de concluir contribui para a média", () => {

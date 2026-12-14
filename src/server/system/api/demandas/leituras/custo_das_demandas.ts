@@ -1,4 +1,4 @@
-import type { PedidoDasMetricas, ResumoDaDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import type { PedidoDasMetricas, ResumoDoTicket } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { instanteMesesAntes } from "../../../../../shared/nucleo/relogio.ts";
 import type { BoardDeDemandas } from "../../contrato/demanda.ts";
 
@@ -7,27 +7,18 @@ interface DemandaComCusto {
   projeto: string;
 }
 
-/**
- * O instante do último ticket concluído de cada demanda arquivada: só a concluída é arquivada e o arquivamento não mexe
- * nos tickets, então esse é o instante em que ela foi concluída. A arquivada sem ticket concluído não aparece.
- */
-export function conclusoesDasArquivadas(arquivadas: readonly ResumoDaDemanda[]): Map<string, string> {
-  return new Map(
-    arquivadas.flatMap(({ demanda, tickets }) => {
-      const ultimaConclusao = tickets
-        .filter((ticket) => ticket.estado === "concluido")
-        .map((ticket) => ticket.estado_alterado_em)
-        .sort()
-        .at(-1);
-      return ultimaConclusao === undefined ? [] : [[demanda.id, ultimaConclusao] as const];
-    }),
-  );
+export function conclusoesDasArquivadas(ticketsArquivados: readonly ResumoDoTicket[]): Map<string, string> {
+  const conclusoesPorDemanda = new Map<string, string>();
+  for (const ticket of ticketsArquivados) {
+    if (ticket.estado !== "concluido") continue;
+    const ultimaConclusao = conclusoesPorDemanda.get(ticket.demanda_id);
+    if (ultimaConclusao === undefined || ticket.estado_alterado_em > ultimaConclusao) {
+      conclusoesPorDemanda.set(ticket.demanda_id, ticket.estado_alterado_em);
+    }
+  }
+  return conclusoesPorDemanda;
 }
 
-/**
- * A data de conclusão da demanda concluída é a gravada ou, na demanda nova, a última mudança de estado. A arquivada tem
- * a gravada ou a do último ticket concluído: a última mudança de estado dela é o arquivamento, não a conclusão.
- */
 function dataDeConclusao(
   pedido: PedidoDasMetricas,
   conclusoesDasArquivadas: ReadonlyMap<string, string>,

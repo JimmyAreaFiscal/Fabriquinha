@@ -1,6 +1,3 @@
-// As listagens de demandas (o Início, o contador de pendências do menu, o board e a página do projeto) leem em lote e
-// resumido: o número de execuções SQL de cada uma não cresce com a quantidade de demandas. A prova roda em dois bancos
-// semeados pequenos, de tamanhos diferentes, com mais demandas em andamento e mais demandas no projeto no maior.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DatabaseSync } from "node:sqlite";
@@ -59,11 +56,18 @@ const LISTAGENS: Record<string, (banco: DatabaseSync) => unknown> = {
     ),
 };
 
-/** As execuções SQL de cada listagem num banco semeado com `demandas` demandas. */
 async function execucoesSqlDasListagens(demandas: number): Promise<Record<string, number>> {
   const { banco, fechar } = abrirBancoTemporario();
   try {
     semearVolume(banco, { nome: `${String(demandas)} demandas`, demandas, meses: 3 }, new Date(AGORA));
+    banco
+      .prepare(
+        `UPDATE processo_demanda SET estado = 'arquivada'
+      WHERE demanda_id IN (
+        SELECT demanda_id FROM processo_demanda WHERE estado = 'concluida' LIMIT ?
+      )`,
+      )
+      .run(Math.floor(demandas / 3));
     const execucoesPorListagem: Record<string, number> = {};
     for (const [nome, listar] of Object.entries(LISTAGENS)) {
       execucoesPorListagem[nome] = await contarExecucoesSql(() => Promise.resolve(listar(banco)));
@@ -74,7 +78,7 @@ async function execucoesSqlDasListagens(demandas: number): Promise<Record<string
   }
 }
 
-test("o Início, o contador de pendências, o board e a página do projeto fazem as mesmas execuções SQL com 30 e com 60 demandas", async () => {
+test("as listagens mantêm o mesmo número de execuções SQL com 30 e com 60 demandas", async () => {
   const comTrinta = await execucoesSqlDasListagens(30);
   const comSessenta = await execucoesSqlDasListagens(60);
   assert.deepEqual(comSessenta, comTrinta);
