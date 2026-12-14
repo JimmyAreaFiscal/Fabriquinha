@@ -46,7 +46,7 @@ const bancoEmMemoria = (): DatabaseSync => {
   return banco;
 };
 
-test("entrega a versão atual de cada arquivo e devolve o índice com a primeira linha não vazia", () => {
+test("entrega a versão atual de cada arquivo e devolve o nome e o conteúdo inteiro de cada um", () => {
   const banco = bancoEmMemoria();
   const pasta = novaPastaDaExecucao();
   gravarArquivoDeTemaAntigo(banco, DESENVOLVIMENTO, "testes.md", "\n  \n# Testes\n- uma regra");
@@ -57,9 +57,9 @@ test("entrega a versão atual de cada arquivo e devolve o índice com a primeira
   assert.deepEqual(
     indice.toSorted((a, b) => a.nome.localeCompare(b.nome)),
     [
-      { nome: "branco.md", primeiraLinha: "" },
-      { nome: "estilo.md", primeiraLinha: "# Estilo v2" },
-      { nome: "testes.md", primeiraLinha: "# Testes" },
+      { nome: "branco.md", conteudo: " \n " },
+      { nome: "estilo.md", conteudo: "# Estilo v2" },
+      { nome: "testes.md", conteudo: "\n  \n# Testes\n- uma regra" },
     ],
   );
   assert.equal(readFileSync(join(pasta, "memoria", "testes.md"), "utf8"), "\n  \n# Testes\n- uma regra");
@@ -135,7 +135,7 @@ test("CA-8: as entradas pendentes vão em pendentes.md, listado no índice; as i
     readFileSync(join(pasta, "memoria", "pendentes.md"), "utf8"),
     "# Entradas pendentes de reprocessamento\n\n- reprovacao_gate em I-7.R1: faltou teste de borda\n- reprovacao_tecnica em I-7.T3: testes falharam\n",
   );
-  assert.equal(indice[1]?.primeiraLinha, "# Entradas pendentes de reprocessamento");
+  assert.match(indice[1]?.conteudo ?? "", /^# Entradas pendentes de reprocessamento/);
   assert.deepEqual(
     entregarMemoriaDaPersona(banco, REVISAO, novaPastaDaExecucao()).map(({ nome }) => nome),
     ["pendentes.md"],
@@ -147,8 +147,9 @@ test("CA-6: com modelo vazio, a memória sem arquivos recebe o memoria.md modelo
   const pasta = novaPastaDaExecucao();
   assert.deepEqual(entregarMemoriaDaPersona(banco, REVISAO, pasta), []);
   const indice = entregarMemoriaDaPersona(banco, REVISAO, pasta, true);
-  assert.deepEqual(indice, [{ nome: "memoria.md", primeiraLinha: "# Memória da Revisão" }]);
   const conteudo = readFileSync(join(pasta, "memoria", "memoria.md"), "utf8");
+  assert.deepEqual(indice, [{ nome: "memoria.md", conteudo }]);
+  assert.match(conteudo, /^# Memória da Revisão/);
   for (const secao of ["## Erros a evitar", "## Estratégias que funcionaram", "## Atalhos e eficiência"]) {
     assert.ok(conteudo.includes(secao), secao);
   }
