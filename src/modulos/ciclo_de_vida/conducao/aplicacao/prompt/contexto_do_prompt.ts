@@ -18,8 +18,8 @@ interface SkillNoPrompt {
 export interface ContextoDoPrompt {
   /** A persona que faz o ticket; o prompt abre com o prompt base dela, e sem prompt base não abre. */
   persona?: { nome: string; papel: string; prompt_base: string };
-  /** A memória da persona entregue nesta execução: a pasta no ambiente e o índice dos arquivos; sem arquivos, sem seção. */
-  memoria?: { pasta: string; indice: readonly { nome: string; primeiraLinha: string }[] };
+  /** O memoria.md inteiro da persona; sem ele, sem seção. */
+  memoria?: string;
   ag: AgregadoDemanda;
   ticket: TicketDemanda;
   projeto: { nome: string; branch_base: string };

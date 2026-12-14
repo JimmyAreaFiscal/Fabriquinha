@@ -14,9 +14,9 @@ import {
   type EscopoDoAgente,
   exigirDemandaPropria,
   exigirTicketProprio,
+  lembrarFatosDaPersona,
   type ModulosDoCiclo,
   type ProcessoDoAgente,
-  registrarAprendizado,
   tipoDoAgente,
   verDemanda,
   verProjeto,
@@ -51,8 +51,8 @@ export interface CicloDeVidaDoAgente {
     pedido: Parameters<typeof decidirRevisao>[2],
     lerJson: LeitorDoJsonDaOpcao,
   ): ReturnType<typeof decidirRevisao>;
-  /** Registra `texto` como aprendizado na memória da persona da execução do agente. */
-  registrarAprendizado(texto: string): void;
+  /** Os fatos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança. */
+  lembrarFatos(situacao: string): ReturnType<typeof lembrarFatosDaPersona>;
 }
 
 /** A rodada de outra demanda é recusada aqui; o endereço malformado segue para o caso de uso, que mostra a forma certa. */
@@ -115,8 +115,8 @@ export function cicloDeVidaDoAgente(
       exigirTicketProprio(escopo, pedido.ticket, true);
       return decidirRevisao(modulos, processo, pedido, lerJson);
     },
-    registrarAprendizado(texto) {
-      registrarAprendizado(modulos, escopo, texto, relogio);
+    lembrarFatos(situacao) {
+      return lembrarFatosDaPersona(modulos, escopo, situacao, relogio);
     },
   };
 }

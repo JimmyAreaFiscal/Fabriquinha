@@ -7,6 +7,7 @@ import {
   correcaoDosTicketsDaRodada,
   criarTicket,
   type Decisao,
+  type EntradaDoGate,
   type EntradaReprovada,
   Gate,
   materializar,
@@ -23,6 +24,22 @@ import {
   DEFINICAO_DO_REVISAR_RODADA,
 } from "../../../etapas/publico.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
+import { conferirDefeitosEConferencia } from "../conferencia_dos_defeitos.ts";
+
+function idsDosTicketsDeRevisaoDaRodada(ag: AgregadoDemanda, ticket: TicketDemanda): Set<number> {
+  return new Set(
+    ag.tickets.filter((t) => t.rodada_id === ticket.rodada_id && t.etapa === "revisar_rodada").map((t) => t.ticket_id),
+  );
+}
+
+export function idsDosDefeitosDaUltimaReprovacaoDaRodada(
+  ag: AgregadoDemanda,
+  ticket: TicketDemanda,
+): readonly string[] {
+  const idsDeRevisaoDaRodada = idsDosTicketsDeRevisaoDaRodada(ag, ticket);
+  const ultima = ag.decisoes.filter((d) => idsDeRevisaoDaRodada.has(d.ticket_id)).at(-1);
+  return ultima?.resultado === "reprovado" ? (ultima.defeitos ?? []).map(({ id }) => id) : [];
+}
 
 /**
  * CA-2 e CA-3: só o agente do ticket `revisar_rodada` atual. Reprovada, as exigências vão inteiras em `motivo` e as
@@ -36,6 +53,15 @@ export class GateDaRevisaoDaRodada extends Gate {
 
   ancora(ag: AgregadoDemanda, endereco: Endereco): TicketDemanda {
     return ancoraNaRodada(ag, endereco, "revisar_rodada", this.etapaAncora);
+  }
+
+  /** Reprovar traz os defeitos (com `criterio` o descumprimento de um critério, sem ele a qualidade do código); a revisão seguinte da rodada confere cada um. */
+  protected override conferirEntrada(ag: AgregadoDemanda, ticket: TicketDemanda, entrada: EntradaDoGate): void {
+    conferirDefeitosEConferencia(entrada, {
+      revisao: "a revisão da rodada",
+      alvoDaReprovacao: "a rodada",
+      idsDosDefeitosAnteriores: idsDosDefeitosDaUltimaReprovacaoDaRodada(ag, ticket),
+    });
   }
 
   protected aoAprovar(ag: AgregadoDemanda, ticket: TicketDemanda, decisao: Decisao): AgregadoDemanda {
@@ -61,11 +87,7 @@ export class GateDaRevisaoDaRodada extends Gate {
     decisao: Decisao,
     { correcoes }: EntradaReprovada,
   ): AgregadoDemanda {
-    const idsDeRevisaoDaRodada = new Set(
-      ag.tickets
-        .filter((t) => t.rodada_id === ticket.rodada_id && t.etapa === "revisar_rodada")
-        .map((t) => t.ticket_id),
-    );
+    const idsDeRevisaoDaRodada = idsDosTicketsDeRevisaoDaRodada(ag, ticket);
     const motivosDasReprovacoes = ag.decisoes
       .filter((d) => idsDeRevisaoDaRodada.has(d.ticket_id) && d.resultado === "reprovado")
       .map((d) => String(d.motivo));

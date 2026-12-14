@@ -21,6 +21,7 @@ import {
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
   VERSAO_DO_ROSTO_DA_PERSONA,
+  VERSAO_DOS_FATOS_DA_MEMORIA,
 } from "./migracoes_de_sessoes.ts";
 
 test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado", () => {
@@ -83,6 +84,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DO_FEEDBACK_NA_MEMORIA,
       VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
       VERSAO_DO_ROSTO_DA_PERSONA,
+      VERSAO_DOS_FATOS_DA_MEMORIA,
     ],
   );
   banco.close();
@@ -382,5 +384,34 @@ test("a migração do rosto dá a cada persona que já existia uma semente próp
   assert.equal(sementes.length, 3);
   assert.ok(sementes.every((semente) => /^[0-9a-f]{32}$/.test(semente)));
   assert.equal(new Set(sementes).size, 3, "cada persona tem a sua semente");
+  banco.close();
+});
+
+test("a migração dos fatos cria o índice que acha sem acento, a lembrança do fato e recusa lembrança de fato inexistente", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_ROSTO_DA_PERSONA);
+  assert.equal(
+    banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'fato_memoria_persona'").get()?.n,
+    0,
+  );
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_FATOS_DA_MEMORIA);
+
+  banco.exec(`INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+    VALUES (1, 'a migração quebrou', 'r', 'c', 'j', 'I-1', '2026-10-01T12:00:00.000Z')`);
+  assert.equal(
+    banco
+      .prepare("SELECT count(*) AS n FROM fato_memoria_persona_busca WHERE fato_memoria_persona_busca MATCH 'migracao'")
+      .get()?.n,
+    1,
+  );
+  banco.exec(
+    "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (1, 'I-1', 'E-1', 'agora')",
+  );
+  assert.throws(() => {
+    banco.exec(
+      "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (99, 'I-1', 'E-1', 'agora')",
+    );
+  }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

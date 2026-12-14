@@ -143,7 +143,7 @@ function progresso(paginaDaDemanda: Pagina): string {
  * O resumo da descrição: a seção Problema, quando a descrição tem uma; senão, o primeiro parágrafo. Sai inteiro, já
  * que é o que a demanda diz que resolve.
  */
-function resumoDaDescricao(descricao: string): string {
+export function resumoDaDescricao(descricao: string): string {
   const linhas = descricao.split("\n");
   const titulo = linhas.findIndex((linha) => /^#{1,6}\s*problema(\s*:)?$/i.test(linha.trim()));
   if (titulo !== -1) {
