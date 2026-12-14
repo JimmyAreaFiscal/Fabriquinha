@@ -239,7 +239,12 @@ test("a previsão da demanda em andamento diz quando começou, quando chega ao s
       execucoes: ["2026-12-14T13:00:00.000Z", "2026-12-14T11:00:00.000Z", "2026-12-14T14:00:00.000Z"].map(
         execucaoIniciadaEm,
       ),
-      previsao: { gate: "Aprovação do PR", restante_ms: 14_400_000, chega_em: "2026-12-14T19:00:00.000Z" },
+      previsao: {
+        gate: "Aprovação do PR",
+        restante_ms: 14_400_000,
+        chega_em: "2026-12-14T19:00:00.000Z",
+        fim: { sem_previsao: "sem amostra" },
+      },
     }),
     AGORA,
   );
@@ -279,7 +284,12 @@ test("sem execução e sem previsão, a demanda livre só diz que não há previ
 
 test("a demanda que já espera você já chegou ao gate; a bloqueada começa depois da liberação e fica sem data", () => {
   const esperando = planeta("I-1", { colunaQueAguardaVoce: "Aprovação do PR" });
-  const previsao = { gate: "Aprovação do PR", restante_ms: 0, chega_em: "2026-12-14T19:00:00.000Z" };
+  const previsao = {
+    gate: "Aprovação do PR",
+    restante_ms: 0,
+    chega_em: "2026-12-14T19:00:00.000Z",
+    fim: { sem_previsao: "sem amostra" },
+  };
   assert.equal(
     secaoDoPainel(painelDaDemanda(esperando, constelacaoCom(), paginaLida({ previsao }), AGORA), "Previsão"),
     '<dl class="painel-tempo"><dt>Chega ao seu gate</dt><dd>Já chegou<small>aguardando você</small></dd></dl>',
