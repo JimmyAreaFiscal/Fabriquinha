@@ -38,7 +38,6 @@ import {
 import { exigirGit, exigirGitNoAmbiente, type Hospedagem, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { type Heatmap, heatmapDo } from "../../historico/publico.ts";
 import {
-  conferirProjeto,
   type LeituraDoPR,
   lerLogDoCheckFalho,
   lerPR,
@@ -46,7 +45,8 @@ import {
   type ProblemasDoPR,
   publicarPRDe,
   verificarPR,
-} from "../../hospedagem/publico.ts";
+} from "../../pull_request/publico.ts";
+import { conferirProjeto, plataformaDaHospedagem } from "../../saas/publico.ts";
 import { cicloDoEspaco } from "./ciclo_do_espaco.ts";
 
 /** O Projeto como o Espaço o lê: o repositório e, se houver, a imagem do Ambiente que o conjunto aloca ao Espaço. */
@@ -364,6 +364,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       };
       await varrerAnotandoAFalha(projeto, log);
       return publicarPRDe(
+        plataformaDaHospedagem(projeto.hospedagem),
         raiz,
         projeto,
         { branch: espaco.branch, base: espaco.base, publicarBase: daRodada },
@@ -373,9 +374,21 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     },
     situacaoDoPR: ((projeto, numero, relogioOuEspera?: Relogio | EsperaDosChecks) =>
       relogioOuEspera !== undefined && "log" in relogioOuEspera
-        ? verificarPR(projeto, numero, relogioOuEspera.log, relogioOuEspera.opcoes)
-        : lerPR(projeto, numero, relogioOuEspera)) as RepositorioDoProjeto["situacaoDoPR"],
-    logDoCheckFalho: lerLogDoCheckFalho,
+        ? verificarPR(
+            plataformaDaHospedagem(projeto.hospedagem),
+            projeto,
+            numero,
+            relogioOuEspera.log,
+            relogioOuEspera.opcoes,
+          )
+        : lerPR(
+            plataformaDaHospedagem(projeto.hospedagem),
+            projeto,
+            numero,
+            relogioOuEspera,
+          )) as RepositorioDoProjeto["situacaoDoPR"],
+    logDoCheckFalho: (projeto, numero, check) =>
+      lerLogDoCheckFalho(plataformaDaHospedagem(projeto.hospedagem), projeto, numero, check),
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) =>
       noAmbienteDoEspaco(projeto, espacoDaDemanda(projeto, demanda.demanda.id, raiz), (ambiente) =>
