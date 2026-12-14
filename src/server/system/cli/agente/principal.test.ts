@@ -77,6 +77,49 @@ test("memoria lembrar manda a situação; sem --situacao sai com código 2, pede
   assert.deepEqual(semSituacao.pedidos, []);
 });
 
+test("CA-3: memoria refletir manda os quatro campos; sem --conclusao sai com código 2 e não chama a API", async () => {
+  const campos = ["--fato", "f", "--resultado", "r", "--justificativa", "j"];
+  assert.deepEqual((await rodar(["memoria", "refletir", ...campos, "--conclusao", "c"])).pedidos, [
+    {
+      metodo: "POST",
+      caminho: "/api/agente/memoria/refletir",
+      corpo: { fato: "f", resultado: "r", conclusao: "c", justificativa: "j" },
+    },
+  ]);
+  const semConclusao = await rodar(["memoria", "refletir", ...campos]);
+  assert.equal(semConclusao.codigo, 2);
+  assert.ok(semConclusao.err.startsWith("falta --conclusao"), semConclusao.err);
+  assert.deepEqual(semConclusao.pedidos, []);
+});
+
+test("memoria aprender manda o texto lido do arquivo; sem --justificativa sai com código 2 (CA-7), e o arquivo ilegível com 1", async () => {
+  const arquivo = join(pasta, "memoria.md");
+  writeFileSync(arquivo, "# Memória\n");
+  const base = ["memoria", "aprender", "--aprendizado", "a", "--texto", arquivo];
+  assert.deepEqual((await rodar([...base, "--justificativa", "j"])).pedidos, [
+    {
+      metodo: "POST",
+      caminho: "/api/agente/memoria/aprender",
+      corpo: { aprendizado: "a", justificativa: "j", texto: "# Memória\n" },
+    },
+  ]);
+  const semJustificativa = await rodar(base);
+  assert.equal(semJustificativa.codigo, 2);
+  assert.ok(semJustificativa.err.startsWith("falta --justificativa"), semJustificativa.err);
+  const ilegivel = await rodar([
+    "memoria",
+    "aprender",
+    "--aprendizado",
+    "a",
+    "--justificativa",
+    "j",
+    "--texto",
+    join(pasta, "nada.md"),
+  ]);
+  assert.equal(ilegivel.codigo, 1);
+  assert.deepEqual([...semJustificativa.pedidos, ...ilegivel.pedidos], []);
+});
+
 test("CA-11: memoria registrar não existe mais: sai com código 2 e não chama a API", async () => {
   const resultado = await rodar(["memoria", "registrar", "--texto", "algo"]);
   assert.equal(resultado.codigo, 2);
@@ -259,10 +302,10 @@ test("uso inválido (comando, argumento ou opção) dá código 2 e a ajuda do g
   assert.match(semComando.err, /^falta o comando\n\nUso:\n\nAgente de uma execução/);
 });
 
-test("--help e -h mostram os oito comandos do agente (ou só os do grupo) e saem com 0", async () => {
+test("--help e -h mostram os dez comandos do agente (ou só os do grupo) e saem com 0", async () => {
   const todos = await rodar(["--help"]);
   assert.equal(todos.codigo, 0);
-  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 8);
+  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 10);
   assert.equal((await rodar(["ticket", "-h"])).out.match(/^ {2}fabriquinha /gm)?.length, 2);
 });
 

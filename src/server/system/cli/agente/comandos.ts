@@ -1,13 +1,15 @@
 /**
- * Os oito comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
+ * Os dez comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
  * e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
  */
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type {
   PedidoEvidenciaAdd,
+  PedidoMemoriaAprender,
   PedidoMemoriaLembrar,
+  PedidoMemoriaRefletir,
   PedidoRevisaoDecidir,
   PedidoTicketCriar,
   RespostaAnexoEnviado,
@@ -25,6 +27,23 @@ async function lerAnexo(arquivo: string): Promise<RespostaAnexoEnviado> {
     throw new ErroDoComando(frase(`não consegui ler ${arquivo}: ${mensagem(error_)}`, "confira o caminho do arquivo"));
   }
   return { caminho: resolve(arquivo), sha256: hash.digest("hex") };
+}
+
+function opcaoObrigatoria(
+  opcoes: Record<string, string | string[] | undefined>,
+  nome: string,
+  descricao: string,
+): string {
+  if (opcoes[nome] === undefined) throw new ErroDeUso(`falta --${nome} <${descricao}>`);
+  return String(opcoes[nome]);
+}
+
+function lerTextoDoArquivo(caminho: string): string {
+  try {
+    return readFileSync(caminho, "utf8");
+  } catch (error_) {
+    throw new ErroDoComando(frase(`não consegui ler ${caminho}: ${mensagem(error_)}`, "confira o caminho do arquivo"));
+  }
 }
 
 export const COMANDOS_DO_AGENTE: readonly Comando[] = [
@@ -94,6 +113,46 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
       if (opcoes.situacao === undefined) throw new ErroDeUso("falta --situacao <a situação em que você está>");
       const pedido: PedidoMemoriaLembrar = { situacao: String(opcoes.situacao) };
       return api.post(caminhoDaApi("memoria", "lembrar"), pedido);
+    },
+  },
+  {
+    nome: "memoria refletir",
+    posicionais: [],
+    opcoesDeUso:
+      "--fato <o que aconteceu> --resultado <o que resultou> --conclusao <o que concluiu> --justificativa <por que guardar>",
+    argumentos: {
+      options: {
+        fato: { type: "string" },
+        resultado: { type: "string" },
+        conclusao: { type: "string" },
+        justificativa: { type: "string" },
+      },
+    },
+    executar: ({ opcoes }, api) => {
+      const pedido: PedidoMemoriaRefletir = {
+        fato: opcaoObrigatoria(opcoes, "fato", "o que aconteceu"),
+        resultado: opcaoObrigatoria(opcoes, "resultado", "o que resultou"),
+        conclusao: opcaoObrigatoria(opcoes, "conclusao", "o que você concluiu"),
+        justificativa: opcaoObrigatoria(opcoes, "justificativa", "por que guardar"),
+      };
+      return api.post(caminhoDaApi("memoria", "refletir"), pedido);
+    },
+  },
+  {
+    nome: "memoria aprender",
+    posicionais: [],
+    opcoesDeUso:
+      "--aprendizado <o que aprendeu> --justificativa <por que entra> --texto <caminho do memoria.md editado>",
+    argumentos: {
+      options: { aprendizado: { type: "string" }, justificativa: { type: "string" }, texto: { type: "string" } },
+    },
+    executar: ({ opcoes }, api) => {
+      const pedido: PedidoMemoriaAprender = {
+        aprendizado: opcaoObrigatoria(opcoes, "aprendizado", "o que você aprendeu"),
+        justificativa: opcaoObrigatoria(opcoes, "justificativa", "por que entra"),
+        texto: lerTextoDoArquivo(opcaoObrigatoria(opcoes, "texto", "caminho do memoria.md editado")),
+      };
+      return api.post(caminhoDaApi("memoria", "aprender"), pedido);
     },
   },
   {
