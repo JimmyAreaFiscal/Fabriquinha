@@ -1,10 +1,10 @@
 /**
- * A cena da constelação no céu de 1200 × 600: os corpos da física que cada leitura da constelação pede (a estrela de
- * cada demanda, o rastro dela, o céu das entregas e os polos das Etapas trabalhando) e o quadro que o montador desenha.
- * Sem DOM: o montador só copia o quadro para o SVG.
+ * A cena da constelação no céu de 1200 × 600: os corpos da física que cada leitura da constelação pede (o planeta de
+ * cada demanda, o céu das entregas e os polos das Etapas trabalhando), as luas que orbitam cada planeta e o quadro que
+ * o montador desenha. Sem DOM: o montador só copia o quadro para o SVG.
  */
 import { caminhoDaDemanda } from "../../apresentacao/render.ts";
-import type { Constelacao, EstrelaDaDemanda } from "./constelacao.ts";
+import { colunasDoPlaneta, type Constelacao, type PlanetaDaDemanda } from "./constelacao.ts";
 import { avancarFisica, type Corpo, type Ponto } from "./fisica.ts";
 
 export const LARGURA_DO_CEU = 1200;
@@ -13,31 +13,61 @@ export const Y_DO_EIXO = 552;
 
 const X_DA_PRIMEIRA_COLUNA = 60;
 const LARGURA_DAS_COLUNAS = 940;
-const Y_DA_PRIMEIRA_ESTRELA = 130;
-const DISTANCIA_ENTRE_ESTRELAS_DA_COLUNA = 95;
+const Y_DO_PRIMEIRO_PLANETA = 130;
+const DISTANCIA_ENTRE_PLANETAS_DA_COLUNA = 95;
 const DESNIVEL_DAS_COLUNAS_IMPARES = 40;
-const Y_MAIS_BAIXO_DAS_ESTRELAS = 430;
+const Y_MAIS_BAIXO_DOS_PLANETAS = 430;
 const Y_DOS_POLOS_DAS_ETAPAS = 482;
 const CENTRO_DAS_ENTREGAS: Ponto = { x: 1105, y: 270 };
 /** @testes o teste confere que a linha de quem aguarda chega ao polo Você */
 export const POSICAO_DE_VOCE: Ponto = { x: 530, y: 44 };
 const DURACAO_DO_BRILHO_DE_NASCIMENTO_MS = 900;
 const PASSOS_PARA_ASSENTAR = 160;
+const RAIO_DO_PLANETA = 8;
+const RAIO_DA_LUA = 2.8;
+const RAIO_DA_PRIMEIRA_ORBITA = 18;
+const DISTANCIA_ENTRE_ORBITAS = 10;
+const LUAS_NA_PRIMEIRA_ORBITA = 6;
+const LUAS_A_MAIS_POR_ORBITA = 4;
+/** As órbitas são elipses achatadas, para o sistema parecer visto de lado. */
+const ACHATAMENTO_DA_ORBITA = 0.6;
+const VELOCIDADE_DA_PRIMEIRA_ORBITA = 0.0009;
+const DISTANCIA_DO_ROTULO_AO_SISTEMA = 6;
 
 export const xDaColuna = (indice: number, totalDeColunas: number): number =>
   X_DA_PRIMEIRA_COLUNA + (indice * LARGURA_DAS_COLUNAS) / Math.max(1, totalDeColunas - 1);
 
-/** Onde a estrela da demanda descansa: na coluna dela, as da mesma coluna uma abaixo da outra. */
+/** Onde o planeta da demanda descansa: na coluna dele, os da mesma coluna um abaixo do outro. */
 /** @testes o teste confere o espaçamento e o limite de baixo da coluna */
-export const alvoDaEstrela = (indiceDaColuna: number, ordemNaColuna: number, totalDeColunas: number): Ponto => ({
+export const alvoDoPlaneta = (indiceDaColuna: number, ordemNaColuna: number, totalDeColunas: number): Ponto => ({
   x: xDaColuna(indiceDaColuna, totalDeColunas),
   y: Math.min(
-    Y_MAIS_BAIXO_DAS_ESTRELAS,
-    Y_DA_PRIMEIRA_ESTRELA +
-      ordemNaColuna * DISTANCIA_ENTRE_ESTRELAS_DA_COLUNA +
+    Y_MAIS_BAIXO_DOS_PLANETAS,
+    Y_DO_PRIMEIRO_PLANETA +
+      ordemNaColuna * DISTANCIA_ENTRE_PLANETAS_DA_COLUNA +
       (indiceDaColuna % 2) * DESNIVEL_DAS_COLUNAS_IMPARES,
   ),
 });
+
+/** A órbita da lua de posição `posicao` (a partir de 0): as de dentro enchem primeiro, cada uma com 4 lugares a mais. */
+/** @testes o teste confere quantas luas cabem em cada órbita */
+export function orbitaDaLua(posicao: number): { orbita: number; lugar: number; lugaresNaOrbita: number } {
+  let orbita = 0;
+  let primeiraDaOrbita = 0;
+  let lugaresNaOrbita = LUAS_NA_PRIMEIRA_ORBITA;
+  while (posicao >= primeiraDaOrbita + lugaresNaOrbita) {
+    primeiraDaOrbita += lugaresNaOrbita;
+    orbita += 1;
+    lugaresNaOrbita += LUAS_A_MAIS_POR_ORBITA;
+  }
+  return { orbita, lugar: posicao - primeiraDaOrbita, lugaresNaOrbita };
+}
+
+const raioDaOrbita = (orbita: number): number => RAIO_DA_PRIMEIRA_ORBITA + orbita * DISTANCIA_ENTRE_ORBITAS;
+
+/** A metade da altura do sistema do planeta: a da órbita mais de fora, ou a do próprio planeta sem lua. */
+const metadeDaAlturaDoSistema = (totalDeLuas: number): number =>
+  totalDeLuas === 0 ? RAIO_DO_PLANETA : raioDaOrbita(orbitaDaLua(totalDeLuas - 1).orbita) * ACHATAMENTO_DA_ORBITA;
 
 /** O lugar da k-ésima entrega numa espiral em volta do centro do céu das entregas. */
 /** @testes o teste confere que a espiral cabe à direita das colunas */
@@ -88,9 +118,10 @@ export interface PontoDesenhado {
   classe: string;
 }
 
-export interface EstrelaDesenhada extends PontoDesenhado {
+export interface PlanetaDesenhado extends PontoDesenhado {
   href: string;
   rotulo: string;
+  yDoRotulo: number;
   descricao: string;
 }
 
@@ -105,17 +136,16 @@ export interface PoloDesenhado {
 export interface QuadroDaCena {
   linhas: LinhaDesenhada[];
   pontos: PontoDesenhado[];
-  estrelas: EstrelaDesenhada[];
+  planetas: PlanetaDesenhado[];
   polos: PoloDesenhado[];
 }
 
-type LigacaoDaEstrela = { tipo: "voce" } | { tipo: "agente"; polo: Corpo } | { tipo: "nenhuma" };
-
-interface EstrelaNaCena {
-  estrela: EstrelaDaDemanda;
+interface PlanetaNaCena {
+  planeta: PlanetaDaDemanda;
   corpo: Corpo;
-  rastro: Corpo[];
-  ligacao: LigacaoDaEstrela;
+  /** Quando cada lua apareceu, na ordem das luas: as executadas primeiro. */
+  nascimentoDasLuas: number[];
+  polosQueTrabalham: { etapa: string; corpo: Corpo }[];
 }
 
 interface EntregaNaCena {
@@ -133,6 +163,17 @@ const TAMANHO_DO_ROTULO = 30;
 const rotuloCurto = (titulo: string): string =>
   titulo.length > TAMANHO_DO_ROTULO ? `${titulo.slice(0, TAMANHO_DO_ROTULO - 1)}…` : titulo;
 
+const quantosTickets = (quantidade: number): string =>
+  `${String(quantidade)} ${quantidade === 1 ? "ticket" : "tickets"}`;
+
+/** Quantos tickets as luas do planeta contam, para quem não vê as luas. */
+function descricaoDasLuas({ luasExecutadas, luasPorFazer }: PlanetaDaDemanda): string {
+  const executados = luasExecutadas === 1 ? "executado" : "executados";
+  if (luasExecutadas === 0) return luasPorFazer === 0 ? "sem tickets" : `${quantosTickets(luasPorFazer)} por fazer`;
+  if (luasPorFazer === 0) return `${quantosTickets(luasExecutadas)} ${executados}`;
+  return `${quantosTickets(luasExecutadas)} ${executados} e ${String(luasPorFazer)} por fazer`;
+}
+
 const linhaEntre = (chave: string, de: Ponto, ate: Ponto, classe: string, opacidade = 1): LinhaDesenhada => ({
   chave,
   x1: de.x,
@@ -144,19 +185,19 @@ const linhaEntre = (chave: string, de: Ponto, ate: Ponto, classe: string, opacid
 });
 
 export class CenaDaConstelacao {
-  private estrelas = new Map<string, EstrelaNaCena>();
+  private planetas = new Map<string, PlanetaNaCena>();
   private entregas: EntregaNaCena[] = [];
   private polos = new Map<string, PoloNaCena>();
   private aguardamVoce = 0;
   private jaLeu = false;
   private corposCriados = 0;
 
-  /** Todos os corpos da física: polos, entregas, estrelas e rastros. */
+  /** Todos os corpos da física: polos, entregas e planetas; as luas só orbitam o planeta, fora da física. */
   corpos(): Corpo[] {
     return [
       ...[...this.polos.values()].map((polo) => polo.corpo),
       ...this.entregas.map((entrega) => entrega.corpo),
-      ...[...this.estrelas.values()].flatMap((naCena) => [naCena.corpo, ...naCena.rastro]),
+      ...[...this.planetas.values()].map((naCena) => naCena.corpo),
     ];
   }
 
@@ -165,7 +206,7 @@ export class CenaDaConstelacao {
     const nasceuEm = this.jaLeu ? agora : Number.NEGATIVE_INFINITY;
     this.polos = this.polosDa(constelacao, nasceuEm);
     this.entregas = this.entregasDa(constelacao, nasceuEm);
-    this.estrelas = this.estrelasDa(constelacao, nasceuEm);
+    this.planetas = this.planetasDa(constelacao, nasceuEm);
     this.aguardamVoce = constelacao.aguardamVoce;
     this.jaLeu = true;
   }
@@ -185,19 +226,15 @@ export class CenaDaConstelacao {
     return { x: origem.x, y: origem.y, vx: 0, vy: 0, massa: 1, fase: this.corposCriados * 1.7, nasceuEm, ...resto };
   }
 
-  private corpoDeOutraEstrelaDaDemanda(demanda: string): Corpo | undefined {
-    return [...this.estrelas.values()].find((naCena) => naCena.estrela.demanda === demanda)?.corpo;
-  }
-
   private polosDa(constelacao: Constelacao, nasceuEm: number): Map<string, PoloNaCena> {
     const polos = new Map<string, PoloNaCena>();
     for (const { etapa, rotulo } of constelacao.etapasTrabalhando) {
-      const xDasEstrelasDaEtapa = constelacao.estrelas
-        .filter((estrela) => estrela.etapaEmExecucao === etapa)
-        .map((estrela) => xDaColuna(estrela.indiceDaColuna, constelacao.colunas.length));
+      const xDosPlanetasDaEtapa = constelacao.planetas
+        .filter((planeta) => planeta.etapasEmExecucao.includes(etapa))
+        .map((planeta) => xDaColuna(planeta.indiceDaColuna, constelacao.colunas.length));
       const xMedio =
-        xDasEstrelasDaEtapa.length > 0
-          ? xDasEstrelasDaEtapa.reduce((soma, x) => soma + x, 0) / xDasEstrelasDaEtapa.length
+        xDosPlanetasDaEtapa.length > 0
+          ? xDosPlanetasDaEtapa.reduce((soma, x) => soma + x, 0) / xDosPlanetasDaEtapa.length
           : X_DA_PRIMEIRA_COLUNA + LARGURA_DAS_COLUNAS / 2;
       const alvo = { x: xMedio, y: Y_DOS_POLOS_DAS_ETAPAS };
       const corpo = this.polos.get(etapa)?.corpo ?? this.criarCorpo(alvo, nasceuEm, { massa: 3 });
@@ -212,48 +249,41 @@ export class CenaDaConstelacao {
     return constelacao.entregues.map((demanda, posicao) => {
       const alvo = alvoDaEntrega(posicao);
       const corpo =
-        entregaAnterior.get(demanda) ?? this.criarCorpo(this.corpoDeOutraEstrelaDaDemanda(demanda) ?? alvo, nasceuEm);
+        entregaAnterior.get(demanda) ?? this.criarCorpo(this.planetas.get(demanda)?.corpo ?? alvo, nasceuEm);
       corpo.alvo = alvo;
       return { demanda, corpo };
     });
   }
 
-  private estrelasDa(constelacao: Constelacao, nasceuEm: number): Map<string, EstrelaNaCena> {
-    const estrelas = new Map<string, EstrelaNaCena>();
-    const estrelasNaColuna = new Map<number, number>();
-    for (const estrela of constelacao.estrelas) {
-      const ordemNaColuna = estrelasNaColuna.get(estrela.indiceDaColuna) ?? 0;
-      estrelasNaColuna.set(estrela.indiceDaColuna, ordemNaColuna + 1);
-      const alvo = alvoDaEstrela(estrela.indiceDaColuna, ordemNaColuna, constelacao.colunas.length);
-      const anterior = this.estrelas.get(estrela.ref);
-      const origem = this.corpoDeOutraEstrelaDaDemanda(estrela.demanda) ?? { x: alvo.x - 40, y: alvo.y + 30 };
-      const corpo = anterior?.corpo ?? this.criarCorpo(origem, nasceuEm, { massa: 2 });
+  private planetasDa(constelacao: Constelacao, nasceuEm: number): Map<string, PlanetaNaCena> {
+    const planetas = new Map<string, PlanetaNaCena>();
+    const planetasNaColuna = new Map<number, number>();
+    for (const planeta of constelacao.planetas) {
+      const ordemNaColuna = planetasNaColuna.get(planeta.indiceDaColuna) ?? 0;
+      planetasNaColuna.set(planeta.indiceDaColuna, ordemNaColuna + 1);
+      const alvo = alvoDoPlaneta(planeta.indiceDaColuna, ordemNaColuna, constelacao.colunas.length);
+      const anterior = this.planetas.get(planeta.demanda);
+      const corpo = anterior?.corpo ?? this.criarCorpo({ x: alvo.x - 40, y: alvo.y + 30 }, nasceuEm, { massa: 2 });
       corpo.alvo = alvo;
-      const rastro = anterior?.rastro.slice(0, estrela.tamanhoDoRastro) ?? [];
-      while (rastro.length < estrela.tamanhoDoRastro) {
-        const pai = rastro.at(-1) ?? corpo;
-        rastro.push(
-          this.criarCorpo({ x: pai.x - 6, y: pai.y + (rastro.length % 2 === 0 ? 4 : -4) }, nasceuEm, { pai }),
-        );
-      }
-      estrelas.set(estrela.ref, { estrela, corpo, rastro, ligacao: this.ligacaoDa(estrela) });
+      const totalDeLuas = planeta.luasExecutadas + planeta.luasPorFazer;
+      const nascimentoDasLuas = anterior?.nascimentoDasLuas.slice(0, totalDeLuas) ?? [];
+      while (nascimentoDasLuas.length < totalDeLuas) nascimentoDasLuas.push(nasceuEm);
+      const polosQueTrabalham = planeta.etapasEmExecucao.flatMap((etapa) => {
+        const polo = this.polos.get(etapa);
+        return polo ? [{ etapa, corpo: polo.corpo }] : [];
+      });
+      planetas.set(planeta.demanda, { planeta, corpo, nascimentoDasLuas, polosQueTrabalham });
     }
-    return estrelas;
+    return planetas;
   }
 
-  private ligacaoDa(estrela: EstrelaDaDemanda): LigacaoDaEstrela {
-    if (estrela.aguardaVoce) return { tipo: "voce" };
-    const polo = estrela.etapaEmExecucao === undefined ? undefined : this.polos.get(estrela.etapaEmExecucao);
-    return polo ? { tipo: "agente", polo: polo.corpo } : { tipo: "nenhuma" };
-  }
-
-  /** O que desenhar no instante `agora`: linhas, rastros e entregas, as estrelas das demandas e os polos. */
+  /** O que desenhar no instante `agora`: linhas, luas e entregas, os planetas das demandas e os polos. */
   quadro(agora: number): QuadroDaCena {
-    const quadro: QuadroDaCena = { linhas: [], pontos: [], estrelas: [], polos: [] };
-    const brilhoDoNascimento = (corpo: Corpo): number =>
-      Math.max(0, 1 - (agora - corpo.nasceuEm) / DURACAO_DO_BRILHO_DE_NASCIMENTO_MS);
+    const quadro: QuadroDaCena = { linhas: [], pontos: [], planetas: [], polos: [] };
+    const brilhoDoNascimento = (nasceuEm: number): number =>
+      Math.max(0, 1 - (agora - nasceuEm) / DURACAO_DO_BRILHO_DE_NASCIMENTO_MS);
     this.desenharEntregas(quadro, brilhoDoNascimento);
-    for (const naCena of this.estrelas.values()) this.desenharEstrela(naCena, quadro, agora, brilhoDoNascimento);
+    for (const naCena of this.planetas.values()) this.desenharPlaneta(naCena, quadro, agora, brilhoDoNascimento);
     for (const { etapa, rotulo, corpo } of this.polos.values()) {
       quadro.polos.push({ chave: `polo:${etapa}`, x: corpo.x, y: corpo.y, rotulo, classe: "polo polo-etapa" });
     }
@@ -266,7 +296,7 @@ export class CenaDaConstelacao {
     return quadro;
   }
 
-  private desenharEntregas(quadro: QuadroDaCena, brilhoDoNascimento: (corpo: Corpo) => number): void {
+  private desenharEntregas(quadro: QuadroDaCena, brilhoDoNascimento: (nasceuEm: number) => number): void {
     this.entregas.forEach(({ demanda, corpo }, posicao) => {
       const anterior = this.entregas[posicao - 1];
       if (anterior)
@@ -275,50 +305,73 @@ export class CenaDaConstelacao {
       if (tresAntes) {
         quadro.linhas.push(linhaEntre(`entrega:${demanda}:atalho`, tresAntes.corpo, corpo, "linha-entrega", 0.6));
       }
-      const raio = 2.2 * (1 + 1.5 * brilhoDoNascimento(corpo));
+      const raio = 2.2 * (1 + 1.5 * brilhoDoNascimento(corpo.nasceuEm));
       quadro.pontos.push({ chave: `entrega:${demanda}`, x: corpo.x, y: corpo.y, raio, classe: "ponto-entrega" });
     });
   }
 
-  private desenharEstrela(
-    { estrela, corpo, rastro, ligacao }: EstrelaNaCena,
+  /** As luas giram em volta do planeta, as de dentro mais depressa; as por fazer ficam vazadas. */
+  private desenharLuas(
+    { planeta, corpo, nascimentoDasLuas }: PlanetaNaCena,
     quadro: QuadroDaCena,
     agora: number,
-    brilhoDoNascimento: (corpo: Corpo) => number,
+    brilhoDoNascimento: (nasceuEm: number) => number,
   ): void {
-    rastro.forEach((pontoDoRastro, posicao) => {
-      const chave = `rastro:${estrela.ref}:${String(posicao)}`;
-      quadro.linhas.push(linhaEntre(chave, rastro[posicao - 1] ?? corpo, pontoDoRastro, "linha-rastro"));
-      const raio = 1.6 * (1 + 1.5 * brilhoDoNascimento(pontoDoRastro));
-      quadro.pontos.push({ chave, x: pontoDoRastro.x, y: pontoDoRastro.y, raio, classe: "ponto-rastro" });
+    nascimentoDasLuas.forEach((nasceuEm, posicao) => {
+      const { orbita, lugar, lugaresNaOrbita } = orbitaDaLua(posicao);
+      const velocidade = VELOCIDADE_DA_PRIMEIRA_ORBITA / (1 + orbita * 0.5);
+      const angulo = corpo.fase + agora * velocidade + (lugar * 2 * Math.PI) / lugaresNaOrbita;
+      const raioDaOrbitaDaLua = raioDaOrbita(orbita);
+      quadro.pontos.push({
+        chave: `lua:${planeta.demanda}:${String(posicao)}`,
+        x: corpo.x + Math.cos(angulo) * raioDaOrbitaDaLua,
+        y: corpo.y + Math.sin(angulo) * raioDaOrbitaDaLua * ACHATAMENTO_DA_ORBITA,
+        raio: RAIO_DA_LUA * (1 + 1.5 * brilhoDoNascimento(nasceuEm)),
+        classe: posicao < planeta.luasExecutadas ? "lua" : "lua lua-por-fazer",
+      });
     });
+  }
+
+  private desenharPlaneta(
+    naCena: PlanetaNaCena,
+    quadro: QuadroDaCena,
+    agora: number,
+    brilhoDoNascimento: (nasceuEm: number) => number,
+  ): void {
+    const { planeta, corpo, nascimentoDasLuas, polosQueTrabalham } = naCena;
+    this.desenharLuas(naCena, quadro, agora, brilhoDoNascimento);
     const ondulacao = 0.6 + 0.4 * Math.sin(agora * 0.004 + corpo.fase);
-    if (ligacao.tipo === "voce") {
-      quadro.linhas.push(linhaEntre(`${estrela.ref}:voce`, corpo, POSICAO_DE_VOCE, "linha-voce", ondulacao));
+    const { colunaQueAguardaVoce } = planeta;
+    const aguardaVoce = colunaQueAguardaVoce !== undefined;
+    if (aguardaVoce) {
+      quadro.linhas.push(linhaEntre(`${planeta.demanda}:voce`, corpo, POSICAO_DE_VOCE, "linha-voce", ondulacao));
     }
-    if (ligacao.tipo === "agente") {
-      quadro.linhas.push(linhaEntre(`${estrela.ref}:agente`, corpo, ligacao.polo, "linha-agente", ondulacao));
+    for (const polo of polosQueTrabalham) {
+      const chave = `${planeta.demanda}:agente:${polo.etapa}`;
+      quadro.linhas.push(linhaEntre(chave, corpo, polo.corpo, "linha-agente", ondulacao));
     }
-    for (const bloqueio of estrela.bloqueios) {
-      const bloqueadora = this.corpoDeOutraEstrelaDaDemanda(bloqueio);
+    for (const bloqueio of planeta.bloqueios) {
+      const bloqueadora = this.planetas.get(bloqueio)?.corpo;
       if (bloqueadora) {
-        quadro.linhas.push(linhaEntre(`${estrela.ref}:bloqueio:${bloqueio}`, bloqueadora, corpo, "linha-bloqueio"));
+        quadro.linhas.push(linhaEntre(`${planeta.demanda}:bloqueio:${bloqueio}`, bloqueadora, corpo, "linha-bloqueio"));
       }
     }
-    quadro.estrelas.push({
-      chave: `estrela:${estrela.ref}`,
+    quadro.planetas.push({
+      chave: `planeta:${planeta.demanda}`,
       x: corpo.x,
       y: corpo.y,
-      raio: 6 * (1 + 0.8 * brilhoDoNascimento(corpo)),
-      classe: estrela.aguardaVoce ? "estrela estrela-aguarda" : "estrela",
-      href: caminhoDaDemanda(estrela.demanda),
-      rotulo: `${estrela.ref} ${rotuloCurto(estrela.titulo)}`,
+      raio: RAIO_DO_PLANETA * (1 + 0.8 * brilhoDoNascimento(corpo.nasceuEm)),
+      classe: aguardaVoce ? "planeta planeta-aguarda" : "planeta",
+      href: caminhoDaDemanda(planeta.demanda),
+      rotulo: `${planeta.demanda} ${rotuloCurto(planeta.titulo)}`,
+      yDoRotulo: -(metadeDaAlturaDoSistema(nascimentoDasLuas.length) + DISTANCIA_DO_ROTULO_AO_SISTEMA),
       descricao: [
-        estrela.ref,
-        estrela.titulo,
-        estrela.projeto,
-        estrela.rotuloDaColuna,
-        ...(estrela.aguardaVoce ? ["aguarda você"] : []),
+        planeta.demanda,
+        planeta.titulo,
+        planeta.projeto,
+        colunasDoPlaneta(planeta),
+        descricaoDasLuas(planeta),
+        ...(aguardaVoce ? [`aguarda você em ${colunaQueAguardaVoce}`] : []),
       ].join(" · "),
     });
   }

@@ -8,7 +8,7 @@ const constelacao = (resto: Partial<Constelacao> = {}): Constelacao => ({
     { rotulo: "Registro", gate: false },
     { rotulo: "Aprovação da <demanda>", gate: true },
   ],
-  estrelas: [],
+  planetas: [],
   etapasTrabalhando: [],
   entregues: [],
   comAgente: 0,
@@ -36,30 +36,31 @@ test("a página tem o título, o resumo, o botão de pausa, o céu com o eixo da
     /<text class="eixo-rotulo eixo-gate" y="552"><tspan x="1000" dy="0">Aprovação da<\/tspan><tspan x="1000" dy="1.25em">&#60;demanda&#62;<\/tspan><\/text>/,
   );
   assert.match(html, />Entregues<\/text>/);
-  for (const camada of ["linhas", "pontos", "polos", "estrelas"])
+  for (const camada of ["linhas", "pontos", "polos", "planetas"])
     assert.match(html, new RegExp(`data-camada="${camada}"`));
   assert.match(html, /<p class="mesa-vazia muted" data-vazia>Nenhuma demanda em andamento\.<\/p>/);
   assert.match(html, /<ul data-eventos aria-live="polite"><li class="muted">Acompanhando o fluxo<\/li><\/ul>/);
 });
 
-test("com estrelas, o aviso de céu vazio fica escondido; pausada, o botão oferece retomar", () => {
-  const comEstrela = constelacao({
-    estrelas: [
+test("com planetas, o aviso de céu vazio fica escondido; pausada, o botão oferece retomar", () => {
+  const comPlaneta = constelacao({
+    planetas: [
       {
-        ref: "I-1",
         demanda: "I-1",
         projeto: "loja",
         titulo: "Busca",
         indiceDaColuna: 0,
         rotuloDaColuna: "Registro",
-        aguardaVoce: false,
-        etapaEmExecucao: undefined,
-        tamanhoDoRastro: 0,
+        rotulosDasColunas: ["Registro"],
+        colunaQueAguardaVoce: undefined,
+        etapasEmExecucao: [],
+        luasExecutadas: 1,
+        luasPorFazer: 0,
         bloqueios: [],
       },
     ],
   });
-  const html = paginaDaMesa(comEstrela, true);
+  const html = paginaDaMesa(comPlaneta, true);
   assert.match(html, /data-vazia hidden>/);
   assert.match(html, /aria-pressed="true">Retomar<\/button>/);
   assert.equal(rotuloDaPausa(false), "Pausar");

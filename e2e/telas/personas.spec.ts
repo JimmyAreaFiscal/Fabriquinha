@@ -185,11 +185,15 @@ test("o e-mail inválido mostra o erro da API ao lado do campo e nada é gravado
 
 test("trocar o effort da Desenvolvimento aparece no histórico dela, com o instante (CA-3)", async ({ pagina }) => {
   await abrirPersonasPeloMenu(pagina);
+  const desenvolvimento = painelDaPersona(pagina, "Desenvolvimento");
+  await desenvolvimento.evaluate((painel) => {
+    painel.dataset.telaAnterior = "";
+  });
   await listaDePersonas(pagina)
     .getByRole("link", { name: /Desenvolvimento/ })
     .click();
   await expect(pagina).toHaveURL(/\/personas\/1$/);
-  const desenvolvimento = painelDaPersona(pagina, "Desenvolvimento");
+  await expect(pagina.locator("[data-tela-anterior]")).toHaveCount(0);
   await desenvolvimento.getByRole("tab", { name: "Histórico" }).click();
   await expect(desenvolvimento.getByRole("tabpanel")).toContainText("Nenhuma alteração desde o cadastro.");
 
