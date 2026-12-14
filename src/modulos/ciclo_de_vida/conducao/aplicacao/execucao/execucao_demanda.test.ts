@@ -19,7 +19,10 @@ import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { comandoQueDormeSegundos, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
-import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
+import {
+  abrirBancoTemporario,
+  removerSkillsDeMetodoSemeadas,
+} from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   instalarPiFalso,
   PULAR_CONSULTA_DO_PI_NO_WINDOWS,
@@ -137,6 +140,7 @@ interface Opcoes {
 async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiComCodigo(0) }: Opcoes = {}) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
+  removerSkillsDeMetodoSemeadas(banco);
   abertos.push(banco);
   registrarProjeto(banco, {
     nome: "loja",

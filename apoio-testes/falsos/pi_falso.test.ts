@@ -8,7 +8,6 @@ import { instalarPiFalso, type PassoPi } from "./pi_falso.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-pi-falso-"));
 const piFalso = join(import.meta.dirname, "pi_falso.ts");
-// O pi falso que o teste dirige é o do arquivo; nada aqui chama o CLI sem uma raiz temporária.
 const ambiente = (roteiro: PassoPi[] | undefined, extra: Record<string, string> = {}) => ({
   ...process.env,
   FABRIQUINHA_ROOT: join(base, "raiz"),
@@ -302,7 +301,6 @@ test("RPC: SIGTERM mata o pi, ou assenta e sai com 0 quando o passo manda", asyn
   assert.equal((await ignora.saida).sinal, "SIGKILL");
 });
 
-// Com a regressão, o pi não sai: o limite reprova o teste e o SIGKILL do `after` impede que ele trave o `node --test`.
 test("RPC: o pi que trava sai sozinho quando a pasta do teste que o instalou some", { timeout: 5000 }, async (t) => {
   const pastaDoTeste = pasta();
   const trava = subir([{ termina: "trava", sigterm: "ignora" }], [], {
@@ -423,7 +421,6 @@ test("instalarPiFalso aponta o ambiente para o pi, roteiriza e registra início,
       falso.registro().map((e) => e.evento),
       ["inicio", "comando", "inicio", "comando"],
     );
-    // Outro pi no meio da escrita de uma linha: a leitura a ignora até ela terminar.
     writeFileSync(join(dir, "pi-registro.jsonl"), '{"evento":"inicio"}\n{"evento":"com');
     assert.deepEqual(
       falso.registro().map((e) => e.evento),
@@ -434,3 +431,65 @@ test("instalarPiFalso aponta o ambiente para o pi, roteiriza e registra início,
     process.env = antes;
   }
 });
+
+const ARQUIVO_DE_TESTE_QUE_FALHA_COM_PI_ABERTO = `
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { test } from "node:test";
+import { criarRepositorioDeTeste } from ${JSON.stringify(join(import.meta.dirname, "..", "repositorio_de_teste.ts"))};
+import { instalarPiFalso } from ${JSON.stringify(piFalso)};
+
+test("falha com o pi aberto", () => {
+  const repositorio = criarRepositorioDeTeste();
+  const falso = instalarPiFalso(repositorio.dir).roteirizar([{ termina: "trava" }]);
+  const pi = spawn(falso.lancador, ["--mode", "rpc"], { stdio: ["pipe", "ignore", "ignore"] });
+  writeFileSync(process.env.ARQUIVO_DO_PID_DO_PI as string, String(pi.pid));
+  assert.fail("falha antes de encerrar a sessão");
+});
+`;
+
+const piEstaVivo = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test(
+  "o arquivo de teste que falha com o pi aberto termina reportando a falha, sem deixar o pi vivo",
+  { timeout: 90_000 },
+  () => {
+    const pastaDoArquivo = pasta();
+    const arquivoDeTeste = join(pastaDoArquivo, "falha_com_pi_aberto.test.ts");
+    const arquivoDoPid = join(pastaDoArquivo, "pid-do-pi");
+    writeFileSync(arquivoDeTeste, ARQUIVO_DE_TESTE_QUE_FALHA_COM_PI_ABERTO);
+    const filho = spawnSync(
+      process.execPath,
+      [
+        "--disable-warning=ExperimentalWarning",
+        "--import",
+        join(import.meta.dirname, "..", "harness_do_teste.ts"),
+        "--test",
+        arquivoDeTeste,
+      ],
+      {
+        env: { ...process.env, NODE_TEST_CONTEXT: undefined, ARQUIVO_DO_PID_DO_PI: arquivoDoPid },
+        encoding: "utf8",
+        timeout: 60_000,
+        killSignal: "SIGKILL",
+      },
+    );
+    const pidDoPi = Number(readFileSync(arquivoDoPid, "utf8"));
+    try {
+      assert.equal(filho.error, undefined, "o arquivo de teste travou");
+      assert.notEqual(filho.status, 0);
+      assert.match(filho.stdout, /^not ok \d+ - falha com o pi aberto/m);
+      assert.equal(piEstaVivo(pidDoPi), false);
+    } finally {
+      if (piEstaVivo(pidDoPi)) process.kill(pidDoPi, "SIGKILL");
+    }
+  },
+);
