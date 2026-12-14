@@ -51,6 +51,7 @@ test("lista aprendizagens e fatos na ordem mais recente, com origem e diferença
     demanda_id: "I-10",
     execucao_id: "E-10",
     em: "2026-10-02T12:00:00.000Z",
+    conteudo: "memoria atualizada",
     conteudo_anterior: "memoria antiga",
   });
   const reflexao = pagina.itens[1];
@@ -75,12 +76,15 @@ test("paginação devolve 50 itens e sinaliza se há mais", () => {
   banco.close();
 });
 
-test("resolve ticket de execução quando a tabela existe, mesmo sem uma sessão correspondente", () => {
+test("resolve o ticket da execução gravada no banco migrado", () => {
   const banco = bancoEmMemoria();
-  banco.exec("CREATE TABLE sessao (id TEXT PRIMARY KEY, ticket_id INTEGER NOT NULL)");
-  banco.exec("CREATE TABLE execucao_sessao (id TEXT PRIMARY KEY, sessao_id TEXT NOT NULL)");
-  banco.exec("INSERT INTO sessao (id, ticket_id) VALUES ('S-1', 7)");
-  banco.exec("INSERT INTO execucao_sessao (id, sessao_id) VALUES ('E-1', 'S-1')");
+  const instante = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube) VALUES ('p', '/repo/p', 'main', 'github', 'k');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)
+      VALUES ('I-10', 'p', 't', 'funcionalidade', 'd', 'em_execucao', '${instante}', 'f', 's', 1, 'fabriquinha/I-10');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES ('I-10', 7, 'implementar', 'aberto', '${instante}');
+    INSERT INTO trabalho_agentico VALUES ('S-1', 'I-10', 7, 'autonomo', 'c');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 'S-1', '${instante}', '${instante}', 0);`);
   aprenderNaMemoria(banco, {
     persona_id: 1,
     aprendizado: "um aprendizado",
@@ -134,5 +138,22 @@ test("arquiva fato pelo usuário e recusa repetir ou arquivar fato inexistente",
     arquivarFatoPeloUsuario(banco, 99, fatoId, "2026-10-04T12:00:00.000Z");
   }, ErroDeInexistente);
   assert.throws(() => listarAprendizadosDaPersona(banco, 99), ErroDeInexistente);
+  banco.close();
+});
+
+test("o aprender que apagou o memoria.md vem sem conteúdo", () => {
+  const banco = bancoEmMemoria();
+  inserirVersaoDaMemoria(banco, {
+    persona_id: 1,
+    arquivo: "memoria.md",
+    origem: "reprocessamento",
+    referencia: "I-12",
+    aprendizado: "apagar",
+    justificativa: "ficou obsoleto",
+    em: "2026-10-03T12:00:00.000Z",
+  });
+  const aprendizado = listarAprendizadosDaPersona(banco, 1).itens[0];
+  assert.ok(aprendizado?.tipo === "aprender");
+  assert.equal("conteudo" in aprendizado, false);
   banco.close();
 });

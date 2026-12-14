@@ -76,6 +76,7 @@ const AprendizadoDaPersona = z.object({
   ticket_id: z.number().optional(),
   execucao_id: z.string().optional(),
   em: z.string(),
+  conteudo: z.string().optional(),
   conteudo_anterior: z.string().optional(),
 });
 

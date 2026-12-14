@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
-import { instrucaoPreparada, escrever } from "../../../../shared/armazenamento/banco.ts";
+import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { contextoDaExecucao } from "../../execucao/publico.ts";
 import { buscarPersona } from "../../personas/publico.ts";
 import { arquivarFato, buscarEstadoDoFato, listarFatosDaPersona } from "../armazenamento/fatos.ts";
 import { listarVersoesDoArquivoDaMemoria } from "../armazenamento/memoria.ts";
@@ -18,6 +19,7 @@ interface AprendizadoDaPersona {
   ticket_id?: number;
   execucao_id?: string;
   em: string;
+  conteudo?: string;
   conteudo_anterior?: string;
 }
 
@@ -42,21 +44,6 @@ interface PaginaDeAprendizadosDaPersona {
   tem_mais: boolean;
 }
 
-function ticketDaExecucao(banco: DatabaseSync, execucaoId: string): { ticket_id: number } | undefined {
-  const tabelaDeExecucoes = instrucaoPreparada(
-    banco,
-    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'execucao_sessao'",
-  ).get();
-  if (tabelaDeExecucoes === undefined) return undefined;
-  const ticket = instrucaoPreparada(
-    banco,
-    `SELECT sessao.ticket_id FROM execucao_sessao
-     JOIN sessao ON sessao.id = execucao_sessao.sessao_id
-     WHERE execucao_sessao.id = ?`,
-  ).get(execucaoId) as { ticket_id: number } | undefined;
-  return ticket;
-}
-
 export function listarAprendizadosDaPersona(
   banco: DatabaseSync,
   personaId: number,
@@ -72,6 +59,8 @@ export function listarAprendizadosDaPersona(
     if (versao.aprendizado === undefined || versao.justificativa === undefined || versao.referencia === undefined)
       return [];
     const anterior = versoes[indice - 1];
+    const contextoDaExecucaoDoAprender =
+      versao.execucao_id === undefined ? undefined : contextoDaExecucao(banco, versao.execucao_id);
     return [
       {
         tipo: "aprender",
@@ -81,8 +70,9 @@ export function listarAprendizadosDaPersona(
         justificativa: versao.justificativa,
         demanda_id: versao.referencia,
         ...(versao.execucao_id === undefined ? {} : { execucao_id: versao.execucao_id }),
-        ...(versao.execucao_id === undefined ? {} : ticketDaExecucao(banco, versao.execucao_id)),
+        ...(contextoDaExecucaoDoAprender === undefined ? {} : { ticket_id: contextoDaExecucaoDoAprender.ticket_id }),
         em: versao.em,
+        ...(versao.conteudo === undefined ? {} : { conteudo: versao.conteudo }),
         ...(anterior?.conteudo === undefined ? {} : { conteudo_anterior: anterior.conteudo }),
       },
     ];

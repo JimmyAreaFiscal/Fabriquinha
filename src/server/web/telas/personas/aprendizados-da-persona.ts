@@ -28,16 +28,25 @@ function origemDoAprendizado({ demanda_id, ticket_id, execucao_id }: ItemDeApren
 const instanteDoAprendizado = (em: string): string =>
   `<time datetime="${escapar(em)}">${diaMes(em)} ${hora(em)}</time>`;
 
+function diferencaDaMemoria(anterior: string, atual: string): string {
+  const linhasAnteriores = anterior.split("\n");
+  const linhasAtuais = atual.split("\n");
+  const removidas = linhasAnteriores.filter((linha) => !linhasAtuais.includes(linha));
+  const acrescentadas = linhasAtuais.filter((linha) => !linhasAnteriores.includes(linha));
+  const linhas = [
+    ...removidas.map((linha) => `<del>- ${escapar(linha)}</del>`),
+    ...acrescentadas.map((linha) => `<ins>+ ${escapar(linha)}</ins>`),
+  ];
+  return `<details><summary>Diferença para a versão anterior do ${ARQUIVO_DA_MEMORIA}</summary><pre>${linhas.join("\n")}</pre></details>`;
+}
+
 function itemDeAprender(item: Extract<ItemDeAprendizado, { tipo: "aprender" }>, versaoAtual: number | undefined) {
   const desfazer =
     item.versao === versaoAtual
       ? `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-aprendizado" data-id="${String(item.versao)}">Desfazer</button>`
       : "";
-  const anterior =
-    item.conteudo_anterior === undefined
-      ? ""
-      : `<details><summary>Versão anterior do ${ARQUIVO_DA_MEMORIA}</summary><pre>${escapar(item.conteudo_anterior)}</pre></details>`;
-  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Aprender</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Aprendizado:</strong> ${escapar(item.aprendizado)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p>${anterior}${desfazer}</li>`;
+  const diferenca = item.conteudo === undefined ? "" : diferencaDaMemoria(item.conteudo_anterior ?? "", item.conteudo);
+  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Aprender</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Aprendizado:</strong> ${escapar(item.aprendizado)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p>${diferenca}${desfazer}</li>`;
 }
 
 function marcaDoFatoArquivado(arquivadoPor: string | undefined, id: number): string {

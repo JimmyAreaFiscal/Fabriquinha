@@ -23,7 +23,8 @@ const aprender = (versao: number, resto: Record<string, unknown> = {}) => ({
   ticket_id: 3,
   execucao_id: "E-1",
   em: "2026-12-14T10:00:00.000Z",
-  conteudo_anterior: "memória <antiga>",
+  conteudo: "linha mantida\nregra <nova>",
+  conteudo_anterior: "linha mantida\nregra antiga",
   ...resto,
 });
 
@@ -43,18 +44,22 @@ const refletir = (id: number, resto: Record<string, unknown> = {}) => ({
 const aba = (itens: AprendizadosCarregados["itens"], resto: Partial<AprendizadosCarregados> = {}, versaoAtual = 4) =>
   abaDeAprendizados({ itens, pagina: 0, tem_mais: false, ...resto }, memoriaNaVersao(versaoAtual));
 
-test("o aprender mostra o aprendizado, a justificativa, a origem com ticket e execução, o instante e a versão anterior (CA-1)", () => {
+test("o aprender mostra o aprendizado, a justificativa, a origem com ticket e execução, o instante e a diferença para a versão anterior (CA-1)", () => {
   const html = aba([aprender(4)]);
   assert.match(texto(html), /Aprendizado: rodar só os testes afetados Justificativa: o ciclo ficou mais rápido/);
   assert.match(html, /<a href="\/demandas\/I-10">I-10\.T3<\/a> · execução E-1/);
   assert.match(html, /<time datetime="2026-12-14T10:00:00.000Z">/);
-  assert.match(html, /Versão anterior do memoria.md<\/summary><pre>memória &#60;antiga&#62;<\/pre>/);
+  assert.match(html, /<del>- regra antiga<\/del>\n<ins>\+ regra &#60;nova&#62;<\/ins>/);
+  assert.doesNotMatch(html, /linha mantida<\/(del|ins)>/);
 });
 
 test("o aprender sem ticket, execução nem versão anterior mostra só a demanda", () => {
-  const html = aba([aprender(4, { ticket_id: undefined, execucao_id: undefined, conteudo_anterior: undefined })]);
+  const html = aba([
+    aprender(4, { ticket_id: undefined, execucao_id: undefined, conteudo: undefined, conteudo_anterior: undefined }),
+  ]);
   assert.match(html, /<a href="\/demandas\/I-10">I-10<\/a>/);
-  assert.doesNotMatch(html, /execução|Versão anterior/);
+  assert.doesNotMatch(html, /execução|Diferença/);
+  assert.match(aba([aprender(4, { conteudo_anterior: undefined })]), /<ins>\+ linha mantida<\/ins>/);
 });
 
 test("o refletir mostra o fato, o resultado, a conclusão, a justificativa, a origem, o instante e as lembranças (CA-2)", () => {
