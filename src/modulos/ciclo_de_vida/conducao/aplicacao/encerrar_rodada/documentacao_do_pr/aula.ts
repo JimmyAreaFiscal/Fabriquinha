@@ -1,6 +1,8 @@
-// Aula do código (F3 §4.5): o agente escreve a explicação de cada trecho; a Fabriquinha confere que o trecho é código
-// alterado pela demanda e gera o HTML com o código lido do git, nunca copiado pelo agente (princípio 2).
-import type { AgregadoDemanda } from "../../../../processo/publico.ts";
+/**
+ * Aula do código (F3 §4.5): o agente escreve a explicação de cada trecho; a Fabriquinha confere que o trecho é código
+ * alterado pela demanda e gera o HTML com o código lido do git, nunca copiado pelo agente (princípio 2).
+ */
+import { type AgregadoDemanda, ticketAtualDaEtapa } from "../../../../processo/publico.ts";
 import { ErroDeRegra } from "../../../../../../shared/nucleo/erros.ts";
 import { daUltimaConcluida } from "../../../../evidencias/publico.ts";
 
@@ -68,7 +70,13 @@ async function lerTrechos(
   ag: AgregadoDemanda,
   trechos: readonly Trecho[],
 ): Promise<TrechoLido[]> {
-  const revisao = daUltimaConcluida(ag, "revisar_rodada", "arquivos_alterados");
+  const ticketDaRevisao = ticketAtualDaEtapa(
+    ag,
+    "revisar_rodada",
+    undefined,
+    (ticket) => ticket.estado === "concluido",
+  );
+  const revisao = daUltimaConcluida(ag, ticketDaRevisao, "arquivos_alterados");
   if (!revisao) {
     throw new ErroDeRegra("a demanda não tem revisão concluída com arquivos_alterados", "a aula vem depois da revisão");
   }

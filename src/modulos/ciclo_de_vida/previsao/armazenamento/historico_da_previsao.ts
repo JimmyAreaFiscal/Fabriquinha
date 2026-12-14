@@ -7,12 +7,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import { Endereco, EtapaTicket } from "../../etapas/publico.ts";
-import { type TamanhoDaDemanda, tamanhosDasDemandas, ticketsConcluidos } from "../../planejamento/publico.ts";
 import {
   lerTentativasDasDemandas,
   listarResumosDasDemandas,
   pedidosRecebidosEmLote,
   type ResumoDaDemanda,
+  type TamanhoDaDemanda,
+  tamanhosDasDemandas,
+  ticketsConcluidos,
 } from "../../processo/publico.ts";
 import type { AmostraDeEtapa, Tamanho } from "../nucleo/regressao_linear.ts";
 

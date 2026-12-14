@@ -3,8 +3,7 @@
  * estado materializado do agregado (endereços da demanda, rodadas e tickets corretivos incluídos), sem I/O. Cada peça
  * devolve "" quando a demanda não tem o que ela mostra, e quem monta o prompt omite a seção.
  */
-import type { AgregadoDemanda } from "../../../processo/publico.ts";
-import { lerPlanoGravado } from "../../../planejamento/publico.ts";
+import { type AgregadoDemanda, lerPlanoGravado } from "../../../processo/publico.ts";
 import { linhaDoAnexo, secao } from "./secoes_do_prompt.ts";
 import { type ContextoDoPrompt } from "./contexto_do_prompt.ts";
 
