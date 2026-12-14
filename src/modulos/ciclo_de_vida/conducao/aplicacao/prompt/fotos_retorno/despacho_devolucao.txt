@@ -90,3 +90,9 @@ A Fabriquinha produz:
 - `execucao_testes`
 - `matriz_fitness`
 - `relatorio_sonar`
+
+## Skills
+
+Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+
+- `metodo-implementar`: Use ao implementar um ticket: o método para implementar e validar com testes.

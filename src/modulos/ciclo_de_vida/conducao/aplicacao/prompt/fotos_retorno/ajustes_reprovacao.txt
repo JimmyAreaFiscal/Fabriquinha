@@ -82,3 +82,9 @@ Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha mem
 Esta etapa não tem evidência do agente.
 
 A Fabriquinha não produz evidência nesta etapa.
+
+## Skills
+
+Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+
+- `metodo-ajustar-resultado`: Use ao ajustar o resultado de uma rodada com o Auditor: o método da conversa e do registro dos tickets corretivos.

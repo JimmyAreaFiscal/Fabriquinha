@@ -99,3 +99,4 @@ A Fabriquinha não produz evidência nesta etapa.
 Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
 
 - `artefato-plano`: Use ao produzir a evidência `plano` da Fabriquinha.
+- `metodo-planejar`: Use ao planejar uma demanda: o método para dividir o trabalho em rodadas e tickets.

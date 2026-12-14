@@ -6,7 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
-import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import {
+  fabricaDeBancosTemporarios,
+  removerSkillsDeMetodoSemeadas,
+} from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { lerSkillDaPasta } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { casar } from "../../../web/compartilhado/caminhos.ts";
@@ -32,6 +35,7 @@ let banco: DatabaseSync;
 let numeroDaPasta = 0;
 beforeEach(() => {
   banco = abrirBancoTemporario().banco;
+  removerSkillsDeMetodoSemeadas(banco);
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('loja', '/repo/loja', 'main', 'github', 'chave'), ('outra', '/repo/outra', 'main', 'github', 'chave')`);
 });
