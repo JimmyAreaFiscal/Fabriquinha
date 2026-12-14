@@ -83,6 +83,55 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
   assert.deepEqual([e.ticket, e.decisoes], ["concluido", 1]);
 });
 
+test("a revisão seguinte traz os defeitos da reprovação com o caso concreto e a orientação da conferência (CA-3)", async () => {
+  const { banco, piFalso } = await cenarioRevisao();
+  const { porta } = await servir(abrirBancoDaFabriquinha(raizDo(banco)));
+  motorDoBanco(banco).urlDaApi = `http://127.0.0.1:${String(porta)}`;
+  const defeitos = [
+    { id: "D-1", descricao: "falta teste", caso_concreto: "src/a.ts:1 sem teste", criterio: "CA-2" },
+    { id: "D-2", descricao: "nome genérico", caso_concreto: "src/b.ts:3 função dados()" },
+  ];
+  piFalso.roteirizar([
+    {
+      cli: [
+        [
+          "revisao",
+          "decidir",
+          "I-1.T2",
+          "reprovar",
+          "--motivo",
+          "falta teste",
+          "--correcoes",
+          JSON.stringify([{ ticket_id: 1, titulo: "corrige", descricao: "d", arquivos_previstos: [], depende: [] }]),
+          "--defeitos",
+          JSON.stringify(defeitos),
+        ],
+      ],
+    },
+  ]);
+  await conducao(banco).conduzir(reservadoPeloDespacho(banco, REVISOR));
+  const SEGUINTE = Endereco.doTicket("I-1", 5);
+  comDemanda(banco, "I-1", (ag) => {
+    const revisao = ag.tickets.find((t) => t.ticket_id === REVISOR.ticket_id);
+    assert.ok(revisao);
+    return {
+      ...ag,
+      rodadas: ag.rodadas.map((r) => ({ ...r, estado: "revisar_rodada" as const })),
+      tickets: [
+        ...ag.tickets.map((t) => (t.etapa === "implementar" ? { ...t, estado: "concluido" as const } : t)),
+        { ...revisao, ticket_id: 5, estado: "aberto" as const },
+      ],
+    };
+  });
+  piFalso.roteirizar([{}]);
+  await conducao(banco).conduzir(reservadoPeloDespacho(banco, SEGUINTE));
+  const prompt = piFalso.prompts().at(-1)?.prompt ?? "";
+  const secao = prompt.split("## Revisões anteriores da rodada")[1]?.split("## Arquivos alterados")[0] ?? "";
+  assert.match(secao, /Defeito D-1 \(CA-2\): falta teste\n {4}Caso concreto: src\/a\.ts:1 sem teste/);
+  assert.match(secao, /Defeito D-2: nome genérico\n {4}Caso concreto: src\/b\.ts:3 função dados\(\)/);
+  assert.match(secao, /passe `--conferencia <json\|->` com cada defeito/);
+});
+
 test("pi com falha deixa o ticket falhou, sem decisão e com a rodada em revisao", async () => {
   const { banco, piFalso } = await cenarioRevisao();
   piFalso.roteirizar([{ parada: "error", erro: "limite de uso" }]);

@@ -26,6 +26,11 @@ function secaoArquivosAlterados({ ag, ticket }: ContextoDoPrompt): string {
   );
 }
 
+const ORIENTACAO_DA_CONFERENCIA =
+  "Ao decidir, aprovando ou reprovando, passe `--conferencia <json|->` com cada defeito da reprovação anterior da " +
+  'revisão: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a ' +
+  "decisão que deixa um defeito de fora e recusa aprovar com defeito que persiste.";
+
 /**
  * Revisar rodada: o que cada ticket anterior da rodada recusou (revisão ou gate do PR), os corretivos que a recusa gerou
  * (`implementar` até a revisão seguinte) e as perguntas que ela fez com resposta; a revisão confere isso e não reabre.
@@ -49,17 +54,24 @@ function secaoRevisoesAnteriores({ ag, ticket, perguntasDasRevisoesAnteriores }:
       const perguntas = (perguntasDasRevisoesAnteriores?.get(decisao.ticket_id) ?? []).map(
         (p) => `  - Pergunta: ${p.pergunta}\n    Resposta: ${p.resposta}`,
       );
+      const defeitos = (decisao.defeitos ?? []).map(
+        (d) =>
+          `  - Defeito ${d.id}${d.criterio ? ` (${d.criterio})` : ""}: ${d.descricao}\n    Caso concreto: ${d.caso_concreto}`,
+      );
       return [
         `- ${endereco(decisao.ticket_id)} (${etapa}), reprovado: ${String(decisao.motivo)}`,
+        ...defeitos,
         ...(corretivos.length ? [`  - Corretivos: ${corretivos.join(", ")}`] : []),
         ...perguntas,
       ].join("\n");
     });
+  const haDefeitos = ag.decisoes.some((d) => d.ticket_id < ticket.ticket_id && (d.defeitos ?? []).length > 0);
   return secao(
     "Revisões anteriores da rodada",
     "Decisões reprovadas dos tickets anteriores da rodada, pelo revisor ou pelo Auditor; confira cada uma e não " +
       "reabra o que já foi decidido:\n\n" +
-      (entradas.join("\n") || "(nenhuma)"),
+      (entradas.join("\n") || "(nenhuma)") +
+      (haDefeitos ? `\n\n${ORIENTACAO_DA_CONFERENCIA}` : ""),
   );
 }
 
