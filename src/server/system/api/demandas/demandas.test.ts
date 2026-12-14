@@ -6,6 +6,11 @@ import { metricasDasDemandasDoPeriodo } from "../metricas/metricas_do_periodo.ts
 import { guardarBytes } from "../../../../shared/armazenamento/arquivos.ts";
 import { comDemanda } from "../../../../modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { gravarUsoDeclarado } from "../../../../../apoio-testes/sessoes_de_teste.ts";
+import {
+  agregadoNoEstado,
+  gravarAgregadoPronto,
+  montarAgregadoDemanda,
+} from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { cenarioDemandas } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import { BoardDeDemandas, PaginaDaDemanda } from "../contrato/demanda.ts";
 import { origemDe } from "../../../../../apoio-testes/banco/banco_de_metricas.ts";
@@ -28,7 +33,7 @@ interface PendenciaDaTela {
 }
 interface Pagina {
   demanda: { tipo: string; descricao: string };
-  uso: { modelos: { modelo: string; tokens_entrada: number }[]; textoDoCusto: string };
+  uso: { modelos: { modelo: string; tokens_entrada: number }[]; custo: { conhecido: number }; textoDoCusto: string };
   rodadas: { ref: string; pr?: { id: string; url: string }; ticket_atual_por_etapa: Record<string, string> }[];
   tickets: {
     ref: string;
@@ -53,6 +58,7 @@ interface Board {
     projeto: string;
     titulo: string;
     estado: string;
+    custo: { conhecido: number; media_do_projeto?: number };
     rodadas: unknown[];
     bloqueios: unknown[];
     pendencias: PendenciaDaTela[];
@@ -79,6 +85,106 @@ test("CA-1: o board traz a I-206 com o estado dela", async () => {
   const i206 = r.json<Board>().demandas.find((d) => d.id === "I-206");
   assert.deepEqual(BoardDeDemandas.parse(r.json()), r.json());
   assert.deepEqual([i206?.projeto, i206?.titulo, i206?.estado], ["loja", "demanda I-206", "em_execucao"]);
+  assert.ok(i206);
+  assert.equal(i206.custo.conhecido, 0);
+  assert.equal(i206.custo.conhecido, (await pedir("/api/demandas/I-206")).json<Pagina>().uso.custo.conhecido);
+});
+
+test("o custo do board atualiza depois que um ticket encerra", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const board = () => pedir("/api/demandas").then((resposta) => resposta.json<Board>());
+  assert.equal((await board()).demandas[0]?.custo.conhecido, 0);
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-custo', 'I-206', 3, 'autonomo', 'conv');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('xu-custo', 's-custo', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 0);
+    INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('xu-custo', 'p', 'm', 10, 1, 0, 0, 0.3);
+    UPDATE ticket_demanda SET estado = 'concluido' WHERE demanda_id = 'I-206' AND ticket_id = 3;`);
+  assert.equal((await board()).demandas[0]?.custo.conhecido, 0.3);
+});
+
+test("CA-2, CA-3 e CA-6: a média do projeto vem das demandas concluídas pelo agregado, sem a cancelada", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const agoraIso = new Date().toISOString();
+  banco.exec(
+    "INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube) VALUES ('site', '/repos/site', 'main', 'github', 'k2')",
+  );
+  const declararCusto = (demanda_id: string, custo: number) =>
+    gravarUsoDeclarado(banco, {
+      ferramenta: "claude",
+      sessao: `externa-${demanda_id}`,
+      demanda_id,
+      linhas: [
+        {
+          modelo: "m",
+          tokens_entrada: 1,
+          tokens_saida: 1,
+          tokens_cache_leitura: 0,
+          tokens_cache_escrita: 0,
+          custo,
+          chamadas: 1,
+        },
+      ],
+    });
+  for (const [id, estado, custo] of [
+    ["I-210", "concluida", 2],
+    ["I-211", "concluida", 4],
+    ["I-212", "cancelada", 50],
+    ["I-213", "concluida", 10],
+  ] as const) {
+    const agregado = montarAgregadoDemanda(id, estado);
+    const projeto = id === "I-213" ? "site" : "loja";
+    gravarAgregadoPronto(banco, {
+      ...agregado,
+      demanda: { ...agregado.demanda, projeto, estado_alterado_em: agoraIso },
+    });
+    declararCusto(id, custo);
+  }
+  const { demandas } = (await pedir("/api/demandas")).json<Board>();
+  const mediaDe = (id: string) => demandas.find((d) => d.id === id)?.custo.media_do_projeto;
+  assert.deepEqual(["I-206", "I-210", "I-212", "I-213"].map(mediaDe), [3, 3, 3, 10]);
+});
+
+test("CA-2: a concluída arquivada pelo projeto entra na média; a concluída há 13 meses fica fora", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const agora = new Date();
+  const haTrezeMeses = new Date(agora);
+  haTrezeMeses.setUTCMonth(haTrezeMeses.getUTCMonth() - 13);
+  for (const [id, custo, concluidaEm] of [
+    ["I-210", 2, agora],
+    ["I-211", 4, agora],
+    ["I-212", 100, haTrezeMeses],
+  ] as const) {
+    const agregado = agregadoNoEstado(id, "concluida");
+    gravarAgregadoPronto(banco, {
+      ...agregado,
+      demanda: { ...agregado.demanda, estado_alterado_em: concluidaEm.toISOString() },
+      tickets: agregado.tickets.map((ticket) =>
+        ticket.estado === "concluido" ? { ...ticket, estado_alterado_em: concluidaEm.toISOString() } : ticket,
+      ),
+    });
+    gravarUsoDeclarado(banco, {
+      ferramenta: "claude",
+      sessao: `externa-${id}`,
+      demanda_id: id,
+      linhas: [
+        {
+          modelo: "m",
+          tokens_entrada: 1,
+          tokens_saida: 1,
+          tokens_cache_leitura: 0,
+          tokens_cache_escrita: 0,
+          custo,
+          chamadas: 1,
+        },
+      ],
+    });
+  }
+  const mediaDoProjeto = async () =>
+    (await pedir("/api/demandas")).json<Board>().demandas.find((d) => d.id === "I-206")?.custo.media_do_projeto;
+  assert.equal(await mediaDoProjeto(), 3);
+  const arquivamento = await pedir("/api/projetos/loja/arquivar", { metodo: "POST" });
+  assert.equal(arquivamento.status, 200);
+  assert.equal(arquivamento.json<{ arquivadas: number }>().arquivadas, 3);
+  assert.equal(await mediaDoProjeto(), 3);
 });
 
 test("CA-2: sem o cookie da sessão, 401 com a orientação de rodar fabriquinha abrir", async () => {
