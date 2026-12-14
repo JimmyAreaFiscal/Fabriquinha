@@ -3,7 +3,9 @@
  * API (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
  */
 import type { DatabaseSync } from "node:sqlite";
+import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import type { GestaoDeDemandas } from "../../../../../modulos/demandas/publico.ts";
+import { montarRepositorio } from "../../../../../modulos/repositorio/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
 import type { CicloDeVida, ResumoDaDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
@@ -12,6 +14,9 @@ import { sessoesDasDemandas, ticketsComPiAtivo } from "../../sessoes/historico_d
 import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from "./predecessoras.ts";
 import { enderecosNaDemanda, prDoGateDaRodada } from "./demanda.ts";
 import { pendenciasDasDemandas, situacoesDoBanco, type SituacaoDaSessao } from "./pendencias.ts";
+import { lerPedidosDasMetricas } from "./pedidos_das_metricas.ts";
+import { custosDasDemandas } from "./custo_das_demandas.ts";
+import { custosConhecidosDasDemandas } from "../../metricas/metricas_do_periodo.ts";
 
 /** Os tickets `em_execucao` da demanda, com a rodada quando têm e `pi_ativo` quando é o pi que roda. */
 const emExecucao = (ag: ResumoDaDemanda, comPiAtivo: ReadonlySet<string>): BoardDeDemandas["trabalho"] =>
@@ -43,7 +48,21 @@ export function consultarBoardDeDemandas(
   situacaoDa: SituacaoDaSessao = situacoesDoBanco(banco),
 ): BoardDeDemandas {
   return lerEmSnapshot(banco, () => {
+    const agora = relogio.agora();
     const todas = cicloDeVida.andamentos();
+    const pedidos = lerPedidosDasMetricas(banco, cicloDeVida, gestaoDeDemandas);
+    const origemDasMetricas = {
+      banco,
+      cicloDeVida,
+      repositorio: montarRepositorio({ banco }),
+      pedidos,
+    };
+    const custos = custosDasDemandas(
+      todas.map(({ demanda }) => ({ id: demanda.id, projeto: demanda.projeto })),
+      pedidos,
+      custosConhecidosDasDemandas(origemDasMetricas),
+      agora,
+    );
     const comPiAtivo = ticketsComPiAtivo(banco);
     const { demanda: cicloDaDemanda } = cicloDeVida.etapas();
     const predecessoras = predecessorasDasDemandas(
@@ -58,7 +77,7 @@ export function consultarBoardDeDemandas(
       emAndamento,
       sessoesDasDemandas(banco, cicloDeVida, emAndamento, { escopo: "ativas" }),
       situacaoDa,
-      relogio.agora(),
+      agora,
     );
     return {
       demandas: todas.map((ag) => {
@@ -76,6 +95,11 @@ export function consultarBoardDeDemandas(
           bloqueios: bloqueiosDaDemanda(cicloDeVida.etapas(), predecessorasDe(predecessoras, id)),
           pendencias: pendencias.filter((p) => p.demanda === id),
           tickets: contagemDosTickets(ag),
+          custo: encontrado(
+            custos.get(id),
+            `a demanda ${id} não tem custo calculado`,
+            "passe todas as demandas do board à leitura de custos",
+          ),
         };
       }),
       trabalho: todas.flatMap((ag) => emExecucao(ag, comPiAtivo)),

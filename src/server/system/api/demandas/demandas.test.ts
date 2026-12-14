@@ -28,7 +28,7 @@ interface PendenciaDaTela {
 }
 interface Pagina {
   demanda: { tipo: string; descricao: string };
-  uso: { modelos: { modelo: string; tokens_entrada: number }[]; textoDoCusto: string };
+  uso: { modelos: { modelo: string; tokens_entrada: number }[]; custo: { conhecido: number }; textoDoCusto: string };
   rodadas: { ref: string; pr?: { id: string; url: string }; ticket_atual_por_etapa: Record<string, string> }[];
   tickets: {
     ref: string;
@@ -53,6 +53,7 @@ interface Board {
     projeto: string;
     titulo: string;
     estado: string;
+    custo: { conhecido: number; media_do_projeto?: number };
     rodadas: unknown[];
     bloqueios: unknown[];
     pendencias: PendenciaDaTela[];
@@ -79,6 +80,20 @@ test("CA-1: o board traz a I-206 com o estado dela", async () => {
   const i206 = r.json<Board>().demandas.find((d) => d.id === "I-206");
   assert.deepEqual(BoardDeDemandas.parse(r.json()), r.json());
   assert.deepEqual([i206?.projeto, i206?.titulo, i206?.estado], ["loja", "demanda I-206", "em_execucao"]);
+  assert.ok(i206);
+  assert.equal(i206.custo.conhecido, 0);
+  assert.equal(i206.custo.conhecido, (await pedir("/api/demandas/I-206")).json<Pagina>().uso.custo.conhecido);
+});
+
+test("o custo do board atualiza depois que um ticket encerra", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const board = () => pedir("/api/demandas").then((resposta) => resposta.json<Board>());
+  assert.equal((await board()).demandas[0]?.custo.conhecido, 0);
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-custo', 'I-206', 3, 'autonomo', 'conv');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('xu-custo', 's-custo', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 0);
+    INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('xu-custo', 'p', 'm', 10, 1, 0, 0, 0.3);
+    UPDATE ticket_demanda SET estado = 'concluido' WHERE demanda_id = 'I-206' AND ticket_id = 3;`);
+  assert.equal((await board()).demandas[0]?.custo.conhecido, 0.3);
 });
 
 test("CA-2: sem o cookie da sessão, 401 com a orientação de rodar fabriquinha abrir", async () => {
