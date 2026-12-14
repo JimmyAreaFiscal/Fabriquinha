@@ -1,5 +1,7 @@
-// A consulta do board das demandas: as demandas fora das arquivadas e o trabalho global ativo, montados no contrato da
-// API (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
+/**
+ * A consulta do board das demandas: as demandas fora das arquivadas e o trabalho global ativo, montados no contrato da
+ * API (contrato/) a partir de um snapshot só, com as leituras em lote, sem uma consulta por demanda.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeDemandas } from "../../../../../modulos/demandas/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
@@ -25,6 +27,13 @@ const emExecucao = (ag: ResumoDaDemanda, comPiAtivo: ReadonlySet<string>): Board
       };
     });
 
+/** Quantos tickets da demanda já foram executados (concluídos ou falhos) e quantos estão por fazer; os cancelados ficam fora. */
+function contagemDosTickets(ag: ResumoDaDemanda): BoardDeDemandas["demandas"][number]["tickets"] {
+  const executados = ag.tickets.filter((t) => t.estado === "concluido" || t.estado === "falhou").length;
+  const porFazer = ag.tickets.filter((t) => t.estado === "aberto" || t.estado === "em_execucao").length;
+  return { executados, por_fazer: porFazer };
+}
+
 /** O board: as demandas fora das arquivadas e, no total, o trabalho global ativo. */
 export function consultarBoardDeDemandas(
   banco: DatabaseSync,
@@ -42,7 +51,6 @@ export function consultarBoardDeDemandas(
       gestaoDeDemandas,
       todas.map((ag) => ag.demanda.id),
     );
-    // As Pendências de todas as demandas em andamento numa leitura só; a terminada não espera ninguém.
     const emAndamento = todas.filter((ag) => !cicloDaDemanda.ehTerminal(ag.demanda.estado));
     const pendencias = pendenciasDasDemandas(
       cicloDeVida,
@@ -67,6 +75,7 @@ export function consultarBoardDeDemandas(
           }),
           bloqueios: bloqueiosDaDemanda(cicloDeVida.etapas(), predecessorasDe(predecessoras, id)),
           pendencias: pendencias.filter((p) => p.demanda === id),
+          tickets: contagemDosTickets(ag),
         };
       }),
       trabalho: todas.flatMap((ag) => emExecucao(ag, comPiAtivo)),

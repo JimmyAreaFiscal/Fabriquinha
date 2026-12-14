@@ -4,8 +4,9 @@
  */
 import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import { escapar } from "../../apresentacao/render.ts";
+import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { EFFORTS, type Erros, idDe, marca } from "../configuracao/configuracao.ts";
-import { avatarDaPersona, type DadosDaPersona, detalheDaPersona, type AbaDaPersona } from "./detalhe-da-persona.ts";
+import { type DadosDaPersona, detalheDaPersona, type AbaDaPersona } from "./detalhe-da-persona.ts";
 
 const CAMPOS_DO_RASCUNHO = ["nome", "papel", "autor_nome", "autor_email", "prompt_base", "modelo", "effort"] as const;
 
@@ -101,7 +102,7 @@ function formularioDePersona({ rascunho, erros, editando }: OpcoesDoFormulario):
 
 function itemDaLista(persona: Persona, escolhida: number | undefined): string {
   const atual = persona.id === escolhida ? ' aria-current="true"' : "";
-  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${avatarDaPersona(persona)}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span><span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span></span></a></li>`;
+  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${rostoDaPersona(persona.id, persona.nome, "na-lista")}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span><span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span></span></a></li>`;
 }
 
 /** A persona marcada na lista: a do detalhe, a que se edita ou, ao cadastrar uma nova, nenhuma. */

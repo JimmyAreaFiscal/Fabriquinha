@@ -155,7 +155,7 @@ test("a aba Etapas e agentes mostra a persona, o modelo e o esforço de cada eta
   const planejar = pagina.locator('[data-etapa-skills="planejar"] .linha-da-etapa');
   await expect(planejar.locator(".nome-da-etapa")).toHaveText("Planejamento");
   await expect(planejar.getByRole("link", { name: "Revisão" })).toHaveAttribute("href", "/personas/2");
-  await expect(planejar.locator(".avatar-persona")).toHaveClass(/avatar-revisao/);
+  await expect(planejar.locator(".avatar-persona")).toHaveAttribute("src", "/api/personas/2/rosto.svg");
   await expect(planejar.locator(".modelo-da-etapa")).toHaveText(/ · high$/);
   const implementar = pagina.locator('[data-etapa-skills="implementar"] .linha-da-etapa');
   await expect(implementar.getByRole("link", { name: "Desenvolvimento" })).toHaveAttribute("href", "/personas/1");

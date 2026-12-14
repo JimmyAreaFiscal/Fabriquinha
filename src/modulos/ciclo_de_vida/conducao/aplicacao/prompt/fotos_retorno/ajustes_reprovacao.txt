@@ -53,13 +53,7 @@ O Auditor reprovou o PR https://github.com/org/loja/pull/1 da rodada. Motivo: Fa
 
 **Objetivo:** conversar com o Auditor sobre os ajustes que ele pede no PR da rodada I-206.R2 da demanda I-206, no ticket I-206.T9, e deixá-los claros para a Fabriquinha.
 
-**Passos:**
-
-1. Leia o PR e o que o Auditor pediu.
-2. Converse com o Auditor até entender cada ajuste.
-3. Registre cada ajuste combinado como um ticket corretivo da rodada I-206.R2, um por ajuste, na ordem em que devem ser feitos. Pelo menos um ticket corretivo registrado é obrigatório antes de concluir a conversa; resumo na conversa não basta.
-
-**Entregas:** os tickets corretivos da rodada I-206.R2, um por ajuste combinado. Esta etapa não tem evidência.
+**Entregas:** os tickets corretivos da rodada I-206.R2, um por ajuste combinado, na ordem em que devem ser feitos. Pelo menos um ticket corretivo registrado é obrigatório antes de concluir a conversa; resumo na conversa não basta. Esta etapa não tem evidência.
 
 **Quando parar:** só depois que os tickets corretivos estiverem registrados e o Auditor concluir a sessão.
 
@@ -88,3 +82,11 @@ Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha mem
 Esta etapa não tem evidência do agente.
 
 A Fabriquinha não produz evidência nesta etapa.
+
+## Skills
+
+Skills carregadas nesta execução.
+
+Leia estas quando a situação descrita na skill aparecer:
+
+- `metodo-ajustar-resultado`: Use ao ajustar o resultado de uma rodada com o Auditor: o método da conversa e do registro dos tickets corretivos.

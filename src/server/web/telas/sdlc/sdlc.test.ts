@@ -231,14 +231,14 @@ test("agentesDasEtapas: a persona alocada com o effort da etapa ou, sem ele, o d
   );
 });
 
-test("etapasEAgentes: por etapa, o nome, a persona com o avatar e o link, o modelo com o effort e o Ajustar", () => {
+test("etapasEAgentes: por etapa, o nome, a persona com o rosto e o link, o modelo com o effort e o Ajustar", () => {
   const agentes = agentesDasEtapas(ETAPAS, [{ etapa: "implementar", persona_id: 7, effort: "high" }], PERSONAS);
   const html = etapasEAgentes([...AGENTES.slice(0, 1), ...agentes.slice(1)], SKILLS, SKILLS_DO_PROJETO);
   const planejar = blocoDaEtapa(html, "planejar");
   assert.match(planejar, /<span class="nome-da-etapa">Planejar<\/span>/);
   assert.match(
     planejar,
-    /<a class="persona-da-etapa" href="\/personas\/1"><span class="avatar-persona avatar-desenvolvimento" aria-hidden="true">De<\/span>Desenvolvimento<\/a>/,
+    /<a class="persona-da-etapa" href="\/personas\/1"><img class="avatar-persona avatar-na-etapa" src="\/api\/personas\/1\/rosto.svg" alt="Rosto de Desenvolvimento">Desenvolvimento<\/a>/,
   );
   assert.match(
     planejar,
@@ -249,7 +249,10 @@ test("etapasEAgentes: por etapa, o nome, a persona com o avatar e o link, o mode
     /<button type="button" class="btn botao-ajustar" data-ajustar="planejar" aria-expanded="false" aria-controls="ajuste-planejar" aria-label="Ajustar as skills de Planejar">Ajustar<\/button>/,
   );
   const implementar = blocoDaEtapa(html, "implementar");
-  assert.match(implementar, /<span class="avatar-persona " aria-hidden="true">Ar<\/span>Arquiteta &#60;x&#62;<\/a>/);
+  assert.match(
+    implementar,
+    /<img class="avatar-persona avatar-na-etapa" src="\/api\/personas\/7\/rosto.svg" alt="Rosto de Arquiteta &#60;x&#62;">Arquiteta &#60;x&#62;<\/a>/,
+  );
   assert.match(implementar, /modelo-7 <span class="muted">· high/);
   assert.match(
     html,

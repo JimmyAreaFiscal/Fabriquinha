@@ -33,12 +33,12 @@ const personaDaLinha = (linha: LinhaDaPersona): Persona => ({
   effort: linha.effort,
 });
 
-/** Grava a persona nova e a devolve com o id que o banco deu a ela. */
-export function inserirPersona(banco: DatabaseSync, nova: NovaPersona): Persona {
+/** Grava a persona nova, com a `semente` do rosto dela, e a devolve com o id que o banco deu a ela. */
+export function inserirPersona(banco: DatabaseSync, nova: NovaPersona, semente: string): Persona {
   const { lastInsertRowid } = banco
     .prepare(
-      `INSERT INTO persona (nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO persona (nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       nova.nome,
@@ -49,6 +49,7 @@ export function inserirPersona(banco: DatabaseSync, nova: NovaPersona): Persona 
       nova.modelo.provedor,
       nova.modelo.nome,
       nova.effort,
+      semente,
     );
   return { ...nova, id: Number(lastInsertRowid) };
 }
@@ -57,6 +58,18 @@ export function inserirPersona(banco: DatabaseSync, nova: NovaPersona): Persona 
 export function buscarPersona(banco: DatabaseSync, id: number): Persona | undefined {
   const linha = instrucaoPreparada(banco, "SELECT * FROM persona WHERE id = ?").get(id) as LinhaDaPersona | undefined;
   return linha && personaDaLinha(linha);
+}
+
+/** A semente do rosto da persona `id`, ou `undefined` se ela não existe. */
+export const buscarSementeDoRosto = (banco: DatabaseSync, id: number): string | undefined =>
+  (
+    instrucaoPreparada(banco, "SELECT semente_do_rosto FROM persona WHERE id = ?").get(id) as
+      { semente_do_rosto: string } | undefined
+  )?.semente_do_rosto;
+
+/** Troca a semente do rosto da persona `id`, sem tocar no histórico dela. */
+export function gravarSementeDoRosto(banco: DatabaseSync, id: number, semente: string): void {
+  banco.prepare("UPDATE persona SET semente_do_rosto = ? WHERE id = ?").run(semente, id);
 }
 
 /** Todas as personas, na ordem em que foram cadastradas. */

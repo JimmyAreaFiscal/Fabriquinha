@@ -38,6 +38,16 @@ async function chamarApi(pagina: Page, metodo: string, caminho: string, corpo: o
 
 const semear = (pagina: Page, origem: object): Promise<void> => chamarApi(pagina, "POST", "/api/skills", { origem });
 
+const METODOS_DE_PARTIDA = [
+  { skill: "metodo-planejar", etapa: "Planejamento" },
+  { skill: "metodo-implementar", etapa: "Implementação" },
+  { skill: "metodo-revisar-rodada", etapa: "Revisão da rodada" },
+  { skill: "metodo-encerrar-rodada", etapa: "Encerramento da rodada" },
+  { skill: "metodo-ajustar-resultado", etapa: "Sessão em aberto" },
+  { skill: "metodo-revisar-demanda", etapa: "Revisão da demanda" },
+  { skill: "metodo-resolver-conflito", etapa: "Resolução de conflito" },
+] as const;
+
 const itemDaSkill = (pagina: Page, nome: string) => pagina.locator(`[data-secao="lista"] [data-skill="${nome}"]`);
 const itensDaLista = (pagina: Page) => pagina.locator('[data-secao="lista"] [data-skill]');
 const detalhe = (pagina: Page) => pagina.locator('[data-secao="detalhe"]');
@@ -104,7 +114,7 @@ test("a lista mostra nome, descrição e origem de cada skill; o detalhe mostra 
   await expect(detalhe(pagina).getByRole("tab", { name: "Versões (2)" })).toBeVisible();
 
   await pagina.getByRole("tab", { name: /^Instaladas/ }).click();
-  await expect(itensDaLista(pagina)).toHaveCount(3);
+  await expect(itensDaLista(pagina)).toHaveCount(3 + METODOS_DE_PARTIDA.length);
   await pagina.getByRole("tab", { name: /^Embutidas/ }).click();
   await expect(itemDaSkill(pagina, "revisao-sql")).toHaveCount(0);
   await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
@@ -257,4 +267,48 @@ test("o padrão global marcado em implementar sobrevive ao recarregamento (CA-9)
   await expect(detalhe(pagina).locator("[data-uso]")).toContainText("padrão global · todos os projetos");
   await detalhe(pagina).getByRole("button", { name: "Atribuir" }).click();
   await expect(janela.getByRole("checkbox", { name: "Implementação" })).toBeChecked();
+});
+
+test("a Fabriquinha nova traz as sete skills de método de origem conteúdo, cada uma no padrão global da sua etapa (CA-2)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.goto(`${fabriquinha.base}/skills`);
+  for (const { skill, etapa } of METODOS_DE_PARTIDA) {
+    await expect(itemDaSkill(pagina, skill).locator(".skills-selo")).toHaveText("criada aqui");
+    await escolher(pagina, skill);
+    await expect(detalhe(pagina)).toContainText("Criada aqui");
+    await detalhe(pagina)
+      .getByRole("tab", { name: /^Onde é usada/ })
+      .click();
+    const uso = detalhe(pagina).locator("[data-uso] .skills-uso-linha");
+    await expect(uso).toHaveCount(1);
+    await expect(uso).toContainText(etapa);
+    await expect(uso).toContainText("padrão global · todos os projetos");
+  }
+});
+
+test("retirar a artefato-comprovacao-criterios da revisar_rodada é recusado como embutida e obrigatória (CA-5)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.goto(`${fabriquinha.base}/skills`);
+  await escolher(pagina, "artefato-comprovacao-criterios");
+  await detalhe(pagina).getByRole("button", { name: "Atribuir" }).click();
+  const revisao = pagina
+    .getByRole("dialog", { name: "Atribuir skill" })
+    .getByRole("checkbox", { name: "Revisão da rodada" });
+  await expect(revisao).toBeChecked();
+  await expect(revisao).toBeDisabled();
+
+  const resposta = await pagina.evaluate(async () => {
+    const r = await fetch("/api/skills/atribuicoes", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ etapas: { revisar_rodada: ["artefato-explicacao-fitness"] } }),
+    });
+    return { status: r.status, corpo: (await r.json()) as { erro: string } };
+  });
+  expect(resposta.status).toBe(409);
+  expect(resposta.corpo.erro).toBe("artefato-comprovacao-criterios é embutida e obrigatória na etapa revisar_rodada");
 });
