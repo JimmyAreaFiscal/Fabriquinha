@@ -3,13 +3,13 @@ import {
   carregarDemanda,
   decidirGateNaDemanda,
   type EntradaDoGate,
+  lerPlanoGravado,
 } from "../../../processo/publico.ts";
 import type { Ator, Endereco } from "../../../etapas/publico.ts";
 import { mensagem } from "../../../../../shared/nucleo/erros.ts";
 import { type EspacoDeTrabalho, espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { GateDoPlanejamento } from "./gate.ts";
 import type { GateComEfeitos } from "../decisao_dos_gates/gate_com_efeitos.ts";
-import { lerPlanoGravado } from "../../../planejamento/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";

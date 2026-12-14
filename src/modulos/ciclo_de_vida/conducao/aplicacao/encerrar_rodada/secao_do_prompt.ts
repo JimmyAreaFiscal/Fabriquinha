@@ -1,4 +1,4 @@
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
+import { ticketAtualDaEtapa } from "../../../processo/publico.ts";
 import { impactoExigeReversao } from "../../../evidencias/publico.ts";
 import { arquivosAlteradosDoRevisor, juntarSecoes, secao } from "../prompt/secoes_do_prompt.ts";
 import { secaoDoDesenhoAprovado, secaoDoPlanoDaRodada } from "../prompt/secoes_do_plano.ts";

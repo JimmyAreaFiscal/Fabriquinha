@@ -301,8 +301,7 @@ async function cenarioComContainer() {
   const montar = (tipo: string) =>
     montarGestaoDeAmbientes({
       banco,
-      configuracao: () =>
-        ConfiguracaoDoAmbiente.parse({ tipo, memoria_maxima_mb: 512, cpus: 1, ociosidade_para_eliminar_min: 30 }),
+      configuracao: () => ConfiguracaoDoAmbiente.parse({ tipo, memoria_maxima_mb: 512, cpus: 1 }),
       servico: {
         raiz: c.raiz,
         porta_da_api: 4999,
