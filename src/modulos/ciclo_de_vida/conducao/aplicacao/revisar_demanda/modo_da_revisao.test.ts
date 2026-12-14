@@ -70,7 +70,7 @@ for (const [arquivo, rodaDeNovo] of [
   ["estresse/grupos/etapas.ts", true],
   ["src/server/system/montagem.ts", true],
   ["src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts", true],
-  ["src/modulos/repositorio/espaco_de_trabalho/infra/worktree-demanda.ts", true],
+  ["src/modulos/repositorio/worktree/infra/worktree-demanda.ts", true],
   ["src/modulos/ciclo_de_vida/despacho/aplicacao/agendador.ts", true],
   ["src/modulos/ciclo_de_vida/conducao/aplicacao/execucao/execucao_demanda.ts", true],
   ["src/modulos/ciclo_de_vida/conducao/aplicacao/chat_do_auditor/acoes.ts", true],

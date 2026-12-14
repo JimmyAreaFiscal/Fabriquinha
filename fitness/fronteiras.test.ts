@@ -382,7 +382,7 @@ test("a fitness do processo acusa o chamador do Espaço que importa child_proces
       'import { spawn } from "child_process";\nimport { executar } from "../../../compartilhado/infra/processo.ts";\n',
     "modulos/repositorio/hospedagem/infra/pr.ts": 'import { executar } from "../../../../shared/infra/processo.ts";\n',
     "modulos/repositorio/commits/infra/commit.ts": 'import { exigirGitNoAmbiente } from "../../git/publico.ts";\n',
-    "modulos/repositorio/espaco_de_trabalho/aplicacao/espaco_ruim.ts":
+    "modulos/repositorio/worktree/aplicacao/espaco_ruim.ts":
       'import { spawn } from "node:child_process";\nimport { git } from "../../../../shared/infra/processo.ts";\n',
   };
   for (const [caminho, conteudo] of Object.entries(arquivos)) {
@@ -391,8 +391,8 @@ test("a fitness do processo acusa o chamador do Espaço que importa child_proces
   }
 
   assert.deepEqual(acharViolacoesDoProcesso(raiz, ["modulos/repositorio/hospedagem/infra/pr.ts"]).sort(), [
-    "modulos/repositorio/espaco_de_trabalho/aplicacao/espaco_ruim.ts importa infra/processo.ts",
-    "modulos/repositorio/espaco_de_trabalho/aplicacao/espaco_ruim.ts importa node:child_process",
+    "modulos/repositorio/worktree/aplicacao/espaco_ruim.ts importa infra/processo.ts",
+    "modulos/repositorio/worktree/aplicacao/espaco_ruim.ts importa node:child_process",
   ]);
 });
 
