@@ -1,14 +1,15 @@
-// O contrato da rota da tela Ambientes (F7 §4.2): o que a resposta carrega. Só tipos e schemas.
 import { z } from "zod";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 
-/** Um container do conjunto e quem o ocupa; sem ocupante (livre ou sujo, ou que o Ciclo de Vida não reconhece), os campos dele são `null`. */
+/** O contrato da rota da tela Ambientes (F7 §4.2): o que a resposta carrega. Só tipos e schemas. */
+
+/** Um container do conjunto e quem o ocupa; sem ocupante (sujo, ou que o Ciclo de Vida não reconhece), os campos dele são `null`. */
 const ContainerDoAmbiente = z.strictObject({
   id: z.string(),
   /** O número que nomeia o container (`fabriquinha-slot-<n>`); `null` no que nasceu antes de o slot existir. */
   slot: z.number().nullable(),
   imagem: z.string(),
-  estado: z.enum(["livre", "alocado", "sujo", "eliminado"]),
+  estado: z.enum(["alocado", "sujo", "eliminado"]),
   /** O uso de CPU (em núcleos) e de memória medido agora; `null` quando o docker não respondeu. */
   medido: z.strictObject({ cpus: z.number(), memoria_mb: z.number() }).nullable(),
   projeto: z.string().nullable(),

@@ -235,7 +235,7 @@ UPDATE persona SET semente_do_rosto = lower(hex(randomblob(16)));
  * fato não o apaga.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DOS_FATOS_DA_MEMORIA = 82;
+export const VERSAO_DOS_FATOS_DA_MEMORIA = 83;
 
 const MIGRACAO_DOS_FATOS_DA_MEMORIA = `
 CREATE TABLE fato_memoria_persona (
