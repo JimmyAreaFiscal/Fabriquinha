@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { z, ZodError } from "zod";
-import type { AgregadoDemanda } from "../../processo/publico.ts";
+import { type AgregadoDemanda, ticketAtualDaEtapa } from "../../processo/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { dadosNoFormato, schemaDoTipo } from "./formatos.ts";
-import { TipoEvidencia } from "../../etapas/publico.ts";
+import { type EtapaTicket, TipoEvidencia } from "../../etapas/publico.ts";
 import { CustosRealizados, daUltimaConcluida, type EsquemaDeEvidencia, simbolosDe } from "./schemas.ts";
 
 /** O que `fabriquinha evidencia schema <tipo>` publica: o JSON Schema de `dados` e as regras de arquivo. */
@@ -381,6 +381,7 @@ test("explicacao_fitness: regras cruzadas exigem exatamente os nomes da matriz d
       ag: agregado,
       ticket: 2,
       anexos: [],
+      ultimoTicketConcluidoDaEtapa: () => undefined,
     });
   cruzarExplicacoes("complexidade")();
   assert.throws(
@@ -416,7 +417,12 @@ test("comprovacao_criterios, regras cruzadas: os critérios de aceite, e cada an
     evidencias: [{ ticket_id: 1, tipo: "criterios_aceite", dados: { criterios: [{ id: "CA-1" }] } }],
   } as unknown as AgregadoDemanda;
   const cruzar = (criterios: object[], anexos: string[]) => () =>
-    schema.cruzar?.(schema.dados.parse({ criterios }), { ag, ticket: 3, anexos });
+    schema.cruzar?.(schema.dados.parse({ criterios }), {
+      ag,
+      ticket: 3,
+      anexos,
+      ultimoTicketConcluidoDaEtapa: () => undefined,
+    });
   const criterio = { id: "CA-1", atendido: true, comoVerificado: "busquei", arquivos: ["busca.webm"] };
   cruzar([criterio], ["busca.webm"])();
   assert.throws(
@@ -501,7 +507,12 @@ function encerrando(impacto: string, naoPrevistos: string[], revisaoConcluida = 
 
 test("mensagem_pr, regras cruzadas: naoPrevistos são os da última revisão; reversao obrigatória com impacto ≠ baixo", () => {
   const cruzar = (ag: AgregadoDemanda, dados: object) => () =>
-    schemaDoTipo("mensagem_pr").cruzar?.(schemaDoTipo("mensagem_pr").dados.parse(dados), { ag, ticket: 6, anexos: [] });
+    schemaDoTipo("mensagem_pr").cruzar?.(schemaDoTipo("mensagem_pr").dados.parse(dados), {
+      ag,
+      ticket: 6,
+      anexos: [],
+      ultimoTicketConcluidoDaEtapa: (etapa) => ultimoTicketConcluidoDaEtapa(ag, etapa),
+    });
   const recusa = (ag: AgregadoDemanda, dados: object, msg: string) => {
     assert.throws(cruzar(ag, dados), (e) => e instanceof ErroDeRegra && e.message === msg);
   };
@@ -529,6 +540,9 @@ test("mensagem_pr, regras cruzadas: naoPrevistos são os da última revisão; re
   cruzar(encerrando("alto", ["metrica.ts"]), { ...MENSAGEM, reversao: "reverter o merge" })();
 });
 
+const ultimoTicketConcluidoDaEtapa = (ag: AgregadoDemanda, etapa: EtapaTicket) =>
+  ticketAtualDaEtapa(ag, etapa, undefined, (ticket) => ticket.estado === "concluido");
+
 test("daUltimaConcluida: a evidência do ticket concluído de maior id da etapa, em qualquer ordem", () => {
   const ag = {
     tickets: [
@@ -538,8 +552,10 @@ test("daUltimaConcluida: a evidência do ticket concluído de maior id da etapa,
     ],
     evidencias: [5, 7, 9].map((ticket_id) => ({ ticket_id, tipo: "arquivos_alterados", dados: { ticket_id } })),
   } as unknown as AgregadoDemanda;
-  assert.deepEqual(daUltimaConcluida(ag, "revisar_rodada", "arquivos_alterados")?.dados, { ticket_id: 7 });
-  assert.equal(daUltimaConcluida(ag, "implementar", "arquivos_alterados"), undefined);
+  const daEtapa = (etapa: EtapaTicket) =>
+    daUltimaConcluida(ag, ultimoTicketConcluidoDaEtapa(ag, etapa), "arquivos_alterados");
+  assert.deepEqual(daEtapa("revisar_rodada")?.dados, { ticket_id: 7 });
+  assert.equal(daEtapa("implementar"), undefined);
 });
 
 test("video_demonstracao: o roteiro e exatamente um vídeo", () => {

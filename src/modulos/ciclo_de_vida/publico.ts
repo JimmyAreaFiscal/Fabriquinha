@@ -40,7 +40,7 @@ export {
   MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
 export type { PrevisaoDosGates } from "./previsao/publico.ts";
-export { ticketsDasDemandas, type ResumoDoTicket } from "./planejamento/publico.ts";
+export { ticketsDasDemandas, type ResumoDoTicket } from "./processo/publico.ts";
 export { anexosCitadosPorEvidencia, anexosDeTexto, evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";
@@ -70,13 +70,26 @@ export {
   type SkillEmbutida,
 } from "./skills/publico.ts";
 export {
+  CLASSES_DE_ARTEFATO,
+  classificarRespostaAPergunta,
+  consultarInteracaoDoAuditor,
+  registrarEventoDeInteracao,
+  inicioDaMedicao,
+  lerEventosDeArtefato,
+  lerEventosDeInteracao,
+  lerEventosDeVisita,
   type MetricasDaPersona,
   type MetricasDoProcesso,
   type OrigemDosFatos,
+  PAGINAS_VISITAVEIS,
   type ParteDoFato,
   type PedidoDasMetricas,
   Periodo,
+  problemaNaVisitaDeTela,
+  problemaNoEventoDeArtefato,
   type Recorte,
+  TIPO_DE_ARTEFATO_PR,
+  TIPOS_DE_ELEMENTO_CLICADO,
   type ValorDaMetrica,
   type ValoresPorParte,
 } from "./metricas_de_qualidade/publico.ts";

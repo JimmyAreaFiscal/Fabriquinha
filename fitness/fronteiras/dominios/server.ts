@@ -85,7 +85,7 @@ export const PASTA_DA_API = "server/system/api/";
 export const PASTA_DA_API_DO_AGENTE = "server/system/cli/api_do_agente/";
 
 export const REGRAS_DO_SERVIDOR: RegrasDoDominio = {
-  dependeDe: ["demandas", "ciclo_de_vida", "sessoes", "repositorio", "ambiente", "interacao"],
+  dependeDe: ["demandas", "ciclo_de_vida", "sessoes", "repositorio", "ambiente"],
   subdominios: {},
   processoDoHost: {
     pastasLiberadas: [],

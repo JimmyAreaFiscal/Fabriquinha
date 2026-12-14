@@ -17,16 +17,14 @@ import {
   TIPOS_DA_DEMANDA,
   type TipoEvidencia,
 } from "../../etapas/publico.ts";
-import { ticketAtualDaEtapa } from "../../planejamento/publico.ts";
-import { lerAnexo, schemaDoTipo } from "../../evidencias/publico.ts";
 import {
   type AgregadoDemanda,
   andamentoDasDemandasEmLote,
   CICLO_DA_DEMANDA,
   CICLO_DO_TICKET,
-  EstadoDemanda,
   estadoDaDemandaNaEtapa,
   estadoDaRodadaNaEtapa,
+  EstadoDemanda,
   etapaDoEstado,
   gateQueEsperaGenteNaRodada,
   listarResumosDasDemandas,
@@ -37,9 +35,11 @@ import {
   PRIMEIRA_ETAPA_DA_RODADA,
   type ResumoDaDemanda,
   resumosDasDemandas,
+  ticketAtualDaEtapa,
   type TrabalhoVivo,
   visaoDaDemanda,
 } from "../../processo/publico.ts";
+import { lerAnexo, schemaDoTipo } from "../../evidencias/publico.ts";
 import {
   type EstadoDaSessao,
   estadoEDesdeDaSessao,

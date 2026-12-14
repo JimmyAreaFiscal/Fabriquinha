@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { TipoEvidencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   CLASSES_DE_ARTEFATO,
   PAGINAS_VISITAVEIS,
@@ -7,7 +6,8 @@ import {
   problemaNoEventoDeArtefato,
   TIPO_DE_ARTEFATO_PR,
   TIPOS_DE_ELEMENTO_CLICADO,
-} from "../../../../modulos/interacao/publico.ts";
+  TipoEvidencia,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 
 const Texto = z.string().min(1);
 

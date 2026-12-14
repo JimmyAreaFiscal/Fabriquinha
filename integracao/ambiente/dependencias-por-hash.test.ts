@@ -6,7 +6,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSy
 import { join } from "node:path";
 import { test } from "node:test";
 import type { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
-import { preparar } from "../../src/modulos/repositorio/espaco_de_trabalho/infra/worktree.ts";
+import { preparar } from "../../src/modulos/repositorio/worktree/infra/worktree.ts";
 import {
   COM_DOCKER,
   commitarNaBranchBase,

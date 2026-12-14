@@ -1,8 +1,10 @@
-// A avaliação de uma submissão (F3 §5): o formato (`validarFormato`, puro) e o contexto, que chega como dado de quem
-// submete. O resultado é a evidência aceita, com os `dados` validados, ou a submissão recusada, com o motivo. Aceitar
-// uma evidência não decide gate: o avanço é do Processo.
+/**
+ * A avaliação de uma submissão (F3 §5): o formato (`validarFormato`, puro) e o contexto, que chega como dado de quem
+ * submete. O resultado é a evidência aceita, com os `dados` validados, ou a submissão recusada, com o motivo. Aceitar
+ * uma evidência não decide gate: o avanço é do Processo.
+ */
 import { basename } from "node:path";
-import type { Ator, Endereco, ItemCatalogoEtapa, TipoEvidencia } from "../../etapas/publico.ts";
+import type { Ator, Endereco, EtapaTicket, ItemCatalogoEtapa, TipoEvidencia } from "../../etapas/publico.ts";
 import { ErroDeEscopo, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { schemaDoTipo, validarFormato } from "./formatos.ts";
 import { exigirAutoria } from "../../../../shared/nucleo/demanda/ator.ts";
@@ -61,21 +63,31 @@ interface LugarNoCatalogo {
   item: ItemCatalogoEtapa;
 }
 
+type UltimoTicketConcluidoDaEtapa<Contexto extends ContextoDaAvaliacao> = (
+  ag: Contexto,
+  etapa: EtapaTicket,
+) => Pick<ContextoDaAvaliacao["tickets"][number], "ticket_id"> | undefined;
+
 /**
  * Aceita ou recusa uma submissão por um caminho só: o lugar no catálogo da Etapa (dono, tipo, produtor), o formato
  * (schema e anexos) e o contexto (regras cruzadas, plano, veredito e autoria). `validarPlano` é a regra de quem é dono
- * do plano, e entra pelo construtor com o contexto que ela precisa.
+ * do plano, e entra pelo construtor com o contexto que ela precisa; `ultimoTicketConcluidoDaEtapa` entra do mesmo jeito,
+ * porque o ticket atual da Etapa é regra de quem é dono dos tickets.
  */
 export class AvaliadorDeEvidencia<Contexto extends ContextoDaAvaliacao = ContextoDaAvaliacao> {
   private readonly catalogo: readonly ItemCatalogoEtapa[];
   private readonly validarPlano: (ag: Contexto, entrada: unknown, ator: Ator) => unknown;
 
+  private readonly ultimoTicketConcluidoDaEtapa: UltimoTicketConcluidoDaEtapa<Contexto>;
+
   constructor(
     catalogo: readonly ItemCatalogoEtapa[],
     validarPlano: (ag: Contexto, entrada: unknown, ator: Ator) => unknown,
+    ultimoTicketConcluidoDaEtapa: UltimoTicketConcluidoDaEtapa<Contexto>,
   ) {
     this.catalogo = catalogo;
     this.validarPlano = validarPlano;
+    this.ultimoTicketConcluidoDaEtapa = ultimoTicketConcluidoDaEtapa;
   }
 
   avaliar(ag: Contexto, submissao: SubmissaoDeEvidencia): Avaliacao {
@@ -108,7 +120,6 @@ export class AvaliadorDeEvidencia<Contexto extends ContextoDaAvaliacao = Context
       throw new ErroDeRegra(`o ticket ${dono.toString()} não existe`, "use um ticket da demanda");
     }
     const onde = ticket ? `T-${String(ticket.ticket_id)} (${ticket.etapa})` : `a demanda ${ag.demanda.id}`;
-    // Sem ticket, a evidência é da própria demanda: a da Etapa cujas evidências são dela.
     const daEtapa = this.catalogo.filter((i) => (ticket ? i.etapa === ticket.etapa : i.dono === "demanda"));
     const item = daEtapa.find((i) => i.tipo === tipo);
     if (item === undefined) {
@@ -134,21 +145,21 @@ export class AvaliadorDeEvidencia<Contexto extends ContextoDaAvaliacao = Context
     validos: Record<string, unknown>,
   ): Veredito | undefined {
     const schema = schemaDoTipo(tipo);
+    const agDaRodada = agregadoDaRodada(ag, ticket?.rodada_id);
     schema.cruzar?.(validos, {
-      ag: agregadoDaRodada(ag, ticket?.rodada_id),
+      ag: agDaRodada,
       ticket: ticket?.ticket_id,
       anexos: anexos.map((caminho) => basename(caminho)),
+      ultimoTicketConcluidoDaEtapa: (etapa) => this.ultimoTicketConcluidoDaEtapa(agDaRodada, etapa),
     });
     if (tipo === "plano") this.validarPlano(ag, validos, produtor);
     const veredito = schema.veredito?.(validos);
-    // Verificação da Fabriquinha que não atende não é evidência; o parecer que não atende é conteúdo e entra.
     if (veredito === "nao_atende" && item.produtor === "fabriquinha" && item.regraAprovacao !== null) {
       throw new ErroDeRegra(
         `a evidência ${tipo} de ${onde} não atende a regra ${item.regraAprovacao}`,
         "corrija o que a verificação apontou",
       );
     }
-    // Antes do envio só a autora submete; depois, a definição da demanda fica congelada (§3).
     if (!ag.demanda.enviada) exigirAutoria(ag.demanda, produtor, "submeter evidência da");
     else if (dono.ticket_id === undefined) {
       throw new ErroDeRegra(

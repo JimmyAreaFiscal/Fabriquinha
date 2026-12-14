@@ -1,0 +1,211 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import type { PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
+import {
+  BAIXAR_DE_NOVO,
+  comCorpoDoPrEmArquivo,
+  DataDaPlataforma,
+  estadoDe,
+  LER_DE_NOVO,
+  lerJson,
+  mergeadoEm,
+  mergeSha,
+  rodarCliDaPlataforma,
+} from "./cli.ts";
+
+type EstadoNaPlataforma = PRNaPlataforma["estado"];
+type Conflito = SituacaoDoPR["conflito"];
+type EstadoDoCheck = SituacaoDoPR["checks"][number]["estado"];
+
+const ESTADO_AZ = new Map<string, EstadoNaPlataforma>([
+  ["active", "aberto"],
+  ["abandoned", "fechado"],
+  ["completed", "mergeado"],
+]);
+const CONFLITO_AZ = new Map<string, Conflito>([
+  ["conflicts", "sim"],
+  ["succeeded", "nao"],
+  ["queued", "calculando"],
+  ["notSet", "calculando"],
+]);
+const CHECK_AZ = new Map<string, EstadoDoCheck>([
+  ["approved", "aprovado"],
+  ["queued", "andamento"],
+  ["running", "andamento"],
+  ["rejected", "falho"],
+  ["broken", "falho"],
+]);
+/** As políticas do Azure DevOps que são de CI: build e status externo. Revisores e afins ficam de fora. */
+const POLITICAS_DE_CI = new Set(["Build", "Status"]);
+
+const PrAz = z.object({
+  pullRequestId: z.number(),
+  status: z.string(),
+  description: z.string().nullish(),
+  targetRefName: z.string(),
+  /** Preenchido quando a branch de origem é de um fork; `null` senão. */
+  forkSource: z.unknown().optional(),
+  /** O `az repos pr list` não traz o `webUrl`; só a `url` da API. */
+  repository: z.object({ url: z.string(), webUrl: z.string().nullish() }),
+  /** `null` enquanto o PR está ativo. */
+  closedDate: DataDaPlataforma.nullish(),
+  lastMergeCommit: z.object({ commitId: z.string() }).nullish(),
+});
+type PrAz = z.infer<typeof PrAz>;
+/** O `url` do az é o da API; o da página do PR sai do repositório, cuja página a API também nomeia. */
+const doAz = (p: PrAz) => ({
+  id: String(p.pullRequestId),
+  url: `${p.repository.webUrl ?? p.repository.url.replace("/_apis/git/repositories/", "/_git/")}/pullrequest/${String(p.pullRequestId)}`,
+});
+
+const PrAzComProjeto = z.object({ repository: z.object({ project: z.object({ name: z.string() }) }) });
+const LinhaDoTempoAz = z.object({
+  records: z.array(
+    z.object({
+      name: z.string(),
+      type: z.string(),
+      result: z.string().nullish(),
+      log: z.object({ id: z.number() }).nullish(),
+    }),
+  ),
+});
+const PoliticasAz = z.array(
+  z.object({
+    status: z.string(),
+    /** Na política de build, o build que a avaliou. */
+    context: z.object({ buildId: z.number().nullish() }).nullish(),
+    configuration: z.object({
+      type: z.object({ displayName: z.string() }),
+      settings: z.object({ displayName: z.string().nullish() }).nullish(),
+    }),
+  }),
+);
+
+/** O nome com que o check aparece: o da configuração da política, ou o do tipo dela. */
+const nomeDaPolitica = (p: z.infer<typeof PoliticasAz>[number]) =>
+  p.configuration.settings?.displayName ?? p.configuration.type.displayName;
+
+export const azureDevops: PlataformaDePR = {
+  async listar(repo, branch) {
+    const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
+    return lerJson(
+      await rodarCliDaPlataforma("az", [...args, "--output", "json"], repo),
+      z.array(PrAz),
+      "az repos pr list",
+    ).map((p) => ({
+      ...doAz(p),
+      estado: estadoDe("az", ESTADO_AZ, p.status),
+      corpo: p.description ?? "",
+      base: p.targetRefName.replace(/^refs\/heads\//, ""),
+      deFork: p.forkSource != null,
+    }));
+  },
+  criar: (repo, base, branch, titulo, corpo) =>
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
+      const args = ["repos", "pr", "create", "--detect", "true", "--source-branch", branch, "--target-branch", base];
+      const saida = await rodarCliDaPlataforma(
+        "az",
+        [...args, "--title", titulo, "--description", `@${arquivo}`, "--output", "json"],
+        repo,
+      );
+      return doAz(lerJson(saida, PrAz, "az repos pr create"));
+    }),
+  atualizar: (repo, pr, titulo, corpo) =>
+    comCorpoDoPrEmArquivo(corpo, async (arquivo) => {
+      const args = ["repos", "pr", "update", "--id", pr.id, "--title", titulo, "--description", `@${arquivo}`];
+      return doAz(
+        lerJson(await rodarCliDaPlataforma("az", [...args, "--output", "json"], repo), PrAz, "az repos pr update"),
+      );
+    }),
+  async reabrir(repo, id) {
+    await rodarCliDaPlataforma("az", ["repos", "pr", "update", "--id", id, "--status", "active"], repo);
+  },
+  async ler(repo, id) {
+    const saida = await rodarCliDaPlataforma(
+      "az",
+      ["repos", "pr", "show", "--id", id, "--output", "json"],
+      repo,
+      LER_DE_NOVO,
+    );
+    const p = lerJson(saida, PrAz, "az repos pr show", LER_DE_NOVO);
+    const estado = estadoDe("az", ESTADO_AZ, p.status);
+    return {
+      url: doAz(p).url,
+      estado,
+      ...mergeadoEm(estado, p.closedDate),
+      ...mergeSha(estado, p.lastMergeCommit?.commitId),
+    };
+  },
+  async integrar(repo, id) {
+    await rodarCliDaPlataforma("az", ["repos", "pr", "update", "--id", id, "--status", "completed"], repo);
+  },
+  async situacao(repo, id) {
+    const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+    const { mergeStatus } = lerJson(pr, z.object({ mergeStatus: z.string() }), "az repos pr show");
+    const args = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
+    const politicas = lerJson(await rodarCliDaPlataforma("az", args, repo), PoliticasAz, "az repos pr policy list");
+    const checks = politicas
+      .filter((p) => POLITICAS_DE_CI.has(p.configuration.type.displayName) && p.status !== "notApplicable")
+      .map((p) => ({
+        nome: nomeDaPolitica(p),
+        estado: estadoDe("az", CHECK_AZ, p.status, "estado de política"),
+      }));
+    return { conflito: estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito"), checks };
+  },
+  async logDoCheckFalho(repo, id, { nome }) {
+    const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
+    const { repository } = lerJson(
+      await rodarCliDaPlataforma("az", mostrar, repo, BAIXAR_DE_NOVO),
+      PrAzComProjeto,
+      "az repos pr show",
+      BAIXAR_DE_NOVO,
+    );
+    const listar = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
+    const politicas = lerJson(
+      await rodarCliDaPlataforma("az", listar, repo, BAIXAR_DE_NOVO),
+      PoliticasAz,
+      "az repos pr policy list",
+      BAIXAR_DE_NOVO,
+    );
+    const build = politicas.find(
+      (p) =>
+        POLITICAS_DE_CI.has(p.configuration.type.displayName) &&
+        nomeDaPolitica(p) === nome &&
+        CHECK_AZ.get(p.status) === "falho",
+    )?.context?.buildId;
+    if (build == null) {
+      throw new ErroExterno(`a política ${nome} do PR ${id} não aponta o build que falhou`, BAIXAR_DE_NOVO);
+    }
+    const invocar = (recurso: string, rota: string[], saida: string[]) =>
+      rodarCliDaPlataforma(
+        "az",
+        ["devops", "invoke", "--area", "build", "--resource", recurso, "--api-version", "7.1", "--detect", "true"]
+          .concat(["--route-parameters", `project=${repository.project.name}`, `buildId=${String(build)}`, ...rota])
+          .concat(saida),
+        repo,
+        BAIXAR_DE_NOVO,
+      );
+    const linha = await invocar("timeline", [], ["--output", "json"]);
+    const { records } = lerJson(linha, LinhaDoTempoAz, "az devops invoke timeline", BAIXAR_DE_NOVO);
+    const passosQueFalharam = records.flatMap((r) =>
+      r.type === "Task" && r.result === "failed" && r.log ? [{ nome: r.name, idDoLog: r.log.id }] : [],
+    );
+    const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-log-"));
+    try {
+      const trechos: string[] = [];
+      for (const [i, passo] of passosQueFalharam.entries()) {
+        const arquivo = join(pasta, `${String(i)}.log`);
+        const rota = [`logId=${String(passo.idDoLog)}`];
+        await invocar("logs", rota, ["--accept-media-type", "text/plain", "--out-file", arquivo]);
+        trechos.push(`### ${passo.nome}\n${readFileSync(arquivo, "utf8")}`);
+      }
+      return trechos.join("\n");
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
+  },
+};

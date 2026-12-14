@@ -73,9 +73,9 @@ Tudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.
 Nunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.
 Para encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.
 
-## Aprendizado (opcional)
+## Lembrar de experiências anteriores
 
-Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha memoria registrar --texto "<o que você aprendeu>"`. Só registre quando aprendeu algo: o ticket conclui sem o registro.
+Antes de decidir como agir numa situação nova, consulte o que você já viveu com `fabriquinha memoria lembrar --situacao "<a situação em poucas palavras>"`. A saída traz até 5 fatos parecidos, cada um com id, fato, resultado e conclusão; lista vazia quer dizer que não há experiência parecida.
 
 ## Evidências
 
@@ -93,4 +93,8 @@ Skills carregadas nesta execução.
 
 Leia estas quando a situação descrita na skill aparecer:
 
+- `diagnosticar-bug`: Use ao corrigir um problema: reproduza como o usuário, ache a causa raiz e só então corrija.
 - `metodo-implementar`: Use ao implementar um ticket: o método para implementar e validar com testes.
+- `simplificar-o-diff`: Use antes de entregar um ticket: releia o próprio diff e tire tudo o que não precisa estar lá.
+- `tdd`: Use ao implementar ou corrigir comportamento: primeiro o teste que falha, depois o mínimo para passar, depois simplificar.
+- `verificar-antes-de-concluir`: Use antes de dizer que um ticket está pronto: rode as verificações e ligue cada critério a uma evidência.

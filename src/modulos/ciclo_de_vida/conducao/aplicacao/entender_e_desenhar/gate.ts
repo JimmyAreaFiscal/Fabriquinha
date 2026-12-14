@@ -1,8 +1,11 @@
-// O Gate da demanda, dono do `entender_e_desenhar`: o Auditor aprova a demanda enviada ou a cancela.
+/**
+ * O Gate da demanda, dono do `entender_e_desenhar`: o Auditor aprova a demanda enviada ou a cancela.
+ */
 import {
   type AgregadoDemanda,
   ancoraNaDemanda,
   CICLO_DA_DEMANDA,
+  criarTicket,
   type Decisao,
   exigirSemFalha,
   Gate,
@@ -10,7 +13,6 @@ import {
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { FABRIQUINHA, type Endereco, DEFINICAO_DO_ENTENDER_E_DESENHAR } from "../../../etapas/publico.ts";
-import { criarTicket } from "../../../planejamento/publico.ts";
 
 /** CA-4 e CA-5: o Auditor aprova (vai a `planejar`) ou reprova com motivo (vai a `cancelada`, sem desenho interno). */
 export class GateDaDemanda extends Gate {
@@ -26,7 +28,6 @@ export class GateDaDemanda extends Gate {
 
   protected aoAprovar(ag: AgregadoDemanda, ticket: TicketDemanda, decisao: Decisao): AgregadoDemanda {
     const concluido = mudarTicket(ag, ticket, "concluido", decisao.em);
-    // Aprovar libera o planejamento: sem o ticket `planejar` aberto a seleção não tem o que despachar.
     const abrirPlanejar = !ag.tickets.some((t) => t.etapa === "planejar");
     return {
       ...concluido,

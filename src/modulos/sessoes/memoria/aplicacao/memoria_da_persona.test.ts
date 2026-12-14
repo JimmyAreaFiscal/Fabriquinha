@@ -10,6 +10,7 @@ import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fab
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { inserirVersaoDaMemoria } from "../armazenamento/memoria.ts";
 import {
+  aprenderNaMemoria,
   editarArquivoDaMemoria,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
@@ -148,5 +149,86 @@ test("a memória de uma persona não aparece na de outra", () => {
   const banco = bancoEmMemoria();
   editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "a", T1);
   assert.deepEqual(listarMemoriaDaPersona(banco, 2), []);
+  banco.close();
+});
+
+const textoDeLinhas = (linhas: number): string =>
+  Array.from({ length: linhas }, (_, i) => `linha ${String(i)}`).join("\n");
+const pedidoDeAprendizado = (texto: string) => ({
+  persona_id: DESENVOLVIMENTO,
+  aprendizado: "rode a fitness antes de entregar",
+  justificativa: "o gate reprovou duas vezes",
+  texto,
+  demanda_id: "I-50",
+  execucao_id: "E-7",
+  em: T2,
+});
+
+test("CA-4: o aprender grava o texto de 62 linhas numa versão nova com aprendizado, justificativa, demanda e execução", () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", textoDeLinhas(60), T1);
+
+  const nova = aprenderNaMemoria(banco, pedidoDeAprendizado(textoDeLinhas(62)));
+
+  assert.equal(nova.versao, 2);
+  const atual = lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md");
+  assert.deepEqual(
+    [
+      atual.conteudo,
+      atual.origem,
+      atual.referencia,
+      atual.aprendizado,
+      atual.justificativa,
+      atual.execucao_id,
+      atual.em,
+    ],
+    [
+      textoDeLinhas(62),
+      "reprocessamento",
+      "I-50",
+      "rode a fitness antes de entregar",
+      "o gate reprovou duas vezes",
+      "E-7",
+      T2,
+    ],
+  );
+  banco.close();
+});
+
+test("CA-5: o texto de 101 linhas é recusado dizendo o excesso, sem mudar a versão atual", () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", textoDeLinhas(60), T1);
+
+  assert.throws(
+    () => aprenderNaMemoria(banco, pedidoDeAprendizado(textoDeLinhas(101))),
+    (erro) =>
+      erro instanceof ErroDeRegra &&
+      erro.message.includes("passou 1 linha do limite de 100") &&
+      erro.message.includes("refletir"),
+  );
+  assert.equal(lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").length, 1);
+  banco.close();
+});
+
+test("CA-6: a versão atual de 130 linhas encolhe para um texto de 95 linhas", () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", textoDeLinhas(130), T1);
+
+  aprenderNaMemoria(banco, pedidoDeAprendizado(textoDeLinhas(95)));
+
+  assert.equal(lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").conteudo, textoDeLinhas(95));
+  banco.close();
+});
+
+test("o aprender recusa aprendizado, justificativa ou texto vazios e persona inexistente, sem gravar", () => {
+  const banco = bancoEmMemoria();
+  for (const vazio of [{ aprendizado: " " }, { justificativa: "" }, { texto: "" }]) {
+    assert.throws(() => aprenderNaMemoria(banco, { ...pedidoDeAprendizado("# M"), ...vazio }));
+  }
+  assert.throws(
+    () => aprenderNaMemoria(banco, { ...pedidoDeAprendizado("# M"), persona_id: 99 }),
+    (erro) => erro instanceof ErroDeInexistente,
+  );
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
   banco.close();
 });
