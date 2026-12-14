@@ -5,6 +5,7 @@
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { aparenciaDoEstado, etapaDoPapel, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 import { caminhoDaSessao, escapar, pilulaDoEstadoDoTicket, rotuloDoEstadoDoTicket } from "../../apresentacao/render.ts";
+import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import {
   chipsDasEvidencias,
   type ContextoDasEvidencias,
@@ -29,22 +30,9 @@ export const linkExterno = (url: string, texto: string): string =>
 
 const SEM_PERSONA = '<span class="muted">—</span>';
 
-/** A cor do avatar das personas padrão; as demais ficam na cor neutra. */
-const AVATAR_DA_PERSONA: Record<string, string> = {
-  desenvolvimento: " avatar-desenvolvimento",
-  revisao: " avatar-revisao",
-  encerramento: " avatar-encerramento",
-};
-
-const chaveDoNome = (nome: string): string =>
-  nome
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-
-/** O selo leva à persona; a sigla do avatar vem do CSS (`data-sigla`), para o texto do selo ser só o nome. */
+/** O selo leva à persona e mostra o rosto dela ao lado do nome. */
 const seloDaPersona = ({ id, nome }: NonNullable<PersonaDoTrabalho>): string =>
-  `<a class="selo-persona" href="/personas/${String(id)}"><span class="avatar-persona${AVATAR_DA_PERSONA[chaveDoNome(nome)] ?? ""}" data-sigla="${escapar(nome.slice(0, 2))}" aria-hidden="true"></span>${escapar(nome)}</a>`;
+  `<a class="selo-persona" href="/personas/${String(id)}">${rostoDaPersona(id, nome, "no-selo")}${escapar(nome)}</a>`;
 
 /** Os selos das personas, cada uma uma vez só; sem nenhuma, o traço. */
 function selosDasPersonas(personas: readonly PersonaDoTrabalho[]): string {

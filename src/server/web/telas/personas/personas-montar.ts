@@ -105,6 +105,7 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
   if (dadosDaPersona === undefined && primeira)
     dadosDaPersona = await carregarDadosDaPersona(String(primeira.id), signal);
   let aba: AbaDaPersona = "memoria";
+  let versaoDosRostos = "";
   let formulario: FormularioDePersonas | undefined = dadosDaPersona ? undefined : formularioVazio();
 
   const edicaoAtual = (): EdicaoDaMemoria => dadosDaPersona?.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO;
@@ -218,7 +219,15 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
   function desenhar(): void {
     const detalhe: PainelDePersonas | undefined = dadosDaPersona && { modo: "detalhe", dados: dadosDaPersona, aba };
     const painelExibido = formulario ?? detalhe ?? formularioVazio();
-    main.innerHTML = paginaDePersonas(personas, painelExibido);
+    const pagina = paginaDePersonas(personas, painelExibido);
+    main.innerHTML = versaoDosRostos ? pagina.replaceAll('/rosto.svg"', `/rosto.svg?v=${versaoDosRostos}"`) : pagina;
+  }
+
+  async function gerarOutroRosto(id: string): Promise<void> {
+    await api(`/api/personas/${id}/rosto`, { method: "POST", signal });
+    versaoDosRostos = String(Date.now());
+    for (const rosto of main.querySelectorAll<HTMLImageElement>("img.avatar-persona"))
+      rosto.src = `${new URL(rosto.src).pathname}?v=${versaoDosRostos}`;
   }
 
   function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
@@ -264,7 +273,9 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const versaoParaReverter = alvo?.closest<HTMLElement>("[data-reverter]")?.dataset.reverter;
       const arquivoAberto = edicaoAtual().aberto?.arquivo;
       const botaoDoFeedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
-      if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
+      const personaParaNovoRosto = alvo?.closest<HTMLElement>("[data-gerar-rosto]")?.dataset.gerarRosto;
+      if (personaParaNovoRosto) gerarOutroRosto(personaParaNovoRosto).catch(mostrarErro);
+      else if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
       else if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
       else if (arquivoParaApagar) apagarArquivo(arquivoParaApagar).catch(mostrarErro);
       else if (versaoParaReverter && arquivoAberto)
