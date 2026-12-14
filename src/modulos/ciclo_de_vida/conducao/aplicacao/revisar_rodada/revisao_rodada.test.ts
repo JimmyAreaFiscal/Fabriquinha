@@ -190,6 +190,51 @@ function evidenciar(banco: Parameters<typeof carregarDemanda>[0], saida: number,
 }
 const decidir = (banco: Parameters<typeof carregarDemanda>[0], entrada: object, ator = revisorDaRodada(banco)) =>
   decidirGate(modulosDoCicloDeTeste(banco), "gate_revisao_rodada", Endereco.daRodada("I-1", 1), entrada, ator);
+const DEFEITOS_DA_RODADA = [
+  { id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio", criterio: "CA-1" },
+  { id: "D-2", descricao: "vaza", caso_concreto: "src/b.ts:2 imprime o token" },
+];
+const CORRECAO_DA_RODADA = {
+  demanda_id: "I-1",
+  ticket_id: 1,
+  rodada_id: 1,
+  titulo: "corrige",
+  descricao: "d",
+  arquivos_previstos: [],
+  depende: [],
+};
+const conferenciaDe = (...situacoes: string[]) =>
+  situacoes.map((situacao, i) => ({ id: `D-${String(i + 1)}`, situacao, como_conferido: "rodei o caso" }));
+const reprovarComDefeitos = (banco: Parameters<typeof carregarDemanda>[0], extra: object = {}) =>
+  decidir(banco, {
+    resultado: "reprovado",
+    motivo: "corrigir",
+    correcoes: [CORRECAO_DA_RODADA],
+    defeitos: DEFEITOS_DA_RODADA,
+    ...extra,
+  });
+const revisaoSeguinteAReprovacao = async () => {
+  const { banco } = await cenarioRevisao();
+  evidenciar(banco, 0, true);
+  comDemanda(banco, "I-1", (ag) => ({
+    ...ag,
+    tickets: ag.tickets.map((t) => (t.ticket_id === 2 ? { ...t, estado: "em_execucao" as const } : t)),
+    decisoes: [
+      {
+        demanda_id: "I-1",
+        ticket_id: 2,
+        decisao_id: 1,
+        gate: "gate_revisao_rodada" as const,
+        resultado: "reprovado" as const,
+        motivo: "corrigir",
+        defeitos: DEFEITOS_DA_RODADA,
+        por: revisorDaRodada(banco),
+        em: "2026-01-02T00:00:00.000Z",
+      },
+    ],
+  }));
+  return banco;
+};
 const estadoDaPrimeiraRodada = (banco: Parameters<typeof carregarDemanda>[0]) =>
   carregarDemanda(banco, "I-1").rodadas[0]?.estado;
 
@@ -226,22 +271,61 @@ test("CA-8: reprovada não confere evidências, volta a desenvolvimento com corr
   await decidir(banco, {
     resultado: "reprovado",
     motivo: "corrigir o lint",
-    correcoes: [
-      {
-        demanda_id: "I-1",
-        ticket_id: 1,
-        rodada_id: 1,
-        titulo: "corrige",
-        descricao: "d",
-        arquivos_previstos: [],
-        depende: [],
-      },
-    ],
+    correcoes: [CORRECAO_DA_RODADA],
+    defeitos: DEFEITOS_DA_RODADA,
   });
   const ag = carregarDemanda(banco, "I-1");
   assert.equal(estadoDaPrimeiraRodada(banco), "implementar");
   assert.equal(ag.tickets.filter((t) => t.etapa === "implementar" && t.estado === "aberto").length, 1);
   assert.equal(ag.decisoes[0]?.motivo, "corrigir o lint");
+  assert.deepEqual(ag.decisoes[0].defeitos, DEFEITOS_DA_RODADA);
+});
+
+test("CA-1: reprovar sem --defeitos é recusado e a rodada continua em revisão", async () => {
+  const { banco } = await cenarioRevisao();
+  evidenciar(banco, 1);
+  await assert.rejects(
+    decidir(banco, { resultado: "reprovado", motivo: "corrigir", correcoes: [CORRECAO_DA_RODADA] }),
+    /reprovar a revisão da rodada exige --defeitos/,
+  );
+  assert.equal(estadoDaPrimeiraRodada(banco), "revisar_rodada");
+});
+
+test("CA-7: aprovar com --defeitos é recusado", async () => {
+  const { banco } = await cenarioRevisao();
+  evidenciar(banco, 0, true);
+  await assert.rejects(
+    decidir(banco, { resultado: "aprovado", defeitos: DEFEITOS_DA_RODADA }),
+    /aprovar não leva --defeitos/,
+  );
+  assert.equal(estadoDaPrimeiraRodada(banco), "revisar_rodada");
+});
+
+test("CA-4: a revisão seguinte que não confere todos os defeitos anteriores é recusada", async () => {
+  const banco = await revisaoSeguinteAReprovacao();
+  await assert.rejects(
+    decidir(banco, { resultado: "aprovado", conferencia: conferenciaDe("corrigido") }),
+    /a conferência não cita D-2/,
+  );
+  await assert.rejects(decidir(banco, { resultado: "aprovado" }), /a conferência não cita D-1, D-2/);
+  assert.equal(estadoDaPrimeiraRodada(banco), "revisar_rodada");
+});
+
+test("CA-5: a revisão seguinte não aprova com defeito que persiste", async () => {
+  const banco = await revisaoSeguinteAReprovacao();
+  await assert.rejects(
+    decidir(banco, { resultado: "aprovado", conferencia: conferenciaDe("corrigido", "persiste") }),
+    /não aprova com D-2 que persiste/,
+  );
+  assert.equal(estadoDaPrimeiraRodada(banco), "revisar_rodada");
+});
+
+test("CA-6: a revisão seguinte aprova com todos os defeitos corrigidos e grava a conferência", async () => {
+  const banco = await revisaoSeguinteAReprovacao();
+  const conferencia = conferenciaDe("corrigido", "corrigido");
+  await decidir(banco, { resultado: "aprovado", conferencia });
+  assert.equal(estadoDaPrimeiraRodada(banco), "encerrar_rodada");
+  assert.deepEqual(carregarDemanda(banco, "I-1").decisoes.at(-1)?.conferencia, conferencia);
 });
 
 test("CA-1 e CA-3: terceira reprovação falha o ticket sem corretivos; o Auditor reabre e a revisão decide de novo", async () => {
@@ -263,11 +347,11 @@ test("CA-1 e CA-3: terceira reprovação falha o ticket sem corretivos; o Audito
     ),
     decisoes: [reprovado(1, "um"), reprovado(2, "dois")],
   }));
-  const reprovar = () =>
-    decidir(banco, {
-      resultado: "reprovado",
+  const reprovar = (extra: object = {}) =>
+    reprovarComDefeitos(banco, {
       motivo: "três",
       correcoes: [{ demanda_id: "I-1", ticket_id: 1, rodada_id: 1 }],
+      ...extra,
     });
   const ticketRevisor = () => carregarDemanda(banco, "I-1").tickets.find((t) => t.ticket_id === 2);
 
@@ -289,13 +373,13 @@ test("CA-1 e CA-3: terceira reprovação falha o ticket sem corretivos; o Audito
       }),
     );
   reabrir();
-  await reprovar();
+  await reprovar({ conferencia: conferenciaDe("persiste", "persiste") });
   assert.equal(ticketRevisor()?.estado, "falhou");
   assert.equal(carregarDemanda(banco, "I-1").decisoes.length, 4);
 
   reabrir();
   evidenciar(banco, 0, true);
-  await decidir(banco, { resultado: "aprovado" });
+  await decidir(banco, { resultado: "aprovado", conferencia: conferenciaDe("corrigido", "corrigido") });
   assert.equal(estadoDaPrimeiraRodada(banco), "encerrar_rodada");
 });
 
