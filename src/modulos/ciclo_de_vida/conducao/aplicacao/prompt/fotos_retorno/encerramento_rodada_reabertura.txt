@@ -102,7 +102,9 @@ A Fabriquinha produz:
 
 ## Skills
 
-Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução.
+
+Leia estas antes de produzir a evidência:
 
 - `artefato-mensagem-pr`: Use ao produzir a evidência `mensagem_pr` da Fabriquinha.
 - `artefato-aula-codigo`: Use ao produzir a evidência `aula_codigo` da Fabriquinha.

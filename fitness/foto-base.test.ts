@@ -100,7 +100,7 @@ const SKILLS_DE_ARTEFATO_DA_BASE: Readonly<Record<string, readonly string[]>> = 
 const SECAO_DE_SKILLS_DA_BASE = (skills: readonly string[]): string =>
   `## Skills de artefato\n\nLeia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\``).join("\n")}`;
 const SECAO_DE_SKILLS_ENTREGUES = (skills: readonly string[]): string =>
-  `## Skills\n\nSkills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\`: descrição`).join("\n")}`;
+  `## Skills\n\nSkills carregadas nesta execução.\n\nLeia estas antes de produzir a evidência:\n\n${skills.map((s) => `- \`${s}\`: descrição`).join("\n")}`;
 const PROMPTS_DA_BASE = [
   "implementar",
   "planejar",
