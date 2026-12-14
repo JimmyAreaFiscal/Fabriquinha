@@ -31,7 +31,12 @@ for (const etapa of EtapaTicket.options) {
 }
 
 test("montarVerificacoesDaEtapa monta pelo catálogo, só o que a etapa exige, e recusa a que ela não exige", () => {
-  const conferencia = new ConferenciaDoPR(REPOSITORIO, { raiz_git: "/x", hospedagem: "github" }, "1", "/log");
+  const conferencia = new ConferenciaDoPR(
+    REPOSITORIO,
+    { nome: "loja", raiz_git: "/x", hospedagem: "github" },
+    "1",
+    "/log",
+  );
 
   assert.equal(
     montarVerificacoesDaEtapa("encerrar_rodada", { conferencia_do_pr: () => conferencia }).conferencia_do_pr,

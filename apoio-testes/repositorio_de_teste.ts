@@ -3,6 +3,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
+import {
+  integrarPR as integrarPRNaPlataforma,
+  publicarPRDe as publicarPRNaPlataforma,
+} from "../src/modulos/repositorio/pull_request/infra/pr.ts";
+import { plataformaDaHospedagem } from "../src/modulos/repositorio/saas/publico.ts";
+import { naFilaDoProjeto, type ProjetoDoRepositorio } from "../src/modulos/repositorio/git/publico.ts";
 import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
@@ -111,6 +117,32 @@ export {
   garantirWorktreeRodada,
 } from "../src/modulos/repositorio/worktree/infra/worktree-demanda.ts";
 export { exigirGit, exigirGitNoAmbiente } from "../src/modulos/repositorio/git/infra/comandos_git.ts";
-export { integrarPR, publicarPRDe } from "../src/modulos/repositorio/hospedagem/infra/pr.ts";
+export const integrarPR = (projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">, id: string) =>
+  integrarPRNaPlataforma(plataformaDaHospedagem(projeto.hospedagem), projeto, id);
+
+type PublicarPR = Parameters<typeof publicarPRNaPlataforma>;
+
+export const publicarPRDe = (
+  raiz: string,
+  projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
+  alvo: PublicarPR[3],
+  pr: PublicarPR[4],
+  conferirCommits: PublicarPR[5],
+) => publicarPRNaPlataforma(plataformaDaHospedagem(projeto.hospedagem), raiz, projeto, alvo, pr, conferirCommits);
 export { ocupanteDoAmbiente } from "../src/modulos/repositorio/worktree/aplicacao/ambiente_do_espaco.ts";
 export { espacoDaRodada } from "../src/modulos/repositorio/worktree/nucleo/espaco_da_worktree.ts";
+
+/** Ocupa a fila git do projeto até `liberar()`; `liberar()` devolve a promessa do trabalho que ocupava a fila. */
+export async function ocuparAFilaDoProjeto(raiz: string, nome: string): Promise<() => Promise<void>> {
+  const bloqueio = Promise.withResolvers<undefined>();
+  const entrouNaFila = Promise.withResolvers<undefined>();
+  const ocupacao = naFilaDoProjeto(raiz, nome, async () => {
+    entrouNaFila.resolve(undefined);
+    await bloqueio.promise;
+  });
+  await entrouNaFila.promise;
+  return () => {
+    bloqueio.resolve(undefined);
+    return ocupacao;
+  };
+}
