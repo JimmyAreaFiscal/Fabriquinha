@@ -390,7 +390,7 @@ test(
     const { dir } = pastasDoProcesso(c.raiz, id);
     assert.equal(readFileSync(join(dir, "memoria", "memoria.md"), "utf8"), "# Testes\n- uma regra");
     const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
-    assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- memoria\.md — # Testes\n/);
+    assert.match(prompt, /## Sua memória\n\n# Testes\n- uma regra\n\n# Contexto/);
     const triagem = registro().find((r) => r.evento === "chamada_unica");
     assert.match(String(triagem?.argv?.at(-1)), /### memoria\.md\n\n# Testes\n- uma regra/);
   },
