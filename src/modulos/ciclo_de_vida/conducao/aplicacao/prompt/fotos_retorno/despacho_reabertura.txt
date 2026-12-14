@@ -93,4 +93,8 @@ Skills carregadas nesta execução.
 
 Leia estas quando a situação descrita na skill aparecer:
 
+- `diagnosticar-bug`: Use ao corrigir um problema: reproduza como o usuário, ache a causa raiz e só então corrija.
 - `metodo-implementar`: Use ao implementar um ticket: o método para implementar e validar com testes.
+- `simplificar-o-diff`: Use antes de entregar um ticket: releia o próprio diff e tire tudo o que não precisa estar lá.
+- `tdd`: Use ao implementar ou corrigir comportamento: primeiro o teste que falha, depois o mínimo para passar, depois simplificar.
+- `verificar-antes-de-concluir`: Use antes de dizer que um ticket está pronto: rode as verificações e ligue cada critério a uma evidência.

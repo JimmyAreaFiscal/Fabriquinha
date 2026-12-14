@@ -1,7 +1,7 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
  * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
- * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo). A 79 semeia as skills de método de partida.
+ * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo). A 79 semeia as skills de método de partida. A 80 semeia as skills da equipe e as atribui ao padrão global.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79],
+    [52, 66, 71, 73, 74, 75, 79, 80],
   );
   banco.close();
 });
@@ -200,7 +200,7 @@ const padraoGlobal = (banco: DatabaseSync): unknown[] =>
 test("a 79 semeia as sete skills de método como conteúdo na versão 1, cada uma no padrão global da sua etapa", () => {
   const banco = bancoNaVersao(78);
 
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, 79);
 
   assert.deepEqual(
     consultar(banco, "SELECT nome, origem FROM skill ORDER BY nome"),
@@ -225,10 +225,10 @@ test("a 79 semeia as sete skills de método como conteúdo na versão 1, cada um
 
 test("a 79 não volta a rodar: a skill retirada do padrão global continua fora depois de reabrir o banco", () => {
   const banco = bancoNaVersao(78);
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, 79);
   banco.exec("DELETE FROM skill_padrao_etapa WHERE skill_nome = 'metodo-planejar'");
 
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, 79);
 
   assert.equal(banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'metodo-planejar'").get(), undefined);
   assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 7);
@@ -243,7 +243,7 @@ test("a 79 preserva a skill de mesmo nome que o operador já criou, sem versão 
        VALUES ('metodo-implementar', 1, 'conteúdo do operador', '${"a".repeat(64)}', '2026-01-01T00:00:00.000Z')`,
   );
 
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, 79);
 
   assert.deepEqual(
     consultar(banco, "SELECT versao, conteudo FROM versao_skill_conteudo WHERE skill_nome = 'metodo-implementar'"),
@@ -254,5 +254,117 @@ test("a 79 preserva a skill de mesmo nome que o operador já criou, sem versão 
     undefined,
   );
   assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 7);
+  banco.close();
+});
+
+const ETAPAS_COM_AS_SKILLS_DA_EQUIPE: Record<string, string[]> = {
+  tdd: ["ajustar_resultado", "implementar"],
+  "diagnosticar-bug": ["ajustar_resultado", "implementar"],
+  "simplificar-o-diff": ["ajustar_resultado", "implementar"],
+  "verificar-antes-de-concluir": ["ajustar_resultado", "implementar", "resolver_conflito"],
+  "resolver-conflito": ["resolver_conflito"],
+  "revisar-rodada": ["revisar_rodada"],
+  "revisar-demanda": ["revisar_demanda"],
+};
+
+const PADRAO_GLOBAL_COM_A_EQUIPE = [
+  ...Object.entries(ETAPAS_DAS_SKILLS_DE_PARTIDA)
+    .filter(([nome]) => nome !== "metodo-revisar-rodada" && nome !== "metodo-revisar-demanda")
+    .map(([skill_nome, etapa]) => ({ etapa, skill_nome })),
+  ...Object.entries(ETAPAS_COM_AS_SKILLS_DA_EQUIPE).flatMap(([skill_nome, etapas]) =>
+    etapas.map((etapa) => ({ etapa, skill_nome })),
+  ),
+].sort((a, b) => a.skill_nome.localeCompare(b.skill_nome) || a.etapa.localeCompare(b.etapa));
+
+const padraoGlobalOrdenado = (banco: DatabaseSync): unknown[] =>
+  consultar(banco, "SELECT etapa, skill_nome FROM skill_padrao_etapa ORDER BY skill_nome, etapa");
+
+test("a 80 num banco novo instala as sete skills da equipe como conteúdo na versão 1 e fecha o padrão global", () => {
+  const banco = bancoNaVersao(0);
+
+  migrarBancoDaFabriquinha(banco);
+
+  const instaladas = consultar(banco, "SELECT nome, origem FROM skill ORDER BY nome");
+  for (const nome of Object.keys(ETAPAS_COM_AS_SKILLS_DA_EQUIPE)) {
+    assert.ok(
+      instaladas.some((skill) => JSON.stringify(skill) === JSON.stringify({ nome, origem: "conteudo" })),
+      nome,
+    );
+    const versoes = consultar(banco, `SELECT versao, conteudo FROM versao_skill_conteudo WHERE skill_nome = '${nome}'`);
+    assert.equal(versoes.length, 1);
+    assert.equal((versoes[0] as { versao: number }).versao, 1);
+    assert.match((versoes[0] as { conteudo: string }).conteudo, new RegExp(`^---\\nname: ${nome}\\n`));
+  }
+  assert.equal(instaladas.length, 14);
+  assert.deepEqual(padraoGlobalOrdenado(banco), PADRAO_GLOBAL_COM_A_EQUIPE);
+  banco.close();
+});
+
+test("a 80 num banco anterior chega ao mesmo padrão global e mantém as metodo-revisar instaladas, fora do padrão", () => {
+  const banco = bancoNaVersao(79);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(padraoGlobalOrdenado(banco), PADRAO_GLOBAL_COM_A_EQUIPE);
+  assert.deepEqual(
+    consultar(
+      banco,
+      "SELECT nome FROM skill WHERE nome IN ('metodo-revisar-rodada','metodo-revisar-demanda') ORDER BY nome",
+    ),
+    [{ nome: "metodo-revisar-demanda" }, { nome: "metodo-revisar-rodada" }],
+  );
+  banco.close();
+});
+
+test("a 80 preserva a tdd que o operador já criou e não a atribui; as outras seis entram", () => {
+  const banco = bancoNaVersao(79);
+  banco.exec("INSERT INTO skill (nome, origem) VALUES ('tdd', 'conteudo')");
+  banco.exec(
+    `INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em)
+       VALUES ('tdd', 1, 'conteúdo do operador', '${"a".repeat(64)}', '2026-01-01T00:00:00.000Z')`,
+  );
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(consultar(banco, "SELECT versao, conteudo FROM versao_skill_conteudo WHERE skill_nome = 'tdd'"), [
+    { versao: 1, conteudo: "conteúdo do operador" },
+  ]);
+  assert.deepEqual(
+    padraoGlobalOrdenado(banco),
+    PADRAO_GLOBAL_COM_A_EQUIPE.filter(({ skill_nome }) => skill_nome !== "tdd"),
+  );
+  assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 14);
+  banco.close();
+});
+
+test("a 80 mantém no padrão a metodo-revisar-rodada quando a revisar-rodada já existia, para a etapa não ficar sem método", () => {
+  const banco = bancoNaVersao(79);
+  banco.exec("INSERT INTO skill (nome, origem) VALUES ('revisar-rodada', 'conteudo')");
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.equal(
+    banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'metodo-revisar-rodada'").get() !== undefined,
+    true,
+  );
+  assert.equal(
+    banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'metodo-revisar-demanda'").get(),
+    undefined,
+  );
+  banco.close();
+});
+
+test("a 80 não volta a rodar: a tdd retirada do padrão de implementar continua fora depois de reabrir o banco", () => {
+  const banco = bancoNaVersao(79);
+  migrarBancoDaFabriquinha(banco);
+  banco.exec("DELETE FROM skill_padrao_etapa WHERE skill_nome = 'tdd' AND etapa = 'implementar'");
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.equal(
+    banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'tdd' AND etapa = 'implementar'").get(),
+    undefined,
+  );
+  assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 14);
   banco.close();
 });

@@ -41,11 +41,23 @@ const semear = (pagina: Page, origem: object): Promise<void> => chamarApi(pagina
 const METODOS_DE_PARTIDA = [
   { skill: "metodo-planejar", etapa: "Planejamento" },
   { skill: "metodo-implementar", etapa: "Implementação" },
-  { skill: "metodo-revisar-rodada", etapa: "Revisão da rodada" },
   { skill: "metodo-encerrar-rodada", etapa: "Encerramento da rodada" },
   { skill: "metodo-ajustar-resultado", etapa: "Sessão em aberto" },
-  { skill: "metodo-revisar-demanda", etapa: "Revisão da demanda" },
   { skill: "metodo-resolver-conflito", etapa: "Resolução de conflito" },
+] as const;
+
+const METODOS_FORA_DO_PADRAO = ["metodo-revisar-rodada", "metodo-revisar-demanda"] as const;
+
+const ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE = ["Implementação", "Sessão em aberto"];
+
+const SKILLS_DA_EQUIPE = [
+  { skill: "tdd", etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  { skill: "diagnosticar-bug", etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  { skill: "simplificar-o-diff", etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  { skill: "verificar-antes-de-concluir", etapas: [...ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE, "Resolução de conflito"] },
+  { skill: "resolver-conflito", etapas: ["Resolução de conflito"] },
+  { skill: "revisar-rodada", etapas: ["Revisão da rodada"] },
+  { skill: "revisar-demanda", etapas: ["Revisão da demanda"] },
 ] as const;
 
 const itemDaSkill = (pagina: Page, nome: string) => pagina.locator(`[data-secao="lista"] [data-skill="${nome}"]`);
@@ -114,7 +126,9 @@ test("a lista mostra nome, descrição e origem de cada skill; o detalhe mostra 
   await expect(detalhe(pagina).getByRole("tab", { name: "Versões (2)" })).toBeVisible();
 
   await pagina.getByRole("tab", { name: /^Instaladas/ }).click();
-  await expect(itensDaLista(pagina)).toHaveCount(3 + METODOS_DE_PARTIDA.length);
+  await expect(itensDaLista(pagina)).toHaveCount(
+    3 + METODOS_DE_PARTIDA.length + METODOS_FORA_DO_PADRAO.length + SKILLS_DA_EQUIPE.length,
+  );
   await pagina.getByRole("tab", { name: /^Embutidas/ }).click();
   await expect(itemDaSkill(pagina, "revisao-sql")).toHaveCount(0);
   await expect(itemDaSkill(pagina, "artefato-plano")).toBeVisible();
@@ -269,7 +283,7 @@ test("o padrão global marcado em implementar sobrevive ao recarregamento (CA-9)
   await expect(janela.getByRole("checkbox", { name: "Implementação" })).toBeChecked();
 });
 
-test("a Fabriquinha nova traz as sete skills de método de origem conteúdo, cada uma no padrão global da sua etapa (CA-2)", async ({
+test("a Fabriquinha nova traz as skills de método de origem conteúdo, cada uma no padrão global da sua etapa (I-384 CA-2)", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -286,6 +300,51 @@ test("a Fabriquinha nova traz as sete skills de método de origem conteúdo, cad
     await expect(uso).toContainText(etapa);
     await expect(uso).toContainText("padrão global · todos os projetos");
   }
+});
+
+test("a Fabriquinha nova traz as sete skills da equipe na versão 1, cada uma no padrão global das suas etapas, e as metodo-revisar instaladas fora do padrão (I-391 CA-1, CA-2)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.goto(`${fabriquinha.base}/skills`);
+  for (const { skill, etapas } of SKILLS_DA_EQUIPE) {
+    await expect(itemDaSkill(pagina, skill).locator(".skills-selo")).toHaveText("criada aqui");
+    await escolher(pagina, skill);
+    await expect(detalheDaOrigem(pagina)).toHaveText("versão 1");
+    await detalhe(pagina)
+      .getByRole("tab", { name: /^Onde é usada/ })
+      .click();
+    const uso = detalhe(pagina).locator("[data-uso] .skills-uso-linha");
+    await expect(uso).toHaveCount(etapas.length);
+    for (const etapa of etapas) await expect(detalhe(pagina).locator("[data-uso]")).toContainText(etapa);
+  }
+  for (const skill of METODOS_FORA_DO_PADRAO) {
+    await expect(itemDaSkill(pagina, skill).locator(".skills-selo")).toHaveText("criada aqui");
+    await escolher(pagina, skill);
+    await expect(detalhe(pagina).getByRole("tab", { name: "Onde é usada (0)" })).toBeVisible();
+  }
+});
+
+test("o texto de revisar-rodada e de revisar-demanda traz a decisão por último, os defeitos e a espera sem sleep fixo (I-391 CA-8, CA-9)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.goto(`${fabriquinha.base}/skills`);
+  await escolher(pagina, "revisar-rodada");
+  const rodada = detalhe(pagina).locator("[data-conteudo]");
+  await expect(rodada).toContainText("registre a decisão como último passo");
+  await expect(rodada).toContainText("uma correção por ticket corretivo");
+  await expect(rodada).toContainText("--defeitos <json|->");
+  await expect(rodada).toContainText("criterio (CA-n)");
+  await expect(rodada).toContainText("Defeito de qualidade vai sem criterio");
+  await expect(rodada).toContainText("espere num único comando");
+  await expect(rodada).toContainText("nunca com sleep fixo");
+  await escolher(pagina, "revisar-demanda");
+  const demanda = detalhe(pagina).locator("[data-conteudo]");
+  await expect(demanda).toContainText("registre a decisão como último passo");
+  await expect(demanda).toContainText("o plano de correção da demanda e a lista de defeitos");
+  await expect(demanda).toContainText("espere num único comando");
+  await expect(demanda).toContainText("nunca com sleep fixo");
 });
 
 test("retirar a artefato-comprovacao-criterios da revisar_rodada é recusado como embutida e obrigatória (CA-5)", async ({
