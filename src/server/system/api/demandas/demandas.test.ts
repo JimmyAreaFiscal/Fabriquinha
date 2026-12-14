@@ -7,6 +7,7 @@ import { guardarBytes } from "../../../../shared/armazenamento/arquivos.ts";
 import { comDemanda } from "../../../../modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { gravarUsoDeclarado } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import {
+  agregadoNoEstado,
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -140,6 +141,50 @@ test("CA-2, CA-3 e CA-6: a média do projeto vem das demandas concluídas pelo a
   const { demandas } = (await pedir("/api/demandas")).json<Board>();
   const mediaDe = (id: string) => demandas.find((d) => d.id === id)?.custo.media_do_projeto;
   assert.deepEqual(["I-206", "I-210", "I-212", "I-213"].map(mediaDe), [3, 3, 3, 10]);
+});
+
+test("CA-2: a concluída arquivada pelo projeto entra na média; a concluída há 13 meses fica fora", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const agora = new Date();
+  const haTrezeMeses = new Date(agora);
+  haTrezeMeses.setUTCMonth(haTrezeMeses.getUTCMonth() - 13);
+  for (const [id, custo, concluidaEm] of [
+    ["I-210", 2, agora],
+    ["I-211", 4, agora],
+    ["I-212", 100, haTrezeMeses],
+  ] as const) {
+    const agregado = agregadoNoEstado(id, "concluida");
+    gravarAgregadoPronto(banco, {
+      ...agregado,
+      demanda: { ...agregado.demanda, estado_alterado_em: concluidaEm.toISOString() },
+      tickets: agregado.tickets.map((ticket) =>
+        ticket.estado === "concluido" ? { ...ticket, estado_alterado_em: concluidaEm.toISOString() } : ticket,
+      ),
+    });
+    gravarUsoDeclarado(banco, {
+      ferramenta: "claude",
+      sessao: `externa-${id}`,
+      demanda_id: id,
+      linhas: [
+        {
+          modelo: "m",
+          tokens_entrada: 1,
+          tokens_saida: 1,
+          tokens_cache_leitura: 0,
+          tokens_cache_escrita: 0,
+          custo,
+          chamadas: 1,
+        },
+      ],
+    });
+  }
+  const mediaDoProjeto = async () =>
+    (await pedir("/api/demandas")).json<Board>().demandas.find((d) => d.id === "I-206")?.custo.media_do_projeto;
+  assert.equal(await mediaDoProjeto(), 3);
+  const arquivamento = await pedir("/api/projetos/loja/arquivar", { metodo: "POST" });
+  assert.equal(arquivamento.status, 200);
+  assert.equal(arquivamento.json<{ arquivadas: number }>().arquivadas, 3);
+  assert.equal(await mediaDoProjeto(), 3);
 });
 
 test("CA-2: sem o cookie da sessão, 401 com a orientação de rodar fabriquinha abrir", async () => {

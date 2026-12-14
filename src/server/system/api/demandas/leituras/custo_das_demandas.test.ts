@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PedidoDasMetricas } from "../../../../../modulos/ciclo_de_vida/publico.ts";
-import { custosDasDemandas } from "./custo_das_demandas.ts";
+import type { PedidoDasMetricas, ResumoDaDemanda } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import { conclusoesDasArquivadas, custosDasDemandas } from "./custo_das_demandas.ts";
 
 const pedido = (
   id: string,
@@ -102,7 +102,7 @@ test("demanda concluída sem data de conclusão gravada usa a última mudança d
   assert.deepEqual(custos.get("I-3"), { conhecido: 0, media_do_projeto: 2 });
 });
 
-test("demanda arquivada sem data de conclusão gravada fica fora da média: a última mudança é o arquivamento", () => {
+test("demanda arquivada sem data de conclusão gravada nem ticket concluído fica fora da média", () => {
   const custos = custosDasDemandas(
     [{ id: "I-2", projeto: "loja" }],
     [pedido("I-1", "loja", "arquivada", null, "2026-06-01T00:00:00.000Z")],
@@ -110,6 +110,43 @@ test("demanda arquivada sem data de conclusão gravada fica fora da média: a ú
     "2026-06-15T00:00:00.000Z",
   );
   assert.deepEqual(custos.get("I-2"), { conhecido: 0 });
+});
+
+test("demanda arquivada entra na média pela data do último ticket concluído, não pela do arquivamento", () => {
+  const instante = "2026-06-15T00:00:00.000Z";
+  const pedidos = [
+    pedido("I-1", "loja", "arquivada", null, "2026-06-14T00:00:00.000Z"),
+    pedido("I-3", "loja", "arquivada", null, "2026-06-14T00:00:00.000Z"),
+  ];
+  const conclusoes = new Map([
+    ["I-1", "2026-06-01T00:00:00.000Z"],
+    ["I-3", "2025-05-01T00:00:00.000Z"],
+  ]);
+  const custos = custosDasDemandas(
+    [{ id: "I-2", projeto: "loja" }],
+    pedidos,
+    new Map([
+      ["I-1", 4],
+      ["I-3", 100],
+    ]),
+    instante,
+    conclusoes,
+  );
+  assert.deepEqual(custos.get("I-2"), { conhecido: 0, media_do_projeto: 4 });
+});
+
+test("conclusoesDasArquivadas traz o instante do último ticket concluído e ignora a demanda sem ele", () => {
+  const ticket = (estado: string, estado_alterado_em: string) => ({ estado, estado_alterado_em });
+  const resumo = (id: string, tickets: object[]) => ({ demanda: { id }, tickets }) as unknown as ResumoDaDemanda;
+  const conclusoes = conclusoesDasArquivadas([
+    resumo("I-1", [
+      ticket("concluido", "2026-05-01T00:00:00.000Z"),
+      ticket("concluido", "2026-06-01T00:00:00.000Z"),
+      ticket("cancelado", "2026-07-01T00:00:00.000Z"),
+    ]),
+    resumo("I-2", [ticket("cancelado", "2026-06-01T00:00:00.000Z")]),
+  ]);
+  assert.deepEqual([...conclusoes], [["I-1", "2026-06-01T00:00:00.000Z"]]);
 });
 
 test("demanda arquivada depois de concluir contribui para a média", () => {
