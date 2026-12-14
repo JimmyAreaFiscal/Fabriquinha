@@ -443,7 +443,7 @@ test("a etapa padrão usa o modelo e o effort da persona alocada", async () => {
     modelo: MODELO_DA_ETAPA,
     effort: "medium",
   });
-  assert.equal(sessoes(1).execucoes[0]?.persona_id, 1);
+  assert.equal(sessoes(1).execucoes[0]?.persona_id, 4);
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],

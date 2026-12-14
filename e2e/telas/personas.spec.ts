@@ -90,18 +90,19 @@ const semearDemandaDasPersonas = (fabriquinha: Fabriquinha): void => {
 const listaDePersonas = (pagina: Page) => pagina.getByRole("list", { name: "Personas" }).getByRole("listitem");
 const painelDaPersona = (pagina: Page, nome: string) => pagina.getByRole("region", { name: nome, exact: true });
 
-test("pelo menu, a página lista as três personas padrão e abre a primeira com papel, autor Git, modelo, effort e onde atua (CA-1)", async ({
+test("pelo menu, a página lista as personas padrão e abre a primeira com papel, autor Git, modelo, effort e onde atua (CA-1)", async ({
   pagina,
   fabriquinha,
 }) => {
   projeto(fabriquinha.raiz);
   await abrirPersonasPeloMenu(pagina);
   const itens = listaDePersonas(pagina);
-  await expect(itens).toHaveCount(3);
+  await expect(itens).toHaveCount(8);
   await expect(itens.nth(0)).toContainText("Desenvolvimento");
   await expect(itens.nth(0)).toContainText("Planeja e implementa as mudanças");
   await expect(itens.nth(1)).toContainText("Revisão");
   await expect(itens.nth(2)).toContainText("Encerramento");
+  await expect(itens).toContainText(["Johnny Dev", "Ruth Tech Lead", "Amanda QA", "Montesquieu Revisor", "Fátima"]);
   await expect(itens.nth(0).getByRole("link")).toHaveAttribute("aria-current", "true");
 
   const desenvolvimento = painelDaPersona(pagina, "Desenvolvimento");
@@ -116,8 +117,6 @@ test("pelo menu, a página lista as três personas padrão e abre a primeira com
   await expect(desenvolvimento.getByRole("tab", { name: "Memória" })).toHaveAttribute("aria-selected", "true");
   await desenvolvimento.getByRole("tab", { name: "Onde atua" }).click();
   const ondeAtua = desenvolvimento.getByRole("tabpanel");
-  await expect(ondeAtua).toContainText("Planejar");
-  await expect(ondeAtua).toContainText("Implementar");
   await expect(ondeAtua).toContainText("Auditor automático");
   await ondeAtua.getByRole("link", { name: "loja" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/config?projeto=loja`);
@@ -137,6 +136,14 @@ test("pelo menu, a página lista as três personas padrão e abre a primeira com
   await expect(encerramento.getByRole("tab", { name: "Prompt base" })).toHaveAttribute("aria-selected", "true");
   await expect(encerramento.getByRole("tab", { name: "Prompt base" })).toBeFocused();
   await expect(encerramento.getByRole("tabpanel")).not.toBeEmpty();
+
+  await listaDePersonas(pagina)
+    .getByRole("link", { name: /Johnny Dev/ })
+    .click();
+  const johnny = painelDaPersona(pagina, "Johnny Dev");
+  await expect(johnny).toContainText("johnny@fabriquinha.local");
+  await johnny.getByRole("tab", { name: "Onde atua" }).click();
+  await expect(johnny.getByRole("tabpanel")).toContainText("Implementar");
 });
 
 test("o e-mail inválido mostra o erro da API ao lado do campo e nada é gravado; depois a Arquiteta é criada e vai à alocação da Configuração (CA-2, CA-4)", async ({
@@ -157,16 +164,16 @@ test("o e-mail inválido mostra o erro da API ao lado do campo e nada é gravado
   const campoDoEmail = pagina.locator(".campo", { has: pagina.getByLabel("Autor Git · e-mail") });
   await expect(campoDoEmail.locator(".msg-erro")).toContainText("e-mail do autor Git inválido");
   await expect(pagina.getByLabel("Autor Git · e-mail")).toHaveAttribute("aria-invalid", "true");
-  await expect(listaDePersonas(pagina)).toHaveCount(3);
+  await expect(listaDePersonas(pagina)).toHaveCount(8);
   await pagina.reload();
-  await expect(listaDePersonas(pagina)).toHaveCount(3);
+  await expect(listaDePersonas(pagina)).toHaveCount(8);
 
   await pagina.getByRole("button", { name: "Nova persona" }).click();
   await preencherArquiteta(pagina, "arquiteta@fabriquinha.local");
   await pagina.getByRole("button", { name: "Cadastrar persona" }).click();
-  await expect(pagina).toHaveURL(/\/personas\/4$/);
-  await expect(listaDePersonas(pagina)).toHaveCount(4);
-  await expect(listaDePersonas(pagina).nth(3)).toContainText("Arquiteta");
+  await expect(pagina).toHaveURL(/\/personas\/9$/);
+  await expect(listaDePersonas(pagina)).toHaveCount(9);
+  await expect(listaDePersonas(pagina).nth(8)).toContainText("Arquiteta");
   const arquiteta = painelDaPersona(pagina, "Arquiteta");
   await expect(arquiteta).toContainText("arquiteta@fabriquinha.local");
   await expect(arquiteta).toContainText("claude-opus-5-5");

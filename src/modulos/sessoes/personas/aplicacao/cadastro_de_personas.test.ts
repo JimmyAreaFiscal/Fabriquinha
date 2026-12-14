@@ -27,7 +27,7 @@ const entrada = {
 
 test("a persona nova entra na lista; e-mail inválido e nome repetido são recusados sem gravar nada", () => {
   const banco = bancoEmMemoria();
-  assert.equal(criarPersona(banco, entrada).id, 4);
+  assert.equal(criarPersona(banco, entrada).id, 9);
   assert.throws(
     () => criarPersona(banco, { ...entrada, nome: "Outra", autor_git: { nome: "x", email: "sem-arroba" } }),
     ZodError,
@@ -38,7 +38,17 @@ test("a persona nova entra na lista; e-mail inválido e nome repetido são recus
   );
   assert.deepEqual(
     listarPersonas(banco).map(({ nome }) => nome),
-    ["Desenvolvimento", "Revisão", "Encerramento", "Auditoria"],
+    [
+      "Desenvolvimento",
+      "Revisão",
+      "Encerramento",
+      "Johnny Dev",
+      "Ruth Tech Lead",
+      "Amanda QA",
+      "Montesquieu Revisor",
+      "Fátima",
+      "Auditoria",
+    ],
   );
   banco.close();
 });
