@@ -6,6 +6,8 @@ import {
   ancoraNaDemanda,
   CICLO_DA_DEMANDA,
   CICLO_DO_TICKET,
+  correcaoDasRodadasNovas,
+  criarTicket,
   type Decisao,
   type EntradaDoGate,
   type EntradaReprovada,
@@ -17,7 +19,6 @@ import {
 } from "../../../processo/publico.ts";
 import { FABRIQUINHA, type Endereco, DEFINICAO_DO_REVISAR_DEMANDA } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket, correcaoDasRodadasNovas } from "../../../planejamento/publico.ts";
 import { conferirDefeitosEConferencia } from "../conferencia_dos_defeitos.ts";
 
 const defeitosDaUltimaReprovacao = (ag: AgregadoDemanda, gate: string): readonly string[] => {

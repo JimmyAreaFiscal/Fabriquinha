@@ -33,7 +33,7 @@ import {
   carregarItensDoPlanejamento,
   carregarResumoDosItensDoPlanejamento,
   gravarItensNovosEMudados,
-} from "../../planejamento/publico.ts";
+} from "./itens_do_planejamento.ts";
 import {
   anexosCitadosPorEvidencia,
   anexosDasDemandasEmLote,

@@ -8,8 +8,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { encontrado, ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import { primeiraEvidenciaDasDemandas } from "../../evidencias/publico.ts";
-import { type ResumoDoTicket, ticketsDasDemandas } from "../../planejamento/publico.ts";
-import { decisoesEmLote, lerTentativasDasDemandas } from "../../processo/publico.ts";
+import {
+  decisoesEmLote,
+  lerTentativasDasDemandas,
+  type ResumoDoTicket,
+  ticketsDasDemandas,
+} from "../../processo/publico.ts";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
 import type { PedidoDasMetricas, Recorte } from "../nucleo/metrica.ts";
 
