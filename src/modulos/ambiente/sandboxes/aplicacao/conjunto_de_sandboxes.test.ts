@@ -67,10 +67,18 @@ const projetoDoArquivo = (arquivo: string) => ({
 const doNode = projetoDoArquivo("package.json");
 const doPython = projetoDoArquivo("requirements.txt");
 const ocupante = (dono: string) => ({ dono, pasta_das_worktrees_do_projeto: join(base, "worktrees", "loja") });
-/** Espera o conjunto registrar `quantos` ocupantes na fila: o `alocar` chega à fila depois de alguns `await`. */
+const TENTATIVAS_DE_ESPERA_PELA_FILA = 6000;
+
+/**
+ * Espera o conjunto registrar `quantos` ocupantes na fila: o `alocar` chega à fila depois de alguns `await` e de
+ * comandos do Git, que com a máquina carregada passam de um segundo; por isso a espera vai até meio minuto.
+ */
 async function esperarNaFila(conjunto: ConjuntoDeSandboxes, quantos: number): Promise<void> {
   for (let tentativa = 0; conjunto.ocupantesNaFilaDeEspera().length !== quantos; tentativa++) {
-    assert.ok(tentativa < 200, `a fila não chegou a ${String(quantos)}: ${conjunto.ocupantesNaFilaDeEspera().join()}`);
+    assert.ok(
+      tentativa < TENTATIVAS_DE_ESPERA_PELA_FILA,
+      `a fila não chegou a ${String(quantos)}: ${conjunto.ocupantesNaFilaDeEspera().join()}`,
+    );
     await new Promise((resolver) => setTimeout(resolver, 5));
   }
 }
