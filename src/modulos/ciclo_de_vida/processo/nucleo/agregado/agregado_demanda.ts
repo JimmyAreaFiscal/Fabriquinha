@@ -14,7 +14,7 @@ import { branchDemanda, branchRodada, PullRequest, prDoEscopo } from "../../../.
 import { DemandaId } from "../../../../../shared/nucleo/demanda/demanda_id.ts";
 import { Decisao } from "../gate.ts";
 import { donoDe, EvidenciaDemanda } from "../../../evidencias/publico.ts";
-import { OrigemDaVersao } from "../../../planejamento/publico.ts";
+import { OrigemDaVersao } from "../plano.ts";
 import { GrafoDeDependencias } from "../../../../../shared/nucleo/demanda/grafo_de_dependencias.ts";
 import { Id, Instante, Markdown, Slug, Titulo } from "../../../../../shared/nucleo/primitivos.ts";
 import { Tentativa } from "../tentativa.ts";

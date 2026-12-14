@@ -1,7 +1,10 @@
-// O Gate do PR da rodada, dono do `encerrar_rodada`: o Auditor (ou a aprovação automática) decide o PR publicado.
+/**
+ * O Gate do PR da rodada, dono do `encerrar_rodada`: o Auditor (ou a aprovação automática) decide o PR publicado.
+ */
 import {
   type AgregadoDemanda,
   ancoraNaRodada,
+  criarTicket,
   type Decisao,
   type EntradaDoGate,
   Gate,
@@ -17,7 +20,6 @@ import {
   DEFINICAO_DO_ENCERRAR_RODADA,
 } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket } from "../../../planejamento/publico.ts";
 
 /**
  * CA-6 e CA-7: o Auditor aprova com nota (a rodada vai a `concluida`) ou reprova com motivo (abre `ajustar_resultado`).

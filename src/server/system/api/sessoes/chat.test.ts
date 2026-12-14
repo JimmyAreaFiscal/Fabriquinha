@@ -15,7 +15,7 @@ import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { iniciarServico, type Servico } from "../../montagem.ts";
 import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
-import { lerEventosDeInteracao } from "../../../../modulos/interacao/publico.ts";
+import { lerEventosDeInteracao } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,

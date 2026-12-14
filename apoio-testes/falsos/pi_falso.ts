@@ -444,7 +444,10 @@ function falarRpc(passoDoInicio: PassoPi, { argumentos, arg, emitir, registrar, 
     ]);
   }
 
-  /** Como o revisor: as evidências do ticket (do prompt) e, sem "[sem decidir]", a decisão de aprovar. */
+  /**
+   * Como o revisor: as evidências do ticket (do prompt) e, sem "[sem decidir]", a decisão de aprovar. Na revisão da
+   * rodada, "[reprovar]" reprova com um defeito; com defeitos anteriores no prompt, confere cada um como corrigido.
+   */
   function revisar(texto: string): void {
     const saida = String(process.env.FABRIQUINHA_SAIDA);
     const ticket = /revisao decidir (I-\d+\.T\d+) aprovar/.exec(texto)?.[1] ?? "";
@@ -472,7 +475,38 @@ function falarRpc(passoDoInicio: PassoPi, { argumentos, arg, emitir, registrar, 
       evidencia("analise_seguranca", { ...nao, ameacas: [], achados: [] });
     }
     evidencia("comprovacao_criterios", comprovacao, join(saida, "prova.png"));
-    if (!texto.includes("[sem decidir]")) cliFabriquinha("revisao", "decidir", ticket, "aprovar");
+    if (texto.includes("[sem decidir]")) return;
+    const defeitosAnteriores = [...texto.matchAll(/- Defeito (D-\d+)/g)].map((achado) => achado[1]);
+    const conferencia = defeitosAnteriores.length
+      ? [
+          "--conferencia",
+          JSON.stringify(
+            defeitosAnteriores.map((id) => ({ id, situacao: "corrigido", como_conferido: "li o código" })),
+          ),
+        ]
+      : [];
+    if (texto.includes("Modo de trabalhar: revisar rodada") && texto.includes("[reprovar]") && !conferencia.length) {
+      const defeito = {
+        id: "D-1",
+        descricao: "defeito do falso",
+        caso_concreto: "arquivo.ts:1 devolve o valor errado",
+      };
+      const correcao = { titulo: "Corrigir", descricao: "corrige o defeito D-1", arquivos_previstos: ["src/a.ts"] };
+      cliFabriquinha(
+        "revisao",
+        "decidir",
+        ticket,
+        "reprovar",
+        "--motivo",
+        "defeito do falso",
+        "--defeitos",
+        JSON.stringify([defeito]),
+        "--correcoes",
+        JSON.stringify([correcao]),
+      );
+      return;
+    }
+    cliFabriquinha("revisao", "decidir", ticket, "aprovar", ...conferencia);
   }
 
   const dialogo = (method: string) => {

@@ -1,9 +1,11 @@
-// O Gate do Processo (`ciclo_de_vida/processo/nucleo/gate.ts`) ligado ao agregado da demanda: as âncoras na demanda e na
-// rodada, que leem as transições do agregado, e o motivo da aprovação automática do PR. Os efeitos de cada Gate ficam no
-// `gate.ts` da Etapa dona dele, e `etapas/gates.ts` os junta.
+/**
+ * O Gate do Processo (`ciclo_de_vida/processo/nucleo/gate.ts`) ligado ao agregado da demanda: as âncoras na demanda e na
+ * rodada, que leem as transições do agregado, e o motivo da aprovação automática do PR. Os efeitos de cada Gate ficam no
+ * `gate.ts` da Etapa dona dele, e `etapas/gates.ts` os junta.
+ */
 import type { AgregadoDemanda, TicketDemanda } from "./agregado_demanda.ts";
 import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
+import { ticketAtualDaEtapa } from "../item_de_trabalho.ts";
 import { type Endereco, type EtapaTicket } from "../../../etapas/publico.ts";
 import { type EstadoDemanda, type EstadoRodada } from "../ciclos/ciclos.ts";
 import { exigirDemandaDaEntrada } from "../transicoes/transicoes_demanda.ts";

@@ -1,5 +1,7 @@
-// Ciclo da rodada (comparacao-sdlc-implementacao.md §4): implementações concluídas, revisão e conferência técnica do PR.
-// Funções puras (agregado, entrada, ator, contexto) → agregado; o agregado de entrada nunca é mutado.
+/**
+ * Ciclo da rodada (comparacao-sdlc-implementacao.md §4): implementações concluídas, revisão e conferência técnica do PR.
+ * Funções puras (agregado, entrada, ator, contexto) → agregado; o agregado de entrada nunca é mutado.
+ */
 import { z } from "zod";
 import {
   type Ator,
@@ -21,7 +23,8 @@ import {
   EstadoRodada,
 } from "../ciclos/ciclos.ts";
 import { ErroDeEscopo, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { correcaoDosTicketsDaRodada, criarTicket, ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
+import { criarTicket, ticketAtualDaEtapa } from "../item_de_trabalho.ts";
+import { correcaoDosTicketsDaRodada } from "../plano.ts";
 import { materializar } from "../agregado/materializacao_do_plano.ts";
 import { Id, type Instante, palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { type ContextoDemanda, mudarTicket } from "./transicoes_demanda.ts";
@@ -33,7 +36,6 @@ const estadoDaRodada = (declarado: string | undefined): EstadoRodada => EstadoRo
 const TicketRef = { ...RodadaRef, ticket_id: Id };
 
 const EntradaConclusao = z.strictObject(RodadaRef);
-// Sem defaults: fato ausente nunca vira "sem problema".
 const EntradaConferencia = z.strictObject({
   ...TicketRef,
   documentacao_entregue: z.boolean(),
@@ -94,7 +96,7 @@ export function ticketAtivoDaEtapa(ag: AgregadoDemanda, rodada: RodadaDemanda, e
 
 export const rodadasComEstadoMudado = (
   ag: AgregadoDemanda,
-  alvo: Pick<TicketDemanda, "rodada_id">, // a rodada ou o ticket dela
+  alvo: Pick<TicketDemanda, "rodada_id">,
   para: EstadoRodada,
   agora: Instante,
 ): RodadaDemanda[] =>
@@ -153,7 +155,7 @@ export const REPROVACOES_ATE_O_AUDITOR = 3;
 /** @testes o teste confere que o motivo da falha começa pelo prefixo; a produção o usa só dentro do módulo */
 export const PREFIXO_TERCEIRA_REPROVACAO = "terceira reprovação da rodada: exige o Auditor";
 
-const LIMITE_PALAVRAS_DO_MOTIVO_FALHA = 1000; // o mesmo teto de `Markdown`, que valida o motivo da Tentativa na leitura
+const LIMITE_PALAVRAS_DO_MOTIVO_FALHA = 1000;
 const PALAVRAS_DO_AVISO_DE_OMITIDAS = 6;
 
 /** Prefixo e reprovação mais recente sempre ficam; as mais antigas entram enquanto couberem e o resto vira um aviso. */
@@ -222,7 +224,7 @@ export function registrarCorrecoesSessao(
   const e = EntradaCorrecoesSessao.parse(entrada);
   const etapaDeAjustes = etapaDoPapel("ajusta_o_pr_reprovado");
   const rodada = rodadaNoEstado(ag, e, estadoDaRodadaNaEtapa(etapaDeAjustes));
-  ticketAtual(ag, rodada, etapaDeAjustes, e.ticket_id); // recusa se não for o ticket da sessão
+  ticketAtual(ag, rodada, etapaDeAjustes, e.ticket_id);
   if (ator.tipo !== "agente" && ator.tipo !== "auditor") {
     throw new ErroDeEscopo("só o Auditor ou o agente da sessão registram correções", "peça ao Auditor pelo web");
   }
