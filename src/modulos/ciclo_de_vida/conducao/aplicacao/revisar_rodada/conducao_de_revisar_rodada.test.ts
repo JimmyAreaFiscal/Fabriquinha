@@ -72,6 +72,8 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
           "falta teste",
           "--correcoes",
           JSON.stringify([{ ticket_id: 1, titulo: "corrige", descricao: "d", arquivos_previstos: [], depende: [] }]),
+          "--defeitos",
+          JSON.stringify([{ id: "D-1", descricao: "falta teste", caso_concreto: "src/a.ts:1 sem teste" }]),
         ],
       ],
     },
