@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
+import { PaginaDeAprendizadosDaPersona } from "../contrato/personas.ts";
+
+const data = "2026-10-01T12:00:00.000Z";
+const abrirBancoTemporario = fabricaDeBancosTemporarios();
+
+test("GET lista aprendizados e POST arquiva fato, repetição responde conflito", async () => {
+  const banco = abrirBancoTemporario().banco;
+  const { pedir } = await servir(banco);
+  const fato = banco
+    .prepare(
+      `INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+      VALUES (1, 'o deploy falhou', 'falhou', 'rode testes', 'sem teste', 'I-10', ?)`,
+    )
+    .run(data);
+  banco
+    .prepare(
+      `INSERT INTO versao_memoria_persona
+    (persona_id, arquivo, versao, conteudo, origem, referencia, aprendizado, justificativa, em)
+    VALUES (1, 'memoria.md', 1, 'memória', 'reprocessamento', 'I-10', 'rode testes', 'evita falha', ?)`,
+    )
+    .run(data);
+  const primeira = await pedir("/api/personas/1/aprendizados");
+  assert.equal(primeira.status, 200);
+  const pagina = PaginaDeAprendizadosDaPersona.parse(primeira.json());
+  assert.equal(pagina.itens.length, 2);
+  assert.equal((await pedir("/api/personas/1/aprendizados?pagina=-1")).status, 400);
+  assert.equal((await pedir("/api/personas/99/aprendizados")).status, 404);
+
+  const caminho = `/api/personas/1/fatos/${String(fato.lastInsertRowid)}/arquivar`;
+  assert.equal((await pedir(caminho, { metodo: "POST" })).status, 204);
+  const listado = PaginaDeAprendizadosDaPersona.parse((await pedir("/api/personas/1/aprendizados")).json());
+  assert.equal(listado.itens.find((item) => item.tipo === "refletir")?.tipo, "refletir");
+  assert.equal((await pedir(caminho, { metodo: "POST" })).status, 409);
+  assert.equal((await pedir("/api/personas/1/fatos/999/arquivar", { metodo: "POST" })).status, 404);
+});

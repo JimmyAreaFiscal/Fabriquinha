@@ -1,0 +1,79 @@
+/**
+ * A aba Aprendizados de uma persona como funções puras: os `aprender` e os `refletir` dela, do mais recente para o mais
+ * antigo, com a origem, a justificativa e o Desfazer. O DOM e a rede ficam em personas-montar.ts.
+ */
+import type { ListaDaMemoriaDaPersona, PaginaDeAprendizadosDaPersona } from "../../../system/api/contrato/personas.ts";
+import { caminhoDaDemanda, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+
+type ItemDeAprendizado = PaginaDeAprendizadosDaPersona["itens"][number];
+
+/** O que a aba mostra: os itens já carregados, a última página lida e o erro da última ação. */
+export interface AprendizadosCarregados {
+  itens: PaginaDeAprendizadosDaPersona["itens"];
+  pagina: number;
+  tem_mais: boolean;
+  erro?: string;
+}
+
+export const APRENDIZADOS_SEM_CARGA: AprendizadosCarregados = { itens: [], pagina: 0, tem_mais: false };
+
+const ARQUIVO_DA_MEMORIA = "memoria.md";
+
+function origemDoAprendizado({ demanda_id, ticket_id, execucao_id }: ItemDeAprendizado): string {
+  const referencia = ticket_id === undefined ? demanda_id : `${demanda_id}.T${String(ticket_id)}`;
+  const execucao = execucao_id === undefined ? "" : ` · execução ${escapar(execucao_id)}`;
+  return `<a href="${caminhoDaDemanda(demanda_id)}">${escapar(referencia)}</a>${execucao}`;
+}
+
+const instanteDoAprendizado = (em: string): string =>
+  `<time datetime="${escapar(em)}">${diaMes(em)} ${hora(em)}</time>`;
+
+function diferencaDaMemoria(anterior: string, atual: string): string {
+  const linhasAnteriores = anterior.split("\n");
+  const linhasAtuais = atual.split("\n");
+  const removidas = linhasAnteriores.filter((linha) => !linhasAtuais.includes(linha));
+  const acrescentadas = linhasAtuais.filter((linha) => !linhasAnteriores.includes(linha));
+  const linhas = [
+    ...removidas.map((linha) => `<del>- ${escapar(linha)}</del>`),
+    ...acrescentadas.map((linha) => `<ins>+ ${escapar(linha)}</ins>`),
+  ];
+  return `<details><summary>Diferença para a versão anterior do ${ARQUIVO_DA_MEMORIA}</summary><pre>${linhas.join("\n")}</pre></details>`;
+}
+
+function itemDeAprender(item: Extract<ItemDeAprendizado, { tipo: "aprender" }>, versaoAtual: number | undefined) {
+  const desfazer =
+    item.versao === versaoAtual
+      ? `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-aprendizado" data-id="${String(item.versao)}">Desfazer</button>`
+      : "";
+  const diferenca = item.conteudo === undefined ? "" : diferencaDaMemoria(item.conteudo_anterior ?? "", item.conteudo);
+  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Aprender</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Aprendizado:</strong> ${escapar(item.aprendizado)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p>${diferenca}${desfazer}</li>`;
+}
+
+function marcaDoFatoArquivado(arquivadoPor: string | undefined, id: number): string {
+  if (arquivadoPor === undefined)
+    return `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-fato" data-id="${String(id)}">Desfazer</button>`;
+  const quem = arquivadoPor === "usuario" ? "pelo usuário" : "pela consolidação";
+  return `<span class="pill pill-neutro">arquivado ${quem}</span>`;
+}
+
+function itemDeRefletir(item: Extract<ItemDeAprendizado, { tipo: "refletir" }>) {
+  const vezes = item.lembrancas === 1 ? "vez" : "vezes";
+  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Refletir</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Fato:</strong> ${escapar(item.fato)}</p><p><strong>Resultado:</strong> ${escapar(item.resultado)}</p><p><strong>Conclusão:</strong> ${escapar(item.conclusao)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p><p class="muted">Lembrado ${String(item.lembrancas)} ${vezes}</p>${marcaDoFatoArquivado(item.arquivado_por, item.id)}</li>`;
+}
+
+/** A aba Aprendizados: a lista, o erro da última ação e o botão Mostrar mais. */
+export function abaDeAprendizados(aprendizados: AprendizadosCarregados, memoria: ListaDaMemoriaDaPersona): string {
+  const versaoAtual = memoria.find(({ arquivo }) => arquivo === ARQUIVO_DA_MEMORIA)?.versao;
+  const explicacao =
+    '<p class="explicacao-da-aba">O que a persona aprendeu ao fechar as demandas, com a origem e a justificativa; desfazer arquiva o fato ou reverte o último aprendizado do memoria.md</p>';
+  const erro =
+    aprendizados.erro === undefined ? "" : `<p class="msg-erro" role="alert">${escapar(aprendizados.erro)}</p>`;
+  if (aprendizados.itens.length === 0) return `${explicacao}${erro}<p class="muted">Nenhum aprendizado ainda.</p>`;
+  const itens = aprendizados.itens.map((item) =>
+    item.tipo === "aprender" ? itemDeAprender(item, versaoAtual) : itemDeRefletir(item),
+  );
+  const maisItens = aprendizados.tem_mais
+    ? '<button type="button" class="btn" data-aprendizado="mais">Mostrar mais</button>'
+    : "";
+  return `${explicacao}${erro}<ul class="aprendizados-da-persona">${itens.join("")}</ul>${maisItens}`;
+}
