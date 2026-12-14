@@ -12,7 +12,7 @@ import {
   ocupanteDoDono,
   pendenciasDoEspaco,
   type ResultadoAtualizacao,
-} from "../../espaco_de_trabalho/publico.ts";
+} from "../../worktree/publico.ts";
 import { exigirGit, exigirGitNoAmbiente, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { integrarPR } from "../../hospedagem/publico.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";

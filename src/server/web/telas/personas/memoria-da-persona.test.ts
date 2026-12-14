@@ -15,14 +15,13 @@ const secaoDaMemoria = ({ persona, arquivos, ...resto }: EstadoDaMemoria): strin
   abaDaMemoria(persona, arquivos, {
     entradas: [],
     reprocessamentos: [],
-    novo: { arquivo: "", conteudo: "" },
     ...resto,
   });
 
 const EM_MEMORIA = "2026-12-10T12:30:00.000Z";
 const versao = (numero: number, resto: Partial<ListaDaMemoriaDaPersona[number]> = {}) => ({
   persona_id: 1,
-  arquivo: "testes.md",
+  arquivo: "memoria.md",
   versao: numero,
   conteudo: `texto ${String(numero)}`,
   origem: "usuario" as const,
@@ -45,8 +44,8 @@ test("a lista da memória traz nome, primeira linha, versão, origem e instante 
       ],
     }),
   );
-  assert.match(html, /data-abrir="testes.md"/);
-  assert.match(texto(html), /testes.md Rodar o &#60;check&#62; 2 usuario \d\d\/\d\d \d\d:\d\d/);
+  assert.match(html, /data-abrir="memoria.md"/);
+  assert.match(texto(html), /memoria.md Rodar o &#60;check&#62; 2 usuario \d\d\/\d\d \d\d:\d\d/);
   assert.match(html, /<time datetime="2026-12-10T12:30:00.000Z">/);
   assert.doesNotMatch(html, /segunda linha/);
   assert.match(texto(html), /commits.md texto 1 1 reversao \(versão 1\)/);
@@ -54,11 +53,11 @@ test("a lista da memória traz nome, primeira linha, versão, origem e instante 
   assert.doesNotMatch(html, /Nenhum arquivo na memória/);
 });
 
-test("sem arquivo a memória diz que não há, e o formulário de arquivo novo continua", () => {
+test("sem arquivo a memória diz que não há e oferece o editor do memoria.md vazio, sem arquivo novo", () => {
   const html = secaoDaMemoria(memoria());
   assert.match(html, /Nenhum arquivo na memória\./);
-  assert.match(html, /data-memoria-novo/);
-  assert.doesNotMatch(html, /data-memoria-editar/);
+  assert.match(html, /data-memoria-editar="memoria.md"/);
+  assert.doesNotMatch(html, /data-memoria-novo|Novo arquivo|Criar arquivo/);
 });
 
 test("a origem reprocessamento leva link para a demanda (CA-6)", () => {
@@ -66,20 +65,20 @@ test("a origem reprocessamento leva link para a demanda (CA-6)", () => {
   assert.match(html, /reprocessamento <a href="\/demandas\/I-12">I-12<\/a>/);
 });
 
-test("o arquivo aberto mostra o conteúdo editável, Salvar, Apagar e as versões com Reverter nas anteriores (CA-2, CA-4, CA-5)", () => {
+test("o arquivo aberto mostra o conteúdo editável, Salvar, sem Apagar, e as versões com Reverter nas anteriores (CA-2, CA-4, CA-5)", () => {
   const html = secaoDaMemoria(
     memoria({
       arquivos: [versao(3)],
       aberto: {
-        arquivo: "testes.md",
+        arquivo: "memoria.md",
         conteudo: "texto 3 <b>",
         historico: [versao(1), versao(2, { conteudo: undefined }), versao(3, { origem: "reversao", referencia: "1" })],
       },
     }),
   );
-  assert.match(html, /<form class="form" data-memoria-editar="testes.md"/);
+  assert.match(html, /<form class="form" data-memoria-editar="memoria.md"/);
   assert.match(html, /<textarea[^>]*name="conteudo"[^>]*>texto 3 &#60;b&#62;<\/textarea>/);
-  assert.match(html, /data-apagar="testes.md">Apagar</);
+  assert.doesNotMatch(html, /data-apagar|Apagar|Novo arquivo/);
   assert.match(html, />Salvar</);
   assert.match(html, /data-reverter="1">Reverter</);
   assert.match(html, /data-reverter="2">Reverter</);
@@ -95,7 +94,7 @@ test("o erro da API de salvar e o de reverter aparecem junto do que os causou", 
   const html = secaoDaMemoria(
     memoria({
       aberto: {
-        arquivo: "testes.md",
+        arquivo: "memoria.md",
         conteudo: "",
         historico: [versao(1)],
         erro: "o conteúdo não pode ser vazio",
@@ -106,19 +105,6 @@ test("o erro da API de salvar e o de reverter aparecem junto do que os causou", 
   assert.match(html, /id="memoria-editar-conteudo-erro">o conteúdo não pode ser vazio</);
   assert.match(html, /aria-describedby="memoria-editar-conteudo-erro"/);
   assert.match(html, /id="memoria-editar-reversao-erro">a versão 9 não existe</);
-});
-
-test("o nome inválido aparece ao lado do campo de nome, com o que foi digitado (CA-9)", () => {
-  const html = secaoDaMemoria(
-    memoria({ novo: { arquivo: "Notas Gerais.md", conteudo: "x", erro: "nome inválido: use letras minúsculas" } }),
-  );
-  assert.match(html, /name="arquivo" value="Notas Gerais.md"[^>]*aria-invalid="true"/);
-  assert.match(
-    html,
-    /<span class="msg-erro" id="memoria-novo-arquivo-erro">nome inválido: use letras minúsculas<\/span>/,
-  );
-  assert.match(html, />x<\/textarea>/);
-  assert.match(html, />Criar arquivo</);
 });
 
 const entrada = (id: number, resto: object = {}) => ({

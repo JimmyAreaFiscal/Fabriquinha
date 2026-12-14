@@ -1,12 +1,14 @@
-// O que o agregado acrescenta à materialização do Planejamento: os CA-n da definição congelada e o estado inicial de
-// cada item novo, que são do Processo (ticket 12).
+/**
+ * O que o agregado acrescenta à materialização do Planejamento: os CA-n da definição congelada e o estado inicial de
+ * cada item novo, que são do Processo (ticket 12).
+ */
 import { z } from "zod";
 import type { AgregadoDemanda } from "./agregado_demanda.ts";
-import { type CorrecaoDoPlano, materializarVersaoDoPlano, type PlanoProposto } from "../../../planejamento/publico.ts";
+import { type CorrecaoDoPlano, materializarVersaoDoPlano } from "../plano.ts";
+import type { PlanoProposto } from "../../../evidencias/publico.ts";
 import type { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { estadoDaRodadaNaEtapa, PRIMEIRA_ETAPA_DA_RODADA } from "../ciclos/ciclos.ts";
 
-// A definição congelada guarda os `CA-n` em `dados.criterios[].id` (F3); o resto do payload não interessa aqui.
 const DadosCriterios = z.object({ criterios: z.array(z.object({ id: z.string() })) });
 
 /** Os `CA-n` da definição congelada da demanda; sem definição, nenhum. */

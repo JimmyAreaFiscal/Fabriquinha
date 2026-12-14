@@ -1,5 +1,5 @@
 import type { ResumoDaDemanda, PullRequestDoEspaco } from "./agregado_demanda.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
+import { ticketAtualDaEtapa } from "../item_de_trabalho.ts";
 import {
   CATALOGO_DE_ETAPAS,
   Endereco,

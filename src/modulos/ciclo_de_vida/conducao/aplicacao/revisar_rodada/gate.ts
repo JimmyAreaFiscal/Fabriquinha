@@ -1,6 +1,11 @@
+/**
+ * O Gate da revisão da rodada, dono do `revisar_rodada`: o agente revisor aprova a rodada ou a devolve com os corretivos.
+ */
 import {
   type AgregadoDemanda,
   ancoraNaRodada,
+  correcaoDosTicketsDaRodada,
+  criarTicket,
   type Decisao,
   type EntradaDoGate,
   type EntradaReprovada,
@@ -19,7 +24,6 @@ import {
   DEFINICAO_DO_REVISAR_RODADA,
 } from "../../../etapas/publico.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket, correcaoDosTicketsDaRodada } from "../../../planejamento/publico.ts";
 import { conferirDefeitosEConferencia } from "../conferencia_dos_defeitos.ts";
 
 function idsDosTicketsDeRevisaoDaRodada(ag: AgregadoDemanda, ticket: TicketDemanda): Set<number> {

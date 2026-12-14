@@ -1,6 +1,8 @@
-// Peças comuns dos três Itens de Trabalho (Demanda, Rodada e Ticket; CONCEITOS.md §4 e §14): o endereço, o ticket
-// atual da etapa, os próximos ids e a fábrica de ticket. O grafo de dependências sem ciclo é do shared.
-// Recebem só as listas do agregado que leem (o agregado é do Processo, que depende de Planejamento).
+/**
+ * Peças comuns dos três Itens de Trabalho (Demanda, Rodada e Ticket; CONCEITOS.md §4 e §14): o endereço, o ticket
+ * atual da etapa, os próximos ids e a fábrica de ticket. O grafo de dependências sem ciclo é do shared.
+ * Recebem só as listas do agregado que leem (o agregado é do Processo, que depende de Planejamento).
+ */
 import type { Ator, Endereco, EtapaTicket } from "../../etapas/publico.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 

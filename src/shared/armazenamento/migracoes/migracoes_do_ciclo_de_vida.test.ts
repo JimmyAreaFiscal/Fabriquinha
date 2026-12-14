@@ -1,7 +1,7 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
  * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
- * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo). A 79 semeia as skills de método de partida. A 80 semeia as skills da equipe e as atribui ao padrão global.
+ * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo). A 79 semeia as skills de método de partida. A 84 semeia as skills da equipe e as atribui ao padrão global.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79, 80],
+    [52, 66, 71, 73, 74, 75, 79, 84],
   );
   banco.close();
 });
@@ -279,7 +279,7 @@ const PADRAO_GLOBAL_COM_A_EQUIPE = [
 const padraoGlobalOrdenado = (banco: DatabaseSync): unknown[] =>
   consultar(banco, "SELECT etapa, skill_nome FROM skill_padrao_etapa ORDER BY skill_nome, etapa");
 
-test("a 80 num banco novo instala as sete skills da equipe como conteúdo na versão 1 e fecha o padrão global", () => {
+test("a 84 num banco novo instala as sete skills da equipe como conteúdo na versão 1 e fecha o padrão global", () => {
   const banco = bancoNaVersao(0);
 
   migrarBancoDaFabriquinha(banco);
@@ -300,8 +300,8 @@ test("a 80 num banco novo instala as sete skills da equipe como conteúdo na ver
   banco.close();
 });
 
-test("a 80 num banco anterior chega ao mesmo padrão global e mantém as metodo-revisar instaladas, fora do padrão", () => {
-  const banco = bancoNaVersao(79);
+test("a 84 num banco anterior chega ao mesmo padrão global e mantém as metodo-revisar instaladas, fora do padrão", () => {
+  const banco = bancoNaVersao(83);
 
   migrarBancoDaFabriquinha(banco);
 
@@ -316,8 +316,8 @@ test("a 80 num banco anterior chega ao mesmo padrão global e mantém as metodo-
   banco.close();
 });
 
-test("a 80 preserva a tdd que o operador já criou e não a atribui; as outras seis entram", () => {
-  const banco = bancoNaVersao(79);
+test("a 84 preserva a tdd que o operador já criou e não a atribui; as outras seis entram", () => {
+  const banco = bancoNaVersao(83);
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('tdd', 'conteudo')");
   banco.exec(
     `INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em)
@@ -337,8 +337,8 @@ test("a 80 preserva a tdd que o operador já criou e não a atribui; as outras s
   banco.close();
 });
 
-test("a 80 mantém no padrão a metodo-revisar-rodada quando a revisar-rodada já existia, para a etapa não ficar sem método", () => {
-  const banco = bancoNaVersao(79);
+test("a 84 mantém no padrão a metodo-revisar-rodada quando a revisar-rodada já existia, para a etapa não ficar sem método", () => {
+  const banco = bancoNaVersao(83);
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('revisar-rodada', 'conteudo')");
 
   migrarBancoDaFabriquinha(banco);
@@ -354,8 +354,8 @@ test("a 80 mantém no padrão a metodo-revisar-rodada quando a revisar-rodada j�
   banco.close();
 });
 
-test("a 80 não volta a rodar: a tdd retirada do padrão de implementar continua fora depois de reabrir o banco", () => {
-  const banco = bancoNaVersao(79);
+test("a 84 não volta a rodar: a tdd retirada do padrão de implementar continua fora depois de reabrir o banco", () => {
+  const banco = bancoNaVersao(83);
   migrarBancoDaFabriquinha(banco);
   banco.exec("DELETE FROM skill_padrao_etapa WHERE skill_nome = 'tdd' AND etapa = 'implementar'");
 

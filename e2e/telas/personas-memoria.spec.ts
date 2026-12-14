@@ -1,13 +1,9 @@
 /**
- * Memória da persona em /personas/:id (I-348): lista, edita, cria, apaga e reverte arquivos, o link da origem
- * reprocessamento, as entradas pendentes e o erro da API ao lado do nome do arquivo.
+ * Memória da persona em /personas/:id (I-348, I-386): o `memoria.md` único, editar, histórico e reverter, sem criar
+ * nem apagar arquivo, o link da origem reprocessamento e as entradas pendentes.
  */
 import { gravarAgregadoPronto, montarAgregadoDemanda } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import {
-  criarArquivoDaMemoria,
-  editarArquivoDaMemoria,
-  registrarEntradaDaMemoria,
-} from "../../src/modulos/sessoes/publico.ts";
+import { editarArquivoDaMemoria, registrarEntradaDaMemoria } from "../../src/modulos/sessoes/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test, type Fabriquinha } from "../apoio.ts";
 
@@ -22,10 +18,10 @@ const semear = (fabriquinha: Fabriquinha, preparar: (banco: ReturnType<typeof ab
   banco.close();
 };
 
-const semearTestesNaVersaoDois = (fabriquinha: Fabriquinha): void => {
+const semearMemoriaNaVersaoDois = (fabriquinha: Fabriquinha): void => {
   semear(fabriquinha, (banco) => {
-    criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", `${PRIMEIRA_LINHA}\nsegunda linha`, EM);
-    editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", `${PRIMEIRA_LINHA}\nterceira linha`, EM);
+    editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", `${PRIMEIRA_LINHA}\nsegunda linha`, EM);
+    editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", `${PRIMEIRA_LINHA}\nterceira linha`, EM);
   });
 };
 
@@ -33,11 +29,11 @@ test("a seção Memória lista o arquivo com primeira linha, versão, origem e i
   pagina,
   fabriquinha,
 }) => {
-  semearTestesNaVersaoDois(fabriquinha);
+  semearMemoriaNaVersaoDois(fabriquinha);
   await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
   const linha = pagina.locator("table.tabela-memoria tbody tr");
   await expect(linha).toHaveCount(1);
-  await expect(linha).toContainText("testes.md");
+  await expect(linha).toContainText("memoria.md");
   await expect(linha).toContainText(PRIMEIRA_LINHA);
   await expect(linha.locator("td").nth(2)).toHaveText("2");
   await expect(linha.locator("td").nth(3)).toHaveText("usuario");
@@ -48,17 +44,17 @@ test("salvar cria a versão 3 de origem usuario e reverter a versão 1 cria a 4 
   pagina,
   fabriquinha,
 }) => {
-  semearTestesNaVersaoDois(fabriquinha);
+  semearMemoriaNaVersaoDois(fabriquinha);
   await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
-  await pagina.getByRole("button", { name: "testes.md" }).click();
-  await pagina.getByLabel("Conteúdo de testes.md").fill("texto novo da versão 3");
+  await pagina.getByRole("button", { name: "memoria.md" }).click();
+  await pagina.getByLabel("Conteúdo de memoria.md").fill("texto novo da versão 3");
   await pagina.getByRole("button", { name: "Salvar" }).click();
 
   const linha = pagina.locator("table.tabela-memoria tbody tr");
   await expect(linha.locator("td").nth(2)).toHaveText("3");
   await expect(linha.locator("td").nth(3)).toHaveText("usuario");
   const lida = await pagina.request.get(
-    `${fabriquinha.base}/api/personas/${String(DESENVOLVIMENTO)}/memoria/testes.md`,
+    `${fabriquinha.base}/api/personas/${String(DESENVOLVIMENTO)}/memoria/memoria.md`,
   );
   expect(await lida.json()).toMatchObject({ versao: 3, conteudo: "texto novo da versão 3" });
 
@@ -69,57 +65,38 @@ test("salvar cria a versão 3 de origem usuario e reverter a versão 1 cria a 4 
 
   await expect(linha.locator("td").nth(2)).toHaveText("4");
   await expect(linha.locator("td").nth(3)).toContainText("reversao");
-  await expect(pagina.getByLabel("Conteúdo de testes.md")).toHaveValue(`${PRIMEIRA_LINHA}\nsegunda linha`);
+  await expect(pagina.getByLabel("Conteúdo de memoria.md")).toHaveValue(`${PRIMEIRA_LINHA}\nsegunda linha`);
   await expect(pagina.locator(".historico-da-memoria > li").first()).toContainText("versão 4");
 });
 
-test("o nome inválido mostra o erro da API ao lado do campo e nada é gravado; depois cria e apaga com confirmação (CA-3, CA-4, CA-9)", async ({
+test("a tela mostra só o memoria.md para editar, sem Novo arquivo nem Apagar (CA-8)", async ({
   pagina,
   fabriquinha,
 }) => {
-  semearTestesNaVersaoDois(fabriquinha);
+  semearMemoriaNaVersaoDois(fabriquinha);
   await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
-  const linhas = pagina.locator("table.tabela-memoria tbody tr");
-
-  await pagina.getByLabel("Nome do arquivo novo").fill("Notas Gerais.md");
-  await pagina.getByLabel("Conteúdo do arquivo novo").fill("anotações");
-  await pagina.getByRole("button", { name: "Criar arquivo" }).click();
-  const campoDoNome = pagina.locator(".campo", { has: pagina.getByLabel("Nome do arquivo novo") });
-  await expect(campoDoNome.locator(".msg-erro")).not.toBeEmpty();
-  await expect(pagina.getByLabel("Nome do arquivo novo")).toHaveAttribute("aria-invalid", "true");
-  await expect(linhas).toHaveCount(1);
-  await pagina.reload();
-  await expect(linhas).toHaveCount(1);
-
-  await pagina.getByLabel("Nome do arquivo novo").fill("commits.md");
-  await pagina.getByLabel("Conteúdo do arquivo novo").fill("Mensagem no imperativo");
-  await pagina.getByRole("button", { name: "Criar arquivo" }).click();
-  await expect(linhas).toHaveCount(2);
-  const commits = pagina.locator("table.tabela-memoria tbody tr", { hasText: "commits.md" });
-  await expect(commits.locator("td").nth(2)).toHaveText("1");
-
-  await commits.getByRole("button", { name: "commits.md" }).click();
-  pagina.once("dialog", (dialogo) => {
-    void dialogo.accept();
-  });
-  await pagina.getByRole("button", { name: "Apagar" }).click();
-  await expect(linhas).toHaveCount(1);
-  await expect(pagina.locator("table.tabela-memoria")).not.toContainText("commits.md");
+  await expect(pagina.locator("table.tabela-memoria tbody tr")).toHaveCount(1);
+  await pagina.getByRole("button", { name: "memoria.md" }).click();
+  await expect(pagina.getByLabel("Conteúdo de memoria.md")).toBeVisible();
+  await expect(pagina.locator(".historico-da-memoria > li")).toHaveCount(2);
+  await expect(pagina.getByRole("button", { name: "Reverter" })).toHaveCount(1);
+  await expect(pagina.getByText("Novo arquivo")).toHaveCount(0);
+  await expect(pagina.getByRole("button", { name: "Apagar" })).toHaveCount(0);
 });
 
 test("a versão de origem reprocessamento leva à página da demanda (CA-6)", async ({ pagina, fabriquinha }) => {
   semear(fabriquinha, (banco) => {
-    criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", PRIMEIRA_LINHA, EM);
+    editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", PRIMEIRA_LINHA, EM);
     banco
       .prepare(
         `INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, referencia, em)
-         VALUES (?, 'testes.md', 2, 'reprocessado', 'reprocessamento', 'I-12', ?)`,
+         VALUES (?, 'memoria.md', 2, 'reprocessado', 'reprocessamento', 'I-12', ?)`,
       )
       .run(DESENVOLVIMENTO, EM);
     gravarAgregadoPronto(banco, montarAgregadoDemanda("I-12", "concluida"));
   });
   await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
-  await pagina.getByRole("button", { name: "testes.md" }).click();
+  await pagina.getByRole("button", { name: "memoria.md" }).click();
   await pagina.locator(".historico-da-memoria").getByRole("link", { name: "I-12" }).first().click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-12`);
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("demanda I-12");

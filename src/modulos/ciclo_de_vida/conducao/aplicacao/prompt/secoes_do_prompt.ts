@@ -1,6 +1,5 @@
-import type { AgregadoDemanda } from "../../../processo/publico.ts";
+import { type AgregadoDemanda, ticketAtualDaEtapa } from "../../../processo/publico.ts";
 import type { AnexoNoDisco, ContextoDoPrompt } from "./contexto_do_prompt.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 
 /** A seção do prompt que só uma Etapa lê, com dados que já existem quando o agente dela é lançado. */
 export type SecaoDoPrompt = (contexto: ContextoDoPrompt) => string;

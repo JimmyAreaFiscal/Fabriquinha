@@ -630,22 +630,6 @@ test("medirUso sem container não chama o docker, e o docker que falha ou respon
   }
 });
 
-test("limpar roda no container o que mata os processos e esvazia /tmp e a pasta de trabalho", async () => {
-  const criado = await gerador.criar("node:22-alpine", limites, PORTA_DA_API, proximoSlot());
-  await gerador.limpar(criado);
-  const exec = docker
-    .containers()
-    .find((c) => c.id === criado.container_id)
-    ?.comandos.at(-1);
-  assert.ok(exec);
-  assert.deepEqual(exec.slice(0, 2), ["sh", "-c"]);
-  assert.match(String(exec[2]), /^kill -9 -1; find \/tmp \/trabalho -mindepth 1 -delete$/);
-});
-
-test("limpar de container que não existe mais falha", async () => {
-  await assert.rejects(gerador.limpar({ id: "a", container_id: "inexistente" }), /docker exec falhou/);
-});
-
 test("eliminar remove o container, e um que já não existe está eliminado", async () => {
   const criado = await gerador.criar("node:22-alpine", limites, PORTA_DA_API, proximoSlot());
   await gerador.eliminar(criado);

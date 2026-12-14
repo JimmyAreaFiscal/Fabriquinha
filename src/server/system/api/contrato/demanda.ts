@@ -84,6 +84,8 @@ export const BoardDeDemandas = z.object({
       bloqueios: z.array(Predecessora),
       /** O que a demanda tem parado esperando o Auditor, como o servidor derivou. */
       pendencias: z.array(PendenciaDoInicio),
+      /** Os tickets da demanda fora dos cancelados: os já executados (concluídos ou falhos) e os por fazer. */
+      tickets: z.object({ executados: z.number().int().nonnegative(), por_fazer: z.number().int().nonnegative() }),
     }),
   ),
   trabalho: z.array(

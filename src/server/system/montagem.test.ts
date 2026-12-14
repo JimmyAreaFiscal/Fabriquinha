@@ -1,5 +1,7 @@
-// Serviço, agendador e reinício (F4 §2, §3, §4, §4.1, §7) contra banco real; demandas e tickets vão direto em SQL,
-// porque o que importa aqui é o estado em que o serviço os encontra.
+/**
+ * Serviço, agendador e reinício (F4 §2, §3, §4, §4.1, §7) contra banco real; demandas e tickets vão direto em SQL,
+ * porque o que importa aqui é o estado em que o serviço os encontra.
+ */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
@@ -22,7 +24,6 @@ import {
   listarAmbientes,
 } from "../../../apoio-testes/falsos/ambiente_falso.ts";
 import { ErroDeRegra } from "../../shared/nucleo/erros.ts";
-import { identidadeDaInstalacaoDoHarness, instalacaoDoPi } from "../../shared/infra/isolamento_do_ambiente.ts";
 import { caminhoArquivoComprimido, lerArquivo } from "../../shared/armazenamento/arquivos.ts";
 import { escrever, novoId } from "../../shared/armazenamento/banco.ts";
 import { migrarBancoDaFabriquinha } from "./banco_da_fabriquinha.ts";
@@ -148,7 +149,6 @@ test("o pacote do agente é gerado antes de a porta abrir", async () => {
 });
 
 test("falha ao gerar o pacote do agente: o serviço não sobe e a porta fica livre", async () => {
-  // Um arquivo no lugar da pasta bin: o mkdir do pacote falha.
   const arquivoNoLugarDaPasta = join(pastaDoPacote, "ocupado");
   writeFileSync(arquivoNoLugarDaPasta, "");
   await assert.rejects(
@@ -166,7 +166,6 @@ test("instância única: a porta é a trava, e a segunda instância sai com erro
   const porta = String(portaDoServico());
   assert.match(await (await fetch(`http://127.0.0.1:${porta}/home`)).text(), /^<!doctype html>/, "a porta serve o web");
 
-  // A raiz da segunda nem existe: ela recusa pela porta sem chegar a criá-la nem a migrar o banco.
   const outraRaiz = join(raiz, "nunca-criada");
   await assert.rejects(
     iniciarServico(outraRaiz, pastaDoPacote),
@@ -178,7 +177,7 @@ test("instância única: a porta é a trava, e a segunda instância sai com erro
   await assert.rejects(subirComParadaNoFimDoTeste(t, raiz), ErroDeRegra);
 
   await s.parar();
-  const outra = await subirComParadaNoFimDoTeste(t, raiz); // parada a primeira, a porta fica livre
+  const outra = await subirComParadaNoFimDoTeste(t, raiz);
   await outra.parar();
 });
 
@@ -216,7 +215,6 @@ function precosVigentes(raiz: string) {
 test("a subida grava no catálogo os preços que o harness informa, e o parar espera a gravação", async (t) => {
   const raiz = novaRaiz();
   await (await subirComParadaNoFimDoTeste(t, raiz)).parar();
-  // O pi falso dos testes declara o preço do opus e do sonnet.
   assert.deepEqual(precosVigentes(raiz), [
     { modelo_provedor: "anthropic", modelo_nome: "claude-opus-5-5", usd_por_milhao_entrada: 4, origem: "pi" },
     { modelo_provedor: "anthropic", modelo_nome: "claude-sonnet-5-5", usd_por_milhao_entrada: 2, origem: "pi" },
@@ -287,7 +285,6 @@ test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas hi
       pgid: pi.pid,
     });
     await s.parar();
-    // O SIGKILL da recuperação não é esperado por ela: dá ao sinal o tempo de chegar antes de conferir que não veio.
     const vivo = await Promise.race([once(pi, "exit"), dormir(300, "vivo")]);
     assert.equal(vivo, "vivo");
   } finally {
@@ -433,7 +430,6 @@ test("agendador: varre em segundo plano a base dos projetos sem varredura há 24
   const raiz = novaRaiz();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
   salvarConfiguracao(s.banco, Configuracao.parse({ agendadorAtivo: true, intervaloMin: 1 }));
-  // `q`: base real, com o upload-pack do `origin` lento e contando as buscas. `r`: o fetch falha.
   const dir = mkdtempSync(join(raiz, "repo-"));
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" }).toString().trim();
   git(dir, "init", "-q", "--bare", "origin.git");
@@ -455,7 +451,6 @@ test("agendador: varre em segundo plano a base dos projetos sem varredura há 24
   assert.equal(contadas(), 1, "uma varredura só começa quando a anterior terminou");
   assert.match(String(erros.mock.calls[0]?.arguments[1]), /git fetch .* falhou em .*nao-existe/);
 
-  // Varrido agora, `q` só volta depois de 24 horas; `r`, que falhou, é tentado de novo.
   minuto();
   await ate(() => erros.mock.callCount() === 2);
   assert.equal(contadas(), 1);
@@ -529,7 +524,7 @@ test("a etapa que termina antecipa a busca seguinte para a próxima batida, sem 
   for (let i = 0; i < 5; i++) minuto();
   assert.equal(estadoDoTicketDaDemanda(s.banco, "I-1"), "em_execucao");
   await ate(() => estadoDoTicketDaDemanda(s.banco, "I-1") === "falhou");
-  await dormir(10); // o fim da etapa chega ao agendador depois do status gravado
+  await dormir(10);
 
   demandaEmExecucao(s.banco, 2);
   assert.equal(s.proximaBusca().getTime() - Date.now() <= 60_000, true, "a próxima busca é a batida seguinte");
@@ -571,7 +566,6 @@ const AMBIENTE_EM_CONTAINER = ConfiguracaoDoAmbiente.parse({
   tipo: "container",
   memoria_maxima_mb: 512,
   cpus: 1,
-  ociosidade_para_eliminar_min: 30,
 });
 
 test("com tipo host_local, o padrão, subir, bater o relógio e parar não chamam o docker", async (t) => {
@@ -602,15 +596,13 @@ test("com tipo container, a subida elimina o órfão da própria instância e nu
   assert.ok(docker.registro().some((chamada) => chamada.includes(orfao.id)));
 });
 
-test("com tipo container, a batida do relógio elimina o livre ocioso e deixa o alocado", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-ociosos-")));
+test("com tipo container, a subida elimina o alocado da instância anterior e a batida do relógio elimina o sujo", async (t) => {
+  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-sujos-")));
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();
   salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
-  // A subida elimina o alocado de outra instalação do pi, então os dois levam a instalação atual do host.
-  const instalacaoDoHarness = identidadeDaInstalacaoDoHarness(instalacaoDoPi());
   for (const [id, alocadoPara, slot] of [
-    ["ocioso", "I-1", 1],
+    ["sujo", "I-1", 1],
     ["em-uso", "I-2", 2],
   ] as const) {
     const container = docker.semearContainer({
@@ -621,20 +613,20 @@ test("com tipo container, a batida do relógio elimina o livre ocioso e deixa o 
       container_id: container.id,
       imagem: "alpine",
       slot,
-      instalacao_do_harness: instalacaoDoHarness,
       criado_em: "2020-01-01T00:00:00.000Z",
       alocado_para: alocadoPara,
     });
   }
-  liberarAmbiente(banco, "ocioso", "livre", "2020-01-01T00:00:00.000Z");
+  liberarAmbiente(banco, "sujo", "sujo", "2020-01-01T00:00:00.000Z");
   banco.close();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
-  minuto();
-  await ate(() => listarAmbientes(s.banco).length === 1);
   assert.deepEqual(
     listarAmbientes(s.banco).map(({ id }) => id),
-    ["em-uso"],
+    ["sujo"],
   );
+  minuto();
+  await ate(() => listarAmbientes(s.banco).length === 0);
+  assert.deepEqual(docker.containers(), []);
 });
 
 test("com tipo container e o docker fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {

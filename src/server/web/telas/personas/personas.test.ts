@@ -38,13 +38,17 @@ const DADOS_DA_REVISAO: DadosDaPersona = {
   periodo: { de: "2026-01", ate: "2026-12" },
 };
 
-test("a lista traz o avatar, o nome e o papel de cada persona, com link para a página dela (CA-1)", () => {
+test("a lista traz o rosto, o nome e o papel de cada persona, com link para a página dela (CA-1)", () => {
   const html = paginaDePersonas([desenvolvimento, revisao], NOVA);
   assert.match(html, /<h1>Personas<\/h1>/);
   assert.match(html, /<ul class="lista-de-personas" aria-label="Personas">/);
   assert.match(html, /<a class="item-da-persona" href="\/personas\/1">/);
   assert.match(html, /<a class="item-da-persona" href="\/personas\/2">/);
-  assert.match(texto(html), /De Desenvolvimento Planeja e implementa Re Revisão Revisa/);
+  assert.match(texto(html), /Desenvolvimento Planeja e implementa Revisão Revisa/);
+  assert.match(
+    html,
+    /<img class="avatar-persona avatar-na-lista" src="\/api\/personas\/1\/rosto.svg" alt="Rosto de Desenvolvimento">/,
+  );
   assert.match(html, /class="papel-do-item" title="Planeja e implementa"/);
   assert.match(html, /data-nova-persona/);
 });

@@ -1,6 +1,6 @@
 /**
- * A aba Memória de uma persona como funções puras: os arquivos, o editor com o histórico, o arquivo novo, as entradas
- * e os reprocessamentos. O DOM e a rede ficam em personas-montar.ts.
+ * A aba Memória de uma persona como funções puras: o `memoria.md`, o editor com o histórico, as entradas e os
+ * reprocessamentos. O DOM e a rede ficam em personas-montar.ts.
  */
 import type {
   HistoricoDoArquivoDaMemoria,
@@ -24,15 +24,16 @@ interface ArquivoAbertoDaMemoria {
 export interface EdicaoDaMemoria {
   entradas: ListaDeEntradasDaMemoria;
   reprocessamentos: ListaDeReprocessamentosDaMemoria;
-  novo: { arquivo: string; conteudo: string; erro?: string };
   aberto?: ArquivoAbertoDaMemoria;
 }
 
 export const MEMORIA_SEM_EDICAO: EdicaoDaMemoria = {
   entradas: [],
   reprocessamentos: [],
-  novo: { arquivo: "", conteudo: "" },
 };
+
+const ARQUIVO_DA_MEMORIA = "memoria.md";
+const MEMORIA_AINDA_SEM_VERSAO: ArquivoAbertoDaMemoria = { arquivo: ARQUIVO_DA_MEMORIA, historico: [], conteudo: "" };
 
 const RESULTADO_DO_REPROCESSAMENTO = {
   sucesso: ["Sucesso", "pill-ok"],
@@ -82,18 +83,9 @@ function editorDoArquivoDaMemoria(aberto: ArquivoAbertoDaMemoria | undefined): s
   return `<form class="form" data-memoria-editar="${escapar(arquivo)}" novalidate>
     <h3 class="mono">${escapar(arquivo)}</h3>
     <div class="campo largo${campo.classe}"><label for="${idDe("conteudo", "memoria-editar")}">Conteúdo de ${escapar(arquivo)}</label><textarea id="${idDe("conteudo", "memoria-editar")}" name="conteudo" rows="10"${campo.aria}>${escapar(conteudo)}</textarea>${campo.msg}</div>
-    <div class="rodape-form"><button type="button" class="btn" data-apagar="${escapar(arquivo)}">Apagar</button><button type="submit" class="btn btn-primario">Salvar</button></div>
+    <div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div>
   </form>
   <h3>Histórico de ${escapar(arquivo)}</h3>${falhaDaReversao.msg}<ol class="historico-da-memoria">${versoes.join("")}</ol>`;
-}
-
-function formularioDeNovoArquivoDaMemoria({ arquivo, conteudo, erro }: EdicaoDaMemoria["novo"]): string {
-  const nome = marca(errosDoCampo("arquivo", erro), "arquivo", "memoria-novo");
-  return `<form class="form" data-memoria-novo novalidate>
-    <div class="campo${nome.classe}"><label for="${idDe("arquivo", "memoria-novo")}">Nome do arquivo novo</label><input type="text" id="${idDe("arquivo", "memoria-novo")}" name="arquivo" value="${escapar(arquivo)}" placeholder="testes.md"${nome.aria}>${nome.msg}</div>
-    <div class="campo largo"><label for="${idDe("conteudo", "memoria-novo")}">Conteúdo do arquivo novo</label><textarea id="${idDe("conteudo", "memoria-novo")}" name="conteudo" rows="4">${escapar(conteudo)}</textarea></div>
-    <div class="rodape-form"><button type="submit" class="btn btn-primario">Criar arquivo</button></div>
-  </form>`;
 }
 
 function origemDaEntradaDaMemoria({ demanda_id, rodada_id, ticket_id }: ListaDeEntradasDaMemoria[number]): string {
@@ -129,12 +121,12 @@ function reprocessamentosDaMemoria(persona: string, reprocessamentos: ListaDeRep
   return `<div class="rola"><table class="tabela tabela-reprocessamentos"><thead><tr><th>Quando</th><th>Persona</th><th>Resultado</th><th>Demanda</th><th>Motivo da falha</th></tr></thead><tbody>${reprocessamentos.map((reprocessamento) => linhaDoReprocessamentoDaMemoria(persona, reprocessamento)).join("")}</tbody></table></div>`;
 }
 
-/** A aba Memória: arquivos, editor com histórico, arquivo novo, entradas e reprocessamentos. */
+/** A aba Memória: o `memoria.md` com o editor e o histórico, as entradas e os reprocessamentos. */
 export function abaDaMemoria(persona: string, arquivos: ListaDaMemoriaDaPersona, edicao: EdicaoDaMemoria): string {
   const explicacao =
-    '<p class="explicacao-da-aba">Arquivos por tema, entregues em toda execução desta persona, em qualquer projeto</p>';
-  return `${explicacao}${listaDeArquivosDaMemoria(arquivos)}${editorDoArquivoDaMemoria(edicao.aberto)}
-  <h3>Novo arquivo</h3>${formularioDeNovoArquivoDaMemoria(edicao.novo)}
+    '<p class="explicacao-da-aba">Arquivo único, atualizado no fim de cada demanda e entregue em toda execução desta persona, em qualquer projeto</p>';
+  const aberto = edicao.aberto ?? (arquivos.length === 0 ? MEMORIA_AINDA_SEM_VERSAO : undefined);
+  return `${explicacao}${listaDeArquivosDaMemoria(arquivos)}${editorDoArquivoDaMemoria(aberto)}
   <h3>Entradas pendentes</h3>${entradasDaMemoria(edicao.entradas)}
   <h3>Reprocessamentos</h3>${reprocessamentosDaMemoria(persona, edicao.reprocessamentos)}`;
 }

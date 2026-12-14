@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AgregadoDemanda, materializar } from "../../processo/publico.ts";
+import { AgregadoDemanda, materializar } from "../publico.ts";
 import { type Ator, Endereco, FABRIQUINHA } from "../../etapas/publico.ts";
+import { PlanoProposto } from "../../evidencias/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   CorrecaoDoPlano,
@@ -9,7 +10,6 @@ import {
   correcaoDosTicketsDaRodada,
   lerPlanoGravado,
   Plano,
-  PlanoProposto,
   validarPlanoDaDemanda,
 } from "./plano.ts";
 
@@ -232,8 +232,6 @@ test("leitor de plano gravado: dado que não é plano lança o motivo do plano",
   assert.throws(() => lerPlanoGravado(planoComArquivos(["a.ts"], ["b.ts"], ["a.ts", "b.ts"])), /rodada 1/);
 });
 
-// ——— Versões do Plano: `materializar` é o único caminho que cria Rodadas e Tickets ———
-
 const t0 = "2026-01-01T00:00:00Z";
 const t1 = "2026-01-02T00:00:00Z";
 const D = "I-1";
@@ -264,7 +262,6 @@ const VERSAO_1 = {
   criada_em: t0,
   dados: {},
 };
-// IDs esparsos: rodadas 1 e 5, tickets 1, 3, 9 e 20, e a versão 1 do Plano já gravada.
 const agregadoComPlano = (): AgregadoDemanda =>
   AgregadoDemanda.parse({
     demanda: {
@@ -365,7 +362,6 @@ test("correção de rodada: renumera depois do máximo, mapeia vínculos, grava 
   assert.deepEqual(novo.rodadas, ag.rodadas);
   assert.deepEqual(novo.decisoes, ag.decisoes);
   assert.equal(novo.demanda.estado, "em_execucao");
-  // Os arquivos sobem: x.ts entra na rodada 5 e na demanda; a.ts já estava nos dois e não se repete.
   assert.deepEqual(novo.arquivos_previstos_rodada.slice(2), [{ demanda_id: D, rodada_id: 5, caminho: "x.ts" }]);
   assert.deepEqual(novo.arquivos_previstos_demanda.slice(1), [{ demanda_id: D, caminho: "x.ts" }]);
   assert.equal(novo.versoes_plano.length, 2);
@@ -428,7 +424,7 @@ test("correção de rodada: recusa caminho inseguro, duplicata, ciclo, dependên
   recusaDaMaterializacao(materializarOs([ticketCorretivo(1, 5, { arquivos_previstos: ["a", "a"] })]), "repete caminho");
   const dependendo = (a: number, b: number) => ticketCorretivo(a, 5, { depende: [{ demanda_id: D, ticket_id: b }] });
   recusaDaMaterializacao(materializarOs([dependendo(1, 2), dependendo(2, 1)]), "ciclo");
-  recusaDaMaterializacao(materializarOs([dependendo(1, 9)]), "não existe"); // o ticket 9 é do agregado
+  recusaDaMaterializacao(materializarOs([dependendo(1, 9)]), "não existe");
   assert.throws(
     () => daRodada5([ticketCorretivo(1, 5, { configuracao_agente: { modelo: { nome: "m" } } })]),
     /esperava um texto/,
@@ -518,7 +514,6 @@ test("rodadas corretivas: acrescenta rodadas novas com IDs e vínculos remapeado
   );
   assert.deepEqual(novo.evidencias, ag.evidencias);
   assert.equal(novo.demanda.estado, "em_execucao");
-  // Os arquivos da rodada nova nascem com ela e sobem à demanda.
   assert.deepEqual(novo.arquivos_previstos_rodada.slice(2), [{ demanda_id: D, rodada_id: 7, caminho: "n.ts" }]);
   assert.deepEqual(novo.arquivos_previstos_demanda.slice(1), [{ demanda_id: D, caminho: "n.ts" }]);
   const versao = novo.versoes_plano[1];

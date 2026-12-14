@@ -173,7 +173,7 @@ function criarSemeadorDeSkillDeConteudo(
   };
 }
 
-const VERSAO_DAS_SKILLS_DA_EQUIPE = 80;
+const VERSAO_DAS_SKILLS_DA_EQUIPE = 84;
 
 const PASTA_DAS_SKILLS_DA_EQUIPE = fileURLToPath(new URL("../../../modulos/sessoes/skills/equipe", import.meta.url));
 

@@ -2,11 +2,23 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
+const apagarDiretorio = (dir: string) => {
+  rmSync(dir, { recursive: true, force: true });
+};
+/** No Windows um arquivo aberto, como o `fabriquinha.db` do teste, não se apaga: o `after` desiste e o `exit` apaga. */
+const apagarDiretorioSeNaoEstiverEmUso = (dir: string) => {
+  try {
+    apagarDiretorio(dir);
+  } catch {
+    return;
+  }
+};
 process.on("exit", () => {
-  for (const dir of diretoriosAbertos) rmSync(dir, { recursive: true, force: true });
+  for (const dir of diretoriosAbertos) apagarDiretorio(dir);
 });
 
 const IDENTIDADE_DE_TESTE = ["user.name=Teste", "user.email=teste@exemplo.com"];
@@ -46,6 +58,9 @@ export function commitarArquivo(repo: string, arquivo: string, conteudo: string)
 export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], branchBase = "integracao") {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-repositorio-")));
   diretoriosAbertos.add(dir);
+  after(() => {
+    apagarDiretorioSeNaoEstiverEmUso(dir);
+  });
   const bare = join(dir, "origin.git");
   const repo = join(dir, "repo");
   const raiz = join(dir, "raiz");
@@ -78,7 +93,7 @@ export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], bra
     },
     /** Apaga tudo o que o repositório criou, worktrees incluídas. */
     fechar: () => {
-      rmSync(dir, { recursive: true, force: true });
+      apagarDiretorio(dir);
     },
   };
 }
@@ -88,14 +103,14 @@ export {
   commitDoTicketDemanda,
 } from "../src/modulos/repositorio/commits/armazenamento/commits_demanda.ts";
 export { cursorDaBase } from "../src/modulos/repositorio/commits/armazenamento/commits_humanos.ts";
-export { pendenciasDeLimpeza } from "../src/modulos/repositorio/espaco_de_trabalho/infra/limpeza_demanda.ts";
+export { pendenciasDeLimpeza } from "../src/modulos/repositorio/worktree/infra/limpeza_demanda.ts";
 export {
   caminhoDaWorktreeDemanda,
   caminhoDaWorktreeRodada,
   garantirWorktreeDemanda,
   garantirWorktreeRodada,
-} from "../src/modulos/repositorio/espaco_de_trabalho/infra/worktree-demanda.ts";
+} from "../src/modulos/repositorio/worktree/infra/worktree-demanda.ts";
 export { exigirGit, exigirGitNoAmbiente } from "../src/modulos/repositorio/git/infra/comandos_git.ts";
 export { integrarPR, publicarPRDe } from "../src/modulos/repositorio/hospedagem/infra/pr.ts";
-export { ocupanteDoAmbiente } from "../src/modulos/repositorio/espaco_de_trabalho/aplicacao/ambiente_do_espaco.ts";
-export { espacoDaRodada } from "../src/modulos/repositorio/espaco_de_trabalho/nucleo/espaco_de_trabalho.ts";
+export { ocupanteDoAmbiente } from "../src/modulos/repositorio/worktree/aplicacao/ambiente_do_espaco.ts";
+export { espacoDaRodada } from "../src/modulos/repositorio/worktree/nucleo/espaco_da_worktree.ts";

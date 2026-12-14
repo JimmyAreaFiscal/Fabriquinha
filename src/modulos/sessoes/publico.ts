@@ -33,14 +33,15 @@ export {
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
+  ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
-  apagarArquivoDaMemoria,
   apagarFeedbackPendente,
-  criarArquivoDaMemoria,
   editarArquivoDaMemoria,
   editarFeedbackPendente,
   entregarMemoriaDaPersona,
+  type FatoLembrado,
   type ExecucaoDoReprocessamento,
+  lembrarFatos,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
   listarEntradasDaPersona,
@@ -61,10 +62,13 @@ export {
   type AlteracaoRegistrada,
   buscarPersona,
   criarPersona,
+  gerarOutroRostoDaPersona,
   lerPersona,
   listarPersonas,
   NovaPersona,
   Persona,
+  sementeDoRostoDaPersona,
+  svgDoRostoDaPersona,
 } from "./personas/publico.ts";
 export { type CustoDoUso, Uso, type UsoDeclarado } from "./metricas_de_execucao/publico.ts";
 export type { Mensagem } from "./historico/publico.ts";

@@ -11,10 +11,10 @@ import {
   conferirPRDaRodada,
   registrarPRDaRodada,
   submeterEvidencia,
+  ticketAtualDaEtapa,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { espacoDoTicket, type ProblemasDoPR, type ProjetoDoRepositorio } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
@@ -350,9 +350,10 @@ async function publicarEConferir(
     conferencia_do_pr: () => new ConferenciaDoPR(repositorio, projeto, publicado.id, log),
   });
   const problemas = await conferenciaDoPR.conferir();
-  const logsDosChecksFalhos = await Promise.all(
-    problemas.checksFalhos.map((check) => baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log)),
-  );
+  const logsDosChecksFalhos: (string | undefined)[] = [];
+  for (const check of problemas.checksFalhos) {
+    logsDosChecksFalhos.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
+  }
   const correcoes = [
     ...(problemas.conflito
       ? [
