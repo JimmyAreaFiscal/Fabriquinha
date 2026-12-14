@@ -72,6 +72,8 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
           "falta teste",
           "--correcoes",
           JSON.stringify([{ ticket_id: 1, titulo: "corrige", descricao: "d", arquivos_previstos: [], depende: [] }]),
+          "--defeitos",
+          JSON.stringify([{ id: "D-1", descricao: "falta teste", caso_concreto: "src/a.ts:1 sem teste" }]),
         ],
       ],
     },
@@ -79,6 +81,117 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
   await conducao(banco).conduzir(reservadoPeloDespacho(banco, REVISOR));
   const e = estado(banco);
   assert.deepEqual([e.ticket, e.decisoes], ["concluido", 1]);
+});
+
+test("a revisão seguinte traz os defeitos da reprovação com o caso concreto e a orientação da conferência (CA-3)", async () => {
+  const { banco, piFalso } = await cenarioRevisao();
+  const { porta } = await servir(abrirBancoDaFabriquinha(raizDo(banco)));
+  motorDoBanco(banco).urlDaApi = `http://127.0.0.1:${String(porta)}`;
+  const defeitos = [
+    { id: "D-1", descricao: "falta teste", caso_concreto: "src/a.ts:1 sem teste", criterio: "CA-2" },
+    { id: "D-2", descricao: "nome genérico", caso_concreto: "src/b.ts:3 função dados()" },
+  ];
+  piFalso.roteirizar([
+    {
+      cli: [
+        [
+          "revisao",
+          "decidir",
+          "I-1.T2",
+          "reprovar",
+          "--motivo",
+          "falta teste",
+          "--correcoes",
+          JSON.stringify([{ ticket_id: 1, titulo: "corrige", descricao: "d", arquivos_previstos: [], depende: [] }]),
+          "--defeitos",
+          JSON.stringify(defeitos),
+        ],
+      ],
+    },
+  ]);
+  await conducao(banco).conduzir(reservadoPeloDespacho(banco, REVISOR));
+  const SEGUINTE = Endereco.doTicket("I-1", 5);
+  comDemanda(banco, "I-1", (ag) => {
+    const revisao = ag.tickets.find((t) => t.ticket_id === REVISOR.ticket_id);
+    assert.ok(revisao);
+    return {
+      ...ag,
+      rodadas: ag.rodadas.map((r) => ({ ...r, estado: "revisar_rodada" as const })),
+      tickets: [
+        ...ag.tickets.map((t) => (t.etapa === "implementar" ? { ...t, estado: "concluido" as const } : t)),
+        { ...revisao, ticket_id: 5, estado: "aberto" as const },
+      ],
+    };
+  });
+  piFalso.roteirizar([{}]);
+  await conducao(banco).conduzir(reservadoPeloDespacho(banco, SEGUINTE));
+  const prompt = piFalso.prompts().at(-1)?.prompt ?? "";
+  const secao = prompt.split("## Revisões anteriores da rodada")[1]?.split("## Arquivos alterados")[0] ?? "";
+  assert.match(secao, /Defeito D-1 \(CA-2\): falta teste\n {4}Caso concreto: src\/a\.ts:1 sem teste/);
+  assert.match(secao, /Defeito D-2: nome genérico\n {4}Caso concreto: src\/b\.ts:3 função dados\(\)/);
+  assert.match(secao, /passe `--conferencia <json\|->` com cada defeito/);
+});
+
+interface DecisaoInjetada {
+  ticket_id: number;
+  etapa: "revisar_rodada" | "revisar_demanda";
+  defeitos: string[];
+}
+
+async function secaoDasRevisoesAnterioresDaUltimaRevisao(decisoesAnteriores: DecisaoInjetada[]): Promise<string> {
+  const { banco, piFalso } = await cenarioRevisao();
+  const ultimo = Math.max(...decisoesAnteriores.map((d) => d.ticket_id)) + 1;
+  comDemanda(banco, "I-1", (ag) => {
+    const revisao = ag.tickets.find((t) => t.ticket_id === REVISOR.ticket_id);
+    assert.ok(revisao);
+    const clone = (ticket_id: number, etapa: string, estado: "aberto" | "concluido") => ({
+      ...revisao,
+      ticket_id,
+      etapa: etapa as "revisar_rodada",
+      estado,
+      ...(etapa === "revisar_demanda" && { rodada_id: undefined }),
+    });
+    return {
+      ...ag,
+      rodadas: ag.rodadas.map((r) => ({ ...r, estado: "revisar_rodada" as const })),
+      tickets: [
+        ...ag.tickets.filter((t) => t.ticket_id !== REVISOR.ticket_id),
+        ...decisoesAnteriores.map((d) => clone(d.ticket_id, d.etapa, "concluido")),
+        clone(ultimo, "revisar_rodada", "aberto"),
+      ],
+      decisoes: decisoesAnteriores.map((d, i) => ({
+        demanda_id: "I-1",
+        ticket_id: d.ticket_id,
+        decisao_id: i + 1,
+        gate: d.etapa === "revisar_rodada" ? ("gate_revisao_rodada" as const) : ("gate_revisao_demanda" as const),
+        resultado: "reprovado" as const,
+        motivo: "refaça",
+        defeitos: d.defeitos.map((id) => ({ id, descricao: `descrição ${id}`, caso_concreto: `caso ${id}` })),
+        por: AUDITOR,
+        em: RELOGIO.agora(),
+      })),
+    };
+  });
+  piFalso.roteirizar([{}]);
+  await conducao(banco).conduzir(reservadoPeloDespacho(banco, Endereco.doTicket("I-1", ultimo)));
+  const prompt = piFalso.prompts().at(-1)?.prompt ?? "";
+  return prompt.split("## Revisões anteriores da rodada")[1]?.split("## Arquivos alterados")[0] ?? "";
+}
+
+test("a rodada sem reprovação própria não orienta a conferência dos defeitos de outra revisão", async () => {
+  const secao = await secaoDasRevisoesAnterioresDaUltimaRevisao([
+    { ticket_id: 5, etapa: "revisar_demanda", defeitos: ["D-1"] },
+  ]);
+  assert.doesNotMatch(secao, /--conferencia/);
+});
+
+test("a terceira revisão orienta a conferência só dos defeitos da última reprovação", async () => {
+  const secao = await secaoDasRevisoesAnterioresDaUltimaRevisao([
+    { ticket_id: 5, etapa: "revisar_rodada", defeitos: ["D-1", "D-2"] },
+    { ticket_id: 6, etapa: "revisar_rodada", defeitos: ["D-3"] },
+  ]);
+  assert.match(secao, /passe `--conferencia <json\|->` com cada defeito da última reprovação da revisão \(D-3\):/);
+  assert.doesNotMatch(secao, /\(D-1, D-2\)|\(D-3, /);
 });
 
 test("pi com falha deixa o ticket falhou, sem decisão e com a rodada em revisao", async () => {

@@ -48,7 +48,7 @@ const ListaDeDefeitos = z
   .refine((lista) => new Set(lista.map(({ id }) => id)).size === lista.length, "os ids dos defeitos se repetem");
 const ListaDeConferencias = z.array(ConferenciaDoDefeito, { error: "conferencia é uma lista de itens" });
 
-/** A Decisão sabe de qual gate é: o resultado, a nota e o motivo que o decisor informou; a revisão integral grava defeitos e conferência. */
+/** A Decisão sabe de qual gate é: o resultado, a nota e o motivo que o decisor informou; as revisões integral e da rodada gravam defeitos e conferência. */
 export const Decisao = z.object({
   demanda_id: DemandaId,
   ticket_id: Id,
@@ -68,7 +68,7 @@ const NOTA = "a nota vai de 1 a 5";
 const Nota = z.number({ error: NOTA }).int(NOTA).min(1, NOTA).max(5, NOTA);
 const MOTIVO_OBRIGATORIO = "informe o motivo da reprovação";
 
-/** O que o decisor informa: o resultado, a nota e o motivo; as correções só a reprovação de uma revisão traz; defeitos e conferência, só a revisão integral. */
+/** O que o decisor informa: o resultado, a nota e o motivo; as correções só a reprovação de uma revisão traz; defeitos e conferência, só a revisão integral e a da rodada. */
 const EntradaDoGate = z.discriminatedUnion("resultado", [
   z.strictObject({
     resultado: z.literal("aprovado"),
@@ -130,7 +130,7 @@ export abstract class Gate<Estado extends EstadoQueOGateDecide, Ticket extends T
   /** O que a reprovação faz, com a Decisão já gravada em `estado`. */
   protected abstract aoReprovar(estado: Estado, ticket: Ticket, decisao: Decisao, entrada: EntradaReprovada): Estado;
 
-  /** Confere defeitos e conferência contra o estado; só a revisão integral os leva, e cada gate dela diz o que exige. */
+  /** Confere defeitos e conferência contra o estado; só a revisão integral e a da rodada os levam, e cada gate delas diz o que exige. */
   protected conferirEntrada(_estado: Estado, _ticket: Ticket, { defeitos, conferencia }: EntradaDoGate): void {
     if (defeitos !== undefined || conferencia !== undefined) {
       throw new ErroDeRegra(`o ${this.nome} não leva defeitos nem conferência`, "omita --defeitos e --conferencia");

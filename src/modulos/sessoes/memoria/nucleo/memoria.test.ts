@@ -8,6 +8,7 @@ import {
   ARQUIVO_DA_MEMORIA,
   modeloVazioDaMemoria,
   nomeValidoDoArquivoDaMemoria,
+  textoDentroDoLimiteDeLinhas,
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
   type VersaoDaMemoria,
@@ -55,4 +56,26 @@ test("o modelo vazio traz o título da persona e as três seções, sem itens", 
     modeloVazioDaMemoria("Desenvolvimento"),
     "# Memória da Desenvolvimento\n\n## Erros a evitar\n\n## Estratégias que funcionaram\n\n## Atalhos e eficiência\n",
   );
+});
+
+const textoDeLinhas = (linhas: number): string =>
+  Array.from({ length: linhas }, (_, i) => `linha ${String(i)}`).join("\n");
+
+test("as linhas contam títulos e linhas em branco, e a quebra final não abre linha a mais", () => {
+  const cemLinhas = textoDeLinhas(100);
+  assert.equal(textoDentroDoLimiteDeLinhas(`${cemLinhas}\n`), `${cemLinhas}\n`);
+  assert.throws(() => textoDentroDoLimiteDeLinhas(`${cemLinhas}\n\n`), /passou 1 linha do limite/);
+  assert.throws(() => textoDentroDoLimiteDeLinhas(`${cemLinhas}\n# Título`), /passou 1 linha do limite/);
+});
+
+test("o texto de até 100 linhas é aceito e o de 101 é recusado dizendo o excesso e mandando converter em fatos", () => {
+  assert.equal(textoDentroDoLimiteDeLinhas(textoDeLinhas(100)), textoDeLinhas(100));
+  assert.throws(
+    () => textoDentroDoLimiteDeLinhas(textoDeLinhas(101)),
+    (erro) =>
+      erro instanceof ErroDeRegra &&
+      erro.message.includes("passou 1 linha do limite de 100") &&
+      erro.message.includes("refletir"),
+  );
+  assert.throws(() => textoDentroDoLimiteDeLinhas(textoDeLinhas(103)), /passou 3 linhas do limite de 100/);
 });

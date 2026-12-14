@@ -22,6 +22,13 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   versao_memoria_persona: "sessoes/memoria",
   entrada_memoria_persona: "sessoes/memoria",
   reprocessamento_memoria: "sessoes/memoria",
+  fato_memoria_persona: "sessoes/memoria",
+  fato_memoria_persona_busca: "sessoes/memoria",
+  fato_memoria_persona_busca_data: "sessoes/memoria",
+  fato_memoria_persona_busca_idx: "sessoes/memoria",
+  fato_memoria_persona_busca_docsize: "sessoes/memoria",
+  fato_memoria_persona_busca_config: "sessoes/memoria",
+  lembranca_memoria_persona: "sessoes/memoria",
 
   commit_ticket_demanda: "repositorio/commits",
   arquivo_commit_demanda: "repositorio/commits",

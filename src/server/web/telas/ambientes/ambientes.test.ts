@@ -27,11 +27,11 @@ const ocupadoComAgente: AmbientesEmUso["containers"][number] = {
   caminho_completo_da_worktree: "/dados/worktrees/loja/I-37/rodadas/1",
   branch: "fabriquinha/I-37-1",
 };
-const livre: AmbientesEmUso["containers"][number] = {
+const sujo: AmbientesEmUso["containers"][number] = {
   ...ocupadoComAgente,
   id: "c2",
   slot: 2,
-  estado: "livre",
+  estado: "sujo",
   medido: { cpus: 0, memoria_mb: 12 },
   projeto: null,
   demanda: null,
@@ -105,19 +105,20 @@ test("ticket rodando sem sessão ativa na lista: o rodapé só traz a demanda, c
 });
 
 test("a imagem aparece uma vez no topo, com a tag de hash encurtada e inteira no title; a curta sai inteira", () => {
-  const html = paginaDoConjunto(ocupadoComAgente, livre);
+  const html = paginaDoConjunto(ocupadoComAgente, sujo);
   assert.equal(html.match(/class="imagem-dos-slots"/g)?.length, 1);
   assert.ok(html.includes(`<span class="imagem-dos-slots" title="${IMAGEM_COM_HASH}">imagem 6564fb50</span>`));
   assert.match(
-    paginaDoConjunto({ ...livre, imagem: "node:22 <x>" }),
+    paginaDoConjunto({ ...sujo, imagem: "node:22 <x>" }),
     /title="node:22 &#60;x&#62;">imagem node:22 &#60;x&#62;</,
   );
-  assert.match(paginaDoConjunto({ ...livre, imagem: "sem-tag" }), />imagem sem-tag</);
+  assert.match(paginaDoConjunto({ ...sujo, imagem: "sem-tag" }), />imagem sem-tag</);
 });
 
-test("container livre: o estado e o uso contra o limite, e o rodapé diz que não há demanda", () => {
-  const html = paginaDoConjunto(livre);
-  assert.match(html, /<h2>Slot 2<\/h2><span class="pill pill-neutro">livre<\/span>/);
+test("container sujo: o estado em destaque e o uso contra o limite, e o rodapé diz que não há demanda", () => {
+  const html = paginaDoConjunto(sujo);
+  assert.match(html, /<h2>Slot 2<\/h2><span class="pill pill-aguarda">sujo<\/span>/);
+  assert.doesNotMatch(html, /livre/);
   assert.match(
     html,
     /<strong>0,0<\/strong><span>de 4 CPUs<\/span>.*0% do limite.*<strong>12<\/strong><span>MB de 4 GB<\/span>/,
@@ -140,14 +141,13 @@ test("alocado entre um ticket e outro: parado, sem agente agora e a demanda no l
   );
 });
 
-test("sujo vem em destaque; sem medida do docker, a caixa avisa; sem slot, o id do container nomeia a caixa", () => {
-  assert.match(paginaDoConjunto({ ...livre, estado: "sujo" }), /<span class="pill pill-aguarda">sujo<\/span>/);
+test("sem medida do docker, a caixa avisa; sem slot, o id do container nomeia a caixa", () => {
   assert.match(
-    paginaDoConjunto({ ...livre, medido: null }),
+    paginaDoConjunto({ ...sujo, medido: null }),
     /<div class="recursos-do-slot"><p class="muted sem-medida">O docker não respondeu a medida agora\.<\/p><\/div>/,
   );
   assert.match(
-    paginaDoConjunto({ ...livre, slot: null, id: "c<2>" }),
+    paginaDoConjunto({ ...sujo, slot: null, id: "c<2>" }),
     /<h2><span class="mono">c&#60;2&#62;<\/span><\/h2>/,
   );
 });
