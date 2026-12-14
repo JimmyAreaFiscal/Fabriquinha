@@ -52,3 +52,12 @@ export function fabricaDeBancosTemporarios(): (raizExistente?: string) => BancoT
     return novo;
   };
 }
+
+/** Tira do banco migrado as skills de método semeadas pela migração, para o teste que parte do catálogo só com as embutidas. */
+export function removerSkillsDeMetodoSemeadas(banco: DatabaseSync): void {
+  banco.exec(`
+    DELETE FROM skill_padrao_etapa WHERE skill_nome LIKE 'metodo-%';
+    DELETE FROM versao_skill_conteudo WHERE skill_nome LIKE 'metodo-%';
+    DELETE FROM skill WHERE nome LIKE 'metodo-%';
+  `);
+}
