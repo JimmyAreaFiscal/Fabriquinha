@@ -21,9 +21,14 @@ import { INTERVALO_DA_PREVISAO_MS, montarPrevisaoDosGates, type PrevisaoDosGates
 const MINUTO_MS = 60_000;
 const concluido = { estado: "concluido" };
 
-const comRelogio = (banco: DatabaseSync, instante = AGORA_DA_PREVISAO) => {
+const comRelogio = (
+  banco: DatabaseSync,
+  instante = AGORA_DA_PREVISAO,
+  predecessorasPendentes: Record<string, string[]> = {},
+) => {
   const relogio = { instante, agora: () => relogio.instante };
-  return { relogio, previsao: montarPrevisaoDosGates(banco, relogio) };
+  const pendentes = () => new Map(Object.entries(predecessorasPendentes));
+  return { relogio, previsao: montarPrevisaoDosGates(banco, relogio, pendentes) };
 };
 
 const historico = (banco: DatabaseSync, etapa: string, minutos: number, vezes = 3, projeto = "loja") => {
@@ -235,4 +240,345 @@ test("o ticket em execução tem o previsto menos o decorrido, e passando do pre
   assert.equal(chegadaDe(calculada, "I-2").restanteMs, 20 * MINUTO_MS);
   assert.equal(calculada.total?.restanteMs, 20 * MINUTO_MS);
   banco.close();
+});
+
+const historicoAteAConclusao = (banco: DatabaseSync) => {
+  historico(banco, "planejar", 30);
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  historico(banco, "encerrar_rodada", 5);
+  historico(banco, "revisar_demanda", 15);
+  historico(banco, "encerrar_demanda", 10);
+};
+
+const demandaComRodadas = (
+  banco: DatabaseSync,
+  id: string,
+  estadosDasRodadas: string[],
+  dependenciasDasRodadas: [number, number][] = [],
+) =>
+  gravarDemanda(
+    banco,
+    montarAgregadoDemanda(id, "em_execucao", {
+      rodadas: estadosDasRodadas.map((estado, i) => montarRodada(id, i + 1, estado)),
+      dependencias_rodada: dependenciasDasRodadas.map(([rodadaId, dependeRodadaId]) => ({
+        demanda_id: id,
+        rodada_id: rodadaId,
+        depende_rodada_id: dependeRodadaId,
+      })),
+      tickets: [
+        montarTicket(id, 1, "entender_e_desenhar", concluido),
+        montarTicket(id, 2, "planejar", concluido),
+        ...estadosDasRodadas.flatMap((estado, i) =>
+          estado === "implementar" ? [montarTicket(id, 3 + i, "implementar", { rodada_id: i + 1 })] : [],
+        ),
+      ],
+    }),
+  );
+
+const depoisDeMinutos = (minutos: number) => instanteDepois(AGORA_DA_PREVISAO, minutos * MINUTO_MS);
+
+const semPrevisaoDe = (previsao: PrevisaoDosGates, demanda: string) => {
+  const encontrada = previsao.demandas.find((d) => d.demanda === demanda);
+  assert.ok(encontrada && "semPrevisao" in encontrada, `${demanda} com chegada`);
+  return encontrada.semPrevisao;
+};
+
+test("a demanda bloqueada começa quando a predecessora conclui, chega ao gate a partir daí e entra no total", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaEmExecucao(banco, "I-1", 1);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.deepEqual(chegadaDe(calculada, "I-1"), {
+    gate: "gate_pr",
+    restanteMs: 35 * MINUTO_MS,
+    chegaEm: depoisDeMinutos(35),
+  });
+  assert.deepEqual(chegadaDe(calculada, "I-2"), {
+    gate: "gate_planejamento",
+    restanteMs: 90 * MINUTO_MS,
+    chegaEm: depoisDeMinutos(90),
+    iniciaEm: depoisDeMinutos(60),
+  });
+  assert.deepEqual(calculada.total, { restanteMs: 90 * MINUTO_MS, chegaEm: depoisDeMinutos(90) });
+  banco.close();
+});
+
+test("as rodadas futuras independentes concluem em paralelo antes da revisão da demanda", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["implementar", "implementar", "implementar"],
+    [
+      [2, 1],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  assert.equal(chegadaDe(calculada, "I-2").chegaEm, depoisDeMinutos(125));
+  banco.close();
+});
+
+test("a rodada em espera cuja dependência já concluiu não quebra a previsão da dependente", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["concluida", "implementar", "implementar"],
+    [
+      [2, 1],
+      [3, 1],
+      [3, 2],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  banco.close();
+});
+
+test("as rodadas em espera são planejadas depois das rodadas de que dependem, mesmo fora de ordem", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["implementar", "implementar", "implementar"],
+    [
+      [2, 3],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(130));
+  banco.close();
+});
+
+test("a rodada em espera com uma dependência no gate do PR e outra pendente espera só a pendente", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["gate_pr", "implementar", "implementar"],
+    [
+      [3, 1],
+      [3, 2],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  banco.close();
+});
+
+test("uma rodada futura sem histórico impede prever o início da demanda dependente", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  historico(banco, "encerrar_rodada", 5);
+  demandaComRodadas(banco, "I-1", ["implementar", "ajustar_resultado"], [[2, 1]]);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.match(semPrevisaoDe(calculada, "I-2"), /histórico/);
+  banco.close();
+});
+
+test("a rodada dependente sem histórico não permite prever a conclusão da predecessora", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "implementar", 20);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["gate_pr", "revisar_rodada", "implementar"],
+    [
+      [2, 3],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.match(semPrevisaoDe(calculada, "I-2"), /histórico/);
+  banco.close();
+});
+
+test("a demanda desbloqueada volta sem início, com a chegada ao gate contada a partir de agora", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.deepEqual(chegadaDe(calculada, "I-2"), {
+    gate: "gate_planejamento",
+    restanteMs: 30 * MINUTO_MS,
+    chegaEm: depoisDeMinutos(30),
+  });
+  banco.close();
+});
+
+test("a dependente de uma dependente começa depois da conclusão prevista da anterior", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaEmExecucao(banco, "I-1", 1);
+  demandaEmExecucao(banco, "I-2", 1);
+  demandaEmPlanejamento(banco, "I-3");
+  demandaEmPlanejamento(banco, "I-4");
+  const pendentes = { "I-2": ["I-1"], "I-3": ["I-2"], "I-4": ["I-1"] };
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, pendentes).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(60));
+  assert.equal(chegadaDe(calculada, "I-2").chegaEm, depoisDeMinutos(95));
+  assert.equal(chegadaDe(calculada, "I-3").iniciaEm, depoisDeMinutos(120));
+  assert.equal(chegadaDe(calculada, "I-3").chegaEm, depoisDeMinutos(150));
+  assert.equal(chegadaDe(calculada, "I-4").iniciaEm, depoisDeMinutos(60));
+  banco.close();
+});
+
+test("com duas predecessoras, a demanda começa quando a mais tardia conclui", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  gravarDemanda(banco, agregadoNoEstado("I-1", "revisar_demanda"));
+  demandaEmExecucao(banco, "I-2", 1);
+  demandaEmPlanejamento(banco, "I-3");
+  const pendentes = { "I-3": ["I-1", "I-2"] };
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, pendentes).previsao.ultima();
+  assert.deepEqual(chegadaDe(calculada, "I-1"), {
+    gate: "aguardando_merge_humano",
+    restanteMs: 25 * MINUTO_MS,
+    chegaEm: depoisDeMinutos(25),
+  });
+  assert.equal(chegadaDe(calculada, "I-3").iniciaEm, depoisDeMinutos(60));
+  banco.close();
+});
+
+test("a predecessora parada no gate do PR conta como aprovada agora e a dependente continua com previsão", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaComRodadas(banco, "I-1", ["gate_pr"]);
+  demandaComRodadas(banco, "I-2", ["gate_pr", "implementar"]);
+  demandaEmPlanejamento(banco, "I-3");
+  demandaEmPlanejamento(banco, "I-4");
+  const pendentes = { "I-3": ["I-1"], "I-4": ["I-2"] };
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, pendentes).previsao.ultima();
+  assert.deepEqual(
+    calculada.demandas.map(({ demanda }) => demanda),
+    ["I-3", "I-4"],
+  );
+  assert.deepEqual(chegadaDe(calculada, "I-3"), {
+    gate: "gate_planejamento",
+    restanteMs: 55 * MINUTO_MS,
+    chegaEm: depoisDeMinutos(55),
+    iniciaEm: depoisDeMinutos(25),
+  });
+  assert.equal(chegadaDe(calculada, "I-4").iniciaEm, depoisDeMinutos(60));
+  banco.close();
+});
+
+test("a predecessora que espera o merge humano já concluiu, e a dependente começa agora", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  const encerrando = agregadoNoEstado("I-1", "encerrar_demanda");
+  gravarAgregadoPronto(banco, {
+    ...encerrando,
+    encerramento: {
+      demanda_id: "I-1",
+      branch: "fabriquinha/I-1",
+      base: "main",
+      limpeza_pendente: [],
+      aguardando_merge_humano: true,
+    },
+  });
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, AGORA_DA_PREVISAO);
+  assert.equal(chegadaDe(calculada, "I-2").chegaEm, depoisDeMinutos(30));
+  banco.close();
+});
+
+test("a predecessora sem previsão deixa a dependente sem previsão, com o motivo que a cita", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaEmPlanejamento(banco, "I-1", { ticket: { estado: "falhou" } });
+  demandaEmPlanejamento(banco, "I-2");
+  const falha = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(
+    semPrevisaoDe(falha, "I-2"),
+    "a predecessora I-1 está sem previsão: o ticket 2 falhou e espera o Auditor",
+  );
+  banco.close();
+});
+
+test("a predecessora ainda sem rodadas ou fora de andamento deixa a dependente sem previsão", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteAConclusao(banco);
+  demandaEmPlanejamento(banco, "I-1");
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1", "I-9"] }).previsao.ultima();
+  assert.equal(
+    semPrevisaoDe(calculada, "I-2"),
+    "a predecessora I-1 está sem previsão: a demanda ainda não tem rodadas para prever até a conclusão",
+  );
+  assert.deepEqual(chegadaDe(calculada, "I-1").restanteMs, 30 * MINUTO_MS);
+  const foraDeAndamento = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-9"] }).previsao.ultima();
+  assert.equal(semPrevisaoDe(foraDeAndamento, "I-2"), "a predecessora I-9 está sem previsão: não está em andamento");
+  banco.close();
+});
+
+test("a Etapa sem histórico depois do gate da predecessora deixa a dependente sem previsão", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "planejar", 30);
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  historico(banco, "encerrar_rodada", 5);
+  demandaEmExecucao(banco, "I-1", 1);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-1").restanteMs, 35 * MINUTO_MS);
+  assert.equal(
+    semPrevisaoDe(calculada, "I-2"),
+    "a predecessora I-1 está sem previsão: ainda não há histórico de alguma etapa do caminho",
+  );
+  banco.close();
+});
+
+test("a Etapa sem histórico nas rodadas que a predecessora parada no gate ainda tem deixa a dependente sem previsão", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "planejar", 30);
+  demandaComRodadas(banco, "I-1", ["gate_pr", "implementar"]);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(
+    semPrevisaoDe(calculada, "I-2"),
+    "a predecessora I-1 está sem previsão: ainda não há histórico de alguma etapa do caminho",
+  );
+  banco.close();
+});
+
+test("com o limite 1, a demanda bloqueada não tira a vez da livre: ela chega quando chegaria sem a bloqueada", () => {
+  const livreSemABloqueada = (comBloqueada: boolean) => {
+    const banco = bancoDaPrevisao();
+    banco.exec("UPDATE configuracao SET limite_paralelismo = 1");
+    historicoAteAConclusao(banco);
+    demandaEmExecucao(banco, "I-1", 1);
+    if (comBloqueada) demandaEmPlanejamento(banco, "I-2");
+    demandaEmPlanejamento(banco, "I-3");
+    const calculada = comRelogio(banco, AGORA_DA_PREVISAO, comBloqueada ? { "I-2": ["I-1"] } : {}).previsao.ultima();
+    const resultado = { livre: chegadaDe(calculada, "I-3"), bloqueada: comBloqueada && chegadaDe(calculada, "I-2") };
+    banco.close();
+    return resultado;
+  };
+  const sem = livreSemABloqueada(false);
+  const com = livreSemABloqueada(true);
+  assert.deepEqual(com.livre, sem.livre);
+  assert.equal(com.livre.restanteMs, 65 * MINUTO_MS);
+  assert.equal(com.bloqueada && com.bloqueada.iniciaEm, depoisDeMinutos(90));
 });

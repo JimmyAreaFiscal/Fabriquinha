@@ -211,7 +211,8 @@ export function textoDaPrevisao(restanteMs: number, chegaEm: Instante): string {
 export function frasePrevisaoAteOGate(previsao: PrevisaoAteOGate): string {
   if ("sem_previsao" in previsao)
     return `<strong>sem previsão</strong> <span class="muted">${escapar(previsao.sem_previsao)}</span>`;
-  return `<span class="tag tag-gate">${escapar(previsao.gate)}</span> ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+  const inicio = previsao.inicia_em ? `começa em ${hora(previsao.inicia_em)} · ` : "";
+  return `${inicio}<span class="tag tag-gate">${escapar(previsao.gate)}</span> ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
 }
 
 function linhaDaPrevisao({
