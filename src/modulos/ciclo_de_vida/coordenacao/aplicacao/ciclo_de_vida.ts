@@ -43,6 +43,7 @@ import type { Origens } from "../../evidencias/publico.ts";
 import {
   abortarDemanda,
   concluirSessaoAjustes,
+  conversarComPersona,
   decidirGate,
   despachoDasEtapas,
   enviarDemanda,
@@ -173,6 +174,8 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   reabrir(ticket: RefTicket, instrucao: string): TicketDemanda;
   /** A mensagem do Auditor à sessão do ticket; `false` se o id não é de uma sessão da demanda. */
   mandar(sessao: string, texto: string, modo: ModoDaMensagem): boolean;
+  /** Abre a conversa do usuário com a persona, sem demanda nem ticket; persona que não existe é ErroDeInexistente. */
+  conversarComPersona(persona: number): ReturnType<typeof conversarComPersona>;
   /** Responde o diálogo aberto pelo agente; `false` se o id não é de uma sessão da demanda. */
   responder(sessao: string, dialogo: string, resposta: RespostaAoDialogo): boolean;
   /** Aborta a execução em andamento da sessão do ticket; `false` se o id não é de uma sessão da demanda. */
@@ -343,6 +346,7 @@ function cicloDeVidaMontado(
     reabrir: (ticket, instrucao) =>
       reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, AUDITOR, relogio),
     mandar: (sessao, texto, modo) => enviarDemanda(modulos, sessao, texto, modo, undefined, relogio),
+    conversarComPersona: (persona) => conversarComPersona(modulos, persona, relogio),
     responder: (sessao, dialogo, resposta) => responderDialogoDemanda(banco, sessao, dialogo, resposta),
     abortar: (sessao) => abortarDemanda(modulos, sessao),
     cancelar: (demanda, dependentes) =>

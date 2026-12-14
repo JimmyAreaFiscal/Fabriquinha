@@ -12,6 +12,8 @@ import {
   aprenderNaMemoriaDaPersona,
   criarTicketCorretivo,
   decidirRevisao,
+  ehEscopoDaConversa,
+  type EscopoDaConversa,
   type EscopoDoAgente,
   exigirDemandaPropria,
   exigirTicketProprio,
@@ -33,8 +35,8 @@ type PedidoDeAndamento =
 type LeitorDoJsonDaOpcao = (valor: string, opcao?: string) => Promise<unknown>;
 
 export interface CicloDeVidaDoAgente {
-  /** A execução, a demanda e o ticket que o token alcança. */
-  readonly escopo: EscopoDoAgente;
+  /** A execução, a demanda e o ticket que o token alcança; na conversa com a persona, a execução e a persona. */
+  readonly escopo: EscopoDoAgente | EscopoDaConversa;
   /** O maior anexo que alguma Evidência aceita, em bytes. */
   readonly maiorAnexoEmBytes: number;
   andamento(pedido: { de: "projeto"; ticket?: string }): ReturnType<typeof verProjeto>;
@@ -55,9 +57,9 @@ export interface CicloDeVidaDoAgente {
   ): ReturnType<typeof decidirRevisao>;
   /** Os fatos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança. */
   lembrarFatos(situacao: string): ReturnType<typeof lembrarFatosDaPersona>;
-  /** Grava o fato da persona; só vale na execução da reflexão do encerramento. */
+  /** Grava o fato da persona; só vale na execução da reflexão do encerramento e na conversa com a persona. */
   refletirFato(pedido: Parameters<typeof refletirFatoDaPersona>[2]): ReturnType<typeof refletirFatoDaPersona>;
-  /** Publica o `memoria.md` novo da persona; só vale na execução da reflexão do encerramento. */
+  /** Publica o `memoria.md` novo da persona; só vale na execução da reflexão do encerramento e na conversa com a persona. */
   aprenderNaMemoria(
     pedido: Parameters<typeof aprenderNaMemoriaDaPersona>[2],
   ): ReturnType<typeof aprenderNaMemoriaDaPersona>;
@@ -76,11 +78,55 @@ function exigirRodadaDaPropriaDemanda(agente: EscopoDoAgente, rodada: string): v
   }
 }
 
-export function cicloDeVidaDoAgente(
+const MAIOR_ANEXO_EM_BYTES = Math.max(...Object.values(LIMITE));
+
+function memoriaDoAgente(
   modulos: ModulosDoCiclo,
-  escopo: EscopoDoAgente,
+  escopo: EscopoDoAgente | EscopoDaConversa,
+  relogio: Relogio,
+): Pick<CicloDeVidaDoAgente, "lembrarFatos" | "refletirFato" | "aprenderNaMemoria"> {
+  return {
+    lembrarFatos: (situacao) => lembrarFatosDaPersona(modulos, escopo, situacao, relogio),
+    refletirFato: (pedido) => refletirFatoDaPersona(modulos, escopo, pedido, relogio),
+    aprenderNaMemoria: (pedido) => aprenderNaMemoriaDaPersona(modulos, escopo, pedido, relogio),
+  };
+}
+
+function recusarForaDoTicket(): never {
+  throw new ErroDeEscopo(
+    "a conversa com a persona não tem ticket",
+    "use só os comandos de memoria: lembrar, refletir e aprender",
+  );
+}
+
+function cicloDeVidaDaConversa(
+  modulos: ModulosDoCiclo,
+  escopo: EscopoDaConversa,
   relogio: Relogio,
 ): CicloDeVidaDoAgente {
+  return {
+    escopo,
+    maiorAnexoEmBytes: MAIOR_ANEXO_EM_BYTES,
+    andamento: recusarForaDoTicket,
+    schemaDaEvidencia: recusarForaDoTicket,
+    submeterEvidencia: recusarForaDoTicket,
+    criarTicketCorretivo: recusarForaDoTicket,
+    decidirRevisao: recusarForaDoTicket,
+    ...memoriaDoAgente(modulos, escopo, relogio),
+  };
+}
+
+export function cicloDeVidaDoAgente(
+  modulos: ModulosDoCiclo,
+  escopo: EscopoDoAgente | EscopoDaConversa,
+  relogio: Relogio,
+): CicloDeVidaDoAgente {
+  return ehEscopoDaConversa(escopo)
+    ? cicloDeVidaDaConversa(modulos, escopo, relogio)
+    : cicloDeVidaDoTicket(modulos, escopo, relogio);
+}
+
+function cicloDeVidaDoTicket(modulos: ModulosDoCiclo, escopo: EscopoDoAgente, relogio: Relogio): CicloDeVidaDoAgente {
   const { banco } = modulos;
   const processo: ProcessoDoAgente = { id: escopo.ator.trabalho_id };
   const exigirTicketOpcionalProprio = (ticket: string | undefined) => {
@@ -103,7 +149,7 @@ export function cicloDeVidaDoAgente(
   }
   return {
     escopo,
-    maiorAnexoEmBytes: Math.max(...Object.values(LIMITE)),
+    maiorAnexoEmBytes: MAIOR_ANEXO_EM_BYTES,
     andamento,
     schemaDaEvidencia(tipo, ticket) {
       exigirTicketOpcionalProprio(ticket);
@@ -123,14 +169,6 @@ export function cicloDeVidaDoAgente(
       exigirTicketProprio(escopo, pedido.ticket, true);
       return decidirRevisao(modulos, processo, pedido, lerJson);
     },
-    lembrarFatos(situacao) {
-      return lembrarFatosDaPersona(modulos, escopo, situacao, relogio);
-    },
-    refletirFato(pedido) {
-      return refletirFatoDaPersona(modulos, escopo, pedido, relogio);
-    },
-    aprenderNaMemoria(pedido) {
-      return aprenderNaMemoriaDaPersona(modulos, escopo, pedido, relogio);
-    },
+    ...memoriaDoAgente(modulos, escopo, relogio),
   };
 }
