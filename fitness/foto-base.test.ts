@@ -283,7 +283,7 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
       ],
       [
         "Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree.\n",
-        'Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree. O defeito é citado pelo `D-n` que a correção corrige.\nQuando a seção "Revisões anteriores da rodada" traz defeitos, aprovar ou reprovar leva também `--conferencia <json|->`, com todos os `D-n` anteriores: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. Aprovar não leva `--defeitos`.\n',
+        'Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree. O defeito é citado pelo `D-n` que a correção corrige.\nQuando a seção "Revisões anteriores da rodada" orienta a conferência, aprovar ou reprovar leva também `--conferencia <json|->`, com cada `D-n` da última reprovação, o que a seção cita: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. Aprovar não leva `--defeitos`.\n',
       ],
       [
         "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",

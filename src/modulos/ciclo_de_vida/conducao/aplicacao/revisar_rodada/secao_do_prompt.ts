@@ -8,6 +8,7 @@ import {
 } from "../prompt/secoes_do_prompt.ts";
 import { secaoDoDesenhoAprovado, secaoDoPlanoDaRodada } from "../prompt/secoes_do_plano.ts";
 import { type ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import { idsDosDefeitosDaUltimaReprovacaoDaRodada } from "./gate.ts";
 
 /** Revisar rodada: o diff da rodada que a Fabriquinha apurou antes do pi, cada arquivo com o caminho do plano que casou. */
 function secaoArquivosAlterados({ ag, ticket }: ContextoDoPrompt): string {
@@ -26,10 +27,12 @@ function secaoArquivosAlterados({ ag, ticket }: ContextoDoPrompt): string {
   );
 }
 
-const ORIENTACAO_DA_CONFERENCIA =
-  "Ao decidir, aprovando ou reprovando, passe `--conferencia <json|->` com cada defeito da reprovação anterior da " +
-  'revisão: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a ' +
-  "decisão que deixa um defeito de fora e recusa aprovar com defeito que persiste.";
+const orientacaoDaConferencia = (idsParaConferir: readonly string[]): string =>
+  `Ao decidir, aprovando ou reprovando, passe \`--conferencia <json|->\` com cada defeito da última reprovação da ` +
+  `revisão (${idsParaConferir.join(", ")}): ` +
+  '`[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a ' +
+  "decisão que deixa um desses defeitos de fora e recusa aprovar com defeito que persiste. Os defeitos de " +
+  "reprovações mais antigas já foram conferidos e não entram na conferência.";
 
 /**
  * Revisar rodada: o que cada ticket anterior da rodada recusou (revisão ou gate do PR), os corretivos que a recusa gerou
@@ -65,13 +68,13 @@ function secaoRevisoesAnteriores({ ag, ticket, perguntasDasRevisoesAnteriores }:
         ...perguntas,
       ].join("\n");
     });
-  const haDefeitos = ag.decisoes.some((d) => d.ticket_id < ticket.ticket_id && (d.defeitos ?? []).length > 0);
+  const idsParaConferir = idsDosDefeitosDaUltimaReprovacaoDaRodada(ag, ticket);
   return secao(
     "Revisões anteriores da rodada",
     "Decisões reprovadas dos tickets anteriores da rodada, pelo revisor ou pelo Auditor; confira cada uma e não " +
       "reabra o que já foi decidido:\n\n" +
       (entradas.join("\n") || "(nenhuma)") +
-      (haDefeitos ? `\n\n${ORIENTACAO_DA_CONFERENCIA}` : ""),
+      (idsParaConferir.length ? `\n\n${orientacaoDaConferencia(idsParaConferir)}` : ""),
   );
 }
 
