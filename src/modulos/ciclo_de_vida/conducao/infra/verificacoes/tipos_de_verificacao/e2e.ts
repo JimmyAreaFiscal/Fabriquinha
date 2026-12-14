@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { ConfiguracaoE2E } from "../../nucleo/projeto_a_verificar.ts";
+import type { ConfiguracaoE2E } from "../../../nucleo/verificacoes/projeto_a_verificar.ts";
 import {
   aprovacao,
   classificarComando,
