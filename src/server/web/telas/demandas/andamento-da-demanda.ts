@@ -100,13 +100,15 @@ const DECISAO = { aprovado: ["Aprovado", "pill-ok"], reprovado: ["Reprovado", "p
 /** O botão que solta o texto recolhido logo antes dele; o montar o esconde quando o texto já cabe. */
 const LER_TUDO = '<button type="button" class="link dm-ler-tudo" data-expandir>ler tudo</button>';
 
-const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"]): string =>
+const ROTULO_DO_DEFEITO_SEM_CRITERIO_NA_RODADA = " (qualidade do código)";
+
+const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"], ehDecisaoDaRodada: boolean): string =>
   defeitos === undefined
     ? ""
     : `<div class="dm-defeitos"><strong>Defeitos</strong><ul>${defeitos
         .map(
           (defeito) =>
-            `<li><strong>${escapar(defeito.id)}</strong>${defeito.criterio === undefined ? "" : ` (${escapar(defeito.criterio)})`}: ${escapar(defeito.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(defeito.caso_concreto)}</div></li>`,
+            `<li><strong>${escapar(defeito.id)}</strong>${defeito.criterio !== undefined ? ` (${escapar(defeito.criterio)})` : ehDecisaoDaRodada ? ROTULO_DO_DEFEITO_SEM_CRITERIO_NA_RODADA : ""}: ${escapar(defeito.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(defeito.caso_concreto)}</div></li>`,
         )
         .join("")}</ul></div>`;
 
@@ -122,7 +124,7 @@ const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferenc
 
 /** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
 const decisao = (decisaoDoTicket: Pagina["decisoes"][number], contexto: ContextoDasEvidencias): string =>
-  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos)}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
+  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos, decisaoDoTicket.gate === "gate_revisao_rodada")}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
 
 const commitsDoTicket = (ref: string, paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string => {
   const meus = paginaDaDemanda.commits.filter((commit) => commit.ticket === ref);
