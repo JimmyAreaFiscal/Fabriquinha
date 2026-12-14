@@ -67,7 +67,7 @@ async function semearCatalogoEPadraoGlobal(pagina: Page, raiz: string, base: str
   await chamarApi(pagina, "POST", "/api/skills", { origem: { tipo: "pasta", caminho: pasta } });
   const { etapas } = await chamarApi<{ etapas: Record<string, string[]> }>(pagina, "GET", "/api/skills/atribuicoes");
   await chamarApi(pagina, "PUT", "/api/skills/atribuicoes", {
-    etapas: { ...etapas, implementar: [...(etapas.implementar ?? []), "revisao-sql"] },
+    etapas: { ...etapas, implementar: ["revisao-sql"] },
   });
 }
 

@@ -1,7 +1,7 @@
 /**
  * A migração 52 sobre um banco na versão 51 com demandas em todos os estados: o estado do desenvolvimento de cada uma
  * passa à tabela do Processo, na ordem das linhas, sem que nenhuma linha antiga se perca ou mude. A 66 cria as tabelas
- * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo).
+ * do catálogo de skills e recusa origem e versão inválidas. A 75 dá a data de gravação às versões de conteúdo. A 74 cria `faxina_demanda`, de chave (demanda, passo). A 79 semeia as skills de método de partida.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -43,7 +43,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75],
+    [52, 66, 71, 73, 74, 75, 79],
   );
   banco.close();
 });
@@ -168,5 +168,91 @@ test("a 74 cria faxina_demanda e recusa passo repetido na mesma demanda, passo v
   assert.throws(() => inserir.run("I-1", "", "2026-12-12T00:00:00.000Z"), /CHECK/);
   assert.throws(() => inserir.run("I-9", "apagar_saida", "2026-12-12T00:00:00.000Z"), /FOREIGN/);
   assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, 74);
+  banco.close();
+});
+
+const ETAPAS_DAS_SKILLS_DE_PARTIDA = {
+  "metodo-planejar": "planejar",
+  "metodo-implementar": "implementar",
+  "metodo-revisar-rodada": "revisar_rodada",
+  "metodo-encerrar-rodada": "encerrar_rodada",
+  "metodo-ajustar-resultado": "ajustar_resultado",
+  "metodo-revisar-demanda": "revisar_demanda",
+  "metodo-resolver-conflito": "resolver_conflito",
+};
+
+const bancoNaVersao = (versao: number): DatabaseSync => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, versao);
+  return banco;
+};
+
+const consultar = (banco: DatabaseSync, consulta: string): unknown[] =>
+  banco
+    .prepare(consulta)
+    .all()
+    .map((linha) => ({ ...linha }));
+
+const padraoGlobal = (banco: DatabaseSync): unknown[] =>
+  consultar(banco, "SELECT etapa, skill_nome FROM skill_padrao_etapa ORDER BY skill_nome");
+
+test("a 79 semeia as sete skills de método como conteúdo na versão 1, cada uma no padrão global da sua etapa", () => {
+  const banco = bancoNaVersao(78);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    consultar(banco, "SELECT nome, origem FROM skill ORDER BY nome"),
+    Object.keys(ETAPAS_DAS_SKILLS_DE_PARTIDA)
+      .sort()
+      .map((nome) => ({ nome, origem: "conteudo" })),
+  );
+  assert.deepEqual(
+    padraoGlobal(banco),
+    Object.entries(ETAPAS_DAS_SKILLS_DE_PARTIDA)
+      .map(([skill_nome, etapa]) => ({ etapa, skill_nome }))
+      .sort((a, b) => a.skill_nome.localeCompare(b.skill_nome)),
+  );
+  const versoes = banco.prepare("SELECT skill_nome, versao, conteudo FROM versao_skill_conteudo").all();
+  assert.equal(versoes.length, 7);
+  for (const { skill_nome, versao, conteudo } of versoes) {
+    assert.equal(versao, 1);
+    assert.match(String(conteudo), new RegExp(`^---\\nname: ${String(skill_nome)}\\n`));
+  }
+  banco.close();
+});
+
+test("a 79 não volta a rodar: a skill retirada do padrão global continua fora depois de reabrir o banco", () => {
+  const banco = bancoNaVersao(78);
+  migrarBancoDaFabriquinha(banco);
+  banco.exec("DELETE FROM skill_padrao_etapa WHERE skill_nome = 'metodo-planejar'");
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.equal(banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'metodo-planejar'").get(), undefined);
+  assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 7);
+  banco.close();
+});
+
+test("a 79 preserva a skill de mesmo nome que o operador já criou, sem versão nova nem entrada no padrão global", () => {
+  const banco = bancoNaVersao(78);
+  banco.exec("INSERT INTO skill (nome, origem) VALUES ('metodo-implementar', 'conteudo')");
+  banco.exec(
+    `INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em)
+       VALUES ('metodo-implementar', 1, 'conteúdo do operador', '${"a".repeat(64)}', '2026-01-01T00:00:00.000Z')`,
+  );
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    consultar(banco, "SELECT versao, conteudo FROM versao_skill_conteudo WHERE skill_nome = 'metodo-implementar'"),
+    [{ versao: 1, conteudo: "conteúdo do operador" }],
+  );
+  assert.equal(
+    banco.prepare("SELECT 1 FROM skill_padrao_etapa WHERE skill_nome = 'metodo-implementar'").get(),
+    undefined,
+  );
+  assert.equal(banco.prepare("SELECT COUNT(*) AS total FROM skill").get()?.total, 7);
   banco.close();
 });

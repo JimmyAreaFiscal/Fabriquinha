@@ -150,3 +150,9 @@ A I-267.R1 renomeou `fase` e `status` para `estado` (com o nome da Etapa) e a et
 Por isso o `gerar.ts` já não roda no commit-base (ele monta o agregado com os campos novos) e a comparação passou a declarar
 em `fitness/foto-base.test.ts`: os dois arquivos renomeados (`ARQUIVOS_RENOMEADOS`) e as trocas de texto (`(fase desenvolvimento)`
 → `(estado implementar)` nos prompts, os campos do JSON de `demanda ver` e `mostra a fase` → `mostra o estado` na skill).
+
+## I-384.R2: instruções só com o contrato
+
+A `base/` **não** foi regerada, mas os trechos do modo de trabalhar das sete etapas com agente foram atualizados à mão em `base/textos/src/execucao/etapas/*.md.txt` e na seção "Modo de trabalhar" de `base/prompts/*.txt`.
+A I-384.R2 tirou das instruções o método (passos, o que reprova, fora da revisão, ambiente fora do ar, testes, modo incremental, commit-base) e o levou para as skills de partida `metodo-<etapa>` (`src/modulos/ciclo_de_vida/skills/partida/`).
+Por isso as trocas de texto que `fitness/foto-base.test.ts` declarava sobre esses trechos saíram: a foto da base já traz o texto novo, e o resto do prompt segue comparado com a base de `7ce3c2f`.

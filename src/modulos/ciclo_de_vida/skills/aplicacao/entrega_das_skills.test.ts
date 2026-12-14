@@ -5,7 +5,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import {
+  fabricaDeBancosTemporarios,
+  removerSkillsDeMetodoSemeadas,
+} from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import type { EtapaTicket } from "../../etapas/publico.ts";
 import {
   acrescentarAoPadraoGlobalDaEtapa,
@@ -61,6 +64,7 @@ function commitar(repo: string, arquivos: Record<string, string>): string {
 
 function novoCenario() {
   const { banco } = abrirBancoTemporario();
+  removerSkillsDeMetodoSemeadas(banco);
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
       VALUES ('a', '/nao/existe/a', 'main', 'github', 'ka'), ('b', '/nao/existe/b', 'main', 'github', 'kb');
     INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)

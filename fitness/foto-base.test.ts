@@ -21,45 +21,17 @@ interface DiferencaIntencional {
 }
 
 const MOTIVO_BRANCH_BASE_COM_NOME_DO_CAMPO = "I-269.R4: o texto cita o campo do projeto pelo nome novo, branch_base";
-const MOTIVO_ARQUIVOS_PREVISTOS =
-  "I-280.R1: o campo `caminhos` do ticket passa a se chamar `arquivos_previstos`, o mesmo nome dos três níveis do plano";
 const MOTIVO_TRES_NIVEIS =
   "I-280.R1: o plano prevê `arquivos_previstos` na demanda, na rodada e no ticket (Ticket ⊆ Rodada ⊆ Demanda), e mudança de rumo é correção do Plano";
-const TRES_NIVEIS_NO_PLANEJAR =
-  "   Os arquivos previstos existem em três níveis: `arquivos_previstos` na demanda, em cada rodada e em cada ticket. Todo arquivo previsto do ticket está na sua rodada e todo arquivo previsto da rodada está na demanda (Ticket ⊆ Rodada ⊆ Demanda); o plano que viola isso é recusado na submissão, com o arquivo e o nível no motivo.\n   Depois da aprovação não há replanejamento: mudança de rumo é correção do Plano, nunca um plano novo.\n";
 const MOTIVO_DECISOES_DO_PLANO =
   "I-354.R1: o plano ganha o campo obrigatório `decisoes`, e o agente decide sozinho e registra o motivo e as alternativas descartadas";
-const MOTIVO_PLANEJAR_AUTONOMO =
-  "I-354: o planejar passa a agente autônomo: não pergunta ao Auditor e registra as decisões no plano";
 const MOTIVO_PLANO_E_DESENHO_NO_PROMPT =
   "I-375: o implementar, as revisões e o encerrar_rodada recebem o plano e o desenho no prompt, e o passo de leitura aponta as seções";
 const MOTIVO_NOME_NOVO = "o fluxo de issues foi desligado (cutover de 2026-10-28), e o texto passa a falar de demanda";
 const MOTIVO_REVISOES_ANTERIORES =
   "I-294: a revisar_rodada recebe as revisões anteriores da rodada e confere primeiro os motivos, sem reabrir o decidido";
-const PASSOS_DO_REVISAR_RODADA_DA_BASE =
-  "2. Confira o código da worktree contra o plano e contra cada critério citado.\n3. Explique o resultado de cada fitness function, inclusive as que falharam.\n4. Comprove cada critério da rodada com o que você viu no código e nos testes.\n5. Depois";
-const PASSOS_DO_REVISAR_RODADA_COM_REVISOES_ANTERIORES =
-  '2. Confira primeiro, na seção "Revisões anteriores da rodada", se cada motivo anterior foi resolvido e se o diff dos tickets corretivos (`git log --grep` do endereço de cada um) regrediu algo. O que uma revisão anterior ou o Auditor já decidiu, inclusive nas respostas às perguntas listadas, não se reabre: não pergunte de novo nem reprove por isso. Isso não impede reprovar de novo um motivo anterior que continua sem correção: se o corretivo não o resolveu, reprove e registre o motivo.\n3. Confira o código da worktree contra o plano e contra cada critério citado.\n4. Explique o resultado de cada fitness function, inclusive as que falharam.\n5. Comprove cada critério da rodada com o que você viu no código e nos testes.\n6. Depois';
-const MOTIVO_ESTRESSE_DESATIVADO =
-  "estresse desativado por enquanto pelo operador: o agente não roda `npm run estresse` nem exercita carga";
-const MOTIVO_RODADAS_EM_CADEIA =
-  "otimização: o plano junta as rodadas em cadeia pura e deixa as independentes em paralelo";
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
-const MOTIVO_SO_OS_TESTES_AFETADOS =
-  "I-316 e I-374: o agente roda só os testes afetados pelo diff, sem as opções de cobertura; a suíte inteira e o e2e inteiro ficam com a Fabriquinha";
-const MOTIVO_FITNESS_ANTES_DE_ENTREGAR =
-  "I-380: o agente roda as fitness functions do projeto que rodam sem a suíte de testes antes de entregar, em vez de descobrir a reprovação só na verificação";
-const LINHA_DE_TESTES_DO_AGENTE = "Rode os testes e as verificações do projeto até passarem.\n";
-const LINHAS_DE_SO_OS_TESTES_AFETADOS =
-  "Rode só os testes dos arquivos que o diff toca e dos módulos que os importam, mais a checagem de tipos, o lint e o formato inteiros, até passarem.\n" +
-  "   Como rodar: use o mesmo executor e as mesmas opções do script de teste do projeto (`package.json`, `pyproject.toml`, `Cargo.toml`), sem as opções de cobertura e só com os arquivos afetados: `node --test <arquivos>`, `pytest <arquivos>`, `cargo test <nome>`.\n" +
-  "   Não rode a suíte inteira, com ou sem cobertura (`npm run check`, `npm test`, `npm run integracao`, `pytest` sem arquivos), nem as fitness functions, nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n" +
-  "   A Fabriquinha roda tudo depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.\n";
-const LINHA_DO_ESTRESSE =
-  "   Não rode o estresse do projeto nem exercite carga: o estresse está desativado por enquanto (na Fabriquinha, não rode `npm run estresse`).";
-const USE_AS_VERIFICACOES_JA_FEITAS =
-  ' Na seção "Verificações já feitas", veja o que a Fabriquinha já rodou no commit da worktree: código igual ao verificado não roda de novo os mesmos comandos (`npm run check`, integração, e2e).';
 const SECAO_VERIFICACOES_JA_FEITAS =
   "## Verificações já feitas\n\nA Fabriquinha rodou estas verificações no commit de cada ticket abaixo, antes de commitá-lo. Se `git rev-parse HEAD^{tree}` na worktree é igual a `git rev-parse <sha>^{tree}` de um deles e `git status --porcelain` está vazio, o código é o verificado: use estes resultados e logs, sem rodar de novo os comandos listados.\n\n(nenhuma)\n\n";
 const MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA =
@@ -70,24 +42,6 @@ const MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS =
   "I-371: a revisar_demanda recebe a seção das revisões integrais anteriores com o modo da revisão";
 const SECAO_PRIMEIRA_REVISAO_INTEGRAL =
   "## Revisões integrais anteriores\n\nModo desta revisão: **completo** (primeira revisão integral da demanda). A Fabriquinha decidiu o modo antes desta execução; você não o muda.\nCommit revisado agora: `(não registrado)`.\nNão há revisão integral anterior: revise a demanda inteira, como o modo da etapa descreve.\n\n";
-const PASSO_4_DO_PLANEJAR =
-  "4. Monte o plano: rodadas com os critérios que cada uma atende, tickets de implementação com dependências e caminhos.\n";
-const PERMISSAO_DO_IMPLEMENTAR =
-  "   Docker, containers e deploy de teste estão liberados para isso; não peça permissão.\n";
-const PASSO_3_DO_REVISAR_DEMANDA =
-  "3. Exercite o que a demanda entrega sob carga e entradas extremas e registre o que quebrou ou aguentou.\n";
-const MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA =
-  "I-364: a demanda que parte da branch da predecessora tem o diff da revisão integral medido a partir do commit de partida";
-const MOTIVO_MODO_INCREMENTAL_NA_REVISAO_DA_DEMANDA =
-  "I-371: a revisar_demanda ganha os passos do modo incremental, --defeitos ao reprovar e --conferencia quando há defeitos anteriores";
-const PASSO_3_DO_MODO_INCREMENTAL =
-  '3. Leia a seção "Revisões integrais anteriores": a Fabriquinha decidiu o modo antes desta execução (completo ou incremental) e o motivo, e você não o muda. Sem revisão anterior, ou no modo completo, siga os passos 4 a 6 sobre a demanda inteira e, se a seção traz defeitos de uma revisão anterior, confira cada um deles. No modo incremental, siga o passo 7.';
-const PASSOS_7_E_8_DO_MODO_INCREMENTAL =
-  '7. Modo incremental (da segunda revisão integral em diante, quando a seção diz "incremental"): faça só isto.\n   1. Confira cada defeito `D-n` da revisão anterior, um a um, contra o caso concreto dele, e marque cada um como corrigido ou persiste, dizendo como o conferiu (comando, entrada ou arquivo:linha e o resultado).\n   2. Revise a fundo o diff do commit revisado da vez anterior até o commit desta revisão, que a seção lista, incluindo quem chama o que mudou (procure os chamadores de cada função, tipo ou contrato alterado).\n   3. Prove de novo só os critérios que o diff afeta. Para os outros, reaproveite a prova da revisão anterior, citando em `comoVerificado` o ticket e o commit dela.\n   4. Analise a segurança só do diff dessa correção.\n   5. Rode o estresse só se a seção mandar (o diff tocou os caminhos do passo 5); senão, registre `testes_estresse` reaproveitando a evidência anterior, citando o ticket e o commit em que ela valeu.\n8. Depois das evidências aceitas, registre a decisão como último passo:\n   - Reprovar: `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --defeitos <json|-> --plano <json|->`. `--defeitos` é a lista de defeitos materiais, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` (entrada, comando ou arquivo:linha e o resultado errado) e, quando houver, `criterio` (`CA-n`); `--plano` leva o plano de correção da demanda, em JSON. Cada correção do plano cita o critério ou o defeito material que a justifica. O defeito é citado pelo `D-n` que a correção corrige.\n   - Aprovar: `fabriquinha revisao decidir {ticket} aprovar`, se a demanda não tem defeito material.\n   - Quando a seção traz defeitos de uma revisão anterior, aprovar ou reprovar leva também `--conferencia <json|->`, com todos os `D-n` anteriores: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a decisão que deixa algum `D-n` de fora e recusa aprovar com algum `D-n` que persiste. Um `D-n` que persiste entra de novo na lista de `--defeitos`.';
-const PASSO_6_ANTES_DO_MODO_INCREMENTAL =
-  "6. Depois das evidências aceitas, registre a decisão como último passo com `fabriquinha revisao decidir {ticket} aprovar` se a demanda não tem defeito material, ou com `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --plano <json|->` se tem; `--plano` leva o plano de correção da demanda, em JSON. Cada correção do plano cita o critério ou o defeito material que a justifica.";
-const comOTicketDoArquivo = (arquivo: string, texto: string): string =>
-  arquivo.startsWith("prompts/") ? texto.replaceAll("{ticket}", "I-206.T3") : texto;
 const MOTIVO_SKILLS_NO_MODO_INCREMENTAL =
   "I-371: as skills de estresse, comprovação e segurança dizem o que fazer na revisão integral incremental";
 const SKILLS_NO_MODO_INCREMENTAL = [
@@ -116,9 +70,6 @@ const SKILLS_NO_MODO_INCREMENTAL = [
       "- [ ] A análise cobre o diff inteiro da demanda, não só o último ticket; no modo incremental, o diff inteiro da correção.",
   },
 ] as const;
-const emPromptETexto = (etapa: string) => [`prompts/${etapa}.txt`, `textos/src/execucao/etapas/${etapa}.md.txt`];
-const MOTIVO_CORRECAO_MUDA_ARQUIVO =
-  "I-295: cada correção do --correcoes pede mudança em arquivos da worktree, pois o implementar sem alteração é devolvido";
 const MOTIVO_ESTADO_COM_NOME_DA_ETAPA =
   "I-267.R1: fase e status viram estado, com o nome da Etapa corrente (fase desenvolvimento vira estado implementar)";
 const MOTIVO_GATE_REPROVA = "I-272: o vocabulário do gate é aprovar ou reprovar";
@@ -149,7 +100,7 @@ const SKILLS_DE_ARTEFATO_DA_BASE: Readonly<Record<string, readonly string[]>> = 
 const SECAO_DE_SKILLS_DA_BASE = (skills: readonly string[]): string =>
   `## Skills de artefato\n\nLeia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\``).join("\n")}`;
 const SECAO_DE_SKILLS_ENTREGUES = (skills: readonly string[]): string =>
-  `## Skills\n\nSkills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:\n\n${skills.map((s) => `- \`${s}\`: descrição`).join("\n")}`;
+  `## Skills\n\nSkills carregadas nesta execução.\n\nLeia estas antes de produzir a evidência:\n\n${skills.map((s) => `- \`${s}\`: descrição`).join("\n")}`;
 const PROMPTS_DA_BASE = [
   "implementar",
   "planejar",
@@ -322,79 +273,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: "\n## Revisões anteriores da rodada\n\nDecisões reprovadas dos tickets anteriores da rodada, pelo revisor ou pelo Auditor; confira cada uma e não reabra o que já foi decidido:\n\n(nenhuma)\n\n## Arquivos alterados\n",
     motivo: `${MOTIVO_REVISOES_ANTERIORES}; I-272: o vocabulário do gate é aprovar ou reprovar`,
   },
-  ...["prompts/revisar_rodada.txt", "textos/src/execucao/etapas/revisar_rodada.md.txt"].map((arquivo) => ({
-    arquivo,
-    de: PASSOS_DO_REVISAR_RODADA_DA_BASE,
-    para: PASSOS_DO_REVISAR_RODADA_COM_REVISOES_ANTERIORES,
-    motivo: MOTIVO_REVISOES_ANTERIORES,
-  })),
-  ...["prompts/revisar_rodada.txt", "textos/src/execucao/etapas/revisar_rodada.md.txt"].map((arquivo) => ({
-    arquivo,
-    de: "o defeito material que a justifica.",
-    para: "o defeito material que a justifica. Cada correção do `--correcoes` pede mudança em arquivos da worktree; corpo do PR, Sonar, deploy e cópia do banco não são correção.",
-    motivo: MOTIVO_CORRECAO_MUDA_ARQUIVO,
-  })),
-  ...emPromptETexto("implementar").map((arquivo) => ({
-    arquivo,
-    de: PERMISSAO_DO_IMPLEMENTAR,
-    para: `${PERMISSAO_DO_IMPLEMENTAR}${LINHA_DO_ESTRESSE}\n`,
-    motivo: MOTIVO_ESTRESSE_DESATIVADO,
-  })),
-  ...emPromptETexto("planejar").map((arquivo) => ({
-    arquivo,
-    de: PASSO_4_DO_PLANEJAR,
-    para:
-      PASSO_4_DO_PLANEJAR +
-      "   Cada rodada a mais paga revisão, encerramento e gate do PR. Junte numa rodada só as rodadas em cadeia pura (a seguinte depende só da anterior, e nenhuma outra depende da anterior) quando a soma cabe num PR revisável (até 30 arquivos).\n" +
-      "   Rodadas independentes ficam sem `depende` entre si, para rodarem em paralelo; `depende` só onde a ordem importa.\n",
-    motivo: MOTIVO_RODADAS_EM_CADEIA,
-  })),
-  ...["implementar", "resolver_conflito"].flatMap(emPromptETexto).map((arquivo) => ({
-    arquivo,
-    de: LINHA_DE_TESTES_DO_AGENTE,
-    para: LINHAS_DE_SO_OS_TESTES_AFETADOS,
-    motivo: MOTIVO_SO_OS_TESTES_AFETADOS,
-  })),
-  ...["implementar", "resolver_conflito"].flatMap(emPromptETexto).map((arquivo) => ({
-    arquivo,
-    de: "nem as fitness functions, nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n",
-    para: "nem o e2e inteiro. Do e2e, rode só os specs que cobrem o que o ticket muda.\n   Antes de entregar, rode as fitness functions do projeto que rodam sem a suíte de testes (na Fabriquinha, `npm run fitness`) e corrija o que falhar.\n",
-    motivo: MOTIVO_FITNESS_ANTES_DE_ENTREGAR,
-  })),
-  ...emPromptETexto("revisar_rodada").flatMap((arquivo) => [
-    {
-      arquivo,
-      de: "3. Confira o código da worktree contra o plano e contra cada critério citado.",
-      para: `3. Confira o código da worktree contra o plano e contra cada critério citado.${USE_AS_VERIFICACOES_JA_FEITAS}`,
-      motivo: MOTIVO_VERIFICACOES_JA_FEITAS,
-    },
-    {
-      arquivo,
-      de: "não relance a espera turno após turno.",
-      para: "não relance a espera turno após turno, nunca com `sleep` fixo nem esperando o check ou o e2e que a Fabriquinha já rodou.",
-      motivo: MOTIVO_VERIFICACOES_JA_FEITAS,
-    },
-  ]),
-  ...emPromptETexto("revisar_demanda").flatMap((arquivo) => [
-    {
-      arquivo,
-      de: "2. Confira o código integrado da worktree contra cada critério da demanda.",
-      para: `2. Confira o código integrado da worktree contra cada critério da demanda.${USE_AS_VERIFICACOES_JA_FEITAS}`,
-      motivo: MOTIVO_VERIFICACOES_JA_FEITAS,
-    },
-    {
-      arquivo,
-      de: PASSO_3_DO_REVISAR_DEMANDA,
-      para: `${PASSO_3_DO_REVISAR_DEMANDA}${LINHA_DO_ESTRESSE} Sem estresse, a evidência vai com \`aplicavel: false\` e a justificativa.\n`,
-      motivo: MOTIVO_ESTRESSE_DESATIVADO,
-    },
-    {
-      arquivo,
-      de: "\n**Entregas:**",
-      para: "\nNão espere com `sleep` fixo: para esperar um processo, espere num único comando até a condição ou um tempo limite.\n\n**Entregas:**",
-      motivo: MOTIVO_VERIFICACOES_JA_FEITAS,
-    },
-  ]),
   ...["revisar_rodada", "revisar_demanda"].map((etapa) => ({
     arquivo: `prompts/${etapa}.txt`,
     de: `## Modo de trabalhar: ${etapa.replace("_", " ")}\n`,
@@ -413,12 +291,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: `${SECAO_PRIMEIRA_REVISAO_INTEGRAL}${SECAO_MATRIZ_SEM_LINHAS}`,
     motivo: MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS,
   },
-  ...emPromptETexto("revisar_demanda").map((arquivo) => ({
-    arquivo,
-    de: ", o plano e o resultado de cada rodada.\n2. Confira",
-    para: ', o plano e o resultado de cada rodada, e a seção "Matriz de fitness functions": a Fabriquinha rodou cada fitness function na worktree da demanda, com todas as rodadas integradas, e o arquivo do log de cada linha está lá. Matriz com alguma linha fora do código 0 impede aprovar: reprove com uma rodada corretiva que conserte a linha.\n2. Confira',
-    motivo: MOTIVO_MATRIZ_NA_REVISAO_DA_DEMANDA,
-  })),
   {
     arquivo: "prompts/revisar_demanda.txt",
     de: "A Fabriquinha não produz evidência nesta etapa.\n\n",
@@ -443,10 +315,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
         "com branch base `main`",
         "com `branch_base` `main`",
       ],
-      ...["prompts/resolver_conflito.txt", "textos/src/execucao/etapas/resolver_conflito.md.txt"].flatMap((arquivo) => [
-        [arquivo, "incorporando a branch base configurada", "incorporando a `branch_base` configurada"],
-        [arquivo, "2. Incorpore a branch base configurada", "2. Incorpore a `branch_base` configurada"],
-      ]),
     ] as const
   ).map(([arquivo, de, para]) => ({ arquivo, de, para, motivo: MOTIVO_BRANCH_BASE_COM_NOME_DO_CAMPO })),
   ...(
@@ -473,51 +341,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para,
     motivo: MOTIVO_VEREDITO_DO_PARECER,
   })),
-  ...["prompts/revisar_rodada.txt", "textos/src/execucao/etapas/revisar_rodada.md.txt"].map((arquivo) => ({
-    arquivo,
-    de: '"caminhos": ["src/a.ts"]',
-    para: '"arquivos_previstos": ["src/a.ts"]',
-    motivo: MOTIVO_ARQUIVOS_PREVISTOS,
-  })),
-  ...(
-    [
-      ["cada um com seus critérios e caminhos.", "cada um com seus critérios e arquivos previstos."],
-      ["com dependências e caminhos.\n", "com dependências e arquivos previstos.\n"],
-      ["fica só para a revisão da demanda.\n", "fica só para a revisão da demanda.\n" + TRES_NIVEIS_NO_PLANEJAR],
-    ] as const
-  ).flatMap(([de, para]) =>
-    emPromptETexto("planejar").map((arquivo) => ({ arquivo, de, para, motivo: MOTIVO_TRES_NIVEIS })),
-  ),
-  ...(
-    [
-      ["junto com o Auditor: dividir", "sozinho: dividir"],
-      [
-        "Esta sessão é interativa: o Auditor participa das decisões relevantes do plano, e você deve perguntar a ele antes de tomá-las.",
-        "Esta sessão é autônoma: você decide e registra o porquê no plano; o Auditor decide no gate de aprovação do plano.",
-      ],
-      [
-        "3. Leve ao Auditor cada decisão relevante (como dividir as rodadas, a ordem, o que fica de fora), uma por mensagem: o problema, duas ou três opções com o custo de cada uma e a sua recomendação. Espere a resposta dele antes de seguir.",
-        "3. Decida sozinho cada ponto relevante (como dividir as rodadas, a ordem, o que fica de fora), sem perguntar ao Auditor: não há conversa nem resposta a esperar.",
-      ],
-      [
-        "5. Resuma o plano na conversa, submeta-o e termine a sua resposta.\n   Não pergunte se pode submeter: o gate de aprovação do plano é onde o Auditor decide.",
-        "5. Registre no campo `decisoes` do plano cada decisão tomada no passo 3, com o `motivo` e as `alternativas_descartadas`; sem decisões relevantes, `decisoes` é uma lista vazia. O plano sem o campo `decisoes` é recusado na submissão.\n6. Submeta o plano e termine a sua resposta. O gate de aprovação do plano é onde o Auditor decide.",
-      ],
-      ["Se reprovar, o motivo chega nesta conversa: ajuste", "Se reprovar, uma nova execução recebe o motivo: ajuste"],
-      ["não tome sozinho uma decisão relevante, não implemente", "não pergunte nada ao Auditor, não implemente"],
-    ] as const
-  ).flatMap(([de, para]) =>
-    emPromptETexto("planejar").map((arquivo) => ({ arquivo, de, para, motivo: MOTIVO_PLANEJAR_AUTONOMO })),
-  ),
-  ...emPromptETexto("implementar").flatMap((arquivo) =>
-    (
-      [
-        ["só nos caminhos do ticket", "só nos arquivos previstos do ticket"],
-        ["fora dos seus caminhos,", "fora dos seus arquivos previstos,"],
-        ["mexa em caminhos de outros tickets", "mexa em arquivos previstos de outros tickets"],
-      ] as const
-    ).map(([de, para]) => ({ arquivo, de, para, motivo: MOTIVO_TRES_NIVEIS })),
-  ),
   ...(
     [
       ["com os `caminhos` (arquivos", "com os `arquivos_previstos` (arquivos"],
@@ -578,26 +401,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
   })),
   ...(
     [
-      ["implementar", "1. Leia o plano, a descrição do ticket", "a descrição do ticket"],
-      ["revisar_rodada", "1. Leia o plano, os critérios da rodada", "os critérios da rodada"],
-      ["encerrar_rodada", "1. Leia o plano, as revisões", "as revisões"],
-    ] as const
-  ).flatMap(([etapa, de, seguinte]) =>
-    emPromptETexto(etapa).map((arquivo) => ({
-      arquivo,
-      de,
-      para: `1. Leia o plano e o desenho, nas seções "Plano da rodada" e "Desenho aprovado" quando o prompt as traz, ${seguinte}`,
-      motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT,
-    })),
-  ),
-  ...emPromptETexto("revisar_demanda").map((arquivo) => ({
-    arquivo,
-    de: ", o plano e o resultado de cada rodada, e a seção",
-    para: ', o plano e o desenho, nas seções "Plano da demanda" e "Desenho aprovado" quando o prompt as traz, o resultado de cada rodada, e a seção',
-    motivo: MOTIVO_PLANO_E_DESENHO_NO_PROMPT,
-  })),
-  ...(
-    [
       [
         "textos/pacote-pi/skills/artefato-desenho-solucao/SKILL.md.txt",
         "Os agentes das rodadas não o recebem: enxergam a descrição e os critérios da demanda e o próprio ticket do plano.\nPor isso, toda decisão que o planejamento precisa seguir vai no `resumo`, que ele lê sem abrir o HTML.",
@@ -617,34 +420,6 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     motivo:
       "I-381: o export novo e o primeiro consumidor de produção ficam no mesmo ticket, senão o ticket reprova na fitness sem-export-morto",
   },
-  ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
-    (
-      [
-        ["\n5. Depois", "\n6. Depois"],
-        ["\n4. Analise", "\n5. Analise"],
-        ["\n3. Exercite", "\n4. Exercite"],
-        [
-          "\n2. Confira o código integrado",
-          '\n2. Se o Contexto traz "A branch da demanda parte de <branch> em <commit>", a demanda nasceu da branch de uma predecessora: meça o diff da revisão a partir desse commit (`git diff <commit>...HEAD`), e não de `origin/<branch_base>`; o que veio da predecessora não é desta demanda e fica fora da revisão.\n3. Confira o código integrado',
-        ],
-      ] as const
-    ).map(([de, para]) => ({ arquivo, de, para, motivo: MOTIVO_PARTIDA_NA_REVISAO_DA_DEMANDA })),
-  ),
-  ...emPromptETexto("revisar_demanda").flatMap((arquivo) =>
-    (
-      [
-        ["\n5. Analise", "\n6. Analise"],
-        ["\n4. Exercite", "\n5. Exercite"],
-        ["\n3. Confira o código integrado", `\n${PASSO_3_DO_MODO_INCREMENTAL}\n4. Confira o código integrado`],
-        [PASSO_6_ANTES_DO_MODO_INCREMENTAL, PASSOS_7_E_8_DO_MODO_INCREMENTAL],
-      ] as const
-    ).map(([de, para]) => ({
-      arquivo,
-      de: comOTicketDoArquivo(arquivo, de),
-      para: comOTicketDoArquivo(arquivo, para),
-      motivo: MOTIVO_MODO_INCREMENTAL_NA_REVISAO_DA_DEMANDA,
-    })),
-  ),
   ...SKILLS_NO_MODO_INCREMENTAL.flatMap(({ arquivo, paragrafo, antes, depois }) => [
     {
       arquivo,

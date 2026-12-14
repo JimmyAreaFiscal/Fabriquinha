@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+import { relogioDoSistema } from "../../nucleo/relogio.ts";
+
 /**
  * A migração 52, do Ciclo de Vida (MELHORIAS §5.1 e §11, regra 1): o estado do desenvolvimento de cada demanda ganha
  * tabela própria, `processo_demanda`, do Processo, que é o único escritor dele. Até a versão 51 o estado, o instante da
@@ -125,6 +131,38 @@ CREATE TABLE faxina_demanda (
   );
 `;
 
+const VERSAO_DAS_SKILLS_DE_PARTIDA = 79;
+
+const PASTA_DAS_SKILLS_DE_PARTIDA = fileURLToPath(
+  new URL("../../../modulos/ciclo_de_vida/skills/partida", import.meta.url),
+);
+
+const PREFIXO_DAS_SKILLS_DE_METODO = "metodo-";
+
+/**
+ * A migração 79, do Ciclo de Vida: semeia, uma vez só, cada `metodo-<etapa>` de `skills/partida` como skill de conteúdo
+ * na versão 1 e a acrescenta ao padrão global da etapa. Skill de mesmo nome já existente fica como está, sem entrar no
+ * padrão, e a retirada que o operador fizer depois não volta, porque a migração não roda de novo. É escrita sobre as
+ * tabelas porque o shared não importa o catálogo do domínio.
+ */
+function semearSkillsDePartida(banco: DatabaseSync): void {
+  const instante = relogioDoSistema.agora();
+  const existe = banco.prepare("SELECT 1 FROM skill WHERE nome = ?");
+  const criarSkill = banco.prepare("INSERT INTO skill (nome, origem) VALUES (?, 'conteudo')");
+  const gravarVersao = banco.prepare(
+    "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em) VALUES (?, 1, ?, ?, ?)",
+  );
+  const acrescentarAoPadrao = banco.prepare("INSERT INTO skill_padrao_etapa (etapa, skill_nome) VALUES (?, ?)");
+  for (const nome of readdirSync(PASTA_DAS_SKILLS_DE_PARTIDA).sort()) {
+    if (existe.get(nome) !== undefined) continue;
+    const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DE_PARTIDA}/${nome}/SKILL.md`, "utf8");
+    const etapa = nome.slice(PREFIXO_DAS_SKILLS_DE_METODO.length).replaceAll("-", "_");
+    criarSkill.run(nome);
+    gravarVersao.run(nome, conteudo, createHash("sha256").update(conteudo).digest("hex"), instante);
+    acrescentarAoPadrao.run(etapa, nome);
+  }
+}
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -135,5 +173,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DOS_DEFEITOS_DA_DECISAO, migracao: MIGRACAO_DOS_DEFEITOS_DA_DECISAO },
     { versao: VERSAO_DA_FAXINA_DE_DEMANDA, migracao: MIGRACAO_DA_FAXINA_DE_DEMANDA },
     { versao: VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL, migracao: MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL },
+    { versao: VERSAO_DAS_SKILLS_DE_PARTIDA, migracao: semearSkillsDePartida },
   ],
 };
