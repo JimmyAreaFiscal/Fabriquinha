@@ -5,8 +5,12 @@ import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fab
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { refletirFato } from "./fatos_da_persona.ts";
 import { inserirVersaoDaMemoria } from "../armazenamento/memoria.ts";
-import { aprenderNaMemoria, editarArquivoDaMemoria } from "./memoria_da_persona.ts";
-import { arquivarFatoPeloUsuario, listarAprendizadosDaPersona } from "./aprendizados_da_persona.ts";
+import { aprenderNaMemoria, editarArquivoDaMemoria, lerArquivoDaMemoria } from "./memoria_da_persona.ts";
+import {
+  arquivarFatoPeloUsuario,
+  desfazerAprendizadoDaPersona,
+  listarAprendizadosDaPersona,
+} from "./aprendizados_da_persona.ts";
 
 const bancoEmMemoria = (): DatabaseSync => {
   const banco = new DatabaseSync(":memory:");
@@ -155,5 +159,59 @@ test("o aprender que apagou o memoria.md vem sem conteúdo", () => {
   const aprendizado = listarAprendizadosDaPersona(banco, 1).itens[0];
   assert.ok(aprendizado?.tipo === "aprender");
   assert.equal("conteudo" in aprendizado, false);
+  banco.close();
+});
+
+const aprenderNaVersao = (banco: DatabaseSync, texto: string, em: string) =>
+  aprenderNaMemoria(banco, {
+    persona_id: 1,
+    aprendizado: "rodar os testes afetados",
+    justificativa: "evita regressões",
+    texto,
+    demanda_id: "I-10",
+    execucao_id: "E-10",
+    em,
+  });
+
+test("desfaz o aprender da versão atual gravando a versão anterior como reversão (CA-5)", () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, 1, "memoria.md", "versão 1", "2026-10-01T10:00:00.000Z");
+  editarArquivoDaMemoria(banco, 1, "memoria.md", "versão 2", "2026-10-01T11:00:00.000Z");
+  aprenderNaVersao(banco, "versão 3", "2026-10-01T12:00:00.000Z");
+  desfazerAprendizadoDaPersona(banco, 1, 3, "2026-10-01T13:00:00.000Z");
+  const atual = lerArquivoDaMemoria(banco, 1, "memoria.md");
+  assert.deepEqual([atual.versao, atual.conteudo, atual.origem], [4, "versão 2", "reversao"]);
+  banco.close();
+});
+
+test("recusa desfazer o aprender que já não é a versão atual e deixa o memoria.md intacto (CA-6)", () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, 1, "memoria.md", "versão 1", "2026-10-01T10:00:00.000Z");
+  aprenderNaVersao(banco, "versão 2", "2026-10-01T11:00:00.000Z");
+  aprenderNaVersao(banco, "versão 3", "2026-10-01T12:00:00.000Z");
+  assert.throws(() => {
+    desfazerAprendizadoDaPersona(banco, 1, 2, "2026-10-01T13:00:00.000Z");
+  }, new ErroDeRegra("o aprendizado já não é a versão atual do memoria.md"));
+  assert.equal(lerArquivoDaMemoria(banco, 1, "memoria.md").versao, 3);
+  banco.close();
+});
+
+test("recusa desfazer a versão atual que não é de um aprender, o aprender sem versão anterior e persona sem memória", () => {
+  const banco = bancoEmMemoria();
+  assert.throws(() => {
+    desfazerAprendizadoDaPersona(banco, 1, 1, "2026-10-01T13:00:00.000Z");
+  }, ErroDeRegra);
+  assert.throws(() => {
+    desfazerAprendizadoDaPersona(banco, 99, 1, "2026-10-01T13:00:00.000Z");
+  }, ErroDeInexistente);
+  aprenderNaVersao(banco, "versão 1", "2026-10-01T10:00:00.000Z");
+  assert.throws(() => {
+    desfazerAprendizadoDaPersona(banco, 1, 1, "2026-10-01T13:00:00.000Z");
+  }, new ErroDeRegra("o aprendizado não tem versão anterior do memoria.md para restaurar"));
+  editarArquivoDaMemoria(banco, 1, "memoria.md", "versão 2", "2026-10-01T11:00:00.000Z");
+  assert.throws(() => {
+    desfazerAprendizadoDaPersona(banco, 1, 2, "2026-10-01T13:00:00.000Z");
+  }, ErroDeRegra);
+  assert.equal(lerArquivoDaMemoria(banco, 1, "memoria.md").versao, 2);
   banco.close();
 });

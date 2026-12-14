@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { arquivarFatoPeloUsuario, listarAprendizadosDaPersona } from "../../../../modulos/sessoes/publico.ts";
+import {
+  arquivarFatoPeloUsuario,
+  desfazerAprendizadoDaPersona,
+  listarAprendizadosDaPersona,
+} from "../../../../modulos/sessoes/publico.ts";
 import { PaginaDeAprendizados, PaginaDeAprendizadosDaPersona } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
 import { IdDoCaminho, type Rota, SemCorpoEmJson } from "../rotas.ts";
@@ -23,6 +27,19 @@ export const ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS: Rota[] = [
     caminho: "/api/personas/:id/fatos/:fato/arquivar",
     tratar: ({ banco, params, relogio }) => {
       arquivarFatoPeloUsuario(banco, IdDoCaminho.parse(params.id), IdDoCaminho.parse(params.fato), relogio.agora());
+    },
+    resposta: SemCorpoEmJson,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/personas/:id/aprendizados/:versao/desfazer",
+    tratar: ({ banco, params, relogio }) => {
+      desfazerAprendizadoDaPersona(
+        banco,
+        IdDoCaminho.parse(params.id),
+        IdDoCaminho.parse(params.versao),
+        relogio.agora(),
+      );
     },
     resposta: SemCorpoEmJson,
   },

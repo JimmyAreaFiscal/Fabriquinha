@@ -42,7 +42,7 @@ function diferencaDaMemoria(anterior: string, atual: string): string {
 
 function itemDeAprender(item: Extract<ItemDeAprendizado, { tipo: "aprender" }>, versaoAtual: number | undefined) {
   const desfazer =
-    item.versao === versaoAtual
+    item.versao === versaoAtual && item.conteudo_anterior !== undefined
       ? `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-aprendizado" data-id="${String(item.versao)}">Desfazer</button>`
       : "";
   const diferenca = item.conteudo === undefined ? "" : diferencaDaMemoria(item.conteudo_anterior ?? "", item.conteudo);

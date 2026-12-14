@@ -242,6 +242,8 @@ test("a aba Aprendizados usa a versão atual do memoria.md e, sem carga, diz que
             justificativa: "mais rápido",
             demanda_id: "I-10",
             em: "2026-12-14T10:00:00.000Z",
+            conteudo: "x",
+            conteudo_anterior: "w",
           },
         ],
         pagina: 0,
