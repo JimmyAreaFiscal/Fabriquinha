@@ -2,11 +2,15 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 import { plataformaDoSistema } from "../src/shared/infra/plataforma/plataforma.ts";
 
 const diretoriosAbertos = new Set<string>();
+const apagarDiretorio = (dir: string) => {
+  rmSync(dir, { recursive: true, force: true });
+};
 process.on("exit", () => {
-  for (const dir of diretoriosAbertos) rmSync(dir, { recursive: true, force: true });
+  for (const dir of diretoriosAbertos) apagarDiretorio(dir);
 });
 
 const IDENTIDADE_DE_TESTE = ["user.name=Teste", "user.email=teste@exemplo.com"];
@@ -46,6 +50,9 @@ export function commitarArquivo(repo: string, arquivo: string, conteudo: string)
 export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], branchBase = "integracao") {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-repositorio-")));
   diretoriosAbertos.add(dir);
+  after(() => {
+    apagarDiretorio(dir);
+  });
   const bare = join(dir, "origin.git");
   const repo = join(dir, "repo");
   const raiz = join(dir, "raiz");
@@ -78,7 +85,7 @@ export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], bra
     },
     /** Apaga tudo o que o repositório criou, worktrees incluídas. */
     fechar: () => {
-      rmSync(dir, { recursive: true, force: true });
+      apagarDiretorio(dir);
     },
   };
 }
