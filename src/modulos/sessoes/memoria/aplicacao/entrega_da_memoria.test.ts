@@ -131,3 +131,18 @@ test("CA-8: as entradas pendentes vão em pendentes.md, listado no índice; as i
     ["pendentes.md"],
   );
 });
+
+test("CA-6: com modelo vazio, a memória sem arquivos recebe o memoria.md modelo; a memória com arquivos e a entrega normal não", () => {
+  const banco = bancoEmMemoria();
+  const pasta = novaPastaDaExecucao();
+  assert.deepEqual(entregarMemoriaDaPersona(banco, REVISAO, pasta), []);
+  const indice = entregarMemoriaDaPersona(banco, REVISAO, pasta, true);
+  assert.deepEqual(indice, [{ nome: "memoria.md", primeiraLinha: "# Memória da Revisão" }]);
+  const conteudo = readFileSync(join(pasta, "memoria", "memoria.md"), "utf8");
+  for (const secao of ["## Erros a evitar", "## Estratégias que funcionaram", "## Atalhos e eficiência"]) {
+    assert.ok(conteudo.includes(secao), secao);
+  }
+  criarArquivoDaMemoria(banco, REVISAO, "memoria.md", "# Memória da Revisão\n- [E1] regra", T);
+  entregarMemoriaDaPersona(banco, REVISAO, pasta, true);
+  assert.equal(readFileSync(join(pasta, "memoria", "memoria.md"), "utf8"), "# Memória da Revisão\n- [E1] regra");
+});

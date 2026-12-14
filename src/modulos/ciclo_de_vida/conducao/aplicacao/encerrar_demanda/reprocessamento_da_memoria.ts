@@ -38,7 +38,7 @@ async function executarAPersonaSobreAMemoria(
   const ticketId = existe(ticket.ticket_id, `${ticket.toString()} não é um ticket`, "use I-n.Tm, como I-206.T3");
   const preparar = ({ dir, sessao }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
     for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
-    entregarMemoriaDaPersona(banco, persona.id, dir);
+    entregarMemoriaDaPersona(banco, persona.id, dir, true);
     const ambiente = ambientes.ambienteDo();
     ambiente.abrigarProcesso(dir, sessao.id);
     return Promise.resolve({

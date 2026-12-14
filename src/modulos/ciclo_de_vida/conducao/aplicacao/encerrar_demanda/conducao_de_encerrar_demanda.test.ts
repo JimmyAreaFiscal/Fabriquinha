@@ -808,12 +808,12 @@ const execucoesDaPersona = (banco: DatabaseSync, persona_id: number) =>
     .flatMap((sessao) => sessao.execucoes)
     .filter((execucao) => execucao.persona_id === persona_id && !execucao.id.startsWith("e-atuou"));
 
-test("CA-9, CA-10 e CA-11: depois da integração, só a persona com pendentes reprocessa a memória, com o modelo dela, e a demanda conclui", async () => {
+test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reprocessa a memória, com o modelo dela, e a demanda conclui", async () => {
   const c = await cenario();
   personasAtuaramNaDemanda(c.banco, [DESENVOLVIMENTO, REVISAO]);
   entradasPendentesDaPersona(c.banco, DESENVOLVIMENTO, ["a", "b", "c"]);
   const piFalso = instalarPiFalso(temporario).roteirizar([
-    { escreve: { "memoria/testes.md": "# Testes\n- rode a fitness", "memoria/commits.md": "# Commits" } },
+    { escreve: { "memoria/memoria.md": "# Memória\n- [E1] rode a fitness" } },
   ]);
 
   await conduzir(c.banco);
@@ -828,29 +828,24 @@ test("CA-9, CA-10 e CA-11: depois da integração, só a persona com pendentes r
   assert.deepEqual(reprocessamento?.configuracao_agente, { modelo: persona?.modelo, effort: persona?.effort });
   assert.equal(reprocessamento.falha, false);
   assert.notEqual(reprocessamento.fim, null);
-  assert.deepEqual(execucoesDaPersona(c.banco, REVISAO), []);
-  assert.deepEqual(listarReprocessamentosDaPersona(c.banco, REVISAO), []);
+  assert.equal(execucoesDaPersona(c.banco, REVISAO).length, 1);
+  assert.equal(listarReprocessamentosDaPersona(c.banco, REVISAO).length, 1);
   const [prompt, ...outrosPrompts] = piFalso.prompts();
-  assert.deepEqual(outrosPrompts, []);
+  assert.equal(outrosPrompts.length, 1);
   assert.equal(prompt?.cwd, pastasDoProcesso(c.raiz, reprocessamento.id).dir);
   assert.match(prompt.prompt, new RegExp(`${persona?.prompt_base.slice(0, 20) ?? ""}[\\s\\S]*pendentes\\.md`));
   assert.deepEqual(
     listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo, conteudo }) => [arquivo, conteudo]),
-    [
-      ["commits.md", "# Commits"],
-      ["testes.md", "# Testes\n- rode a fitness"],
-    ],
+    [["memoria.md", "# Memória\n- [E1] rode a fitness"]],
   );
-  for (const arquivo of ["testes.md", "commits.md"]) {
-    const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, arquivo).at(-1);
-    assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
-  }
+  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
+  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
   assert.deepEqual(
     listarEntradasDaPersona(c.banco, DESENVOLVIMENTO).map((entrada) => entrada.reprocessamento_id),
     [1, 1, 1],
   );
   assert.equal(listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO)[0]?.execucao_id, reprocessamento.id);
-  assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 1);
+  assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 2);
 });
 
 test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como aplicar, e fica incorporado no reprocessamento da demanda", async () => {
@@ -865,7 +860,7 @@ test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como
     em,
   });
   const piFalso = instalarPiFalso(temporario).roteirizar([
-    { escreve: { "memoria/commits.md": "# Commits\n- mensagens no imperativo" } },
+    { escreve: { "memoria/memoria.md": "# Memória\n- [E1] mensagens no imperativo" } },
   ]);
 
   await conduzir(c.banco);
@@ -879,7 +874,7 @@ test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como
     ]),
     [["feedback", 1]],
   );
-  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "commits.md").at(-1);
+  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
   assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
 });
 
