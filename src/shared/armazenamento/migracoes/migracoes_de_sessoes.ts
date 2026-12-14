@@ -201,7 +201,7 @@ CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, 
  * os ids 4 a 8, que a alocação padrão das etapas usa. O banco que já tem a persona com o mesmo id e o mesmo nome fica como está.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DA_EQUIPE_PADRAO = 79;
+export const VERSAO_DA_EQUIPE_PADRAO = 80;
 
 const MIGRACAO_DA_EQUIPE_PADRAO = `
 INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort)
