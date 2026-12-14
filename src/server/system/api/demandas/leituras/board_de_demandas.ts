@@ -15,7 +15,7 @@ import { bloqueiosDaDemanda, predecessorasDasDemandas, predecessorasDe } from ".
 import { enderecosNaDemanda, prDoGateDaRodada } from "./demanda.ts";
 import { pendenciasDasDemandas, situacoesDoBanco, type SituacaoDaSessao } from "./pendencias.ts";
 import { lerPedidosDasMetricas } from "./pedidos_das_metricas.ts";
-import { custosDasDemandas } from "./custo_das_demandas.ts";
+import { conclusoesDasArquivadas, custosDasDemandas } from "./custo_das_demandas.ts";
 import { custosConhecidosDasDemandas } from "../../metricas/metricas_do_periodo.ts";
 
 /** Os tickets `em_execucao` da demanda, com a rodada quando têm e `pi_ativo` quando é o pi que roda. */
@@ -62,6 +62,11 @@ export function consultarBoardDeDemandas(
       pedidos,
       custosConhecidosDasDemandas(origemDasMetricas),
       agora,
+      conclusoesDasArquivadas(
+        cicloDeVida.andamentos({
+          demandas: pedidos.filter((pedido) => pedido.estado === "arquivada").map((pedido) => pedido.id),
+        }),
+      ),
     );
     const comPiAtivo = ticketsComPiAtivo(banco);
     const { demanda: cicloDaDemanda } = cicloDeVida.etapas();
