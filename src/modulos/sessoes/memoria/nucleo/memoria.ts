@@ -13,6 +13,17 @@ export const ConteudoDoArquivoDaMemoria = z.string().min(1, "o conteúdo do arqu
 
 const FORMATO_DO_NOME_DO_ARQUIVO = /^[a-z0-9-]+\.md$/;
 
+export const ARQUIVO_DA_MEMORIA = "memoria.md";
+
+/** O `memoria.md` de uma memória que ainda não tem conteúdo: o título da persona e as três seções vazias. */
+export const modeloVazioDaMemoria = (nomeDaPersona: string): string =>
+  [
+    `# Memória da ${nomeDaPersona}`,
+    "## Erros a evitar",
+    "## Estratégias que funcionaram",
+    "## Atalhos e eficiência",
+  ].join("\n\n") + "\n";
+
 /** Uma versão de um arquivo da memória; `conteudo` indefinido é o arquivo apagado nessa versão. */
 export interface VersaoDaMemoria {
   persona_id: number;

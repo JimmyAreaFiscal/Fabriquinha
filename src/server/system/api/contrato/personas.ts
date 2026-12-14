@@ -39,9 +39,6 @@ export type ListaDaMemoriaDaPersona = z.infer<typeof ListaDaMemoriaDaPersona>;
 export const HistoricoDoArquivoDaMemoria = z.array(VersaoDoArquivoDaMemoria);
 export type HistoricoDoArquivoDaMemoria = z.infer<typeof HistoricoDoArquivoDaMemoria>;
 
-/** `POST /api/personas/:id/memoria`: o corpo que cria o arquivo. */
-export const NovoArquivoDaMemoria = z.object({ arquivo: z.string(), conteudo: z.string() });
-
 /** `PUT /api/personas/:id/memoria/:arquivo`: o corpo que troca o conteúdo do arquivo. */
 export const EdicaoDoArquivoDaMemoria = z.object({ conteudo: z.string() });
 
