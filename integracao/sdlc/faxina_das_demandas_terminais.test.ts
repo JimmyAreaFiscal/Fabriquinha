@@ -28,7 +28,7 @@ import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 import { type Mensagem, montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
 import { emMarkdown } from "../../src/server/system/api/sessoes/markdown_da_conversa.ts";
 import { lerTextoTalvezComprimido } from "../../src/shared/infra/texto_comprimido.ts";
-import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../src/modulos/sessoes/chat/publico.ts";
+import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../src/modulos/sessoes/conversa/publico.ts";
 import { demandasDoCicloDeVida } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { createHash } from "node:crypto";
 

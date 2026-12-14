@@ -1,4 +1,3 @@
-// A API do subdomínio Chat: o que se transporta de uma sessão viva e quem assina cada sessão.
 export {
   atividadeDo,
   daPergunta,
@@ -12,3 +11,5 @@ export {
   type Situacao,
 } from "./nucleo/eventos_da_sessao.ts";
 export { OuvintesDasSessoes } from "./aplicacao/ouvintes_das_sessoes.ts";
+export { type Mensagem, perguntasRespondidasNaConversa, texto } from "./nucleo/conversa.ts";
+export { lerConversaDoArquivo } from "./infra/arquivo_da_conversa.ts";
