@@ -49,8 +49,7 @@ const temAgenteRodando = (container: ContainerEmUso): boolean => container.ticke
 function chipDoEstado(container: ContainerEmUso): string {
   if (temAgenteRodando(container)) return '<span class="pill pill-rodando">rodando</span>';
   if (container.estado === "alocado") return '<span class="pill pill-neutro">parado</span>';
-  const classeDoChip = container.estado === "sujo" ? "pill-aguarda" : "pill-neutro";
-  return `<span class="pill ${classeDoChip}">${container.estado}</span>`;
+  return `<span class="pill pill-aguarda">${container.estado}</span>`;
 }
 
 const nomeDaCaixa = ({ slot, id }: ContainerEmUso): string =>
