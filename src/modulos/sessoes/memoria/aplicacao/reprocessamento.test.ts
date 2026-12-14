@@ -1,7 +1,7 @@
 /**
- * O reprocessamento da memória no encerramento da demanda (CA-10 a CA-14): a diferença da pasta vira uma versão por
- * arquivo e incorpora as entradas numa transação; a persona sem pendentes não roda; a falha da execução e o nome
- * inválido não gravam versão nem incorporam entrada.
+ * O reprocessamento da memória no encerramento da demanda: a mudança no `memoria.md` vira uma versão e incorpora as
+ * entradas numa transação; toda persona que atuou roda, com ou sem pendentes; a falha da execução e o arquivo alheio
+ * não gravam versão nem incorporam entrada.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -12,7 +12,11 @@ import { after, test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { entregarMemoriaDaPersona } from "./entrega_da_memoria.ts";
-import { criarArquivoDaMemoria, lerHistoricoDoArquivoDaMemoria, listarMemoriaDaPersona } from "./memoria_da_persona.ts";
+import {
+  editarArquivoDaMemoria,
+  lerHistoricoDoArquivoDaMemoria,
+  listarMemoriaDaPersona,
+} from "./memoria_da_persona.ts";
 import { reprocessarMemoriasDaDemanda } from "./reprocessamento.ts";
 import {
   listarEntradasDaPersona,
@@ -46,7 +50,7 @@ const personaQueAltera =
   (persona) => {
     const pastaDaExecucao = mkdtempSync(join(tmpdir(), "reprocessamento-"));
     pastas.push(pastaDaExecucao);
-    entregarMemoriaDaPersona(banco, persona.id, pastaDaExecucao);
+    entregarMemoriaDaPersona(banco, persona.id, pastaDaExecucao, true);
     const pastaDaMemoria = join(pastaDaExecucao, "memoria");
     alterar(pastaDaMemoria);
     return Promise.resolve({ execucao_id: `E-${String(persona.id)}`, pastaDaMemoria });
@@ -58,7 +62,7 @@ const reprocessar = (banco: DatabaseSync, demanda_id: string, personasQueAtuaram
 const pendentesDa = (banco: DatabaseSync, personaId: number) =>
   listarEntradasDaPersona(banco, personaId).filter((entrada) => entrada.reprocessamento_id === undefined);
 
-const versoesDe = (banco: DatabaseSync, arquivo: string) =>
+const versoesDe = (banco: DatabaseSync, arquivo = "memoria.md") =>
   lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, arquivo).map(({ versao, conteudo, origem, referencia }) => ({
     versao,
     conteudo,
@@ -66,12 +70,8 @@ const versoesDe = (banco: DatabaseSync, arquivo: string) =>
     referencia,
   }));
 
-test("CA-10: grava uma versão por arquivo criado, alterado ou apagado, com a origem e a demanda, e incorpora as entradas", async () => {
+test("grava uma versão do memoria.md com a origem e a demanda, e incorpora as entradas", async () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "# Testes", ANTES);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "estilo.md", "# Estilo", ANTES);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "obsoleto.md", "# Velho", ANTES);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "pendentes.md", "# Meu", ANTES);
   for (const texto of ["a", "b", "c"]) registrarPendente(banco, DESENVOLVIMENTO, "I-7", texto);
 
   await reprocessar(
@@ -79,33 +79,18 @@ test("CA-10: grava uma versão por arquivo criado, alterado ou apagado, com a or
     "I-7",
     [DESENVOLVIMENTO],
     personaQueAltera(banco, (pasta) => {
-      writeFileSync(join(pasta, "testes.md"), "# Testes\n- rode a fitness");
-      writeFileSync(join(pasta, "commits.md"), "# Commits");
-      rmSync(join(pasta, "obsoleto.md"));
+      writeFileSync(join(pasta, "memoria.md"), "# Memória da Desenvolvimento\n- [E1] rode a fitness");
     }),
   );
 
-  assert.deepEqual(versoesDe(banco, "testes.md").at(-1), {
-    versao: 2,
-    conteudo: "# Testes\n- rode a fitness",
-    origem: "reprocessamento",
-    referencia: "I-7",
-  });
-  assert.deepEqual(versoesDe(banco, "commits.md"), [
-    { versao: 1, conteudo: "# Commits", origem: "reprocessamento", referencia: "I-7" },
+  assert.deepEqual(versoesDe(banco), [
+    {
+      versao: 1,
+      conteudo: "# Memória da Desenvolvimento\n- [E1] rode a fitness",
+      origem: "reprocessamento",
+      referencia: "I-7",
+    },
   ]);
-  assert.deepEqual(versoesDe(banco, "obsoleto.md").at(-1), {
-    versao: 2,
-    conteudo: undefined,
-    origem: "reprocessamento",
-    referencia: "I-7",
-  });
-  assert.equal(versoesDe(banco, "estilo.md").length, 1);
-  assert.equal(versoesDe(banco, "pendentes.md").length, 1);
-  assert.deepEqual(
-    listarMemoriaDaPersona(banco, DESENVOLVIMENTO).map(({ arquivo }) => arquivo),
-    ["commits.md", "estilo.md", "pendentes.md", "testes.md"],
-  );
   assert.deepEqual(pendentesDa(banco, DESENVOLVIMENTO), []);
   assert.deepEqual(
     listarEntradasDaPersona(banco, DESENVOLVIMENTO).map((entrada) => entrada.reprocessamento_id),
@@ -117,23 +102,87 @@ test("CA-10: grava uma versão por arquivo criado, alterado ou apagado, com a or
   banco.close();
 });
 
-test("CA-11: só roda a persona que atuou na demanda e tem entradas pendentes", async () => {
+test("CA-1: o modelo vazio entregue e deixado como está vira a primeira versão do memoria.md, com as três seções", async () => {
+  const banco = bancoEmMemoria();
+
+  await reprocessar(
+    banco,
+    "I-7",
+    [DESENVOLVIMENTO],
+    personaQueAltera(banco, () => undefined),
+  );
+
+  const arquivos = listarMemoriaDaPersona(banco, DESENVOLVIMENTO);
+  assert.deepEqual(
+    arquivos.map(({ arquivo }) => arquivo),
+    ["memoria.md"],
+  );
+  for (const trecho of [
+    "# Memória da Desenvolvimento",
+    "## Erros a evitar",
+    "## Estratégias que funcionaram",
+    "## Atalhos e eficiência",
+  ]) {
+    assert.ok(arquivos[0]?.conteudo.includes(trecho), trecho);
+  }
+  banco.close();
+});
+
+test("CA-2: a persona que atuou sem nenhuma entrada pendente também é reprocessada", async () => {
+  const banco = bancoEmMemoria();
+  const rodadas: number[] = [];
+  const revisaAMemoria = personaQueAltera(banco, (pasta) => {
+    writeFileSync(join(pasta, "memoria.md"), "# Memória da Revisão\n- [S1] regra");
+  });
+
+  await reprocessar(banco, "I-7", [REVISAO, REVISAO], (persona) => {
+    rodadas.push(persona.id);
+    return revisaAMemoria(persona);
+  });
+
+  assert.deepEqual(rodadas, [REVISAO]);
+  assert.deepEqual(
+    listarReprocessamentosDaPersona(banco, REVISAO).map(({ demanda_id, resultado }) => [demanda_id, resultado]),
+    [["I-7", "sucesso"]],
+  );
+  banco.close();
+});
+
+test("só roda a persona que atuou na demanda", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, 3, "I-7", "de quem não atuou");
   const rodadas: number[] = [];
 
-  await reprocessar(banco, "I-7", [REVISAO, REVISAO], (persona) => {
+  await reprocessar(banco, "I-7", [], (persona) => {
     rodadas.push(persona.id);
     return Promise.resolve({ falha: "não deveria rodar" });
   });
 
   assert.deepEqual(rodadas, []);
-  assert.deepEqual(listarReprocessamentosDaPersona(banco, REVISAO), []);
+  assert.deepEqual(listarReprocessamentosDaPersona(banco, 3), []);
   assert.equal(pendentesDa(banco, 3).length, 1);
   banco.close();
 });
 
-test("CA-12: a falha da execução registra o motivo, a demanda e a execução, e as entradas seguem pendentes", async () => {
+test("sem mudança no memoria.md é sucesso sem versão nova, e as entradas são incorporadas", async () => {
+  const banco = bancoEmMemoria();
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória da Desenvolvimento", ANTES);
+  registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+
+  await reprocessar(
+    banco,
+    "I-7",
+    [DESENVOLVIMENTO],
+    personaQueAltera(banco, () => undefined),
+  );
+
+  assert.equal(versoesDe(banco).length, 1);
+  assert.equal(listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO)[0]?.resultado, "sucesso");
+  assert.deepEqual(pendentesDa(banco, DESENVOLVIMENTO), []);
+  banco.close();
+});
+
+test("a falha da execução registra o motivo, a demanda e a execução, e as entradas seguem pendentes", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
@@ -156,12 +205,12 @@ test("CA-12: a falha da execução registra o motivo, a demanda e a execução, 
   banco.close();
 });
 
-test("CA-12: a execução que lança erro é falha sem execução, e a falha de uma persona não impede a outra", async () => {
+test("a execução que lança erro é falha sem execução, e a falha de uma persona não impede a outra", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
   registrarPendente(banco, REVISAO, "I-7", "b");
   const revisaAMemoria = personaQueAltera(banco, (pasta) => {
-    writeFileSync(join(pasta, "revisao.md"), "# Revisão");
+    writeFileSync(join(pasta, "memoria.md"), "# Revisão");
   });
 
   await reprocessar(banco, "I-7", [DESENVOLVIMENTO, REVISAO], (persona) =>
@@ -179,9 +228,9 @@ test("CA-12: a execução que lança erro é falha sem execução, e a falha de 
   banco.close();
 });
 
-test("CA-13: o nome de arquivo inválido falha o reprocessamento inteiro, sem versão e com as entradas pendentes", async () => {
+test("CA-4: o arquivo a mais na pasta falha o reprocessamento citando-o, sem versão e com as entradas pendentes", async () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "# Testes", ANTES);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória", ANTES);
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
   await reprocessar(
@@ -189,16 +238,37 @@ test("CA-13: o nome de arquivo inválido falha o reprocessamento inteiro, sem ve
     "I-7",
     [DESENVOLVIMENTO],
     personaQueAltera(banco, (pasta) => {
-      writeFileSync(join(pasta, "testes.md"), "# Testes alterado");
-      writeFileSync(join(pasta, "Notas Gerais.md"), "# Notas");
+      writeFileSync(join(pasta, "memoria.md"), "# Memória alterada");
+      writeFileSync(join(pasta, "testes.md"), "# Testes");
     }),
   );
 
   const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
   assert.equal(falha?.resultado, "falha");
-  assert.match(falha.motivo ?? "", /"Notas Gerais\.md"/);
+  assert.match(falha.motivo ?? "", /"testes\.md"/);
   assert.equal(falha.execucao_id, "E-1");
-  assert.equal(versoesDe(banco, "testes.md").length, 1);
+  assert.equal(versoesDe(banco).length, 1);
+  assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
+  banco.close();
+});
+
+test("o memoria.md apagado da pasta falha o reprocessamento, sem versão e com as entradas pendentes", async () => {
+  const banco = bancoEmMemoria();
+  registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
+
+  await reprocessar(
+    banco,
+    "I-7",
+    [DESENVOLVIMENTO],
+    personaQueAltera(banco, (pasta) => {
+      rmSync(join(pasta, "memoria.md"));
+    }),
+  );
+
+  const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
+  assert.equal(falha?.resultado, "falha");
+  assert.match(falha.motivo ?? "", /memoria\.md/);
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
   assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
   banco.close();
 });
@@ -222,13 +292,14 @@ test(
       "I-7",
       [DESENVOLVIMENTO],
       personaQueAltera(banco, (pasta) => {
-        symlinkSync(arquivoForaDaPasta, join(pasta, "vazado.md"));
+        rmSync(join(pasta, "memoria.md"));
+        symlinkSync(arquivoForaDaPasta, join(pasta, "memoria.md"));
       }),
     );
 
     const [falha] = listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO);
     assert.equal(falha?.resultado, "falha");
-    assert.match(falha.motivo ?? "", /"vazado\.md"/);
+    assert.match(falha.motivo ?? "", /memoria\.md/);
     assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
     assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
     banco.close();
@@ -260,7 +331,7 @@ test("a pasta da memória trocada por symlink para um diretório falha o reproce
   banco.close();
 });
 
-test("o arquivo vazio é recusado como o nome inválido: nada é gravado", async () => {
+test("o memoria.md vazio é recusado: nada é gravado", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
@@ -269,7 +340,7 @@ test("o arquivo vazio é recusado como o nome inválido: nada é gravado", async
     "I-7",
     [DESENVOLVIMENTO],
     personaQueAltera(banco, (pasta) => {
-      writeFileSync(join(pasta, "vazio.md"), "");
+      writeFileSync(join(pasta, "memoria.md"), "");
     }),
   );
 
@@ -279,7 +350,7 @@ test("o arquivo vazio é recusado como o nome inválido: nada é gravado", async
   banco.close();
 });
 
-test("CA-14: depois da falha, o reprocessamento da demanda seguinte incorpora as entradas das duas demandas", async () => {
+test("depois da falha, o reprocessamento da demanda seguinte incorpora as entradas das duas demandas", async () => {
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "da primeira");
   await reprocessar(banco, "I-7", [DESENVOLVIMENTO], () => Promise.resolve({ falha: "caiu" }));
@@ -290,7 +361,7 @@ test("CA-14: depois da falha, o reprocessamento da demanda seguinte incorpora as
     "I-8",
     [DESENVOLVIMENTO],
     personaQueAltera(banco, (pasta) => {
-      writeFileSync(join(pasta, "geral.md"), "# Geral");
+      writeFileSync(join(pasta, "memoria.md"), "# Geral");
     }),
   );
 
@@ -309,7 +380,7 @@ test("CA-14: depois da falha, o reprocessamento da demanda seguinte incorpora as
       ["I-8", "sucesso"],
     ],
   );
-  assert.deepEqual(versoesDe(banco, "geral.md"), [
+  assert.deepEqual(versoesDe(banco), [
     { versao: 1, conteudo: "# Geral", origem: "reprocessamento", referencia: "I-8" },
   ]);
   banco.close();

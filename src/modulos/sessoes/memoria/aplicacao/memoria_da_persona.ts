@@ -1,6 +1,6 @@
 /**
- * A memória da persona: criar, editar, apagar e reverter arquivos de tema, cada mudança uma versão nova, e ler os
- * arquivos atuais e o histórico. O instante das mudanças chega de quem pede, que é o dono do relógio.
+ * A memória da persona: editar e reverter o `memoria.md`, cada mudança uma versão nova, e ler os arquivos atuais e o
+ * histórico, inclusive o dos arquivos de tema antigos. O instante das mudanças chega de quem pede, que é o dono do relógio.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
@@ -12,6 +12,7 @@ import {
   listarVersoesDoArquivoDaMemoria,
 } from "../armazenamento/memoria.ts";
 import {
+  ARQUIVO_DA_MEMORIA,
   ConteudoDoArquivoDaMemoria,
   nomeValidoDoArquivoDaMemoria,
   versaoAtualDoArquivo,
@@ -23,6 +24,15 @@ import {
 function recusarPersonaInexistente(banco: DatabaseSync, personaId: number): void {
   if (buscarPersona(banco, personaId) === undefined) {
     throw new ErroDeInexistente(`não existe a persona ${String(personaId)}`, "liste as personas");
+  }
+}
+
+function recusarArquivoQueNaoEOMemoria(arquivo: string): void {
+  if (arquivo !== ARQUIVO_DA_MEMORIA) {
+    throw new ErroDeRegra(
+      `a memória só tem o ${ARQUIVO_DA_MEMORIA}, e não o ${arquivo}`,
+      `use o ${ARQUIVO_DA_MEMORIA}`,
+    );
   }
 }
 
@@ -43,35 +53,7 @@ function versaoAtivaDoArquivo(versoes: readonly VersaoDaMemoria[], arquivo: stri
   return atual;
 }
 
-/** Cria o arquivo `arquivo` com `conteudo`; recusa o nome fora do formato e o arquivo que já existe. */
-/** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
-export function criarArquivoDaMemoria(
-  banco: DatabaseSync,
-  personaId: number,
-  arquivo: string,
-  conteudo: unknown,
-  instante: string,
-): VersaoDaMemoria {
-  const texto = ConteudoDoArquivoDaMemoria.parse(conteudo);
-  return escrever(banco, () => {
-    const versoes = versoesDoArquivoDaPersona(banco, personaId, arquivo);
-    if (versaoAtualDoArquivo(versoes)?.conteudo !== undefined) {
-      throw new ErroDeRegra(
-        `o arquivo ${arquivo} já existe na memória da persona`,
-        "edite o arquivo em vez de criá-lo",
-      );
-    }
-    return inserirVersaoDaMemoria(banco, {
-      persona_id: personaId,
-      arquivo,
-      conteudo: texto,
-      origem: "usuario",
-      em: instante,
-    });
-  });
-}
-
-/** Troca o conteúdo do arquivo que existe, numa versão nova. */
+/** Troca o conteúdo do `memoria.md` numa versão nova; a primeira edição cria o arquivo. Outro arquivo é ErroDeRegra. */
 /** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
 export function editarArquivoDaMemoria(
   banco: DatabaseSync,
@@ -82,7 +64,8 @@ export function editarArquivoDaMemoria(
 ): VersaoDaMemoria {
   const texto = ConteudoDoArquivoDaMemoria.parse(conteudo);
   return escrever(banco, () => {
-    versaoAtivaDoArquivo(versoesDoArquivoDaPersona(banco, personaId, arquivo), arquivo);
+    recusarPersonaInexistente(banco, personaId);
+    recusarArquivoQueNaoEOMemoria(arquivo);
     return inserirVersaoDaMemoria(banco, {
       persona_id: personaId,
       arquivo,
@@ -93,21 +76,7 @@ export function editarArquivoDaMemoria(
   });
 }
 
-/** Apaga o arquivo que existe, gravando uma versão sem conteúdo; o histórico segue e a versão pode ser revertida. */
-/** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
-export function apagarArquivoDaMemoria(
-  banco: DatabaseSync,
-  personaId: number,
-  arquivo: string,
-  instante: string,
-): VersaoDaMemoria {
-  return escrever(banco, () => {
-    versaoAtivaDoArquivo(versoesDoArquivoDaPersona(banco, personaId, arquivo), arquivo);
-    return inserirVersaoDaMemoria(banco, { persona_id: personaId, arquivo, origem: "usuario", em: instante });
-  });
-}
-
-/** Grava uma versão nova com o conteúdo da `versao` pedida, de origem `reversao`; a versão inexistente é ErroDeInexistente. */
+/** Grava uma versão nova do `memoria.md` com o conteúdo da `versao` pedida, de origem `reversao`; a versão inexistente é ErroDeInexistente. */
 /** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
 export function reverterArquivoDaMemoria(
   banco: DatabaseSync,
@@ -117,6 +86,7 @@ export function reverterArquivoDaMemoria(
   instante: string,
 ): VersaoDaMemoria {
   return escrever(banco, () => {
+    recusarArquivoQueNaoEOMemoria(arquivo);
     const versoes = versoesDoArquivoDaPersona(banco, personaId, arquivo);
     const alvo = versaoExistenteDoArquivo(versoes, arquivo, versao);
     return inserirVersaoDaMemoria(banco, {

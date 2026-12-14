@@ -1,15 +1,15 @@
 /**
- * A memória da persona de ponta a ponta sobre o banco migrado: criar, editar, apagar e reverter com o histórico, e as
- * recusas de nome inválido, arquivo repetido ou inexistente, versão inexistente e persona inexistente.
+ * A memória da persona de ponta a ponta sobre o banco migrado: editar (a primeira edição cria) e reverter só o
+ * `memoria.md`, ler o histórico, inclusive o de arquivo de tema antigo, e as recusas de outro arquivo, versão
+ * inexistente e persona inexistente.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { inserirVersaoDaMemoria } from "../armazenamento/memoria.ts";
 import {
-  apagarArquivoDaMemoria,
-  criarArquivoDaMemoria,
   editarArquivoDaMemoria,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
@@ -21,7 +21,6 @@ const DESENVOLVIMENTO = 1;
 const T1 = "2026-10-01T12:00:00.000Z";
 const T2 = "2026-10-02T12:00:00.000Z";
 const T3 = "2026-10-03T12:00:00.000Z";
-const T4 = "2026-10-04T12:00:00.000Z";
 const bancoEmMemoria = (): DatabaseSync => {
   const banco = new DatabaseSync(":memory:");
   migrarBancoDaFabriquinha(banco);
@@ -34,120 +33,120 @@ const resumo = (v: { arquivo: string; versao: number; conteudo?: string | undefi
   v.origem,
 ];
 
-test("criar lista o arquivo na versão 1 com origem usuário, e editar acrescenta a versão 2 ao histórico", () => {
+test("a primeira edição cria o memoria.md na versão 1 com origem usuário, e a segunda acrescenta a versão 2", () => {
   const banco = bancoEmMemoria();
   assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "# Testes\n- uma regra", T1);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória\n- uma regra", T1);
   assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO).map(resumo), [
-    ["testes.md", 1, "# Testes\n- uma regra", "usuario"],
+    ["memoria.md", 1, "# Memória\n- uma regra", "usuario"],
   ]);
 
-  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "# Testes\n- outra regra", T2);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória\n- outra regra", T2);
 
   assert.deepEqual(
-    lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md").map((v) => [...resumo(v), v.em]),
+    lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").map((v) => [...resumo(v), v.em]),
     [
-      ["testes.md", 1, "# Testes\n- uma regra", "usuario", T1],
-      ["testes.md", 2, "# Testes\n- outra regra", "usuario", T2],
+      ["memoria.md", 1, "# Memória\n- uma regra", "usuario", T1],
+      ["memoria.md", 2, "# Memória\n- outra regra", "usuario", T2],
     ],
   );
-  assert.equal(lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md").conteudo, "# Testes\n- outra regra");
+  assert.equal(lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").conteudo, "# Memória\n- outra regra");
   banco.close();
 });
 
-test("apagar grava a versão 3 sem conteúdo, tira o arquivo da lista e mantém o histórico", () => {
+test("reverter para a versão 1 grava a versão 3 com o conteúdo antigo e origem reversão", () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
-  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "b", T2);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "a", T1);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "b", T2);
 
-  apagarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", T3);
-
-  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
-  assert.deepEqual(
-    lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md").map((v) => v.versao),
-    [1, 2, 3],
-  );
-  assert.throws(() => lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md"), ErroDeInexistente);
-  assert.throws(() => apagarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", T4), ErroDeInexistente);
-  assert.throws(() => editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "c", T4), ErroDeInexistente);
-  banco.close();
-});
-
-test("criar de novo o arquivo apagado grava a versão seguinte, e criar o que existe é recusado", () => {
-  const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
-  assert.throws(() => criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "b", T2), ErroDeRegra);
-  apagarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", T2);
-  assert.equal(criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "c", T3).versao, 3);
-  banco.close();
-});
-
-test("reverter para a versão 1 grava a versão 4 com o conteúdo antigo e origem reversão", () => {
-  const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
-  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "b", T2);
-  apagarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", T3);
-
-  const revertida = reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", 1, T4);
+  const revertida = reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", 1, T3);
 
   assert.deepEqual(
     [revertida.versao, revertida.conteudo, revertida.origem, revertida.referencia],
-    [4, "a", "reversao", "1"],
+    [3, "a", "reversao", "1"],
   );
-  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO).map(resumo), [["testes.md", 4, "a", "reversao"]]);
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO).map(resumo), [["memoria.md", 3, "a", "reversao"]]);
   banco.close();
 });
 
 test("reverter para a versão que não existe é 404 citando a versão, e nada é gravado", () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
-  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "b", T2);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "a", T1);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "b", T2);
   assert.throws(
-    () => reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", 9, T3),
+    () => reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", 9, T3),
     (erro) => erro instanceof ErroDeInexistente && erro.message.includes("versão 9"),
   );
-  assert.equal(lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md").length, 2);
+  assert.equal(lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").length, 2);
   banco.close();
 });
 
-test("o nome fora de [a-z0-9-]+.md é recusado e nada é gravado", () => {
+test("editar ou reverter outro arquivo é recusado e nada é gravado", () => {
   const banco = bancoEmMemoria();
-  for (const nome of ["../segredo.md", "notas.txt"]) {
+  for (const nome of ["testes.md", "../segredo.md"]) {
     assert.throws(
-      () => criarArquivoDaMemoria(banco, DESENVOLVIMENTO, nome, "x", T1),
-      (erro) => erro instanceof ErroDeRegra && erro.message.includes(nome) && erro.message.includes("[a-z0-9-]+.md"),
+      () => editarArquivoDaMemoria(banco, DESENVOLVIMENTO, nome, "x", T1),
+      (erro) => erro instanceof ErroDeRegra && erro.message.includes("só tem o memoria.md"),
     );
+    assert.throws(() => reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, nome, 1, T1), ErroDeRegra);
   }
   assert.equal(banco.prepare("SELECT COUNT(*) AS n FROM versao_memoria_persona").get()?.n, 0);
   banco.close();
 });
 
+test("o histórico de um arquivo de tema antigo continua legível, apagamento inclusive", () => {
+  const banco = bancoEmMemoria();
+  const tema = { persona_id: DESENVOLVIMENTO, arquivo: "testes.md", origem: "usuario", em: T1 } as const;
+  inserirVersaoDaMemoria(banco, { ...tema, conteudo: "a" });
+  inserirVersaoDaMemoria(banco, tema);
+  assert.deepEqual(
+    lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md").map((v) => [v.versao, v.conteudo]),
+    [
+      [1, "a"],
+      [2, undefined],
+    ],
+  );
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+  assert.throws(() => lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md"), ErroDeInexistente);
+  banco.close();
+});
+
+test("editar de novo o memoria.md apagado grava a versão seguinte", () => {
+  const banco = bancoEmMemoria();
+  const memoria = { persona_id: DESENVOLVIMENTO, arquivo: "memoria.md", origem: "usuario", em: T1 } as const;
+  inserirVersaoDaMemoria(banco, { ...memoria, conteudo: "a" });
+  inserirVersaoDaMemoria(banco, memoria);
+  assert.equal(editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "c", T2).versao, 3);
+  banco.close();
+});
+
+test("reverter para a versão apagada do memoria.md apaga de novo", () => {
+  const banco = bancoEmMemoria();
+  const memoria = { persona_id: DESENVOLVIMENTO, arquivo: "memoria.md", origem: "usuario", em: T1 } as const;
+  inserirVersaoDaMemoria(banco, { ...memoria, conteudo: "a" });
+  inserirVersaoDaMemoria(banco, memoria);
+  inserirVersaoDaMemoria(banco, { ...memoria, conteudo: "c" });
+
+  const revertida = reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", 2, T2);
+
+  assert.deepEqual([revertida.versao, revertida.conteudo, revertida.origem], [4, undefined, "reversao"]);
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+  banco.close();
+});
+
 test("a persona inexistente, o conteúdo vazio e o histórico de arquivo que nunca existiu são recusados", () => {
   const banco = bancoEmMemoria();
-  assert.throws(() => criarArquivoDaMemoria(banco, 99, "testes.md", "x", T1), ErroDeInexistente);
+  assert.throws(() => editarArquivoDaMemoria(banco, 99, "memoria.md", "x", T1), ErroDeInexistente);
   assert.throws(() => listarMemoriaDaPersona(banco, 99), ErroDeInexistente);
-  assert.throws(() => criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "", T1));
-  assert.throws(() => lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md"), ErroDeInexistente);
+  assert.throws(() => editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "", T1));
+  assert.throws(() => lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md"), ErroDeInexistente);
+  assert.throws(() => lerHistoricoDoArquivoDaMemoria(banco, DESENVOLVIMENTO, "notas.txt"), ErroDeRegra);
   banco.close();
 });
 
 test("a memória de uma persona não aparece na de outra", () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "a", T1);
   assert.deepEqual(listarMemoriaDaPersona(banco, 2), []);
-  banco.close();
-});
-
-test("reverter para a versão apagada apaga de novo, e editar arquivo que nunca existiu é recusado", () => {
-  const banco = bancoEmMemoria();
-  assert.throws(() => editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "x", T1), ErroDeInexistente);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "a", T1);
-  apagarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", T2);
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", "b", T3);
-
-  const revertida = reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "testes.md", 2, T4);
-
-  assert.deepEqual([revertida.versao, revertida.conteudo, revertida.origem], [4, undefined, "reversao"]);
-  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
   banco.close();
 });
