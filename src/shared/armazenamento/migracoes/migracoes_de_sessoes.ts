@@ -201,7 +201,7 @@ CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, 
  * anteriores ficam preservadas.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA = 79;
+export const VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA = 80;
 
 const MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA = `
 INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, referencia, em)

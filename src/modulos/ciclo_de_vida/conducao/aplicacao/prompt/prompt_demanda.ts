@@ -52,6 +52,23 @@ const secaoDosLogsDaPrimeiraExecucao = (caminhos: readonly string[]): string[] =
         ),
       ];
 
+const listaDeSkills = (skills: readonly { nome: string; descricao: string }[]): string =>
+  skills.map((s) => `- \`${s.nome}\`: ${s.descricao.replaceAll(/\s+/g, " ").trim()}`).join("\n");
+
+function textoDasSkills(skills: readonly { nome: string; descricao: string }[]): string {
+  const daEvidencia = skills.filter((s) => s.nome.startsWith("artefato-"));
+  const daSituacao = skills.filter((s) => !s.nome.startsWith("artefato-"));
+  return [
+    "Skills carregadas nesta execução.",
+    daEvidencia.length > 0 ? `Leia estas antes de produzir a evidência:\n\n${listaDeSkills(daEvidencia)}` : "",
+    daSituacao.length > 0
+      ? `Leia estas quando a situação descrita na skill aparecer:\n\n${listaDeSkills(daSituacao)}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoPrompt): string {
   const { ag, ticket, retomada, skills, logsDaDevolucao = [] } = c;
   const { demanda } = ag;
@@ -154,15 +171,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
           : "A Fabriquinha não produz evidência nesta etapa.",
       ].join("\n\n"),
     ),
-    ...(skills.length > 0
-      ? [
-          secao(
-            "Skills",
-            "Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:\n\n" +
-              skills.map((s) => `- \`${s.nome}\`: ${s.descricao.replaceAll(/\s+/g, " ").trim()}`).join("\n"),
-          ),
-        ]
-      : []),
+    ...(skills.length > 0 ? [secao("Skills", textoDasSkills(skills))] : []),
   ];
   return partes.join("\n");
 }
