@@ -15,6 +15,7 @@ import {
   VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
+  VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
   VERSAO_DAS_ENTRADAS_DA_MEMORIA,
   VERSAO_DO_FEEDBACK_NA_MEMORIA,
   VERSAO_DAS_PERSONAS,
@@ -79,6 +80,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DAS_ENTRADAS_DA_MEMORIA,
       VERSAO_DA_IMAGEM_DA_CONVERSA,
       VERSAO_DO_FEEDBACK_NA_MEMORIA,
+      VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
     ],
   );
   banco.close();
@@ -282,6 +284,71 @@ test("a migração do feedback preserva as entradas e passa a aceitar o feedback
     banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'entrada_memoria_da_persona'").get()?.n,
     1,
   );
+  banco.close();
+});
+
+test("a migração do arquivo único apaga os arquivos de tema, com origem usuario, e preserva o histórico e o memoria.md", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_FEEDBACK_NA_MEMORIA);
+  const T = "2026-10-01T12:00:00.000Z";
+  const temasDaDesenvolvimento = ["a", "b", "c", "d", "e", "f"].map((tema) => `${tema}.md`);
+  const temasDaRevisao = ["g", "h", "i", "j"].map((tema) => `${tema}.md`);
+  const gravar = (persona: number, arquivo: string, versao: number, conteudo: string | null) =>
+    banco
+      .prepare("INSERT INTO versao_memoria_persona VALUES (?, ?, ?, ?, 'agente', NULL, ?)")
+      .run(persona, arquivo, versao, conteudo, T);
+  for (const arquivo of temasDaDesenvolvimento) {
+    gravar(1, arquivo, 1, "# v1");
+    gravar(1, arquivo, 2, "# v2");
+  }
+  for (const arquivo of temasDaRevisao) gravar(2, arquivo, 1, "# v1");
+  gravar(2, "removido.md", 1, "# v1");
+  gravar(2, "removido.md", 2, null);
+  gravar(1, "memoria.md", 1, "# Memória");
+  const versoes = () =>
+    banco
+      .prepare("SELECT persona_id, arquivo, versao, conteudo, origem FROM versao_memoria_persona ORDER BY 1, 2, 3")
+      .all()
+      .map((linha) => ({ ...linha }));
+  const antes = versoes();
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA);
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA);
+
+  const depois = versoes();
+  const novas = depois.filter(
+    (linha) =>
+      !antes.some(
+        (antiga) =>
+          antiga.persona_id === linha.persona_id && antiga.arquivo === linha.arquivo && antiga.versao === linha.versao,
+      ),
+  );
+  assert.equal(novas.length, 10);
+  assert.ok(novas.every((linha) => linha.conteudo === null && linha.origem === "usuario"));
+  assert.deepEqual(
+    novas.map((linha) => [linha.persona_id, linha.arquivo, linha.versao]).sort(),
+    [
+      ...temasDaDesenvolvimento.map((arquivo) => [1, arquivo, 3]),
+      ...temasDaRevisao.map((arquivo) => [2, arquivo, 2]),
+    ].sort(),
+  );
+  assert.deepEqual(
+    depois.filter((linha) =>
+      antes.some(
+        (antiga) =>
+          antiga.persona_id === linha.persona_id && antiga.arquivo === linha.arquivo && antiga.versao === linha.versao,
+      ),
+    ),
+    antes,
+  );
+  const memoriaAtual = banco
+    .prepare(
+      `SELECT arquivo FROM versao_memoria_persona AS v
+       WHERE conteudo IS NOT NULL AND versao = (SELECT max(versao) FROM versao_memoria_persona WHERE persona_id = v.persona_id AND arquivo = v.arquivo)`,
+    )
+    .all()
+    .map((linha) => linha.arquivo);
+  assert.deepEqual(memoriaAtual, ["memoria.md"]);
   banco.close();
 });
 
