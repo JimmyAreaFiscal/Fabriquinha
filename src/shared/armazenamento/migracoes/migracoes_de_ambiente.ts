@@ -1,9 +1,9 @@
-// A migração do slot, de Ambiente (CONCEITOS.md §7): o container ganha o número do slot, que o nomeia no docker
-// (`fabriquinha-slot-<n>`). É nulo nas linhas que já existem, que a reconciliação da subida elimina, e único entre os
-// que não foram eliminados, então o número de um eliminado volta a servir.
-
-/** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
-/** @testes o teste da migração monta o banco na versão anterior a ela */
+/**
+ * A migração do slot, de Ambiente (CONCEITOS.md §7): o container ganha o número do slot, que o nomeia no docker
+ * (`fabriquinha-slot-<n>`). É nulo nas linhas que já existem, que a reconciliação da subida elimina, e único entre os
+ * que não foram eliminados, então o número de um eliminado volta a servir.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
 export const VERSAO_DO_SLOT_DO_AMBIENTE = 57;
 
 /** @testes o teste da instância monta o banco na versão anterior a ela */
@@ -29,6 +29,39 @@ INSERT INTO instancia_da_fabriquinha (id, nome) VALUES (1, 'fab-' || lower(hex(r
 /** A instalação do harness (o pi do host) com que o container foi criado; nula nas linhas que existem, que contam como instalação diferente. */
 const MIGRACAO_DA_INSTALACAO_DO_HARNESS = "ALTER TABLE ambiente ADD COLUMN instalacao_do_harness TEXT;";
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE = 79;
+
+/**
+ * A migração que tira o estado `livre` do Ambiente e as configurações do conjunto que só serviam ao reaproveitamento:
+ * o `livre` que ainda existir vira `sujo`, para a gestão eliminá-lo, e a capacidade do conjunto fica.
+ */
+const MIGRACAO_DA_REMOCAO_DO_ESTADO_LIVRE = `
+ALTER TABLE configuracao_ambiente DROP COLUMN conjunto;
+ALTER TABLE configuracao_ambiente DROP COLUMN minimo_do_conjunto;
+ALTER TABLE configuracao_ambiente DROP COLUMN ociosidade_para_eliminar_min;
+CREATE TABLE ambiente_nova (
+    id                    TEXT PRIMARY KEY CHECK (length(id) > 0),
+    container_id          TEXT NOT NULL UNIQUE CHECK (length(container_id) > 0),
+    imagem                TEXT NOT NULL CHECK (length(imagem) > 0),
+    estado                TEXT NOT NULL CHECK (estado IN ('alocado','sujo','eliminado')),
+    alocado_para          TEXT CHECK (alocado_para IS NULL OR length(alocado_para) > 0),
+    criado_em             TEXT NOT NULL,
+    liberado_em           TEXT,
+    slot                  INTEGER CHECK (slot IS NULL OR (typeof(slot) = 'integer' AND slot >= 1)),
+    instalacao_do_harness TEXT,
+    CHECK ((estado = 'alocado') = (alocado_para IS NOT NULL))
+  );
+INSERT INTO ambiente_nova (id, container_id, imagem, estado, alocado_para, criado_em, liberado_em, slot, instalacao_do_harness)
+  SELECT id, container_id, imagem, CASE estado WHEN 'livre' THEN 'sujo' ELSE estado END, alocado_para, criado_em, liberado_em, slot, instalacao_do_harness
+  FROM ambiente ORDER BY rowid;
+DROP TABLE ambiente;
+ALTER TABLE ambiente_nova RENAME TO ambiente;
+CREATE UNIQUE INDEX ux_ambiente_alocado_para ON ambiente(alocado_para) WHERE estado = 'alocado';
+CREATE INDEX ix_ambiente_imagem_estado ON ambiente(imagem, estado);
+CREATE UNIQUE INDEX ux_ambiente_slot ON ambiente(slot) WHERE estado <> 'eliminado';
+`;
+
 /** As migrações de Ambiente, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_AMBIENTE = {
   dominio: "ambiente",
@@ -36,5 +69,6 @@ export const MIGRACOES_DE_AMBIENTE = {
     { versao: VERSAO_DO_SLOT_DO_AMBIENTE, migracao: MIGRACAO_DO_SLOT_DO_AMBIENTE },
     { versao: VERSAO_DA_INSTANCIA, migracao: MIGRACAO_DA_INSTANCIA },
     { versao: VERSAO_DA_INSTALACAO_DO_HARNESS, migracao: MIGRACAO_DA_INSTALACAO_DO_HARNESS },
+    { versao: VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE, migracao: MIGRACAO_DA_REMOCAO_DO_ESTADO_LIVRE },
   ],
 };

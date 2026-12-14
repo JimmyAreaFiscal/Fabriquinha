@@ -14,7 +14,7 @@ import { expect, fotografar, projeto, test } from "../apoio.ts";
 /** A imagem como o serviço a nomeia: a tag é o hash inteiro do contexto, longa o bastante para esticar a página. */
 const IMAGEM_DO_SANDBOX = `fabriquinha/loja:${"6564fb5059c9ecead213e4a502ce546b".repeat(2)}`;
 
-test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contra o limite, a sessão ativa e a demanda, a do livre vem vazia, e a imagem sai uma vez no topo (CA-1, CA-3)", async ({
+test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contra o limite, a sessão ativa e a demanda, a do sujo vem sem demanda, e a imagem sai uma vez no topo (CA-1, CA-3)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -25,7 +25,7 @@ test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contr
     rotulos: { "fabriquinha.ambiente": "amb-1" },
     uso: { cpu: "37.50%", memoria: "300.4MiB / 2GiB" },
   });
-  const livre = dockerFalso.semearContainer({
+  const sujo = dockerFalso.semearContainer({
     imagem: IMAGEM_DO_SANDBOX,
     rotulos: { "fabriquinha.ambiente": "amb-2" },
     uso: { cpu: "0.00%", memoria: "12MiB / 2GiB" },
@@ -40,7 +40,7 @@ test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contr
   );
   for (const [id, container_id, slot, alocado_para] of [
     ["amb-1", ocupado.id, 1, "I-12.R1"],
-    ["amb-2", livre.id, 2, "I-7"],
+    ["amb-2", sujo.id, 2, "I-7"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
@@ -50,7 +50,7 @@ test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contr
       alocado_para,
       criado_em: "2026-11-09T12:00:00.000Z",
     });
-  liberarAmbiente(banco, "amb-2", "livre", "2026-11-09T13:00:00.000Z");
+  liberarAmbiente(banco, "amb-2", "sujo", "2026-11-09T13:00:00.000Z");
   salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "container" }));
   banco.exec(`
     INSERT INTO trabalho_agentico VALUES ('s-i12-t3', 'I-12', 3, 'autonomo', 'c1');
@@ -88,14 +88,14 @@ test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contr
   );
   await expect(demandaDoOcupado).toHaveAttribute("href", "/demandas/I-12");
 
-  const caixaDoLivre = pagina.locator('article[data-container="amb-2"]');
-  await expect(caixaDoLivre.locator("h2")).toHaveText("Slot 2");
-  await expect(caixaDoLivre.locator(".pill")).toHaveText("livre");
-  await expect(caixaDoLivre.locator(".recurso")).toHaveText([
+  const caixaDoSujo = pagina.locator('article[data-container="amb-2"]');
+  await expect(caixaDoSujo.locator("h2")).toHaveText("Slot 2");
+  await expect(caixaDoSujo.locator(".pill")).toHaveText("sujo");
+  await expect(caixaDoSujo.locator(".recurso")).toHaveText([
     "CPU0,0de 2 CPUs0% do limite",
     "Memória12MB de 2 GB1% do limite",
   ]);
-  await expect(caixaDoLivre.locator(".rodape-do-slot")).toHaveText("Nenhuma demanda");
+  await expect(caixaDoSujo.locator(".rodape-do-slot")).toHaveText("Nenhuma demanda");
 
   const botaoDoTema = pagina.getByRole("button", { name: "Alternar tema claro e escuro" });
   for (const tema of ["escuro", "claro"]) {
