@@ -833,9 +833,15 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   assert.equal(outrosPrompts.length, 1);
   assert.equal(prompt?.cwd, pastasDoProcesso(c.raiz, reprocessamento.id).dir);
   assert.match(prompt.prompt, new RegExp(`${persona?.prompt_base.slice(0, 20) ?? ""}[\\s\\S]*pendentes\\.md`));
-  assert.match(prompt.prompt, /item a item[\s\S]*Nunca reescreva[\s\S]*\[E\|S\|A n\][\s\S]*Ajudou[\s\S]*Atrapalhou/);
+  assert.match(prompt.prompt, /pendentes\.md/);
   assert.match(prompt.prompt, /demanda\.md/);
-  assert.doesNotMatch(prompt.prompt, /crie|criar/i);
+  assert.match(prompt.prompt, /memoria\.md. atual, inteiro:\n\n# Memória/);
+  assert.match(prompt.prompt, /`lembrar --situacao[\s\S]*`refletir --fato[\s\S]*`aprender --aprendizado/);
+  assert.match(prompt.prompt, /deu certo e o que deu errado[\s\S]*feedback do usuário[\s\S]*consumo de tokens/);
+  assert.match(prompt.prompt, /Ignore as chamadas de ferramenta bem-sucedidas/);
+  assert.match(prompt.prompt, /\[E\|S\|A n\] Regra\. Porquê: … Origem: I-x`, sem contadores/);
+  assert.match(prompt.prompt, /Antes de remover um item[\s\S]*`refletir`[\s\S]*`aprender`/);
+  assert.doesNotMatch(prompt.prompt, /Ajudou|Atrapalhou/);
   const demandaMd = readFileSync(join(pastasDoProcesso(c.raiz, reprocessamento.id).dir, "demanda.md"), "utf8");
   assert.match(demandaMd, /^# Demanda I-206/);
   assert.match(demandaMd, /### I-206\.T3[\s\S]*- e-atuou-1: 0 s/);
