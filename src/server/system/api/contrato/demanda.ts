@@ -63,9 +63,17 @@ const PrDaRodada = z.object({ id: z.string(), url: z.string() });
 export const PiAtivo = z.literal(true);
 const Predecessora = z.object({ demanda_id: z.string(), estado: EstadoDemanda });
 
-/** Quando a demanda chega ao próximo gate humano (`gate`, quanto falta e o horário estimado) ou por que está sem previsão. */
+/**
+ * Quando a demanda chega ao próximo gate humano (`gate`, quanto falta e o horário estimado) ou por que está sem previsão;
+ * a demanda bloqueada traz também `inicia_em`, e a chegada ao gate conta a partir dele.
+ */
 export const PrevisaoAteOGate = z.union([
-  z.object({ gate: z.string(), restante_ms: z.number().nonnegative(), chega_em: Instante }),
+  z.object({
+    gate: z.string(),
+    restante_ms: z.number().nonnegative(),
+    chega_em: Instante,
+    inicia_em: Instante.optional(),
+  }),
   z.object({ sem_previsao: z.string() }),
 ]);
 export type PrevisaoAteOGate = z.infer<typeof PrevisaoAteOGate>;
