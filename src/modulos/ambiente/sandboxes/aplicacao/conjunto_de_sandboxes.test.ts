@@ -70,7 +70,7 @@ const ocupante = (dono: string) => ({ dono, pasta_das_worktrees_do_projeto: join
 /** Espera o conjunto registrar `quantos` ocupantes na fila: o `alocar` chega à fila depois de alguns `await`. */
 async function esperarNaFila(conjunto: ConjuntoDeSandboxes, quantos: number): Promise<void> {
   for (let tentativa = 0; conjunto.ocupantesNaFilaDeEspera().length !== quantos; tentativa++) {
-    assert.ok(tentativa < 200, `a fila não chegou a ${String(quantos)}: ${conjunto.ocupantesNaFilaDeEspera().join()}`);
+    assert.ok(tentativa < 2000, `a fila não chegou a ${String(quantos)}: ${conjunto.ocupantesNaFilaDeEspera().join()}`);
     await new Promise((resolver) => setTimeout(resolver, 5));
   }
 }

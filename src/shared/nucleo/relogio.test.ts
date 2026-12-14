@@ -1,10 +1,11 @@
-// O relógio e a conta de calendário. O fuso é fixado antes de qualquer data, para o teste não depender da máquina.
-process.env.TZ = "America/Sao_Paulo"; // UTC−3, sem horário de verão desde 2019
+/** O relógio e a conta de calendário. O fuso é fixado antes de qualquer data, para o teste não depender da máquina. */
+process.env.TZ = "America/Sao_Paulo";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   comoInstante,
+  estaNaJanelaDaConsolidacao,
   inicioDoMes,
   instanteAntes,
   instanteDepois,
@@ -53,4 +54,13 @@ test("instanteDepois adianta o instante em milissegundos", () => {
 
 test("comoInstante normaliza a data com fuso para UTC", () => {
   assert.equal(comoInstante("2026-05-01T09:00:00-03:00"), "2026-05-01T12:00:00.000Z");
+});
+
+test("estaNaJanelaDaConsolidacao: vale de 21h00 a 23h59 em Brasília, e não do fuso do servidor", () => {
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-02T00:00:00.000Z"), true);
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-02T00:30:00.000Z"), true);
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-02T02:59:59.000Z"), true);
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-02T03:00:00.000Z"), false);
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-02T23:59:00.000Z"), false);
+  assert.equal(estaNaJanelaDaConsolidacao("2026-10-01T23:59:00.000Z"), false);
 });
