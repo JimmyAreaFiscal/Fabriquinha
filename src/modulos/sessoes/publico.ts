@@ -78,3 +78,21 @@ export type {
   RespostaAutomatica,
   Situacao,
 } from "./chat/publico.ts";
+export {
+  criarSkillDeConteudo,
+  entregarSkillsDaExecucao,
+  exigirSkillInstalada,
+  extrairSkillDoGit,
+  instalarSkillDaPasta,
+  instalarSkillDoGit,
+  lerDescricaoDaSkillDoGitEmCache,
+  lerSkillDaPasta,
+  lerSkillInstalada,
+  lerSkillsEmbutidas,
+  listarCatalogo,
+  listarSkillsDaExecucao,
+  listarVersoesDoConteudo,
+  salvarConteudoDaSkill,
+  type Skill,
+  type SkillEmbutida,
+} from "./skills/publico.ts";

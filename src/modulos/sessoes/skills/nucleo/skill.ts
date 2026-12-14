@@ -7,7 +7,6 @@ type OrigemDaSkill =
   | { tipo: "pasta"; caminho: string }
   | { tipo: "conteudo" };
 
-/** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export interface Skill {
   nome: string;
   descricao: string;
@@ -30,7 +29,6 @@ function valorDoCabecalho(cabecalho: string, chave: "name" | "description"): str
 }
 
 /** O `name` e a `description` do cabeçalho do `SKILL.md`; sem um dos dois, ErroDeRegra com "SKILL.md sem name" ou "SKILL.md sem description"; `name` fora de minúsculas, dígitos e hífens (até 64 caracteres) vira "SKILL.md com name inválido: <name>". */
-/** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function lerCabecalhoDoSkillMd(conteudo: string): CabecalhoDoSkillMd {
   const cabecalho = CABECALHO_DO_SKILL_MD.exec(conteudo)?.[1] ?? "";
   const name = valorDoCabecalho(cabecalho, "name");
@@ -44,7 +42,7 @@ export function lerCabecalhoDoSkillMd(conteudo: string): CabecalhoDoSkillMd {
 }
 
 /** Como a origem aparece no motivo de uma falha: a URL do Git, o caminho da pasta ou o nome do tipo. */
-/** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
+/** @testes Auxiliar exercitado isoladamente em skill.test.ts. */
 export function descreverOrigemDaSkill(origem: OrigemDaSkill): string {
   if (origem.tipo === "git") return origem.url;
   if (origem.tipo === "pasta") return origem.caminho;
@@ -52,7 +50,6 @@ export function descreverOrigemDaSkill(origem: OrigemDaSkill): string {
 }
 
 /** A origem da skill não pôde ser lida (Git ou pasta inacessível, `SKILL.md` inválido): a execução falha como infraestrutura, sem lançar o pi. */
-/** @testes o catálogo e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export class ErroDeSkillInacessivel extends ErroDeOrigemDeSkillInacessivel {
   override name = "ErroDeSkillInacessivel";
   readonly nomeDaSkill: string;

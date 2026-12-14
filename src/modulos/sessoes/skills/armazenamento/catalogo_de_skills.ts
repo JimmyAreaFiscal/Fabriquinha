@@ -6,9 +6,7 @@ import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
-import type { EtapaTicket } from "../../etapas/publico.ts";
 import { lerSkillDaPasta, type SkillLidaDaPasta } from "../infra/origem_pasta.ts";
-import { exigirSkillRetiravelDaEtapa } from "../nucleo/atribuicao_por_etapa.ts";
 import { lerCabecalhoDoSkillMd, type Skill } from "../nucleo/skill.ts";
 
 type TipoDeOrigem = Skill["origem"]["tipo"];
@@ -16,8 +14,7 @@ type TipoDeOrigemInstalada = Exclude<TipoDeOrigem, "embutida">;
 type OrigemGit = Extract<Skill["origem"], { tipo: "git" }>;
 type OrigemPasta = Extract<Skill["origem"], { tipo: "pasta" }>;
 
-/** A skill do `pacote-pi/skills`: o nome e a descrição do `SKILL.md` e o SHA-256 da pasta inteira. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
+/** @testes A skill do pacote exposta pelo catálogo só é inspecionada nos testes. */
 export type SkillEmbutida = SkillLidaDaPasta;
 
 /**
@@ -50,13 +47,6 @@ interface SkillDaExecucao {
   versao: string;
 }
 
-/** As skills de uma etapa que o padrão global e o ajuste de um projeto acrescentam ou retiram. */
-interface AtribuicaoGravadaDaEtapa {
-  padraoGlobal: string[];
-  acrescimosDoProjeto: string[];
-  retiradasDoProjeto: string[];
-}
-
 interface LinhaDaSkill {
   nome: string;
   origem: TipoDeOrigemInstalada;
@@ -85,7 +75,6 @@ const compararPorNome = (a: { nome: string }, b: { nome: string }): number => a.
 const calcularSha256DoConteudo = (conteudo: string): string => createHash("sha256").update(conteudo).digest("hex");
 
 /** Lê cada pasta de `pacote-pi/skills` (ou de `pastaDasEmbutidas`): são as skills embutidas, em ordem de nome. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export async function lerSkillsEmbutidas(pastaDasEmbutidas = join(PACOTE, "skills")): Promise<SkillEmbutida[]> {
   const entradas = await readdir(pastaDasEmbutidas, { withFileTypes: true });
   const embutidas = await Promise.all(
@@ -103,7 +92,8 @@ function exigirNomeLivreNoCatalogo(banco: DatabaseSync, nome: string, embutidas:
   if (jaExiste) throw new ErroDeRegra(`já existe a skill ${nome} no catálogo`);
 }
 
-function exigirSkillInstalada(banco: DatabaseSync, nome: string): void {
+/** Recusa a skill que não foi instalada no catálogo: as embutidas só têm linha depois de entregues. */
+export function exigirSkillInstalada(banco: DatabaseSync, nome: string): void {
   const instalada = banco.prepare("SELECT 1 FROM skill WHERE nome = ? AND origem <> 'embutida'").get(nome);
   if (instalada === undefined) throw new ErroDeInexistente(`skill ${nome} não está instalada no catálogo`);
 }
@@ -126,7 +116,6 @@ function skillDoCatalogoDaLinha(linha: LinhaDaSkill): SkillDoCatalogo {
 }
 
 /** O catálogo: as embutidas (com o SHA-256 da pasta) e as instaladas, em ordem de nome. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function listarCatalogo(banco: DatabaseSync, embutidas: readonly SkillEmbutida[]): SkillDoCatalogo[] {
   const instaladas = banco
     .prepare(`${SELECIONAR_SKILLS_COM_ULTIMA_VERSAO} WHERE s.origem <> 'embutida'`)
@@ -143,7 +132,6 @@ export function listarCatalogo(banco: DatabaseSync, embutidas: readonly SkillEmb
 }
 
 /** A skill instalada pelo nome, ou `undefined`; as embutidas só têm linha depois de entregues a uma execução. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function lerSkillInstalada(banco: DatabaseSync, nome: string): SkillDoCatalogo | undefined {
   const linha = banco
     .prepare(`${SELECIONAR_SKILLS_COM_ULTIMA_VERSAO} WHERE s.nome = ? AND s.origem <> 'embutida'`)
@@ -152,7 +140,6 @@ export function lerSkillInstalada(banco: DatabaseSync, nome: string): SkillDoCat
 }
 
 /** Instala a skill de um repositório Git; `commitCongelado` é o commit da tag ou do commit pedido, `null` para branch. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function instalarSkillDoGit(
   banco: DatabaseSync,
   instalacao: { nome: string; origem: OrigemGit; commitCongelado: string | null },
@@ -168,7 +155,6 @@ export function instalarSkillDoGit(
 }
 
 /** Instala a skill de uma pasta do host. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function instalarSkillDaPasta(
   banco: DatabaseSync,
   instalacao: { nome: string; origem: OrigemPasta },
@@ -198,7 +184,6 @@ function gravarVersaoDoConteudo(
 }
 
 /** Cria a skill de conteúdo na versão 1: o nome é o `name` do `SKILL.md`, que também precisa de `description`. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function criarSkillDeConteudo(
   banco: DatabaseSync,
   conteudo: string,
@@ -214,7 +199,6 @@ export function criarSkillDeConteudo(
 }
 
 /** Todas as versões salvas da skill de conteúdo, da primeira à última. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): VersaoDoConteudo[] {
   const linhas = banco
     .prepare(
@@ -228,7 +212,6 @@ export function listarVersoesDoConteudo(banco: DatabaseSync, nome: string): Vers
  * Salva um `SKILL.md` na skill de conteúdo: o `name` precisa ser o dela, e conteúdo diferente do último vira a versão
  * seguinte. Conteúdo igual ao último não cria versão e devolve a última.
  */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function salvarConteudoDaSkill(
   banco: DatabaseSync,
   nome: string,
@@ -247,86 +230,10 @@ export function salvarConteudoDaSkill(
   });
 }
 
-/** Acrescenta a skill instalada ao padrão global da etapa; repetir não muda nada. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function acrescentarAoPadraoGlobalDaEtapa(banco: DatabaseSync, etapa: EtapaTicket, nome: string): void {
-  escrever(banco, () => {
-    exigirSkillInstalada(banco, nome);
-    banco.prepare("INSERT OR IGNORE INTO skill_padrao_etapa (etapa, skill_nome) VALUES (?, ?)").run(etapa, nome);
-  });
-}
-
-/** Retira a skill do padrão global da etapa; a embutida que o catálogo de etapas declara não sai. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function retirarDoPadraoGlobalDaEtapa(banco: DatabaseSync, etapa: EtapaTicket, nome: string): void {
-  exigirSkillRetiravelDaEtapa(etapa, nome);
-  banco.prepare("DELETE FROM skill_padrao_etapa WHERE etapa = ? AND skill_nome = ?").run(etapa, nome);
-}
-
-/** O projeto acrescenta ou retira a skill na etapa; novo ajuste da mesma skill substitui o anterior. A embutida da etapa não sai. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function ajustarSkillDaEtapaNoProjeto(
-  banco: DatabaseSync,
-  ajuste: { projeto: string; etapa: EtapaTicket; nome: string; acao: "acrescenta" | "retira" },
-): void {
-  const { projeto, etapa, nome, acao } = ajuste;
-  if (acao === "retira") exigirSkillRetiravelDaEtapa(etapa, nome);
-  escrever(banco, () => {
-    exigirSkillInstalada(banco, nome);
-    banco
-      .prepare(
-        `INSERT INTO skill_ajuste_projeto (projeto, etapa, skill_nome, acao) VALUES (?, ?, ?, ?)
-         ON CONFLICT (projeto, etapa, skill_nome) DO UPDATE SET acao = excluded.acao`,
-      )
-      .run(projeto, etapa, nome, acao);
-  });
-}
-
-/** Desfaz o ajuste do projeto para a skill na etapa: ela volta a seguir o padrão global. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function desfazerAjusteDaSkillNoProjeto(
-  banco: DatabaseSync,
-  ajuste: { projeto: string; etapa: EtapaTicket; nome: string },
-): void {
-  banco
-    .prepare("DELETE FROM skill_ajuste_projeto WHERE projeto = ? AND etapa = ? AND skill_nome = ?")
-    .run(ajuste.projeto, ajuste.etapa, ajuste.nome);
-}
-
-function listarNomesDoAjusteDoProjeto(
-  banco: DatabaseSync,
-  ajuste: { projeto: string; etapa: EtapaTicket; acao: "acrescenta" | "retira" },
-): string[] {
-  const linhas = banco
-    .prepare(
-      "SELECT skill_nome FROM skill_ajuste_projeto WHERE projeto = ? AND etapa = ? AND acao = ? ORDER BY skill_nome",
-    )
-    .all(ajuste.projeto, ajuste.etapa, ajuste.acao) as unknown as { skill_nome: string }[];
-  return linhas.map((linha) => linha.skill_nome);
-}
-
-/** O que está gravado para a etapa no projeto, pronto para `skillsAtribuidasNaEtapa`. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
-export function lerAtribuicaoGravadaDaEtapa(
-  banco: DatabaseSync,
-  etapa: EtapaTicket,
-  projeto: string,
-): AtribuicaoGravadaDaEtapa {
-  const padrao = banco
-    .prepare("SELECT skill_nome FROM skill_padrao_etapa WHERE etapa = ? ORDER BY skill_nome")
-    .all(etapa) as unknown as { skill_nome: string }[];
-  return {
-    padraoGlobal: padrao.map((linha) => linha.skill_nome),
-    acrescimosDoProjeto: listarNomesDoAjusteDoProjeto(banco, { projeto, etapa, acao: "acrescenta" }),
-    retiradasDoProjeto: listarNomesDoAjusteDoProjeto(banco, { projeto, etapa, acao: "retira" }),
-  };
-}
-
 /**
  * Grava a versão exata de cada skill entregue à execução; gravar de novo a mesma skill da mesma execução troca o
  * registro. A embutida ganha a linha no catálogo na primeira vez que é entregue, para o registro apontar para ela.
  */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function registrarSkillsDaExecucao(
   banco: DatabaseSync,
   execucaoId: string,
@@ -347,7 +254,6 @@ export function registrarSkillsDaExecucao(
 }
 
 /** As skills entregues à execução, em ordem de nome. */
-/** @testes a API e a entrega de skills, tickets seguintes da rodada, ainda não a consomem */
 export function listarSkillsDaExecucao(banco: DatabaseSync, execucaoId: string): SkillDaExecucao[] {
   const linhas = banco
     .prepare("SELECT skill_nome AS nome, origem, versao FROM skill_execucao WHERE execucao_id = ? ORDER BY skill_nome")
