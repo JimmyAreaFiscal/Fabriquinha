@@ -134,4 +134,4 @@ Leia estas antes de produzir a evidência:
 
 Leia estas quando a situação descrita na skill aparecer:
 
-- `metodo-revisar-rodada`: Use ao revisar uma rodada: o método de revisão, o que reprova e o que é observação.
+- `revisar-rodada`: Use ao revisar uma rodada: code review do diff inteiro, com foco na qualidade do código, e comprovação dos critérios de aceite.
