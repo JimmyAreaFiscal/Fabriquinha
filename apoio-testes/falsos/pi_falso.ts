@@ -1,12 +1,14 @@
 #!/usr/bin/env -S node --disable-warning=ExperimentalWarning
-// O pi falso único dos testes, roteirizado por JSON. Duas faces no mesmo arquivo:
-// - importado, `instalarPiFalso(dir)` aponta $FABRIQUINHA_PI para este arquivo e grava o roteiro e o registro em `dir`;
-// - executado como o pi (`import.meta.main`), fala o que o pi real fala: `--version`, `--list-models`, `-p` (chamada
-//   única) e o RPC (JSONL no stdin e no stdout).
-// O roteiro é uma lista de `PassoPi` em $FALSO_PI_ROTEIRO (o caminho de um JSON ou o próprio JSON, se começa com `[`),
-// relido a cada chamada. Cada chamada (prompt do RPC ou `-p`) consome um passo, e o último se repete.
-// Sem roteiro, vale o passo `{ marcas: true }`: o comportamento do e2e, que depende de uma marca no texto do prompt.
-// Cada início, comando e chamada vai para $FALSO_PI_REGISTRO (JSONL), se definido.
+/**
+ * O pi falso único dos testes, roteirizado por JSON. Duas faces no mesmo arquivo:
+ * - importado, `instalarPiFalso(dir)` aponta $FABRIQUINHA_PI para este arquivo e grava o roteiro e o registro em `dir`;
+ * - executado como o pi (`import.meta.main`), fala o que o pi real fala: `--version`, `--list-models`, `-p` (chamada
+ *   única) e o RPC (JSONL no stdin e no stdout).
+ * O roteiro é uma lista de `PassoPi` em $FALSO_PI_ROTEIRO (o caminho de um JSON ou o próprio JSON, se começa com `[`),
+ * relido a cada chamada. Cada chamada (prompt do RPC ou `-p`) consome um passo, e o último se repete.
+ * Sem roteiro, vale o passo `{ marcas: true }`: o comportamento do e2e, que depende de uma marca no texto do prompt.
+ * Cada início, comando e chamada vai para $FALSO_PI_REGISTRO (JSONL), se definido.
+ */
 import { execFileSync, execSync } from "node:child_process";
 import {
   appendFileSync,
@@ -29,7 +31,6 @@ export type EventoDoRoteiro = { pausaMs: number } | { type: string; [campo: stri
 
 /** O que o pi falso faz numa chamada. Tudo é opcional: o passo vazio responde "pronto" e assenta, como um pi comum. */
 export interface PassoPi {
-  // --- Como a chamada termina (RPC)
   /** assenta: a resposta final e o `agent_settled`; nunca: para depois dos eventos; trava: nunca e não sai nem com o stdin fechado. */
   termina?: "assenta" | "nunca" | "trava";
   /** Sai com este código, escrevendo `stderr`: antes da sessão, ao iniciar (já com a sessão) ou ao receber o prompt (padrão). */
@@ -44,7 +45,6 @@ export interface PassoPi {
   mensagemAberta?: boolean;
   /** Ao receber SIGTERM, assenta e sai 50 ms depois, ou o ignora (só o SIGKILL o encerra); padrão: o sinal mata o processo. */
   sigterm?: "assenta" | "ignora";
-  // --- A mensagem do assistente
   /** Texto da resposta; "" deixa o conteúdo vazio. Padrão: $FALSO_PI_RESPOSTA ou "pronto". */
   resposta?: string;
   /** O `stopReason` da mensagem do assistente (padrão: stop); "error" leva a `erro` como `errorMessage`. */
@@ -60,14 +60,12 @@ export interface PassoPi {
   fimDoAgente?: boolean;
   /** Ao abortar sem texto em fluxo, grava e emite uma mensagem do assistente `aborted`. */
   abortaComMensagem?: boolean;
-  // --- A sessão (JSONL de --session-dir)
   /** Padrão: grava no JSONL da sessão; false só emite. */
   sessao?: boolean;
   /** Padrão: a mensagem do usuário é gravada e emitida. */
   usuario?: boolean;
   /** Abre a sessão já no início, com a linha `{ type: "session" }`. */
   cabecalhoDaSessao?: boolean;
-  // --- O que o agente "faz" na pasta de trabalho, antes de responder
   /** Caminho → conteúdo a escrever, ou null para apagar. */
   escreve?: Record<string, string | null>;
   /** Caminho → conteúdo a acrescentar. */
@@ -78,7 +76,6 @@ export interface PassoPi {
   cli?: string[][];
   /** Módulo (default export assíncrono) que faz o que o CLI do agente faria. */
   agente?: string;
-  // --- Os outros modos
   /** Tabela crua e falha opcional de `--list-models`; sem configuração vale a tabela padrão. */
   listaDeModelos?: { tabela?: string; stderr?: string; codigo?: number };
   /** Os modelos (com o `cost` de cada um) que o RPC `get_available_models` devolve; padrão: os da tabela, com preço. */
@@ -193,6 +190,18 @@ export function instalarPiFalso(dir: string): PiFalso {
   return piFalso.roteirizar();
 }
 
+/**
+ * Sai quando a pasta do registro some. A pasta é a de `criarRepositorioDeTeste`, que o `after` do arquivo de teste apaga,
+ * passe ele ou falhe; sem isso, um teste que falha antes de encerrar a sessão deixa o pi esperando o stdin e o processo do
+ * teste esperando o pi, e o `node --test` nunca termina.
+ */
+function sairQuandoAPastaDoRegistroSumir(caminhoDoRegistro: string): void {
+  const pastaDoRegistro = dirname(caminhoDoRegistro);
+  setInterval(() => {
+    if (!existsSync(pastaDoRegistro)) process.exit(1);
+  }, 200).unref();
+}
+
 async function executarPiFalso(): Promise<void> {
   const argumentos = process.argv.slice(2);
   const emitir = (evento: object) => process.stdout.write(`${JSON.stringify(evento)}\n`);
@@ -203,15 +212,7 @@ async function executarPiFalso(): Promise<void> {
     process.exit(0);
   }
   const caminhoDoRegistro = process.env.FALSO_PI_REGISTRO;
-  // O pi falso não sobrevive à pasta do teste que o instalou (o `after` do teste a remove, passe ele ou falhe). Sem isso,
-  // um teste que falha antes de encerrar a sessão deixa o pi esperando o stdin e o processo do teste esperando o pi, e o
-  // `node --test` nunca termina.
-  if (caminhoDoRegistro) {
-    const pastaDoTeste = dirname(caminhoDoRegistro);
-    setInterval(() => {
-      if (!existsSync(pastaDoTeste)) process.exit(1);
-    }, 200).unref();
-  }
+  if (caminhoDoRegistro) sairQuandoAPastaDoRegistroSumir(caminhoDoRegistro);
   const registradasNoProcesso: EntradaDoRegistro[] = [];
   const registrar = (entrada: EntradaDoRegistro) => {
     registradasNoProcesso.push(entrada);
@@ -303,7 +304,6 @@ function falarRpc(passoDoInicio: PassoPi, { argumentos, arg, emitir, registrar, 
     const existente = readdirSync(dir).find((nome) => nome.endsWith(`_${id}.jsonl`));
     arquivoDaSessao = join(dir, existente ?? `2026-10-11T00-00-00-000Z_${id}.jsonl`);
     if (existente) return arquivoDaSessao;
-    // Como o pi, `--fork` começa a sessão nova com a conversa da sessão copiada.
     if (argumentos.includes("--fork")) copyFileSync(arg("--fork"), arquivoDaSessao);
     else if (passo.cabecalhoDaSessao)
       appendFileSync(arquivoDaSessao, `${JSON.stringify({ type: "session", version: 3, id })}\n`);
@@ -381,8 +381,6 @@ function falarRpc(passoDoInicio: PassoPi, { argumentos, arg, emitir, registrar, 
     for (const args of passo.cli ?? []) cliFabriquinha(...args);
     if (passo.agente) await ((await import(passo.agente)) as { default: () => Promise<void> }).default();
   }
-
-  // --- Comportamento do e2e (`marcas`): o texto do prompt escolhe o que fazer.
 
   /** O texto que está chegando em fluxo, ainda sem `message_end`. */
   let emFluxo: { texto: string } | undefined;
@@ -516,8 +514,6 @@ function falarRpc(passoDoInicio: PassoPi, { argumentos, arg, emitir, registrar, 
     }
     emitir({ type: "agent_settled" });
   }
-
-  // --- Os comandos do RPC
 
   async function aoPrompt(texto: string): Promise<void> {
     if (passo.sai && (passo.sai.quando ?? "ao_prompt") === "ao_prompt") sair(passo.sai);
