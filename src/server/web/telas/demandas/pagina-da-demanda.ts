@@ -13,7 +13,7 @@ import {
   rotuloDaEtapa,
 } from "../../apresentacao/etapas.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
-import { caminhoDaDemanda, caminhoDaSessao, escapar, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
+import { caminhoDaDemanda, caminhoDaSessao, escapar, hora, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
 import { frasePrevisaoAteOGate, ROTULO_DO_TIPO_DE_PENDENCIA, textoDaPrevisao } from "../inicio/inicio.ts";
 import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda } from "./andamento-da-demanda.ts";
 import {
@@ -275,7 +275,7 @@ function acoesDaDemanda({ demanda: { id, terminal, arquivavel }, dependentes }: 
 function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): string {
   return "sem_previsao" in previsao
     ? frasePrevisaoAteOGate(previsao)
-    : `${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+    : `${previsao.inicia_em ? `começa em ${hora(previsao.inicia_em)} · ` : ""}${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
 }
 
 /**
