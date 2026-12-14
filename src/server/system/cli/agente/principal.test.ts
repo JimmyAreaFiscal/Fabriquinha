@@ -66,15 +66,22 @@ test("ticket criar manda a rodada e o título (ou só a rodada)", async () => {
   assert.deepEqual((await rodar(["ticket", "criar", "I-206.R2"])).pedidos[0]?.corpo, { rodada: "I-206.R2" });
 });
 
-test("CA-5 e CA-7: memoria registrar manda o texto; sem --texto sai com código 2, pede o texto e não chama a API", async () => {
-  assert.deepEqual((await rodar(["memoria", "registrar", "--texto", "rode a fitness antes de concluir"])).pedidos, [
-    { metodo: "POST", caminho: "/api/agente/memoria", corpo: { texto: "rode a fitness antes de concluir" } },
+test("memoria lembrar manda a situação; sem --situacao sai com código 2, pede a situação e não chama a API", async () => {
+  assert.deepEqual((await rodar(["memoria", "lembrar", "--situacao", "renomear coluna"])).pedidos, [
+    { metodo: "POST", caminho: "/api/agente/memoria/lembrar", corpo: { situacao: "renomear coluna" } },
   ]);
-  const semTexto = await rodar(["memoria", "registrar"]);
-  assert.equal(semTexto.codigo, 2);
-  assert.equal(semTexto.out, "");
-  assert.ok(semTexto.err.startsWith("falta --texto <o que você aprendeu>"), semTexto.err);
-  assert.deepEqual(semTexto.pedidos, []);
+  const semSituacao = await rodar(["memoria", "lembrar"]);
+  assert.equal(semSituacao.codigo, 2);
+  assert.equal(semSituacao.out, "");
+  assert.ok(semSituacao.err.startsWith("falta --situacao <a situação em que você está>"), semSituacao.err);
+  assert.deepEqual(semSituacao.pedidos, []);
+});
+
+test("CA-11: memoria registrar não existe mais: sai com código 2 e não chama a API", async () => {
+  const resultado = await rodar(["memoria", "registrar", "--texto", "algo"]);
+  assert.equal(resultado.codigo, 2);
+  assert.ok(resultado.err.startsWith("comando desconhecido: memoria registrar"), resultado.err);
+  assert.deepEqual(resultado.pedidos, []);
 });
 
 test("revisao decidir lê --correcoes do argumento e --plano do stdin e os manda já lidos", async () => {

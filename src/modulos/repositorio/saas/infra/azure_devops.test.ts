@@ -1,0 +1,419 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { after, beforeEach, test } from "node:test";
+import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
+import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import { azureDevops } from "./azure_devops.ts";
+
+const repositorio = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-azure-")));
+const hospedagem = hospedagemFalsa(repositorio);
+const branch = "fabriquinha/I-1";
+const url = "https://dev.azure.com/org/loja/_git/loja/pullrequest/1";
+after(() => {
+  rmSync(repositorio, { recursive: true, force: true });
+});
+beforeEach(() => {
+  hospedagem.zerar();
+});
+
+function existe<T>(valor: T | undefined): T {
+  assert(valor !== undefined);
+  return valor;
+}
+
+function abrirPr(estado: "aberto" | "fechado" | "mergeado" = "aberto", corpo = "corpo", fork = false) {
+  hospedagem.abrirPr({ head: branch, base: "main", titulo: "título", corpo, estado, fork });
+}
+
+function prDoAzure(alteracoes: object = {}) {
+  return {
+    pullRequestId: 1,
+    status: "active",
+    description: "corpo",
+    targetRefName: "refs/heads/main",
+    repository: { url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja" },
+    ...alteracoes,
+  };
+}
+
+function politica(status: string, tipo = "Build", settings?: object | null, context?: object | null) {
+  return { status, configuration: { type: { displayName: tipo }, settings }, context };
+}
+
+async function recusar(promessa: Promise<unknown>, mensagem: string) {
+  await assert.rejects(promessa, (erro) => erro instanceof ErroExterno && erro.message === mensagem);
+}
+
+const normalizarDescricao = (argumento: string) =>
+  argumento.startsWith("@") ? `@${basename(argumento.slice(1))}` : argumento;
+
+test("listar: --detect, URL da página, base, corpo nulo, estados e fork", async () => {
+  abrirPr();
+  abrirPr("fechado", "", true);
+  abrirPr("mergeado");
+  assert.deepEqual(await azureDevops.listar(repositorio, branch), [
+    { id: "1", url, estado: "aberto", corpo: "corpo", base: "main", deFork: false },
+    { id: "2", url: url.replace("/1", "/2"), estado: "fechado", corpo: "", base: "main", deFork: true },
+    { id: "3", url: url.replace("/1", "/3"), estado: "mergeado", corpo: "corpo", base: "main", deFork: false },
+  ]);
+  assert.deepEqual(existe(hospedagem.chamadas()[0]).args, [
+    "repos",
+    "pr",
+    "list",
+    "--detect",
+    "true",
+    "--source-branch",
+    branch,
+    "--status",
+    "all",
+    "--output",
+    "json",
+  ]);
+  assert.equal(existe(hospedagem.chamadas()[0]).cwd, repositorio);
+  hospedagem.responder(
+    "repos pr list",
+    JSON.stringify([
+      prDoAzure({
+        description: undefined,
+        targetRefName: "main",
+        repository: { url: "api", webUrl: "https://pagina" },
+      }),
+    ]),
+  );
+  assert.deepEqual(await azureDevops.listar(repositorio, branch), [
+    { id: "1", url: "https://pagina/pullrequest/1", estado: "aberto", corpo: "", base: "main", deFork: false },
+  ]);
+});
+
+test("criar, reabrir e atualizar: descrição por arquivo e argumentos exatos", async () => {
+  const corpo = "## Por quê\n\n`$(rm -rf /)`";
+  assert.deepEqual(await azureDevops.criar(repositorio, "main", branch, "título", corpo), { id: "1", url });
+  assert.deepEqual(existe(hospedagem.chamadas()[0]).args.map(normalizarDescricao), [
+    "repos",
+    "pr",
+    "create",
+    "--detect",
+    "true",
+    "--source-branch",
+    branch,
+    "--target-branch",
+    "main",
+    "--title",
+    "título",
+    "--description",
+    "@corpo.md",
+    "--output",
+    "json",
+  ]);
+  assert.equal(existsSync(existe(existe(hospedagem.chamadas()[0]).args[12]).slice(1)), false);
+  assert.equal(existe(hospedagem.prs()[0]).corpo, corpo);
+  hospedagem.mudar(1, { estado: "fechado" });
+  await azureDevops.reabrir(repositorio, "1");
+  assert.equal(existe(hospedagem.prs()[0]).estado, "aberto");
+  const pr = existe((await azureDevops.listar(repositorio, branch))[0]);
+  assert.deepEqual(await azureDevops.atualizar(repositorio, pr, "novo título", "novo\ncorpo"), { id: "1", url });
+  assert.deepEqual(existe(hospedagem.chamadas()[1]).args, ["repos", "pr", "update", "--id", "1", "--status", "active"]);
+  const chamadas = hospedagem.chamadas();
+  const atualizacao = existe(chamadas.at(-1)).args;
+  assert.deepEqual(atualizacao.map(normalizarDescricao), [
+    "repos",
+    "pr",
+    "update",
+    "--id",
+    "1",
+    "--title",
+    "novo título",
+    "--description",
+    "@corpo.md",
+    "--output",
+    "json",
+  ]);
+  assert.equal(existsSync(existe(atualizacao[8]).slice(1)), false);
+  assert.equal(existe(hospedagem.prs()[0]).titulo, "novo título");
+  assert.equal(existe(hospedagem.prs()[0]).corpo, "novo\ncorpo");
+});
+
+test("CLI: JSON inválido, schema inválido, saída truncada e falha não são sucesso", async () => {
+  hospedagem.responder("repos pr create", '{"pullRequestId":"7"}');
+  await recusar(
+    azureDevops.criar(repositorio, "main", branch, "t", "c"),
+    'saída inesperada de az repos pr create: {"pullRequestId":"7"} (confira a versão do CLI e execute o ticket de novo)',
+  );
+  hospedagem.responder("repos pr list", "não é JSON");
+  await recusar(
+    azureDevops.listar(repositorio, branch),
+    "saída inesperada de az repos pr list: não é JSON (confira a versão do CLI e execute o ticket de novo)",
+  );
+  hospedagem.responder("repos pr list", "x".repeat(600));
+  await recusar(
+    azureDevops.listar(repositorio, branch),
+    `saída inesperada de az repos pr list: ${"x".repeat(500)} (confira a versão do CLI e execute o ticket de novo)`,
+  );
+  hospedagem.falhar("repos pr list", "ERROR: TF401019");
+  await recusar(
+    azureDevops.listar(repositorio, branch),
+    "az repos pr list saiu com código 1: ERROR: TF401019 (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+});
+
+test("listar e ler: estado desconhecido é erro", async () => {
+  const resposta = prDoAzure({ status: "notSet" });
+  hospedagem.responder("repos pr list", JSON.stringify([resposta]));
+  hospedagem.responder("repos pr show", JSON.stringify(resposta));
+  for (const consultar of [() => azureDevops.listar(repositorio, branch), () => azureDevops.ler(repositorio, "1")]) {
+    await recusar(
+      consultar(),
+      "o az devolveu um estado de PR que a Fabriquinha não conhece: notSet (confira a versão do az; os estados conhecidos são active, abandoned, completed)",
+    );
+  }
+});
+
+test("ler: estados e metadados de merge, inclusive ausentes", async () => {
+  abrirPr();
+  for (const estado of ["aberto", "fechado", "mergeado"] as const) {
+    hospedagem.mudar(1, { estado });
+    const esperado = estado === "mergeado" ? { mergeadoEm: "2026-10-11T13:00:00.123Z", mergeSha: "abc" } : {};
+    assert.deepEqual(await azureDevops.ler(repositorio, "1"), { estado, url, ...esperado });
+  }
+  assert.deepEqual(existe(hospedagem.chamadas()[0]).args, ["repos", "pr", "show", "--id", "1", "--output", "json"]);
+  for (const lastMergeCommit of [undefined, null, { commitId: "" }]) {
+    hospedagem.responder("repos pr show", JSON.stringify(prDoAzure({ status: "completed", lastMergeCommit })));
+    assert.deepEqual(await azureDevops.ler(repositorio, "1"), { estado: "mergeado", url });
+  }
+  hospedagem.responder(
+    "repos pr show",
+    JSON.stringify(prDoAzure({ closedDate: "2026-01-01T00:00:00Z", lastMergeCommit: { commitId: "abc" } })),
+  );
+  assert.deepEqual(await azureDevops.ler(repositorio, "1"), { estado: "aberto", url });
+  hospedagem.responder("repos pr show", "{}");
+  await recusar(
+    azureDevops.ler(repositorio, "1"),
+    "saída inesperada de az repos pr show: {} (confira a versão do CLI e leia o estado do PR de novo)",
+  );
+  hospedagem.falhar("repos pr show", "login necessário");
+  await recusar(
+    azureDevops.ler(repositorio, "1"),
+    "az repos pr show saiu com código 1: login necessário (confira o acesso do az à hospedagem e leia o estado do PR de novo)",
+  );
+});
+
+test("integrar: pede completed e propaga recusa", async () => {
+  hospedagem.responder("repos pr update", "");
+  await azureDevops.integrar(repositorio, "1");
+  assert.deepEqual(existe(hospedagem.chamadas()[0]).args, [
+    "repos",
+    "pr",
+    "update",
+    "--id",
+    "1",
+    "--status",
+    "completed",
+  ]);
+  hospedagem.falhar("repos pr update", "not mergeable");
+  await recusar(
+    azureDevops.integrar(repositorio, "1"),
+    "az repos pr update saiu com código 1: not mergeable (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+});
+
+test("situacao: estados de conflito e políticas de CI, nomes e exclusões", async () => {
+  hospedagem.responder(
+    "repos pr policy list",
+    JSON.stringify([
+      politica("rejected", "Minimum number of reviewers"),
+      politica("notApplicable"),
+      politica("approved", "Build", { displayName: "ok" }),
+      politica("queued"),
+      politica("running", "Status", {}),
+      politica("rejected", "Build", null),
+      politica("broken", "Status", { displayName: null }),
+    ]),
+  );
+  for (const [mergeStatus, conflito] of [
+    ["conflicts", "sim"],
+    ["succeeded", "nao"],
+    ["queued", "calculando"],
+    ["notSet", "calculando"],
+  ]) {
+    hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus }));
+    assert.deepEqual(await azureDevops.situacao(repositorio, "1"), {
+      conflito,
+      checks: [
+        { nome: "ok", estado: "aprovado" },
+        { nome: "Build", estado: "andamento" },
+        { nome: "Status", estado: "andamento" },
+        { nome: "Build", estado: "falho" },
+        { nome: "Status", estado: "falho" },
+      ],
+    });
+  }
+  assert.deepEqual(
+    hospedagem
+      .chamadas()
+      .slice(0, 2)
+      .map(({ args }) => args),
+    [
+      ["repos", "pr", "show", "--id", "1", "--output", "json"],
+      ["repos", "pr", "policy", "list", "--id", "1", "--detect", "true", "--output", "json"],
+    ],
+  );
+  hospedagem.responder("repos pr policy list", JSON.stringify([politica("pausado")]));
+  await recusar(
+    azureDevops.situacao(repositorio, "1"),
+    "o az devolveu um estado de política que a Fabriquinha não conhece: pausado (confira a versão do az; os estados conhecidos são approved, queued, running, rejected, broken)",
+  );
+  hospedagem.responder("repos pr policy list", "[]");
+  hospedagem.responder("repos pr show", '{"mergeStatus":"failure"}');
+  await recusar(
+    azureDevops.situacao(repositorio, "1"),
+    "o az devolveu um estado de conflito que a Fabriquinha não conhece: failure (confira a versão do az; os estados conhecidos são conflicts, succeeded, queued, notSet)",
+  );
+  hospedagem.responder("repos pr show", '{"mergeStatus":"succeeded"}');
+  hospedagem.falhar("repos pr policy list", "Please run 'az login'");
+  await recusar(
+    azureDevops.situacao(repositorio, "1"),
+    "az repos pr policy list saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+});
+
+function prepararLog() {
+  hospedagem.responder("repos pr show", JSON.stringify({ repository: { project: { name: "loja" } } }));
+  hospedagem.responder(
+    "repos pr policy list",
+    JSON.stringify([
+      politica("rejected", "Revisores", { displayName: "build" }, { buildId: 1 }),
+      politica("rejected", "Build", { displayName: "outro" }, { buildId: 78 }),
+      politica("approved", "Build", { displayName: "build" }, { buildId: 3 }),
+      politica("rejected", "Build", { displayName: "build" }, { buildId: 77 }),
+    ]),
+  );
+}
+
+test("logDoCheckFalho: somente tarefas falhas do build correto, comandos e limpeza", async () => {
+  prepararLog();
+  hospedagem.responder(
+    "devops invoke timeline",
+    JSON.stringify({
+      records: [
+        { name: "Job", type: "Job", result: "failed", log: { id: 1 } },
+        { name: "Testes", type: "Task", result: "failed", log: { id: 5 } },
+        { name: "Instalar", type: "Task", result: "succeeded", log: { id: 4 } },
+        { name: "Sem log", type: "Task", result: "failed", log: null },
+        { name: "Sem resultado", type: "Task", log: { id: 9 } },
+        { name: "Cobertura", type: "Task", result: "failed", log: { id: 6 } },
+      ],
+    }),
+  );
+  hospedagem.responder("devops invoke logs", "##[error]quebrou\n");
+  assert.equal(
+    await azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+    "### Testes\n##[error]quebrou\n\n### Cobertura\n##[error]quebrou\n",
+  );
+  const chamadas = hospedagem.chamadas();
+  const prefixo = ["devops", "invoke", "--area", "build", "--resource"];
+  const parametros = ["--api-version", "7.1", "--detect", "true", "--route-parameters", "project=loja", "buildId=77"];
+  assert.deepEqual(existe(chamadas[0]).args, ["repos", "pr", "show", "--id", "1", "--output", "json"]);
+  assert.deepEqual(existe(chamadas[1]).args, [
+    "repos",
+    "pr",
+    "policy",
+    "list",
+    "--id",
+    "1",
+    "--detect",
+    "true",
+    "--output",
+    "json",
+  ]);
+  assert.deepEqual(existe(chamadas[2]).args, [...prefixo, "timeline", ...parametros, "--output", "json"]);
+  for (const [indice, idDoLog] of [5, 6].entries()) {
+    const chamada = existe(chamadas[indice + 3]);
+    const argumentos = chamada.args;
+    const arquivo = existe(argumentos.at(-1));
+    assert.deepEqual(argumentos, [
+      ...prefixo,
+      "logs",
+      ...parametros,
+      `logId=${String(idDoLog)}`,
+      "--accept-media-type",
+      "text/plain",
+      "--out-file",
+      arquivo,
+    ]);
+    assert.equal(basename(arquivo), `${String(indice)}.log`);
+    assert.equal(existsSync(dirname(arquivo)), false);
+    assert.equal(chamada.cwd, repositorio);
+  }
+});
+
+test("logDoCheckFalho: política ausente, aprovada ou sem build é ErroExterno", async () => {
+  prepararLog();
+  for (const context of [undefined, null, {}, { buildId: null }]) {
+    hospedagem.responder(
+      "repos pr policy list",
+      JSON.stringify([politica("rejected", "Build", { displayName: "build" }, context)]),
+    );
+    await recusar(
+      azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+      "a política build do PR 1 não aponta o build que falhou (baixe o log do check pela plataforma)",
+    );
+  }
+  prepararLog();
+  for (const nome of ["inexistente", "Build"]) {
+    await recusar(
+      azureDevops.logDoCheckFalho(repositorio, "1", { nome }),
+      `a política ${nome} do PR 1 não aponta o build que falhou (baixe o log do check pela plataforma)`,
+    );
+  }
+  hospedagem.responder(
+    "repos pr policy list",
+    JSON.stringify([politica("approved", "Build", { displayName: "build" }, { buildId: 3 })]),
+  );
+  await recusar(
+    azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+    "a política build do PR 1 não aponta o build que falhou (baixe o log do check pela plataforma)",
+  );
+});
+
+test("logDoCheckFalho: sem tarefas devolve vazio; falhas de JSON e CLI orientam baixar pela plataforma", async () => {
+  prepararLog();
+  hospedagem.responder("devops invoke timeline", '{"records":[]}');
+  assert.equal(await azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }), "");
+  for (const [comando, descricao] of [
+    ["repos pr show", "az repos pr show"],
+    ["repos pr policy list", "az repos pr policy list"],
+    ["devops invoke timeline", "az devops invoke timeline"],
+  ] as const) {
+    prepararLog();
+    hospedagem.responder("devops invoke timeline", '{"records":[]}');
+    hospedagem.responder(comando, "{}");
+    await recusar(
+      azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+      `saída inesperada de ${descricao}: {} (confira a versão do CLI e baixe o log do check pela plataforma)`,
+    );
+  }
+  prepararLog();
+  hospedagem.falhar("devops invoke timeline", "TF401444: faça login");
+  await recusar(
+    azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+    "az devops invoke saiu com código 1: TF401444: faça login (confira o acesso do az à hospedagem e baixe o log do check pela plataforma)",
+  );
+});
+
+test("logDoCheckFalho: falha ao baixar trecho também limpa a pasta temporária", async () => {
+  prepararLog();
+  hospedagem.responder(
+    "devops invoke timeline",
+    JSON.stringify({ records: [{ name: "Testes", type: "Task", result: "failed", log: { id: 5 } }] }),
+  );
+  hospedagem.falhar("devops invoke logs", "logs expired");
+  await recusar(
+    azureDevops.logDoCheckFalho(repositorio, "1", { nome: "build" }),
+    "az devops invoke saiu com código 1: logs expired (confira o acesso do az à hospedagem e baixe o log do check pela plataforma)",
+  );
+  const chamadas = hospedagem.chamadas();
+  const argumentos = existe(chamadas.at(-1)).args;
+  assert.equal(existsSync(dirname(existe(argumentos.at(-1)))), false);
+});

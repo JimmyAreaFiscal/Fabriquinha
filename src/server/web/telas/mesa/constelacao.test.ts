@@ -243,3 +243,93 @@ test("os eventos dizem quem entrou, andou, passou a esperar você e foi concluí
   ]);
   assert.deepEqual(eventosDaMudanca(depois, depois), []);
 });
+
+test("a demanda bloqueada gira em volta da primeira que a bloqueia e está no céu; a dependente de uma dependente, em volta desta", () => {
+  const constelacao = montarConstelacao(
+    dadosDoInicio({
+      board: [
+        cartaoDoBoard({ ref: "I-1", demanda: "I-1" }),
+        cartaoDoBoard({ ref: "I-2", demanda: "I-2", bloqueios: ["I-1"] }),
+        cartaoDoBoard({ ref: "I-3", demanda: "I-3", bloqueios: ["I-2"] }),
+        cartaoDoBoard({ ref: "I-4", demanda: "I-4", bloqueios: ["I-90"] }),
+        cartaoDoBoard({ ref: "I-7", demanda: "I-7", bloqueios: ["I-90", "I-1", "I-2"] }),
+      ],
+    }),
+    boardCom(),
+  );
+  assert.deepEqual(
+    constelacao.planetas.map(({ demanda, orbita, nivel }) => [demanda, orbita, nivel]),
+    [
+      ["I-1", undefined, 0],
+      ["I-2", "I-1", 1],
+      ["I-3", "I-2", 2],
+      ["I-4", undefined, 0],
+      ["I-7", "I-1", 1],
+    ],
+  );
+  assert.equal(constelacao.emOrbita, 3);
+});
+
+test("numa dependência circular, quem fecharia o círculo fica livre, e quem depende do círculo gira em volta dele", () => {
+  const constelacao = montarConstelacao(
+    dadosDoInicio({
+      board: [
+        cartaoDoBoard({ ref: "I-5", demanda: "I-5", bloqueios: ["I-6"] }),
+        cartaoDoBoard({ ref: "I-6", demanda: "I-6", bloqueios: ["I-5"] }),
+        cartaoDoBoard({ ref: "I-8", demanda: "I-8", bloqueios: ["I-5"] }),
+        cartaoDoBoard({ ref: "I-10", demanda: "I-10", bloqueios: ["I-10"] }),
+      ],
+    }),
+    boardCom(),
+  );
+  assert.deepEqual(
+    constelacao.planetas.map(({ demanda, orbita, nivel }) => [demanda, orbita, nivel]),
+    [
+      ["I-5", undefined, 0],
+      ["I-6", undefined, 0],
+      ["I-8", "I-5", 1],
+      ["I-10", undefined, 0],
+    ],
+  );
+  assert.equal(constelacao.emOrbita, 1);
+});
+
+test("a previsão de tudo no gate vem do total; sem total, diz se tudo já chegou, se falta previsão ou se nada anda", () => {
+  const total = { restante_ms: 3_600_000, chega_em: "2026-12-16T21:03:00.000Z" };
+  const previsao = { calculada_em: "2026-12-13T00:00:00.000Z", demandas: [] };
+  const umaEsperando = {
+    board: [cartaoDoBoard({ ref: "I-1", demanda: "I-1", coluna: "gate_demanda" })],
+    aguarda: [pendenciaDoInicio({ demanda: "I-1" })],
+  };
+  const previsaoDe = (dados: Partial<DadosDoInicio>) =>
+    montarConstelacao(dadosDoInicio(dados), boardCom()).previsaoDeTudoNoGate;
+  assert.deepEqual(previsaoDe({ ...umaEsperando, previsao: { ...previsao, total } }), {
+    situacao: "prevista",
+    chegaEm: "2026-12-16T21:03:00.000Z",
+  });
+  assert.deepEqual(previsaoDe({}), { situacao: "nada_em_andamento" });
+  assert.deepEqual(previsaoDe(umaEsperando), { situacao: "tudo_no_gate" });
+  assert.deepEqual(previsaoDe({ ...umaEsperando, rodando: [sessaoRodando({ demanda: "I-1" })] }), {
+    situacao: "sem_previsao",
+  });
+  assert.deepEqual(previsaoDe({ board: [cartaoDoBoard({ ref: "I-2", demanda: "I-2", coluna: "planejar" })] }), {
+    situacao: "sem_previsao",
+  });
+});
+
+test("a demanda que deixa de girar em volta de outra entra nos eventos como liberada para a coluna dela", () => {
+  const comBloqueio = (bloqueios: string[]) =>
+    montarConstelacao(
+      dadosDoInicio({
+        board: [
+          cartaoDoBoard({ ref: "I-1", demanda: "I-1", coluna: "gate_pr" }),
+          cartaoDoBoard({ ref: "I-2", demanda: "I-2", coluna: "planejar", bloqueios }),
+        ],
+      }),
+      boardCom(),
+    );
+  assert.deepEqual(eventosDaMudanca(comBloqueio(["I-1"]), comBloqueio([])), [
+    { texto: "I-2 liberada para Planejamento", tom: "andou" },
+  ]);
+  assert.deepEqual(eventosDaMudanca(comBloqueio(["I-1"]), comBloqueio(["I-1"])), []);
+});

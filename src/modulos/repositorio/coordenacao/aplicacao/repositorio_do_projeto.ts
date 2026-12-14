@@ -34,11 +34,16 @@ import {
   removerWorktrees,
   type ResultadoAtualizacao,
   sobrasDaDemanda,
-} from "../../espaco_de_trabalho/publico.ts";
-import { exigirGit, exigirGitNoAmbiente, type Hospedagem, type ProjetoDoRepositorio } from "../../git/publico.ts";
+} from "../../worktree/publico.ts";
+import {
+  exigirGit,
+  exigirGitNoAmbiente,
+  type Hospedagem,
+  naFilaDoProjeto,
+  type ProjetoDoRepositorio,
+} from "../../git/publico.ts";
 import { type Heatmap, heatmapDo } from "../../historico/publico.ts";
 import {
-  conferirProjeto,
   type LeituraDoPR,
   lerLogDoCheckFalho,
   lerPR,
@@ -46,8 +51,10 @@ import {
   type ProblemasDoPR,
   publicarPRDe,
   verificarPR,
-} from "../../hospedagem/publico.ts";
+} from "../../pull_request/publico.ts";
+import { conferirProjeto } from "../../saas/publico.ts";
 import { cicloDoEspaco } from "./ciclo_do_espaco.ts";
+import { plataformaNaFila } from "./plataforma_na_fila.ts";
 
 /** O Projeto como o Espaço o lê: o repositório e, se houver, a imagem do Ambiente que o conjunto aloca ao Espaço. */
 type ProjetoDoEspaco = ProjetoDoRepositorio & { arquivos_de_dependencias?: readonly string[] };
@@ -169,13 +176,13 @@ export interface RepositorioDoProjeto {
   ): Promise<PRPublicado>;
   /** O estado do PR `numero`, lido agora na hospedagem. */
   situacaoDoPR(
-    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
     numero: string,
     relogio?: Relogio,
   ): Promise<LeituraDoPR>;
   /** Com a `espera`: espera a hospedagem decidir o conflito e os checks do PR `numero` e devolve os problemas. */
   situacaoDoPR(
-    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
     numero: string,
     espera: EsperaDosChecks,
   ): Promise<ProblemasDoPR>;
@@ -184,7 +191,7 @@ export interface RepositorioDoProjeto {
    * não está autenticado, o log ainda não existe ou a hospedagem recusa.
    */
   logDoCheckFalho(
-    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
     numero: string,
     check: ProblemasDoPR["checksFalhos"][number],
   ): Promise<string>;
@@ -313,7 +320,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     });
 
   return {
-    conferir: (projeto) => conferirProjeto(projeto),
+    conferir: (projeto) => naFilaDoProjeto(raiz, projeto.nome, () => conferirProjeto(projeto)),
     varrerBase: (projeto) => varrerCommitsHumanos(banco, projeto),
     cursorDaBase: (projeto) => cursorDaBase(banco, projeto),
     async prepararEspaco(projeto, espaco, log, opcoes) {
@@ -364,6 +371,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
       };
       await varrerAnotandoAFalha(projeto, log);
       return publicarPRDe(
+        plataformaNaFila(raiz, projeto),
         raiz,
         projeto,
         { branch: espaco.branch, base: espaco.base, publicarBase: daRodada },
@@ -373,9 +381,15 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     },
     situacaoDoPR: ((projeto, numero, relogioOuEspera?: Relogio | EsperaDosChecks) =>
       relogioOuEspera !== undefined && "log" in relogioOuEspera
-        ? verificarPR(projeto, numero, relogioOuEspera.log, relogioOuEspera.opcoes)
-        : lerPR(projeto, numero, relogioOuEspera)) as RepositorioDoProjeto["situacaoDoPR"],
-    logDoCheckFalho: lerLogDoCheckFalho,
+        ? verificarPR(plataformaNaFila(raiz, projeto), projeto, numero, relogioOuEspera.log, relogioOuEspera.opcoes)
+        : lerPR(
+            plataformaNaFila(raiz, projeto),
+            projeto,
+            numero,
+            relogioOuEspera,
+          )) as RepositorioDoProjeto["situacaoDoPR"],
+    logDoCheckFalho: (projeto, numero, check) =>
+      lerLogDoCheckFalho(plataformaNaFila(raiz, projeto), projeto, numero, check),
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) =>
       noAmbienteDoEspaco(projeto, espacoDaDemanda(projeto, demanda.demanda.id, raiz), (ambiente) =>

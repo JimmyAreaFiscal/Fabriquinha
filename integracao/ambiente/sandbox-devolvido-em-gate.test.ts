@@ -47,14 +47,13 @@ const despachoComVerificacoesReais = despachoDasEtapas({
   implementacao: { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } },
 });
 
-/** O cenário com o projeto de teste no container e o conjunto fixo de `capacidade` sandboxes. */
+/** O cenário com o projeto de teste no container e o conjunto com capacidade de `capacidade` sandboxes. */
 async function cenarioComConjunto(t: TestContext, capacidade: number) {
   const c = criarCenario(t, "loja", raizCompartilhadaComODocker());
   projetoDeTesteEmContainer(c);
   const { pi, gestao } = await ligarContainerAoCenario(t, c);
   salvarConfiguracaoDoAmbiente(c.banco, {
     ...configuracaoDoAmbiente(c.banco),
-    conjunto: "fixo",
     capacidade_do_conjunto: capacidade,
   });
   return { c, pi, gestao };
@@ -71,9 +70,6 @@ const ocupantesDoConjunto = (c: Cenario): string[] =>
 const quantidadeDeContainers = (c: Cenario): number =>
   (c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado <> 'eliminado'").get() as { total: number })
     .total;
-
-const registrosLivres = (c: Cenario): number =>
-  (c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado = 'livre'").get() as { total: number }).total;
 
 /** O pi vivo da sessão está ocioso, sem diálogo aberto: a conversa espera o Auditor. */
 const conversaOciosa = (c: Cenario, sessao: string): boolean => {
@@ -154,7 +150,6 @@ test(
     assert.equal(rodadaDe(c, terceira, 1)?.estado, "revisar_rodada");
     assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(terceira, 1).toString()]);
     assert.ok(quantidadeDeContainers(c) <= 2);
-    assert.equal(registrosLivres(c), 0);
     assert.equal(git(worktreeDaRodada, "log", "-1", "--format=%an"), "Fabriquinha");
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
     assert.equal(demanda(c, segunda).demanda.estado, "gate_planejamento");
@@ -235,6 +230,6 @@ test(
     );
     assert.equal(rodadaDe(c, id, 1)?.estado, "concluida");
     assert.deepEqual(ocupantesDoConjunto(c), []);
-    assert.equal(registrosLivres(c), 0);
+    assert.equal(quantidadeDeContainers(c), 0);
   },
 );

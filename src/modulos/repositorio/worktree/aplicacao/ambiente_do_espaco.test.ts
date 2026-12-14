@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { espacoDaRodada } from "../nucleo/espaco_de_trabalho.ts";
+import { espacoDaRodada } from "../nucleo/espaco_da_worktree.ts";
 import { ocupanteDoAmbiente } from "./ambiente_do_espaco.ts";
 
 test("ocupanteDoAmbiente: o dono por extenso e a pasta das worktrees do projeto, não a da demanda", () => {

@@ -67,7 +67,7 @@ const SERVICO = {
   instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
   dir_do_harness_do_auditor: dirDoPiDoAuditorDoTeste,
 };
-const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 1.5, ociosidade_para_eliminar_min: 30 };
+const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 1.5 };
 
 /** O container alocado que a gestão devolve, com o id do docker. */
 function comoContainer(ambiente: unknown): AmbienteContainer {
@@ -123,7 +123,7 @@ async function subirDeNovo(banco: DatabaseSync, tipo = "container") {
   return { gestao, erros };
 }
 
-test("alocar sem livre cria o container com os limites da configuração e grava alocado", async () => {
+test("alocar sem ambiente cria o container com os limites da configuração e grava alocado", async () => {
   const { docker, banco, alocar } = await cenario();
   const ambiente = await alocar();
   const [gravado] = listarAmbientes(banco);
@@ -232,7 +232,7 @@ test("no host_local, ou para o projeto sem arquivos de dependências, alocar dev
   assert.deepEqual(chamadasDepoisDaMontagem(), []);
 });
 
-test("limpar elimina o container sem gravar livre; o próximo alocar cria outro com instante posterior", async () => {
+test("limpar elimina o container; o próximo alocar cria outro com instante posterior", async () => {
   const { relogio, aos } = relogioQueAvanca();
   const { docker, banco, gestao, alocar, criacoes } = await cenario({ relogio });
   const primeiro = await alocar();
@@ -242,7 +242,6 @@ test("limpar elimina o container sem gravar livre; o próximo alocar cria outro 
   assert.deepEqual(listarAmbientes(banco), []);
   assert.deepEqual(docker.containers(), []);
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(primeiro.id)?.estado, "eliminado");
-  assert.equal(banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado = 'livre'").get()?.total, 0);
   assert.ok(docker.registro().some(([comando, , id]) => comando === "rm" && id === primeiro.container_id));
 
   aos(1);
@@ -279,11 +278,11 @@ test("limpar com o rm falhando grava sujo, e ninguém recebe esse container", as
   assert.notEqual(segundo.container_id, primeiro.container_id);
 });
 
-test("deletar remove o container e grava eliminado, mas só do livre ou sujo", async () => {
+test("deletar remove o container e grava eliminado, mas só do sujo", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const ambiente = await alocar();
   await assert.rejects(gestao.deletar(ambiente.id), /alocado/);
-  liberarAmbiente(banco, ambiente.id, "livre", "2026-11-13T10:00:00.000Z");
+  liberarAmbiente(banco, ambiente.id, "sujo", "2026-11-13T10:00:00.000Z");
   await gestao.deletar(ambiente.id);
   assert.deepEqual(docker.containers(), []);
   assert.deepEqual(listarAmbientes(banco), []);
@@ -296,7 +295,7 @@ test("no host_local, deletar ainda elimina o container que sobrou do tipo contai
   const { docker, banco, gestao, alocar, configuracao } = await cenario();
   const sobra = await alocar();
   const alocado = await alocar(espacoB);
-  liberarAmbiente(banco, sobra.id, "livre", "2026-11-13T10:00:00.000Z");
+  liberarAmbiente(banco, sobra.id, "sujo", "2026-11-13T10:00:00.000Z");
   configuracao.atual = { ...configuracao.atual, tipo: "host_local" };
   await assert.rejects(gestao.deletar(alocado.id), ErroDeRegra);
   await gestao.deletar(sobra.id);
@@ -344,13 +343,13 @@ function relogioQueAvanca() {
   };
 }
 
-test("a cada minuto a gestão tenta eliminar o sujo novamente, elimina o livre legado e preserva o alocado", async (t) => {
+test("a cada minuto a gestão tenta eliminar os sujos novamente e preserva o alocado", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
-  const livre = await alocar();
+  const outroSujo = await alocar();
   const sujo = await alocar(espacoB);
   const ocupado = await alocar(noConjunto(espacoDaDemanda(projeto, "I-3", base)));
-  liberarAmbiente(banco, livre.id, "livre", "2026-11-13T10:00:00.000Z");
+  liberarAmbiente(banco, outroSujo.id, "sujo", "2026-11-13T10:00:00.000Z");
   docker.falharComando("rm", "docker travado");
   await gestao.limpar(sujo.id);
   const tentativas = () => docker.registro().filter(([comando]) => comando === "rm").length;
@@ -367,7 +366,7 @@ test("a cada minuto a gestão tenta eliminar o sujo novamente, elimina o livre l
   await esperarAManutencaoDoConjunto(() => listarAmbientes(banco).length === 1);
   await gestao.parar();
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(sujo.id)?.estado, "eliminado");
-  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(livre.id)?.estado, "eliminado");
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(outroSujo.id)?.estado, "eliminado");
   assert.deepEqual(
     listarAmbientes(banco).map(({ id }) => id),
     [ocupado.id],
@@ -429,7 +428,7 @@ test("na capacidade, o ocupante espera na fila da gestão e parar rejeita a espe
 });
 
 test("na capacidade, liberar acorda o primeiro da fila, que recebe um container novo antes do segundo", async () => {
-  const { gestao, configuracao, alocar, banco } = await cenario();
+  const { gestao, configuracao, alocar } = await cenario();
   configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
   const ambiente = await alocar();
   const espera = gestao.alocar(espacoB, projeto);
@@ -444,7 +443,6 @@ test("na capacidade, liberar acorda o primeiro da fila, que recebe um container 
   await gestao.limpar(primeiroDaFila.id);
   const segundoDaFila = comoContainer(await segundaEspera);
   assert.notEqual(segundoDaFila.container_id, primeiroDaFila.container_id);
-  assert.equal(banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado = 'livre'").get()?.total, 0);
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
 });
 
@@ -490,10 +488,10 @@ test("parar desliga as novas tentativas de eliminar o sujo", async (t) => {
   assert.equal(docker.registro().length, chamadasAntes);
 });
 
-test("deletar um livre legado enquanto alocar cria outro nunca entrega um container que sumiu", async () => {
+test("deletar um sujo enquanto alocar cria outro nunca entrega um container que sumiu", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const inicial = await alocar();
-  liberarAmbiente(banco, inicial.id, "livre", "2026-11-13T10:00:00.000Z");
+  liberarAmbiente(banco, inicial.id, "sujo", "2026-11-13T10:00:00.000Z");
   const eliminacao = gestao.deletar(inicial.id);
   const alocado = await alocar(espacoB);
   await eliminacao;
@@ -615,10 +613,10 @@ test("na subida o container parado é eliminado: as sessões do ocupante vão pa
   mkdirSync(join(base, "sessoes", "s-601"), { recursive: true });
   ambiente.abrigarProcesso(join(base, "execucoes", "E-601"), "s-601");
   writeFileSync(join(base, "sessoes", "s-601", "2026_s-601.jsonl"), "do espaço A\n");
-  const livre = await alocar(espacoB);
-  liberarAmbiente(banco, livre.id, "livre", "2026-11-13T10:00:00.000Z");
+  const sujo = await alocar(espacoB);
+  liberarAmbiente(banco, sujo.id, "sujo", "2026-11-13T10:00:00.000Z");
   docker.pararContainer(ambiente.container_id);
-  docker.pararContainer(livre.container_id);
+  docker.pararContainer(sujo.container_id);
 
   const { gestao } = await subirDeNovo(banco);
 
@@ -715,10 +713,10 @@ test("na subida, o rm que falha deixa o alocado sujo, e o que o docker perdeu vi
 test("listar traz o conjunto com o uso de CPU e de memória medido de cada container numa chamada só ao docker", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const ocupado = await alocar();
-  const livre = await alocar(espacoB);
-  liberarAmbiente(banco, livre.id, "livre", "2026-11-13T10:00:00.000Z");
+  const sujo = await alocar(espacoB);
+  liberarAmbiente(banco, sujo.id, "sujo", "2026-11-13T10:00:00.000Z");
   docker.mudarUso(ocupado.container_id, { cpu: "37.50%", memoria: "300MiB / 768MiB" });
-  docker.mudarUso(livre.container_id, { cpu: "0.00%", memoria: "2MiB / 768MiB" });
+  docker.mudarUso(sujo.container_id, { cpu: "0.00%", memoria: "2MiB / 768MiB" });
   const chamadasAntes = docker.registro().length;
 
   const conjunto = await gestao.listar();
