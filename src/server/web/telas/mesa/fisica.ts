@@ -1,6 +1,6 @@
 /**
- * A física da constelação: cada corpo é atraído pelo seu alvo ou preso ao corpo-pai por uma mola, repele os vizinhos
- * próximos e deriva de leve, para o céu nunca ficar parado. Um passo a cada 40 ms; função pura sobre os corpos.
+ * A física da constelação: cada corpo é atraído pelo seu alvo, repele os vizinhos próximos e deriva de leve, para o céu
+ * nunca ficar parado. Um passo a cada 40 ms; função pura sobre os corpos.
  */
 
 export interface Ponto {
@@ -11,34 +11,21 @@ export interface Ponto {
 export interface Corpo extends Ponto {
   vx: number;
   vy: number;
-  /** Quanto o corpo empurra os vizinhos: a estrela da demanda empurra mais que o rastro. */
+  /** Quanto o corpo empurra os vizinhos: o polo da Etapa empurra mais que o planeta, e este mais que a entrega. */
   massa: number;
   /** A defasagem da deriva, para os corpos não derivarem juntos. */
   fase: number;
   nasceuEm: number;
   alvo?: Ponto;
-  /** O corpo ao qual o rastro se prende. */
-  pai?: Corpo;
 }
 
 export const INTERVALO_DO_PASSO_MS = 40;
 
 const ATRACAO_DO_ALVO = 0.018;
-const RIGIDEZ_DA_MOLA = 0.06;
-const COMPRIMENTO_DA_MOLA = 22;
-const PUXAO_PARA_O_PASSADO = 0.04;
 const FORCA_DA_REPULSAO = 26;
 const ALCANCE_DA_REPULSAO_AO_QUADRADO = 3600;
 const AMORTECIMENTO = 0.82;
 const FORCA_DA_DERIVA = 0.03;
-
-function forcaDaMolaDoPai(corpo: Corpo, pai: Corpo): Ponto {
-  const dx = pai.x - corpo.x;
-  const dy = pai.y - corpo.y;
-  const distancia = Math.hypot(dx, dy) || 1;
-  const intensidade = (distancia - COMPRIMENTO_DA_MOLA) * RIGIDEZ_DA_MOLA;
-  return { x: (dx / distancia) * intensidade - PUXAO_PARA_O_PASSADO, y: (dy / distancia) * intensidade };
-}
 
 function forcaDaRepulsao(corpo: Corpo, vizinhos: readonly Corpo[]): Ponto {
   const forca = { x: 0, y: 0 };
@@ -67,11 +54,6 @@ export function avancarFisica(corpos: readonly Corpo[], agora: number): void {
     if (corpo.alvo) {
       forca.x += (corpo.alvo.x - corpo.x) * ATRACAO_DO_ALVO;
       forca.y += (corpo.alvo.y - corpo.y) * ATRACAO_DO_ALVO;
-    }
-    if (corpo.pai) {
-      const mola = forcaDaMolaDoPai(corpo, corpo.pai);
-      forca.x += mola.x;
-      forca.y += mola.y;
     }
     const repulsao = forcaDaRepulsao(corpo, corpos);
     corpo.vx = (corpo.vx + forca.x + repulsao.x) * AMORTECIMENTO;
