@@ -60,7 +60,7 @@ async function cenarioComConjunto(t: TestContext, capacidade: number) {
   return { c, pi, gestao };
 }
 
-/** Quem segura sandbox agora, ordenado: o conjunto vazio de ocupantes tem todos os containers livres. */
+/** Quem segura sandbox agora, ordenado: sem ocupantes, nenhum sandbox está alocado. */
 const ocupantesDoConjunto = (c: Cenario): string[] =>
   (
     c.banco.prepare("SELECT alocado_para FROM ambiente WHERE estado = 'alocado' ORDER BY alocado_para").all() as {
@@ -69,7 +69,11 @@ const ocupantesDoConjunto = (c: Cenario): string[] =>
   ).map((linha) => linha.alocado_para);
 
 const quantidadeDeContainers = (c: Cenario): number =>
-  (c.banco.prepare("SELECT count(*) AS total FROM ambiente").get() as { total: number }).total;
+  (c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado <> 'eliminado'").get() as { total: number })
+    .total;
+
+const registrosLivres = (c: Cenario): number =>
+  (c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado = 'livre'").get() as { total: number }).total;
 
 /** O pi vivo da sessão está ocioso, sem diálogo aberto: a conversa espera o Auditor. */
 const conversaOciosa = (c: Cenario, sessao: string): boolean => {
@@ -126,7 +130,7 @@ test(
 
     const primeira = await planejarAteOGate(c, pi);
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
-    assert.deepEqual(ocupantesDoConjunto(c), [], "o sandbox da demanda em gate voltou ao conjunto, sem ocupante");
+    assert.deepEqual(ocupantesDoConjunto(c), [], "o sandbox da demanda em gate foi eliminado, sem ocupante");
     assert.ok(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, primeira)), "a worktree ficou no host");
     const segunda = await planejarAteOGate(c, pi);
     assert.deepEqual(ocupantesDoConjunto(c), []);
@@ -150,6 +154,7 @@ test(
     assert.equal(rodadaDe(c, terceira, 1)?.estado, "revisar_rodada");
     assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(terceira, 1).toString()]);
     assert.ok(quantidadeDeContainers(c) <= 2);
+    assert.equal(registrosLivres(c), 0);
     assert.equal(git(worktreeDaRodada, "log", "-1", "--format=%an"), "Fabriquinha");
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
     assert.equal(demanda(c, segunda).demanda.estado, "gate_planejamento");
@@ -230,5 +235,6 @@ test(
     );
     assert.equal(rodadaDe(c, id, 1)?.estado, "concluida");
     assert.deepEqual(ocupantesDoConjunto(c), []);
+    assert.equal(registrosLivres(c), 0);
   },
 );

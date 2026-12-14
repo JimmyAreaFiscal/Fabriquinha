@@ -33,6 +33,20 @@ test("repassa os comandos ao docker de trás e, parado, falha como o cliente sem
   assert.equal(docker("image", "inspect", "img:1").status, 0);
 });
 
+test("com a remoção falhando, o rm falha até religar e os outros comandos seguem", () => {
+  const container = falso.semearContainer({ rotulos: { "fabriquinha.ambiente": "remocao" } });
+
+  dockerQueCai.falharRemocao();
+  const negado = docker("rm", "--force", container.id);
+  assert.equal(negado.status, 1);
+  assert.match(negado.stderr, /remoção negada/);
+  assert.ok(docker("ps").stdout.includes(container.id));
+
+  dockerQueCai.religarRemocao();
+  assert.equal(docker("rm", "--force", container.id).status, 0);
+  assert.ok(!docker("ps").stdout.includes(container.id));
+});
+
 test("a listagem do conjunto mostra só os containers incluídos; as outras listagens ficam como estão", () => {
   const meu = falso.semearContainer({ rotulos: { "fabriquinha.ambiente": "meu" } });
   const doServico = falso.semearContainer({ rotulos: { "fabriquinha.ambiente": "do-servico" } });

@@ -22,7 +22,6 @@ import {
   listarAmbientes,
 } from "../../../apoio-testes/falsos/ambiente_falso.ts";
 import { ErroDeRegra } from "../../shared/nucleo/erros.ts";
-import { identidadeDaInstalacaoDoHarness, instalacaoDoPi } from "../../shared/infra/isolamento_do_ambiente.ts";
 import { caminhoArquivoComprimido, lerArquivo } from "../../shared/armazenamento/arquivos.ts";
 import { escrever, novoId } from "../../shared/armazenamento/banco.ts";
 import { migrarBancoDaFabriquinha } from "./banco_da_fabriquinha.ts";
@@ -602,15 +601,13 @@ test("com tipo container, a subida elimina o órfão da própria instância e nu
   assert.ok(docker.registro().some((chamada) => chamada.includes(orfao.id)));
 });
 
-test("com tipo container, a batida do relógio elimina o livre ocioso e deixa o alocado", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-ociosos-")));
+test("com tipo container, a subida elimina o alocado da instância anterior e a batida do relógio elimina o sujo", async (t) => {
+  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-sujos-")));
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();
   salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
-  // A subida elimina o alocado de outra instalação do pi, então os dois levam a instalação atual do host.
-  const instalacaoDoHarness = identidadeDaInstalacaoDoHarness(instalacaoDoPi());
   for (const [id, alocadoPara, slot] of [
-    ["ocioso", "I-1", 1],
+    ["sujo", "I-1", 1],
     ["em-uso", "I-2", 2],
   ] as const) {
     const container = docker.semearContainer({
@@ -621,20 +618,20 @@ test("com tipo container, a batida do relógio elimina o livre ocioso e deixa o 
       container_id: container.id,
       imagem: "alpine",
       slot,
-      instalacao_do_harness: instalacaoDoHarness,
       criado_em: "2020-01-01T00:00:00.000Z",
       alocado_para: alocadoPara,
     });
   }
-  liberarAmbiente(banco, "ocioso", "livre", "2020-01-01T00:00:00.000Z");
+  liberarAmbiente(banco, "sujo", "sujo", "2020-01-01T00:00:00.000Z");
   banco.close();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
-  minuto();
-  await ate(() => listarAmbientes(s.banco).length === 1);
   assert.deepEqual(
     listarAmbientes(s.banco).map(({ id }) => id),
-    ["em-uso"],
+    ["sujo"],
   );
+  minuto();
+  await ate(() => listarAmbientes(s.banco).length === 0);
+  assert.deepEqual(docker.containers(), []);
 });
 
 test("com tipo container e o docker fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
