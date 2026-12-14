@@ -126,24 +126,24 @@ const gravado = (repo: string) => ({
   hospedagem: "github",
   chave_sonarqube: "loja",
   etapas: [
-    { etapa: "ajustar_resultado", persona_id: 1 },
-    { etapa: "encerrar_rodada", persona_id: 3 },
-    { etapa: "implementar", persona_id: 1 },
-    { etapa: "planejar", persona_id: 1 },
-    { etapa: "resolver_conflito", persona_id: 1 },
-    { etapa: "revisar_demanda", persona_id: 2 },
-    { etapa: "revisar_rodada", persona_id: 2 },
+    { etapa: "ajustar_resultado", persona_id: 4 },
+    { etapa: "encerrar_rodada", persona_id: 8 },
+    { etapa: "implementar", persona_id: 4 },
+    { etapa: "planejar", persona_id: 5 },
+    { etapa: "resolver_conflito", persona_id: 4 },
+    { etapa: "revisar_demanda", persona_id: 7 },
+    { etapa: "revisar_rodada", persona_id: 6 },
   ],
   persona_auditor_automatico: 1,
   verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
   configuracoes: {
-    ajustar_resultado: { persona_id: 1 },
-    encerrar_rodada: { persona_id: 3 },
-    implementar: { persona_id: 1 },
-    planejar: { persona_id: 1 },
-    resolver_conflito: { persona_id: 1 },
-    revisar_demanda: { persona_id: 2 },
-    revisar_rodada: { persona_id: 2 },
+    ajustar_resultado: { persona_id: 4 },
+    encerrar_rodada: { persona_id: 8 },
+    implementar: { persona_id: 4 },
+    planejar: { persona_id: 5 },
+    resolver_conflito: { persona_id: 4 },
+    revisar_demanda: { persona_id: 7 },
+    revisar_rodada: { persona_id: 6 },
   },
 });
 
@@ -258,12 +258,12 @@ test("alocação por etapa: grava persona e sobreposição de effort, sem modelo
   assert.deepEqual(resposta.configuracoes.implementar, configuracoes.implementar);
   assert.deepEqual(resposta.configuracoes.revisar_rodada, configuracoes.revisar_rodada);
   assert.deepEqual(etapasGravadas(), [
-    { projeto: "loja", etapa: "ajustar_resultado", persona_id: 1, effort: null },
-    { projeto: "loja", etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { projeto: "loja", etapa: "ajustar_resultado", persona_id: 4, effort: null },
+    { projeto: "loja", etapa: "encerrar_rodada", persona_id: 8, effort: null },
     { projeto: "loja", etapa: "implementar", persona_id: 3, effort: null },
     { projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" },
-    { projeto: "loja", etapa: "resolver_conflito", persona_id: 1, effort: null },
-    { projeto: "loja", etapa: "revisar_demanda", persona_id: 2, effort: null },
+    { projeto: "loja", etapa: "resolver_conflito", persona_id: 4, effort: null },
+    { projeto: "loja", etapa: "revisar_demanda", persona_id: 7, effort: null },
     { projeto: "loja", etapa: "revisar_rodada", persona_id: 1, effort: "low" },
   ]);
   const [statusEtapa, erroEtapa] = (await chamar("POST", "/api/projetos/loja", {
@@ -323,7 +323,7 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
   const lida = montarDemandasDoBanco(banco).projeto("loja");
   assert.deepEqual(
     lida.etapas.find(({ etapa }) => etapa === "implementar"),
-    { etapa: "implementar", persona_id: 1, effort: "max" },
+    { etapa: "implementar", persona_id: 4, effort: "max" },
   );
   assert.equal(lida.verificacoes.linguagens.length, 1);
 
@@ -338,11 +338,11 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
     (salva.configuracao.etapas as { etapa: string; persona_id: number; effort?: string }[]).find(
       ({ etapa }) => etapa === "implementar",
     ),
-    { etapa: "implementar", persona_id: 1, effort: "max" },
+    { etapa: "implementar", persona_id: 4, effort: "max" },
   );
   assert.deepEqual(
     etapasGravadas().find((linha) => linha.etapa === "implementar"),
-    { projeto: "loja", etapa: "implementar", persona_id: 1, effort: "max" },
+    { projeto: "loja", etapa: "implementar", persona_id: 4, effort: "max" },
   );
 });
 
