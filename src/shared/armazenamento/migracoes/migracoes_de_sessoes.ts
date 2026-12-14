@@ -228,6 +228,51 @@ ALTER TABLE persona ADD COLUMN semente_do_rosto TEXT NOT NULL DEFAULT '';
 UPDATE persona SET semente_do_rosto = lower(hex(randomblob(16)));
 `;
 
+/**
+ * A versão do banco que entrega a camada de fatos da memória da persona: os fatos, o índice FTS5 sobre fato, resultado
+ * e conclusão (sem acento, mantido por gatilho) e as lembranças, uma por fato devolvido pela consulta. A demanda, o
+ * ticket e a execução de origem são identificadores sem chave estrangeira, como nas entradas da memória; arquivar o
+ * fato não o apaga.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DOS_FATOS_DA_MEMORIA = 82;
+
+const MIGRACAO_DOS_FATOS_DA_MEMORIA = `
+CREATE TABLE fato_memoria_persona (
+    id            INTEGER PRIMARY KEY,
+    persona_id    INTEGER NOT NULL REFERENCES persona(id),
+    fato          TEXT NOT NULL CHECK (length(fato) > 0),
+    resultado     TEXT NOT NULL CHECK (length(resultado) > 0),
+    conclusao     TEXT NOT NULL CHECK (length(conclusao) > 0),
+    justificativa TEXT NOT NULL CHECK (length(justificativa) > 0),
+    demanda_id    TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    ticket_id     INTEGER CHECK (ticket_id IS NULL OR ticket_id > 0),
+    execucao_id   TEXT,
+    em            TEXT NOT NULL,
+    arquivado_em  TEXT,
+    arquivado_por TEXT CHECK (arquivado_por IS NULL OR length(arquivado_por) > 0),
+    CHECK ((arquivado_em IS NULL) = (arquivado_por IS NULL))
+  );
+CREATE INDEX fato_memoria_da_persona ON fato_memoria_persona (persona_id, id);
+CREATE VIRTUAL TABLE fato_memoria_persona_busca USING fts5(
+    fato, resultado, conclusao,
+    content = 'fato_memoria_persona', content_rowid = 'id',
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+CREATE TRIGGER fato_memoria_persona_indexa AFTER INSERT ON fato_memoria_persona BEGIN
+  INSERT INTO fato_memoria_persona_busca (rowid, fato, resultado, conclusao)
+    VALUES (new.id, new.fato, new.resultado, new.conclusao);
+END;
+CREATE TABLE lembranca_memoria_persona (
+    id          INTEGER PRIMARY KEY,
+    fato_id     INTEGER NOT NULL REFERENCES fato_memoria_persona(id),
+    demanda_id  TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    execucao_id TEXT NOT NULL CHECK (length(execucao_id) > 0),
+    em          TEXT NOT NULL
+  );
+CREATE INDEX lembranca_memoria_do_fato ON lembranca_memoria_persona (fato_id, id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -242,5 +287,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_FEEDBACK_NA_MEMORIA, migracao: MIGRACAO_DO_FEEDBACK_NA_MEMORIA },
     { versao: VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA, migracao: MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA },
     { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
+    { versao: VERSAO_DOS_FATOS_DA_MEMORIA, migracao: MIGRACAO_DOS_FATOS_DA_MEMORIA },
   ],
 };
