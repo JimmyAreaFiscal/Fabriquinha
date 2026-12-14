@@ -230,6 +230,34 @@ test("até a conclusão, a rodada que espera a anterior mantém sua trilha e dep
   });
 });
 
+test("até a conclusão, as rodadas em espera vêm depois das rodadas de que dependem e a dependência circular mantém a ordem", () => {
+  const rodadasEmEspera = (dependencias: [number, number][]) => {
+    const resultado = conclusao("em_execucao", {
+      rodadas: [1, 2, 3].map((id) => montarRodada(D, id, "implementar")),
+      dependencias_rodada: dependencias.map(([rodadaId, dependeRodadaId]) => ({
+        demanda_id: D,
+        rodada_id: rodadaId,
+        depende_rodada_id: dependeRodadaId,
+      })),
+    });
+    return etapasDaConclusao(resultado)?.esperando.map(({ rodadaId }) => rodadaId);
+  };
+  assert.deepEqual(
+    rodadasEmEspera([
+      [2, 3],
+      [3, 1],
+    ]),
+    [3, 2],
+  );
+  assert.deepEqual(
+    rodadasEmEspera([
+      [2, 3],
+      [3, 2],
+    ]),
+    [2, 3],
+  );
+});
+
 test("até a conclusão, a rodada parada no gate do PR conta como aprovada agora e libera a que depende dela", () => {
   const resultado = conclusao("em_execucao", {
     rodadas: [

@@ -160,13 +160,7 @@ function planejarFila(modelos: ModelosDasEtapas, demandas: DemandaEmAndamento[],
     );
     const esperando: TrilhaPlanejada[] = [];
     for (const { rodadaId, dependeRodadaIds, passos } of caminho.rodadasEsperando) {
-      const dependencias = dependeRodadaIds.map((dependencia) =>
-        existe(
-          trilhasPorRodada.get(dependencia),
-          "a rodada predecessora não foi planejada",
-          "confira as dependências das rodadas",
-        ),
-      );
+      const dependencias = dependeRodadaIds.flatMap((dependencia) => trilhasPorRodada.get(dependencia) ?? []);
       const planejadas = planejarTrilhas(modelos, demanda, [passos], dependencias, agoraMs);
       if (planejadas === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
       const planejada = existe(

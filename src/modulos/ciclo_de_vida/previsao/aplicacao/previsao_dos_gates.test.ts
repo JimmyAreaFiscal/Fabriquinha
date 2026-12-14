@@ -325,6 +325,64 @@ test("as rodadas futuras independentes concluem em paralelo antes da revisão da
   banco.close();
 });
 
+test("a rodada em espera cuja dependência já concluiu não quebra a previsão da dependente", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["concluida", "implementar", "implementar"],
+    [
+      [2, 1],
+      [3, 1],
+      [3, 2],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  banco.close();
+});
+
+test("as rodadas em espera são planejadas depois das rodadas de que dependem, mesmo fora de ordem", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["implementar", "implementar", "implementar"],
+    [
+      [2, 3],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(130));
+  banco.close();
+});
+
+test("a rodada em espera com uma dependência no gate do PR e outra pendente espera só a pendente", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["gate_pr", "implementar", "implementar"],
+    [
+      [3, 1],
+      [3, 2],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  banco.close();
+});
+
 test("uma rodada futura sem histórico impede prever o início da demanda dependente", () => {
   const banco = bancoDaPrevisao();
   historico(banco, "implementar", 20);

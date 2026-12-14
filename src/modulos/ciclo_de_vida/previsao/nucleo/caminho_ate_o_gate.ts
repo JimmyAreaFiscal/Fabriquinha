@@ -143,9 +143,28 @@ function passosDaDemandaDepoisDasRodadas(resumo: ResumoDaDemanda, etapaAtual: st
     .flatMap((etapa) => passosDaEtapa(resumo, etapa as EtapaTicket));
 }
 
+interface RodadaEmEspera {
+  rodadaId: number;
+  dependeRodadaIds: number[];
+  passos: PassoDoCaminho[];
+}
+
+/** As rodadas em espera com cada uma depois das que ela espera; numa dependência circular, a ordem original. */
+function ordenarPelaDependencia(rodadas: RodadaEmEspera[]): RodadaEmEspera[] {
+  const restantes = [...rodadas];
+  const ordenadas: RodadaEmEspera[] = [];
+  while (restantes.length > 0) {
+    const semEspera = restantes.findIndex(({ dependeRodadaIds }) =>
+      dependeRodadaIds.every((id) => !restantes.some(({ rodadaId }) => rodadaId === id)),
+    );
+    ordenadas.push(...restantes.splice(Math.max(semEspera, 0), 1));
+  }
+  return ordenadas;
+}
+
 function caminhoDasRodadasAteConcluir(resumo: ResumoDaDemanda): {
   prontas: PassoDoCaminho[][];
-  esperando: { rodadaId: number; dependeRodadaIds: number[]; passos: PassoDoCaminho[] }[];
+  esperando: RodadaEmEspera[];
 } {
   const andando = resumo.rodadas.filter((rodada) => rodada.estado !== "concluida" && !rodadaEstaNoGateDeGente(rodada));
   const terminouOuEspera = (rodadaId: number) =>
@@ -158,15 +177,17 @@ function caminhoDasRodadasAteConcluir(resumo: ResumoDaDemanda): {
       .every((dependencia) => terminouOuEspera(dependencia.depende_rodada_id));
   return {
     prontas: andando.filter(estaPronta).map((rodada) => passosDaRodadaAteConcluir(resumo, rodada)),
-    esperando: andando
-      .filter((rodada) => !estaPronta(rodada))
-      .map((rodada) => ({
-        rodadaId: rodada.rodada_id,
-        dependeRodadaIds: resumo.dependencias_rodada
-          .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
-          .map((dependencia) => dependencia.depende_rodada_id),
-        passos: passosDaRodadaAteConcluir(resumo, rodada),
-      })),
+    esperando: ordenarPelaDependencia(
+      andando
+        .filter((rodada) => !estaPronta(rodada))
+        .map((rodada) => ({
+          rodadaId: rodada.rodada_id,
+          dependeRodadaIds: resumo.dependencias_rodada
+            .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
+            .map((dependencia) => dependencia.depende_rodada_id),
+          passos: passosDaRodadaAteConcluir(resumo, rodada),
+        })),
+    ),
   };
 }
 
