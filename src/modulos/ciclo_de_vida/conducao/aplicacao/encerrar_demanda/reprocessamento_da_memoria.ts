@@ -29,7 +29,7 @@ const promptDoReprocessamento = (
   [
     persona.prompt_base,
     `A demanda ${demandaId} acaba de ser integrada. Reflita sobre o seu trabalho nela e atualize a sua memória. O \`memoria.md\` atual, inteiro:\n\n${memoriaMd}`,
-    `Na pasta ${pastaDaMemoria} estão o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração e tokens das suas execuções) estão em ${arquivoDaDemanda}.`,
+    `Na pasta ${pastaDaMemoria} estão o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração, tokens e conversa das suas execuções, com as chamadas de ferramenta) estão em ${arquivoDaDemanda}.`,
     "Avalie o que deu certo e o que deu errado, e o que melhorar com base no feedback do usuário e no consumo de tokens. Ignore as chamadas de ferramenta bem-sucedidas, para não sobrecarregar a memória.",
     "Use três comandos, todos de `fabriquinha memoria`:",
     '- `lembrar --situacao "<a situação em poucas palavras>"`: traz até 5 fatos parecidos que você já registrou, para não repetir o que já guardou.',
@@ -61,13 +61,16 @@ async function executarAPersonaSobreAMemoria(
       "confira a entrega da memória",
     ).conteudo;
     const arquivoDaDemanda = join(dir, "demanda.md");
+    const metricas = sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} });
+    const conversaPorExecucao = new Map(
+      metricas.execucoes
+        .filter((e) => e.persona_id === persona.id && e.ticket_id !== ticketId)
+        .map((e) => [e.id, sessoes.conversa(e.sessao).entradas]),
+    );
     writeFileSync(
       arquivoDaDemanda,
       montarDemandaParaAMemoria(
-        {
-          agregado: carregarDemanda(banco, ticket.demanda_id),
-          ...sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} }),
-        },
+        { agregado: carregarDemanda(banco, ticket.demanda_id), ...metricas, conversaPorExecucao },
         persona.id,
         ticketId,
       ),

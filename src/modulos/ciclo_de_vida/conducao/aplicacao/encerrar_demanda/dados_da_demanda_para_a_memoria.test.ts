@@ -27,6 +27,15 @@ const decisao = (ticket_id: number, resultado: string, motivo?: string) => ({
 
 const linhaDeUso = { modelo: "m/x", tokens_cache_leitura: 0, tokens_cache_escrita: 0, custo: null, chamadas: 1 };
 
+const conversaComBashEEdit = [
+  { message: { role: "user", content: "faça o ticket" } },
+  { message: { role: "assistant", content: [{ type: "toolCall", id: "a", name: "bash", arguments: { c: "ls" } }] } },
+  { message: { role: "toolResult", toolCallId: "a", isError: false, content: "conteúdo da ferramenta" } },
+  { message: { role: "assistant", content: [{ type: "text", text: "agora edito" }] } },
+  { message: { role: "assistant", content: [{ type: "toolCall", id: "b", name: "edit", arguments: {} }] } },
+  { message: { role: "toolResult", toolCallId: "b", isError: true, content: "conteúdo da ferramenta" } },
+];
+
 const fatos = {
   agregado: montarAgregadoDemanda("I-7", "encerrar", {
     rodadas: [],
@@ -57,6 +66,10 @@ const fatos = {
   usoPorExecucao: new Map([
     ["e-1", Uso.de([{ ...linhaDeUso, tokens_entrada: 1000, tokens_saida: 200 }], 1)],
     ["e-3", Uso.de([{ ...linhaDeUso, tokens_entrada: 7, tokens_saida: 7 }], 1)],
+  ]),
+  conversaPorExecucao: new Map<string, unknown[]>([
+    ["e-1", conversaComBashEEdit],
+    ["e-3", [{ message: { role: "user", content: "conversa da outra persona" } }]],
   ]),
 };
 
@@ -119,4 +132,26 @@ test("o gate reprovado em outro ticket da mesma rodada conta para a persona", ()
   );
 
   assert.match(texto, /- gate_pr: revisão da rodada/);
+});
+
+test("CA-1, CA-4 e CA-5: a seção da execução traz a conversa em ordem, com o texto entre as chamadas", () => {
+  const texto = montarDemandaParaAMemoria(fatos, DESENVOLVIMENTO, ENCERRAMENTO);
+
+  assert.match(
+    texto,
+    /#### Conversa da execução e-1\nFabriquinha ou usuário: faça o ticket\nChamada bash {"c":"ls"}: funcionou\nAgente: agora edito\nChamada edit {}: falhou/,
+  );
+  assert.doesNotMatch(texto, /conteúdo da ferramenta/);
+});
+
+test("CA-6: a execução sem conversa diz conversa indisponível", () => {
+  const texto = montarDemandaParaAMemoria(fatos, DESENVOLVIMENTO, ENCERRAMENTO);
+
+  assert.match(texto, /#### Conversa da execução e-2\nconversa indisponível/);
+});
+
+test("CA-7: a conversa de outra persona não entra", () => {
+  const texto = montarDemandaParaAMemoria(fatos, DESENVOLVIMENTO, ENCERRAMENTO);
+
+  assert.doesNotMatch(texto, /conversa da outra persona|Conversa da execução e-3/);
 });

@@ -74,7 +74,7 @@ export {
   svgDoRostoDaPersona,
 } from "./personas/publico.ts";
 export { type CustoDoUso, Uso, type UsoDeclarado } from "./metricas_de_execucao/publico.ts";
-export type { Mensagem } from "./historico/publico.ts";
+export { type Mensagem, type PassoDaConversa, passosDaConversa } from "./historico/publico.ts";
 export type {
   Dialogo,
   EventoDaSessao,
