@@ -68,3 +68,15 @@ export {
   rotuloDaCausa,
 } from "./nucleo/vocabulario/resultado_da_tentativa.ts";
 export { lerModoDeTrabalhar } from "./infra/modo_de_trabalhar.ts";
+export {
+  acrescentarAoPadraoGlobalDaEtapa,
+  ajustarSkillDaEtapaNoProjeto,
+  desfazerAjusteDaSkillNoProjeto,
+  lerAtribuicaoGravadaDaEtapa,
+  retirarDoPadraoGlobalDaEtapa,
+} from "./armazenamento/atribuicao_de_skills.ts";
+export {
+  exigirSkillRetiravelDaEtapa,
+  skillsAtribuidasNaEtapa,
+  skillsEmbutidasDaEtapa,
+} from "./nucleo/atribuicao_por_etapa.ts";

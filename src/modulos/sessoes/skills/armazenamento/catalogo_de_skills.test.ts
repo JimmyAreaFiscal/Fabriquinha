@@ -8,22 +8,16 @@ import {
   fabricaDeBancosTemporarios,
   removerSkillsDeMetodoSemeadas,
 } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import {
-  acrescentarAoPadraoGlobalDaEtapa,
-  ajustarSkillDaEtapaNoProjeto,
   criarSkillDeConteudo,
-  desfazerAjusteDaSkillNoProjeto,
   instalarSkillDaPasta,
   instalarSkillDoGit,
-  lerAtribuicaoGravadaDaEtapa,
   lerSkillInstalada,
   lerSkillsEmbutidas,
   listarCatalogo,
   listarSkillsDaExecucao,
   listarVersoesDoConteudo,
   registrarSkillsDaExecucao,
-  retirarDoPadraoGlobalDaEtapa,
   salvarConteudoDaSkill,
   type SkillEmbutida,
 } from "./catalogo_de_skills.ts";
@@ -231,93 +225,6 @@ test("recusa SKILL.md sem name ou sem description, de outro name, ou de skill qu
 
   assert.equal(lerSkillInstalada(banco, "checklist-pr")?.versao, 2);
   assert.equal(lerSkillInstalada(banco, "nova"), undefined);
-});
-
-test("o padrão global da etapa acrescenta e retira skill instalada; a embutida declarada pela etapa não sai", () => {
-  const banco = novoBanco();
-  instalarSkillDoGit(banco, { nome: "revisao-sql", origem: ORIGEM_GIT, commitCongelado: null }, EMBUTIDAS);
-
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
-  acrescentarAoPadraoGlobalDaEtapa(banco, "planejar", "revisao-sql");
-
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "a"), {
-    padraoGlobal: ["revisao-sql"],
-    acrescimosDoProjeto: [],
-    retiradasDoProjeto: [],
-  });
-  assert.throws(
-    () => {
-      acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "nao-instalada");
-    },
-    {
-      name: "ErroDeInexistente",
-      message: "skill nao-instalada não está instalada no catálogo",
-    },
-  );
-  assert.throws(() => {
-    acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "artefato-plano");
-  }, ErroDeInexistente);
-
-  assert.throws(
-    () => {
-      retirarDoPadraoGlobalDaEtapa(banco, "planejar", "artefato-plano");
-    },
-    {
-      name: "ErroDeRegra",
-      message: "artefato-plano é embutida e obrigatória na etapa planejar",
-    },
-  );
-  retirarDoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "a").padraoGlobal, []);
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "planejar", "a").padraoGlobal, ["revisao-sql"]);
-});
-
-test("o ajuste do projeto acrescenta e retira por etapa sem afetar outro projeto, e a embutida da etapa não sai", () => {
-  const banco = novoBanco();
-  instalarSkillDoGit(banco, { nome: "revisao-sql", origem: ORIGEM_GIT, commitCongelado: null }, EMBUTIDAS);
-  instalarSkillDaPasta(
-    banco,
-    { nome: "estilo-da-casa", origem: { tipo: "pasta", caminho: "/host/estilo" } },
-    EMBUTIDAS,
-  );
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
-
-  ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "implementar", nome: "revisao-sql", acao: "retira" });
-  ajustarSkillDaEtapaNoProjeto(banco, {
-    projeto: "a",
-    etapa: "implementar",
-    nome: "estilo-da-casa",
-    acao: "acrescenta",
-  });
-
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "a"), {
-    padraoGlobal: ["revisao-sql"],
-    acrescimosDoProjeto: ["estilo-da-casa"],
-    retiradasDoProjeto: ["revisao-sql"],
-  });
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "b"), {
-    padraoGlobal: ["revisao-sql"],
-    acrescimosDoProjeto: [],
-    retiradasDoProjeto: [],
-  });
-
-  ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "implementar", nome: "revisao-sql", acao: "acrescenta" });
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "a").retiradasDoProjeto, []);
-  desfazerAjusteDaSkillNoProjeto(banco, { projeto: "a", etapa: "implementar", nome: "estilo-da-casa" });
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "implementar", "a").acrescimosDoProjeto, ["revisao-sql"]);
-
-  const antes = lerAtribuicaoGravadaDaEtapa(banco, "planejar", "a");
-  assert.throws(
-    () => {
-      ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "planejar", nome: "artefato-plano", acao: "retira" });
-    },
-    { name: "ErroDeRegra", message: "artefato-plano é embutida e obrigatória na etapa planejar" },
-  );
-  assert.throws(() => {
-    ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "planejar", nome: "nao-instalada", acao: "acrescenta" });
-  }, ErroDeInexistente);
-  assert.deepEqual(lerAtribuicaoGravadaDaEtapa(banco, "planejar", "a"), antes);
 });
 
 test("registra a versão de cada skill entregue à execução; a embutida ganha linha no catálogo e o registro se refaz", () => {
