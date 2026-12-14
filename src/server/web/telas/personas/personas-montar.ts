@@ -13,6 +13,7 @@ import type {
   ListaDeReprocessamentosDaMemoria,
   PersonaComHistorico,
 } from "../../../system/api/contrato/personas.ts";
+import { usarVersaoDosRostos } from "../../apresentacao/rosto_da_persona.ts";
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { api, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
@@ -105,7 +106,6 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
   if (dadosDaPersona === undefined && primeira)
     dadosDaPersona = await carregarDadosDaPersona(String(primeira.id), signal);
   let aba: AbaDaPersona = "memoria";
-  let versaoDosRostos = "";
   let formulario: FormularioDePersonas | undefined = dadosDaPersona ? undefined : formularioVazio();
 
   const edicaoAtual = (): EdicaoDaMemoria => dadosDaPersona?.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO;
@@ -220,12 +220,13 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     const detalhe: PainelDePersonas | undefined = dadosDaPersona && { modo: "detalhe", dados: dadosDaPersona, aba };
     const painelExibido = formulario ?? detalhe ?? formularioVazio();
     const pagina = paginaDePersonas(personas, painelExibido);
-    main.innerHTML = versaoDosRostos ? pagina.replaceAll('/rosto.svg"', `/rosto.svg?v=${versaoDosRostos}"`) : pagina;
+    main.innerHTML = pagina;
   }
 
   async function gerarOutroRosto(id: string): Promise<void> {
     await api(`/api/personas/${id}/rosto`, { method: "POST", signal });
-    versaoDosRostos = String(Date.now());
+    const versaoDosRostos = String(Date.now());
+    usarVersaoDosRostos(versaoDosRostos);
     for (const rosto of main.querySelectorAll<HTMLImageElement>("img.avatar-persona"))
       rosto.src = `${new URL(rosto.src).pathname}?v=${versaoDosRostos}`;
   }
