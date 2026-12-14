@@ -131,6 +131,7 @@ const reprovada = (extra = {}) => ({
   resultado: "reprovado" as const,
   motivo: "refazer o teste",
   correcoes: [correcao()],
+  defeitos: [{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }],
   ...extra,
 });
 
@@ -211,7 +212,13 @@ test("novo ciclo abre tickets novos e preserva o histórico", () => {
     tickets: ag1.tickets.map((t) => (t.ticket_id === 4 ? { ...t, estado: "concluido" } : t)),
   });
   const ag2 = concluirImplementacoesRodada(concluido, ref, FABRIQUINHA, ctx); // revisar 5
-  const ag3 = GATES.gate_revisao_rodada.regra.decidir(ag2, enderecoDaRodada, { resultado: "aprovado" }, agente(5), ctx); // encerrar 6
+  const ag3 = GATES.gate_revisao_rodada.regra.decidir(
+    ag2,
+    enderecoDaRodada,
+    { resultado: "aprovado", conferencia: [{ id: "D-1", situacao: "corrigido", como_conferido: "rodei o caso" }] },
+    agente(5),
+    ctx,
+  ); // encerrar 6
   const ag4 = conferirPullRequestRodada(
     ag3,
     conferencia({ ticket_id: 6, conflito: true, correcoes: [correcao()] }),
