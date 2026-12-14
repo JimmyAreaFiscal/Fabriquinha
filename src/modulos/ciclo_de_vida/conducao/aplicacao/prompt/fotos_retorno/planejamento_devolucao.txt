@@ -101,4 +101,7 @@ Skills carregadas nesta execução.
 Leia estas antes de produzir a evidência:
 
 - `artefato-plano`: Use ao produzir a evidência `plano` da Fabriquinha.
+
+Leia estas quando a situação descrita na skill aparecer:
+
 - `metodo-planejar`: Use ao planejar uma demanda: o método para dividir o trabalho em rodadas e tickets.

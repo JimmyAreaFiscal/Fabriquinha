@@ -89,6 +89,8 @@ A Fabriquinha produz:
 
 ## Skills
 
-Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução.
+
+Leia estas quando a situação descrita na skill aparecer:
 
 - `metodo-implementar`: Use ao implementar um ticket: o método para implementar e validar com testes.

@@ -85,6 +85,8 @@ A Fabriquinha não produz evidência nesta etapa.
 
 ## Skills
 
-Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução.
+
+Leia estas quando a situação descrita na skill aparecer:
 
 - `metodo-ajustar-resultado`: Use ao ajustar o resultado de uma rodada com o Auditor: o método da conversa e do registro dos tickets corretivos.

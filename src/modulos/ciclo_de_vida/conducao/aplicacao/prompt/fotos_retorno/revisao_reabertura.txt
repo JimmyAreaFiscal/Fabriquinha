@@ -130,4 +130,7 @@ Leia estas antes de produzir a evidência:
 
 - `artefato-explicacao-fitness`: Use ao produzir a evidência `explicacao_fitness` da Fabriquinha.
 - `artefato-comprovacao-criterios`: Use ao produzir a evidência `comprovacao_criterios` da Fabriquinha.
+
+Leia estas quando a situação descrita na skill aparecer:
+
 - `metodo-revisar-rodada`: Use ao revisar uma rodada: o método de revisão, o que reprova e o que é observação.
