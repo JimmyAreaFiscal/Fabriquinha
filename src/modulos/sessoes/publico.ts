@@ -61,10 +61,13 @@ export {
   type AlteracaoRegistrada,
   buscarPersona,
   criarPersona,
+  gerarOutroRostoDaPersona,
   lerPersona,
   listarPersonas,
   NovaPersona,
   Persona,
+  sementeDoRostoDaPersona,
+  svgDoRostoDaPersona,
 } from "./personas/publico.ts";
 export { type CustoDoUso, Uso, type UsoDeclarado } from "./metricas_de_execucao/publico.ts";
 export type { Mensagem } from "./historico/publico.ts";
