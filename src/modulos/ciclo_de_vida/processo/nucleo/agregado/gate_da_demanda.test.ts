@@ -319,7 +319,12 @@ const CENARIOS: CenarioDoGate[] = [
     agregadoNaEtapaAncora: rodadaEmRevisao,
     agregadoForaDaEtapaAncora: rodadaEmDesenvolvimento,
     aprovacao: { resultado: "aprovado" },
-    reprovacao: { resultado: "reprovado", motivo: "refazer o teste", correcoes: [correcaoDaRodada()] },
+    reprovacao: {
+      resultado: "reprovado",
+      motivo: "refazer o teste",
+      correcoes: [correcaoDaRodada()],
+      defeitos: DEFEITOS,
+    },
   },
   {
     gate: GATES.gate_revisao_demanda.regra,
@@ -1007,6 +1012,7 @@ const reprovacaoDaRevisaoDaRodada = (motivo: string, correcoes: unknown = [corre
   resultado: "reprovado" as const,
   motivo,
   correcoes,
+  defeitos: DEFEITOS,
 });
 const decidirRevisaoDaRodada = (agregado: AgregadoDemanda, entrada: object, ator: Ator) =>
   GATES.gate_revisao_rodada.regra.decidir(agregado, enderecoDaRodada, entrada, ator, contexto);
@@ -1090,6 +1096,7 @@ test("gate_revisao_rodada: reprovar grava o motivo, cria a correção e volta a 
       gate: "gate_revisao_rodada",
       resultado: "reprovado",
       motivo: "refazer o teste",
+      defeitos: DEFEITOS,
       por: agenteRevisor,
       em: t2,
     },
@@ -1103,7 +1110,7 @@ test("gate_revisao_rodada: reprovar sem correções, com a lista vazia ou de out
         gate: GATES.gate_revisao_rodada.regra,
         agregado: rodadaEmRevisao(),
         endereco: enderecoDaRodada,
-        entrada: { resultado: "reprovado", motivo: "refazer", correcoes },
+        entrada: { resultado: "reprovado", motivo: "refazer", correcoes, defeitos: DEFEITOS },
         ator: agenteDoTrabalho(3),
       },
       ErroDeRegra,
@@ -1133,6 +1140,7 @@ test("gate_revisao_rodada: a terceira reprovação da rodada falha o ticket, sem
   assert.equal(decidido.rodadas[0]?.estado, "revisar_rodada");
   assert.deepEqual(decidido.decisoes.at(-1), {
     ...reprovacaoGravada(7, 1, "terceiro", "gate_revisao_rodada"),
+    defeitos: DEFEITOS,
     por: agenteDoTrabalho(7),
     em: t2,
   });
@@ -1151,11 +1159,19 @@ test("gate_revisao_rodada: reaberto pelo Auditor, o mesmo ticket aprova ou falha
     3,
   );
 
-  const aprovado = decidirRevisaoDaRodada(reaberto, { resultado: "aprovado" }, agenteDoTrabalho(3));
+  const aprovado = decidirRevisaoDaRodada(
+    reaberto,
+    { resultado: "aprovado", conferencia: conferenciaDe("corrigido", "corrigido") },
+    agenteDoTrabalho(3),
+  );
   assert.equal(aprovado.rodadas[0]?.estado, "encerrar_rodada");
   assert.equal(aprovado.decisoes.at(-1)?.decisao_id, 4);
 
-  const outra = decidirRevisaoDaRodada(reaberto, reprovacaoDaRevisaoDaRodada("d"), agenteDoTrabalho(3));
+  const outra = decidirRevisaoDaRodada(
+    reaberto,
+    { ...reprovacaoDaRevisaoDaRodada("d"), conferencia: conferenciaDe("persiste", "persiste") },
+    agenteDoTrabalho(3),
+  );
   const ticketFalho = outra.tickets.find((t) => t.ticket_id === 3);
   assert.equal(ticketFalho?.estado, "falhou");
   assert.ok(motivoDaFalhaDoTicket(outra.tentativas, ticketFalho)?.startsWith(PREFIXO_TERCEIRA_REPROVACAO));
@@ -1175,7 +1191,11 @@ test("gate_revisao_rodada: a quarta reprovação com motivos longos mantém o pr
     reabrirTicket(terceira, { ticket_id: 3, instrucao: "decida" }, AUDITOR, contexto),
     3,
   );
-  const quarta = decidirRevisaoDaRodada(reaberto, reprovacaoDaRevisaoDaRodada(motivoLongo("d")), agenteDoTrabalho(3));
+  const quarta = decidirRevisaoDaRodada(
+    reaberto,
+    { ...reprovacaoDaRevisaoDaRodada(motivoLongo("d")), conferencia: conferenciaDe("persiste", "persiste") },
+    agenteDoTrabalho(3),
+  );
   const ticketFalho = quarta.tickets.find((t) => t.ticket_id === 3);
   assert.ok(ticketFalho);
   const motivoDaFalha = motivoDaFalhaDoTicket(quarta.tentativas, ticketFalho) ?? "";
@@ -1429,14 +1449,14 @@ test("gate_revisao_demanda: a conferência segue a última reprovação; aprovad
   );
 });
 
-test("CA-10: os outros gates não levam defeitos nem conferência", () => {
+test("CA-10: os gates sem defeitos, como o do PR, não levam defeitos nem conferência", () => {
   assert.throws(
     () =>
-      GATES.gate_revisao_rodada.regra.decidir(
-        rodadaEmRevisao(),
+      GATES.gate_pr.regra.decidir(
+        rodadaEmGatePr(),
         enderecoDaRodada,
-        { resultado: "reprovado", motivo: "m", correcoes: [correcaoDaRodada()], defeitos: DEFEITOS },
-        agenteDoTrabalho(3),
+        { resultado: "reprovado", motivo: "m", defeitos: DEFEITOS },
+        AUDITOR,
         contexto,
       ),
     /não leva defeitos nem conferência/,
