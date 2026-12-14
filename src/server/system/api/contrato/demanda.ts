@@ -86,6 +86,7 @@ export const BoardDeDemandas = z.object({
       pendencias: z.array(PendenciaDoInicio),
       /** Os tickets da demanda fora dos cancelados: os já executados (concluídos ou falhos) e os por fazer. */
       tickets: z.object({ executados: z.number().int().nonnegative(), por_fazer: z.number().int().nonnegative() }),
+      custo: z.object({ conhecido: z.number().nonnegative(), media_do_projeto: z.number().nonnegative().optional() }),
     }),
   ),
   trabalho: z.array(

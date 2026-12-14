@@ -84,6 +84,7 @@ const demandaDoBoard = (
   bloqueios: [],
   pendencias: [],
   tickets,
+  custo: { conhecido: 0 },
 });
 
 const boardCom = (...demandas: DemandaDoBoard[]): BoardDeDemandas => ({ demandas, trabalho: [] });
