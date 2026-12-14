@@ -55,7 +55,7 @@ export function entradasDaJanelaDaExecucao(
   const inicioMs = Date.parse(inicio);
   const fimMs = duracaoMs === 0 ? Infinity : inicioMs + duracaoMs;
   return entradas.filter((entrada) => {
-    const instante = Date.parse(String((entrada as { timestamp?: unknown }).timestamp));
+    const instante = Date.parse(String((entrada as { timestamp?: unknown } | null)?.timestamp));
     return instante >= inicioMs && instante <= fimMs;
   });
 }
