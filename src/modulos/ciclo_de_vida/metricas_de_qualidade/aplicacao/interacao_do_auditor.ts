@@ -1,36 +1,36 @@
 import type { DatabaseSync } from "node:sqlite";
-import {
-  type CicloDeVida,
-  type Decisao,
-  EtapaTicket,
-  etapaDonaDoGate,
-  evidenciasDoTipoDasDemandas,
-  MOTIVO_APROVACAO_AUTOMATICA_PR,
-  Periodo,
-  TipoEvidencia,
-} from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
+import { EtapaTicket, etapaDonaDoGate, TipoEvidencia } from "../../etapas/publico.ts";
+import { evidenciasDoTipoDasDemandas } from "../../evidencias/publico.ts";
+import { type Decisao, MOTIVO_APROVACAO_AUTOMATICA_PR, type ResumoDaDemanda } from "../../processo/publico.ts";
 import {
   inicioDaMedicao,
   lerEventosDeArtefato,
   lerEventosDeInteracao,
   lerEventosDeVisita,
-  type EventoDeInteracao,
-  type PaginaVisitavel,
-  PAGINAS_VISITAVEIS,
-  TIPO_DE_ARTEFATO_PR,
-} from "../../../../modulos/interacao/publico.ts";
-import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
-import type { FiltroDeMetricas } from "../contrato/metricas.ts";
+} from "../armazenamento/eventos_de_interacao.ts";
+import { TIPO_DE_ARTEFATO_PR } from "../nucleo/abertura_de_artefato.ts";
+import type { EventoDeInteracao } from "../nucleo/interacao_do_auditor.ts";
+import { Periodo } from "../nucleo/periodo.ts";
+import { type PaginaVisitavel, PAGINAS_VISITAVEIS } from "../nucleo/visita_de_tela.ts";
 import { somarMeses } from "../../../../shared/nucleo/periodo.ts";
 import { mesDoInstante, type Relogio } from "../../../../shared/nucleo/relogio.ts";
 
 const GATES = ["gate_demanda", "gate_planejamento", "gate_pr"] as const;
 type GateMedido = (typeof GATES)[number];
+interface FiltroDaInteracao {
+  projeto?: string;
+  de?: string;
+  ate?: string;
+}
+interface LeituraDeAndamentos {
+  andamentos(filtro: { arquivadas: boolean }): ResumoDaDemanda[];
+}
 type Mudanca = "reprovacao" | "ajuste_na_conversa" | "resposta_fora_da_recomendada" | "nota_abaixo_de_5";
 
 const PeriodoDasMetricas = Periodo.refine((p) => p.ate <= somarMeses(p.de, 23), "o período tem no máximo 24 meses");
 
-const periodo = ({ projeto, de, ate }: FiltroDeMetricas, relogio: Relogio) => {
+const periodo = ({ projeto, de, ate }: FiltroDaInteracao, relogio: Relogio) => {
   const fim = ate ?? mesDoInstante(relogio.agora());
   const periodoValidado = PeriodoDasMetricas.parse({ projeto, de: de ?? somarMeses(fim, -11), ate: fim });
   return {
@@ -184,8 +184,8 @@ function telasVisitadas(banco: DatabaseSync, { de, ate, projeto }: { de: string;
 
 export function consultarInteracaoDoAuditor(
   banco: DatabaseSync,
-  cicloDeVida: CicloDeVida,
-  filtro: FiltroDeMetricas,
+  cicloDeVida: LeituraDeAndamentos,
+  filtro: FiltroDaInteracao,
   relogio: Relogio,
 ) {
   const recorte = periodo(filtro, relogio);

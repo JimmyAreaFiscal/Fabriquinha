@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import type { EventoDeAberturaDeArtefato, EventoDeFimDeArtefato } from "../nucleo/abertura_de_artefato.ts";
 import type { EventoDeMensagemLivre, EventoDeRespostaAPergunta } from "../nucleo/interacao_do_auditor.ts";
-import { gravarEventoDeInteracao, lerEventosDeArtefato, lerEventosDeInteracao } from "./eventos_de_interacao.ts";
+import { registrarEventoDeInteracao, lerEventosDeArtefato, lerEventosDeInteracao } from "./eventos_de_interacao.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -56,8 +56,8 @@ test("grava os dois tipos de evento e lê de volta do mais antigo ao mais novo",
   const maisNovo = mensagem();
   const maisAntigo = resposta({ recomendada: null, tipoDeResposta: "sem_recomendacao" });
 
-  assert.equal(gravarEventoDeInteracao(banco, maisNovo), true);
-  assert.equal(gravarEventoDeInteracao(banco, maisAntigo), true);
+  assert.equal(registrarEventoDeInteracao(banco, maisNovo), true);
+  assert.equal(registrarEventoDeInteracao(banco, maisAntigo), true);
 
   assert.deepEqual(lerEventosDeInteracao(banco, PERIODO), [maisAntigo, maisNovo]);
 });
@@ -66,10 +66,10 @@ test("a leitura filtra por período, com o fim exclusivo, e por projeto", () => 
   const { banco } = abrirBancoTemporario();
   const dentro = resposta();
   const outroProjeto = resposta({ projeto: "blog", demanda: "I-2" });
-  gravarEventoDeInteracao(banco, dentro);
-  gravarEventoDeInteracao(banco, outroProjeto);
-  gravarEventoDeInteracao(banco, resposta({ instante: "2026-11-30T23:59:59.999Z" }));
-  gravarEventoDeInteracao(banco, resposta({ instante: PERIODO.ate }));
+  registrarEventoDeInteracao(banco, dentro);
+  registrarEventoDeInteracao(banco, outroProjeto);
+  registrarEventoDeInteracao(banco, resposta({ instante: "2026-11-30T23:59:59.999Z" }));
+  registrarEventoDeInteracao(banco, resposta({ instante: PERIODO.ate }));
 
   assert.deepEqual(lerEventosDeInteracao(banco, { ...PERIODO, projeto: "loja" }), [dentro]);
   assert.deepEqual(lerEventosDeInteracao(banco, PERIODO), [dentro, outroProjeto]);
@@ -86,7 +86,7 @@ test("a gravação nunca lança: com a tabela indisponível devolve false e regi
   banco.exec("DROP TABLE eventos_de_interacao");
   const noLog = t.mock.method(console, "error", () => undefined);
 
-  assert.equal(gravarEventoDeInteracao(banco, resposta()), false);
+  assert.equal(registrarEventoDeInteracao(banco, resposta()), false);
   assert.equal(noLog.mock.callCount(), 1);
 });
 
@@ -94,7 +94,7 @@ test("a gravação de um evento inválido para a tabela não lança", (t) => {
   const { banco } = abrirBancoTemporario();
   t.mock.method(console, "error", () => undefined);
 
-  assert.equal(gravarEventoDeInteracao(banco, mensagem({ projeto: "" })), false);
+  assert.equal(registrarEventoDeInteracao(banco, mensagem({ projeto: "" })), false);
   assert.deepEqual(lerEventosDeInteracao(banco, PERIODO), []);
 });
 
@@ -111,11 +111,11 @@ test("grava a abertura e o fim de artefato, e cada leitura devolve só os evento
   };
   const outroProjeto = abertura({ projeto: "blog", demanda: "I-2" });
 
-  assert.equal(gravarEventoDeInteracao(banco, fim()), true);
-  assert.equal(gravarEventoDeInteracao(banco, abertura()), true);
-  assert.equal(gravarEventoDeInteracao(banco, dados), true);
-  assert.equal(gravarEventoDeInteracao(banco, outroProjeto), true);
-  gravarEventoDeInteracao(banco, mensagem());
+  assert.equal(registrarEventoDeInteracao(banco, fim()), true);
+  assert.equal(registrarEventoDeInteracao(banco, abertura()), true);
+  assert.equal(registrarEventoDeInteracao(banco, dados), true);
+  assert.equal(registrarEventoDeInteracao(banco, outroProjeto), true);
+  registrarEventoDeInteracao(banco, mensagem());
 
   assert.deepEqual(lerEventosDeArtefato(banco, { ...PERIODO, projeto: "loja" }), [abertura(), fim(), dados]);
   assert.deepEqual(lerEventosDeArtefato(banco, PERIODO), [abertura(), outroProjeto, fim(), dados]);
