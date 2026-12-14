@@ -99,21 +99,21 @@ test(
     assert.equal(medido?.id, alocado.id);
     assert.ok(medido.medido && medido.medido.cpus >= 0 && medido.medido.memoria_mb > 0, JSON.stringify(medido));
 
-    // sujeira do trabalho some na limpeza, e o container volta ao conjunto
+    // a liberação elimina o container, com a sujeira dele
     dockerDeVerdade("exec", alocado.container_id, "sh", "-c", "touch /tmp/lixo /trabalho/lixo");
     await gestao.limpar(alocado.id);
-    assert.equal(dockerDeVerdade("exec", alocado.container_id, "sh", "-c", "find /tmp /trabalho -mindepth 1"), "");
-
-    // o livre da mesma imagem é reusado
-    const reusado = await gestao.alocar(ocupante("espaco-2"), projeto);
-    assert.ok(reusado instanceof AmbienteContainer);
-    assert.equal(reusado.container_id, alocado.container_id);
-
-    // elimina
-    await gestao.limpar(reusado.id);
-    await gestao.deletar(reusado.id);
-    assert.deepEqual(await gestao.listar(), []);
     assert.equal(dockerDeVerdade("ps", "--all", "--quiet", "--filter", `id=${alocado.container_id}`), "");
+    assert.deepEqual(await gestao.listar(), []);
+
+    // o próximo ocupante da mesma imagem recebe um container novo
+    const novo = await gestao.alocar(ocupante("espaco-2"), projeto);
+    assert.ok(novo instanceof AmbienteContainer);
+    containersCriados.push(novo.container_id);
+    assert.notEqual(novo.container_id, alocado.container_id);
+
+    await gestao.limpar(novo.id);
+    assert.deepEqual(await gestao.listar(), []);
+    assert.equal(dockerDeVerdade("ps", "--all", "--quiet", "--filter", `id=${novo.container_id}`), "");
   },
 );
 
@@ -188,7 +188,6 @@ test(
     assert.equal(outros.saida.trim(), "");
 
     await gestao.limpar(alocado.id);
-    await gestao.deletar(alocado.id);
     assert.equal(
       dockerDeVerdade("inspect", "-f", "{{.Id}} {{.State.Running}}", containerDaProducao),
       `${containerDaProducao} true`,

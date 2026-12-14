@@ -476,7 +476,7 @@ test("CA-7: repositório inexistente não deixa o ticket em execução e o motiv
 });
 
 test(
-  "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda ao liberar o sandbox, sem esperar outro ciclo",
+  "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda num container novo ao liberar o sandbox, sem esperar outro ciclo",
   { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
   async (t) => {
     const { c, banco, config } = await cenario(1);
@@ -530,6 +530,14 @@ test(
     await ciclo;
 
     assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
+    assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'amb-ocupado'").get()?.estado, "eliminado");
+    const criados = banco.prepare("SELECT container_id, criado_em FROM ambiente WHERE id <> 'amb-ocupado'").all();
+    assert.ok(criados.length > 0);
+    assert.equal(new Set(criados.map(({ container_id }) => container_id)).size, criados.length);
+    for (const container of criados) {
+      assert.notEqual(container.container_id, "c-ocupado");
+      assert.ok(String(container.criado_em) > em);
+    }
     const { tentativas } = carregarDemanda(banco, "I-2");
     assert.deepEqual(
       tentativas.map(({ numero }) => numero),
