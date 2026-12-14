@@ -2,7 +2,6 @@
  * O detalhe de uma persona como funções puras: o cabeçalho com o avatar, o modelo, o esforço e o autor Git, e as abas
  * Memória, Onde atua, Métricas, Prompt base e Histórico, com o que as APIs de personas, memória, projetos e métricas dão.
  */
-import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
@@ -12,6 +11,7 @@ import type {
 } from "../../../system/api/contrato/personas.ts";
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { caminhoDaDemanda, compacto, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { ancoraDoArtefato } from "../demandas/artefatos-da-demanda.ts";
 import { rotuloMes } from "../metricas/metricas.ts";
 import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
@@ -36,24 +36,6 @@ export interface DadosDaPersona {
   projetos: readonly Pick<ProjetoCadastrado, "nome" | "etapas" | "persona_auditor_automatico">[];
   metricas: MetricasPorPersona[number] | undefined;
   periodo: { de: string; ate: string };
-}
-
-const CLASSE_DO_AVATAR_DAS_PERSONAS_PADRAO: Readonly<Record<number, string>> = {
-  1: " avatar-desenvolvimento",
-  2: " avatar-revisao",
-  3: " avatar-encerramento",
-};
-
-/** O círculo com as duas primeiras letras do nome, na cor da persona padrão; as cadastradas depois ficam neutras. */
-export function avatarDaPersona(
-  persona: Pick<Persona, "id" | "nome">,
-  tamanho: "na-lista" | "no-detalhe" = "na-lista",
-) {
-  const sigla = Array.from(new Intl.Segmenter("pt-BR").segment(persona.nome), ({ segment }) => segment)
-    .slice(0, 2)
-    .join("");
-  const cor = CLASSE_DO_AVATAR_DAS_PERSONAS_PADRAO[persona.id] ?? "";
-  return `<span class="avatar-persona avatar-${tamanho}${cor}" aria-hidden="true">${escapar(sigla)}</span>`;
 }
 
 /** As ações das Etapas em que a persona está alocada no projeto, na ordem do SDLC, e o Auditor automático por último. */
@@ -171,7 +153,7 @@ export function detalheDaPersona(dadosDaPersona: DadosDaPersona, aba: AbaDaPerso
   const { autor_git, modelo } = persona;
   return `<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">
     <div class="topo-da-persona">
-      <div class="identidade-da-persona">${avatarDaPersona(persona, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div><button type="button" class="btn" data-editar="${String(persona.id)}">Editar</button></div>
+      <div class="identidade-da-persona">${rostoDaPersona(persona.id, persona.nome, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div><button type="button" class="btn" data-gerar-rosto="${String(persona.id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(persona.id)}">Editar</button></div>
       <dl class="dados-da-persona"><div><dt>Modelo</dt><dd title="${escapar(modelo.provedor)}/${escapar(modelo.nome)}">${escapar(modelo.nome)}</dd></div><div><dt>Esforço</dt><dd>${persona.effort}</dd></div><div><dt>Autor Git</dt><dd class="mono" title="${escapar(autor_git.nome)} &lt;${escapar(autor_git.email)}&gt;">${escapar(autor_git.email)}</dd></div></dl>
       <div class="abas abas-da-persona" role="tablist" aria-label="Seções da persona">${ABAS_DA_PERSONA.map((cada) => botaoDaAba(cada, aba)).join("")}</div>
     </div>

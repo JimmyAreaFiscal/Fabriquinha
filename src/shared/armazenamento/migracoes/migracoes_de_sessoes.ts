@@ -5,7 +5,8 @@
  * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
  * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança. As entradas brutas da memória
  * guardam o que reprovou ou ensinou a persona até um reprocessamento as incorporar. A imagem da conversa registra
- * o SHA-256 de cada imagem que a compactação do transcript guardou em `arquivos/`.
+ * o SHA-256 de cada imagem que a compactação do transcript guardou em `arquivos/`. O rosto da persona guarda só a semente
+ * aleatória de que o SVG é derivado.
  */
 
 /** A versão do banco que esta migração entrega; trocá-la é trocar só esta linha. */
@@ -215,6 +216,18 @@ INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, orige
     );
 `;
 
+/**
+ * A versão do banco que entrega a semente do rosto ilustrado da persona; cada persona que já existia ganha a sua,
+ * aleatória.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DO_ROSTO_DA_PERSONA = 81;
+
+const MIGRACAO_DO_ROSTO_DA_PERSONA = `
+ALTER TABLE persona ADD COLUMN semente_do_rosto TEXT NOT NULL DEFAULT '';
+UPDATE persona SET semente_do_rosto = lower(hex(randomblob(16)));
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -228,5 +241,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_IMAGEM_DA_CONVERSA, migracao: MIGRACAO_DA_IMAGEM_DA_CONVERSA },
     { versao: VERSAO_DO_FEEDBACK_NA_MEMORIA, migracao: MIGRACAO_DO_FEEDBACK_NA_MEMORIA },
     { versao: VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA, migracao: MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA },
+    { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
   ],
 };

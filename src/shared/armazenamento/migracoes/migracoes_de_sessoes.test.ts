@@ -20,6 +20,7 @@ import {
   VERSAO_DO_FEEDBACK_NA_MEMORIA,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
+  VERSAO_DO_ROSTO_DA_PERSONA,
 } from "./migracoes_de_sessoes.ts";
 
 test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado", () => {
@@ -81,6 +82,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_IMAGEM_DA_CONVERSA,
       VERSAO_DO_FEEDBACK_NA_MEMORIA,
       VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
+      VERSAO_DO_ROSTO_DA_PERSONA,
     ],
   );
   banco.close();
@@ -366,5 +368,19 @@ test("a migração da imagem da conversa registra cada imagem uma vez por sessã
   assert.throws(() => {
     banco.exec(`INSERT INTO imagem_da_conversa VALUES ('', '${sha256}')`);
   }, /CHECK constraint failed/);
+  banco.close();
+});
+
+test("a migração do rosto dá a cada persona que já existia uma semente própria, e o banco migrado a guarda", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_FEEDBACK_NA_MEMORIA);
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_ROSTO_DA_PERSONA);
+  const sementes = banco
+    .prepare("SELECT semente_do_rosto AS semente FROM persona ORDER BY id")
+    .all()
+    .map(({ semente }) => String(semente));
+  assert.equal(sementes.length, 3);
+  assert.ok(sementes.every((semente) => /^[0-9a-f]{32}$/.test(semente)));
+  assert.equal(new Set(sementes).size, 3, "cada persona tem a sua semente");
   banco.close();
 });
