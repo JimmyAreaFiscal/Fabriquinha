@@ -23,18 +23,18 @@ const bancoEmMemoria = (): DatabaseSync => {
   migrarBancoDaFabriquinha(banco);
   return banco;
 };
-const criarFato = (banco: DatabaseSync, personaId = 1): number =>
+const criarFato = (banco: DatabaseSync, personaId = 1, demandaId = "I-1"): number =>
   inserirFato(banco, {
     persona_id: personaId,
     fato: "a migração quebrou",
     resultado: "deu errado",
     conclusao: "faça diferente",
     justificativa: "aconteceu duas vezes",
-    demanda_id: "I-1",
+    demanda_id: demandaId,
     em: CRIACAO,
   });
-const lembrarFato = (banco: DatabaseSync, fatoId: number): void => {
-  inserirLembrancaDoFato(banco, { fato_id: fatoId, demanda_id: "I-2", execucao_id: "E-1", em: LEMBRANCA });
+const lembrarFato = (banco: DatabaseSync, fatoId: number, demandaId = "I-2"): void => {
+  inserirLembrancaDoFato(banco, { fato_id: fatoId, demanda_id: demandaId, execucao_id: "E-1", em: LEMBRANCA });
 };
 const reprocessarDemandas = (banco: DatabaseSync, quantidade: number, personaId = 1): void => {
   for (let n = 1; n <= quantidade; n++) {
@@ -76,6 +76,35 @@ test("CA-2: o fato lembrado antes de só 19 demandas continua ativo", () => {
   consolidarFatosDaMemoria(banco, RELOGIO_AS_21H30);
 
   assert.deepEqual(arquivamento(banco, id), ATIVO);
+  banco.close();
+});
+
+test("a demanda em que o fato foi lembrado não conta: 20 demandas com ela ainda é ativo, 21 arquiva", () => {
+  const banco = bancoEmMemoria();
+  const id = criarFato(banco);
+  lembrarFato(banco, id, "I-101");
+  reprocessarDemandas(banco, 20);
+
+  consolidarFatosDaMemoria(banco, RELOGIO_AS_21H30);
+  assert.deepEqual(arquivamento(banco, id), ATIVO);
+
+  reprocessarDemandas(banco, 21);
+  consolidarFatosDaMemoria(banco, RELOGIO_AS_21H30);
+  assert.equal(arquivamento(banco, id).arquivado_por, "consolidacao");
+  banco.close();
+});
+
+test("a demanda que criou o fato não conta: 20 demandas com ela ainda é ativo, 21 arquiva", () => {
+  const banco = bancoEmMemoria();
+  const id = criarFato(banco, 1, "I-101");
+  reprocessarDemandas(banco, 20);
+
+  consolidarFatosDaMemoria(banco, RELOGIO_AS_22H);
+  assert.deepEqual(arquivamento(banco, id), ATIVO);
+
+  reprocessarDemandas(banco, 21);
+  consolidarFatosDaMemoria(banco, RELOGIO_AS_22H);
+  assert.equal(arquivamento(banco, id).arquivado_por, "consolidacao");
   banco.close();
 });
 
