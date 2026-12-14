@@ -1,14 +1,12 @@
-/**
- * A API de Condução (MELHORIAS §11): executa o trabalho de um ticket, da reserva à transição pedida ao Processo, com a
- * política de uso dos agentes (prompt, modelo, capacidades, retomada, triagem do Auditor automático) entregue pronta a
- * Sessões; as conduções de cada Etapa, a decisão dos gates com os efeitos fora do agregado, os casos de uso do agente e o
- * chat do Auditor: o estado da sessão do ticket, a Pendência que a segura, as marcas da conversa e as ações dele.
- */
 export { adicionarEvidenciaComAnexosEnviados, tipoDoAgente } from "./aplicacao/agente/adicionar_evidencia.ts";
 export { verDemanda, verProjeto, verTicket } from "./aplicacao/agente/consultas.ts";
 export { criarTicketCorretivo } from "./aplicacao/agente/criar_ticket_corretivo.ts";
 export { decidirRevisao } from "./aplicacao/agente/decidir_revisao.ts";
-export { registrarAprendizado } from "./aplicacao/agente/registrar_aprendizado.ts";
+export {
+  aprenderNaMemoriaDaPersona,
+  lembrarFatosDaPersona,
+  refletirFatoDaPersona,
+} from "./aplicacao/agente/memoria_do_agente.ts";
 export {
   type EscopoDoAgente,
   exigirDemandaPropria,
@@ -63,3 +61,16 @@ export {
   projetosCadastrados,
 } from "./aplicacao/projetos_cadastrados.ts";
 export { ConducaoDeResolverConflito } from "./aplicacao/resolver_conflito/conducao_de_resolver_conflito.ts";
+export {
+  type Falha,
+  coletarVerificacoes,
+  ConferenciaDoPR,
+  HooksDoCommit,
+  linhasDeFalha,
+  montarVerificacoesDaEtapa,
+  type OpcoesSonar,
+  type ProjetoAVerificar,
+  type RegistroDaVerificacao,
+  type ResultadoDaVerificacao,
+  VerificacaoDeFitness,
+} from "./aplicacao/verificacoes/publico.ts";

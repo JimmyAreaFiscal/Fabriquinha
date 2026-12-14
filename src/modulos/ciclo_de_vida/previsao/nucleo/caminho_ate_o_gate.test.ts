@@ -7,7 +7,12 @@ import {
   montarTicket,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { Endereco } from "../../etapas/publico.ts";
-import { caminhoAteAConclusao, caminhoAteOGate, type PassoDoCaminho } from "./caminho_ate_o_gate.ts";
+import {
+  caminhoAteAConclusao,
+  caminhoAteOGate,
+  GATE_HUMANO_DA_ETAPA,
+  type PassoDoCaminho,
+} from "./caminho_ate_o_gate.ts";
 
 type CaminhoDaDemanda = ReturnType<typeof caminhoAteOGate>;
 type CaminhoAteAConclusao = ReturnType<typeof caminhoAteAConclusao>;
@@ -26,6 +31,22 @@ const etapasDasTrilhas = (resultado: CaminhoDaDemanda) =>
         trilha.map((passo) => [passo.etapa, passo.rodadaId, passo.ticket?.ticket_id] as const),
       )
     : undefined;
+
+const passosAteOFim = (resultado: CaminhoDaDemanda) =>
+  resultado.tipo === "ate_o_gate" && "passos" in resultado.ateOFim
+    ? resultado.ateOFim.passos.map((passo) => [passo.etapa, passo.rodadaId, passo.ticket?.ticket_id] as const)
+    : undefined;
+
+test("só as Etapas com gate do Auditor têm espera de gente", () => {
+  assert.deepEqual(
+    [...GATE_HUMANO_DA_ETAPA],
+    [
+      ["entender_e_desenhar", "gate_demanda"],
+      ["planejar", "gate_planejamento"],
+      ["encerrar_rodada", "gate_pr"],
+    ],
+  );
+});
 
 test("no planejamento, o gate é o do planejamento, e o ticket aberto é o passo", () => {
   const resultado = caminho("planejar", {
@@ -309,5 +330,40 @@ test("até a conclusão, a demanda que espera o merge humano já concluiu, sem p
     prontas: [[]],
     esperando: [],
     depois: [],
+  });
+});
+
+test("o fim da demanda em execução segue pelas rodadas que faltam, uma depois da outra, e pelo encerramento", () => {
+  const resultado = caminho("em_execucao", {
+    rodadas: [montarRodada(D, 2, "revisar_rodada"), montarRodada(D, 1, "implementar"), montarRodada(D, 3, "concluida")],
+    dependencias_rodada: [{ demanda_id: D, rodada_id: 2, depende_rodada_id: 1 }],
+    tickets: [ticket(3, "implementar", { rodada_id: 1 }), ticket(4, "revisar_rodada", { rodada_id: 2 })],
+  });
+  assert.deepEqual(passosAteOFim(resultado), [
+    ["implementar", 1, 3],
+    ["revisar_rodada", 1, undefined],
+    ["encerrar_rodada", 1, undefined],
+    ["revisar_rodada", 2, 4],
+    ["encerrar_rodada", 2, undefined],
+    ["revisar_demanda", undefined, undefined],
+    ["encerrar_demanda", undefined, undefined],
+  ]);
+});
+
+test("o fim da demanda na revisão ou no encerramento são as Etapas da demanda que faltam", () => {
+  assert.deepEqual(passosAteOFim(caminho("revisar_demanda", { tickets: [ticket(4, "revisar_demanda")] })), [
+    ["revisar_demanda", undefined, 4],
+    ["encerrar_demanda", undefined, undefined],
+  ]);
+  assert.deepEqual(passosAteOFim(caminho("encerrar_demanda", { tickets: [ticket(5, "encerrar_demanda")] })), [
+    ["encerrar_demanda", undefined, 5],
+  ]);
+});
+
+test("a demanda que ainda planeja as rodadas fica com o fim sem previsão, e o gate continua", () => {
+  const resultado = caminho("planejar", { tickets: [ticket(2, "planejar")] });
+  assert.equal(resultado.tipo === "ate_o_gate" && resultado.gate, "gate_planejamento");
+  assert.deepEqual(resultado.tipo === "ate_o_gate" && resultado.ateOFim, {
+    semPrevisao: "as rodadas da demanda ainda não foram planejadas",
   });
 });

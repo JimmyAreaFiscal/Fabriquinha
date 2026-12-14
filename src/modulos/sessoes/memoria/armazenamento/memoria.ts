@@ -13,6 +13,9 @@ interface LinhaDaVersao {
   conteudo: string | null;
   origem: OrigemDaMemoria;
   referencia: string | null;
+  aprendizado: string | null;
+  justificativa: string | null;
+  execucao_id: string | null;
   em: string;
 }
 
@@ -23,6 +26,9 @@ const versaoDaLinha = (linha: LinhaDaVersao): VersaoDaMemoria => ({
   ...(linha.conteudo === null ? {} : { conteudo: linha.conteudo }),
   origem: linha.origem,
   ...(linha.referencia === null ? {} : { referencia: linha.referencia }),
+  ...(linha.aprendizado === null ? {} : { aprendizado: linha.aprendizado }),
+  ...(linha.justificativa === null ? {} : { justificativa: linha.justificativa }),
+  ...(linha.execucao_id === null ? {} : { execucao_id: linha.execucao_id }),
   em: linha.em,
 });
 
@@ -33,6 +39,9 @@ interface NovaVersaoDaMemoria {
   conteudo?: string;
   origem: OrigemDaMemoria;
   referencia?: string;
+  aprendizado?: string;
+  justificativa?: string;
+  execucao_id?: string;
   em: string;
 }
 
@@ -44,9 +53,20 @@ export function inserirVersaoDaMemoria(banco: DatabaseSync, nova: NovaVersaoDaMe
   ).get(nova.persona_id, nova.arquivo) as { versao: number };
   instrucaoPreparada(
     banco,
-    `INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, referencia, em)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(nova.persona_id, nova.arquivo, versao, nova.conteudo ?? null, nova.origem, nova.referencia ?? null, nova.em);
+    `INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, referencia, aprendizado, justificativa, execucao_id, em)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    nova.persona_id,
+    nova.arquivo,
+    versao,
+    nova.conteudo ?? null,
+    nova.origem,
+    nova.referencia ?? null,
+    nova.aprendizado ?? null,
+    nova.justificativa ?? null,
+    nova.execucao_id ?? null,
+    nova.em,
+  );
   return { ...nova, versao };
 }
 

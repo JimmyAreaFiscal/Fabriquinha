@@ -76,6 +76,33 @@ const demandaEmExecucao = (banco: DatabaseSync, id: string, rodadas: number, arq
   );
 };
 
+const demandaEmEncerramento = (banco: DatabaseSync, id: string) =>
+  gravarDemanda(
+    banco,
+    montarAgregadoDemanda(id, "encerrar_demanda", { tickets: [montarTicket(id, 1, "encerrar_demanda")] }),
+  );
+
+const historicoAteOFim = (banco: DatabaseSync, esperaNoGateEmMinutos?: number) => {
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  for (let i = 0; i < 3; i++)
+    gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5, esperaNoGateEmMinutos });
+  historico(banco, "revisar_demanda", 7);
+  historico(banco, "encerrar_demanda", 3);
+};
+
+const fimDe = (previsao: PrevisaoDosGates, demanda: string) => {
+  const encontrada = previsao.demandas.find((d) => d.demanda === demanda);
+  assert.ok(encontrada && "fim" in encontrada, `${demanda} sem fim`);
+  return encontrada.fim;
+};
+
+const restanteDoFim = (previsao: PrevisaoDosGates, demanda: string) => {
+  const fim = fimDe(previsao, demanda);
+  assert.ok("restanteMs" in fim, `${demanda} sem previsão do fim`);
+  return fim.restanteMs;
+};
+
 const chegadaDe = (previsao: PrevisaoDosGates, demanda: string) => {
   const encontrada = previsao.demandas.find((d) => d.demanda === demanda);
   assert.ok(encontrada && "chegada" in encontrada, `${demanda} sem chegada`);
@@ -426,6 +453,19 @@ test("a demanda desbloqueada volta sem início, com a chegada ao gate contada a 
   banco.close();
 });
 
+test("CA-1: o gate e o fim saem juntos: o fim soma o que falta das rodadas, a espera do gate do PR e o encerramento", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteOFim(banco, 15);
+  demandaEmExecucao(banco, "I-1", 1);
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-1").restanteMs, 35 * MINUTO_MS);
+  assert.deepEqual(fimDe(calculada, "I-1"), {
+    restanteMs: 60 * MINUTO_MS,
+    chegaEm: instanteDepois(AGORA_DA_PREVISAO, 60 * MINUTO_MS),
+  });
+  banco.close();
+});
+
 test("a dependente de uma dependente começa depois da conclusão prevista da anterior", () => {
   const banco = bancoDaPrevisao();
   historicoAteAConclusao(banco);
@@ -581,4 +621,91 @@ test("com o limite 1, a demanda bloqueada não tira a vez da livre: ela chega qu
   assert.deepEqual(com.livre, sem.livre);
   assert.equal(com.livre.restanteMs, 65 * MINUTO_MS);
   assert.equal(com.bloqueada && com.bloqueada.iniciaEm, depoisDeMinutos(90));
+});
+
+test("a demanda já na revisão ou no encerramento termina pelas Etapas que faltam", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteOFim(banco);
+  demandaEmEncerramento(banco, "I-1");
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.deepEqual(fimDe(calculada, "I-1"), {
+    restanteMs: 3 * MINUTO_MS,
+    chegaEm: instanteDepois(AGORA_DA_PREVISAO, 3 * MINUTO_MS),
+  });
+  banco.close();
+});
+
+test("CA-2: sem espera de gate no histórico das Decisões, o fim fica sem previsão, com o motivo, e o gate continua", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteOFim(banco);
+  demandaEmExecucao(banco, "I-1", 1);
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-1").restanteMs, 35 * MINUTO_MS);
+  assert.deepEqual(fimDe(calculada, "I-1"), {
+    semPrevisao: "ainda não há histórico de alguma etapa ou espera de gate do caminho até o fim",
+  });
+  banco.close();
+});
+
+test("CA-2: a demanda que ainda não planejou as rodadas fica com o fim sem previsão", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "planejar", 30);
+  demandaEmPlanejamento(banco, "I-1");
+  assert.deepEqual(fimDe(comRelogio(banco).previsao.ultima(), "I-1"), {
+    semPrevisao: "as rodadas da demanda ainda não foram planejadas",
+  });
+  banco.close();
+});
+
+test("CA-3: a demanda sem amostra de uma Etapa do caminho não tira o fim da demanda com histórico", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "encerrar_demanda", 3);
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  historico(banco, "encerrar_rodada", 5);
+  demandaEmEncerramento(banco, "I-1");
+  demandaEmExecucao(banco, "I-2", 1);
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.equal(restanteDoFim(calculada, "I-1"), 3 * MINUTO_MS);
+  assert.ok("semPrevisao" in fimDe(calculada, "I-2"));
+  assert.equal(chegadaDe(calculada, "I-2").restanteMs, 35 * MINUTO_MS);
+  banco.close();
+});
+
+test("o fim das demandas disputa as vagas do limite de paralelismo", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 1");
+  historico(banco, "encerrar_demanda", 10);
+  for (const id of ["I-1", "I-2"]) demandaEmEncerramento(banco, id);
+  const calculada = comRelogio(banco).previsao.ultima();
+  assert.deepEqual(
+    ["I-1", "I-2"].map((id) => restanteDoFim(calculada, id)),
+    [10 * MINUTO_MS, 20 * MINUTO_MS],
+  );
+  banco.close();
+});
+
+test("o fim da demanda bloqueada só começa depois do fim da predecessora", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteOFim(banco, 15);
+  demandaEmExecucao(banco, "I-1", 1);
+  demandaEmExecucao(banco, "I-2", 1);
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(restanteDoFim(calculada, "I-1"), 60 * MINUTO_MS);
+  assert.equal(restanteDoFim(calculada, "I-2"), 120 * MINUTO_MS);
+  banco.close();
+});
+
+test("o fim da demanda bloqueada fica sem previsão quando a predecessora parou no gate ou não tem fim previsto", () => {
+  const banco = bancoDaPrevisao();
+  historicoAteOFim(banco);
+  demandaComRodadas(banco, "I-1", ["gate_pr"]);
+  demandaEmExecucao(banco, "I-2", 1);
+  demandaEmExecucao(banco, "I-3", 1);
+  const pendentes = { "I-3": ["I-1"], "I-4": ["I-2"] };
+  demandaEmExecucao(banco, "I-4", 1);
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, pendentes).previsao.ultima();
+  assert.deepEqual(fimDe(calculada, "I-3"), { semPrevisao: "a predecessora I-1 está sem previsão de encerramento" });
+  assert.deepEqual(fimDe(calculada, "I-4"), { semPrevisao: "a predecessora I-2 está sem previsão de encerramento" });
+  banco.close();
 });

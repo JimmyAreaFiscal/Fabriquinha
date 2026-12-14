@@ -30,7 +30,7 @@ import {
   montarVerificacoesDaEtapa,
   type OpcoesSonar,
   type RegistroDaVerificacao,
-} from "../../../verificacoes/publico.ts";
+} from "../verificacoes/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { buscarPersona } from "../../../../sessoes/publico.ts";

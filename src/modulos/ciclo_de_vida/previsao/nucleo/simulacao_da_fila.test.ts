@@ -6,6 +6,11 @@ import { type PassoNaFila, restanteDoTicket, simularFila } from "./simulacao_da_
 const MINUTO_MS = 60_000;
 const pronto = (minutos: number): PassoNaFila => ({ duracaoMs: minutos * MINUTO_MS, emExecucao: false });
 const rodando = (minutos: number): PassoNaFila => ({ duracaoMs: minutos * MINUTO_MS, emExecucao: true });
+const esperaDeGente = (minutos: number): PassoNaFila => ({
+  duracaoMs: minutos * MINUTO_MS,
+  emExecucao: false,
+  esperaDeGente: true,
+});
 
 test("com o limite 1, três tickets prontos de 30 min terminam em 30, 60 e 90 min", () => {
   const trilhas = [[pronto(30)], [pronto(30)], [pronto(30)]];
@@ -28,6 +33,11 @@ test("a trilha anda um ticket por vez e a vaga liberada vai para o próximo da f
 test("o ticket em execução ocupa a vaga desde o começo, com o restante dele", () => {
   const trilhas = [[pronto(30)], [rodando(5)]];
   assert.deepEqual(simularFila(trilhas, 1), [35 * MINUTO_MS, 5 * MINUTO_MS]);
+});
+
+test("a espera de gente num gate não ocupa vaga e não entra na fila", () => {
+  const trilhas = [[pronto(10), esperaDeGente(60), pronto(10)], [pronto(10)], [pronto(10)]];
+  assert.deepEqual(simularFila(trilhas, 1), [80 * MINUTO_MS, 20 * MINUTO_MS, 30 * MINUTO_MS]);
 });
 
 test("o limite zero ainda deixa um ticket andar, e o ticket sem duração termina na hora", () => {

@@ -7,7 +7,12 @@ import {
   gravarAmostraDoHistorico,
 } from "../../../../../apoio-testes/cenarios/cenario_de_previsao.ts";
 import { agregadoNoEstado, gravarAgregadoPronto } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { lerAmostrasDeEtapas, lerDemandasEmAndamento, tamanhoDoTicket } from "./historico_da_previsao.ts";
+import {
+  lerAmostrasDeEtapas,
+  lerDemandasEmAndamento,
+  lerEsperaMediaDosGates,
+  tamanhoDoTicket,
+} from "./historico_da_previsao.ts";
 
 const MINUTO_MS = 60_000;
 
@@ -94,4 +99,36 @@ test("cada demanda em andamento traz as predecessoras pendentes que a leitura in
     ],
   );
   banco.close();
+});
+
+test("a espera de cada gate humano é a média do fim da última Tentativa até a Decisão", () => {
+  const banco = bancoDaPrevisao();
+  gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5, esperaNoGateEmMinutos: 10 });
+  gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5, esperaNoGateEmMinutos: 30 });
+  gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "planejar", minutos: 5, esperaNoGateEmMinutos: 4 });
+  gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "implementar", minutos: 5 });
+  assert.deepEqual(
+    lerEsperaMediaDosGates(banco),
+    new Map([
+      ["gate_planejamento", 4 * MINUTO_MS],
+      ["gate_pr", 20 * MINUTO_MS],
+    ]),
+  );
+});
+
+test("a Decisão sem Tentativa encerrada antes dela e a de ticket sem gate humano não viram espera", () => {
+  const banco = bancoDaPrevisao();
+  const semTentativa = gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5 });
+  banco.exec(`INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+    VALUES ('${semTentativa}', 1, 1, 'gate_pr', 'aprovado', 'auditor', '2026-12-12T12:00:00.000Z')`);
+  const aberta = gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5 });
+  banco.exec(`INSERT INTO tentativa (demanda_id, ticket_id, numero, inicio) VALUES ('${aberta}', 1, 1, '2026-12-12T11:00:00.000Z');
+    INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+    VALUES ('${aberta}', 1, 1, 'gate_pr', 'aprovado', 'auditor', '2026-12-12T12:00:00.000Z')`);
+  const dePassagem = gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "encerrar_rodada", minutos: 5 });
+  banco.exec(`INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em, rodada_id)
+      VALUES ('${dePassagem}', 2, 'revisar_rodada', 'aberto', '2026-12-12T12:00:00.000Z', 1);
+    INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+      VALUES ('${dePassagem}', 2, 1, 'gate_revisao_rodada', 'aprovado', 'agente', '2026-12-12T12:00:00.000Z')`);
+  assert.deepEqual(lerEsperaMediaDosGates(banco), new Map());
 });

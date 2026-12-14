@@ -17,7 +17,7 @@ import type { Relogio } from "../../../shared/nucleo/relogio.ts";
 import { casar } from "../../web/compartilhado/caminhos.ts";
 import { autenticarAgente } from "../cli/api_do_agente/autenticacao.ts";
 import { rotasDeEvidenciaAdd } from "../cli/api_do_agente/evidencia.ts";
-import { rotasDeMemoriaRegistrar } from "../cli/api_do_agente/memoria.ts";
+import { rotasDeMemoria } from "../cli/api_do_agente/memoria.ts";
 import {
   erroDaApiDoAgente,
   PREFIXO_DA_API_DO_AGENTE,
@@ -67,7 +67,7 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_SKILLS,
 ];
 
-const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd(), ...rotasDeMemoriaRegistrar()];
+const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd(), ...rotasDeMemoria()];
 
 const CLIENTE = join(import.meta.dirname, "../../web");
 const COOKIE = "fabriquinha";

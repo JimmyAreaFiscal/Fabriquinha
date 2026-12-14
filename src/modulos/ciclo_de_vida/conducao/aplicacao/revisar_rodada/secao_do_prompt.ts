@@ -8,6 +8,7 @@ import {
 } from "../prompt/secoes_do_prompt.ts";
 import { secaoDoDesenhoAprovado, secaoDoPlanoDaRodada } from "../prompt/secoes_do_plano.ts";
 import { type ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import { idsDosDefeitosDaUltimaReprovacaoDaRodada } from "./gate.ts";
 
 /** Revisar rodada: o diff da rodada que a Fabriquinha apurou antes do pi, cada arquivo com o caminho do plano que casou. */
 function secaoArquivosAlterados({ ag, ticket }: ContextoDoPrompt): string {
@@ -25,6 +26,13 @@ function secaoArquivosAlterados({ ag, ticket }: ContextoDoPrompt): string {
       ((alterados?.previstosNaoTocados ?? []).map((c) => `- \`${c}\``).join("\n") || "(nenhum)"),
   );
 }
+
+const orientacaoDaConferencia = (idsParaConferir: readonly string[]): string =>
+  `Ao decidir, aprovando ou reprovando, passe \`--conferencia <json|->\` com cada defeito da última reprovação da ` +
+  `revisão (${idsParaConferir.join(", ")}): ` +
+  '`[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. A Fabriquinha recusa a ' +
+  "decisão que deixa um desses defeitos de fora e recusa aprovar com defeito que persiste. Os defeitos de " +
+  "reprovações mais antigas já foram conferidos e não entram na conferência.";
 
 /**
  * Revisar rodada: o que cada ticket anterior da rodada recusou (revisão ou gate do PR), os corretivos que a recusa gerou
@@ -49,17 +57,24 @@ function secaoRevisoesAnteriores({ ag, ticket, perguntasDasRevisoesAnteriores }:
       const perguntas = (perguntasDasRevisoesAnteriores?.get(decisao.ticket_id) ?? []).map(
         (p) => `  - Pergunta: ${p.pergunta}\n    Resposta: ${p.resposta}`,
       );
+      const defeitos = (decisao.defeitos ?? []).map(
+        (d) =>
+          `  - Defeito ${d.id}${d.criterio ? ` (${d.criterio})` : ""}: ${d.descricao}\n    Caso concreto: ${d.caso_concreto}`,
+      );
       return [
         `- ${endereco(decisao.ticket_id)} (${etapa}), reprovado: ${String(decisao.motivo)}`,
+        ...defeitos,
         ...(corretivos.length ? [`  - Corretivos: ${corretivos.join(", ")}`] : []),
         ...perguntas,
       ].join("\n");
     });
+  const idsParaConferir = idsDosDefeitosDaUltimaReprovacaoDaRodada(ag, ticket);
   return secao(
     "Revisões anteriores da rodada",
     "Decisões reprovadas dos tickets anteriores da rodada, pelo revisor ou pelo Auditor; confira cada uma e não " +
       "reabra o que já foi decidido:\n\n" +
-      (entradas.join("\n") || "(nenhuma)"),
+      (entradas.join("\n") || "(nenhuma)") +
+      (idsParaConferir.length ? `\n\n${orientacaoDaConferencia(idsParaConferir)}` : ""),
   );
 }
 

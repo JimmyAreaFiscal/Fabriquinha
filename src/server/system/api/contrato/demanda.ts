@@ -63,9 +63,16 @@ const PrDaRodada = z.object({ id: z.string(), url: z.string() });
 export const PiAtivo = z.literal(true);
 const Predecessora = z.object({ demanda_id: z.string(), estado: EstadoDemanda });
 
+/** Quando a demanda encerra (quanto falta e o horário estimado) ou por que o fim está sem previsão. */
+export const PrevisaoDoFim = z.union([
+  z.object({ restante_ms: z.number().nonnegative(), chega_em: Instante }),
+  z.object({ sem_previsao: z.string() }),
+]);
+export type PrevisaoDoFim = z.infer<typeof PrevisaoDoFim>;
+
 /**
- * Quando a demanda chega ao próximo gate humano (`gate`, quanto falta e o horário estimado) ou por que está sem previsão;
- * a demanda bloqueada traz também `inicia_em`, e a chegada ao gate conta a partir dele.
+ * Quando a demanda chega ao próximo gate humano (`gate`, quanto falta e o horário estimado) e encerra, ou por que está sem
+ * previsão; a demanda bloqueada traz também `inicia_em`, e a chegada ao gate conta a partir dele.
  */
 export const PrevisaoAteOGate = z.union([
   z.object({
@@ -73,6 +80,7 @@ export const PrevisaoAteOGate = z.union([
     restante_ms: z.number().nonnegative(),
     chega_em: Instante,
     inicia_em: Instante.optional(),
+    fim: PrevisaoDoFim,
   }),
   z.object({ sem_previsao: z.string() }),
 ]);
@@ -94,6 +102,7 @@ export const BoardDeDemandas = z.object({
       pendencias: z.array(PendenciaDoInicio),
       /** Os tickets da demanda fora dos cancelados: os já executados (concluídos ou falhos) e os por fazer. */
       tickets: z.object({ executados: z.number().int().nonnegative(), por_fazer: z.number().int().nonnegative() }),
+      custo: z.object({ conhecido: z.number().nonnegative(), media_do_projeto: z.number().nonnegative().optional() }),
     }),
   ),
   trabalho: z.array(

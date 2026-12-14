@@ -399,7 +399,12 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
             demanda: "I-1",
             projeto: "loja",
             titulo: "Busca <rápida>",
-            previsao: { gate: "gate_planejamento", restante_ms: 0, chega_em: "2026-10-28T12:00:00.000Z" },
+            previsao: {
+              gate: "gate_planejamento",
+              restante_ms: 0,
+              chega_em: "2026-10-28T12:00:00.000Z",
+              fim: { sem_previsao: "falta espera do gate_pr" },
+            },
           },
           {
             demanda: "I-2",
@@ -410,6 +415,7 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
               restante_ms: 130 * 60_000,
               inicia_em: "2026-10-28T14:00:00.000Z",
               chega_em: chegaEm,
+              fim: { restante_ms: 250 * 60_000, chega_em: "2026-10-28T18:40:00.000Z" },
             },
           },
           { demanda: "I-3", projeto: "loja", titulo: "Falha", previsao: { sem_previsao: "ticket falho <exige você>" } },
@@ -426,6 +432,8 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
   );
   assert.match(html, /gate_planejamento<\/span> ~0 min · por volta de/);
   assert.match(html, /começa em \d{2}:\d{2} · <span class="tag tag-gate">gate_pr<\/span> ~2 h 10 min · por volta de/);
+  assert.match(html, /encerra ~4 h 10 min · por volta de/);
+  assert.match(html, /encerra <strong>sem previsão<\/strong> <span class="muted">falta espera do gate_pr<\/span>/);
   assert.match(html, /<strong>sem previsão<\/strong> <span class="muted">ticket falho &#60;exige você&#62;<\/span>/);
   assert.match(html, /Busca &#60;rápida&#62;/);
   assert.match(html, /href="[^"]*I-2"/);

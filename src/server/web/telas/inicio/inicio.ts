@@ -1,7 +1,7 @@
 import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
-import type { PendenciaDoInicio, PrevisaoAteOGate } from "../../../system/api/contrato/demanda.ts";
+import type { PendenciaDoInicio, PrevisaoAteOGate, PrevisaoDoFim } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson, RecusaDoDespacho } from "../../../system/api/contrato/despacho.ts";
 import {
   caminhoDaDemanda,
@@ -215,13 +215,18 @@ export function frasePrevisaoAteOGate(previsao: PrevisaoAteOGate): string {
   return `${inicio}<span class="tag tag-gate">${escapar(previsao.gate)}</span> ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
 }
 
+/** O fim da demanda e quando chega, ou `sem previsão` com o motivo. */
+export function frasePrevisaoDoFim(fim: PrevisaoDoFim): string {
+  return "sem_previsao" in fim ? frasePrevisaoAteOGate(fim) : escapar(textoDaPrevisao(fim.restante_ms, fim.chega_em));
+}
+
 function linhaDaPrevisao({
   demanda,
   projeto,
   titulo,
   previsao,
 }: DadosDoInicio["previsao"]["demandas"][number]): string {
-  return `<div class="linha-previsao"><a class="link id" href="${caminhoDaDemanda(demanda)}">${escapar(demanda)}</a> <span class="tag">${escapar(projeto)}</span> <span>${escapar(titulo)}</span> ${frasePrevisaoAteOGate(previsao)}</div>`;
+  return `<div class="linha-previsao"><a class="link id" href="${caminhoDaDemanda(demanda)}">${escapar(demanda)}</a> <span class="tag">${escapar(projeto)}</span> <span>${escapar(titulo)}</span> ${frasePrevisaoAteOGate(previsao)}${"fim" in previsao ? ` <span class="previsao-fim">encerra ${frasePrevisaoDoFim(previsao.fim)}</span>` : ""}</div>`;
 }
 
 /** A previsão do Início: o total e uma linha por demanda, ou o aviso de que nada anda até os gates. */

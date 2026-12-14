@@ -6,6 +6,8 @@ import {
   ancoraNaDemanda,
   CICLO_DA_DEMANDA,
   CICLO_DO_TICKET,
+  correcaoDasRodadasNovas,
+  criarTicket,
   type Decisao,
   type EntradaDoGate,
   type EntradaReprovada,
@@ -17,7 +19,7 @@ import {
 } from "../../../processo/publico.ts";
 import { FABRIQUINHA, type Endereco, DEFINICAO_DO_REVISAR_DEMANDA } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket, correcaoDasRodadasNovas } from "../../../planejamento/publico.ts";
+import { conferirDefeitosEConferencia } from "../conferencia_dos_defeitos.ts";
 
 const defeitosDaUltimaReprovacao = (ag: AgregadoDemanda, gate: string): readonly string[] => {
   const ultima = ag.decisoes.filter((d) => d.gate === gate).at(-1);
@@ -48,36 +50,11 @@ export class GateDaRevisaoDaDemanda extends Gate {
 
   /** CA-5 a CA-7: reprovar traz os defeitos; a decisão seguinte confere cada defeito da reprovação anterior, e aprovar não deixa nenhum persistir. */
   protected override conferirEntrada(ag: AgregadoDemanda, _ticket: TicketDemanda, entrada: EntradaDoGate): void {
-    const { resultado, defeitos, conferencia = [] } = entrada;
-    if (resultado === "aprovado" && defeitos !== undefined) {
-      throw new ErroDeRegra("aprovar não leva --defeitos", "omita --defeitos");
-    }
-    if (resultado === "reprovado" && defeitos === undefined) {
-      throw new ErroDeRegra(
-        "reprovar a revisão integral exige --defeitos",
-        'passe --defeitos com a lista [{"id":"D-1","descricao":"...","caso_concreto":"...","criterio":"CA-1"}] (criterio é opcional)',
-      );
-    }
-    const anteriores = defeitosDaUltimaReprovacao(ag, this.nome);
-    const conferidos = new Set(conferencia.map(({ id }) => id));
-    const desconhecidos = conferencia.map(({ id }) => id).filter((id) => !anteriores.includes(id));
-    if (desconhecidos.length > 0) {
-      throw new ErroDeRegra(
-        `a conferência cita ${desconhecidos.join(", ")}, que a reprovação anterior não tem`,
-        `confira só ${anteriores.join(", ") || "nenhum defeito"}`,
-      );
-    }
-    const faltam = anteriores.filter((id) => !conferidos.has(id));
-    if (faltam.length > 0) {
-      throw new ErroDeRegra(
-        `a conferência não cita ${faltam.join(", ")}`,
-        'passe --conferencia com cada defeito anterior: [{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]',
-      );
-    }
-    const persistem = conferencia.filter(({ situacao }) => situacao === "persiste").map(({ id }) => id);
-    if (resultado === "aprovado" && persistem.length > 0) {
-      throw new ErroDeRegra(`não aprova com ${persistem.join(", ")} que persiste`, "reprove a demanda com os defeitos");
-    }
+    conferirDefeitosEConferencia(entrada, {
+      revisao: "a revisão integral",
+      alvoDaReprovacao: "a demanda",
+      idsDosDefeitosAnteriores: defeitosDaUltimaReprovacao(ag, this.nome),
+    });
   }
 
   protected aoAprovar(ag: AgregadoDemanda, ticket: TicketDemanda, decisao: Decisao): AgregadoDemanda {
