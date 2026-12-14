@@ -47,6 +47,7 @@ const demanda = (id: string, resto: Partial<DemandaDoBoard> = {}): DemandaDoBoar
   rodadas: [],
   bloqueios: [],
   pendencias: [],
+  tickets: { executados: 0, por_fazer: 0 },
   ...resto,
 });
 

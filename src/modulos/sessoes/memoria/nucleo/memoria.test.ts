@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
+  ARQUIVO_DA_MEMORIA,
+  modeloVazioDaMemoria,
   nomeValidoDoArquivoDaMemoria,
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
@@ -44,5 +46,13 @@ test("a versão inexistente é ErroDeInexistente citando o número", () => {
   assert.throws(
     () => versaoExistenteDoArquivo([versao(1, "a")], "testes.md", 9),
     (erro) => erro instanceof ErroDeInexistente && erro.message.includes("versão 9"),
+  );
+});
+
+test("o modelo vazio traz o título da persona e as três seções, sem itens", () => {
+  assert.equal(ARQUIVO_DA_MEMORIA, "memoria.md");
+  assert.equal(
+    modeloVazioDaMemoria("Desenvolvimento"),
+    "# Memória da Desenvolvimento\n\n## Erros a evitar\n\n## Estratégias que funcionaram\n\n## Atalhos e eficiência\n",
   );
 });

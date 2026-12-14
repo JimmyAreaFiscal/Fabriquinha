@@ -71,6 +71,11 @@ const devolvido = (motivoDaReprovacao: string) =>
   montarRetornoAoAgente(tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { motivoDaReprovacao }));
 const reaberto = (instrucao: string) =>
   montarRetornoAoAgente(tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { instrucao }));
+const metodoDa = (etapa: string) =>
+  readFileSync(
+    new URL(`../../../skills/partida/metodo-${etapa.replaceAll("_", "-")}/SKILL.md`, import.meta.url),
+    "utf8",
+  );
 const montar = (
   etapa: string,
   campos: Partial<TicketDemanda> = {},
@@ -94,6 +99,25 @@ test("as oito etapas montam com contexto da demanda, da rodada, do ticket e o mo
   assert.match(montar("planejar", { rodada_id: undefined }), /não tem rodada/);
 });
 
+test("o modo de trabalhar de cada etapa traz só Objetivo, Entregas, Quando parar e O que não fazer (I-384 CA-1)", () => {
+  for (const etapa of NOVAS.filter((e) => e !== "encerrar_demanda")) {
+    const prompt = montar(etapa);
+    const modo = prompt.slice(prompt.indexOf("## Modo de trabalhar"), prompt.indexOf("## Leitura e edição"));
+    const rotulos = [...modo.matchAll(/^\*\*([^*]+):\*\*/gm)].map((m) => m[1]);
+    assert.deepEqual(rotulos, ["Objetivo", "Entregas", "Quando parar", "O que não fazer"], etapa);
+    assert.doesNotMatch(modo, /Passos|O que reprova|Fica fora da revisão|modo incremental|commit-base/, etapa);
+  }
+});
+
+test("cada etapa com agente tem a sua skill de partida, com o nome da pasta e a descrição (I-384)", () => {
+  for (const etapa of NOVAS.filter((e) => e !== "encerrar_demanda")) {
+    const skill = metodoDa(etapa);
+    const nome = `metodo-${etapa.replaceAll("_", "-")}`;
+    assert.match(skill, new RegExp(`^---\\nname: ${nome}\\ndescription: Use ao .+\\n---\\n`), etapa);
+    assert.doesNotMatch(skill, /\{(demanda|rodada|ticket)\}/, etapa);
+  }
+});
+
 test("toda etapa pede leitura por faixa, edit em vez de heredoc e exploração delegada ao Explore", () => {
   for (const etapa of NOVAS) assert.match(montar(etapa), /## Leitura e edição.*offset.*`edit`.*`Explore`/s, etapa);
 });
@@ -110,23 +134,23 @@ test("toda etapa proíbe kill por padrão de nome e ensina a encerrar pelo PID",
 test("revisar_rodada mostra o formato do --correcoes e pede espera num único comando", () => {
   const rodada = montar("revisar_rodada");
   assert.match(rodada, /\[\{"titulo": "\.\.\.", "descricao": "\.\.\.", "arquivos_previstos": \["src\/a\.ts"\]\}\]/);
-  assert.match(rodada, /espere num único comando/);
+  assert.match(metodoDa("revisar_rodada"), /espere num único comando/);
 });
 
 test("o passo do --correcoes exige mudança em arquivos da worktree e exclui PR, Sonar, deploy e cópia do banco (I-295 CA-5)", () => {
   const passo = montar("revisar_rodada")
     .split("\n")
     .find((linha) => linha.includes("`--correcoes` leva"));
-  assert.match(passo ?? "", /Cada correção do `--correcoes` pede mudança em arquivos da worktree/);
-  assert.match(passo ?? "", /corpo do PR, Sonar, deploy e cópia do banco não são correção/);
+  assert.match(passo ?? "", /pede mudança em arquivos da worktree/);
+  assert.match(metodoDa("revisar_rodada"), /corpo do PR, Sonar, deploy e cópia do banco não são correção/);
 });
 
 test("as revisões só reprovam por defeito material; o resto vira observação e, na dúvida, aprova (CA-1, CA-2, CA-3)", () => {
   for (const etapa of ["revisar_rodada", "revisar_demanda"]) {
-    const prompt = montar(etapa);
+    const prompt = metodoDa(etapa);
     assert.match(
       prompt,
-      /\*\*O que reprova:\*\* só defeito material, demonstrado por um caso concreto \(entrada, comando ou arquivo:linha e o resultado errado\): critério de aceite da (rodada|demanda) não cumprido; bug de comportamento; teste ou verificação existente removido sem cobertura equivalente; `npm run check`, integração ou e2e falhando; mudança fora do escopo do plano que altera comportamento\./,
+      /## O que reprova\n\nSó defeito material, demonstrado por um caso concreto \(entrada, comando ou arquivo:linha e o resultado errado\): critério de aceite da (rodada|demanda) não cumprido; bug de comportamento; teste ou verificação existente removido sem cobertura equivalente; `npm run check`, integração ou e2e falhando; mudança fora do escopo do plano que altera comportamento\./,
       etapa,
     );
     assert.match(
@@ -134,8 +158,12 @@ test("as revisões só reprovam por defeito material; o resto vira observação 
       /Todo o resto é observação: redação de texto, comentário ou nome que não fere gravemente o AGENTS\.md; corpo do PR, inventário, foto ou evidência a completar; sugestão de robustez ou caso-limite além do que o critério pede; item que pertence a outra rodada\. Para observação, aprove e registre-a na evidência de comprovação, para o Auditor ver no gate do PR\. Na dúvida entre material e observação, aprove e registre a observação\./,
       etapa,
     );
-    assert.match(prompt, /Cada correção (do plano )?cita o critério ou o defeito material que a justifica\./, etapa);
-    assert.ok(prompt.indexOf("**O que reprova:**") < prompt.indexOf("**Fica fora da revisão:**"), etapa);
+    assert.match(
+      montar(etapa),
+      /Cada correção (do plano )?cita o critério ou o defeito material que a justifica/,
+      etapa,
+    );
+    assert.ok(prompt.indexOf("## O que reprova") < prompt.indexOf("## Fica fora da revisão"), etapa);
   }
 });
 
@@ -145,21 +173,21 @@ test("implementar e resolver_conflito não fazem commit nem PR (CA-2)", () => {
 });
 
 test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e a revisão escala em vez de reprovar", () => {
-  assert.match(montar("implementar"), /Docker, containers e deploy de teste estão liberados/);
+  assert.match(metodoDa("implementar"), /Docker, containers e deploy de teste estão liberados/);
   assert.match(
-    montar("implementar"),
-    /Se a falha vier de outro ticket ou do ambiente .* corrija a causa mesmo fora dos seus arquivos previstos/,
+    metodoDa("implementar"),
+    /Se a falha vier de outro ticket ou do ambiente .* corrija a causa mesmo fora dos arquivos previstos do ticket/,
   );
   assert.match(
-    montar("revisar_rodada"),
+    metodoDa("revisar_rodada"),
     /Se o ambiente impedir outra verificação \(serviço da rodada fora do ar, contêiner, dúvida de escopo\), não reprove por isso/,
   );
-  assert.match(montar("revisar_rodada"), /Pergunte ao Auditor com a ferramenta `perguntar`/);
+  assert.match(metodoDa("revisar_rodada"), /Pergunte ao Auditor com a ferramenta `perguntar`/);
   for (const etapa of ["revisar_rodada", "revisar_demanda"]) {
-    const prompt = montar(etapa);
+    const prompt = metodoDa(etapa);
     assert.match(
       prompt,
-      /\*\*Fica fora da revisão:\*\* o quality gate do SonarQube \(a Fabriquinha o confere nos tickets e o Auditor, no gate do PR\), o PR \(/,
+      /## Fica fora da revisão\n\nO quality gate do SonarQube \(a Fabriquinha o confere nos tickets e o Auditor, no gate do PR\), o PR \(/,
     );
     assert.match(
       prompt,
@@ -167,13 +195,13 @@ test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e
     );
     assert.match(prompt, /"verificado fora da revisão: <por quem>", e você decide pelo resto\./);
   }
-  assert.match(montar("revisar_rodada"), /o PR \(nasce no encerramento da rodada, depois da revisão\)/);
-  assert.match(montar("revisar_demanda"), /o PR \(o PR final ainda não existe nesta revisão\)/);
+  assert.match(metodoDa("revisar_rodada"), /o PR \(nasce no encerramento da rodada, depois da revisão\)/);
+  assert.match(metodoDa("revisar_demanda"), /o PR \(o PR final ainda não existe nesta revisão\)/);
 });
 
 test("CA-1: planejar manda deixar fora da rodada o critério provado só no PR final, no deploy ou nos critérios gerais", () => {
   assert.match(
-    montar("planejar"),
+    metodoDa("planejar"),
     /Critério cujo ponto de prova é o PR final da demanda, o deploy ou critérios gerais do projeto \(ex\.: "PR pronto", CG-1 a CG-9\) não é citado em rodada: fica só para a revisão da demanda/,
   );
 });
@@ -181,10 +209,10 @@ test("CA-1: planejar manda deixar fora da rodada o critério provado só no PR f
 test("I-280 CA-5: planejar explica os três níveis de arquivos previstos, a inclusão e que mudança de rumo é correção", () => {
   const prompt = montar("planejar");
   assert.match(prompt, /cada um com seus critérios e arquivos previstos/);
-  assert.match(prompt, /`arquivos_previstos` na demanda, em cada rodada e em cada ticket/);
+  assert.match(prompt, /`arquivos_previstos` existem na demanda, em cada rodada e em cada ticket/);
   assert.match(
     prompt,
-    /\(Ticket ⊆ Rodada ⊆ Demanda\); o plano que viola isso é recusado na submissão, com o arquivo e o nível/,
+    /\(Ticket ⊆ Rodada ⊆ Demanda\)\. O plano que viola isso é recusado na submissão, com o arquivo e o nível/,
   );
   assert.match(prompt, /não há replanejamento: mudança de rumo é correção do Plano/);
   assert.doesNotMatch(prompt, /caminhos/);
@@ -249,7 +277,7 @@ test("seção de evidências e skills vêm do catálogo", () => {
   assert.ok(montar("encerrar_rodada").includes("`video_demonstracao` (opcional)"));
   const vazia = montar("ajustar_resultado");
   assert.ok(vazia.includes("não tem evidência do agente") && vazia.includes("não produz evidência"));
-  assert.match(vazia, /ticket corretivo da rodada I-206\.R2[^]*antes de concluir/);
+  assert.match(vazia, /tickets corretivos da rodada I-206\.R2[^]*antes de concluir/);
   assert.ok(!vazia.includes("descartadas"));
 });
 
@@ -259,10 +287,26 @@ test("o prompt lista todas as skills entregues, as de artefato e as instaladas, 
     { nome: "revisao-sql", descricao: "Revisa SQL\n  com atenção a índices." },
   ];
   const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
-  assert.match(
-    p,
-    /## Skills\n\n.*\n\n- `artefato-plano`: Como escrever o plano\.\n- `revisao-sql`: Revisa SQL com atenção a índices\./,
-  );
+  assert.match(p, /- `artefato-plano`: Como escrever o plano\./);
+  assert.match(p, /- `revisao-sql`: Revisa SQL com atenção a índices\./);
+});
+
+test("as skills de artefato se leem antes da evidência e as demais quando a situação da descrição aparecer (CA-8)", () => {
+  const skills = [
+    { nome: "artefato-plano", descricao: "Como escrever o plano." },
+    { nome: "depurar-bug", descricao: "Use ao depurar um bug" },
+  ];
+  const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
+  assert.match(p, /antes de produzir a evidência:\n\n- `artefato-plano`: Como escrever o plano\.\n\n/);
+  assert.match(p, /quando a situação descrita na skill aparecer:\n\n- `depurar-bug`: Use ao depurar um bug/);
+  assert.doesNotMatch(p, /antes de produzir a evidência:[^]*depurar-bug[^]*quando a situação/);
+});
+
+test("sem skill de artefato o prompt não manda ler antes da evidência", () => {
+  const skills = [{ nome: "depurar-bug", descricao: "Use ao depurar um bug" }];
+  const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
+  assert.doesNotMatch(p, /antes de produzir a evidência/);
+  assert.match(p, /quando a situação descrita na skill aparecer/);
 });
 
 test("sem skills entregues o prompt não tem a seção de skills", () => {
@@ -288,11 +332,10 @@ test("I-364 CA-8 e CA-10: o contexto traz a branch e o commit de partida só qua
     const prompt = promptDaEtapa({ ...daPredecessora, ticket: ticket(etapa) });
     assert.match(prompt, /parte de fabriquinha\/I-205 em a{40}/, etapa);
   }
-  const revisao = readFileSync(
-    new URL("../../../etapas/nucleo/revisar_demanda/revisar_demanda.md", import.meta.url),
-    "utf8",
+  assert.match(
+    metodoDa("revisar_demanda"),
+    /parte de <branch> em <commit>.*a partir desse commit.*não de `origin\/<branch_base>`/s,
   );
-  assert.match(revisao, /parte de <branch> em <commit>.*a partir desse commit.*não de `origin\/<branch_base>`/s);
 });
 
 test("etapa sem modo de trabalhar recusa nomeando a etapa (CA-9)", () => {
@@ -517,7 +560,7 @@ test("só o revisar_rodada traz as revisões anteriores (I-294 CA-7)", () => {
 });
 
 test("o modo do revisar_rodada manda conferir os motivos anteriores e proíbe reabrir o decidido (I-294 CA-8)", () => {
-  const modo = montar("revisar_rodada");
+  const modo = metodoDa("revisar_rodada");
   assert.match(
     modo,
     /2\. Confira primeiro, na seção "Revisões anteriores da rodada", se cada motivo anterior foi resolvido e se o diff dos tickets corretivos \(`git log --grep`/,

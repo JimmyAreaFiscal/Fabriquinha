@@ -32,14 +32,18 @@ interface Estado {
 
 /** O PR guardado como cada CLI o mostra; `az repos pr update` recusa PR fechado e a API REST do gh, não, como o PR real. */
 const SCRIPT = `import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 const cli = basename(process.argv[1]);
 const args = process.argv.slice(2);
 const arquivo = process.env.FALSO_HOSPEDAGEM;
 const estado = JSON.parse(readFileSync(arquivo, "utf8"));
-const salvar = () => writeFileSync(arquivo, JSON.stringify(estado));
+const salvar = () => {
+  const temporario = arquivo + "." + process.pid;
+  writeFileSync(temporario, JSON.stringify(estado));
+  renameSync(temporario, arquivo);
+};
 estado.chamadas.push({ cli, args, cwd: process.cwd(), token: process.env.GH_TOKEN ?? null });
 salvar();
 const opcao = (nome) => args[args.indexOf(nome) + 1];

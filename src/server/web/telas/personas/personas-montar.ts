@@ -141,18 +141,7 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     if (erro === undefined) {
       await recarregarArquivos();
       await abrirArquivo(arquivo);
-    } else if (aberto) alterarEdicao({ aberto: { ...aberto, conteudo, erro } });
-    desenhar();
-  }
-
-  async function apagarArquivo(arquivo: string): Promise<void> {
-    if (!window.confirm(`Apagar ${arquivo}? O histórico continua e o próximo ticket não receberá o arquivo.`)) return;
-    const erro = await mensagemDaApiQueRecusou(() => api(caminhoDoArquivo(arquivo), { method: "DELETE", signal }));
-    const aberto = edicaoAtual().aberto;
-    if (erro === undefined) {
-      await recarregarArquivos();
-      alterarEdicao({ aberto: undefined });
-    } else if (aberto) alterarEdicao({ aberto: { ...aberto, erro } });
+    } else alterarEdicao({ aberto: { arquivo, historico: aberto?.historico ?? [], conteudo, erro } });
     desenhar();
   }
 
@@ -204,15 +193,6 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       return;
     }
     await recarregarEntradas();
-    desenhar();
-  }
-
-  async function criarArquivo(form: HTMLFormElement): Promise<void> {
-    const dados = new FormData(form);
-    const novo = { arquivo: textoDoCampo(dados, "arquivo"), conteudo: textoDoCampo(dados, "conteudo") };
-    const erro = await mensagemDaApiQueRecusou(() => api(caminhoDaMemoria(), { ...comoJson("POST", novo), signal }));
-    if (erro === undefined) await recarregarArquivos();
-    alterarEdicao({ novo: erro === undefined ? { arquivo: "", conteudo: "" } : { ...novo, erro } });
     desenhar();
   }
 
@@ -270,7 +250,6 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const alvo = evento.target instanceof Element ? evento.target : null;
       const abaEscolhida = alvo?.closest<HTMLElement>("[data-aba]")?.dataset.aba;
       const arquivoParaAbrir = alvo?.closest<HTMLElement>("[data-abrir]")?.dataset.abrir;
-      const arquivoParaApagar = alvo?.closest<HTMLElement>("[data-apagar]")?.dataset.apagar;
       const versaoParaReverter = alvo?.closest<HTMLElement>("[data-reverter]")?.dataset.reverter;
       const arquivoAberto = edicaoAtual().aberto?.arquivo;
       const botaoDoFeedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
@@ -278,7 +257,6 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       if (personaParaNovoRosto) gerarOutroRosto(personaParaNovoRosto).catch(mostrarErro);
       else if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
       else if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
-      else if (arquivoParaApagar) apagarArquivo(arquivoParaApagar).catch(mostrarErro);
       else if (versaoParaReverter && arquivoAberto)
         reverterArquivo(arquivoAberto, Number(versaoParaReverter)).catch(mostrarErro);
       else if (ehAbaDaPersona(abaEscolhida)) {
@@ -307,9 +285,6 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       if (arquivoEmEdicao) {
         evento.preventDefault();
         salvarArquivo(evento.target, arquivoEmEdicao).catch(mostrarErro);
-      } else if (evento.target.hasAttribute("data-memoria-novo")) {
-        evento.preventDefault();
-        criarArquivo(evento.target).catch(mostrarErro);
       } else if (evento.target.hasAttribute("data-persona")) {
         evento.preventDefault();
         salvar(evento.target, formulario?.editando).catch(mostrarErro);

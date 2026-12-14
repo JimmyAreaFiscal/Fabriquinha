@@ -197,11 +197,31 @@ CREATE INDEX entrada_memoria_da_persona ON entrada_memoria_persona (persona_id, 
 `;
 
 /**
+ * A versão do banco que esvazia os arquivos de tema da memória das personas: a memória passa a ser só o `memoria.md`,
+ * então cada arquivo atual diferente dele ganha uma versão sem conteúdo (apagada), com origem `usuario`, e as versões
+ * anteriores ficam preservadas.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA = 80;
+
+const MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA = `
+INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, referencia, em)
+  SELECT atual.persona_id, atual.arquivo, atual.versao + 1, NULL, 'usuario', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+  FROM versao_memoria_persona AS atual
+  WHERE atual.arquivo <> 'memoria.md'
+    AND atual.conteudo IS NOT NULL
+    AND atual.versao = (
+      SELECT max(outra.versao) FROM versao_memoria_persona AS outra
+      WHERE outra.persona_id = atual.persona_id AND outra.arquivo = atual.arquivo
+    );
+`;
+
+/**
  * A versão do banco que entrega a semente do rosto ilustrado da persona; cada persona que já existia ganha a sua,
  * aleatória.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DO_ROSTO_DA_PERSONA = 79;
+export const VERSAO_DO_ROSTO_DA_PERSONA = 81;
 
 const MIGRACAO_DO_ROSTO_DA_PERSONA = `
 ALTER TABLE persona ADD COLUMN semente_do_rosto TEXT NOT NULL DEFAULT '';
@@ -220,6 +240,7 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DAS_ENTRADAS_DA_MEMORIA, migracao: MIGRACAO_DAS_ENTRADAS_DA_MEMORIA },
     { versao: VERSAO_DA_IMAGEM_DA_CONVERSA, migracao: MIGRACAO_DA_IMAGEM_DA_CONVERSA },
     { versao: VERSAO_DO_FEEDBACK_NA_MEMORIA, migracao: MIGRACAO_DO_FEEDBACK_NA_MEMORIA },
+    { versao: VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA, migracao: MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA },
     { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
   ],
 };
