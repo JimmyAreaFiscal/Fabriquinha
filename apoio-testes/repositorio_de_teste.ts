@@ -103,14 +103,14 @@ export {
   commitDoTicketDemanda,
 } from "../src/modulos/repositorio/commits/armazenamento/commits_demanda.ts";
 export { cursorDaBase } from "../src/modulos/repositorio/commits/armazenamento/commits_humanos.ts";
-export { pendenciasDeLimpeza } from "../src/modulos/repositorio/espaco_de_trabalho/infra/limpeza_demanda.ts";
+export { pendenciasDeLimpeza } from "../src/modulos/repositorio/worktree/infra/limpeza_demanda.ts";
 export {
   caminhoDaWorktreeDemanda,
   caminhoDaWorktreeRodada,
   garantirWorktreeDemanda,
   garantirWorktreeRodada,
-} from "../src/modulos/repositorio/espaco_de_trabalho/infra/worktree-demanda.ts";
+} from "../src/modulos/repositorio/worktree/infra/worktree-demanda.ts";
 export { exigirGit, exigirGitNoAmbiente } from "../src/modulos/repositorio/git/infra/comandos_git.ts";
 export { integrarPR, publicarPRDe } from "../src/modulos/repositorio/hospedagem/infra/pr.ts";
-export { ocupanteDoAmbiente } from "../src/modulos/repositorio/espaco_de_trabalho/aplicacao/ambiente_do_espaco.ts";
-export { espacoDaRodada } from "../src/modulos/repositorio/espaco_de_trabalho/nucleo/espaco_de_trabalho.ts";
+export { ocupanteDoAmbiente } from "../src/modulos/repositorio/worktree/aplicacao/ambiente_do_espaco.ts";
+export { espacoDaRodada } from "../src/modulos/repositorio/worktree/nucleo/espaco_da_worktree.ts";

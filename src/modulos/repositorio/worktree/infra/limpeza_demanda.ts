@@ -2,7 +2,7 @@ import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
-import type { EspacoDeTrabalho } from "../nucleo/espaco_de_trabalho.ts";
+import type { EspacoDeTrabalho } from "../nucleo/espaco_da_worktree.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import { git } from "../../../../shared/infra/processo.ts";
 import { ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
