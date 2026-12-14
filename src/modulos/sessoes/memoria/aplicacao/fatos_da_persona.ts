@@ -19,7 +19,6 @@ interface PedidoDeLembranca {
  * Os até 5 fatos ativos da persona mais parecidos com a situação, sem acento, o mais parecido primeiro; cada um
  * devolvido fica gravado como lembrança da demanda e da execução, tudo numa transação. Sem fato parecido, a lista é
  * vazia.
- * @testes o canal do agente ainda não a expõe
  */
 export function lembrarFatos(banco: DatabaseSync, pedido: PedidoDeLembranca): FatoLembrado[] {
   const consulta = consultaDaSituacao(pedido.situacao);

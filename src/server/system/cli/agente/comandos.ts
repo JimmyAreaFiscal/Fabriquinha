@@ -7,7 +7,7 @@ import { createReadStream } from "node:fs";
 import { resolve } from "node:path";
 import type {
   PedidoEvidenciaAdd,
-  PedidoMemoriaRegistrar,
+  PedidoMemoriaLembrar,
   PedidoRevisaoDecidir,
   PedidoTicketCriar,
   RespostaAnexoEnviado,
@@ -86,14 +86,14 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
     },
   },
   {
-    nome: "memoria registrar",
+    nome: "memoria lembrar",
     posicionais: [],
-    opcoesDeUso: "--texto <o que você aprendeu>",
-    argumentos: { options: { texto: { type: "string" } } },
+    opcoesDeUso: "--situacao <a situação em que você está>",
+    argumentos: { options: { situacao: { type: "string" } } },
     executar: ({ opcoes }, api) => {
-      if (opcoes.texto === undefined) throw new ErroDeUso("falta --texto <o que você aprendeu>");
-      const pedido: PedidoMemoriaRegistrar = { texto: String(opcoes.texto) };
-      return api.post(caminhoDaApi("memoria"), pedido);
+      if (opcoes.situacao === undefined) throw new ErroDeUso("falta --situacao <a situação em que você está>");
+      const pedido: PedidoMemoriaLembrar = { situacao: String(opcoes.situacao) };
+      return api.post(caminhoDaApi("memoria", "lembrar"), pedido);
     },
   },
   {
