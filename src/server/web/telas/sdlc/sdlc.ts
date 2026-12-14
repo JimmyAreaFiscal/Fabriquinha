@@ -7,6 +7,7 @@ import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import { escapar, nomeDoModelo } from "../../apresentacao/render.ts";
+import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { type Erros, errosDoZod, idDe, marca } from "../configuracao/configuracao.ts";
 import { topoDoProjeto } from "../projeto/projeto.ts";
 
@@ -287,19 +288,11 @@ export function agentesDasEtapas(
   });
 }
 
-/** A cor do avatar das três personas padrão, pelo id que a migração lhes deu; as demais ficam neutras. */
-const AVATAR_DA_PERSONA_PADRAO: Readonly<Record<number, string>> = {
-  1: "avatar-desenvolvimento",
-  2: "avatar-revisao",
-  3: "avatar-encerramento",
-};
-
-/** A persona com o avatar, que leva à página dela, e o modelo com o effort; sem persona, o aviso. */
+/** A persona com o rosto, que leva à página dela, e o modelo com o effort; sem persona, o aviso. */
 function quemFazAEtapa(alocada: PersonaAlocada | undefined): string {
   if (!alocada) return '<span class="persona-da-etapa muted">sem persona</span><span class="modelo-da-etapa"></span>';
   const { persona, effort } = alocada;
-  const avatar = AVATAR_DA_PERSONA_PADRAO[persona.id] ?? "";
-  return `<a class="persona-da-etapa" href="/personas/${String(persona.id)}"><span class="avatar-persona ${avatar}" aria-hidden="true">${escapar(persona.nome.slice(0, 2))}</span>${escapar(persona.nome)}</a><span class="modelo-da-etapa" title="${escapar(nomeDoModelo(persona.modelo))}">${escapar(persona.modelo.nome)} <span class="muted">· ${escapar(effort)}</span></span>`;
+  return `<a class="persona-da-etapa" href="/personas/${String(persona.id)}">${rostoDaPersona(persona.id, persona.nome, "na-etapa")}${escapar(persona.nome)}</a><span class="modelo-da-etapa" title="${escapar(nomeDoModelo(persona.modelo))}">${escapar(persona.modelo.nome)} <span class="muted">· ${escapar(effort)}</span></span>`;
 }
 
 /** As skills que valem na etapa: as do padrão global com borda, as só deste projeto em destaque. */

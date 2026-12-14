@@ -3,7 +3,9 @@
  * alocação da Configuração; edita o effort e confere o histórico; o e-mail inválido mostra o erro no campo; e a página da
  * demanda mostra a autoria e os selos que levam a /personas/:id.
  */
-import type { Page } from "@playwright/test";
+import { realpathSync } from "node:fs";
+import { join } from "node:path";
+import type { Locator, Page } from "@playwright/test";
 import {
   abrirTrabalhoDoAgente,
   gravarAgregadoPronto,
@@ -11,8 +13,10 @@ import {
   montarRodada,
   montarTicket,
 } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { Projeto } from "../../src/modulos/demandas/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
-import { expect, projeto, test, type Fabriquinha } from "../apoio.ts";
+import { gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import { expect, fotografar, projeto, test, type Fabriquinha } from "../apoio.ts";
 
 const DESENVOLVIMENTO = 1;
 const REVISAO = 2;
@@ -85,6 +89,51 @@ const semearDemandaDasPersonas = (fabriquinha: Fabriquinha): void => {
     banco.prepare("UPDATE processo_do_trabalho SET persona_id = ? WHERE id = ?").run(persona_id, trabalho_id);
   });
   banco.close();
+};
+
+const configurarEtapaDeImplementar = (raiz: string): void => {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarProjeto(
+    banco,
+    Projeto.parse({
+      nome: "loja",
+      branch_base: "main",
+      chave_sonarqube: "loja",
+      raiz_git: realpathSync(join(raiz, "loja")),
+      hospedagem: "github",
+      etapas: [{ etapa: "implementar", persona_id: DESENVOLVIMENTO, effort: "medium" }],
+    }),
+  );
+  banco.close();
+};
+
+const rostoCarregado = (rosto: Locator) =>
+  rosto.evaluate(
+    (img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.naturalWidth === img.naturalHeight,
+  );
+
+const impressaoDoRosto = (rosto: Locator): Promise<string> =>
+  rosto.evaluate((img: HTMLImageElement) => {
+    const quadro = document.createElement("canvas");
+    quadro.width = 64;
+    quadro.height = 64;
+    quadro.getContext("2d")?.drawImage(img, 0, 0, 64, 64);
+    return quadro.toDataURL();
+  });
+
+const alternarTemaPara = async (pagina: Page, tema: "dark" | "light"): Promise<void> => {
+  const html = pagina.locator("html");
+  if ((await html.getAttribute("data-theme")) !== tema)
+    await pagina.getByRole("button", { name: "Alternar tema claro e escuro" }).click();
+  await expect(html).toHaveAttribute("data-theme", tema);
+};
+
+const luminanciaDoFundoDoSvg = async (pagina: Page, base: string, id: number): Promise<number> => {
+  const svg = await (await pagina.request.get(`${base}/api/personas/${String(id)}/rosto.svg`)).text();
+  const [, vermelho = "00", verde = "00", azul = "00"] =
+    /<rect width="980" height="980" fill="#(..)(..)(..)"\/>/.exec(svg) ?? [];
+  const [r, g, b] = [vermelho, verde, azul].map((cor) => parseInt(cor, 16));
+  return (0.2126 * Number(r) + 0.7152 * Number(g) + 0.0722 * Number(b)) / 255;
 };
 
 const listaDePersonas = (pagina: Page) => pagina.getByRole("list", { name: "Personas" }).getByRole("listitem");
@@ -244,4 +293,174 @@ test("a página da demanda mostra a autoria da rodada e da demanda, e os selos l
   await revisao.locator(".selo-persona").click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/personas/${String(REVISAO)}`);
   await expect(pagina.getByRole("heading", { level: 2, name: "Revisão" })).toBeVisible();
+});
+
+const rostoDaPersonaNaLista = (pagina: Page, id: number) =>
+  listaDePersonas(pagina).locator(`a[href="/personas/${String(id)}"] img.avatar-persona`);
+const rostoDaPersonaNoDetalhe = (pagina: Page) => pagina.locator(".identidade-da-persona img.avatar-persona");
+
+test("a persona migrada e a persona nova aparecem com rosto ilustrado, sem iniciais, na lista e no detalhe (CA-1, CA-2)", async ({
+  pagina,
+}) => {
+  await abrirPersonasPeloMenu(pagina);
+  const desenvolvimento = listaDePersonas(pagina).getByRole("link", { name: /Desenvolvimento/ });
+  await expect(desenvolvimento.locator("img.avatar-persona")).toHaveAttribute("alt", "Rosto de Desenvolvimento");
+  expect(await rostoCarregado(rostoDaPersonaNaLista(pagina, DESENVOLVIMENTO))).toBe(true);
+  await expect(pagina.locator("[data-sigla]")).toHaveCount(0);
+  await expect(desenvolvimento.locator("span.avatar-persona")).toHaveCount(0);
+  await expect(rostoDaPersonaNoDetalhe(pagina)).toHaveAttribute("alt", "Rosto de Desenvolvimento");
+  expect(await rostoCarregado(rostoDaPersonaNoDetalhe(pagina))).toBe(true);
+
+  await pagina.getByRole("button", { name: "Nova persona" }).click();
+  await preencherArquiteta(pagina, "arquiteta@fabriquinha.local");
+  await pagina.getByRole("button", { name: "Cadastrar persona" }).click();
+  await expect(pagina).toHaveURL(/\/personas\/4$/);
+  await expect(rostoDaPersonaNaLista(pagina, 4)).toHaveAttribute("alt", "Rosto de Arquiteta");
+  expect(await rostoCarregado(rostoDaPersonaNaLista(pagina, 4))).toBe(true);
+  await expect(rostoDaPersonaNoDetalhe(pagina)).toHaveAttribute("alt", "Rosto de Arquiteta");
+  expect(await rostoCarregado(rostoDaPersonaNoDetalhe(pagina))).toBe(true);
+});
+
+test("o rosto da persona continua o mesmo depois de reiniciar o serviço (CA-4)", async ({ pagina, fabriquinha }) => {
+  await abrirPersonasPeloMenu(pagina);
+  const antes = await impressaoDoRosto(rostoDaPersonaNoDetalhe(pagina));
+  const svgAntes = await (await pagina.request.get(`${fabriquinha.base}/api/personas/1/rosto.svg`)).text();
+
+  fabriquinha.servico.kill("SIGTERM");
+  await new Promise((resolve) => fabriquinha.servico.once("exit", resolve));
+  const nova = await fabriquinha.reiniciar();
+  const paginaNova = pagina;
+  await paginaNova.goto(nova.link);
+  await paginaNova.goto(`${nova.base}/personas/1`);
+  await expect(rostoDaPersonaNoDetalhe(paginaNova)).toBeVisible();
+  expect(await rostoCarregado(rostoDaPersonaNoDetalhe(paginaNova))).toBe(true);
+  expect(await impressaoDoRosto(rostoDaPersonaNoDetalhe(paginaNova))).toBe(antes);
+  expect(await (await paginaNova.request.get(`${nova.base}/api/personas/1/rosto.svg`)).text()).toBe(svgAntes);
+});
+
+test("o detalhe, a persona da etapa no SDLC e o selo do andamento mostram o mesmo rosto, e o rosto novo vale nas telas, sem linha no histórico (CA-3, CA-5, CA-6, CA-7)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  configurarEtapaDeImplementar(fabriquinha.raiz);
+  semearDemandaDasPersonas(fabriquinha);
+  const rostoDaEtapa = () => pagina.locator('a.persona-da-etapa[href="/personas/1"] img.avatar-persona').first();
+  const rostoDoSelo = () => pagina.locator('a.selo-persona[href="/personas/1"] img.avatar-persona').first();
+  const abrirSdlc = () => pagina.goto(`${fabriquinha.base}/projects/loja/sdlc`);
+  const abrirAndamento = () => pagina.goto(`${fabriquinha.base}/demandas/I-230`);
+
+  await pagina.goto(`${fabriquinha.base}/personas/1`);
+  const detalhe = rostoDaPersonaNoDetalhe(pagina);
+  await expect(detalhe).toBeVisible();
+  expect(await rostoCarregado(detalhe)).toBe(true);
+  const rostoAntigo = await impressaoDoRosto(detalhe);
+
+  await abrirSdlc();
+  await expect(rostoDaEtapa()).toBeVisible();
+  expect(await rostoCarregado(rostoDaEtapa())).toBe(true);
+  expect(await impressaoDoRosto(rostoDaEtapa())).toBe(rostoAntigo);
+  await expect(pagina.locator("[data-sigla]")).toHaveCount(0);
+
+  await abrirAndamento();
+  await expect(rostoDoSelo()).toBeVisible();
+  expect(await rostoCarregado(rostoDoSelo())).toBe(true);
+  expect(await impressaoDoRosto(rostoDoSelo())).toBe(rostoAntigo);
+  await expect(pagina.locator("[data-sigla]")).toHaveCount(0);
+
+  await pagina.goto(`${fabriquinha.base}/personas/1`);
+  await pagina.evaluate(() => {
+    (window as unknown as { semRecarregar: boolean }).semRecarregar = true;
+  });
+  await pagina.getByRole("button", { name: "Gerar outro rosto" }).click();
+  await expect.poll(() => impressaoDoRosto(rostoDaPersonaNoDetalhe(pagina))).not.toBe(rostoAntigo);
+  expect(await pagina.evaluate(() => (window as unknown as { semRecarregar?: boolean }).semRecarregar)).toBe(true);
+  const rostoNovo = await impressaoDoRosto(rostoDaPersonaNoDetalhe(pagina));
+
+  const desenvolvimento = painelDaPersona(pagina, "Desenvolvimento");
+  await desenvolvimento.getByRole("tab", { name: "Histórico" }).click();
+  await expect(desenvolvimento.getByRole("tabpanel")).toContainText("Nenhuma alteração desde o cadastro.");
+
+  await abrirPersonasPeloMenu(pagina);
+  expect(await impressaoDoRosto(rostoDaPersonaNaLista(pagina, 1))).toBe(rostoNovo);
+  await abrirSdlc();
+  await expect(rostoDaEtapa()).toBeVisible();
+  expect(await impressaoDoRosto(rostoDaEtapa())).toBe(rostoNovo);
+  await abrirAndamento();
+  await expect(rostoDoSelo()).toBeVisible();
+  expect(await impressaoDoRosto(rostoDoSelo())).toBe(rostoNovo);
+});
+
+test("cada rosto tem fundo claro próprio e é o mesmo nos temas claro e escuro (CA-8)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await abrirPersonasPeloMenu(pagina);
+  const ids = [1, 2, 3];
+  const impressoes: Record<string, string[]> = { light: [], dark: [] };
+  for (const tema of ["light", "dark"] as const) {
+    await alternarTemaPara(pagina, tema);
+    for (const id of ids) {
+      const rosto = rostoDaPersonaNaLista(pagina, id);
+      await expect(rosto).toBeVisible();
+      expect(await rostoCarregado(rosto)).toBe(true);
+      await expect(rosto).toHaveCSS("border-radius", "50%");
+      impressoes[tema]?.push(await impressaoDoRosto(rosto));
+    }
+  }
+  expect(impressoes.dark).toEqual(impressoes.light);
+  for (const id of ids) expect(await luminanciaDoFundoDoSvg(pagina, fabriquinha.base, id)).toBeGreaterThan(0.75);
+});
+
+test("o rosto aparece inteiro e quadrado, dentro do círculo, nas quatro telas e nos dois temas (CA-9)", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  configurarEtapaDeImplementar(fabriquinha.raiz);
+  semearDemandaDasPersonas(fabriquinha);
+  const telas = [
+    ["lista", `/personas/1`, () => rostoDaPersonaNaLista(pagina, 1)],
+    ["detalhe", `/personas/1`, () => rostoDaPersonaNoDetalhe(pagina)],
+    ["selo", `/demandas/I-230`, () => pagina.locator('a.selo-persona[href="/personas/1"] img.avatar-persona').first()],
+    [
+      "etapa",
+      `/projects/loja/sdlc`,
+      () => pagina.locator('a.persona-da-etapa[href="/personas/1"] img.avatar-persona').first(),
+    ],
+  ] as const;
+  for (const tema of ["light", "dark"] as const) {
+    for (const [nome, caminho, rostoDaTela] of telas) {
+      await pagina.goto(`${fabriquinha.base}${caminho}`);
+      await alternarTemaPara(pagina, tema);
+      const rosto = rostoDaTela();
+      await expect(rosto).toBeVisible();
+      expect(await rostoCarregado(rosto)).toBe(true);
+      const caixa = await rosto.boundingBox();
+      expect(caixa?.width).toBeGreaterThan(0);
+      expect(caixa?.height).toBe(caixa?.width);
+      await expect(rosto).toHaveCSS("border-radius", "50%");
+      await expect(rosto).toHaveCSS("object-fit", "cover");
+      await fotografar(pagina, info, `rosto-${nome}-${tema}`);
+    }
+  }
+});
+
+test("as quatro telas que mostram rostos só pedem coisas ao servidor da Fabriquinha (CA-10)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  configurarEtapaDeImplementar(fabriquinha.raiz);
+  semearDemandaDasPersonas(fabriquinha);
+  const enderecos: string[] = [];
+  pagina.on("request", (pedido) => enderecos.push(pedido.url()));
+  for (const caminho of ["/personas", "/personas/1", "/projects/loja/sdlc", "/demandas/I-230"]) {
+    await pagina.goto(`${fabriquinha.base}${caminho}`);
+    await expect(pagina.locator("img.avatar-persona").first()).toBeVisible();
+    expect(await rostoCarregado(pagina.locator("img.avatar-persona").first())).toBe(true);
+  }
+  expect(enderecos.filter((endereco) => /^https?:/.test(endereco) && !endereco.startsWith(fabriquinha.base))).toEqual(
+    [],
+  );
 });
