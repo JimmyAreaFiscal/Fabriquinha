@@ -251,11 +251,15 @@ export async function decidirComoRevisor(
       ["comprovacao_criterios", { criterios: [{ id: "CA-1", atendido: true, arquivos: [] }] }],
     ]);
   }
+  const defeitosEConferencia =
+    decisao.resultado === "aprovado"
+      ? { conferencia: conferenciaDosDefeitosAnterioresDaRodada(c, id, rodada) }
+      : { defeitos: DEFEITOS_DA_REVISAO };
   await decidirGate(
     modulosDoCicloDeTeste(c.banco),
     "gate_revisao_rodada",
     Endereco.daRodada(id, rodada),
-    decisao,
+    { ...decisao, ...defeitosEConferencia },
     agenteDaExecucaoAberta(c, { demanda_id: id, ticket_id }),
   );
   return ticket_id;
@@ -344,7 +348,7 @@ export async function revisaoIntegral(
         {
           resultado: "reprovado",
           motivo: decisao.motivo,
-          defeitos: DEFEITOS_DA_REVISAO_INTEGRAL,
+          defeitos: DEFEITOS_DA_REVISAO,
           correcoes: planoCorretivo(id),
         },
         agenteDoTicket,
@@ -354,15 +358,27 @@ export async function revisaoIntegral(
   return revisor;
 }
 
-const DEFEITOS_DA_REVISAO_INTEGRAL = [
-  { id: "D-1", descricao: "a integração falha", caso_concreto: "src/a.ts:1 devolve vazio" },
-];
+const DEFEITOS_DA_REVISAO = [{ id: "D-1", descricao: "a integração falha", caso_concreto: "src/a.ts:1 devolve vazio" }];
 
 /** A conferência que dá como corrigido cada defeito da última reprovação da revisão integral (vazia sem reprovação anterior). */
 const conferenciaDosDefeitosAnteriores = (c: Cenario, id: string) => {
   const anterior = demanda(c, id)
     .decisoes.filter((d) => d.gate === "gate_revisao_demanda")
     .at(-1);
+  return (anterior?.defeitos ?? []).map(({ id: defeito }) => ({
+    id: defeito,
+    situacao: "corrigido" as const,
+    como_conferido: "reexecutei o caso concreto",
+  }));
+};
+
+/** A conferência que dá como corrigido cada defeito da última reprovação da revisão da `rodada` (vazia sem reprovação anterior). */
+const conferenciaDosDefeitosAnterioresDaRodada = (c: Cenario, id: string, rodada: number) => {
+  const ag = demanda(c, id);
+  const ticketsDeRevisao = new Set(
+    ag.tickets.filter((t) => t.etapa === "revisar_rodada" && t.rodada_id === rodada).map((t) => t.ticket_id),
+  );
+  const anterior = ag.decisoes.filter((d) => ticketsDeRevisao.has(d.ticket_id)).at(-1);
   return (anterior?.defeitos ?? []).map(({ id: defeito }) => ({
     id: defeito,
     situacao: "corrigido" as const,
@@ -413,7 +429,7 @@ export async function revisaoIntegralComFitnessQuebrada(
     await decidir({
       resultado: "reprovado",
       motivo: "a fitness integracao quebra com as rodadas juntas",
-      defeitos: DEFEITOS_DA_REVISAO_INTEGRAL,
+      defeitos: DEFEITOS_DA_REVISAO,
       correcoes: planoCorretivo(id),
     });
   });

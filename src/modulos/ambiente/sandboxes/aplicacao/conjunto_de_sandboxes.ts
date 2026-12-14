@@ -355,7 +355,7 @@ export class ConjuntoDeSandboxes {
     this.#acordarOPrimeiroDaFila();
   }
 
-  /** Elimina um container do conjunto; só vale para o `livre` ou `sujo`, nunca para o que um ocupante está usando. */
+  /** Elimina um container do conjunto; só vale para o `sujo`, nunca para o que um ocupante está usando. */
   async eliminar(id: string): Promise<void> {
     const reservado = reservarAmbienteParaEliminar(this.#banco, id);
     if (reservado) return this.#eliminarContainerReservadoEAcordar(reservado);

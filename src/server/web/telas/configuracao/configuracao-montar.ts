@@ -126,10 +126,7 @@ const lerAmbiente = (form: HTMLFormElement): EstadoDoAmbiente["configuracao"] =>
     tipo: valor(form, '[name="tipo"]') as EstadoDoAmbiente["configuracao"]["tipo"],
     memoria_maxima_mb: Number(valor(form, '[name="memoria_maxima_mb"]')),
     cpus: Number(valor(form, '[name="cpus"]')),
-    ociosidade_para_eliminar_min: Number(valor(form, '[name="ociosidade_para_eliminar_min"]')),
-    conjunto: valor(form, '[name="conjunto"]') as EstadoDoAmbiente["configuracao"]["conjunto"],
     capacidade_do_conjunto: capacidade === "" ? null : Number(capacidade),
-    minimo_do_conjunto: Number(valor(form, '[name="minimo_do_conjunto"]')),
   };
 };
 
@@ -143,10 +140,6 @@ function montarAmbiente(
 ): void {
   main.innerHTML = pagina(menuHtml, ambiente(estado, erros));
   const form = main.querySelector<HTMLFormElement>("[data-ambiente]");
-  form?.querySelector('[name="conjunto"]')?.addEventListener("change", () => {
-    const fixo = valor(form, '[name="conjunto"]') === "fixo";
-    for (const campo of form.querySelectorAll<HTMLInputElement>("[data-so-no-variavel]")) campo.disabled = fixo;
-  });
   form?.addEventListener("submit", (evento) => {
     evento.preventDefault();
     const dados = lerAmbiente(form);

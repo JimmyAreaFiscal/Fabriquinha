@@ -423,7 +423,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
           criado_em: new Date().toISOString(),
           alocado_para: "espaco-estresse",
         });
-        liberarAmbiente(banco, id, "livre", new Date().toISOString());
+        liberarAmbiente(banco, id, "sujo", new Date().toISOString());
         return { id, container: container.id };
       },
       ({ id, container }) => ({
