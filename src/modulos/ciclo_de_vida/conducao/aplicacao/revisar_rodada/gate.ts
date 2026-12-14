@@ -1,8 +1,8 @@
-// O Gate da revisão da rodada, dono do `revisar_rodada`: o agente revisor aprova a rodada ou a devolve com os corretivos.
 import {
   type AgregadoDemanda,
   ancoraNaRodada,
   type Decisao,
+  type EntradaDoGate,
   type EntradaReprovada,
   Gate,
   materializar,
@@ -20,6 +20,7 @@ import {
 } from "../../../etapas/publico.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import { criarTicket, correcaoDosTicketsDaRodada } from "../../../planejamento/publico.ts";
+import { conferirDefeitosEConferencia } from "../conferencia_dos_defeitos.ts";
 
 /**
  * CA-2 e CA-3: só o agente do ticket `revisar_rodada` atual. Reprovada, as exigências vão inteiras em `motivo` e as
@@ -33,6 +34,29 @@ export class GateDaRevisaoDaRodada extends Gate {
 
   ancora(ag: AgregadoDemanda, endereco: Endereco): TicketDemanda {
     return ancoraNaRodada(ag, endereco, "revisar_rodada", this.etapaAncora);
+  }
+
+  /** Reprovar traz os defeitos (com `criterio` o descumprimento de um critério, sem ele a qualidade do código); a revisão seguinte da rodada confere cada um. */
+  protected override conferirEntrada(ag: AgregadoDemanda, ticket: TicketDemanda, entrada: EntradaDoGate): void {
+    conferirDefeitosEConferencia(entrada, {
+      revisao: "a revisão da rodada",
+      alvoDaReprovacao: "a rodada",
+      idsDosDefeitosAnteriores: this.idsDosDefeitosDaUltimaReprovacaoDaRodada(ag, ticket),
+    });
+  }
+
+  private idsDosDefeitosDaUltimaReprovacaoDaRodada(ag: AgregadoDemanda, ticket: TicketDemanda): readonly string[] {
+    const idsDeRevisaoDaRodada = this.idsDosTicketsDeRevisaoDaRodada(ag, ticket);
+    const ultima = ag.decisoes.filter((d) => idsDeRevisaoDaRodada.has(d.ticket_id)).at(-1);
+    return ultima?.resultado === "reprovado" ? (ultima.defeitos ?? []).map(({ id }) => id) : [];
+  }
+
+  private idsDosTicketsDeRevisaoDaRodada(ag: AgregadoDemanda, ticket: TicketDemanda): Set<number> {
+    return new Set(
+      ag.tickets
+        .filter((t) => t.rodada_id === ticket.rodada_id && t.etapa === "revisar_rodada")
+        .map((t) => t.ticket_id),
+    );
   }
 
   protected aoAprovar(ag: AgregadoDemanda, ticket: TicketDemanda, decisao: Decisao): AgregadoDemanda {
@@ -58,19 +82,14 @@ export class GateDaRevisaoDaRodada extends Gate {
     decisao: Decisao,
     { correcoes }: EntradaReprovada,
   ): AgregadoDemanda {
-    const idsDeRevisaoDaRodada = new Set(
-      ag.tickets
-        .filter((t) => t.rodada_id === ticket.rodada_id && t.etapa === "revisar_rodada")
-        .map((t) => t.ticket_id),
-    );
+    const idsDeRevisaoDaRodada = this.idsDosTicketsDeRevisaoDaRodada(ag, ticket);
     const motivosDasReprovacoes = ag.decisoes
       .filter((d) => idsDeRevisaoDaRodada.has(d.ticket_id) && d.resultado === "reprovado")
-      .map((d) => String(d.motivo)); // reprovado sempre tem motivo (invariante do agregado)
+      .map((d) => String(d.motivo));
     if (motivosDasReprovacoes.length >= REPROVACOES_ATE_O_AUDITOR) {
       const motivo = montarMotivoFalhaDaTerceiraReprovacao(motivosDasReprovacoes.reverse());
       return mudarTicket(ag, ticket, "falhou", decisao.em, {}, falhaQueExigeOAuditor(motivo));
     }
-    // Os mesmos erros de correção vazia ou inválida recusam antes de qualquer retorno.
     const rodada_id = existe(ticket.rodada_id, "o ticket de revisão não tem rodada", "confira a rodada");
     const base = materializar(ag, correcaoDosTicketsDaRodada("revisao_rodada", decisao.por, rodada_id, correcoes), {
       agora: decisao.em,
