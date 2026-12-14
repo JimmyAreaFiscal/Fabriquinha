@@ -36,7 +36,12 @@ type CaminhoDaDemanda =
  */
 type CaminhoAteAConclusao =
   | { tipo: "sem_previsao"; motivo: string }
-  | { tipo: "ate_a_conclusao"; trilhasProntas: PassoDoCaminho[][]; depois: PassoDoCaminho[] };
+  | {
+      tipo: "ate_a_conclusao";
+      trilhasProntas: PassoDoCaminho[][];
+      rodadasEsperando: { rodadaId: number; dependeRodadaIds: number[]; passos: PassoDoCaminho[] }[];
+      depois: PassoDoCaminho[];
+    };
 
 /** As Etapas de `inicio` até a primeira com gate do Auditor, e o nome do gate; sem gate, até a espera do merge humano. */
 function etapasAteOGate(ordem: readonly string[], inicio: string): { etapas: EtapaTicket[]; gate: string } {
@@ -140,7 +145,7 @@ function passosDaDemandaDepoisDasRodadas(resumo: ResumoDaDemanda, etapaAtual: st
 
 function caminhoDasRodadasAteConcluir(resumo: ResumoDaDemanda): {
   prontas: PassoDoCaminho[][];
-  esperando: PassoDoCaminho[];
+  esperando: { rodadaId: number; dependeRodadaIds: number[]; passos: PassoDoCaminho[] }[];
 } {
   const andando = resumo.rodadas.filter((rodada) => rodada.estado !== "concluida" && !rodadaEstaNoGateDeGente(rodada));
   const terminouOuEspera = (rodadaId: number) =>
@@ -155,7 +160,13 @@ function caminhoDasRodadasAteConcluir(resumo: ResumoDaDemanda): {
     prontas: andando.filter(estaPronta).map((rodada) => passosDaRodadaAteConcluir(resumo, rodada)),
     esperando: andando
       .filter((rodada) => !estaPronta(rodada))
-      .flatMap((rodada) => passosDaRodadaAteConcluir(resumo, rodada)),
+      .map((rodada) => ({
+        rodadaId: rodada.rodada_id,
+        dependeRodadaIds: resumo.dependencias_rodada
+          .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
+          .map((dependencia) => dependencia.depende_rodada_id),
+        passos: passosDaRodadaAteConcluir(resumo, rodada),
+      })),
   };
 }
 
@@ -172,7 +183,13 @@ export function caminhoAteAConclusao(resumo: ResumoDaDemanda): CaminhoAteAConclu
   if (ordem.indexOf(etapaAtual) < ordem.indexOf("em_execucao"))
     return { tipo: "sem_previsao", motivo: "a demanda ainda não tem rodadas para prever até a conclusão" };
   const passosDaDemanda = passosDaDemandaDepoisDasRodadas(resumo, etapaAtual);
-  if (estado !== "em_execucao") return { tipo: "ate_a_conclusao", trilhasProntas: [passosDaDemanda], depois: [] };
+  if (estado !== "em_execucao")
+    return { tipo: "ate_a_conclusao", trilhasProntas: [passosDaDemanda], rodadasEsperando: [], depois: [] };
   const { prontas, esperando } = caminhoDasRodadasAteConcluir(resumo);
-  return { tipo: "ate_a_conclusao", trilhasProntas: prontas, depois: [...esperando, ...passosDaDemanda] };
+  return {
+    tipo: "ate_a_conclusao",
+    trilhasProntas: prontas,
+    rodadasEsperando: esperando,
+    depois: passosDaDemanda,
+  };
 }

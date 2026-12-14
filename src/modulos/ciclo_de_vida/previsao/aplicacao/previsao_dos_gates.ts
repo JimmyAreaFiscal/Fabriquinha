@@ -151,10 +151,37 @@ function planejarFila(modelos: ModelosDasEtapas, demandas: DemandaEmAndamento[],
     if (caminho.tipo === "sem_previsao") return { semPrevisao: caminho.motivo };
     const jaNoGate = gate.tipo === "fora_da_previsao";
     const prontas = jaNoGate ? planejarTrilhas(modelos, demanda, caminho.trilhasProntas, [], agoraMs) : gate.trilhas;
-    const continuacao = prontas && planejarTrilhas(modelos, demanda, [caminho.depois], prontas, agoraMs);
-    if (prontas === undefined || continuacao === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
-    trilhasDeConclusao.push(...(jaNoGate ? prontas : []), ...continuacao);
-    return { trilhas: continuacao.length > 0 ? continuacao : prontas };
+    if (prontas === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
+    const trilhasPorRodada = new Map(
+      prontas.flatMap((trilha, indice) => {
+        const rodadaId = caminho.trilhasProntas[indice]?.[0]?.rodadaId;
+        return rodadaId === undefined ? [] : [[rodadaId, trilha] as const];
+      }),
+    );
+    const esperando: TrilhaPlanejada[] = [];
+    for (const { rodadaId, dependeRodadaIds, passos } of caminho.rodadasEsperando) {
+      const dependencias = dependeRodadaIds.map((dependencia) =>
+        existe(
+          trilhasPorRodada.get(dependencia),
+          "a rodada predecessora não foi planejada",
+          "confira as dependências das rodadas",
+        ),
+      );
+      const planejadas = planejarTrilhas(modelos, demanda, [passos], dependencias, agoraMs);
+      if (planejadas === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
+      const planejada = existe(
+        planejadas[0],
+        "a trilha não foi planejada",
+        "confira a rodada que espera predecessoras",
+      );
+      trilhasPorRodada.set(rodadaId, planejada);
+      esperando.push(planejada);
+    }
+    const todasAsRodadas = [...prontas, ...esperando];
+    const continuacao = planejarTrilhas(modelos, demanda, [caminho.depois], todasAsRodadas, agoraMs);
+    if (continuacao === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
+    trilhasDeConclusao.push(...(jaNoGate ? prontas : []), ...esperando, ...continuacao);
+    return { trilhas: continuacao.length > 0 ? continuacao : todasAsRodadas };
   };
 
   const concluir = (predecessora: string): ConclusaoPlanejada =>

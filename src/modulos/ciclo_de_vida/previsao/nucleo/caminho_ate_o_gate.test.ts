@@ -158,6 +158,11 @@ const etapasDaConclusao = (resultado: CaminhoAteAConclusao) =>
   resultado.tipo === "ate_a_conclusao"
     ? {
         prontas: resultado.trilhasProntas.map(etapasDosPassos),
+        esperando: resultado.rodadasEsperando.map(({ rodadaId, dependeRodadaIds, passos }) => ({
+          rodadaId,
+          dependeRodadaIds,
+          passos: etapasDosPassos(passos),
+        })),
         depois: etapasDosPassos(resultado.depois),
       }
     : undefined;
@@ -192,6 +197,7 @@ test("até a conclusão, as rodadas prontas andam juntas e a revisão e o encerr
         ["encerrar_rodada", 2],
       ],
     ],
+    esperando: [],
     depois: [
       ["revisar_demanda", undefined],
       ["encerrar_demanda", undefined],
@@ -199,17 +205,25 @@ test("até a conclusão, as rodadas prontas andam juntas e a revisão e o encerr
   });
 });
 
-test("até a conclusão, a rodada que espera a anterior fica na sequência depois das prontas", () => {
+test("até a conclusão, a rodada que espera a anterior mantém sua trilha e dependência", () => {
   const resultado = conclusao("em_execucao", {
     rodadas: [montarRodada(D, 1, "encerrar_rodada"), montarRodada(D, 2, "implementar")],
     dependencias_rodada: [{ demanda_id: D, rodada_id: 2, depende_rodada_id: 1 }],
   });
   assert.deepEqual(etapasDaConclusao(resultado), {
     prontas: [[["encerrar_rodada", 1]]],
+    esperando: [
+      {
+        rodadaId: 2,
+        dependeRodadaIds: [1],
+        passos: [
+          ["implementar", 2],
+          ["revisar_rodada", 2],
+          ["encerrar_rodada", 2],
+        ],
+      },
+    ],
     depois: [
-      ["implementar", 2],
-      ["revisar_rodada", 2],
-      ["encerrar_rodada", 2],
       ["revisar_demanda", undefined],
       ["encerrar_demanda", undefined],
     ],
@@ -245,9 +259,11 @@ test("até a conclusão, a demanda na revisão ou no encerramento segue pelas Et
         ["encerrar_demanda", undefined],
       ],
     ],
+    esperando: [],
     depois: [],
   });
   assert.deepEqual(etapasDaConclusao(conclusao("encerrar_demanda", { tickets: [ticket(5, "encerrar_demanda")] })), {
+    esperando: [],
     prontas: [[["encerrar_demanda", undefined]]],
     depois: [],
   });
@@ -263,6 +279,7 @@ test("até a conclusão, a demanda que espera o merge humano já concluiu, sem p
   };
   assert.deepEqual(etapasDaConclusao(conclusao("encerrar_demanda", { encerramento: aguardandoMerge })), {
     prontas: [[]],
+    esperando: [],
     depois: [],
   });
 });

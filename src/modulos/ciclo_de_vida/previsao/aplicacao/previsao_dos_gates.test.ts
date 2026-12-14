@@ -251,11 +251,21 @@ const historicoAteAConclusao = (banco: DatabaseSync) => {
   historico(banco, "encerrar_demanda", 10);
 };
 
-const demandaComRodadas = (banco: DatabaseSync, id: string, estadosDasRodadas: string[]) =>
+const demandaComRodadas = (
+  banco: DatabaseSync,
+  id: string,
+  estadosDasRodadas: string[],
+  dependenciasDasRodadas: [number, number][] = [],
+) =>
   gravarDemanda(
     banco,
     montarAgregadoDemanda(id, "em_execucao", {
       rodadas: estadosDasRodadas.map((estado, i) => montarRodada(id, i + 1, estado)),
+      dependencias_rodada: dependenciasDasRodadas.map(([rodadaId, dependeRodadaId]) => ({
+        demanda_id: id,
+        rodada_id: rodadaId,
+        depende_rodada_id: dependeRodadaId,
+      })),
       tickets: [
         montarTicket(id, 1, "entender_e_desenhar", concluido),
         montarTicket(id, 2, "planejar", concluido),
@@ -292,6 +302,56 @@ test("a demanda bloqueada começa quando a predecessora conclui, chega ao gate a
     iniciaEm: depoisDeMinutos(60),
   });
   assert.deepEqual(calculada.total, { restanteMs: 90 * MINUTO_MS, chegaEm: depoisDeMinutos(90) });
+  banco.close();
+});
+
+test("as rodadas futuras independentes concluem em paralelo antes da revisão da demanda", () => {
+  const banco = bancoDaPrevisao();
+  banco.exec("UPDATE configuracao SET limite_paralelismo = 20");
+  historicoAteAConclusao(banco);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["implementar", "implementar", "implementar"],
+    [
+      [2, 1],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.equal(chegadaDe(calculada, "I-2").iniciaEm, depoisDeMinutos(95));
+  assert.equal(chegadaDe(calculada, "I-2").chegaEm, depoisDeMinutos(125));
+  banco.close();
+});
+
+test("uma rodada futura sem histórico impede prever o início da demanda dependente", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "implementar", 20);
+  historico(banco, "revisar_rodada", 10);
+  historico(banco, "encerrar_rodada", 5);
+  demandaComRodadas(banco, "I-1", ["implementar", "ajustar_resultado"], [[2, 1]]);
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.match(semPrevisaoDe(calculada, "I-2"), /histórico/);
+  banco.close();
+});
+
+test("a rodada dependente sem histórico não permite prever a conclusão da predecessora", () => {
+  const banco = bancoDaPrevisao();
+  historico(banco, "implementar", 20);
+  demandaComRodadas(
+    banco,
+    "I-1",
+    ["gate_pr", "revisar_rodada", "implementar"],
+    [
+      [2, 3],
+      [3, 1],
+    ],
+  );
+  demandaEmPlanejamento(banco, "I-2");
+  const calculada = comRelogio(banco, AGORA_DA_PREVISAO, { "I-2": ["I-1"] }).previsao.ultima();
+  assert.match(semPrevisaoDe(calculada, "I-2"), /histórico/);
   banco.close();
 });
 
