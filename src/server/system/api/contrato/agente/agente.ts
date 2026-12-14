@@ -93,6 +93,36 @@ export const RespostaMemoriaLembrar = z.object({
 export type RespostaMemoriaLembrar = z.infer<typeof RespostaMemoriaLembrar>;
 
 /**
+ * `POST /api/agente/memoria/refletir`: o fato que a persona viveu, o resultado, a conclusão que tirou e por que guardá-lo.
+ */
+export const PedidoMemoriaRefletir = z.object({
+  fato: z.string(),
+  resultado: z.string(),
+  conclusao: z.string(),
+  justificativa: z.string(),
+});
+export type PedidoMemoriaRefletir = z.infer<typeof PedidoMemoriaRefletir>;
+
+/** O número do fato gravado pelo `PedidoMemoriaRefletir`. */
+export const RespostaMemoriaRefletir = z.object({ fato_id: z.number() });
+export type RespostaMemoriaRefletir = z.infer<typeof RespostaMemoriaRefletir>;
+
+/**
+ * `POST /api/agente/memoria/aprender`: o aprendizado, a justificativa e o texto inteiro do novo `memoria.md`, que o
+ * comando já leu do arquivo.
+ */
+export const PedidoMemoriaAprender = z.object({
+  aprendizado: z.string(),
+  justificativa: z.string(),
+  texto: z.string(),
+});
+export type PedidoMemoriaAprender = z.infer<typeof PedidoMemoriaAprender>;
+
+/** O número da versão do `memoria.md` gravada pelo `PedidoMemoriaAprender`. */
+export const RespostaMemoriaAprender = z.object({ versao: z.number() });
+export type RespostaMemoriaAprender = z.infer<typeof RespostaMemoriaAprender>;
+
+/**
  * `GET /api/agente/evidencias/:tipo/schema`: o schema JSON dos dados do tipo e a regra dos arquivos.
  */
 export const RespostaEvidenciaSchema = z.object({ dados: z.record(z.string(), z.unknown()), arquivos: z.unknown() });

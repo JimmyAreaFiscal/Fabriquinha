@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import {
+  ARQUIVO_DA_MEMORIA,
   entregarMemoriaDaPersona,
   type ExecucaoAberta,
   type ExecucaoDoReprocessamento,
@@ -21,19 +22,26 @@ import { montarDemandaParaAMemoria } from "./dados_da_demanda_para_a_memoria.ts"
 const promptDoReprocessamento = (
   persona: Persona,
   demandaId: string,
+  memoriaMd: string,
   pastaDaMemoria: string,
   arquivoDaDemanda: string,
 ): string =>
   [
     persona.prompt_base,
-    `A demanda ${demandaId} acaba de ser integrada. Reflita sobre o seu trabalho nela e atualize a sua memória, na pasta ${pastaDaMemoria}: ela traz o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração e tokens das suas execuções) estão em ${arquivoDaDemanda}.`,
-    "- Edite o `memoria.md` item a item: acrescente, ajuste ou remova itens. Nunca reescreva o arquivo inteiro.",
-    "- Cada item é uma regra acionável numa linha, no formato `- [E|S|A n] Regra. Porquê: … Origem: I-x, I-y. Ajudou: n · Atrapalhou: n`. O id usa E nos erros a evitar, S nas estratégias que funcionaram e A nos atalhos e eficiência, com n sequencial dentro da seção.",
-    "- Atualize os contadores: some 1 em Ajudou quando o item se confirmou na demanda e 1 em Atrapalhou quando ele falhou ou levou ao erro; acrescente a demanda em Origem.",
-    "- Cada entrada `feedback` é uma instrução do usuário sobre um artefato seu: estruture-a em um item, com regra, porquê e como aplicar.",
-    "- Incorpore o que as entradas pendentes e o `demanda.md` ensinam; junte as duplicatas, resolva as contradições e remova o que ficou obsoleto. Se nada mudou, deixe o `memoria.md` como está.",
+    `A demanda ${demandaId} acaba de ser integrada. Reflita sobre o seu trabalho nela e atualize a sua memória. O \`memoria.md\` atual, inteiro:\n\n${memoriaMd}`,
+    `Na pasta ${pastaDaMemoria} estão o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração e tokens das suas execuções) estão em ${arquivoDaDemanda}.`,
+    "Avalie o que deu certo e o que deu errado, e o que melhorar com base no feedback do usuário e no consumo de tokens. Ignore as chamadas de ferramenta bem-sucedidas, para não sobrecarregar a memória.",
+    "Use três comandos, todos de `fabriquinha memoria`:",
+    '- `lembrar --situacao "<a situação em poucas palavras>"`: traz até 5 fatos parecidos que você já registrou, para não repetir o que já guardou.',
+    '- `refletir --fato "<o que aconteceu>" --resultado "<o que resultou>" --conclusao "<o que concluiu>" --justificativa "<por que guardar>"`: grava um fato na sua camada de fatos.',
+    '- `aprender --aprendizado "<o que aprendeu>" --justificativa "<por que entra>" --texto <caminho do memoria.md editado>`: publica o `memoria.md` editado como a versão nova da sua memória.',
+    "Para atualizar o `memoria.md`: edite o arquivo da pasta item a item (acrescente, ajuste ou remova itens; nunca reescreva o arquivo inteiro) e depois rode `aprender` apontando o arquivo editado. Cada `aprender` grava uma versão, então rode um por aprendizado.",
+    "- Cada item é uma regra acionável numa linha, no formato `- [E|S|A n] Regra. Porquê: … Origem: I-x`, sem contadores. O id usa E nos erros a evitar, S nas estratégias que funcionaram e A nos atalhos e eficiência, com n sequencial dentro da seção.",
     "- Mantenha as três seções do `memoria.md`: `## Erros a evitar`, `## Estratégias que funcionaram` e `## Atalhos e eficiência`.",
-    "- Edite direto na pasta e não mexa em nada fora dela. O `pendentes.md` não faz parte da memória: pode deixá-lo.",
+    "- O `memoria.md` tem no máximo 100 linhas, contando títulos e linhas em branco; acima disso o `aprender` recusa. Junte as duplicatas, resolva as contradições e remova o que ficou obsoleto.",
+    "- Antes de remover um item do `memoria.md`, grave-o como fato com `refletir` (o fato, o resultado e a conclusão dele), e só então rode o `aprender` que o remove.",
+    "- Cada entrada `feedback` do `pendentes.md` é uma instrução do usuário sobre um artefato seu: estruture-a em um item, com regra, porquê e como aplicar.",
+    "- Se nada mudou, não rode o `aprender`. Não mexa em nada fora da pasta; o `pendentes.md` não faz parte da memória.",
   ].join("\n\n");
 
 /** O pedido da execução autônoma da persona, no contexto do ticket do encerramento, sem worktree do projeto. */
@@ -47,7 +55,11 @@ async function executarAPersonaSobreAMemoria(
   const ticketId = existe(ticket.ticket_id, `${ticket.toString()} não é um ticket`, "use I-n.Tm, como I-206.T3");
   const preparar = ({ dir, sessao }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
     for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
-    entregarMemoriaDaPersona(banco, persona.id, dir, true);
+    const memoriaMd = existe(
+      entregarMemoriaDaPersona(banco, persona.id, dir, true).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA),
+      "a memória da persona veio sem o memoria.md",
+      "confira a entrega da memória",
+    ).conteudo;
     const arquivoDaDemanda = join(dir, "demanda.md");
     writeFileSync(
       arquivoDaDemanda,
@@ -80,6 +92,7 @@ async function executarAPersonaSobreAMemoria(
       prompt: promptDoReprocessamento(
         persona,
         ticket.demanda_id,
+        memoriaMd,
         ambiente.caminhoNoAmbiente(join(dir, "memoria")),
         ambiente.caminhoNoAmbiente(arquivoDaDemanda),
       ),
@@ -99,7 +112,7 @@ async function executarAPersonaSobreAMemoria(
   });
   const falha = await lancada.fim;
   return falha === undefined
-    ? { execucao_id: lancada.execucao.id, pastaDaMemoria: join(lancada.dir, "memoria") }
+    ? { execucao_id: lancada.execucao.id }
     : { execucao_id: lancada.execucao.id, falha: falhaDaTentativaDaExecucao(falha).motivo };
 }
 

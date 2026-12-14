@@ -2,7 +2,11 @@ export { adicionarEvidenciaComAnexosEnviados, tipoDoAgente } from "./aplicacao/a
 export { verDemanda, verProjeto, verTicket } from "./aplicacao/agente/consultas.ts";
 export { criarTicketCorretivo } from "./aplicacao/agente/criar_ticket_corretivo.ts";
 export { decidirRevisao } from "./aplicacao/agente/decidir_revisao.ts";
-export { lembrarFatosDaPersona } from "./aplicacao/agente/memoria_do_agente.ts";
+export {
+  aprenderNaMemoriaDaPersona,
+  lembrarFatosDaPersona,
+  refletirFatoDaPersona,
+} from "./aplicacao/agente/memoria_do_agente.ts";
 export {
   type EscopoDoAgente,
   exigirDemandaPropria,

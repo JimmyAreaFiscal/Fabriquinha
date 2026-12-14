@@ -1,5 +1,5 @@
 /**
- * `memoria lembrar` contra o servidor de verdade e banco real: devolve os fatos da persona da execução, grava a
+ * `memoria lembrar`, `refletir` e `aprender` contra o servidor de verdade e banco real: devolve os fatos da persona da execução, grava a
  * lembrança, e a recusa (sem situação, sem persona, outro processo) não grava nada.
  */
 import assert from "node:assert/strict";
@@ -13,7 +13,12 @@ import {
   tokenDoTicket,
 } from "../../../../../apoio-testes/cenarios/cenario_da_api_do_agente.ts";
 import { inserirFato } from "../../../../modulos/sessoes/memoria/armazenamento/fatos.ts";
-import { ErroDaApiDoAgente, RespostaMemoriaLembrar } from "../../api/contrato/agente/agente.ts";
+import {
+  ErroDaApiDoAgente,
+  RespostaMemoriaAprender,
+  RespostaMemoriaLembrar,
+  RespostaMemoriaRefletir,
+} from "../../api/contrato/agente/agente.ts";
 
 const CAMINHO = "/api/agente/memoria/lembrar";
 const DESENVOLVIMENTO = 1;
@@ -86,5 +91,49 @@ test("o token de processo encerrado ou ausente é recusado sem gravar", async ()
   const encerrado = await pedir("POST", CAMINHO, { token: tokenDoTicket(TICKETS.corretivo), corpo: { situacao: "x" } });
   assert.equal(encerrado.status, 401);
   assert.deepEqual(contagemDasTabelas(banco), { ...antes });
+  banco.close();
+});
+
+const REFLETIR = "/api/agente/memoria/refletir";
+const APRENDER = "/api/agente/memoria/aprender";
+const fato = {
+  fato: "mock passou",
+  resultado: "deploy quebrou",
+  conclusao: "use o banco real",
+  justificativa: "custou caro",
+};
+const aprendizado = { aprendizado: "evitar mock", justificativa: "o deploy quebrou", texto: "# Memória\n- [E 1] x\n" };
+
+function cenarioDaReflexao() {
+  const banco = cenarioComPersona();
+  banco.prepare("UPDATE ticket_demanda SET etapa = 'encerrar_demanda' WHERE ticket_id = 9").run();
+  return banco;
+}
+
+test("CA-1 e CA-4: na reflexão, refletir grava o fato e aprender grava o memoria.md novo", async () => {
+  const banco = cenarioDaReflexao();
+  const pedir = await servirApiDoAgente(banco);
+  const token = tokenDoTicket(TICKETS.corretivo);
+  const refletido = await pedir("POST", REFLETIR, { token, corpo: fato });
+  assert.equal(refletido.status, 200);
+  RespostaMemoriaRefletir.parse(refletido.json);
+  const aprendido = await pedir("POST", APRENDER, { token, corpo: aprendizado });
+  assert.deepEqual(RespostaMemoriaAprender.parse(aprendido.json), { versao: 1 });
+  assert.equal(banco.prepare("SELECT COUNT(*) AS n FROM fato_memoria_persona").get()?.n, 1);
+  banco.close();
+});
+
+test("CA-8 e CA-9: fora da reflexão, refletir e aprender saem com código 1 e não gravam nada", async () => {
+  const banco = cenarioComPersona();
+  const pedir = await servirApiDoAgente(banco);
+  const antes = contagemDasTabelas(banco);
+  const token = tokenDoTicket(TICKETS.corretivo);
+  const refletido = await pedir("POST", REFLETIR, { token, corpo: fato });
+  assert.deepEqual(ErroDaApiDoAgente.parse(refletido.json).codigo_de_saida, 1);
+  assert.match(ErroDaApiDoAgente.parse(refletido.json).mensagem, /refletir só vale na reflexão/);
+  const aprendido = await pedir("POST", APRENDER, { token, corpo: aprendizado });
+  assert.equal(ErroDaApiDoAgente.parse(aprendido.json).codigo_de_saida, 1);
+  assert.match(ErroDaApiDoAgente.parse(aprendido.json).mensagem, /aprender só vale na reflexão/);
+  assert.deepEqual(contagemDasTabelas(banco), antes);
   banco.close();
 });
