@@ -42,16 +42,11 @@ import {
   Endereco,
   type FalhaDaTentativa,
   falhaInterrompidaPeloAuditor,
+  acrescentarAoPadraoGlobalDaEtapa,
 } from "../../../etapas/publico.ts";
 import { caminhoArquivoComprimido, guardarBytes } from "../../../../../shared/armazenamento/arquivos.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
-import {
-  acrescentarAoPadraoGlobalDaEtapa,
-  instalarSkillDaPasta,
-  lerSkillsEmbutidas,
-  listarSkillsDaExecucao,
-} from "../../../skills/publico.ts";
 import { ConducaoDeImplementar } from "../implementar/conducao_de_implementar.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
@@ -63,7 +58,13 @@ import {
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { editarArquivoDaMemoria, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
+import {
+  editarArquivoDaMemoria,
+  instalarSkillDaPasta,
+  lerSkillsEmbutidas,
+  listarSkillsDaExecucao,
+  montarSessoesDeAgente,
+} from "../../../../sessoes/publico.ts";
 import { criarRepositorioDeTeste } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { interromperExecucaoDemanda, iniciarExecucaoDemanda } from "./execucao_demanda.ts";
 import {
@@ -390,7 +391,7 @@ test(
     const { dir } = pastasDoProcesso(c.raiz, id);
     assert.equal(readFileSync(join(dir, "memoria", "memoria.md"), "utf8"), "# Testes\n- uma regra");
     const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
-    assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- memoria\.md — # Testes\n/);
+    assert.match(prompt, /## Sua memória\n\n# Testes\n- uma regra\n\n# Contexto/);
     const triagem = registro().find((r) => r.evento === "chamada_unica");
     assert.match(String(triagem?.argv?.at(-1)), /### memoria\.md\n\n# Testes\n- uma regra/);
   },

@@ -5,6 +5,7 @@
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { aparenciaDoEstado, etapaDoPapel, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 import { caminhoDaSessao, escapar, pilulaDoEstadoDoTicket, rotuloDoEstadoDoTicket } from "../../apresentacao/render.ts";
+import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import {
   chipsDasEvidencias,
   type ContextoDasEvidencias,
@@ -29,22 +30,9 @@ export const linkExterno = (url: string, texto: string): string =>
 
 const SEM_PERSONA = '<span class="muted">—</span>';
 
-/** A cor do avatar das personas padrão; as demais ficam na cor neutra. */
-const AVATAR_DA_PERSONA: Record<string, string> = {
-  desenvolvimento: " avatar-desenvolvimento",
-  revisao: " avatar-revisao",
-  encerramento: " avatar-encerramento",
-};
-
-const chaveDoNome = (nome: string): string =>
-  nome
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase();
-
-/** O selo leva à persona; a sigla do avatar vem do CSS (`data-sigla`), para o texto do selo ser só o nome. */
+/** O selo leva à persona e mostra o rosto dela ao lado do nome. */
 const seloDaPersona = ({ id, nome }: NonNullable<PersonaDoTrabalho>): string =>
-  `<a class="selo-persona" href="/personas/${String(id)}"><span class="avatar-persona${AVATAR_DA_PERSONA[chaveDoNome(nome)] ?? ""}" data-sigla="${escapar(nome.slice(0, 2))}" aria-hidden="true"></span>${escapar(nome)}</a>`;
+  `<a class="selo-persona" href="/personas/${String(id)}">${rostoDaPersona(id, nome, "no-selo")}${escapar(nome)}</a>`;
 
 /** Os selos das personas, cada uma uma vez só; sem nenhuma, o traço. */
 function selosDasPersonas(personas: readonly PersonaDoTrabalho[]): string {
@@ -100,13 +88,15 @@ const DECISAO = { aprovado: ["Aprovado", "pill-ok"], reprovado: ["Reprovado", "p
 /** O botão que solta o texto recolhido logo antes dele; o montar o esconde quando o texto já cabe. */
 const LER_TUDO = '<button type="button" class="link dm-ler-tudo" data-expandir>ler tudo</button>';
 
-const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"]): string =>
+const ROTULO_DO_DEFEITO_SEM_CRITERIO_NA_RODADA = " (qualidade do código)";
+
+const defeitosDaDecisao = (defeitos: Pagina["decisoes"][number]["defeitos"], ehDecisaoDaRodada: boolean): string =>
   defeitos === undefined
     ? ""
     : `<div class="dm-defeitos"><strong>Defeitos</strong><ul>${defeitos
         .map(
           (defeito) =>
-            `<li><strong>${escapar(defeito.id)}</strong>${defeito.criterio === undefined ? "" : ` (${escapar(defeito.criterio)})`}: ${escapar(defeito.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(defeito.caso_concreto)}</div></li>`,
+            `<li><strong>${escapar(defeito.id)}</strong>${defeito.criterio !== undefined ? ` (${escapar(defeito.criterio)})` : ehDecisaoDaRodada ? ROTULO_DO_DEFEITO_SEM_CRITERIO_NA_RODADA : ""}: ${escapar(defeito.descricao)}<div class="dm-caso-concreto">Caso concreto: ${escapar(defeito.caso_concreto)}</div></li>`,
         )
         .join("")}</ul></div>`;
 
@@ -122,7 +112,7 @@ const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferenc
 
 /** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
 const decisao = (decisaoDoTicket: Pagina["decisoes"][number], contexto: ContextoDasEvidencias): string =>
-  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos)}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
+  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos, decisaoDoTicket.gate === "gate_revisao_rodada")}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
 
 const commitsDoTicket = (ref: string, paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string => {
   const meus = paginaDaDemanda.commits.filter((commit) => commit.ticket === ref);

@@ -5,7 +5,7 @@ import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.t
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 import type { ListaDeEntradasDaMemoria } from "../../../system/api/contrato/personas.ts";
-import { avatarDaPersona, type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
+import { type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
 
 import { MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
@@ -81,16 +81,17 @@ const dadosDaPersona: DadosDaPersona = {
   periodo: { de: "2026-01", ate: "2026-12" },
 };
 
-test("o cabeçalho traz o avatar, o nome, o papel, o modelo, o esforço, o autor Git e o botão de editar", () => {
+test("o cabeçalho traz o rosto, o nome, o papel, o modelo, o esforço, o autor Git e os botões de gerar outro rosto e de editar", () => {
   const html = detalheDaPersona(dadosDaPersona, "memoria");
   assert.match(html, /<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">/);
   assert.match(
     html,
-    /<span class="avatar-persona avatar-no-detalhe avatar-desenvolvimento" aria-hidden="true">De<\/span>/,
+    /<img class="avatar-persona avatar-no-detalhe" src="\/api\/personas\/1\/rosto.svg" alt="Rosto de Desenvolvimento">/,
   );
+  assert.match(html, /<button type="button" class="btn" data-gerar-rosto="1">Gerar outro rosto<\/button>/);
   assert.match(
     texto(html),
-    /Desenvolvimento Planeja e implementa Editar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
+    /Desenvolvimento Planeja e implementa Gerar outro rosto Editar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
   );
   assert.match(html, /<dd title="claude-bridge\/claude-sonnet-5-5">/);
   assert.match(html, /<dd class="mono" title="Desenvolvimento &lt;desenvolvimento@fabriquinha.local&gt;">/);
@@ -224,11 +225,4 @@ test("o feedback sem referência do artefato linka para a página da demanda", (
 
 test("sem feedback, a aba diz que não há", () => {
   assert.match(detalheDaPersona(dadosDaPersona, "feedbacks"), /Nenhum feedback recebido\./);
-});
-
-test("o avatar das personas cadastradas depois das padrão fica neutro", () => {
-  assert.equal(
-    avatarDaPersona({ id: 4, nome: "Arquiteta" }),
-    '<span class="avatar-persona avatar-na-lista" aria-hidden="true">Ar</span>',
-  );
 });

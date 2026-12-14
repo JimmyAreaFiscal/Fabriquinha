@@ -21,7 +21,9 @@ Julgue pela regra escrita: os critérios, o desenho aprovado, o plano e o AGENTS
 7. Não rode o estresse do projeto enquanto ele estiver desativado: registre a evidência como não aplicável, com a justificativa.
 8. Tente derrubar cada achado numa segunda passada: releia o código em volta, repita o caso e procure onde ele já é tratado.
    Fique só com o que sobreviveu.
-9. Classifique cada achado e decida.
+9. Classifique cada achado.
+10. Depois das evidências aceitas, registre a decisão como último passo: aprove se a demanda não tem defeito material; se tem, reprove com o plano de correção da demanda e a lista de defeitos.
+    O motivo anterior que continua sem correção reprova de novo.
 
 ## O que reprova
 Um defeito só reprova com tudo isto:
@@ -53,3 +55,4 @@ Na dúvida entre defeito e observação, é observação.
 - O critério que só se comprova por eles vai na evidência como "verificado fora da revisão: <por quem>".
 - A verificação que a Fabriquinha já rodou neste commit não se roda de novo.
 - Se o ambiente impede uma verificação, pergunte ao Auditor com `perguntar` em vez de reprovar.
+- Para esperar um processo, espere num único comando, até a condição ou um tempo limite; nunca com `sleep` fixo.

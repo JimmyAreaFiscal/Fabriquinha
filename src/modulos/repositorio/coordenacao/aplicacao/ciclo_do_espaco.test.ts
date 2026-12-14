@@ -1,7 +1,7 @@
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
@@ -9,6 +9,7 @@ import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../
 import {
   commitarArquivo,
   criarRepositorioDeTeste,
+  ocuparAFilaDoProjeto,
   rodarGit,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
@@ -22,7 +23,7 @@ import {
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { espacoDaDemanda, espacoDaRodada } from "../../espaco_de_trabalho/publico.ts";
+import { espacoDaDemanda, espacoDaRodada } from "../../worktree/publico.ts";
 import { naFilaDoProjeto } from "../../git/publico.ts";
 import { CicloDoEspacoDaDemanda, CicloDoEspacoDaRodada, cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { dirDoPiDoAuditor, PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
@@ -153,6 +154,31 @@ test("integrar da rodada integra o PR pela hospedagem e avança a demanda local 
   );
 });
 
+test("integrar da rodada espera a fila git do projeto: sem chamada da hospedagem antes da liberação, e a fila segue livre", async () => {
+  const { c, espacoDemanda, espacoRodada, daDemanda, daRodada, daRodadaComPr } = cenario();
+  await daDemanda().criar();
+  const { pasta } = await daRodada().criar();
+  commitarArquivo(pasta, "a.txt", "a\n");
+  rodarGit(c.repo, "push", "-q", "origin", espacoDemanda.branch, espacoRodada.branch);
+  hospedagem.abrirPr({
+    head: espacoRodada.branch,
+    base: espacoDemanda.branch,
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+  });
+  const liberar = await ocuparAFilaDoProjeto(c.raiz, c.projeto.nome);
+  const integracao = daRodadaComPr().integrar();
+  await new Promise((resolver) => setTimeout(resolver, 100));
+  assert.deepEqual(hospedagem.chamadas(), []);
+  assert.equal(hospedagem.prs()[0]?.estado, "aberto");
+
+  await liberar();
+  await integracao;
+  assert.equal(hospedagem.prs()[0]?.estado, "mergeado");
+  assert.equal(await naFilaDoProjeto(c.raiz, c.projeto.nome, () => Promise.resolve("livre")), "livre");
+});
+
 test("integrar avança a demanda mesmo quando o Ambiente ainda vê a ref remota de antes do fetch", async () => {
   const { c, espacoDemanda, espacoRodada, daDemanda, daRodada } = cenario();
   await daDemanda().criar();
@@ -275,8 +301,7 @@ async function cenarioComContainer() {
   const montar = (tipo: string) =>
     montarGestaoDeAmbientes({
       banco,
-      configuracao: () =>
-        ConfiguracaoDoAmbiente.parse({ tipo, memoria_maxima_mb: 512, cpus: 1, ociosidade_para_eliminar_min: 30 }),
+      configuracao: () => ConfiguracaoDoAmbiente.parse({ tipo, memoria_maxima_mb: 512, cpus: 1 }),
       servico: {
         raiz: c.raiz,
         porta_da_api: 4999,
@@ -310,7 +335,7 @@ async function cenarioComContainer() {
 }
 
 test(
-  "com container e imagem, criar aloca o container ao Espaço e limpar o devolve livre",
+  "com container e imagem, criar aloca o container ao Espaço e limpar o elimina",
   { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
   async () => {
     const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
@@ -326,8 +351,9 @@ test(
     assert.equal(ciclo.ambiente.id, alocado.id);
     assert.ok(ciclo.ambiente instanceof AmbienteContainer);
     await cicloDaDemanda().limpar();
-    assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
-    assert.equal(docker.containers().length, 1);
+    assert.deepEqual(listarAmbientes(banco), []);
+    assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(alocado.id)?.estado, "eliminado");
+    assert.deepEqual(docker.containers(), []);
   },
 );
 
@@ -387,21 +413,43 @@ test(
 );
 
 test(
-  "devolverAmbiente deixa o container livre sem ocupante, a worktree intacta, e uma nova alocação funciona",
+  "devolverAmbiente elimina o container, mantém a worktree intacta e a próxima alocação cria outro",
   { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, cicloDaDemanda } = await cenarioComContainer();
+    const { c, banco, docker, cicloDaDemanda } = await cenarioComContainer();
     const { pasta } = await cicloDaDemanda().criar();
+    const [original] = listarAmbientes(banco);
+    assert.ok(original);
+    for (const tipo of ["sessoes", "execucoes"]) {
+      const pastaDoProcesso = join(c.raiz, "ambientes", original.id, tipo, "processo-1");
+      mkdirSync(pastaDoProcesso, { recursive: true });
+      writeFileSync(join(pastaDoProcesso, "registro"), tipo);
+    }
     const ciclo = cicloDaDemanda();
     await ciclo.devolverAmbiente();
-    const [devolvido] = listarAmbientes(banco);
-    assert.equal(devolvido?.estado, "livre");
+    assert.deepEqual(listarAmbientes(banco), []);
+    const devolvido = banco.prepare("SELECT estado, alocado_para FROM ambiente WHERE id = ?").get(original.id);
+    assert.equal(devolvido?.estado, "eliminado");
     assert.equal(devolvido.alocado_para, null);
+    assert.deepEqual(docker.containers(), []);
     assert.ok(existsSync(pasta));
+    for (const tipo of ["sessoes", "execucoes"]) {
+      assert.equal(readFileSync(join(c.raiz, "espacos", "I-1", tipo, "processo-1", "registro"), "utf8"), tipo);
+      assert.equal(existsSync(join(c.raiz, "ambientes", original.id, tipo, "processo-1")), false);
+    }
     assert.equal(ciclo.ambiente.id, "host_local");
     await cicloDaDemanda().criar();
-    assert.equal(listarAmbientes(banco).length, 1);
-    assert.equal(listarAmbientes(banco)[0]?.estado, "alocado");
+    const [novo] = listarAmbientes(banco);
+    assert.ok(novo);
+    assert.equal(novo.estado, "alocado");
+    assert.notEqual(novo.container_id, original.container_id);
+    assert.ok(novo.criado_em > original.criado_em);
+    for (const tipo of ["sessoes", "execucoes"])
+      assert.equal(existsSync(join(c.raiz, "ambientes", novo.id, tipo, "processo-1")), false);
+    assert.deepEqual(
+      docker.containers().map(({ id }) => id),
+      [novo.container_id],
+    );
   },
 );
 
@@ -415,19 +463,27 @@ test(
     await cicloDaDemanda().devolverAmbiente();
     const porOcupante = new Map(listarAmbientes(banco).map((a) => [a.alocado_para, a.estado]));
     assert.equal(porOcupante.get("I-1.R1"), "alocado");
-    assert.equal(porOcupante.get(null), "livre");
+    assert.equal(porOcupante.size, 1);
+    assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE estado = 'eliminado'").get()?.estado, "eliminado");
   },
 );
 
 test(
-  "limpar aloca o Ambiente quando o Espaço devolveu o dele e o devolve de novo ao fim",
+  "limpar cria outro Ambiente quando o Espaço devolveu o dele e o elimina ao fim",
   { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, cicloDaDemanda } = await cenarioComContainer();
+    const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
     await cicloDaDemanda().criar();
     await cicloDaDemanda().devolverAmbiente();
     await cicloDaDemanda().limpar();
-    assert.equal(listarAmbientes(banco).length, 1);
-    assert.equal(listarAmbientes(banco)[0]?.estado, "livre");
+    assert.deepEqual(listarAmbientes(banco), []);
+    const eliminados = banco.prepare("SELECT container_id, estado FROM ambiente ORDER BY rowid").all();
+    assert.equal(eliminados.length, 2);
+    assert.notEqual(eliminados[0]?.container_id, eliminados[1]?.container_id);
+    assert.deepEqual(
+      eliminados.map(({ estado }) => estado),
+      ["eliminado", "eliminado"],
+    );
+    assert.deepEqual(docker.containers(), []);
   },
 );

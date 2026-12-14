@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import {
-  alocarAmbienteLivreDaImagem,
   buscarAmbienteAlocadoPara,
   eliminarAmbiente,
   inserirAmbienteAlocado,
@@ -53,40 +52,33 @@ test("inserir grava o Ambiente alocado ao Espaço, com o slot e a instalação d
   banco.close();
 });
 
-test("liberar tira o Espaço e grava quando; só o livre da imagem pedida é alocado, o mais antigo primeiro", () => {
-  const banco = bancoComConjunto();
-  inserirAmbienteAlocado(banco, novo("a1"));
-  inserirAmbienteAlocado(banco, novo("a2"));
-  inserirAmbienteAlocado(banco, novo("o1", "outra:imagem"));
-  liberarAmbiente(banco, "a2", "livre", T1);
-  liberarAmbiente(banco, "a1", "livre", T2);
-  liberarAmbiente(banco, "o1", "livre", T1);
-
-  assert.equal(buscarAmbienteAlocadoPara(banco, "I-1/a1"), undefined);
-  const alocado = alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-2/1");
-  assert.deepEqual(alocado, {
-    id: "a2",
-    container_id: "container-a2",
-    imagem: "fabriquinha/loja:abc",
-    slot: null,
-    instalacao_do_harness: null,
-    estado: "alocado",
-    alocado_para: "I-2/1",
-    criado_em: T1,
-    liberado_em: T1,
-  });
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-3/1")?.id, "a1");
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-4/1"), undefined);
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "imagem:inexistente", "I-4/1"), undefined);
-  banco.close();
-});
-
-test("o Ambiente sujo não é alocado nem reaproveitado até ser eliminado", () => {
+test("liberar tira o Espaço e grava quando", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
   liberarAmbiente(banco, "a1", "sujo", T2);
 
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-2/1"), undefined);
+  assert.equal(buscarAmbienteAlocadoPara(banco, "I-1/a1"), undefined);
+  assert.deepEqual(listarAmbientes(banco), [
+    {
+      id: "a1",
+      container_id: "container-a1",
+      imagem: "fabriquinha/loja:abc",
+      slot: null,
+      instalacao_do_harness: null,
+      estado: "sujo",
+      alocado_para: null,
+      criado_em: T1,
+      liberado_em: T2,
+    },
+  ]);
+  banco.close();
+});
+
+test("o Ambiente sujo fica gravado, sem Espaço, até ser eliminado", () => {
+  const banco = bancoComConjunto();
+  inserirAmbienteAlocado(banco, novo("a1"));
+  liberarAmbiente(banco, "a1", "sujo", T2);
+
   assert.deepEqual(
     listarAmbientes(banco).map(({ id, estado, alocado_para, liberado_em }) => ({
       id,
@@ -99,16 +91,15 @@ test("o Ambiente sujo não é alocado nem reaproveitado até ser eliminado", () 
   banco.close();
 });
 
-test("eliminar tira o Ambiente da lista e do alocável, mas a linha fica gravada", () => {
+test("eliminar tira o Ambiente da lista, mas a linha fica gravada", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
   inserirAmbienteAlocado(banco, novo("a2"));
-  liberarAmbiente(banco, "a1", "livre", T1);
+  liberarAmbiente(banco, "a1", "sujo", T1);
   eliminarAmbiente(banco, "a1");
   eliminarAmbiente(banco, "a2");
 
   assert.deepEqual(listarAmbientes(banco), []);
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-2/1"), undefined);
   assert.deepEqual(
     banco
       .prepare("SELECT id, estado, alocado_para FROM ambiente ORDER BY id")
@@ -143,10 +134,10 @@ test("liberar e eliminar um Ambiente inexistente ou já eliminado recusam com or
 
   for (const operacao of [
     () => {
-      liberarAmbiente(banco, "nao-existe", "livre", T1);
+      liberarAmbiente(banco, "nao-existe", "sujo", T1);
     },
     () => {
-      liberarAmbiente(banco, "a1", "livre", T1);
+      liberarAmbiente(banco, "a1", "sujo", T1);
     },
     () => {
       eliminarAmbiente(banco, "nao-existe");
@@ -160,18 +151,15 @@ test("liberar e eliminar um Ambiente inexistente ou já eliminado recusam com or
   banco.close();
 });
 
-test("reservar para eliminar só vale para o livre ou sujo, uma vez, e devolve o container", () => {
+test("reservar para eliminar só vale para o sujo, uma vez, e devolve o container", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
-  inserirAmbienteAlocado(banco, novo("a2"));
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
-  liberarAmbiente(banco, "a1", "livre", T1);
-  liberarAmbiente(banco, "a2", "sujo", T1);
+  liberarAmbiente(banco, "a1", "sujo", T1);
 
   assert.equal(reservarAmbienteParaEliminar(banco, "a1")?.container_id, novo("a1").container_id);
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
-  assert.equal(reservarAmbienteParaEliminar(banco, "a2")?.estado, "eliminado");
-  assert.equal(alocarAmbienteLivreDaImagem(banco, "fabriquinha/loja:abc", "I-2/1"), undefined);
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'a1'").get()?.estado, "eliminado");
   assert.equal(reservarAmbienteParaEliminar(banco, "nao-existe"), undefined);
   banco.close();
 });

@@ -172,16 +172,20 @@ for (const { agente, noHost, noContainer: caminhoNoContainer, arquivo } of CREDE
   );
 
   test(
-    `CA-3/CA-4: novo login do ${agente} no host depois de o container ser criado, e o ticket que começa nele depois usa a credencial nova`,
+    `CA-3/CA-4: novo login do ${agente} no host depois de o container ser criado, e o ticket que começa depois, num container novo, usa a credencial nova`,
     COM_DOCKER,
     async (t) => {
       const { raiz, gestao, alocar } = await prepararGestaoComCredenciais(t);
       const criadoAntes = await alocar("espaco-1");
       await gestao.limpar(criadoAntes.id);
       writeFileSync(join(raiz, noHost), arquivo("novo-login-no-host"));
-      const reusado = await alocar("espaco-2");
-      assert.equal(reusado.container_id, criadoAntes.container_id, "o container é o mesmo, sem recriar");
-      assert.match(await noContainer(reusado, `cat ${caminhoNoContainer}`), /novo-login-no-host/);
+      const novo = await alocar("espaco-2");
+      assert.notEqual(
+        novo.container_id,
+        criadoAntes.container_id,
+        "o container liberado foi eliminado e o novo foi criado",
+      );
+      assert.match(await noContainer(novo, `cat ${caminhoNoContainer}`), /novo-login-no-host/);
     },
   );
 }

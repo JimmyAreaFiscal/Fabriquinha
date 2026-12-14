@@ -10,7 +10,7 @@ import {
   fabricaDeBancosTemporarios,
   removerSkillsDeMetodoSemeadas,
 } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { lerSkillDaPasta } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { lerSkillDaPasta } from "../../../../modulos/sessoes/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { casar } from "../../../web/compartilhado/caminhos.ts";
 import { montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
@@ -367,4 +367,47 @@ test("GET /api/execucoes/:id/skills mantém o id como string e lê as versões e
   assert.deepEqual(await chamar("GET", "/api/execucoes/7a66a5d8/skills"), entregues);
   const [status] = (await chamar("GET", "/api/execucoes/E-ausente/skills")) as [number, ...unknown[]];
   assert.equal(status, 404);
+});
+
+const PADRAO_GLOBAL_DAS_SKILLS_DE_CONTEUDO: Record<string, string[]> = {
+  planejar: ["metodo-planejar"],
+  implementar: ["diagnosticar-bug", "metodo-implementar", "simplificar-o-diff", "tdd", "verificar-antes-de-concluir"],
+  revisar_rodada: ["revisar-rodada"],
+  encerrar_rodada: ["metodo-encerrar-rodada"],
+  ajustar_resultado: [
+    "diagnosticar-bug",
+    "metodo-ajustar-resultado",
+    "simplificar-o-diff",
+    "tdd",
+    "verificar-antes-de-concluir",
+  ],
+  revisar_demanda: ["revisar-demanda"],
+  resolver_conflito: ["metodo-resolver-conflito", "resolver-conflito", "verificar-antes-de-concluir"],
+};
+
+test("I-391 CA-1, CA-2, CA-3: o banco novo lista as sete skills da equipe e as duas metodo-revisar fora do padrão global", async () => {
+  banco = abrirBancoTemporario().banco;
+  const catalogo = CatalogoDeSkills.parse(await chamar("GET", "/api/skills"));
+  for (const nome of [
+    "tdd",
+    "diagnosticar-bug",
+    "simplificar-o-diff",
+    "verificar-antes-de-concluir",
+    "resolver-conflito",
+    "revisar-rodada",
+    "revisar-demanda",
+  ]) {
+    const skill = catalogo.find((candidata) => candidata.nome === nome);
+    assert.equal(skill?.origem.tipo, "conteudo", nome);
+    assert.equal(skill.versao, 1, nome);
+  }
+  for (const nome of ["metodo-revisar-rodada", "metodo-revisar-demanda"])
+    assert.equal(catalogo.find((candidata) => candidata.nome === nome)?.origem.tipo, "conteudo", nome);
+  const { etapas } = AtribuicoesGlobais.parse(await chamar("GET", "/api/skills/atribuicoes"));
+  for (const [etapa, esperadas] of Object.entries(PADRAO_GLOBAL_DAS_SKILLS_DE_CONTEUDO))
+    assert.deepEqual(
+      (etapas[etapa as keyof typeof etapas] ?? []).filter((nome) => !nome.startsWith("artefato-")).sort(),
+      esperadas,
+      etapa,
+    );
 });

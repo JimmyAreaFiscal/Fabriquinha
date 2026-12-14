@@ -14,7 +14,7 @@ export {
 } from "../src/modulos/sessoes/execucao/aplicacao/sessoes_do_contexto.ts";
 export { MotorDasSessoes, type PedidoDeProcesso } from "../src/modulos/sessoes/execucao/aplicacao/motor_das_sessoes.ts";
 export { motorDoBanco } from "../src/modulos/sessoes/execucao/aplicacao/montagem_das_sessoes.ts";
-export { atividadeDo, PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../src/modulos/sessoes/chat/publico.ts";
+export { atividadeDo, PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../src/modulos/sessoes/conversa/publico.ts";
 export { gravarUsoDeclarado } from "../src/modulos/sessoes/metricas_de_execucao/armazenamento/uso_declarado.ts";
 export { registrarUso } from "../src/modulos/sessoes/metricas_de_execucao/nucleo/uso_da_execucao.ts";
 export { gravarCatalogoDePrecos } from "../src/modulos/sessoes/modelos/armazenamento/catalogo_de_precos.ts";

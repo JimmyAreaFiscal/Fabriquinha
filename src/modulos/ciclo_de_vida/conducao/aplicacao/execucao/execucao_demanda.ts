@@ -9,7 +9,9 @@ import {
   falhaInterrompidaPeloAuditor,
   falhaQueExigeOAuditor,
   CATALOGO_DE_ETAPAS,
+  lerAtribuicaoGravadaDaEtapa,
   oAgenteDecideOGate,
+  skillsAtribuidasNaEtapa,
 } from "../../../etapas/publico.ts";
 import { type Relogio, relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
 import {
@@ -26,7 +28,9 @@ import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import {
   buscarPersona,
+  ARQUIVO_DA_MEMORIA,
   entregarMemoriaDaPersona,
+  entregarSkillsDaExecucao,
   listarMemoriaDaPersona,
   type ExecucaoAberta,
   type FalhaDaExecucao,
@@ -37,7 +41,6 @@ import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { copiarArquivosParaPasta } from "../../../../../shared/armazenamento/arquivos.ts";
 import { anexosDaDemanda } from "../../../evidencias/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
-import { entregarSkillsDaExecucao } from "../../../skills/publico.ts";
 import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
@@ -157,8 +160,7 @@ async function prepararOAgente(
     raizDoCacheDoGit: raiz,
     execucaoId: execucao.id,
     pastaDaExecucao: dir,
-    projeto: projeto.nome,
-    etapa: c.ticket.etapa,
+    nomes: skillsAtribuidasNaEtapa(c.ticket.etapa, lerAtribuicaoGravadaDaEtapa(c.banco, c.ticket.etapa, projeto.nome)),
   });
   const { pasta: worktree, ambiente, ag } = await espacoPreparadoDoTicket(c, log);
   const anexos = anexosDaDemanda(c.banco, c.ref.demanda_id);
@@ -179,13 +181,16 @@ async function prepararOAgente(
     "aloque outra persona ao Auditor automático do projeto",
   );
   const personaDaExecucao = execucao.persona_id === undefined ? undefined : buscarPersona(c.banco, execucao.persona_id);
-  const indiceDaMemoria =
-    personaDaExecucao === undefined ? [] : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir);
+  const conteudoDaMemoria =
+    personaDaExecucao === undefined
+      ? undefined
+      : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA)
+          ?.conteudo;
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
       ...(personaDaExecucao && { persona: personaDaExecucao }),
-      memoria: { pasta: caminhoNoAmbiente(join(dir, "memoria")), indice: indiceDaMemoria },
+      ...(conteudoDaMemoria !== undefined && { memoria: conteudoDaMemoria }),
       ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },

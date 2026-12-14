@@ -25,7 +25,7 @@ import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros
 import { espacoDaDemanda, type OpcoesVerificacao } from "../../../../repositorio/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
-import { ConferenciaDoPR, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
+import { ConferenciaDoPR, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";

@@ -5,7 +5,7 @@ import {
   lerEventosDeArtefato,
   lerEventosDeInteracao,
   lerEventosDeVisita,
-} from "../../../../modulos/interacao/publico.ts";
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 
 const SEMPRE = { de: "2020-01-01T00:00:00.000Z", ate: "2100-01-01T00:00:00.000Z" };
 const SHA = "a".repeat(64);

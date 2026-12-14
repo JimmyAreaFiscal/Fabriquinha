@@ -7,7 +7,15 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { NovaPersona } from "../nucleo/persona.ts";
-import { buscarPersona, gravarAlteracao, inserirPersona, lerHistoricoDaPersona, listarPersonas } from "./personas.ts";
+import {
+  buscarPersona,
+  buscarSementeDoRosto,
+  gravarAlteracao,
+  gravarSementeDoRosto,
+  inserirPersona,
+  lerHistoricoDaPersona,
+  listarPersonas,
+} from "./personas.ts";
 
 const bancoEmMemoria = (): DatabaseSync => {
   const banco = new DatabaseSync(":memory:");
@@ -25,7 +33,7 @@ const nova = NovaPersona.parse({
 
 test("a persona gravada volta igual, com o id novo, depois das personas padrão", () => {
   const banco = bancoEmMemoria();
-  const gravada = inserirPersona(banco, nova);
+  const gravada = inserirPersona(banco, nova, "semente-a");
   assert.deepEqual(gravada, { ...nova, id: 9 });
   assert.deepEqual(buscarPersona(banco, 9), gravada);
   assert.deepEqual(
@@ -48,7 +56,7 @@ test("a persona gravada volta igual, com o id novo, depois das personas padrão"
 
 test("a alteração troca os dados e grava uma linha de histórico por diferença, na ordem", () => {
   const banco = bancoEmMemoria();
-  const gravada = inserirPersona(banco, nova);
+  const gravada = inserirPersona(banco, nova, "semente-a");
   gravarAlteracao(
     banco,
     { ...gravada, effort: "low", modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" } },
@@ -73,5 +81,16 @@ test("a alteração troca os dados e grava uma linha de histórico por diferenç
     { campo: "effort", valor_anterior: "high", valor_novo: "low", alterada_em: "2026-12-08T10:00:00.000Z" },
   ]);
   assert.deepEqual(lerHistoricoDaPersona(banco, 1), []);
+  banco.close();
+});
+
+test("a semente do rosto é gravada com a persona e trocada sem tocar no histórico", () => {
+  const banco = bancoEmMemoria();
+  const gravada = inserirPersona(banco, nova, "semente-a");
+  assert.equal(buscarSementeDoRosto(banco, gravada.id), "semente-a");
+  gravarSementeDoRosto(banco, gravada.id, "semente-b");
+  assert.equal(buscarSementeDoRosto(banco, gravada.id), "semente-b");
+  assert.deepEqual(lerHistoricoDaPersona(banco, gravada.id), []);
+  assert.equal(buscarSementeDoRosto(banco, 99), undefined);
   banco.close();
 });

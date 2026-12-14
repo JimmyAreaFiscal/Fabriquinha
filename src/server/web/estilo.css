@@ -79,10 +79,6 @@
     --veu: rgb(0 0 0 / 0.45);
     --sombra-da-janela: 0 24px 64px rgb(0 0 0 / 0.35);
     --sombra-do-segmento: 0 1px 2px rgb(0 0 0 / 0.15);
-    --persona-desenvolvimento: #5b6be0;
-    --persona-revisao: #b4588f;
-    --persona-encerramento: #3c8c78;
-    --texto-na-persona: #ffffff;
     --serie-1: #3987e5;
     --serie-2: #d95926;
     --serie-3: #199e70;
@@ -683,26 +679,11 @@
   }
 
   .avatar-persona {
-    display: inline-flex;
+    display: block;
     flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    font-size: 10.5px;
-    font-weight: var(--w-strong);
-    color: var(--texto-na-persona);
+    object-fit: cover;
     background: var(--fraco);
     border-radius: 50%;
-  }
-  .avatar-desenvolvimento {
-    background: var(--persona-desenvolvimento);
-  }
-  .avatar-revisao {
-    background: var(--persona-revisao);
-  }
-  .avatar-encerramento {
-    background: var(--persona-encerramento);
   }
 
   .barra-recurso {

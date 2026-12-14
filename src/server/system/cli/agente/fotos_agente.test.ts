@@ -182,7 +182,13 @@ test("foto revisao decidir: veredito inválido é recusado; reprovar com correç
     err: 'veredito "talvez" inválido (use aprovar ou reprovar)\n',
   });
   const correcoes = JSON.stringify([{ titulo: "a", descricao: "b" }]);
-  foto(await cli(env, ["revisao", "decidir", "I-206.T9", "reprovar", "--motivo", "falta", "--correcoes", correcoes]), {
+  const reprovar = (...extra: string[]) =>
+    cli(env, ["revisao", "decidir", "I-206.T9", "reprovar", "--motivo", "falta", "--correcoes", correcoes, ...extra]);
+  const semDefeitos = await reprovar();
+  assert.equal(semDefeitos.codigo, 1);
+  assert.match(semDefeitos.err, /^reprovar a revisão da rodada exige --defeitos \(passe --defeitos com a lista/);
+  const defeitos = JSON.stringify([{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }]);
+  foto(await reprovar("--defeitos", defeitos), {
     codigo: 0,
     out: '{"ticket":"I-206.T9","rodada":"I-206.R2","resultado":"reprovado"}\n',
     err: "",

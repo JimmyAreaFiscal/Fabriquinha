@@ -1,12 +1,13 @@
-// O esquecimento das demandas de um projeto removido (I-4): a recusa da execução em andamento vem antes das remoções dos
-// outros módulos, e a remoção do desenvolvimento, depois delas, na ordem das chaves estrangeiras.
+/**
+ * O esquecimento das demandas de um projeto removido (I-4): a recusa da execução em andamento vem antes das remoções dos
+ * outros módulos, e a remoção do desenvolvimento, depois delas, na ordem das chaves estrangeiras.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { SessoesDeAgente } from "../../../sessoes/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { apagarPassosDaFaxinaDasDemandas } from "../../despacho/publico.ts";
 import { formatarTicketRef } from "../../etapas/publico.ts";
-import { ticketsDasDemandas } from "../../planejamento/publico.ts";
-import { apagarDesenvolvimentoDasDemandas } from "../../processo/publico.ts";
+import { apagarDesenvolvimentoDasDemandas, ticketsDasDemandas } from "../../processo/publico.ts";
 
 /** Recusa se um ticket das `demandas` está em execução ou tem execução de sessão aberta; devolve a remoção adiada. */
 export function esquecimentoDasDemandas(

@@ -73,7 +73,7 @@ const reaberto = (instrucao: string) =>
   montarRetornoAoAgente(tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { instrucao }));
 const metodoDa = (etapa: string) =>
   readFileSync(
-    new URL(`../../../skills/partida/metodo-${etapa.replaceAll("_", "-")}/SKILL.md`, import.meta.url),
+    new URL(`../../../../sessoes/skills/partida/metodo-${etapa.replaceAll("_", "-")}/SKILL.md`, import.meta.url),
     "utf8",
   );
 const montar = (
@@ -368,7 +368,10 @@ test("sem critérios, citações, título, descrição, dependências nem caminh
 test("as revisões pedem revisao decidir do próprio ticket como último passo (CA-1)", () => {
   const rodada = montar("revisar_rodada");
   assert.match(rodada, /fabriquinha revisao decidir I-206\.T3 aprovar/);
-  assert.match(rodada, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --correcoes/);
+  assert.match(
+    rodada,
+    /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --defeitos <json\|-> --correcoes/,
+  );
   const demanda = montar("revisar_demanda");
   assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 aprovar/);
   assert.match(demanda, /fabriquinha revisao decidir I-206\.T3 reprovar --motivo <texto> --defeitos <json\|-> --plano/);
@@ -773,32 +776,42 @@ test("o prompt base vazio ou só de espaços não cria a seção Quem você é (
   assert.doesNotMatch(montar("implementar"), /Quem você é/);
 });
 
-test("a seção Sua memória vem depois de Quem você é, com a pasta e uma linha por arquivo; sem arquivos, sem seção", () => {
+test("CA-9: a seção Sua memória vem depois de Quem você é e traz o memoria.md inteiro; sem memoria.md, sem seção", () => {
   const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
-  const memoria = {
-    pasta: "/e/memoria",
-    indice: [
-      { nome: "testes.md", primeiraLinha: "# Testes" },
-      { nome: "estilo.md", primeiraLinha: "# Estilo" },
-    ],
-  };
+  const memoria = Array.from({ length: 40 }, (_, i) => `- regra ${String(i + 1)}`).join("\n");
   const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria });
-  assert.match(
-    prompt,
-    /Seja direto\.\n\n## Sua memória\n\n.*\/e\/memoria\. Leia o arquivo quando o tema tocar o trabalho.*\n\n- testes\.md — # Testes\n- estilo\.md — # Estilo\n\n# Contexto/,
-  );
-  for (const semArquivos of [undefined, { pasta: "/e/memoria", indice: [] }]) {
-    const semSecao = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria: semArquivos });
-    assert.doesNotMatch(semSecao, /Sua memória/);
+  assert.ok(prompt.includes(`Seja direto.\n\n## Sua memória\n\n${memoria}\n\n# Contexto`));
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar"), persona }), /Sua memória/);
+});
+
+test("CA-10: a persona recebe a seção do lembrar e nenhuma citação do registrar; sem persona, a seção não existe", () => {
+  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
+  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona });
+  assert.match(prompt, /## Lembrar de experiências anteriores\n\n.*fabriquinha memoria lembrar --situacao/);
+  assert.doesNotMatch(prompt, /memoria registrar|Aprendizado/);
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /memoria lembrar/);
+});
+
+const skillDaEquipe = (nome: string) =>
+  readFileSync(new URL(`../../../../sessoes/skills/equipe/${nome}/SKILL.md`, import.meta.url), "utf8");
+
+test("revisar-rodada e revisar-demanda trazem a decisão como último passo e a espera num único comando (I-391 CA-8, CA-9)", () => {
+  for (const nome of ["revisar-rodada", "revisar-demanda"]) {
+    const skill = skillDaEquipe(nome);
+    assert.match(skill, /Depois das evidências aceitas, registre a decisão como último passo/, nome);
+    assert.match(skill, /espere num único comando, até a condição ou um tempo limite; nunca com `sleep` fixo/, nome);
+    assert.match(skill, /motivo anterior que continua sem correção reprova de novo/, nome);
   }
 });
 
-test("a persona recebe a orientação do aprendizado opcional; sem persona, a seção não existe", () => {
-  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
-  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona });
-  assert.match(
-    prompt,
-    /## Aprendizado \(opcional\)\n\n.*fabriquinha memoria registrar --texto.*o ticket conclui sem o registro/,
-  );
-  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /Aprendizado/);
+test("revisar-rodada pede uma correção por ticket corretivo e --defeitos com criterio CA-n ou sem criterio (I-391 CA-8)", () => {
+  const skill = skillDaEquipe("revisar-rodada");
+  assert.match(skill, /uma correção por ticket corretivo, cada uma pedindo mudança em arquivos da worktree/);
+  assert.match(skill, /--defeitos <json\|->/);
+  assert.match(skill, /quando descumpre um critério, `criterio` \(`CA-n`\)/);
+  assert.match(skill, /Defeito de qualidade vai sem `criterio`/);
+});
+
+test("revisar-demanda reprova com o plano de correção e a lista de defeitos (I-391 CA-9)", () => {
+  assert.match(skillDaEquipe("revisar-demanda"), /reprove com o plano de correção da demanda e a lista de defeitos/);
 });

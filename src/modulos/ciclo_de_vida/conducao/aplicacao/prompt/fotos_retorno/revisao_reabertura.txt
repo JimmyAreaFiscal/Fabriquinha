@@ -90,8 +90,9 @@ Motivo: refaça com atenção
 **Objetivo:** revisar a rodada I-1.R1 da demanda I-1 como um todo, no ticket I-1.T2: explicar as fitness functions e comprovar que os critérios que a rodada atende foram cumpridos.
 
 **Entregas:** as evidências de explicação das fitness functions e de comprovação dos critérios, do ticket I-1.T2.
-Depois das evidências aceitas, registre a decisão como último passo com `fabriquinha revisao decidir I-1.T2 aprovar` ou com `fabriquinha revisao decidir I-1.T2 reprovar --motivo <texto> --correcoes <json|->`; `--correcoes` leva as correções que a rodada exige, em JSON, uma por ticket corretivo, como `[{"titulo": "...", "descricao": "...", "arquivos_previstos": ["src/a.ts"]}]`. Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree.
-A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.
+Depois das evidências aceitas, registre a decisão como último passo com `fabriquinha revisao decidir I-1.T2 aprovar` ou com `fabriquinha revisao decidir I-1.T2 reprovar --motivo <texto> --defeitos <json|-> --correcoes <json|->`; `--defeitos` é a lista de defeitos, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` (entrada, comando ou arquivo:linha e o resultado errado) e, quando descumpre um critério, `criterio` (`CA-n`); sem `criterio`, o defeito é de qualidade do código. `--correcoes` leva as correções que a rodada exige, em JSON, uma por ticket corretivo, como `[{"titulo": "...", "descricao": "...", "arquivos_previstos": ["src/a.ts"]}]`. Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree. O defeito é citado pelo `D-n` que a correção corrige.
+Quando a seção "Revisões anteriores da rodada" orienta a conferência, aprovar ou reprovar leva também `--conferencia <json|->`, com cada `D-n` da última reprovação, o que a seção cita: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. Aprovar não leva `--defeitos`.
+A Fabriquinha recusa reprovar sem `--defeitos`, a decisão que deixa algum `D-n` de fora da conferência e aprovar com `D-n` que persiste, com critério não atendido ou com fitness function falhando.
 
 **Quando parar:** depois de registrar a decisão com `revisao decidir`; termine a sua resposta.
 
@@ -111,9 +112,9 @@ Tudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.
 Nunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.
 Para encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.
 
-## Aprendizado (opcional)
+## Lembrar de experiências anteriores
 
-Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha memoria registrar --texto "<o que você aprendeu>"`. Só registre quando aprendeu algo: o ticket conclui sem o registro.
+Antes de decidir como agir numa situação nova, consulte o que você já viveu com `fabriquinha memoria lembrar --situacao "<a situação em poucas palavras>"`. A saída traz até 5 fatos parecidos, cada um com id, fato, resultado e conclusão; lista vazia quer dizer que não há experiência parecida.
 
 ## Evidências
 
@@ -138,4 +139,4 @@ Leia estas antes de produzir a evidência:
 
 Leia estas quando a situação descrita na skill aparecer:
 
-- `metodo-revisar-rodada`: Use ao revisar uma rodada: o método de revisão, o que reprova e o que é observação.
+- `revisar-rodada`: Use ao revisar uma rodada: code review do diff inteiro, com foco na qualidade do código, e comprovação dos critérios de aceite.

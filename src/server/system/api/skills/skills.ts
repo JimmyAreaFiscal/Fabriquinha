@@ -4,14 +4,21 @@ import type { DatabaseSync } from "node:sqlite";
 import {
   acrescentarAoPadraoGlobalDaEtapa,
   ajustarSkillDaEtapaNoProjeto,
-  criarSkillDeConteudo,
   desfazerAjusteDaSkillNoProjeto,
   EtapaTicket,
   exigirSkillRetiravelDaEtapa,
+  lerAtribuicaoGravadaDaEtapa,
+  retirarDoPadraoGlobalDaEtapa,
+  skillsAtribuidasNaEtapa,
+  skillsEmbutidasDaEtapa,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { escrever } from "../../../../shared/armazenamento/banco.ts";
+import {
+  contextoDaExecucao,
+  criarSkillDeConteudo,
   extrairSkillDoGit,
   instalarSkillDaPasta,
   instalarSkillDoGit,
-  lerAtribuicaoGravadaDaEtapa,
   lerDescricaoDaSkillDoGitEmCache,
   lerSkillDaPasta,
   lerSkillInstalada,
@@ -19,13 +26,8 @@ import {
   listarCatalogo,
   listarSkillsDaExecucao,
   listarVersoesDoConteudo,
-  retirarDoPadraoGlobalDaEtapa,
   salvarConteudoDaSkill,
-  skillsAtribuidasNaEtapa,
-  skillsEmbutidasDaEtapa,
-} from "../../../../modulos/ciclo_de_vida/publico.ts";
-import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { contextoDaExecucao } from "../../../../modulos/sessoes/publico.ts";
+} from "../../../../modulos/sessoes/publico.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   AtribuicoesDoProjeto,

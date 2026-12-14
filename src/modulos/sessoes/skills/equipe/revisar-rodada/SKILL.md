@@ -11,7 +11,7 @@ Reprove quando há defeito de critério ou de qualidade.
 
 ## Ciclo
 1. Leia o plano da rodada, o desenho e os critérios citados antes do diff: a intenção vem primeiro.
-2. Confira cada defeito das revisões anteriores; o que já foi decidido não se reabre.
+2. Confira cada defeito das revisões anteriores; o que já foi decidido não se reabre, mas o motivo anterior que continua sem correção reprova de novo.
 3. Leia o diff inteiro da rodada, arquivo por arquivo, e quem chama o que mudou.
 4. Avalie o código, nesta ordem:
    - Design: a mudança está no módulo certo, respeita as fronteiras e não vaza detalhe interno.
@@ -22,7 +22,16 @@ Reprove quando há defeito de critério ou de qualidade.
 5. Comprove cada critério da rodada no produto rodando, como a skill da evidência descreve.
 6. Tente derrubar cada achado numa segunda passada: releia o código em volta, procure onde o caso já é tratado e rode o caso se puder.
    Fique só com o que sobreviveu.
-7. Classifique cada achado e decida.
+7. Classifique cada achado.
+8. Depois das evidências aceitas, registre a decisão como último passo.
+
+## Como decidir
+- Aprovar: `fabriquinha revisao decidir {ticket} aprovar`.
+- Reprovar: `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --defeitos <json|-> --correcoes <json|->`.
+- `--defeitos` é a lista de defeitos, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` e, quando descumpre um critério, `criterio` (`CA-n`).
+  Defeito de qualidade vai sem `criterio`.
+- `--correcoes` leva uma correção por ticket corretivo, cada uma pedindo mudança em arquivos da worktree, como `[{"titulo": "...", "descricao": "...", "arquivos_previstos": ["src/a.ts"]}]`.
+  Corpo do PR, Sonar, deploy e cópia do banco não são correção.
 
 ## O que reprova
 Um defeito só reprova com tudo isto:
@@ -55,3 +64,4 @@ Na dúvida entre defeito e observação, é observação.
 - O quality gate do Sonar, o PR, o deploy e a cópia do banco não são motivo de pergunta nem de reprovação.
 - A verificação que a Fabriquinha já rodou neste commit não se roda de novo.
 - Se o ambiente impede uma verificação, pergunte ao Auditor com `perguntar` em vez de reprovar.
+- Para esperar um processo, espere num único comando, até a condição ou um tempo limite; nunca com `sleep` fixo.

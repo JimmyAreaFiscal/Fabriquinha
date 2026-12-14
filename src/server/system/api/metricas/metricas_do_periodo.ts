@@ -148,6 +148,7 @@ export interface MetricasPorDemanda {
 }
 
 const soma = (ns: number[]) => ns.reduce((s, n) => s + n, 0);
+const somarCustoConhecido = (usos: readonly Pick<Soma, "custo">[]) => soma(usos.map((uso) => uso.custo.conhecido));
 
 /** O valor da Métrica de `tipo` em cada Etapa que a declara. */
 function valoresDe<Valor>(etapas: readonly MetricasDaEtapa[], tipo: TipoMetrica): Valor[] {
@@ -228,10 +229,30 @@ const porNivel = (execs: ExecucaoNoPeriodo[], nivel: Nivel, uso: ReadonlyMap<str
   return { nivel, grupos: grupos.length, total: resumir(grupos.flat(), usoDosGrupos) };
 };
 
+export function custosConhecidosDasDemandas(origem: OrigemDasMetricas): Map<string, number> {
+  const processo = origem.cicloDeVida.metricas(origem, {});
+  const fatosDeUso = lerFatosDeUso(origem.banco, processo);
+  const usoDaDemanda = repartir(fatosDeUso, DEMANDA_DO_FATO);
+  const porEtapa = origem.cicloDeVida.etapas().porEtapa;
+  const demandas = new Set([...fatosDeUso.declarados, ...fatosDeUso.execucoes].map((fato) => fato.demanda_id));
+  return new Map(
+    [...demandas].map((demandaId) => {
+      const uso = valoresDasEtapasQueDeclaram(
+        porEtapa,
+        DEFINICAO_DO_USO.tipo,
+        usoDaEtapa(usoDaDemanda(demandaId), porEtapa),
+      );
+      return [demandaId, somarCustoConhecido([...uso.values()])];
+    }),
+  );
+}
+
 /** O Uso da demanda inteira: o que o cabeçalho dela mostra. Só a Métrica de Uso é calculada. */
 export function usoDaDemanda(origem: OrigemDasMetricas, demandaId: string): Soma & { modelos: LinhaDeUso[] } {
   const usos = [...usoPorEtapa(origem, { demandaId }).values()];
-  return { ...somarUso(usos), modelos: somarModelos(usos) };
+  const somaDoUso = somarUso(usos);
+  somaDoUso.custo.conhecido = somarCustoConhecido(usos);
+  return { ...somaDoUso, modelos: somarModelos(usos) };
 }
 
 const mesesEntre = (de: string, ate: string): number => {

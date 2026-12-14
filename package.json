@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@assistant-ui/react": "^0.15.28",
+    "@dicebear/core": "^11.2.0",
+    "@dicebear/styles": "^11.2.0",
     "esbuild": "^0.28.2",
     "markdown-it": "^15.0.2",
     "react": "^19.3.0",

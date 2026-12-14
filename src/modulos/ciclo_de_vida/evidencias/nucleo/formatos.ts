@@ -3,7 +3,7 @@ import { z } from "zod";
 import { CATALOGO_DE_ETAPAS, type EtapaTicket, TipoEvidencia } from "../../etapas/publico.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { type Id, Motivo, Slug, unicoPor } from "../../../../shared/nucleo/primitivos.ts";
-import { PlanoProposto } from "../../planejamento/publico.ts";
+import { PlanoProposto } from "./plano_proposto.ts";
 import { Hospedagem } from "../../../repositorio/publico.ts";
 import {
   AnaliseSeguranca,
@@ -198,9 +198,9 @@ export const SCHEMA_DA_EVIDENCIA: Record<TipoEvidencia, EsquemaDeEvidencia> = {
   mensagem_pr: tipado({
     dados: MensagemPR,
     arquivos: Arquivos({ max: 0 }),
-    cruzar({ naoPrevistos, reversao }, { ag }) {
-      const alterados = (daUltimaConcluida(ag, etapaQueExige("arquivos_alterados"), "arquivos_alterados")?.dados
-        .arquivos ?? []) as {
+    cruzar({ naoPrevistos, reversao }, { ag, ultimoTicketConcluidoDaEtapa }) {
+      const ticketDaRevisao = ultimoTicketConcluidoDaEtapa(etapaQueExige("arquivos_alterados"));
+      const alterados = (daUltimaConcluida(ag, ticketDaRevisao, "arquivos_alterados")?.dados.arquivos ?? []) as {
         caminho: string;
         previsto: string | null;
       }[];

@@ -9,14 +9,16 @@ import { Endereco } from "../../etapas/publico.ts";
 import { LIMITE } from "../../evidencias/publico.ts";
 import {
   adicionarEvidenciaComAnexosEnviados,
+  aprenderNaMemoriaDaPersona,
   criarTicketCorretivo,
   decidirRevisao,
   type EscopoDoAgente,
   exigirDemandaPropria,
   exigirTicketProprio,
+  lembrarFatosDaPersona,
   type ModulosDoCiclo,
   type ProcessoDoAgente,
-  registrarAprendizado,
+  refletirFatoDaPersona,
   tipoDoAgente,
   verDemanda,
   verProjeto,
@@ -51,8 +53,14 @@ export interface CicloDeVidaDoAgente {
     pedido: Parameters<typeof decidirRevisao>[2],
     lerJson: LeitorDoJsonDaOpcao,
   ): ReturnType<typeof decidirRevisao>;
-  /** Registra `texto` como aprendizado na memória da persona da execução do agente. */
-  registrarAprendizado(texto: string): void;
+  /** Os fatos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança. */
+  lembrarFatos(situacao: string): ReturnType<typeof lembrarFatosDaPersona>;
+  /** Grava o fato da persona; só vale na execução da reflexão do encerramento. */
+  refletirFato(pedido: Parameters<typeof refletirFatoDaPersona>[2]): ReturnType<typeof refletirFatoDaPersona>;
+  /** Publica o `memoria.md` novo da persona; só vale na execução da reflexão do encerramento. */
+  aprenderNaMemoria(
+    pedido: Parameters<typeof aprenderNaMemoriaDaPersona>[2],
+  ): ReturnType<typeof aprenderNaMemoriaDaPersona>;
 }
 
 /** A rodada de outra demanda é recusada aqui; o endereço malformado segue para o caso de uso, que mostra a forma certa. */
@@ -115,8 +123,14 @@ export function cicloDeVidaDoAgente(
       exigirTicketProprio(escopo, pedido.ticket, true);
       return decidirRevisao(modulos, processo, pedido, lerJson);
     },
-    registrarAprendizado(texto) {
-      registrarAprendizado(modulos, escopo, texto, relogio);
+    lembrarFatos(situacao) {
+      return lembrarFatosDaPersona(modulos, escopo, situacao, relogio);
+    },
+    refletirFato(pedido) {
+      return refletirFatoDaPersona(modulos, escopo, pedido, relogio);
+    },
+    aprenderNaMemoria(pedido) {
+      return aprenderNaMemoriaDaPersona(modulos, escopo, pedido, relogio);
     },
   };
 }
