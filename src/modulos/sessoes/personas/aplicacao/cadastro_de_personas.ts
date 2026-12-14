@@ -8,7 +8,9 @@ import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import {
   type AlteracaoRegistrada,
   buscarPersona,
+  buscarSementeDoRosto,
   gravarAlteracao,
+  gravarSementeDoRosto,
   inserirPersona,
   listarPersonas,
   lerHistoricoDaPersona,
@@ -20,6 +22,7 @@ import {
   type Persona,
   recusarNomeRepetido,
 } from "../nucleo/persona.ts";
+import { sortearSementeDoRosto } from "./rosto_da_persona.ts";
 
 /** A persona com o histórico das trocas dela. */
 interface PersonaComHistorico extends Persona {
@@ -32,12 +35,12 @@ const personaExistente = (banco: DatabaseSync, id: number): Persona => {
   return persona;
 };
 
-/** Valida a `entrada`, recusa o nome já usado e cadastra a persona nova. */
+/** Valida a `entrada`, recusa o nome já usado e cadastra a persona nova, com um rosto sorteado. */
 export function criarPersona(banco: DatabaseSync, entrada: unknown): Persona {
   const nova = NovaPersona.parse(entrada);
   return escrever(banco, () => {
     recusarNomeRepetido(nova.nome, listarPersonas(banco));
-    return inserirPersona(banco, nova);
+    return inserirPersona(banco, nova, sortearSementeDoRosto());
   });
 }
 
@@ -53,6 +56,18 @@ export function alterarPersona(banco: DatabaseSync, id: number, entrada: unknown
     gravarAlteracao(banco, alterada, diferencasDaAlteracao(atual, alteracao), instante);
     return alterada;
   });
+}
+
+/** A semente do rosto da persona `id`, ou `ErroDeInexistente`. */
+export function sementeDoRostoDaPersona(banco: DatabaseSync, id: number): string {
+  personaExistente(banco, id);
+  return String(buscarSementeDoRosto(banco, id));
+}
+
+/** Sorteia outro rosto para a persona `id`, ou `ErroDeInexistente`; a troca não entra no histórico dela. */
+export function gerarOutroRostoDaPersona(banco: DatabaseSync, id: number): void {
+  personaExistente(banco, id);
+  gravarSementeDoRosto(banco, id, sortearSementeDoRosto());
 }
 
 /** A persona `id` com o histórico dela, ou `ErroDeInexistente`. */

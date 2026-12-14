@@ -30,7 +30,7 @@ INSERT INTO instancia_da_fabriquinha (id, nome) VALUES (1, 'fab-' || lower(hex(r
 const MIGRACAO_DA_INSTALACAO_DO_HARNESS = "ALTER TABLE ambiente ADD COLUMN instalacao_do_harness TEXT;";
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE = 79;
+export const VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE = 82;
 
 /**
  * A migração que tira o estado `livre` do Ambiente e as configurações do conjunto que só serviam ao reaproveitamento:

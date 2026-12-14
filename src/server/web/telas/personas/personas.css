@@ -67,12 +67,10 @@
 .avatar-na-lista {
   width: 34px;
   height: 34px;
-  font-size: var(--fs-sm);
 }
 .avatar-no-detalhe {
   width: 48px;
   height: 48px;
-  font-size: 16px;
 }
 
 .painel-da-persona {

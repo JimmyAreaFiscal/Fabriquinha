@@ -1,6 +1,6 @@
 /**
  * Mesa de Trabalho no DOM: lê `GET /api/inicio` e `GET /api/demandas`, monta a constelação e a anima no SVG a cada
- * quadro. O app.ts a chama de novo a cada 5 s: a leitura nova só mira os corpos, sem redesenhar a página, e o que mudou
+ * quadro, com as luas girando em volta dos planetas. O app.ts a chama de novo a cada 5 s: a leitura nova só mira os corpos, sem redesenhar a página, e o que mudou
  * entra na linha "Agora". Os testes de ponta a ponta (e2e/) o exercitam.
  */
 import type { BoardDeDemandas } from "../../../system/api/contrato/demanda.ts";
@@ -9,19 +9,13 @@ import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { api, irPara } from "../../dom.ts";
 import {
   CenaDaConstelacao,
-  type EstrelaDesenhada,
   type LinhaDesenhada,
+  type PlanetaDesenhado,
   type PoloDesenhado,
   type PontoDesenhado,
   type QuadroDaCena,
 } from "./cena.ts";
-import {
-  type Constelacao,
-  demandasEntregues,
-  type EventoDaMesa,
-  eventosDaMudanca,
-  montarConstelacao,
-} from "./constelacao.ts";
+import { type Constelacao, type EventoDaMesa, eventosDaMudanca, montarConstelacao } from "./constelacao.ts";
 import { INTERVALO_DO_PASSO_MS } from "./fisica.ts";
 import { eventosRecentes, paginaDaMesa, resumoDaMesa, rotuloDaPausa } from "./mesa.ts";
 
@@ -81,27 +75,29 @@ function reconciliarCamada<Item extends { chave: string }>(
 const elementoSvg = <Nome extends keyof SVGElementTagNameMap>(nome: Nome): SVGElementTagNameMap[Nome] =>
   document.createElementNS(SVG, nome);
 
-function criarEstrela(estrela: EstrelaDesenhada): SVGElement {
+function criarPlaneta(planeta: PlanetaDesenhado): SVGElement {
   const link = elementoSvg("a");
-  link.setAttribute("href", estrela.href);
+  link.setAttribute("href", planeta.href);
   const titulo = elementoSvg("title");
   const rotulo = elementoSvg("text");
   rotulo.setAttribute("x", "12");
-  rotulo.setAttribute("y", "-10");
   link.append(titulo, elementoSvg("circle"), rotulo);
   return link;
 }
 
-function atualizarEstrela(link: SVGElement, estrela: EstrelaDesenhada): void {
+function atualizarPlaneta(link: SVGElement, planeta: PlanetaDesenhado): void {
   definirAtributos(link, {
-    class: estrela.classe,
-    transform: `translate(${comUmaCasa(estrela.x)} ${comUmaCasa(estrela.y)})`,
-    "aria-label": estrela.descricao,
+    class: planeta.classe,
+    transform: `translate(${comUmaCasa(planeta.x)} ${comUmaCasa(planeta.y)})`,
+    "aria-label": planeta.descricao,
   });
   const [titulo, circulo, rotulo] = link.children;
-  if (titulo && titulo.textContent !== estrela.descricao) titulo.textContent = estrela.descricao;
-  if (circulo) definirAtributos(circulo, { r: comUmaCasa(estrela.raio) });
-  if (rotulo && rotulo.textContent !== estrela.rotulo) rotulo.textContent = estrela.rotulo;
+  if (titulo && titulo.textContent !== planeta.descricao) titulo.textContent = planeta.descricao;
+  if (circulo) definirAtributos(circulo, { r: comUmaCasa(planeta.raio) });
+  if (rotulo) {
+    definirAtributos(rotulo, { y: comUmaCasa(planeta.yDoRotulo) });
+    if (rotulo.textContent !== planeta.rotulo) rotulo.textContent = planeta.rotulo;
+  }
 }
 
 function criarPolo(): SVGElement {
@@ -146,13 +142,13 @@ function desenharQuadro(raiz: HTMLElement, quadro: QuadroDaCena): void {
   reconciliarCamada(camada("linhas"), quadro.linhas, () => elementoSvg("line"), atualizarLinha);
   reconciliarCamada(camada("pontos"), quadro.pontos, () => elementoSvg("circle"), atualizarPonto);
   reconciliarCamada(camada("polos"), quadro.polos, criarPolo, atualizarPolo);
-  reconciliarCamada(camada("estrelas"), quadro.estrelas, criarEstrela, atualizarEstrela);
+  reconciliarCamada(camada("planetas"), quadro.planetas, criarPlaneta, atualizarPlaneta);
 }
 
 function desenharTextos(mesa: MesaAberta): void {
   parteDaMesa(mesa.raiz, "[data-resumo]", HTMLElement).innerHTML = resumoDaMesa(mesa.constelacao);
   parteDaMesa(mesa.raiz, "[data-eventos]", HTMLElement).innerHTML = eventosRecentes(mesa.eventos);
-  parteDaMesa(mesa.raiz, "[data-vazia]", HTMLElement).hidden = mesa.constelacao.estrelas.length > 0;
+  parteDaMesa(mesa.raiz, "[data-vazia]", HTMLElement).hidden = mesa.constelacao.planetas.length > 0;
   const botao = parteDaMesa(mesa.raiz, "[data-pausar]", HTMLButtonElement);
   botao.textContent = rotuloDaPausa(mesa.pausado);
   botao.setAttribute("aria-pressed", String(mesa.pausado));
@@ -186,7 +182,7 @@ function animar(mesa: MesaAberta): void {
   requestAnimationFrame(desenharProximoQuadro);
 }
 
-/** O clique simples numa estrela abre a demanda sem recarregar; com modificador, o navegador decide (outra aba). */
+/** O clique simples num planeta abre a demanda sem recarregar; com modificador, o navegador decide (outra aba). */
 function abrirDemandaPeloClique(evento: MouseEvent): void {
   const link = evento.target instanceof Element ? evento.target.closest("a") : null;
   if (!link || evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) return;
@@ -203,7 +199,7 @@ function abrirMesa(main: HTMLElement, sinal: AbortSignal, constelacao: Constelac
   cena.assentar(Date.now());
   const mesa: MesaAberta = { sinal, raiz, cena, constelacao, eventos: [], pausado };
   desenharQuadro(raiz, cena.quadro(Date.now()));
-  parteDaMesa(raiz, "[data-camada='estrelas']", SVGGElement).addEventListener("click", abrirDemandaPeloClique, {
+  parteDaMesa(raiz, "[data-camada='planetas']", SVGGElement).addEventListener("click", abrirDemandaPeloClique, {
     signal: sinal,
   });
   parteDaMesa(raiz, "[data-pausar]", HTMLButtonElement).addEventListener(
@@ -236,7 +232,7 @@ export async function montarMesa(main: HTMLElement, _params: Parametros, signal:
     api<DadosDoInicio>("/api/inicio", { signal }),
     api<BoardDeDemandas>("/api/demandas", { signal }),
   ]);
-  const constelacao = montarConstelacao(dados, demandasEntregues(board));
+  const constelacao = montarConstelacao(dados, board);
   if (mesaAberta?.sinal === signal && main.contains(mesaAberta.raiz)) atualizarMesa(mesaAberta, constelacao);
   else mesaAberta = abrirMesa(main, signal, constelacao);
 }

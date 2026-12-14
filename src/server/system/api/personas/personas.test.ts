@@ -98,3 +98,55 @@ test("PATCH /api/personas/:id recusa o nome no corpo (400) e a persona inexisten
   assert.equal((await pedir("/api/personas/999", { metodo: "PATCH", corpo: { effort: "low" } })).status, 404);
   assert.equal((await pedir("/api/personas/999")).status, 404);
 });
+
+test("CA-4, CA-8: GET /api/personas/:id/rosto.svg devolve o mesmo SVG a cada pedido, com ETag e fundo claro", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  const r = await pedir("/api/personas/1/rosto.svg");
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["content-type"], "image/svg+xml");
+  assert.equal(r.headers["cache-control"], "no-cache");
+  assert.match(String(r.headers.etag), /^"[0-9a-f]{32}"$/);
+  assert.match(r.corpo.toString("utf8"), /<rect width="980" height="980" fill="#[0-9a-f]{6}"\/>/);
+  assert.deepEqual((await pedir("/api/personas/1/rosto.svg")).corpo, r.corpo);
+  assert.notDeepEqual((await pedir("/api/personas/2/rosto.svg")).corpo, r.corpo);
+});
+
+test("GET /api/personas/:id/rosto.svg responde 304 com o ETag igual e o rosto novo depois de gerar outro", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  const antes = await pedir("/api/personas/1/rosto.svg");
+  const igual = await pedir("/api/personas/1/rosto.svg", { headers: { "if-none-match": String(antes.headers.etag) } });
+  assert.deepEqual([igual.status, igual.corpo.length], [304, 0]);
+  assert.equal((await pedir("/api/personas/1/rosto", { metodo: "POST" })).status, 204);
+  const depois = await pedir("/api/personas/1/rosto.svg", { headers: { "if-none-match": String(antes.headers.etag) } });
+  assert.equal(depois.status, 200);
+  assert.notEqual(depois.headers.etag, antes.headers.etag);
+  assert.notDeepEqual(depois.corpo, antes.corpo);
+});
+
+test("CA-5, CA-7: gerar outro rosto não grava histórico e a persona nova nasce com rosto", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  const { id } = Persona.parse((await pedir("/api/personas", { metodo: "POST", corpo: personaNova })).json());
+  assert.equal((await pedir(`/api/personas/${String(id)}/rosto.svg`)).status, 200);
+  await pedir(`/api/personas/${String(id)}/rosto`, { metodo: "POST" });
+  assert.deepEqual(PersonaComHistorico.parse((await pedir(`/api/personas/${String(id)}`)).json()).historico, []);
+});
+
+test("CA-11, CA-12: o rosto da persona 999 é 404 'não existe a persona 999' e nenhuma persona muda", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  const etags = await Promise.all(
+    [1, 2, 3].map(async (id) => (await pedir(`/api/personas/${String(id)}/rosto.svg`)).headers.etag),
+  );
+  for (const [metodo, caminho] of [
+    ["GET", "/api/personas/999/rosto.svg"],
+    ["POST", "/api/personas/999/rosto"],
+  ] as const) {
+    const r = await pedir(caminho, { metodo });
+    assert.equal(r.status, 404);
+    assert.match(r.json<{ erro: string }>().erro, /^não existe a persona 999/);
+  }
+  assert.deepEqual(
+    await Promise.all([1, 2, 3].map(async (id) => (await pedir(`/api/personas/${String(id)}/rosto.svg`)).headers.etag)),
+    etags,
+  );
+  assert.equal((await pedir("/api/personas/1/rosto.svg", { cookie: false })).status, 401);
+});
