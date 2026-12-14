@@ -44,6 +44,22 @@ const promptDoReprocessamento = (
     "- Se nada mudou, não rode o `aprender`. Não mexa em nada fora da pasta; o `pendentes.md` não faz parte da memória.",
   ].join("\n\n");
 
+/**
+ * As entradas da conversa com `timestamp` dentro de `[inicio, fim]` da execução, o critério do Uso (`lerUsoDoPi`);
+ * a execução sem fim (duração 0) vai até o fim do arquivo. @testes recorte usado só pelo teste da montagem do demanda.md
+ */
+export function entradasDaJanelaDaExecucao(
+  entradas: readonly unknown[],
+  { inicio, duracaoMs }: { inicio: string; duracaoMs: number },
+): unknown[] {
+  const inicioMs = Date.parse(inicio);
+  const fimMs = duracaoMs === 0 ? Infinity : inicioMs + duracaoMs;
+  return entradas.filter((entrada) => {
+    const instante = Date.parse(String((entrada as { timestamp?: unknown }).timestamp));
+    return instante >= inicioMs && instante <= fimMs;
+  });
+}
+
 /** O pedido da execução autônoma da persona, no contexto do ticket do encerramento, sem worktree do projeto. */
 async function executarAPersonaSobreAMemoria(
   deps: DepsDaConducao,
@@ -65,7 +81,7 @@ async function executarAPersonaSobreAMemoria(
     const conversaPorExecucao = new Map(
       metricas.execucoes
         .filter((e) => e.persona_id === persona.id && e.ticket_id !== ticketId)
-        .map((e) => [e.id, sessoes.conversa(e.sessao).entradas]),
+        .map((e) => [e.id, entradasDaJanelaDaExecucao(sessoes.conversa(e.sessao).entradas, e)]),
     );
     writeFileSync(
       arquivoDaDemanda,

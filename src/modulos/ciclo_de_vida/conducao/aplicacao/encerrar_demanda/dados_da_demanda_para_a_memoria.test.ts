@@ -4,6 +4,7 @@ import { montarAgregadoDemanda, montarTicket } from "../../../../../../apoio-tes
 import { Endereco } from "../../../etapas/publico.ts";
 import { Uso } from "../../../../sessoes/publico.ts";
 import { montarDemandaParaAMemoria } from "./dados_da_demanda_para_a_memoria.ts";
+import { entradasDaJanelaDaExecucao } from "./reprocessamento_da_memoria.ts";
 
 const DESENVOLVIMENTO = 1;
 const REVISAO = 2;
@@ -154,4 +155,42 @@ test("CA-7: a conversa de outra persona não entra", () => {
   const texto = montarDemandaParaAMemoria(fatos, DESENVOLVIMENTO, ENCERRAMENTO);
 
   assert.doesNotMatch(texto, /conversa da outra persona|Conversa da execução e-3/);
+});
+
+test("duas execuções na mesma sessão: cada seção traz só as chamadas da janela dela, e a janela vazia fica indisponível", () => {
+  const chamada = (timestamp: string, id: string, nome: string) => [
+    { timestamp, message: { role: "assistant", content: [{ type: "toolCall", id, name: nome, arguments: {} }] } },
+    { timestamp, message: { role: "toolResult", toolCallId: id, isError: false, content: "" } },
+  ];
+  const entradas = [
+    ...chamada("2026-01-01T00:00:05.000Z", "a", "bash"),
+    ...chamada("2026-01-01T00:01:05.000Z", "b", "edit"),
+  ];
+  const primeira = { inicio: "2026-01-01T00:00:00.000Z", duracaoMs: 10_000 };
+  const segunda = { inicio: "2026-01-01T00:01:00.000Z", duracaoMs: 10_000 };
+  const terceira = { inicio: "2026-01-01T00:02:00.000Z", duracaoMs: 10_000 };
+  const semFim = { inicio: "2026-01-01T00:01:00.000Z", duracaoMs: 0 };
+
+  assert.deepEqual(entradasDaJanelaDaExecucao(entradas, primeira), entradas.slice(0, 2));
+  assert.deepEqual(entradasDaJanelaDaExecucao(entradas, segunda), entradas.slice(2));
+  assert.deepEqual(entradasDaJanelaDaExecucao(entradas, semFim), entradas.slice(2));
+  assert.deepEqual(entradasDaJanelaDaExecucao(entradas, terceira), []);
+  assert.deepEqual(entradasDaJanelaDaExecucao([{ message: {} }], primeira), []);
+
+  const texto = montarDemandaParaAMemoria(
+    {
+      ...fatos,
+      conversaPorExecucao: new Map([
+        ["e-1", entradasDaJanelaDaExecucao(entradas, primeira)],
+        ["e-2", entradasDaJanelaDaExecucao(entradas, segunda)],
+        ["e-3", []],
+      ]),
+    },
+    DESENVOLVIMENTO,
+    ENCERRAMENTO,
+  );
+
+  assert.match(texto, /Conversa da execução e-1\nChamada bash \{\}: funcionou\n/);
+  assert.doesNotMatch(texto, /e-1\nChamada bash \{\}: funcionou\nChamada edit/);
+  assert.match(texto, /Conversa da execução e-2\nChamada edit \{\}: funcionou/);
 });
