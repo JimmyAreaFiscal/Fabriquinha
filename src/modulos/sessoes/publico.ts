@@ -33,10 +33,9 @@ export {
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
+  ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
-  apagarArquivoDaMemoria,
   apagarFeedbackPendente,
-  criarArquivoDaMemoria,
   editarArquivoDaMemoria,
   editarFeedbackPendente,
   entregarMemoriaDaPersona,

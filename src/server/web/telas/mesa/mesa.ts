@@ -59,11 +59,11 @@ export function eventosRecentes(eventos: readonly EventoDaMesa[]): string {
     .join("");
 }
 
-/** A página inteira, com o céu vazio: o montador põe as estrelas nas camadas. */
+/** A página inteira, com o céu vazio: o montador põe os planetas e as luas nas camadas. */
 export function paginaDaMesa(constelacao: Constelacao, pausado: boolean): string {
   return `<div class="mesa" data-mesa>
   <div class="cabeca-pagina mesa-cabeca">
-    <div class="mesa-titulo"><h1>Mesa de Trabalho</h1><p class="muted">Cada demanda é uma estrela que deixa um rastro de etapas; ao terminar, vira parte do céu das entregas.</p></div>
+    <div class="mesa-titulo"><h1>Mesa de Trabalho</h1><p class="muted">Cada demanda é um planeta com uma lua por ticket; ao terminar, vira parte do céu das entregas.</p></div>
     <div class="acoes mesa-acoes">
       <p class="mesa-resumo" data-resumo>${resumoDaMesa(constelacao)}</p>
       <button type="button" class="btn" data-pausar aria-pressed="${String(pausado)}">${rotuloDaPausa(pausado)}</button>
@@ -77,10 +77,10 @@ export function paginaDaMesa(constelacao: Constelacao, pausado: boolean): string
       <g data-camada="linhas" aria-hidden="true"></g>
       <g data-camada="pontos" aria-hidden="true"></g>
       <g data-camada="polos" aria-hidden="true"></g>
-      <g data-camada="estrelas"></g>
+      <g data-camada="planetas"></g>
     </svg>
     </div>
-    <p class="mesa-vazia muted" data-vazia${constelacao.estrelas.length > 0 ? " hidden" : ""}>Nenhuma demanda em andamento.</p>
+    <p class="mesa-vazia muted" data-vazia${constelacao.planetas.length > 0 ? " hidden" : ""}>Nenhuma demanda em andamento.</p>
   </div>
   <div class="mesa-agora"><span class="mesa-agora-ponto" aria-hidden="true"></span><span class="muted">Agora</span><ul data-eventos aria-live="polite">${eventosRecentes([])}</ul></div>
 </div>`;

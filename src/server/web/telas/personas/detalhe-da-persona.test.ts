@@ -111,7 +111,7 @@ test("as abas são Memória, Feedbacks, Onde atua, Métricas, Prompt base e Hist
 
 test("a memória lista cada arquivo com a primeira linha, a versão, a origem e o instante", () => {
   const html = detalheDaPersona(dadosDaPersona, "memoria");
-  assert.match(html, /Arquivos por tema, entregues em toda execução desta persona/);
+  assert.match(html, /Arquivo único, atualizado no fim de cada demanda e entregue em toda execução desta persona/);
   assert.match(html, /data-abrir="testes.md"/);
   assert.match(html, /<td>2<\/td><td>usuario<\/td><td><time datetime="2026-12-10T12:30:00.000Z">/);
   assert.match(html, /<td>3<\/td><td>reversao<\/td>/);

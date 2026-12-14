@@ -6,7 +6,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { buscarPersona } from "../../personas/publico.ts";
 import type { EntradaDaMemoria } from "../nucleo/entrada.ts";
+import { ARQUIVO_DA_MEMORIA, modeloVazioDaMemoria } from "../nucleo/memoria.ts";
 import { listarMemoriaDaPersona } from "./memoria_da_persona.ts";
 import { listarEntradasDaPersona } from "./registro_de_entradas.ts";
 
@@ -42,17 +44,21 @@ const conteudoDasPendentes = (pendentes: readonly EntradaDaMemoria[]): string =>
 
 /**
  * Recria `<pastaDaExecucao>/memoria/` com os arquivos atuais da persona e devolve o índice deles; sem arquivos, a pasta
- * não existe e o índice é vazio. As entradas
+ * não existe e o índice é vazio. Com `comModeloVazio`, a memória sem arquivos recebe o `memoria.md` modelo. As entradas
  * pendentes da persona entram em `pendentes.md`, depois dos arquivos.
  */
 export function entregarMemoriaDaPersona(
   banco: DatabaseSync,
   personaId: number,
   pastaDaExecucao: string,
+  comModeloVazio = false,
 ): EntradaDoIndiceDaMemoria[] {
   const pastaDaMemoria = join(pastaDaExecucao, "memoria");
   rmSync(pastaDaMemoria, { recursive: true, force: true });
   const arquivos = listarMemoriaDaPersona(banco, personaId).map(({ arquivo, conteudo }) => ({ arquivo, conteudo }));
+  const persona = comModeloVazio && arquivos.length === 0 ? buscarPersona(banco, personaId) : undefined;
+  if (persona !== undefined)
+    arquivos.push({ arquivo: ARQUIVO_DA_MEMORIA, conteudo: modeloVazioDaMemoria(persona.nome) });
   const pendentes = listarEntradasDaPersona(banco, personaId).filter(
     (entrada) => entrada.reprocessamento_id === undefined,
   );
