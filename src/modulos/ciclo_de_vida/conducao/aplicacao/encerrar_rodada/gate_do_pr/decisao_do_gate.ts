@@ -1,12 +1,15 @@
-// Efeitos do gate do PR da rodada fora do agregado (comparacao-sdlc-implementacao.md §§4 e 6): integrar o PR na
-// hospedagem, avançar a demanda local e abrir a sessão de ajustes do PR reprovado. A hospedagem é a fonte da verdade,
-// então repetir a aprovação é seguro.
+/**
+ * Efeitos do gate do PR da rodada fora do agregado (comparacao-sdlc-implementacao.md §§4 e 6): integrar o PR na
+ * hospedagem, avançar a demanda local e abrir a sessão de ajustes do PR reprovado. A hospedagem é a fonte da verdade,
+ * então repetir a aprovação é seguro.
+ */
 import {
   type AgregadoDemanda,
   aprovarPRIntegradoDaRodada,
   carregarDemanda,
   decidirGateNaDemanda,
   type EntradaDoGate,
+  ticketAtualDaEtapa,
 } from "../../../../processo/publico.ts";
 import { type Ator, exigirAtor, formatarRodadaRef, Endereco } from "../../../../etapas/publico.ts";
 import { ErroDeRegra, existe } from "../../../../../../shared/nucleo/erros.ts";
@@ -14,7 +17,6 @@ import { espacoDoTicket } from "../../../../../repositorio/publico.ts";
 import { GateDoPR } from "../gate.ts";
 import type { GateComEfeitos } from "../../decisao_dos_gates/gate_com_efeitos.ts";
 import type { Relogio } from "../../../../../../shared/nucleo/relogio.ts";
-import { ticketAtualDaEtapa } from "../../../../planejamento/publico.ts";
 import { raizDo } from "../../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../../shared/infra/registro.ts";
 import { ConducaoDeAjustarResultado } from "../../ajustar_resultado/conducao_de_ajustar_resultado.ts";
@@ -69,7 +71,7 @@ async function aprovarPR(
     );
   }
 
-  gate.ensaiar(ag, endereco, entrada, ator, { agora: relogio.agora() }); // recusa antes de integrar na hospedagem
+  gate.ensaiar(ag, endereco, entrada, ator, { agora: relogio.agora() });
   const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
   const raiz = raizDo(banco);
   const espaco = espacoDoTicket(ag, { rodada_id: ref.rodada_id }, projeto, raiz);
@@ -80,7 +82,6 @@ async function aprovarPR(
   );
   const log = logDaOperacao(raiz, `pr-${formatarRodadaRef(ref)}`);
   await repositorio.integrarPR(projeto, espaco, log);
-  // A integração é o último uso do Ambiente da rodada.
   await devolverAmbienteDoEspaco(modulos, ref);
 
   return aprovarPRIntegradoDaRodada(banco, gate, endereco, entrada, ator, relogio, {

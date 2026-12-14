@@ -1,6 +1,8 @@
-// Transições da demanda SDLC (comparacao-sdlc-implementacao.md §3): registrar, enviar, submeter o plano e os tickets; a
-// edição do conteúdo é dos Pedidos (Demandas).
-// Funções puras (agregado, entrada, ator, contexto) → agregado; o agregado de entrada nunca é mutado.
+/**
+ * Transições da demanda SDLC (comparacao-sdlc-implementacao.md §3): registrar, enviar, submeter o plano e os tickets; a
+ * edição do conteúdo é dos Pedidos (Demandas).
+ * Funções puras (agregado, entrada, ator, contexto) → agregado; o agregado de entrada nunca é mutado.
+ */
 import { z } from "zod";
 import { AgregadoDemanda, type TicketDemanda, TipoDemanda } from "../agregado/agregado_demanda.ts";
 import {
@@ -26,15 +28,10 @@ import {
   PRIMEIRA_ETAPA_DA_RODADA,
 } from "../ciclos/ciclos.ts";
 import { ErroDeEscopo, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { pendentesDeEnvio } from "../../../evidencias/publico.ts";
+import { type PlanoProposto, pendentesDeEnvio } from "../../../evidencias/publico.ts";
 import { exigirAutoria } from "../../../../../shared/nucleo/demanda/ator.ts";
-import {
-  criarTicket,
-  lerPlanoGravado,
-  type PlanoProposto,
-  ticketAtualDaEtapa,
-  validarPlanoDaDemanda,
-} from "../../../planejamento/publico.ts";
+import { criarTicket, ticketAtualDaEtapa } from "../item_de_trabalho.ts";
+import { lerPlanoGravado, validarPlanoDaDemanda } from "../plano.ts";
 import { criteriosDaDefinicaoCongelada, materializar } from "../agregado/materializacao_do_plano.ts";
 import { Id, type Instante, Markdown, Slug, Titulo } from "../../../../../shared/nucleo/primitivos.ts";
 import { Modelo } from "../../../../sessoes/publico.ts";

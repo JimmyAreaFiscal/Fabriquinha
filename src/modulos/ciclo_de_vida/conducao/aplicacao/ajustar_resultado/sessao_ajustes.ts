@@ -1,7 +1,9 @@
-// Sessão de ajustes do PR reprovado (comparacao-sdlc-implementacao.md §§4 e 6): depois de reprovar o PR da rodada, a
-// `ConducaoDeAjustarResultado` abre na hora a conversa do Auditor com o agente, que só registra tickets corretivos. A
-// conversa acontece no chat da sessão. Ela não implementa nem integra: os SHAs da rodada e da demanda são gravados ao
-// abrir e restaurados quando a execução termina e quando a sessão conclui.
+/**
+ * Sessão de ajustes do PR reprovado (comparacao-sdlc-implementacao.md §§4 e 6): depois de reprovar o PR da rodada, a
+ * `ConducaoDeAjustarResultado` abre na hora a conversa do Auditor com o agente, que só registra tickets corretivos. A
+ * conversa acontece no chat da sessão. Ela não implementa nem integra: os SHAs da rodada e da demanda são gravados ao
+ * abrir e restaurados quando a execução termina e quando a sessão conclui.
+ */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -11,11 +13,11 @@ import {
   carregarDemanda,
   concluirSessaoDeAjustes,
   ensaiarConclusaoDaSessaoDeAjustes,
+  ticketAtualDaEtapa,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import { type EspacoDeTrabalho, espacoDoTicket } from "../../../../repositorio/publico.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import { type OpcoesExecucaoDemanda, iniciarExecucaoDemanda } from "../execucao/execucao_demanda.ts";
@@ -75,7 +77,6 @@ export async function restaurar(
     [marco.rodada, espacoDoTicket(ag, { rodada_id: ref.rodada_id }, projeto, raiz)],
     [marco.demanda, espacoDoTicket(ag, {}, projeto, raiz)],
   ];
-  // A branch do marco é a do Espaço: o marco a guarda para o leitor do arquivo.
   for (const [{ sha }, espaco] of pontas) await repositorio.voltarEspaco(projeto, espaco, sha, log);
   anotar(log, `${formatarRodadaRef(ref)}: branches restauradas aos SHAs do início da sessão`);
 }
@@ -141,10 +142,8 @@ export async function concluirSessaoAjustes(
   const ag = carregarDemanda(banco, ref.demanda_id);
   const ticket = sessaoDaRodada(ag, ref);
   const entrada = { demanda_id: ref.demanda_id, ticket_id: ticket.ticket_id, rodada_id: ref.rodada_id };
-  // Ensaio: uma conclusão rejeitada não pode derrubar a conversa; nada é gravado.
   ensaiarConclusaoDaSessaoDeAjustes(banco, ref.demanda_id, entrada, ator, relogio);
 
-  // O pi ocioso da sessão para, e a condução dele termina antes da restauração.
   const maisRecente = execucoesDoTicket(modulos.sessoes, ticket).at(-1)?.id;
   if (maisRecente !== undefined) await modulos.sessoes.encerrar(maisRecente);
   await restaurar(modulos, ref);

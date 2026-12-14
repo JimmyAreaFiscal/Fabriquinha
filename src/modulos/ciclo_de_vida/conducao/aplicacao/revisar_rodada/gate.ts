@@ -1,7 +1,11 @@
-// O Gate da revisão da rodada, dono do `revisar_rodada`: o agente revisor aprova a rodada ou a devolve com os corretivos.
+/**
+ * O Gate da revisão da rodada, dono do `revisar_rodada`: o agente revisor aprova a rodada ou a devolve com os corretivos.
+ */
 import {
   type AgregadoDemanda,
   ancoraNaRodada,
+  correcaoDosTicketsDaRodada,
+  criarTicket,
   type Decisao,
   type EntradaReprovada,
   Gate,
@@ -19,7 +23,6 @@ import {
   DEFINICAO_DO_REVISAR_RODADA,
 } from "../../../etapas/publico.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket, correcaoDosTicketsDaRodada } from "../../../planejamento/publico.ts";
 
 /**
  * CA-2 e CA-3: só o agente do ticket `revisar_rodada` atual. Reprovada, as exigências vão inteiras em `motivo` e as
@@ -65,12 +68,11 @@ export class GateDaRevisaoDaRodada extends Gate {
     );
     const motivosDasReprovacoes = ag.decisoes
       .filter((d) => idsDeRevisaoDaRodada.has(d.ticket_id) && d.resultado === "reprovado")
-      .map((d) => String(d.motivo)); // reprovado sempre tem motivo (invariante do agregado)
+      .map((d) => String(d.motivo));
     if (motivosDasReprovacoes.length >= REPROVACOES_ATE_O_AUDITOR) {
       const motivo = montarMotivoFalhaDaTerceiraReprovacao(motivosDasReprovacoes.reverse());
       return mudarTicket(ag, ticket, "falhou", decisao.em, {}, falhaQueExigeOAuditor(motivo));
     }
-    // Os mesmos erros de correção vazia ou inválida recusam antes de qualquer retorno.
     const rodada_id = existe(ticket.rodada_id, "o ticket de revisão não tem rodada", "confira a rodada");
     const base = materializar(ag, correcaoDosTicketsDaRodada("revisao_rodada", decisao.por, rodada_id, correcoes), {
       agora: decisao.em,

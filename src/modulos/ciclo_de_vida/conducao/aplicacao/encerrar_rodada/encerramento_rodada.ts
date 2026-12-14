@@ -11,10 +11,10 @@ import {
   conferirPRDaRodada,
   registrarPRDaRodada,
   submeterEvidencia,
+  ticketAtualDaEtapa,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { espacoDoTicket, type ProblemasDoPR, type ProjetoDoRepositorio } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
