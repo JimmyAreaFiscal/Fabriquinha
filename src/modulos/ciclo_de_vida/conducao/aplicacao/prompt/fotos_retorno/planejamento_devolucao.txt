@@ -108,6 +108,8 @@ A Fabriquinha não produz evidência nesta etapa.
 
 ## Skills
 
-Skills carregadas nesta execução. Leia a skill de cada evidência antes de produzi-la:
+Skills carregadas nesta execução.
+
+Leia estas antes de produzir a evidência:
 
 - `artefato-plano`: Use ao produzir a evidência `plano` da Fabriquinha.

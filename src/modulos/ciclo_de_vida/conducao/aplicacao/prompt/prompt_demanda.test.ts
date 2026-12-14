@@ -259,10 +259,26 @@ test("o prompt lista todas as skills entregues, as de artefato e as instaladas, 
     { nome: "revisao-sql", descricao: "Revisa SQL\n  com atenção a índices." },
   ];
   const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
-  assert.match(
-    p,
-    /## Skills\n\n.*\n\n- `artefato-plano`: Como escrever o plano\.\n- `revisao-sql`: Revisa SQL com atenção a índices\./,
-  );
+  assert.match(p, /- `artefato-plano`: Como escrever o plano\./);
+  assert.match(p, /- `revisao-sql`: Revisa SQL com atenção a índices\./);
+});
+
+test("as skills de artefato se leem antes da evidência e as demais quando a situação da descrição aparecer (CA-8)", () => {
+  const skills = [
+    { nome: "artefato-plano", descricao: "Como escrever o plano." },
+    { nome: "depurar-bug", descricao: "Use ao depurar um bug" },
+  ];
+  const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
+  assert.match(p, /antes de produzir a evidência:\n\n- `artefato-plano`: Como escrever o plano\.\n\n/);
+  assert.match(p, /quando a situação descrita na skill aparecer:\n\n- `depurar-bug`: Use ao depurar um bug/);
+  assert.doesNotMatch(p, /antes de produzir a evidência:[^]*depurar-bug[^]*quando a situação/);
+});
+
+test("sem skill de artefato o prompt não manda ler antes da evidência", () => {
+  const skills = [{ nome: "depurar-bug", descricao: "Use ao depurar um bug" }];
+  const p = promptDaEtapa({ ...base, skills, ticket: ticket("implementar") });
+  assert.doesNotMatch(p, /antes de produzir a evidência/);
+  assert.match(p, /quando a situação descrita na skill aparecer/);
 });
 
 test("sem skills entregues o prompt não tem a seção de skills", () => {
