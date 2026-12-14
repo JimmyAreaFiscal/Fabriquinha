@@ -39,7 +39,7 @@ const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => 
   void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
 };
 
-/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto fixo de `capacidade` containers ligado aos módulos. */
+/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto com capacidade de `capacidade` containers ligado aos módulos. */
 async function cenarioComConjunto(
   t: TestContext,
   capacidade: number,
@@ -53,7 +53,6 @@ async function cenarioComConjunto(
   const docker = instalarDockerFalso(join(c.raiz, "docker"));
   const configuracao = ConfiguracaoDoAmbiente.parse({
     tipo: "container",
-    conjunto: "fixo",
     capacidade_do_conjunto: capacidade,
   });
   const piDoAuditor = join(c.raiz, "pi-do-auditor");

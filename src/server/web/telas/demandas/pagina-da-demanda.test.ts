@@ -662,6 +662,37 @@ test("a decisão da revisão integral mostra os defeitos e a conferência da rev
   assert.match(html, /<strong>D-2<\/strong> persiste: entrada vazia ainda passa/);
 });
 
+test("a decisão da revisão da rodada rotula o defeito sem critério como qualidade do código (CA-2)", () => {
+  const html = pagina(
+    dadosDaPagina({
+      tickets: [ticketDe("I-206.T1", "revisar_rodada")],
+      decisoes: [
+        {
+          ticket: "I-206.T1",
+          gate: "gate_revisao_rodada",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "dois defeitos",
+          defeitos: [
+            { id: "D-1", descricao: "fila trava", caso_concreto: "src/a.ts:10 devolve 2", criterio: "CA-2" },
+            { id: "D-2", descricao: "sem validação", caso_concreto: "entrada vazia passa" },
+          ],
+          por: "agente",
+        },
+      ],
+    }),
+  );
+  assert.match(
+    html,
+    /<strong>D-1<\/strong> \(CA-2\): fila trava<div class="dm-caso-concreto">Caso concreto: src\/a\.ts:10 devolve 2/,
+  );
+  assert.match(
+    html,
+    /<strong>D-2<\/strong> \(qualidade do código\): sem validação<div class="dm-caso-concreto">Caso concreto: entrada vazia passa/,
+  );
+});
+
 test("o ticket em falha traz a instrução e Reabrir; o aberto elegível traz Executar agora (CA-17, CA-24 a CA-26)", () => {
   const com = (estado: "falhou" | "aberto" | "concluido", elegivel = true) =>
     pagina(
