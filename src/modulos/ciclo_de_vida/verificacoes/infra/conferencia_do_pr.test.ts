@@ -29,7 +29,7 @@ const log = join(base, "log");
 /** Confere um PR aberto na hospedagem falsa. */
 function conferencia(tipo: Hospedagem, pr: Partial<Parameters<typeof hospedagem.abrirPr>[0]>, opcoes = RAPIDO) {
   hospedagem.abrirPr({ head: "fabriquinha/I-1", base: "main", titulo: "t", corpo: "", estado: "aberto", ...pr });
-  return new ConferenciaDoPR(REPOSITORIO, { raiz_git: base, hospedagem: tipo }, "1", log, opcoes);
+  return new ConferenciaDoPR(REPOSITORIO, { nome: "loja", raiz_git: base, hospedagem: tipo }, "1", log, opcoes);
 }
 
 for (const tipo of ["github", "azure-devops"] as const) {
@@ -68,7 +68,7 @@ for (const tipo of ["github", "azure-devops"] as const) {
 test("o erro que não é da hospedagem propaga", async () => {
   const verificacao = new ConferenciaDoPR(
     REPOSITORIO,
-    { raiz_git: join(base, "inexistente"), hospedagem: "github" },
+    { nome: "loja", raiz_git: join(base, "inexistente"), hospedagem: "github" },
     "1",
     log,
   );

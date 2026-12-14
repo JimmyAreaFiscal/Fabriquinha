@@ -121,7 +121,7 @@ const arquivoDoLogDoCheck = (nome: string): string => `ci-${nome.replaceAll(/[^\
  */
 async function baixarLogDoCheckFalho(
   repositorio: ModulosDoCiclo["repositorio"],
-  projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+  projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
   idDoPR: string,
   check: CheckFalho,
   log: string,

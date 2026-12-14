@@ -7,6 +7,7 @@ import { test } from "node:test";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import { AmbienteHostLocal, gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
+import { criarRepositorioDeTeste, ocuparAFilaDoProjeto } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { espacoDaDemanda } from "../../worktree/publico.ts";
 import { montarRepositorio } from "./repositorio_do_projeto.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
@@ -130,10 +131,53 @@ test("logDoCheckFalho baixa da hospedagem do projeto o log dos passos que falhar
   hospedagem.responder("run view 42", "log dos passos que falharam");
   const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:") });
 
-  const log = await repositorio.logDoCheckFalho({ raiz_git: raizGit, hospedagem: "github" }, "7", {
+  const log = await repositorio.logDoCheckFalho({ nome: "loja", raiz_git: raizGit, hospedagem: "github" }, "7", {
     nome: "windows",
     url: "https://github.com/org/loja/actions/runs/1/job/42",
   });
 
   assert.equal(log, "log dos passos que falharam");
+});
+
+test("conferir, publicar e ler o PR esperam a fila git do projeto: sem chamada da hospedagem antes da liberação", async (t) => {
+  const c = criarRepositorioDeTeste();
+  const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-fila-"));
+  t.after(() => {
+    rmSync(pastaDaHospedagem, { recursive: true, force: true });
+  });
+  const hospedagem = hospedagemFalsa(pastaDaHospedagem);
+  hospedagem.zerar();
+  const banco = new DatabaseSync(join(c.raiz, "fabriquinha.db"));
+  t.after(() => {
+    banco.close();
+  });
+  const repositorio = montarRepositorio({ banco, ambientes: gestaoQueSoUsa(new AmbienteHostLocal()) });
+  const espaco = espacoDaDemanda(c.projeto, "I-1", c.raiz);
+  await repositorio.prepararEspaco(c.projeto, espaco, c.log);
+  const pedido = {
+    titulo: "t",
+    corpo: "c",
+    conhecidos: [],
+    marca: "marca",
+    tickets: [],
+    recusarCommitOrfao: (sha: string) => new Error(sha) as never,
+  };
+  const liberar = await ocuparAFilaDoProjeto(c.raiz, c.projeto.nome);
+
+  const operacoes = Promise.allSettled([
+    repositorio.conferir(c.projeto),
+    repositorio.publicarPR(c.projeto, espaco, pedido, c.log),
+    repositorio.situacaoDoPR(c.projeto, "1"),
+    repositorio.situacaoDoPR(c.projeto, "1", { log: c.log, opcoes: { limiteMs: 0, carenciaMs: 0 } }),
+    repositorio.logDoCheckFalho(c.projeto, "1", {
+      nome: "ci",
+      url: "https://github.com/org/loja/actions/runs/1/job/42",
+    }),
+  ]);
+  await new Promise((resolver) => setTimeout(resolver, 100));
+  assert.deepEqual(hospedagem.chamadas(), []);
+
+  await liberar();
+  await operacoes;
+  assert.ok(hospedagem.chamadas().length > 0);
 });

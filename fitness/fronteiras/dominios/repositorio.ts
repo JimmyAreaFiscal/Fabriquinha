@@ -5,11 +5,11 @@ export const REGRAS_DO_REPOSITORIO: RegrasDoDominio = {
   subdominios: {
     git: [],
     worktree: ["git", "pull_request"],
-    pull_request: [],
+    pull_request: ["git"],
     commits: ["git"],
     historico: ["git"],
-    hospedagem: ["git"],
-    coordenacao: ["git", "worktree", "commits", "historico", "hospedagem"],
+    saas: ["git"],
+    coordenacao: ["git", "worktree", "commits", "historico", "pull_request", "saas"],
   },
   processoDoHost: {
     pastasLiberadas: [],
@@ -20,8 +20,8 @@ export const REGRAS_DO_REPOSITORIO: RegrasDoDominio = {
       "modulos/repositorio/worktree/infra/worktree.ts",
       "modulos/repositorio/git/infra/comandos_git.ts",
       "modulos/repositorio/historico/infra/heatmap.ts",
-      "modulos/repositorio/hospedagem/infra/conferencia_do_projeto.ts",
-      "modulos/repositorio/hospedagem/infra/pr.ts",
+      "modulos/repositorio/saas/infra/cli.ts",
+      "modulos/repositorio/saas/infra/conferencia_do_projeto.ts",
     ],
   },
 };
