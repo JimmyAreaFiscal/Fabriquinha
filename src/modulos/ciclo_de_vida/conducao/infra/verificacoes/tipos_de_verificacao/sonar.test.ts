@@ -16,10 +16,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
-import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { exigirGitNoAmbiente } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { ErroDeRegra } from "../../../../../../shared/nucleo/erros.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../../programa_falso_para_teste.ts";
+import { AmbienteHostLocal } from "../../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { exigirGitNoAmbiente } from "../../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { analisarSonar, arquivosAlterados, type OpcoesSonar, VerificacaoSonar } from "./sonar.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-sonar-")));

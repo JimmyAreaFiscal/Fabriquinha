@@ -1,4 +1,4 @@
-import type { ProjetoAVerificar } from "../../nucleo/projeto_a_verificar.ts";
+import type { ProjetoAVerificar } from "../../../nucleo/verificacoes/projeto_a_verificar.ts";
 import {
   aprovacao,
   classificarComando,

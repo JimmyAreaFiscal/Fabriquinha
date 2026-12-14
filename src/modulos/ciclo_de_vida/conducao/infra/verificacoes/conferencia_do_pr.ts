@@ -1,14 +1,14 @@
 // A conferência do PR na hospedagem (F5 §5.1, passo 4): conflito ou check falho reprova; a hospedagem que não decide no
 // limite é falha de infraestrutura. Não gera Evidência.
-import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import { falhaDoErro } from "../../etapas/publico.ts";
-import type { ResultadoDaVerificacao } from "../nucleo/verificacao.ts";
+import { ErroExterno } from "../../../../../shared/nucleo/erros.ts";
+import { falhaDoErro } from "../../../etapas/publico.ts";
+import type { ResultadoDaVerificacao } from "../../nucleo/verificacoes/verificacao.ts";
 import type {
   OpcoesVerificacao,
   ProblemasDoPR,
   ProjetoDoRepositorio,
   RepositorioDoProjeto,
-} from "../../../repositorio/publico.ts";
+} from "../../../../repositorio/publico.ts";
 import { Verificacao } from "./verificacao.ts";
 
 /** Os padrões da espera (limite de 60 min, leitura a cada 10 s e carência de 1 min) são os de `situacaoDoPR` com a espera. */

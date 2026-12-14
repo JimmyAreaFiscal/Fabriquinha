@@ -3,15 +3,15 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ComandoRodado } from "../../../evidencias/publico.ts";
-import { Projeto } from "../../../../demandas/publico.ts";
-import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { ComandoRodado } from "../../../../evidencias/publico.ts";
+import { Projeto } from "../../../../../demandas/publico.ts";
+import { AmbienteHostLocal } from "../../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
   comandoQueEscreveDiretorioAtual,
   comandoQueEscreveTextoNaSaida,
   comandoQueImprimeVariavelDeAmbiente,
   comandoQueSaiComCodigo,
-} from "../../../../comandos_de_shell_para_teste.ts";
+} from "../../../../../comandos_de_shell_para_teste.ts";
 import { VerificacaoDeFitness } from "./fitness.ts";
 
 const ambiente = new AmbienteHostLocal();

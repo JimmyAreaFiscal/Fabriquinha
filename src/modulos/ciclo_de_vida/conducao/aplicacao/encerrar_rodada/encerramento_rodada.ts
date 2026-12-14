@@ -22,7 +22,7 @@ import { produtividadeDaRodada } from "../../../metricas_de_qualidade/publico.ts
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
-import { ConferenciaDoPR, linhasDeFalha, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
+import { ConferenciaDoPR, linhasDeFalha, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, type SessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";

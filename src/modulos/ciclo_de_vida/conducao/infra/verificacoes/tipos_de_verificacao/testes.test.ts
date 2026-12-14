@@ -4,18 +4,18 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { ComandoRodado } from "../../../evidencias/publico.ts";
-import { Projeto } from "../../../../demandas/publico.ts";
-import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
-import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { ComandoRodado } from "../../../../evidencias/publico.ts";
+import { Projeto } from "../../../../../demandas/publico.ts";
+import { plataformaDoSistema } from "../../../../../../shared/infra/plataforma/plataforma.ts";
+import { AmbienteHostLocal } from "../../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
   comandoQueEscreveDiretorioAtual,
   comandoQueEscreveTextoNaSaida,
   comandoQueExecutaScriptEmNode,
   comandoQueDormeSegundos,
   comandoQueSaiComCodigo,
-} from "../../../../comandos_de_shell_para_teste.ts";
-import { classificarSaidaDeComando } from "../../nucleo/verificacao.ts";
+} from "../../../../../comandos_de_shell_para_teste.ts";
+import { classificarSaidaDeComando } from "../../../nucleo/verificacoes/verificacao.ts";
 import { type EntradaDeTestes, VerificacaoDeTestes } from "./testes.ts";
 
 const ambiente = new AmbienteHostLocal();

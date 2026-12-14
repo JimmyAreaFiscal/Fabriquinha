@@ -1,17 +1,17 @@
-import { LIMITE_COMANDO_MS } from "../../../../shared/nucleo/primitivos.ts";
+import { LIMITE_COMANDO_MS } from "../../../../../shared/nucleo/primitivos.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import {
   CATALOGO_DE_ETAPAS,
   type CausaDeInfraestrutura,
   type EtapaTicket,
   type TipoVerificacao,
-} from "../../etapas/publico.ts";
-import { classificarSaidaDeComando, type ResultadoDaVerificacao } from "../nucleo/verificacao.ts";
-import { ambienteSemCredenciais } from "../../../../shared/infra/isolamento_do_ambiente.ts";
-import { type Ambiente } from "../../../ambiente/publico.ts";
+} from "../../../etapas/publico.ts";
+import { classificarSaidaDeComando, type ResultadoDaVerificacao } from "../../nucleo/verificacoes/verificacao.ts";
+import { ambienteSemCredenciais } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
+import { type Ambiente } from "../../../../ambiente/publico.ts";
 
 /** A reprovação técnica volta ao agente; a de infraestrutura leva a causa que a política da Tentativa lê. */
 export type Falha =

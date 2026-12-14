@@ -4,7 +4,7 @@
  */
 export * from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
 export * from "../../src/modulos/ciclo_de_vida/evidencias/publico.ts";
-export * from "../../src/modulos/ciclo_de_vida/verificacoes/publico.ts";
+export * from "../../src/modulos/ciclo_de_vida/conducao/publico.ts";
 export * from "../../src/modulos/ciclo_de_vida/processo/publico.ts";
 export * from "../../src/modulos/ciclo_de_vida/metricas_de_qualidade/publico.ts";
 export * from "../../src/modulos/ciclo_de_vida/conducao/publico.ts";
