@@ -834,6 +834,12 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   assert.equal(outrosPrompts.length, 1);
   assert.equal(prompt?.cwd, pastasDoProcesso(c.raiz, reprocessamento.id).dir);
   assert.match(prompt.prompt, new RegExp(`${persona?.prompt_base.slice(0, 20) ?? ""}[\\s\\S]*pendentes\\.md`));
+  assert.match(prompt.prompt, /item a item[\s\S]*Nunca reescreva[\s\S]*\[E\|S\|A n\][\s\S]*Ajudou[\s\S]*Atrapalhou/);
+  assert.match(prompt.prompt, /demanda\.md/);
+  assert.doesNotMatch(prompt.prompt, /crie|criar/i);
+  const demandaMd = readFileSync(join(pastasDoProcesso(c.raiz, reprocessamento.id).dir, "demanda.md"), "utf8");
+  assert.match(demandaMd, /^# Demanda I-206/);
+  assert.match(demandaMd, /### I-206\.T3[\s\S]*- e-atuou-1: 0 s/);
   assert.deepEqual(
     listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo, conteudo }) => [arquivo, conteudo]),
     [["memoria.md", "# Memória\n- [E1] rode a fitness"]],
@@ -846,6 +852,23 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   );
   assert.equal(listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO)[0]?.execucao_id, reprocessamento.id);
   assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 2);
+});
+
+test("CA-2: a persona que atuou e não tem entrada pendente reprocessa a memória no encerramento", async () => {
+  const c = await cenario();
+  personasAtuaramNaDemanda(c.banco, [DESENVOLVIMENTO]);
+  instalarPiFalso(temporario).roteirizar([{ escreve: { "memoria/memoria.md": "# Memória\n- [S1] confira antes" } }]);
+
+  await conduzir(c.banco);
+  const ag = await integrarComoHumano(c);
+
+  assert.equal(ag.demanda.estado, "concluida");
+  const [reprocessamento] = listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO);
+  assert.deepEqual([reprocessamento?.resultado, reprocessamento?.demanda_id], ["sucesso", D]);
+  assert.deepEqual(
+    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo }) => arquivo),
+    ["memoria.md"],
+  );
 });
 
 test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como aplicar, e fica incorporado no reprocessamento da demanda", async () => {
