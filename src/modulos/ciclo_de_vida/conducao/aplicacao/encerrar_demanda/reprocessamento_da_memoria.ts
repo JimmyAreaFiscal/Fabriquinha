@@ -99,7 +99,7 @@ async function executarAPersonaSobreAMemoria(
   });
   const falha = await lancada.fim;
   return falha === undefined
-    ? { execucao_id: lancada.execucao.id, pastaDaMemoria: join(lancada.dir, "memoria") }
+    ? { execucao_id: lancada.execucao.id }
     : { execucao_id: lancada.execucao.id, falha: falhaDaTentativaDaExecucao(falha).motivo };
 }
 

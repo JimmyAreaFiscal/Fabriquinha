@@ -273,6 +273,19 @@ CREATE TABLE lembranca_memoria_persona (
 CREATE INDEX lembranca_memoria_do_fato ON lembranca_memoria_persona (fato_id, id);
 `;
 
+/**
+ * A versão do banco que entrega, nas versões do `memoria.md`, o aprendizado, a justificativa e a execução de origem;
+ * as versões que já existiam ficam com os três nulos.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DO_APRENDIZADO_NA_MEMORIA = 83;
+
+const MIGRACAO_DO_APRENDIZADO_NA_MEMORIA = `
+ALTER TABLE versao_memoria_persona ADD COLUMN aprendizado TEXT CHECK (aprendizado IS NULL OR length(aprendizado) > 0);
+ALTER TABLE versao_memoria_persona ADD COLUMN justificativa TEXT CHECK (justificativa IS NULL OR length(justificativa) > 0);
+ALTER TABLE versao_memoria_persona ADD COLUMN execucao_id TEXT CHECK (execucao_id IS NULL OR length(execucao_id) > 0);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -288,5 +301,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA, migracao: MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA },
     { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
     { versao: VERSAO_DOS_FATOS_DA_MEMORIA, migracao: MIGRACAO_DOS_FATOS_DA_MEMORIA },
+    { versao: VERSAO_DO_APRENDIZADO_NA_MEMORIA, migracao: MIGRACAO_DO_APRENDIZADO_NA_MEMORIA },
   ],
 };

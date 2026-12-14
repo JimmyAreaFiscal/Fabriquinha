@@ -15,6 +15,7 @@ import {
   VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
+  VERSAO_DO_APRENDIZADO_NA_MEMORIA,
   VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
   VERSAO_DAS_ENTRADAS_DA_MEMORIA,
   VERSAO_DO_FEEDBACK_NA_MEMORIA,
@@ -85,6 +86,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
       VERSAO_DO_ROSTO_DA_PERSONA,
       VERSAO_DOS_FATOS_DA_MEMORIA,
+      VERSAO_DO_APRENDIZADO_NA_MEMORIA,
     ],
   );
   banco.close();
@@ -413,5 +415,23 @@ test("a migração dos fatos cria o índice que acha sem acento, a lembrança do
       "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (99, 'I-1', 'E-1', 'agora')",
     );
   }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração do aprendizado preserva as versões antigas com os três campos nulos e recusa texto vazio", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_FATOS_DA_MEMORIA);
+  banco.exec(`INSERT INTO versao_memoria_persona (persona_id, arquivo, versao, conteudo, origem, em)
+    VALUES (1, 'memoria.md', 1, 'antigo', 'usuario', '2026-10-01T12:00:00.000Z')`);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_APRENDIZADO_NA_MEMORIA);
+
+  assert.deepEqual(
+    { ...banco.prepare("SELECT aprendizado, justificativa, execucao_id FROM versao_memoria_persona").get() },
+    { aprendizado: null, justificativa: null, execucao_id: null },
+  );
+  assert.throws(() => {
+    banco.exec("UPDATE versao_memoria_persona SET aprendizado = ''");
+  }, /CHECK constraint failed/);
   banco.close();
 });

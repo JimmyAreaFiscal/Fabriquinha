@@ -12,7 +12,7 @@ import { ARQUIVO_DA_MEMORIA, modeloVazioDaMemoria } from "../nucleo/memoria.ts";
 import { listarMemoriaDaPersona } from "./memoria_da_persona.ts";
 import { listarEntradasDaPersona } from "./registro_de_entradas.ts";
 
-export const ARQUIVO_DAS_PENDENTES = "pendentes.md";
+const ARQUIVO_DAS_PENDENTES = "pendentes.md";
 const TITULO_DAS_PENDENTES = "# Entradas pendentes de reprocessamento";
 
 /** Um arquivo entregue: o nome e o conteúdo inteiro. */

@@ -10,6 +10,7 @@ export {
   type VersaoDaMemoria,
 } from "./nucleo/memoria.ts";
 export {
+  aprenderNaMemoria,
   editarArquivoDaMemoria,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,

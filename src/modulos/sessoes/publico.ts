@@ -33,6 +33,7 @@ export {
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
+  aprenderNaMemoria,
   ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
   apagarFeedbackPendente,
