@@ -1,7 +1,11 @@
 import { z } from "zod";
 import { Mes } from "../../../../shared/nucleo/periodo.ts";
-import { type TipoMetrica, EtapaTicket, TipoEvidencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import { PAGINAS_VISITAVEIS } from "../../../../modulos/interacao/publico.ts";
+import {
+  type TipoMetrica,
+  EtapaTicket,
+  PAGINAS_VISITAVEIS,
+  TipoEvidencia,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { Slug } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Sem `projeto`, todos; sem `ate`, o mês corrente; sem `de`, os 11 meses antes de `ate`. */

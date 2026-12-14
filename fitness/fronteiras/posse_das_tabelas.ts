@@ -23,9 +23,6 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   entrada_memoria_persona: "sessoes/memoria",
   reprocessamento_memoria: "sessoes/memoria",
 
-  eventos_de_interacao: "interacao/auditor",
-  inicio_da_medicao: "interacao/auditor",
-
   commit_ticket_demanda: "repositorio/commits",
   arquivo_commit_demanda: "repositorio/commits",
   commit_humano_posterior: "repositorio/commits",
@@ -58,6 +55,8 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   evidencia_demanda: "ciclo_de_vida/evidencias",
   evidencia_historico: "ciclo_de_vida/evidencias",
   arquivo_evidencia: "ciclo_de_vida/evidencias",
+  eventos_de_interacao: "ciclo_de_vida/metricas_de_qualidade",
+  inicio_da_medicao: "ciclo_de_vida/metricas_de_qualidade",
 
   projeto: "demandas/projetos",
   linguagem_projeto: "demandas/projetos",

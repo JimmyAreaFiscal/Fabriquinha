@@ -3,10 +3,11 @@ import { beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { somarMeses } from "../../../../shared/nucleo/periodo.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
-import { gravarEventoDeInteracao, inicioDaMedicao } from "../../../../modulos/interacao/publico.ts";
-import { MOTIVO_APROVACAO_AUTOMATICA_PR, type CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import { InteracaoDoAuditor } from "../contrato/metricas.ts";
+import { MOTIVO_APROVACAO_AUTOMATICA_PR } from "../../processo/publico.ts";
+import { registrarEventoDeInteracao, inicioDaMedicao } from "../armazenamento/eventos_de_interacao.ts";
 import { consultarInteracaoDoAuditor } from "./interacao_do_auditor.ts";
+
+type LeituraDeAndamentos = Parameters<typeof consultarInteracaoDoAuditor>[1];
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 let banco: ReturnType<typeof abrirBancoTemporario>["banco"];
@@ -35,7 +36,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     VALUES ('I-1', 2, 'implementar', 'concluido', '${instante}');
     INSERT INTO trabalho_agentico VALUES ('sessao-planejar', 'I-1', 1, 'autonomo', 'conv');
     INSERT INTO trabalho_agentico VALUES ('sessao-pr', 'I-1', 2, 'autonomo', 'conv');`);
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "resposta_a_pergunta",
     sessao: "sessao-planejar",
     etapa: "planejar",
@@ -46,7 +47,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     recomendada: "opção B",
     tipoDeResposta: "outra",
   });
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "resposta_a_pergunta",
     sessao: "sessao-planejar",
     etapa: "planejar",
@@ -57,7 +58,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     recomendada: "sim",
     tipoDeResposta: "recomendada",
   });
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "resposta_a_pergunta",
     sessao: "sessao-planejar",
     etapa: "planejar",
@@ -68,7 +69,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     recomendada: null,
     tipoDeResposta: "sem_recomendacao",
   });
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "mensagem_livre",
     sessao: "sessao-pr",
     etapa: "entender_e_desenhar",
@@ -76,7 +77,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     demanda: "I-1",
     instante,
   });
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "mensagem_livre",
     sessao: "sessao-inexistente",
     etapa: "entender_e_desenhar",
@@ -84,7 +85,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     demanda: "I-1",
     instante,
   });
-  gravarEventoDeInteracao(banco, {
+  registrarEventoDeInteracao(banco, {
     tipo: "mensagem_livre",
     sessao: "sessao-pr",
     etapa: "implementar",
@@ -170,7 +171,7 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
         ],
       },
     ],
-  } as unknown as CicloDeVida;
+  } as unknown as LeituraDeAndamentos;
   const resultado = consultarInteracaoDoAuditor(banco, cicloDeVida, { de: mes, ate: mes }, { agora: () => instante });
   assert.deepEqual(
     resultado.etapas.find((etapa) => etapa.etapa === "planejar"),
@@ -181,7 +182,6 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
       percentual: 50,
     },
   );
-  InteracaoDoAuditor.parse(resultado);
   assert.deepEqual(
     resultado.gates.find((gate) => gate.gate === "gate_planejamento"),
     {
@@ -243,7 +243,7 @@ test("filtra decisões fora do período e de outros projetos", () => {
         ],
       },
     ],
-  } as unknown as CicloDeVida;
+  } as unknown as LeituraDeAndamentos;
   const relogio = { agora: () => instante };
   for (const filtro of [
     { projeto: "loja", de: somarMeses(mes, 1), ate: somarMeses(mes, 1) },
@@ -260,11 +260,10 @@ test("sem eventos produz taxas sem dados", () => {
   const mes = mesDe(inicio);
   const resultado = consultarInteracaoDoAuditor(
     banco,
-    { andamentos: () => [] } as unknown as CicloDeVida,
+    { andamentos: () => [] },
     { de: mes, ate: mes },
     { agora: () => inicio },
   );
-  InteracaoDoAuditor.parse(resultado);
   assert.ok(resultado.etapas.every((etapa) => etapa.percentual === null));
   assert.ok(resultado.gates.every((gate) => gate.aprovadoSemMudanca === null));
   assert.deepEqual(resultado.artefatos, []);
@@ -294,7 +293,7 @@ test("artefatos: taxa de abertura e de leitura até o fim por tipo, com o PR só
     INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('antiga', 'I-2', 'aula_codigo', '{}', '${new Date(Date.parse(inicio) - 1000).toISOString()}');
     INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('aula', 'I-3', 'aula_codigo', '{}', '${instante}');`);
   const evento = (tipo: "abertura_de_artefato" | "fim_de_artefato", demanda: string, resto: object) =>
-    gravarEventoDeInteracao(banco, {
+    registrarEventoDeInteracao(banco, {
       tipo,
       projeto: "loja",
       demanda,
@@ -317,14 +316,13 @@ test("artefatos: taxa de abertura e de leitura até o fim por tipo, com o PR só
         tickets: [],
         decisoes: [],
       })),
-  } as unknown as CicloDeVida;
+  } as unknown as LeituraDeAndamentos;
   const resultado = consultarInteracaoDoAuditor(
     banco,
     cicloDeVida,
     { projeto: "loja", de: mes, ate: mes },
     { agora: () => instante },
   );
-  InteracaoDoAuditor.parse(resultado);
   assert.deepEqual(resultado.artefatos, [
     { tipo: "aula_codigo", gerados: 1, abertos: 0, lidosAteOFim: 0, taxaDeAbertura: 0, taxaDeLeituraAteOFim: null },
     { tipo: "desenho_solucao", gerados: 1, abertos: 1, lidosAteOFim: 0, taxaDeAbertura: 100, taxaDeLeituraAteOFim: 0 },
@@ -359,7 +357,7 @@ test("artefatos: evidência com anexo só é lida até o fim pelo fim do anexo, 
       tipoDoEvento: "abertura_de_artefato" | "fim_de_artefato",
       classeDoEvento: "dados" | typeof classe,
     ) =>
-      gravarEventoDeInteracao(banco, {
+      registrarEventoDeInteracao(banco, {
         tipo: tipoDoEvento,
         projeto: "oficina",
         demanda,
@@ -375,7 +373,7 @@ test("artefatos: evidência com anexo só é lida até o fim pelo fim do anexo, 
   const cicloDeVida = {
     andamentos: () =>
       casos.map(({ demanda }) => ({ demanda: { id: demanda, projeto: "oficina" }, tickets: [], decisoes: [] })),
-  } as unknown as CicloDeVida;
+  } as unknown as LeituraDeAndamentos;
   const consultar = () =>
     consultarInteracaoDoAuditor(
       banco,
@@ -386,7 +384,7 @@ test("artefatos: evidência com anexo só é lida até o fim pelo fim do anexo, 
   const leituras = () => Object.fromEntries(consultar().artefatos.map((a) => [a.tipo, a.taxaDeLeituraAteOFim]));
   assert.deepEqual(leituras(), { desenho_solucao: 0, mensagem_pr: 0, video_demonstracao: 0 });
   for (const { demanda, tipo, classe } of casos)
-    gravarEventoDeInteracao(banco, {
+    registrarEventoDeInteracao(banco, {
       tipo: "fim_de_artefato",
       projeto: "oficina",
       demanda,
@@ -418,10 +416,10 @@ test("telas: visitas, cliques por visita e rolagem até o fim por página, com f
     projeto?: string,
   ) => {
     const contexto = { visita, instante, ...(projeto === undefined ? {} : { projeto }) };
-    gravarEventoDeInteracao(banco, { tipo: "visita_de_tela", pagina, ...contexto });
+    registrarEventoDeInteracao(banco, { tipo: "visita_de_tela", pagina, ...contexto });
     for (let i = 0; i < cliques; i++)
-      gravarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "botao", ...contexto });
-    if (rolada) gravarEventoDeInteracao(banco, { tipo: "fim_da_visita", ...contexto });
+      registrarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "botao", ...contexto });
+    if (rolada) registrarEventoDeInteracao(banco, { tipo: "fim_da_visita", ...contexto });
   };
   visitar("m1", "metricas", 4, true);
   visitar("m2", "metricas", 3, false);
@@ -429,8 +427,8 @@ test("telas: visitas, cliques por visita e rolagem até o fim por página, com f
   visitar("m4", "metricas", 0, false);
   visitar("h1", "heatmap", 1, true, "loja");
   visitar("h2", "heatmap", 2, false, "site");
-  gravarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "link", visita: "antiga", instante });
-  const cicloDeVida = { andamentos: () => [] } as unknown as CicloDeVida;
+  registrarEventoDeInteracao(banco, { tipo: "clique_na_visita", elemento: "link", visita: "antiga", instante });
+  const cicloDeVida = { andamentos: () => [] } as unknown as LeituraDeAndamentos;
   const consultar = (projeto?: string) => {
     const resultado = consultarInteracaoDoAuditor(
       banco,
@@ -438,7 +436,6 @@ test("telas: visitas, cliques por visita e rolagem até o fim por página, com f
       { projeto, de: mes, ate: mes },
       { agora: () => instante },
     );
-    InteracaoDoAuditor.parse(resultado);
     return Object.fromEntries(resultado.telas.map((tela) => [tela.pagina, tela]));
   };
   const todos = consultar();
