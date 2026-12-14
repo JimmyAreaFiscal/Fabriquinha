@@ -3,12 +3,18 @@ import { test } from "node:test";
 import type { PedidoDasMetricas } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { custosDasDemandas } from "./custo_das_demandas.ts";
 
-const pedido = (id: string, projeto: string, estado: string, concluidaEm: string | null): PedidoDasMetricas => ({
+const pedido = (
+  id: string,
+  projeto: string,
+  estado: string,
+  concluidaEm: string | null,
+  estadoAlteradoEm = "2026-06-01T00:00:00.000Z",
+): PedidoDasMetricas => ({
   id,
   projeto,
   titulo: id,
   estado,
-  estadoAlteradoEm: "2026-06-01T00:00:00.000Z",
+  estadoAlteradoEm,
   criadaEm: null,
   concluidaEm,
 });
@@ -78,6 +84,32 @@ test("demanda concluída sem custo conhecido contribui com zero para a média", 
     "2026-06-15T00:00:00.000Z",
   );
   assert.deepEqual(custos.get("I-2"), { conhecido: 0, media_do_projeto: 0 });
+});
+
+test("demanda concluída sem data de conclusão gravada usa a última mudança de estado", () => {
+  const custos = custosDasDemandas(
+    [{ id: "I-3", projeto: "loja" }],
+    [
+      pedido("I-1", "loja", "concluida", null, "2026-06-01T00:00:00.000Z"),
+      pedido("I-2", "loja", "concluida", null, "2025-05-01T00:00:00.000Z"),
+    ],
+    new Map([
+      ["I-1", 2],
+      ["I-2", 100],
+    ]),
+    "2026-06-15T00:00:00.000Z",
+  );
+  assert.deepEqual(custos.get("I-3"), { conhecido: 0, media_do_projeto: 2 });
+});
+
+test("demanda arquivada sem data de conclusão gravada fica fora da média: a última mudança é o arquivamento", () => {
+  const custos = custosDasDemandas(
+    [{ id: "I-2", projeto: "loja" }],
+    [pedido("I-1", "loja", "arquivada", null, "2026-06-01T00:00:00.000Z")],
+    new Map([["I-1", 4]]),
+    "2026-06-15T00:00:00.000Z",
+  );
+  assert.deepEqual(custos.get("I-2"), { conhecido: 0 });
 });
 
 test("demanda arquivada depois de concluir contribui para a média", () => {

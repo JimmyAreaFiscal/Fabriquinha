@@ -44,7 +44,7 @@ test("o board bloqueia a demanda só pelas predecessoras que não satisfazem a D
   assert.deepEqual(BoardDeDemandas.parse(board), board);
   assert.deepEqual(
     board.demandas.map((demanda) => demanda.custo),
-    [{ conhecido: 0 }, { conhecido: 0 }, { conhecido: 0 }],
+    Array(3).fill({ conhecido: 0, media_do_projeto: 0 }),
   );
 });
 
