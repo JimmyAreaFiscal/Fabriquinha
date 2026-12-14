@@ -9,6 +9,14 @@ const diretoriosAbertos = new Set<string>();
 const apagarDiretorio = (dir: string) => {
   rmSync(dir, { recursive: true, force: true });
 };
+/** No Windows um arquivo aberto, como o `fabriquinha.db` do teste, não se apaga: o `after` desiste e o `exit` apaga. */
+const apagarDiretorioSeNaoEstiverEmUso = (dir: string) => {
+  try {
+    apagarDiretorio(dir);
+  } catch {
+    return;
+  }
+};
 process.on("exit", () => {
   for (const dir of diretoriosAbertos) apagarDiretorio(dir);
 });
@@ -51,7 +59,7 @@ export function criarRepositorioDeTeste(comandosDePreparacao: string[] = [], bra
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-repositorio-")));
   diretoriosAbertos.add(dir);
   after(() => {
-    apagarDiretorio(dir);
+    apagarDiretorioSeNaoEstiverEmUso(dir);
   });
   const bare = join(dir, "origin.git");
   const repo = join(dir, "repo");
