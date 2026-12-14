@@ -22,7 +22,7 @@ import {
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { espacoDaDemanda, espacoDaRodada } from "../../espaco_de_trabalho/publico.ts";
+import { espacoDaDemanda, espacoDaRodada } from "../../worktree/publico.ts";
 import { naFilaDoProjeto } from "../../git/publico.ts";
 import { CicloDoEspacoDaDemanda, CicloDoEspacoDaRodada, cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { dirDoPiDoAuditor, PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";

@@ -34,7 +34,7 @@ import {
   removerWorktrees,
   type ResultadoAtualizacao,
   sobrasDaDemanda,
-} from "../../espaco_de_trabalho/publico.ts";
+} from "../../worktree/publico.ts";
 import { exigirGit, exigirGitNoAmbiente, type Hospedagem, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { type Heatmap, heatmapDo } from "../../historico/publico.ts";
 import {

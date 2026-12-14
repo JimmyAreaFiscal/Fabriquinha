@@ -13,11 +13,9 @@ export {
   EspacoDeTrabalho,
   espacoDoTicket,
   ocupanteDoDono,
-  prDoEscopo,
-  prDoEspaco,
-  PullRequest,
   type ResultadoAtualizacao,
-} from "./espaco_de_trabalho/publico.ts";
+} from "./worktree/publico.ts";
+export { prDoEscopo, prDoEspaco, PullRequest } from "./pull_request/publico.ts";
 export { exigirGit, Hospedagem, naFilaDaPasta, type ProjetoDoRepositorio } from "./git/publico.ts";
 export type { Heatmap } from "./historico/publico.ts";
 export type { LeituraDoPR, OpcoesVerificacao, ProblemasDoPR } from "./hospedagem/publico.ts";
