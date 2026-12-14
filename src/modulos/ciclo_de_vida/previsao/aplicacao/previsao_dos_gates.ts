@@ -1,10 +1,11 @@
 /**
  * A previsão de quando cada demanda em andamento chega ao próximo gate humano e de quando todas chegam: treina o
- * modelo de cada Etapa com o histórico, traça o caminho de cada demanda até o gate e simula a fila do Despacho com o
- * limite global de paralelismo. O último cálculo fica guardado, com o horário dele, e vale por dez minutos.
+ * modelo de cada Etapa com o histórico, traça o caminho de cada demanda até o gate (a bloqueada, a partir da conclusão
+ * prevista das predecessoras) e simula a fila do Despacho com o limite global de paralelismo. O último cálculo fica guardado, com o horário dele, e vale por dez minutos.
  */
 import type { DatabaseSync } from "node:sqlite";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
+import { existe } from "../../../../shared/nucleo/erros.ts";
 import { instanteDepois, type Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { limiteParalelismo } from "../../despacho/publico.ts";
 import { tentativasDoTicket, type ResumoDaDemanda, type TicketDemanda } from "../../processo/publico.ts";
@@ -12,19 +13,24 @@ import {
   type DemandaEmAndamento,
   lerAmostrasDeEtapas,
   lerDemandasEmAndamento,
+  type PredecessorasPendentes,
   tamanhoDoTicket,
 } from "../armazenamento/historico_da_previsao.ts";
-import { type CaminhoDaDemanda, caminhoAteOGate, type PassoDoCaminho } from "../nucleo/caminho_ate_o_gate.ts";
+import { caminhoAteAConclusao, caminhoAteOGate, type PassoDoCaminho } from "../nucleo/caminho_ate_o_gate.ts";
 import { type ModelosDasEtapas, treinarModelos } from "../nucleo/regressao_linear.ts";
 import { type PassoNaFila, restanteDoTicket, simularFila } from "../nucleo/simulacao_da_fila.ts";
 
 export const INTERVALO_DA_PREVISAO_MS = 10 * 60_000;
 
-/** Quando a demanda chega ao próximo gate humano: o nome do gate, quanto falta e o horário estimado. */
+/**
+ * Quando a demanda chega ao próximo gate humano: o nome do gate, quanto falta e o horário estimado; a demanda bloqueada
+ * traz também quando começa, e a chegada ao gate conta a partir daí.
+ */
 interface ChegadaAoGate {
   gate: string;
   restanteMs: number;
   chegaEm: Instante;
+  iniciaEm?: Instante;
 }
 
 /** A demanda com a chegada prevista ao gate, ou o motivo de estar sem previsão. */
@@ -37,12 +43,27 @@ export interface PrevisaoDosGates {
   demandas: PrevisaoDaDemanda[];
 }
 
-interface DemandaParaSimular {
-  demanda: string;
-  gate: string;
-  trilhas: PassoNaFila[][];
+const MOTIVO_SEM_HISTORICO = "ainda não há histórico de alguma etapa do caminho";
+
+/** Uma trilha de tickets da simulação e as trilhas que ela espera terminar antes de entrar na fila. */
+interface TrilhaPlanejada {
+  passos: PassoNaFila[];
+  aguarda: readonly TrilhaPlanejada[];
 }
-type DemandaClassificada = { demanda: string; semPrevisao: string } | DemandaParaSimular;
+
+/** As trilhas cujo fim mais tardio é a conclusão da demanda, ou o motivo de ela não ter previsão. */
+type ConclusaoPlanejada = { semPrevisao: string } | { trilhas: TrilhaPlanejada[] };
+
+type GatePlanejado =
+  | { tipo: "fora_da_previsao" }
+  | { tipo: "sem_previsao"; motivo: string }
+  | {
+      tipo: "ate_o_gate";
+      gate: string;
+      trilhas: TrilhaPlanejada[];
+      predecessoras: TrilhaPlanejada[];
+      bloqueada: boolean;
+    };
 
 /** O início da primeira Tentativa do ticket; sem Tentativa, a última mudança de estado dele. */
 const inicioDoTicket = (resumo: ResumoDaDemanda, ticket: TicketDemanda): number =>
@@ -64,53 +85,135 @@ function passoNaFila(
   };
 }
 
-function classificar(
+/** As trilhas com a duração de cada passo, que só entram na fila depois de `aguarda`; sem histórico de um passo, nenhuma. */
+function planejarTrilhas(
   modelos: ModelosDasEtapas,
   demanda: DemandaEmAndamento,
-  caminho: Exclude<CaminhoDaDemanda, { tipo: "fora_da_previsao" }>,
+  trilhas: PassoDoCaminho[][],
+  aguarda: readonly TrilhaPlanejada[],
   agoraMs: number,
-): DemandaClassificada {
-  const id = demanda.resumo.demanda.id;
-  if (caminho.tipo === "sem_previsao") return { demanda: id, semPrevisao: caminho.motivo };
-  const trilhas = caminho.trilhas.map((passos) => passos.map((passo) => passoNaFila(modelos, demanda, passo, agoraMs)));
-  const semHistorico = trilhas.flat().some((passo) => passo === undefined);
-  if (semHistorico) return { demanda: id, semPrevisao: "ainda não há histórico de alguma etapa do caminho" };
+): TrilhaPlanejada[] | undefined {
+  const comPassos = trilhas.filter((passos) => passos.length > 0);
+  const duracoes = comPassos.map((passos) => passos.map((passo) => passoNaFila(modelos, demanda, passo, agoraMs)));
+  if (duracoes.flat().some((passo) => passo === undefined)) return undefined;
+  return duracoes.map((passos) => ({ passos: passos.filter((passo) => passo !== undefined), aguarda }));
+}
+
+function memorizado<T>(guardados: Map<string, T>, chave: string, calcular: () => T): T {
+  const guardado = guardados.get(chave) ?? calcular();
+  guardados.set(chave, guardado);
+  return guardado;
+}
+
+interface FilaPlanejada {
+  gates: { demanda: string; gate: GatePlanejado }[];
+  trilhasDeConclusao: TrilhaPlanejada[];
+}
+
+/**
+ * O caminho de cada demanda até o gate e, para as que bloqueiam outras, até a conclusão com cada gate humano aprovado na
+ * chegada; a demanda bloqueada só entra na fila quando a última predecessora conclui, e a dependente de uma dependente
+ * espera a conclusão da anterior.
+ */
+function planejarFila(modelos: ModelosDasEtapas, demandas: DemandaEmAndamento[], agoraMs: number): FilaPlanejada {
+  const porId = new Map(demandas.map((demanda) => [demanda.resumo.demanda.id, demanda]));
+  const gates = new Map<string, GatePlanejado>();
+  const conclusoes = new Map<string, ConclusaoPlanejada>();
+  const trilhasDeConclusao: TrilhaPlanejada[] = [];
+
+  const concluirPredecessoras = (demanda: DemandaEmAndamento): ConclusaoPlanejada => {
+    const trilhas: TrilhaPlanejada[] = [];
+    for (const predecessora of demanda.predecessorasPendentes) {
+      const conclusao = concluir(predecessora);
+      if ("semPrevisao" in conclusao)
+        return { semPrevisao: `a predecessora ${predecessora} está sem previsão: ${conclusao.semPrevisao}` };
+      trilhas.push(...conclusao.trilhas);
+    }
+    return { trilhas };
+  };
+
+  const planejarGate = (demanda: DemandaEmAndamento): GatePlanejado =>
+    memorizado(gates, demanda.resumo.demanda.id, () => {
+      const caminho = caminhoAteOGate(demanda.resumo);
+      if (caminho.tipo !== "ate_o_gate") return caminho;
+      const predecessoras = concluirPredecessoras(demanda);
+      if ("semPrevisao" in predecessoras) return { tipo: "sem_previsao", motivo: predecessoras.semPrevisao };
+      const trilhas = planejarTrilhas(modelos, demanda, caminho.trilhas, predecessoras.trilhas, agoraMs);
+      if (trilhas === undefined) return { tipo: "sem_previsao", motivo: MOTIVO_SEM_HISTORICO };
+      const bloqueada = demanda.predecessorasPendentes.length > 0;
+      return { tipo: "ate_o_gate", gate: caminho.gate, trilhas, predecessoras: predecessoras.trilhas, bloqueada };
+    });
+
+  const concluirDemanda = (demanda: DemandaEmAndamento): ConclusaoPlanejada => {
+    const gate = planejarGate(demanda);
+    if (gate.tipo === "sem_previsao") return { semPrevisao: gate.motivo };
+    const caminho = caminhoAteAConclusao(demanda.resumo);
+    if (caminho.tipo === "sem_previsao") return { semPrevisao: caminho.motivo };
+    const jaNoGate = gate.tipo === "fora_da_previsao";
+    const prontas = jaNoGate ? planejarTrilhas(modelos, demanda, caminho.trilhasProntas, [], agoraMs) : gate.trilhas;
+    const continuacao = prontas && planejarTrilhas(modelos, demanda, [caminho.depois], prontas, agoraMs);
+    if (prontas === undefined || continuacao === undefined) return { semPrevisao: MOTIVO_SEM_HISTORICO };
+    trilhasDeConclusao.push(...(jaNoGate ? prontas : []), ...continuacao);
+    return { trilhas: continuacao.length > 0 ? continuacao : prontas };
+  };
+
+  const concluir = (predecessora: string): ConclusaoPlanejada =>
+    memorizado(conclusoes, predecessora, () => {
+      const demanda = porId.get(predecessora);
+      return demanda === undefined ? { semPrevisao: "não está em andamento" } : concluirDemanda(demanda);
+    });
+
   return {
-    demanda: id,
-    gate: caminho.gate,
-    trilhas: trilhas.map((passos) => passos.filter((passo) => passo !== undefined)),
+    gates: demandas.map((demanda) => ({ demanda: demanda.resumo.demanda.id, gate: planejarGate(demanda) })),
+    trilhasDeConclusao,
   };
 }
 
-function calcularPrevisao(banco: DatabaseSync, calculadaEm: Instante): PrevisaoDosGates {
+function calcularPrevisao(
+  banco: DatabaseSync,
+  calculadaEm: Instante,
+  predecessorasPendentes: PredecessorasPendentes,
+): PrevisaoDosGates {
   const agoraMs = Date.parse(calculadaEm);
   const modelos = treinarModelos(lerAmostrasDeEtapas(banco), agoraMs);
-  const classificadas = lerDemandasEmAndamento(banco).flatMap((demanda): DemandaClassificada[] => {
-    const caminho = caminhoAteOGate(demanda.resumo);
-    return caminho.tipo === "fora_da_previsao" ? [] : [classificar(modelos, demanda, caminho, agoraMs)];
-  });
-  const paraSimular = classificadas.filter((demanda) => "trilhas" in demanda);
+  const demandas = lerDemandasEmAndamento(banco, predecessorasPendentes);
+  const { gates, trilhasDeConclusao } = planejarFila(modelos, demandas, agoraMs);
+  const noGate = gates.flatMap(({ demanda, gate }) => (gate.tipo === "ate_o_gate" ? [{ demanda, ...gate }] : []));
+  const trilhasNaOrdemDaFila = [
+    ...noGate.filter(({ bloqueada }) => !bloqueada),
+    ...noGate.filter(({ bloqueada }) => bloqueada),
+  ]
+    .flatMap(({ trilhas }) => trilhas)
+    .concat(trilhasDeConclusao);
+  const indiceDaTrilha = new Map(trilhasNaOrdemDaFila.map((trilha, indice) => [trilha, indice]));
+  const indiceDe = (trilha: TrilhaPlanejada): number =>
+    existe(indiceDaTrilha.get(trilha), "a trilha não entrou na fila simulada", "inclua a trilha na simulação");
   const fimDasTrilhas = simularFila(
-    paraSimular.flatMap(({ trilhas }) => trilhas),
+    trilhasNaOrdemDaFila.map(({ passos }) => passos),
     limiteParalelismo(banco),
+    new Map(trilhasNaOrdemDaFila.map(({ aguarda }, indice) => [indice, aguarda.map(indiceDe)])),
   );
-  let primeiraTrilha = 0;
+  const fimDe = (trilha: TrilhaPlanejada): number =>
+    existe(fimDasTrilhas[indiceDe(trilha)], "a trilha não terminou na simulação", "confira as esperas da trilha");
   const chegadas = new Map(
-    paraSimular.map(({ demanda, gate, trilhas }) => {
-      const restanteMs = Math.min(...fimDasTrilhas.slice(primeiraTrilha, primeiraTrilha + trilhas.length));
-      primeiraTrilha += trilhas.length;
-      return [demanda, { gate, restanteMs, chegaEm: instanteDepois(calculadaEm, restanteMs) }] as const;
+    noGate.map(({ demanda, gate, trilhas, predecessoras, bloqueada }) => {
+      const restanteMs = Math.min(...trilhas.map(fimDe));
+      const iniciaEm = instanteDepois(calculadaEm, Math.max(0, ...predecessoras.map(fimDe)));
+      return [
+        demanda,
+        { gate, restanteMs, chegaEm: instanteDepois(calculadaEm, restanteMs), ...(bloqueada && { iniciaEm }) },
+      ] as const;
     }),
   );
   const totalMs = Math.max(...[...chegadas.values()].map(({ restanteMs }) => restanteMs));
   return {
     calculadaEm,
     ...(chegadas.size > 0 && { total: { restanteMs: totalMs, chegaEm: instanteDepois(calculadaEm, totalMs) } }),
-    demandas: classificadas.map((classificada) =>
-      "semPrevisao" in classificada
-        ? classificada
-        : { demanda: classificada.demanda, chegada: chegadas.get(classificada.demanda) as ChegadaAoGate },
-    ),
+    demandas: gates.flatMap(({ demanda, gate }): PrevisaoDaDemanda[] => {
+      if (gate.tipo === "fora_da_previsao") return [];
+      if (gate.tipo === "sem_previsao") return [{ demanda, semPrevisao: gate.motivo }];
+      return [{ demanda, chegada: chegadas.get(demanda) as ChegadaAoGate }];
+    }),
   };
 }
 
@@ -120,10 +223,14 @@ interface PrevisaoGuardada {
   ultima: () => PrevisaoDosGates;
 }
 
-export function montarPrevisaoDosGates(banco: DatabaseSync, relogio: Relogio): PrevisaoGuardada {
+export function montarPrevisaoDosGates(
+  banco: DatabaseSync,
+  relogio: Relogio,
+  predecessorasPendentes: PredecessorasPendentes,
+): PrevisaoGuardada {
   let guardada: PrevisaoDosGates | undefined;
   const recalcular = (): PrevisaoDosGates => {
-    guardada = calcularPrevisao(banco, relogio.agora());
+    guardada = calcularPrevisao(banco, relogio.agora(), predecessorasPendentes);
     return guardada;
   };
   return {
