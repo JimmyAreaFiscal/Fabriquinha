@@ -1,8 +1,8 @@
 // Os hooks do repositório rodam dentro do `git commit`; esta Verificação traz o erro que o commit lança para o
 // resultado de três classes. Não gera Evidência.
-import { ErroDeReprovacao, ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import { type FalhaDaTentativa, resultadoDoErro } from "../../etapas/publico.ts";
-import type { ResultadoDaVerificacao } from "../nucleo/verificacao.ts";
+import { ErroDeReprovacao, ErroExterno } from "../../../../../shared/nucleo/erros.ts";
+import { type FalhaDaTentativa, resultadoDoErro } from "../../../etapas/publico.ts";
+import type { ResultadoDaVerificacao } from "../../nucleo/verificacoes/verificacao.ts";
 import { type ContextoDaVerificacao, Verificacao } from "./verificacao.ts";
 
 export class HooksDoCommit extends Verificacao {

@@ -4,8 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { dirname, join } from "node:path";
 import { setTimeout as esperar } from "node:timers/promises";
 import { z } from "zod";
-import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { executar } from "../../../../../shared/infra/processo.ts";
+import { ErroDeRegra } from "../../../../../../shared/nucleo/erros.ts";
+import { executar } from "../../../../../../shared/infra/processo.ts";
 import {
   aprovacao,
   type ContextoDaVerificacao,

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { CATALOGO_DE_ETAPAS, EtapaTicket, type TipoVerificacao } from "../../etapas/publico.ts";
+import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { CATALOGO_DE_ETAPAS, EtapaTicket, type TipoVerificacao } from "../../../etapas/publico.ts";
 import { ConferenciaDoPR } from "./conferencia_do_pr.ts";
-import { LIMITE } from "../../evidencias/publico.ts";
+import { LIMITE } from "../../../evidencias/publico.ts";
 import { classificarComando, montarVerificacoesDaEtapa, ULTIMOS_BYTES_DO_LOG } from "./verificacao.ts";
 import { DatabaseSync } from "node:sqlite";
-import { montarRepositorio } from "../../../repositorio/publico.ts";
+import { montarRepositorio } from "../../../../repositorio/publico.ts";
 
 const REPOSITORIO = montarRepositorio({ banco: new DatabaseSync(":memory:") });
 

@@ -18,7 +18,7 @@ import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_f
 import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { verificacaoDeTeste } from "../../../../../apoio-testes/verificacoes_de_teste.ts";
 import { criarRepositorioDeTeste, commitarArquivo } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import type { RegistroDaVerificacao } from "../../verificacoes/publico.ts";
+import type { RegistroDaVerificacao } from "../../conducao/publico.ts";
 import { type DepsDespacho, despachoDasEtapas } from "../../conducao/publico.ts";
 import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
