@@ -17,7 +17,7 @@ interface FiltroDeEventosDeInteracao {
  * serviço e a gravação devolve `false`.
  * @testes os consumidores entram nos tickets seguintes
  */
-export function gravarEventoDeInteracao(
+export function registrarEventoDeInteracao(
   banco: DatabaseSync,
   evento: EventoDeInteracao | EventoDeArtefato | EventoDeVisita,
 ): boolean {
