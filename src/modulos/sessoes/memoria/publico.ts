@@ -17,8 +17,8 @@ export {
   reverterArquivoDaMemoria,
 } from "./aplicacao/memoria_da_persona.ts";
 export { apagarFeedbackPendente, editarFeedbackPendente, registrarFeedbackDaPersona } from "./aplicacao/feedback.ts";
-export { lembrarFatos } from "./aplicacao/fatos_da_persona.ts";
-export type { FatoLembrado } from "./nucleo/fato.ts";
+export { lembrarFatos, refletirFato } from "./aplicacao/fatos_da_persona.ts";
+export { type FatoLembrado, NovoFato } from "./nucleo/fato.ts";
 export { entregarMemoriaDaPersona } from "./aplicacao/entrega_da_memoria.ts";
 export {
   listarEntradasDaPersona,
