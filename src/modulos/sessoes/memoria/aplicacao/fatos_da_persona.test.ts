@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { inserirFato } from "../armazenamento/fatos.ts";
 import type { NovoFato } from "../nucleo/fato.ts";
-import { lembrarFatos } from "./fatos_da_persona.ts";
+import { lembrarFatos, refletirFato } from "./fatos_da_persona.ts";
 
 const T = "2026-10-01T12:00:00.000Z";
 const bancoEmMemoria = (): DatabaseSync => {
@@ -108,5 +108,51 @@ test("a situação sem palavra devolve a lista vazia, sem consultar o índice", 
   const banco = bancoEmMemoria();
   inserirFato(banco, fatoDaPersona(1, "a migração quebrou"));
   assert.deepEqual(lembrarFatos(banco, pedido(" ?! ")), []);
+  banco.close();
+});
+
+test("CA-1: refletirFato grava o fato com a persona, a demanda, o ticket, a execução e o instante", () => {
+  const banco = bancoEmMemoria();
+  const id = refletirFato(banco, {
+    ...fatoDaPersona(1, "teste de integração com mock passou e o deploy quebrou"),
+    demanda_id: "I-50",
+    ticket_id: 7,
+    execucao_id: "E-10",
+  });
+  assert.deepEqual(
+    { ...banco.prepare("SELECT * FROM fato_memoria_persona WHERE id = ?").get(id) },
+    {
+      id,
+      persona_id: 1,
+      fato: "teste de integração com mock passou e o deploy quebrou",
+      resultado: "deu errado",
+      conclusao: "faça diferente",
+      justificativa: "aconteceu duas vezes",
+      demanda_id: "I-50",
+      ticket_id: 7,
+      execucao_id: "E-10",
+      em: T,
+      arquivado_em: null,
+      arquivado_por: null,
+    },
+  );
+  banco.close();
+});
+
+test("CA-2: o fato refletido é lembrado pela situação, só pela mesma persona", () => {
+  const banco = bancoEmMemoria();
+  const id = refletirFato(banco, fatoDaPersona(1, "teste de integração com mock passou e o deploy quebrou"));
+  assert.deepEqual(
+    lembrarFatos(banco, pedido("mock em teste de integração")).map((fato) => fato.id),
+    [id],
+  );
+  assert.deepEqual(lembrarFatos(banco, pedido("mock em teste de integração", 2)), []);
+  banco.close();
+});
+
+test("refletirFato recusa a conclusão vazia sem gravar", () => {
+  const banco = bancoEmMemoria();
+  assert.throws(() => refletirFato(banco, { ...fatoDaPersona(1, "a migração quebrou"), conclusao: "  " }));
+  assert.deepEqual(lembrarFatos(banco, pedido("migração")), []);
   banco.close();
 });

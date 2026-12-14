@@ -14,10 +14,12 @@ import {
 import {
   ARQUIVO_DA_MEMORIA,
   ConteudoDoArquivoDaMemoria,
+  NovoAprendizado,
   nomeValidoDoArquivoDaMemoria,
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
   type ArquivoAtualDaMemoria,
+  textoDentroDoLimiteDeLinhas,
   type VersaoDaMemoria,
 } from "../nucleo/memoria.ts";
 
@@ -72,6 +74,41 @@ export function editarArquivoDaMemoria(
       conteudo: texto,
       origem: "usuario",
       em: instante,
+    });
+  });
+}
+
+interface PedidoDeAprendizado {
+  persona_id: number;
+  aprendizado: unknown;
+  justificativa: unknown;
+  texto: unknown;
+  demanda_id: string;
+  execucao_id: string;
+  em: string;
+}
+
+/**
+ * Publica o `texto` como a versão nova do `memoria.md`, de origem `reprocessamento`, com o aprendizado, a justificativa
+ * e a origem (demanda e execução). Passou de 100 linhas é ErroDeRegra, sem gravar; a versão atual maior não barra o
+ * texto novo de até 100.
+ * @testes o canal do agente que chama o aprenderNaMemoria chega na rodada seguinte
+ */
+export function aprenderNaMemoria(banco: DatabaseSync, pedido: PedidoDeAprendizado): VersaoDaMemoria {
+  const { aprendizado, justificativa, texto } = NovoAprendizado.parse(pedido);
+  textoDentroDoLimiteDeLinhas(texto);
+  return escrever(banco, () => {
+    recusarPersonaInexistente(banco, pedido.persona_id);
+    return inserirVersaoDaMemoria(banco, {
+      persona_id: pedido.persona_id,
+      arquivo: ARQUIVO_DA_MEMORIA,
+      conteudo: texto,
+      origem: "reprocessamento",
+      referencia: pedido.demanda_id,
+      aprendizado,
+      justificativa,
+      execucao_id: pedido.execucao_id,
+      em: pedido.em,
     });
   });
 }

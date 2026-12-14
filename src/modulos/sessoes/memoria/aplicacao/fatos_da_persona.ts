@@ -1,11 +1,18 @@
 /**
- * A consulta dos fatos da memória da persona por semelhança com a situação: devolve os ativos mais parecidos e grava
- * a lembrança de cada um. O instante chega de quem consulta, que é o dono do relógio.
+ * Os fatos da memória da persona: grava o fato refletido com a origem completa e o consulta por semelhança com a
+ * situação, devolvendo os ativos mais parecidos e gravando a lembrança de cada um. O instante chega de quem chama, que
+ * é o dono do relógio.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { buscarFatosAtivosDaPersona, inserirLembrancaDoFato } from "../armazenamento/fatos.ts";
-import { consultaDaSituacao, type FatoLembrado, LIMITE_DE_FATOS_LEMBRADOS } from "../nucleo/fato.ts";
+import { buscarFatosAtivosDaPersona, inserirFato, inserirLembrancaDoFato } from "../armazenamento/fatos.ts";
+import { consultaDaSituacao, type FatoLembrado, LIMITE_DE_FATOS_LEMBRADOS, NovoFato } from "../nucleo/fato.ts";
+
+/**
+ * Grava o fato refletido, ativo e com a origem, e devolve o número que recebeu; o campo vazio é recusado sem gravar.
+ * @testes o canal do agente que chama o refletirFato chega na rodada seguinte
+ */
+export const refletirFato = (banco: DatabaseSync, novo: NovoFato): number => inserirFato(banco, NovoFato.parse(novo));
 
 interface PedidoDeLembranca {
   persona_id: number;

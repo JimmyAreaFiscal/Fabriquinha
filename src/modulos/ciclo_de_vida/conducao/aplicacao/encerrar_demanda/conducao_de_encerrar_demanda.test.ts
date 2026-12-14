@@ -48,7 +48,6 @@ import {
   listarEntradasDaPersona,
   listarMemoriaDaPersona,
   listarReprocessamentosDaPersona,
-  lerHistoricoDoArquivoDaMemoria,
   registrarEntradaDaMemoria,
   registrarFeedbackDaPersona,
 } from "../../../../sessoes/publico.ts";
@@ -841,12 +840,6 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   assert.match(demandaMd, /^# Demanda I-206/);
   assert.match(demandaMd, /### I-206\.T3[\s\S]*- e-atuou-1: 0 s/);
   assert.deepEqual(
-    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo, conteudo }) => [arquivo, conteudo]),
-    [["memoria.md", "# Memória\n- [E1] rode a fitness"]],
-  );
-  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
-  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
-  assert.deepEqual(
     listarEntradasDaPersona(c.banco, DESENVOLVIMENTO).map((entrada) => entrada.reprocessamento_id),
     [1, 1, 1],
   );
@@ -865,10 +858,6 @@ test("CA-2: a persona que atuou e não tem entrada pendente reprocessa a memóri
   assert.equal(ag.demanda.estado, "concluida");
   const [reprocessamento] = listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO);
   assert.deepEqual([reprocessamento?.resultado, reprocessamento?.demanda_id], ["sucesso", D]);
-  assert.deepEqual(
-    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo }) => arquivo),
-    ["memoria.md"],
-  );
 });
 
 test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como aplicar, e fica incorporado no reprocessamento da demanda", async () => {
@@ -897,8 +886,6 @@ test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como
     ]),
     [["feedback", 1]],
   );
-  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
-  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
 });
 
 test("CA-12: a execução do reprocessamento que falha não impede a conclusão e as entradas seguem pendentes", async () => {
