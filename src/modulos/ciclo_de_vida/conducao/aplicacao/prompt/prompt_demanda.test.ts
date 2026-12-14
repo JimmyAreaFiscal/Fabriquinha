@@ -776,32 +776,18 @@ test("o prompt base vazio ou só de espaços não cria a seção Quem você é (
   assert.doesNotMatch(montar("implementar"), /Quem você é/);
 });
 
-test("a seção Sua memória vem depois de Quem você é, com a pasta e uma linha por arquivo; sem arquivos, sem seção", () => {
+test("CA-9: a seção Sua memória vem depois de Quem você é e traz o memoria.md inteiro; sem memoria.md, sem seção", () => {
   const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
-  const memoria = {
-    pasta: "/e/memoria",
-    indice: [
-      { nome: "testes.md", primeiraLinha: "# Testes" },
-      { nome: "estilo.md", primeiraLinha: "# Estilo" },
-    ],
-  };
+  const memoria = Array.from({ length: 40 }, (_, i) => `- regra ${String(i + 1)}`).join("\n");
   const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria });
-  assert.match(
-    prompt,
-    /Seja direto\.\n\n## Sua memória\n\n.*\/e\/memoria\. Leia o arquivo quando o tema tocar o trabalho.*\n\n- testes\.md — # Testes\n- estilo\.md — # Estilo\n\n# Contexto/,
-  );
-  for (const semArquivos of [undefined, { pasta: "/e/memoria", indice: [] }]) {
-    const semSecao = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria: semArquivos });
-    assert.doesNotMatch(semSecao, /Sua memória/);
-  }
+  assert.ok(prompt.includes(`Seja direto.\n\n## Sua memória\n\n${memoria}\n\n# Contexto`));
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar"), persona }), /Sua memória/);
 });
 
-test("a persona recebe a orientação do aprendizado opcional; sem persona, a seção não existe", () => {
+test("CA-10: a persona recebe a seção do lembrar e nenhuma citação do registrar; sem persona, a seção não existe", () => {
   const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
   const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona });
-  assert.match(
-    prompt,
-    /## Aprendizado \(opcional\)\n\n.*fabriquinha memoria registrar --texto.*o ticket conclui sem o registro/,
-  );
-  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /Aprendizado/);
+  assert.match(prompt, /## Lembrar de experiências anteriores\n\n.*fabriquinha memoria lembrar --situacao/);
+  assert.doesNotMatch(prompt, /memoria registrar|Aprendizado/);
+  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /memoria lembrar/);
 });
