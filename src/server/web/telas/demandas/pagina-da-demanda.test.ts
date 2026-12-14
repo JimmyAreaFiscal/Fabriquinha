@@ -1088,14 +1088,8 @@ const REVISAO = { id: 2, nome: "Revisão" };
 const ENCERRAMENTO = { id: 3, nome: "Encerramento" };
 const ARQUITETA = { id: 4, nome: "Arquiteta" };
 
-const seloEm = (
-  persona: { id: number; nome: string },
-  avatar = ` avatar-${persona.nome
-    .normalize("NFD")
-    .replaceAll(/\p{Diacritic}/gu, "")
-    .toLowerCase()}`,
-): string =>
-  `<a class="selo-persona" href="/personas/${String(persona.id)}"><span class="avatar-persona${avatar}" data-sigla="${persona.nome.slice(0, 2)}" aria-hidden="true"></span>${persona.nome}</a>`;
+const seloEm = (persona: { id: number; nome: string }): string =>
+  `<a class="selo-persona" href="/personas/${String(persona.id)}"><img class="avatar-persona avatar-no-selo" src="/api/personas/${String(persona.id)}/rosto.svg" alt="Rosto de ${persona.nome}">${persona.nome}</a>`;
 
 const execucaoDoTicket = (
   ticket: string,
@@ -1185,7 +1179,7 @@ test("a persona do ticket é a da última execução, várias no mesmo papel sae
   });
   assert.ok(doTicket(html, "I-206.T3").includes(seloEm(REVISAO)));
   assert.ok(html.includes(`implementou ${seloEm(REVISAO)}</span>`));
-  assert.ok(doTicket(html, "I-206.T4").includes(`por Auditor ${seloEm(ARQUITETA, "")}`));
+  assert.ok(doTicket(html, "I-206.T4").includes(`por Auditor ${seloEm(ARQUITETA)}`));
 });
 
 test("sem persona a página mostra — nos lugares da persona e carrega sem erro (CA-8)", () => {

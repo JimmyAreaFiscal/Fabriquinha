@@ -18,28 +18,11 @@ const avancarVezes = (corpos: Corpo[], vezes: number): void => {
 };
 
 test("o corpo com alvo chega perto dele e para ali, só com a deriva leve", () => {
-  const estrela = corpo({ x: 0, y: 0, alvo: { x: 200, y: 100 } });
-  avancarVezes([estrela], 400);
-  assert.ok(Math.abs(estrela.x - 200) < 3, `x = ${String(estrela.x)}`);
-  assert.ok(Math.abs(estrela.y - 100) < 3, `y = ${String(estrela.y)}`);
-  assert.ok(Math.hypot(estrela.vx, estrela.vy) < 0.2);
-});
-
-test("o rastro se prende ao pai pela mola e fica para trás, à esquerda dele", () => {
-  const estrela = corpo({ x: 300, y: 200, alvo: { x: 300, y: 200 }, massa: 2 });
-  const rastro = corpo({ x: 400, y: 260, pai: estrela });
-  avancarVezes([estrela, rastro], 400);
-  const distancia = Math.hypot(rastro.x - estrela.x, rastro.y - estrela.y);
-  assert.ok(distancia > 15 && distancia < 40, `distância = ${String(distancia)}`);
-  assert.ok(rastro.x < estrela.x);
-});
-
-test("o rastro em cima do pai não quebra a mola: sai de lá sem virar NaN", () => {
-  const estrela = corpo({ x: 50, y: 50, alvo: { x: 50, y: 50 } });
-  const rastro = corpo({ x: 50, y: 50, pai: estrela });
-  avancarVezes([rastro, estrela], 30);
-  assert.ok(Number.isFinite(rastro.x) && Number.isFinite(rastro.y));
-  assert.notDeepEqual([rastro.x, rastro.y], [estrela.x, estrela.y]);
+  const planeta = corpo({ x: 0, y: 0, alvo: { x: 200, y: 100 } });
+  avancarVezes([planeta], 400);
+  assert.ok(Math.abs(planeta.x - 200) < 3, `x = ${String(planeta.x)}`);
+  assert.ok(Math.abs(planeta.y - 100) < 3, `y = ${String(planeta.y)}`);
+  assert.ok(Math.hypot(planeta.vx, planeta.vy) < 0.2);
 });
 
 test("corpos próximos se repelem, e o de mais massa empurra mais; os distantes não se sentem", () => {
@@ -51,4 +34,11 @@ test("corpos próximos se repelem, e o de mais massa empurra mais; os distantes 
   assert.ok(pesado.vx > 0);
   assert.ok(Math.abs(leve.vx) > Math.abs(pesado.vx));
   assert.ok(Math.abs(longe.vx) < 0.05 && Math.abs(longe.vy) < 0.05);
+});
+
+test("dois corpos no mesmo lugar não se repelem ao infinito: seguem finitos", () => {
+  const um = corpo({ x: 50, y: 50 });
+  const outro = corpo({ x: 50, y: 50 });
+  avancarFisica([um, outro], 0);
+  assert.ok([um.x, um.y, outro.x, outro.y].every(Number.isFinite));
 });

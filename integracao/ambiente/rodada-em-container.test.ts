@@ -624,11 +624,11 @@ test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_DOCKER
   assert.doesNotMatch(processosNoContainer(container), SO_NO_CONTAINER);
 });
 
-/** Quem sobra no container depois da limpeza: o processo que o mantém vivo (`tail`) e o próprio `ps`. */
-const PROCESSOS_DO_CONTAINER_VAZIO = ["ps -eo args", "tail -f /dev/null"];
+const containerExisteNoDocker = (containerId: string): boolean =>
+  execFileSync("docker", ["ps", "--all", "--quiet", "--filter", `id=${containerId}`], { encoding: "utf8" }) !== "";
 
 test(
-  "CA-3: o reinício do serviço com o pi vivo no container falha o ticket por infraestrutura, o retoma e devolve o container limpo",
+  "CA-3: o reinício do serviço com o pi vivo no container falha o ticket por infraestrutura, o retoma e elimina o container",
   COM_DOCKER,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
@@ -677,19 +677,11 @@ test(
       );
       assert.equal(statusDe(c, ref), "aberto");
 
-      assert.equal(servico.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado, "livre");
-      assert.deepEqual(
-        processosNoContainer(ambiente.container_id).split("\n").slice(1).filter(Boolean).sort(),
-        PROCESSOS_DO_CONTAINER_VAZIO,
+      assert.equal(
+        servico.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado,
+        "eliminado",
       );
-      const sobras = execFileSync(
-        "docker",
-        ["exec", ambiente.container_id, "find", "/tmp", "/trabalho", "-mindepth", "1"],
-        {
-          encoding: "utf8",
-        },
-      );
-      assert.equal(sobras, "");
+      assert.equal(containerExisteNoDocker(ambiente.container_id), false);
     } finally {
       if (portaAntes === undefined) Reflect.deleteProperty(process.env, "FABRIQUINHA_PORTA");
       else process.env.FABRIQUINHA_PORTA = portaAntes;
@@ -751,7 +743,7 @@ test(
 );
 
 test(
-  "I-315 CA-4: o container parado e religado fora da Fabriquinha não é entregue, e o sandbox entregue só alcança a porta da API do agente no host",
+  "I-315 CA-4: o container parado e religado fora da Fabriquinha não é entregue de novo, e o sandbox entregue só alcança a porta da API do agente no host",
   COM_DOCKER,
   async (t) => {
     const portaDaApi = await escutarNoHost(t);
@@ -763,7 +755,6 @@ test(
       ambiente.executar({ programa: "node", argumentos: ["-e", CONECTA_NO_HOST, String(porta)], cwd, env: {} });
 
     const religado = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
-    await gestao.limpar(religado.id);
     execFileSync("docker", ["stop", "--time", "1", religado.container_id]);
     execFileSync("docker", ["start", religado.container_id]);
     assert.equal((await conectar(religado, outraPorta)).saida.trim(), "conectou", "o religado alcança qualquer porta");
@@ -775,12 +766,7 @@ test(
     );
     assert.ok(entregue instanceof AmbienteContainer);
     assert.notEqual(entregue.container_id, religado.container_id);
-    assert.equal(
-      execFileSync("docker", ["ps", "--all", "--quiet", "--filter", `id=${religado.container_id}`], {
-        encoding: "utf8",
-      }),
-      "",
-    );
+    assert.equal(containerExisteNoDocker(religado.container_id), false);
     assert.equal((await conectar(entregue, portaDaApi)).saida.trim(), "conectou");
     const aOutra = await conectar(entregue, outraPorta);
     assert.notEqual(aOutra.codigo, 0);
@@ -788,28 +774,83 @@ test(
   },
 );
 
-test("uma segunda demanda no container reaproveitado cria a worktree dela", COM_DOCKER, async (t) => {
-  const { c } = await cenarioEmContainer(t);
-  await demandaEmExecucao(c, [{ tickets: 1 }]);
-  const alocados = c.banco.prepare("SELECT id, container_id FROM ambiente WHERE estado = 'alocado'").all() as {
-    id: string;
-    container_id: string;
-  }[];
-  assert.ok(alocados.length > 0);
-  for (const { id } of alocados) await gestaoDoCenario?.limpar(id);
+const processoZumbiNoContainer = (containerId: string): boolean =>
+  execFileSync("docker", ["exec", containerId, "ps", "-eo", "stat="], { encoding: "utf8" })
+    .split("\n")
+    .some((estado) => estado.trim().startsWith("Z"));
 
-  const segunda = await demandaEmExecucao(c, [{ tickets: 1 }]);
+test(
+  "CA-1, CA-2 e CA-3: a liberação elimina o container, e a segunda demanda recebe um container novo, sem zumbis, com a worktree dela",
+  COM_DOCKER,
+  async (t) => {
+    const { c } = await cenarioEmContainer(t);
+    await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const alocados = c.banco.prepare("SELECT id, container_id FROM ambiente WHERE estado = 'alocado'").all() as {
+      id: string;
+      container_id: string;
+    }[];
+    assert.ok(alocados.length > 0);
+    const [primeiro] = alocados;
+    assert.ok(primeiro);
+    execFileSync("docker", ["exec", primeiro.container_id, "sh", "-c", "(sleep 1 &)"]);
+    await esperar(() => processoZumbiNoContainer(primeiro.container_id), "o zumbi no container");
+    const antesDaLiberacao = new Date().toISOString();
+    for (const { id } of alocados) await gestaoDoCenario?.limpar(id);
 
-  const worktree = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: segunda, rodada_id: 1 });
-  assert.ok(existsSync(worktree), "a worktree da rodada da segunda demanda existe");
-  const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(segunda, 1).toString());
-  assert.ok(
-    alocados.some(({ container_id }) => container_id === ambiente.container_id),
-    "a segunda demanda recebeu um container que a primeira já usou",
-  );
-  const { codigo } = await ambiente.executar({ programa: "git", argumentos: ["status"], cwd: worktree, env: {} });
-  assert.equal(codigo, 0);
-});
+    for (const { id, container_id } of alocados) {
+      assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(id)?.estado, "eliminado");
+      assert.equal(containerExisteNoDocker(container_id), false);
+    }
+
+    const segunda = await demandaEmExecucao(c, [{ tickets: 1 }]);
+
+    const worktree = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: segunda, rodada_id: 1 });
+    assert.ok(existsSync(worktree), "a worktree da rodada da segunda demanda existe");
+    const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(segunda, 1).toString());
+    assert.ok(
+      alocados.every(({ container_id }) => container_id !== ambiente.container_id),
+      "a segunda demanda recebeu um container novo",
+    );
+    const { criado_em } = c.banco.prepare("SELECT criado_em FROM ambiente WHERE id = ?").get(ambiente.id) as {
+      criado_em: string;
+    };
+    assert.ok(criado_em > antesDaLiberacao, "o container novo foi criado depois da liberação");
+    assert.equal(processoZumbiNoContainer(ambiente.container_id), false);
+    const { codigo } = await ambiente.executar({ programa: "git", argumentos: ["status"], cwd: worktree, env: {} });
+    assert.equal(codigo, 0);
+  },
+);
+
+test(
+  "CA-5: o docker rm que falha na liberação deixa o ambiente sujo, e nenhum ocupante o recebe",
+  COM_DOCKER,
+  async (t) => {
+    const { c, gestao, dockerQueCai } = await cenarioEmContainer(t);
+    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const dono = Endereco.daRodada(id, 1).toString();
+    const liberado = ambienteAlocadoPara(c, dono);
+
+    dockerQueCai.falharRemocao();
+    try {
+      await gestao.limpar(liberado.id);
+      assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
+      assert.equal(containerExisteNoDocker(liberado.container_id), true);
+      const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
+
+      const entregue = await gestao.alocar(
+        ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto),
+        projeto,
+      );
+
+      assert.ok(entregue instanceof AmbienteContainer);
+      assert.notEqual(entregue.container_id, liberado.container_id);
+      assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
+    } finally {
+      dockerQueCai.religarRemocao();
+      execFileSync("docker", ["rm", "--force", liberado.container_id], { stdio: "ignore" }); // NOSONAR
+    }
+  },
+);
 
 test(
   "o container não altera o que o git do host lê a partir do clone (commondir, config, hooks e worktrees do usuário), e o git do usuário e o push do core não executam nada",

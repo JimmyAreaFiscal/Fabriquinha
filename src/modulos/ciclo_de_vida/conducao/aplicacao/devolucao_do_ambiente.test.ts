@@ -39,7 +39,7 @@ const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => 
   void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
 };
 
-/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto fixo de `capacidade` containers ligado aos módulos. */
+/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto com capacidade de `capacidade` containers ligado aos módulos. */
 async function cenarioComConjunto(
   t: TestContext,
   capacidade: number,
@@ -53,7 +53,6 @@ async function cenarioComConjunto(
   const docker = instalarDockerFalso(join(c.raiz, "docker"));
   const configuracao = ConfiguracaoDoAmbiente.parse({
     tipo: "container",
-    conjunto: "fixo",
     capacidade_do_conjunto: capacidade,
   });
   const piDoAuditor = join(c.raiz, "pi-do-auditor");
@@ -83,12 +82,22 @@ async function prepararEspacoDoTicket(banco: DatabaseSync, dono: { rodada_id?: n
 const situacaoDoConjunto = (banco: DatabaseSync) =>
   listarAmbientes(banco).map(({ estado, alocado_para }) => ({ estado, alocado_para }));
 
+function conferirConjuntoEliminado(banco: DatabaseSync) {
+  assert.deepEqual(situacaoDoConjunto(banco), []);
+  const estados = banco.prepare("SELECT estado, alocado_para FROM ambiente").all();
+  assert.ok(estados.length > 0);
+  for (const linha of estados) {
+    assert.equal(linha.estado, "eliminado");
+    assert.equal(linha.alocado_para, null);
+  }
+}
+
 test("CA-2: aprovar o plano com o conjunto de 1 sandbox prepara a demanda e a rodada em sequência e devolve cada Ambiente", async (t) => {
   const { banco, c } = await cenarioComConjunto(t, 1, noGateDoPlano);
   await aprovarGateDoPlanejamento(banco);
   const dir = join(c.raiz, "worktrees", "loja", "I-1");
   for (const worktree of ["demanda", "rodadas/1"]) assert.ok(existsSync(join(dir, worktree, "preparado")), worktree);
-  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "livre", alocado_para: null }]);
+  conferirConjuntoEliminado(banco);
   assert.equal(carregarDemanda(banco, "I-1").demanda.estado, "em_execucao");
 });
 
@@ -107,7 +116,7 @@ test("o ticket do plano que termina com a demanda no gate_planejamento devolve o
   await prepararEspacoDoTicket(banco, {});
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "alocado", alocado_para: "I-1" }]);
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
-  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "livre", alocado_para: null }]);
+  conferirConjuntoEliminado(banco);
 });
 
 test("o ticket que termina sem gate nem falha mantém o Ambiente do Espaço", async (t) => {
@@ -126,10 +135,10 @@ test("o ticket da demanda que termina com ela em em_execucao (a revisão reprovo
   await prepararEspacoDoTicket(banco, {});
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "alocado", alocado_para: "I-1" }]);
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
-  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "livre", alocado_para: null }]);
+  conferirConjuntoEliminado(banco);
 });
 
-test("o git do Espaço que devolveu o Ambiente roda num sandbox realocado, nunca no host, e o devolve ao fim", async (t) => {
+test("o git do Espaço que devolveu o Ambiente roda num sandbox novo, nunca no host, e o elimina ao fim", async (t) => {
   const { banco, docker } = await cenarioComConjunto(t, 1, noGateDoPlano);
   const { espaco } = await prepararEspacoDoTicket(banco, {});
   const modulos = modulosDoCicloDeTeste(banco);
@@ -142,16 +151,17 @@ test("o git do Espaço que devolveu o Ambiente roda num sandbox realocado, nunca
     .slice(chamadasAntesDoGit)
     .filter((argumentos) => argumentos[0] === "exec" && JSON.stringify(argumentos).includes("rev-parse"));
   assert.equal(gitNoSandbox.length, 1, "o rev-parse rodou pelo docker exec, no sandbox");
-  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "livre", alocado_para: null }]);
+  conferirConjuntoEliminado(banco);
 });
 
-test("CA-9: o sandbox do Espaço sem resposta ao fim da Tentativa sai sujo e a Tentativa seguinte roda noutro", async (t) => {
-  const { banco, c } = await cenarioComConjunto(t, 2, { estado: "planejar", estadoDoTicket: "em_execucao" });
+test("CA-9: o sandbox sem resposta cuja eliminação falha sai sujo e a Tentativa seguinte roda noutro", async (t) => {
+  const { banco, c, docker } = await cenarioComConjunto(t, 2, { estado: "planejar", estadoDoTicket: "em_execucao" });
   await prepararEspacoDoTicket(banco, {});
   const [semResposta] = listarAmbientes(banco);
   assert.equal(semResposta?.estado, "alocado");
   const falhaDoExec = join(c.raiz, "docker", "falhas", "exec");
-  writeFileSync(falhaDoExec, "container sem resposta");
+  docker.falharComando("exec", "container sem resposta");
+  docker.falharComando("rm", "docker não conseguiu eliminar o container");
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "sujo", alocado_para: null }]);
   assert.match(
@@ -159,6 +169,7 @@ test("CA-9: o sandbox do Espaço sem resposta ao fim da Tentativa sai sujo e a T
     /o sandbox do Espaço não responde/,
   );
   rmSync(falhaDoExec);
+  rmSync(join(c.raiz, "docker", "falhas", "rm"));
   await prepararEspacoDoTicket(banco, {});
   const alocado = listarAmbientes(banco).find((ambiente) => ambiente.estado === "alocado");
   assert.equal(alocado?.alocado_para, "I-1");
@@ -220,7 +231,7 @@ test("com o conjunto de 2 e a rodada de outra demanda em curso, o Espaço da dem
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 2 });
   assert.deepEqual(
     situacaoDoConjunto(banco).map((a) => a.alocado_para),
-    ["I-9.R1", null],
+    ["I-9.R1"],
   );
   const integracao = await prepararEspacoDoTicket(banco, { rodada_id: 1 });
   assert.equal(integracao.pasta, pasta);
@@ -245,10 +256,7 @@ test("a rodada no gate_pr devolve o Ambiente dela e não toca o da demanda", asy
   );
   banco.prepare("UPDATE rodada SET estado = 'gate_pr' WHERE demanda_id = 'I-1' AND rodada_id = 1").run();
   await devolverAmbienteSeOTicketEsperaOHumano(modulos, ticketDaRodada);
-  assert.deepEqual(situacaoDoConjunto(banco), [
-    { estado: "alocado", alocado_para: "I-1" },
-    { estado: "livre", alocado_para: null },
-  ]);
+  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "alocado", alocado_para: "I-1" }]);
 });
 
 test("o ticket falho espera o Auditor sem segurar o Ambiente", async (t) => {
@@ -257,7 +265,7 @@ test("o ticket falho espera o Auditor sem segurar o Ambiente", async (t) => {
   await prepararEspacoDoTicket(banco, { rodada_id: 1 });
   banco.prepare("UPDATE ticket_demanda SET estado = 'falhou' WHERE demanda_id = 'I-1' AND ticket_id = 2").run();
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 2 });
-  assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "livre", alocado_para: null }]);
+  conferirConjuntoEliminado(banco);
 });
 
 test("a falha ao devolver só vai ao log e o Ambiente segue alocado", async (t) => {

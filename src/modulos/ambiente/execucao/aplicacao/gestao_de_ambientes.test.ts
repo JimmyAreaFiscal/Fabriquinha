@@ -5,10 +5,11 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
-import { setImmediate, setTimeout } from "node:timers/promises";
+import { setTimeout } from "node:timers/promises";
 import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import {
   inserirAmbienteAlocado,
+  liberarAmbiente,
   lerNomeDaInstancia,
   listarAmbientes,
 } from "../../sandboxes/armazenamento/ambientes.ts";
@@ -55,7 +56,6 @@ const projetoComDependencias = (arquivo?: string) =>
     ...(arquivo && { arquivos_de_dependencias: [arquivo] }),
   });
 const projeto = projetoComDependencias("package.json");
-/** O Espaço como o conjunto o vê. */
 const noConjunto = (espaco: EspacoDeTrabalho) => ocupanteDoAmbiente(espaco, base, projeto.nome);
 const espacoA = noConjunto(espacoDaDemanda(projeto, "I-1", base));
 const espacoB = noConjunto(espacoDaRodada(projeto, "I-1", 2, base));
@@ -67,7 +67,7 @@ const SERVICO = {
   instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
   dir_do_harness_do_auditor: dirDoPiDoAuditorDoTeste,
 };
-const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 1.5, ociosidade_para_eliminar_min: 30 };
+const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 1.5 };
 
 /** O container alocado que a gestão devolve, com o id do docker. */
 function comoContainer(ambiente: unknown): AmbienteContainer {
@@ -91,7 +91,6 @@ async function cenario({
   const docker = instalarDockerFalso(pastaDoDocker);
   const banco = new DatabaseSync(":memory:");
   migrarBancoDaFabriquinha(banco);
-  /** A Configuração de quem monta, que o teste troca como a tela troca a gravada. */
   const configuracao = { atual: ConfiguracaoDoAmbiente.parse({ ...LIMITES, tipo }) };
   const erros: unknown[] = [];
   const gestao = await montarGestaoDeAmbientes({
@@ -102,7 +101,6 @@ async function cenario({
     registrarErro: (erro) => erros.push(erro),
   });
   after(() => gestao.parar());
-  /** As chamadas ao docker depois da montagem, que no `container` confere o conjunto com ele. */
   const chamadasDaMontagem = docker.registro().length;
   const chamadasDepoisDaMontagem = () => docker.registro().slice(chamadasDaMontagem);
   const criacoes = () =>
@@ -125,7 +123,7 @@ async function subirDeNovo(banco: DatabaseSync, tipo = "container") {
   return { gestao, erros };
 }
 
-test("alocar sem livre cria o container com os limites da configuração e grava alocado", async () => {
+test("alocar sem ambiente cria o container com os limites da configuração e grava alocado", async () => {
   const { docker, banco, alocar } = await cenario();
   const ambiente = await alocar();
   const [gravado] = listarAmbientes(banco);
@@ -182,7 +180,7 @@ test("limpar tira do container as sessões e execuções do Espaço: o próximo 
 
   await gestao.limpar(ambiente.id);
   const outroEspaco = await alocar(espacoB);
-  assert.equal(outroEspaco.container_id, ambiente.container_id, "o mesmo container serve ao outro Espaço");
+  assert.notEqual(outroEspaco.container_id, ambiente.container_id, "o outro Espaço recebe um container novo");
   assert.equal(
     existsSync(join(sessoes, "s-501")) || existsSync(join(execucoes, "E-501")),
     false,
@@ -193,14 +191,14 @@ test("limpar tira do container as sessões e execuções do Espaço: o próximo 
   assert.ok(existsSync(join(base, "execucoes", "E-501", "saida")));
 });
 
-test("o container reaproveitado para outra demanda do projeto continua com as worktrees dela montadas", async () => {
+test("o container novo para outra demanda do projeto tem as worktrees dela montadas", async () => {
   const { docker, banco, gestao, alocar, criacoes } = await cenario();
   const primeiro = await alocar();
   await gestao.limpar(primeiro.id);
   const espacoDeOutraDemanda = noConjunto(espacoDaDemanda(projeto, "I-2", base));
   const segundo = await alocar(espacoDeOutraDemanda);
-  assert.equal(segundo.container_id, primeiro.container_id);
-  assert.equal(criacoes().length, 1);
+  assert.notEqual(segundo.container_id, primeiro.container_id);
+  assert.equal(criacoes().length, 2);
   assert.equal(listarAmbientes(banco)[0]?.alocado_para, "I-2");
   const origens = (docker.containers()[0]?.montagens ?? []).map((montagem) => montagem.split(":")[0] ?? "");
   const montadas = (caminho: string) => origens.some((origem) => caminho.startsWith(`${origem}/`));
@@ -216,10 +214,11 @@ test("alocar duas vezes para o mesmo Espaço devolve o mesmo container", async (
   assert.equal(criacoes().length, 1);
 });
 
-test("alocar e limpar gravam o instante do relógio recebido", async () => {
-  const { banco, gestao, alocar } = await cenario({ relogio: relogioFixo("2026-01-02T03:04:05.000Z") });
+test("alocar e a liberação que falha gravam o instante do relógio recebido", async () => {
+  const { docker, banco, gestao, alocar } = await cenario({ relogio: relogioFixo("2026-01-02T03:04:05.000Z") });
   const ambiente = await alocar();
   assert.equal(listarAmbientes(banco)[0]?.criado_em, "2026-01-02T03:04:05.000Z");
+  docker.falharComando("rm", "docker travado");
   await gestao.limpar(ambiente.id);
   assert.equal(listarAmbientes(banco)[0]?.liberado_em, "2026-01-02T03:04:05.000Z");
 });
@@ -233,23 +232,29 @@ test("no host_local, ou para o projeto sem arquivos de dependências, alocar dev
   assert.deepEqual(chamadasDepoisDaMontagem(), []);
 });
 
-test("limpar devolve o container livre; o próximo alocar da mesma imagem o reusa, sem criar outro", async () => {
-  const { docker, banco, gestao, alocar, criacoes } = await cenario();
+test("limpar elimina o container; o próximo alocar cria outro com instante posterior", async () => {
+  const { relogio, aos } = relogioQueAvanca();
+  const { docker, banco, gestao, alocar, criacoes } = await cenario({ relogio });
   const primeiro = await alocar();
+  const [gravadoAntes] = listarAmbientes(banco);
+  assert.ok(gravadoAntes);
   await gestao.limpar(primeiro.id);
-  const [livre] = listarAmbientes(banco);
-  assert.equal(livre?.estado, "livre");
-  assert.equal(livre.alocado_para, null);
-  assert.notEqual(livre.liberado_em, null);
-  assert.ok(docker.registro().some(([comando, id]) => comando === "exec" && id === primeiro.container_id));
+  assert.deepEqual(listarAmbientes(banco), []);
+  assert.deepEqual(docker.containers(), []);
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(primeiro.id)?.estado, "eliminado");
+  assert.ok(docker.registro().some(([comando, , id]) => comando === "rm" && id === primeiro.container_id));
 
+  aos(1);
   const segundo = await alocar(espacoB);
-  assert.equal(segundo.container_id, primeiro.container_id);
+  assert.notEqual(segundo.container_id, primeiro.container_id);
+  const [gravadoDepois] = listarAmbientes(banco);
+  assert.ok(gravadoDepois);
+  assert.ok(gravadoDepois.criado_em > gravadoAntes.criado_em);
   assert.equal(listarAmbientes(banco)[0]?.alocado_para, "I-1.R2");
-  assert.equal(criacoes().length, 1);
+  assert.equal(criacoes().length, 2);
 });
 
-test("limpar o Ambiente do serviço, o desconhecido ou o que já está livre não faz nada", async () => {
+test("limpar o Ambiente do serviço, o desconhecido ou o já eliminado não faz nada", async () => {
   const { docker, banco, gestao, alocar, chamadasDepoisDaMontagem } = await cenario();
   await gestao.limpar(gestao.ambienteDo().id);
   await gestao.limpar("desconhecido");
@@ -257,28 +262,27 @@ test("limpar o Ambiente do serviço, o desconhecido ou o que já está livre nã
   const ambiente = await alocar();
   await gestao.limpar(ambiente.id);
   const chamadasAntes = docker.registro().length;
-  const liberadoEm = listarAmbientes(banco)[0]?.liberado_em;
   await gestao.limpar(ambiente.id);
   assert.equal(docker.registro().length, chamadasAntes);
-  assert.equal(listarAmbientes(banco)[0]?.liberado_em, liberadoEm);
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado, "eliminado");
 });
 
-test("limpar com a limpeza falhando grava sujo, e o sujo não é reusado", async () => {
+test("limpar com o rm falhando grava sujo, e ninguém recebe esse container", async () => {
   const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
   const primeiro = await alocar();
-  docker.falharComando("exec", "container travado");
+  docker.falharComando("rm", "container travado");
   await gestao.limpar(primeiro.id);
-  rmSync(join(pastaDoDocker, "falhas", "exec"));
+  rmSync(join(pastaDoDocker, "falhas", "rm"));
   assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
   const segundo = await alocar(espacoB);
   assert.notEqual(segundo.container_id, primeiro.container_id);
 });
 
-test("deletar remove o container e grava eliminado, mas só do livre ou sujo", async () => {
+test("deletar remove o container e grava eliminado, mas só do sujo", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const ambiente = await alocar();
   await assert.rejects(gestao.deletar(ambiente.id), /alocado/);
-  await gestao.limpar(ambiente.id);
+  liberarAmbiente(banco, ambiente.id, "sujo", "2026-11-13T10:00:00.000Z");
   await gestao.deletar(ambiente.id);
   assert.deepEqual(docker.containers(), []);
   assert.deepEqual(listarAmbientes(banco), []);
@@ -291,7 +295,7 @@ test("no host_local, deletar ainda elimina o container que sobrou do tipo contai
   const { docker, banco, gestao, alocar, configuracao } = await cenario();
   const sobra = await alocar();
   const alocado = await alocar(espacoB);
-  await gestao.limpar(sobra.id);
+  liberarAmbiente(banco, sobra.id, "sujo", "2026-11-13T10:00:00.000Z");
   configuracao.atual = { ...configuracao.atual, tipo: "host_local" };
   await assert.rejects(gestao.deletar(alocado.id), ErroDeRegra);
   await gestao.deletar(sobra.id);
@@ -305,17 +309,7 @@ test("no host_local, deletar ainda elimina o container que sobrou do tipo contai
   );
 });
 
-test("o livre de outra imagem não é reusado", async () => {
-  const { banco, gestao, alocar, criacoes } = await cenario();
-  const doNode = await alocar();
-  await gestao.limpar(doNode.id);
-  const doPython = await alocar(espacoB, projetoComDependencias("requirements.txt"));
-  assert.notEqual(doPython.container_id, doNode.container_id);
-  assert.equal(new Set(listarAmbientes(banco).map(({ imagem }) => imagem)).size, 2);
-  assert.equal(criacoes().length, 2);
-});
-
-test("dois alocar ao mesmo tempo com um só livre recebem containers diferentes", async () => {
+test("dois alocar após uma liberação recebem containers novos e diferentes", async () => {
   const { banco, gestao, alocar } = await cenario();
   const inicial = await alocar();
   await gestao.limpar(inicial.id);
@@ -324,7 +318,7 @@ test("dois alocar ao mesmo tempo com um só livre recebem containers diferentes"
     alocar(noConjunto(espacoDaDemanda(projeto, "I-2", base))),
   ]);
   assert.notEqual(primeiro.container_id, segundo.container_id);
-  assert.ok([primeiro.container_id, segundo.container_id].includes(inicial.container_id));
+  assert.ok(![primeiro.container_id, segundo.container_id].includes(inicial.container_id));
   assert.equal(listarAmbientes(banco).filter(({ estado }) => estado === "alocado").length, 2);
 });
 
@@ -338,7 +332,7 @@ test("dois alocar ao mesmo tempo para o mesmo Espaço recebem o mesmo container,
   assert.equal(docker.containers().length, 1);
 });
 
-/** O relógio que o teste avança, e o tique do minuto que liga a eliminação dos ociosos. */
+/** O relógio que o teste avança para comparar os instantes de criação. */
 function relogioQueAvanca() {
   let instante = "2026-11-13T10:00:00.000Z";
   return {
@@ -349,39 +343,46 @@ function relogioQueAvanca() {
   };
 }
 
-test("de minuto em minuto, a gestão elimina o livre e o sujo parados além do limite e preserva o alocado", async (t) => {
+test("a cada minuto a gestão tenta eliminar os sujos novamente e preserva o alocado", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { relogio, aos } = relogioQueAvanca();
-  const { docker, banco, gestao, alocar } = await cenario({ relogio });
-  const livre = await alocar(noConjunto(espacoDaDemanda(projeto, "I-1", base)));
-  const sujo = await alocar(noConjunto(espacoDaDemanda(projeto, "I-2", base)));
-  await alocar(noConjunto(espacoDaDemanda(projeto, "I-3", base)));
-  await gestao.limpar(livre.id);
-  docker.falharComando("exec", "container travado");
+  const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
+  const outroSujo = await alocar();
+  const sujo = await alocar(espacoB);
+  const ocupado = await alocar(noConjunto(espacoDaDemanda(projeto, "I-3", base)));
+  liberarAmbiente(banco, outroSujo.id, "sujo", "2026-11-13T10:00:00.000Z");
+  docker.falharComando("rm", "docker travado");
   await gestao.limpar(sujo.id);
+  const tentativas = () => docker.registro().filter(([comando]) => comando === "rm").length;
 
-  aos(29);
+  for (const total of [3, 5]) {
+    t.mock.timers.tick(60_000);
+    await esperarAManutencaoDoConjunto(() => tentativas() === total);
+    await setTimeout(50);
+    assert.equal(listarAmbientes(banco).find(({ id }) => id === sujo.id)?.estado, "sujo");
+  }
+
+  rmSync(join(pastaDoDocker, "falhas", "rm"));
   t.mock.timers.tick(60_000);
-  assert.equal(listarAmbientes(banco).length, 3, "antes do limite, nada sai");
-  await setImmediate();
-  aos(31);
-  t.mock.timers.tick(60_000);
+  await esperarAManutencaoDoConjunto(() => listarAmbientes(banco).length === 1);
   await gestao.parar();
-
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(sujo.id)?.estado, "eliminado");
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(outroSujo.id)?.estado, "eliminado");
   assert.deepEqual(
-    listarAmbientes(banco).map(({ estado, alocado_para }) => ({ estado, alocado_para })),
-    [{ estado: "alocado", alocado_para: "I-3" }],
+    listarAmbientes(banco).map(({ id }) => id),
+    [ocupado.id],
   );
-  assert.equal(docker.containers().length, 1);
+  assert.deepEqual(
+    docker.containers().map(({ id }) => id),
+    [ocupado.container_id],
+  );
 });
 
-test("a eliminação dos ociosos só roda no container, uma por vez, e a falha vai para o registro de erros", async (t) => {
+test("a manutenção só roda no container, uma por vez, e a falha de rm preserva o sujo sem lançar", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { relogio, aos } = relogioQueAvanca();
-  const { docker, banco, gestao, alocar, configuracao, erros, pastaDoDocker } = await cenario({ relogio });
+  const { docker, banco, gestao, alocar, configuracao, erros, pastaDoDocker } = await cenario();
   const ambiente = await alocar();
+  docker.falharComando("rm", "docker travado");
   await gestao.limpar(ambiente.id);
-  aos(31);
   configuracao.atual = { ...configuracao.atual, tipo: "host_local" };
   t.mock.timers.tick(60_000);
   assert.equal(listarAmbientes(banco).length, 1, "no host_local, o conjunto fica como está");
@@ -392,8 +393,9 @@ test("a eliminação dos ociosos só roda no container, uma por vez, e a falha v
   t.mock.timers.tick(60_000);
   await gestao.parar();
   rmSync(join(pastaDoDocker, "falhas", "rm"));
-  assert.equal(docker.registro().filter(([comando]) => comando === "rm").length, 1);
-  assert.match(String(erros), /docker travado/);
+  assert.equal(docker.registro().filter(([comando]) => comando === "rm").length, 2);
+  assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
+  assert.deepEqual(erros, []);
 });
 
 test("a batida cuja Configuração não se lê vai para o registro de erros, sem lançar", async (t) => {
@@ -410,7 +412,7 @@ test("a batida cuja Configuração não se lê vai para o registro de erros, sem
   assert.deepEqual(erros, [ilegivel]);
 });
 
-test("na capacidade, o ocupante espera na fila da gestão e recebe o sandbox quando o dono o devolve; parar rejeita a espera que sobra", async () => {
+test("na capacidade, o ocupante espera na fila da gestão e parar rejeita a espera", async () => {
   const { gestao, configuracao, alocar } = await cenario();
   configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
   const ambiente = await alocar();
@@ -425,35 +427,71 @@ test("na capacidade, o ocupante espera na fila da gestão e recebe o sandbox qua
   assert.equal(gestao.ambienteDo(espacoA.dono).id, ambiente.id);
 });
 
-test("na capacidade, o sandbox devolvido vai ao primeiro da fila da gestão", async () => {
+test("na capacidade, liberar acorda o primeiro da fila, que recebe um container novo antes do segundo", async () => {
   const { gestao, configuracao, alocar } = await cenario();
   configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
   const ambiente = await alocar();
   const espera = gestao.alocar(espacoB, projeto);
   while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
 
+  const segundaEspera = gestao.alocar({ ...espacoA, dono: "I-3" }, projeto);
+  while (gestao.ocupantesNaFilaDeEspera().length < 2) await setTimeout(5);
   await gestao.limpar(ambiente.id);
-  assert.equal(comoContainer(await espera).container_id, ambiente.container_id);
+  const primeiroDaFila = comoContainer(await espera);
+  assert.notEqual(primeiroDaFila.container_id, ambiente.container_id);
+  assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), ["I-3"]);
+  await gestao.limpar(primeiroDaFila.id);
+  const segundoDaFila = comoContainer(await segundaEspera);
+  assert.notEqual(segundoDaFila.container_id, primeiroDaFila.container_id);
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
 });
 
-test("parar desliga a eliminação dos ociosos", async (t) => {
+test("na capacidade, a manutenção elimina o sujo e acorda o primeiro da fila para criar um container novo", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { relogio, aos } = relogioQueAvanca();
-  const { banco, gestao, alocar } = await cenario({ relogio });
-  const ambiente = await alocar();
-  await gestao.limpar(ambiente.id);
-  await gestao.parar();
-  aos(31);
+  const { docker, banco, gestao, alocar, configuracao, pastaDoDocker } = await cenario();
+  configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
+  const antigo = await alocar();
+  docker.falharComando("rm", "docker travado");
+  await gestao.limpar(antigo.id);
+  const espera = gestao.alocar(espacoB, projeto);
+  while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
   t.mock.timers.tick(60_000);
-  await gestao.parar();
-  assert.equal(listarAmbientes(banco).length, 1);
+  await esperarAManutencaoDoConjunto(() => docker.registro().filter(([comando]) => comando === "rm").length === 2);
+  await setTimeout(50);
+  assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), [espacoB.dono]);
+  assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
+
+  rmSync(join(pastaDoDocker, "falhas", "rm"));
+  t.mock.timers.tick(60_000);
+  const recebido = comoContainer(await espera);
+  assert.notEqual(recebido.container_id, antigo.container_id);
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(antigo.id)?.estado, "eliminado");
+  assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
+  assert.deepEqual(
+    docker.containers().map(({ id }) => id),
+    [recebido.container_id],
+  );
 });
 
-test("deletar um livre enquanto um alocar o pega nunca entrega um container que sumiu", async () => {
+test("parar desliga as novas tentativas de eliminar o sujo", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
+  const ambiente = await alocar();
+  docker.falharComando("rm", "docker travado");
+  await gestao.limpar(ambiente.id);
+  await gestao.parar();
+  rmSync(join(pastaDoDocker, "falhas", "rm"));
+  const chamadasAntes = docker.registro().length;
+  t.mock.timers.tick(60_000);
+  await gestao.parar();
+  assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
+  assert.equal(docker.registro().length, chamadasAntes);
+});
+
+test("deletar um sujo enquanto alocar cria outro nunca entrega um container que sumiu", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const inicial = await alocar();
-  await gestao.limpar(inicial.id);
+  liberarAmbiente(banco, inicial.id, "sujo", "2026-11-13T10:00:00.000Z");
   const eliminacao = gestao.deletar(inicial.id);
   const alocado = await alocar(espacoB);
   await eliminacao;
@@ -471,8 +509,9 @@ test("deletar um livre enquanto um alocar o pega nunca entrega um container que 
 test("deletar com o docker falhando deixa a linha eliminado e o container órfão para a próxima subida", async () => {
   const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
   const ambiente = await alocar();
-  await gestao.limpar(ambiente.id);
   docker.falharComando("rm", "docker travado");
+  await gestao.limpar(ambiente.id);
+  assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
   await assert.rejects(gestao.deletar(ambiente.id), /docker travado/);
   assert.deepEqual(listarAmbientes(banco), []);
   assert.equal(docker.containers().length, 1);
@@ -483,7 +522,7 @@ test("deletar com o docker falhando deixa a linha eliminado e o container órfã
 
 test("na subida elimina o órfão da própria instância, dá baixa no que o docker perdeu e nunca toca o que não tem o rótulo dela", async () => {
   const { docker, banco, alocar, pastaDoDocker } = await cenario();
-  const mantido = await alocar();
+  await alocar();
   const perdido = await alocar(espacoB);
   const orfao = docker.semearContainer({
     rotulos: { "fabriquinha.ambiente": "orfao", "fabriquinha.instancia": lerNomeDaInstancia(banco) },
@@ -504,12 +543,9 @@ test("na subida elimina o órfão da própria instância, dá baixa no que o doc
       .containers()
       .map(({ id }) => id)
       .sort(),
-    [mantido.container_id, sonar.id, doUsuario.id, deOutraInstancia.id, antigo.id].sort(),
+    [sonar.id, doUsuario.id, deOutraInstancia.id, antigo.id].sort(),
   );
-  assert.deepEqual(
-    listarAmbientes(banco).map(({ container_id }) => container_id),
-    [mantido.container_id],
-  );
+  assert.deepEqual(listarAmbientes(banco), []);
   const chamadas = docker.registro().slice(chamadasAntes);
   assert.ok(chamadas.some((argumentos) => argumentos.includes(orfao.id)));
   for (const intocavel of [sonar.id, doUsuario.id, deOutraInstancia.id, antigo.id])
@@ -553,10 +589,10 @@ test("com o docker fora do ar na subida, a gestão sobe sem alocar; quando ele r
 
   docker.religarDocker();
   t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => listarAmbientes(banco)[0]?.estado === "livre");
-  assert.equal(listarAmbientes(banco)[0]?.estado, "livre", "o docker respondeu: a conferência rodou sozinha");
-  assert.equal(gestao.conjuntoConferidoComODocker(), true);
-  assert.equal(comoContainer(await gestao.alocar(espacoB, projeto)).container_id, ambiente.container_id);
+  await esperarAManutencaoDoConjunto(() => gestao.conjuntoConferidoComODocker());
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado, "eliminado");
+  assert.deepEqual(docker.containers(), []);
+  assert.notEqual(comoContainer(await gestao.alocar(espacoB, projeto)).container_id, ambiente.container_id);
 
   const chamadasAntes = docker.registro().length;
   t.mock.timers.tick(60_000);
@@ -567,20 +603,20 @@ test("com o docker fora do ar na subida, a gestão sobe sem alocar; quando ele r
       .slice(chamadasAntes)
       .some(([comando]) => comando === "ps"),
     false,
-    "conferido, a manutenção periódica só elimina ociosos",
+    "conferido, a manutenção periódica só elimina parados e mantém credenciais",
   );
 });
 
 test("na subida o container parado é eliminado: as sessões do ocupante vão para o Espaço e ele recebe um container novo", async () => {
-  const { docker, banco, gestao: gestaoDaAlocacao, alocar } = await cenario();
+  const { docker, banco, alocar } = await cenario();
   const ambiente = await alocar();
   mkdirSync(join(base, "sessoes", "s-601"), { recursive: true });
   ambiente.abrigarProcesso(join(base, "execucoes", "E-601"), "s-601");
   writeFileSync(join(base, "sessoes", "s-601", "2026_s-601.jsonl"), "do espaço A\n");
-  const livre = await alocar(espacoB);
-  await gestaoDaAlocacao.limpar(livre.id);
+  const sujo = await alocar(espacoB);
+  liberarAmbiente(banco, sujo.id, "sujo", "2026-11-13T10:00:00.000Z");
   docker.pararContainer(ambiente.container_id);
-  docker.pararContainer(livre.container_id);
+  docker.pararContainer(sujo.container_id);
 
   const { gestao } = await subirDeNovo(banco);
 
@@ -593,23 +629,15 @@ test("na subida o container parado é eliminado: as sessões do ocupante vão pa
 });
 
 test("o container parado e religado fora da Fabriquinha não é entregue: o ocupante recebe um novo, com as regras de rede", async () => {
-  const { docker, banco, gestao, alocar } = await cenario();
-  const livreReligado = await alocar();
+  const { docker, banco, alocar } = await cenario();
   const alocadoReligado = await alocar(espacoB);
-  const outroLivre = await alocar({ ...espacoB, dono: "I-9" });
-  await gestao.limpar(livreReligado.id);
-  await gestao.limpar(outroLivre.id);
-  for (const { container_id } of [livreReligado, alocadoReligado]) {
-    docker.pararContainer(container_id);
-    docker.religarContainer(container_id);
-  }
-  docker.pararContainer(outroLivre.container_id);
+  docker.pararContainer(alocadoReligado.container_id);
+  docker.religarContainer(alocadoReligado.container_id);
 
   const novoDoOcupante = await alocar(espacoB);
   assert.notEqual(novoDoOcupante.container_id, alocadoReligado.container_id, "o alocado religado é trocado");
   const novoDoOutro = await alocar({ ...espacoA, dono: "I-8" });
-  for (const antigo of [livreReligado, alocadoReligado, outroLivre])
-    assert.notEqual(novoDoOutro.container_id, antigo.container_id);
+  assert.notEqual(novoDoOutro.container_id, alocadoReligado.container_id);
   assert.deepEqual(
     docker
       .containers()
@@ -620,7 +648,7 @@ test("o container parado e religado fora da Fabriquinha não é entregue: o ocup
   );
   assert.equal(listarAmbientes(banco).length, 2);
   const regrasAplicadas = docker.registro().filter(([comando, opcao]) => comando === "run" && opcao === "--rm");
-  assert.equal(regrasAplicadas.length, 5, "cada container novo recebe as regras: os 3 primeiros e os 2 novos");
+  assert.equal(regrasAplicadas.length, 3, "cada container novo recebe as regras: o primeiro e os 2 novos");
 });
 
 test("alocar devolve o Ambiente do container, que roda com a API do host e o pi próprio, e ambienteDo o reencontra", async () => {
@@ -648,42 +676,31 @@ test("alocar devolve o Ambiente do container, que roda com a API do host e o pi 
   assert.ok(gestao.ambienteDo("I-1") instanceof AmbienteHostLocal, "no host_local, sempre o do serviço");
 });
 
-test("na subida o container ainda alocado é de um Espaço morto pelo reinício: a gestão o limpa e o devolve livre", async () => {
+test("na subida o container alocado e rodando é recolhido ao Espaço e eliminado", async () => {
   const { docker, banco, alocar } = await cenario();
   const ambiente = await alocar();
-  const chamadasAntes = docker.registro().length;
-
-  const { gestao } = await subirDeNovo(banco);
-
-  const [livre] = listarAmbientes(banco);
-  assert.deepEqual([livre?.estado, livre?.alocado_para], ["livre", null]);
-  assert.notEqual(livre?.liberado_em, null);
-  const limpeza = docker
-    .registro()
-    .slice(chamadasAntes)
-    .find(([comando, alvo]) => comando === "exec" && alvo === ambiente.container_id);
-  assert.match(String(limpeza?.at(-1)), /kill -9 -1; find \/tmp \/trabalho/);
-  assert.equal(comoContainer(await gestao.alocar(espacoB, projeto)).container_id, ambiente.container_id);
-});
-
-test("na subida o container alocado antes de o pi ser atualizado no host é eliminado em vez de voltar livre", async () => {
-  const { docker, banco, alocar } = await cenario();
-  const ambiente = await alocar();
-  banco.prepare("UPDATE ambiente SET instalacao_do_harness = 'pasta-do-pi-antiga' WHERE id = ?").run(ambiente.id);
+  const { sessoes } = pastasDoAmbiente(base, ambiente.id);
+  mkdirSync(join(sessoes, "s-subida"), { recursive: true });
+  writeFileSync(join(sessoes, "s-subida", "conversa.jsonl"), "conversa preservada");
 
   const { gestao } = await subirDeNovo(banco);
 
   assert.deepEqual(listarAmbientes(banco), []);
   assert.deepEqual(docker.containers(), []);
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado, "eliminado");
+  assert.equal(
+    readFileSync(join(base, "espacos", "I-1", "sessoes", "s-subida", "conversa.jsonl"), "utf8"),
+    "conversa preservada",
+  );
   assert.notEqual(comoContainer(await gestao.alocar(espacoB, projeto)).container_id, ambiente.container_id);
 });
 
-test("na subida, a limpeza que falha deixa o alocado sujo, e o que o docker perdeu não é limpo", async () => {
+test("na subida, o rm que falha deixa o alocado sujo, e o que o docker perdeu vira eliminado", async () => {
   const { docker, banco, alocar, pastaDoDocker } = await cenario();
   const comFalha = await alocar();
   const perdido = await alocar(espacoB);
   rmSync(join(pastaDoDocker, "containers", perdido.container_id));
-  docker.falharComando("exec", "container travado");
+  docker.falharComando("rm", "container travado");
 
   await subirDeNovo(banco);
 
@@ -696,10 +713,10 @@ test("na subida, a limpeza que falha deixa o alocado sujo, e o que o docker perd
 test("listar traz o conjunto com o uso de CPU e de memória medido de cada container numa chamada só ao docker", async () => {
   const { docker, banco, gestao, alocar } = await cenario();
   const ocupado = await alocar();
-  const livre = await alocar(espacoB);
-  await gestao.limpar(livre.id);
+  const sujo = await alocar(espacoB);
+  liberarAmbiente(banco, sujo.id, "sujo", "2026-11-13T10:00:00.000Z");
   docker.mudarUso(ocupado.container_id, { cpu: "37.50%", memoria: "300MiB / 768MiB" });
-  docker.mudarUso(livre.container_id, { cpu: "0.00%", memoria: "2MiB / 768MiB" });
+  docker.mudarUso(sujo.container_id, { cpu: "0.00%", memoria: "2MiB / 768MiB" });
   const chamadasAntes = docker.registro().length;
 
   const conjunto = await gestao.listar();

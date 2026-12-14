@@ -1,4 +1,4 @@
-// O único lugar da Fabriquinha que chama o `docker` (fitness `sem-docker`): cria, limpa, lista e elimina os containers
+// O único lugar da Fabriquinha que chama o `docker` (fitness `sem-docker`): cria, lista e elimina os containers
 // que servem de Ambiente. Todo container nasce com os rótulos `fabriquinha.ambiente` e `fabriquinha.instancia` e com
 // limite de memória e de CPU, e só os que têm o rótulo da própria instância são listados: o SonarQube, os containers do
 // usuário e os de outra Fabriquinha no mesmo Docker nunca aparecem aqui.
@@ -25,7 +25,6 @@ import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 
 const ROTULO_DO_AMBIENTE = "fabriquinha.ambiente";
 const ROTULO_DA_INSTANCIA = "fabriquinha.instancia";
-/** A pasta de trabalho do container; `limpar` a esvazia. */
 /** O `/dev/shm` de cada container: o bastante para o Chromium do Playwright, que usa a memória compartilhada. */
 const TAMANHO_DO_SHM = "1g";
 const PASTA_DE_TRABALHO = "/trabalho";
@@ -443,8 +442,6 @@ export class GeradorDeAmbientes {
     }
   }
 
-  // shortcut: o `tail` não colhe processos mortos, que ficam zumbis até eliminar o container; `--init` não serve, porque o
-  // `kill -9 -1` da `limpar` derruba o `tail` e o tini sai junto. Trocar por um PID 1 que colha, se os zumbis pesarem.
   /** O comando do harness (`pi`) no PATH do container, apontando para o executável montado do host. */
   async #instalarComandoDoHarness(containerId: string, { comando, executavel }: InstalacaoDoHarness): Promise<void> {
     await rodarDocker(
@@ -586,14 +583,6 @@ export class GeradorDeAmbientes {
       if (/Cannot connect to the Docker daemon|passou do limite/.test(String(erro))) throw erro;
       return false;
     }
-  }
-
-  /** Mata todos os processos do container (menos o primeiro, que o mantém vivo) e esvazia `/tmp` e a pasta de trabalho. */
-  async limpar(container: ContainerCriado): Promise<void> {
-    await rodarDocker(
-      ["exec", container.container_id, "sh", "-c", `kill -9 -1; find /tmp ${PASTA_DE_TRABALHO} -mindepth 1 -delete`],
-      this.#limiteDoComandoMs,
-    );
   }
 
   /** Remove o container; um que já não existe está eliminado. */

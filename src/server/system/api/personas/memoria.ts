@@ -1,12 +1,11 @@
 /**
- * As rotas da memória da persona: listar, ler, criar, editar, apagar, ver o histórico e reverter um arquivo de tema, e
- * listar as entradas e os reprocessamentos. A regra é do subdomínio Memória; a rota só traduz o nome inválido e o corpo
- * inválido em 400 e grava com origem `usuario`.
+ * As rotas da memória da persona: listar, ler, editar, ver o histórico e reverter o `memoria.md`, e listar as entradas
+ * e os reprocessamentos. A regra é do subdomínio Memória; a rota só traduz o nome inválido e o corpo inválido em 400,
+ * recusa criar e apagar arquivo e grava com origem `usuario`.
  */
 import { z } from "zod";
 import {
-  apagarArquivoDaMemoria,
-  criarArquivoDaMemoria,
+  ARQUIVO_DA_MEMORIA,
   editarArquivoDaMemoria,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
@@ -23,7 +22,6 @@ import {
   ListaDaMemoriaDaPersona,
   ListaDeEntradasDaMemoria,
   ListaDeReprocessamentosDaMemoria,
-  NovoArquivoDaMemoria,
   ReversaoDoArquivoDaMemoria,
   VersaoDoArquivoDaMemoria,
 } from "../contrato/personas.ts";
@@ -47,6 +45,10 @@ function nomeDoArquivoDoCaminho(nome: unknown): string {
   }
 }
 
+const responder400PorqueAMemoriaSoTemOMemoriaMd = (): never => {
+  throw new ErroHttp(400, `a memória só tem o ${ARQUIVO_DA_MEMORIA}: não se cria nem se apaga outro arquivo`);
+};
+
 export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
@@ -57,12 +59,7 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/personas/:id/memoria",
-    tratar: ({ banco, params, corpo, relogio }) =>
-      responder400ParaNomeOuCorpoInvalido(() => {
-        const { arquivo, conteudo } = NovoArquivoDaMemoria.parse(corpo);
-        nomeDoArquivoDoCaminho(arquivo);
-        return criarArquivoDaMemoria(banco, IdDoCaminho.parse(params.id), arquivo, conteudo, relogio.agora());
-      }),
+    tratar: responder400PorqueAMemoriaSoTemOMemoriaMd,
     resposta: VersaoDoArquivoDaMemoria,
   },
   {
@@ -102,13 +99,7 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "DELETE",
     caminho: "/api/personas/:id/memoria/:arquivo",
-    tratar: ({ banco, params, relogio }) =>
-      apagarArquivoDaMemoria(
-        banco,
-        IdDoCaminho.parse(params.id),
-        nomeDoArquivoDoCaminho(params.arquivo),
-        relogio.agora(),
-      ),
+    tratar: responder400PorqueAMemoriaSoTemOMemoriaMd,
     resposta: VersaoDoArquivoDaMemoria,
   },
   {

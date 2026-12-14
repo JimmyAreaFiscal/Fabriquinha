@@ -1,7 +1,9 @@
-// A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
-// banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o docker na subida (e, sem o docker,
-// de novo a cada minuto, até ele responder) e liga a eliminação dos ociosos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
-// conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
+/**
+ * A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
+ * banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o docker na subida (e, sem o docker,
+ * de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
+ * conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { ErroDeConjuntoNaoConferido, ErroExterno } from "../../../../shared/nucleo/erros.ts";
@@ -22,7 +24,7 @@ import type { Ambiente } from "../infra/ambiente.ts";
 import { AmbienteContainer } from "../infra/container/ambiente_container.ts";
 import { AmbienteHostLocal } from "../infra/host_local/ambiente_host_local.ts";
 
-/** De quanto em quanto tempo a gestão procura os containers ociosos para eliminar ou, antes da conferência, tenta conferir. */
+/** De quanto em quanto tempo a gestão tenta eliminar de novo os containers sujos ou, antes da conferência, tenta conferir. */
 const INTERVALO_DA_MANUTENCAO_DO_CONJUNTO_MS = 60_000;
 
 /** O que quem monta a gestão entrega a ela. */
@@ -36,7 +38,7 @@ export interface MontagemDaGestaoDeAmbientes {
   configuracao: () => ConfiguracaoDoAmbiente;
   servico: ServicoDoConjunto;
   relogio?: Relogio;
-  /** Para onde vão as falhas do trabalho de fundo (a conferência da subida e a eliminação dos ociosos). */
+  /** Para onde vão as falhas do trabalho de fundo (a conferência da subida e a eliminação dos sujos). */
   registrarErro: (erro: unknown) => void;
 }
 
@@ -48,8 +50,7 @@ export interface GestaoDeAmbientes {
    */
   listar(): Promise<SituacaoDoAmbiente[]>;
   /**
-   * O Ambiente em que o ocupante passa a rodar. No `container`, o do conjunto: o que ele já tem, um livre da imagem do
-   * projeto ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
+   * O Ambiente em que o ocupante passa a rodar. No `container`, o do conjunto: o que ele já tem ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
    * ser liberado, ou até `parar`, que lança `ErroExterno`. No `host_local`, ou para o projeto sem arquivo de
    * dependências, o do serviço, sem espera.
    */
@@ -58,21 +59,21 @@ export interface GestaoDeAmbientes {
   ocupantesNaFilaDeEspera(): readonly string[];
   /** O Ambiente já alocado ao `ocupante`; sem alocação, sem ocupante ou no `host_local`, o do serviço. */
   ambienteDo(ocupante?: string): Ambiente;
-  /** Limpa o container `id` alocado e o devolve ao conjunto (`sujo`, se a limpeza falha); o do serviço e o não alocado ficam como estão. */
+  /** Libera o container `id` alocado: recolhe o que o ocupante pôs nele e o elimina (`sujo`, se a eliminação falha); o do serviço e o não alocado ficam como estão. */
   limpar(id: string): Promise<void>;
-  /** Elimina o container `id` livre ou sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
+  /** Elimina o container `id` sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
   deletar(id: string): Promise<void>;
   /** Se o `alocar` já pode usar o conjunto: o docker o conferiu; no `host_local`, sempre, porque nada é conferido lá. */
   conjuntoConferidoComODocker(): boolean;
-  /** Encerra as esperas por sandbox (o `alocar` de cada uma lança `ErroExterno`), desliga a eliminação dos ociosos e espera a que está em andamento. */
+  /** Encerra as esperas por sandbox (o `alocar` de cada uma lança `ErroExterno`), desliga a eliminação dos sujos e espera a que está em andamento. */
   parar(): Promise<void>;
 }
 
 /**
- * Monta a gestão. No `container`, antes de devolvê-la, confere o conjunto com o docker (elimina os órfãos e limpa os que o
+ * Monta a gestão. No `container`, antes de devolvê-la, confere o conjunto com o docker (elimina os órfãos e os que o
  * reinício deixou alocados e os que pararam). O docker que não responde não impede a subida: a falha vai a
  * `registrarErro`, nenhum sandbox é alocado e a manutenção do minuto seguinte tenta de novo. Depois da conferência, de minuto em
- * minuto, o conjunto variável elimina os ociosos enquanto o tipo for `container`.
+ * minuto, a gestão tenta eliminar de novo os sandboxes sujos enquanto o tipo for `container`.
  */
 export async function montarGestaoDeAmbientes(montagem: MontagemDaGestaoDeAmbientes): Promise<GestaoDeAmbientes> {
   const gestao = new GestaoDoConjunto(montagem);
@@ -86,11 +87,10 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   /** As credenciais dos agentes que os containers recebem do host, que só o host renova. */
   readonly #credenciais: CredenciaisDosContainers;
   readonly #configuracao: () => ConfiguracaoDoAmbiente;
-  readonly #relogio: Relogio;
   readonly #registrarErro: (erro: unknown) => void;
   readonly #doServico = new AmbienteHostLocal();
   #relogioDaManutencaoDoConjunto: NodeJS.Timeout | undefined;
-  /** A manutenção (conferência ou eliminação dos ociosos) em andamento: no máximo uma, e o `parar` a espera. */
+  /** A manutenção (conferência ou eliminação dos sujos) em andamento: no máximo uma, e o `parar` a espera. */
   #manutencaoDoConjuntoEmAndamento: Promise<void> | undefined;
   /** Se o conjunto já foi conferido com o docker; até lá, nenhum sandbox é alocado. */
   #conjuntoConferido = false;
@@ -113,7 +113,6 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
       relogio,
     );
     this.#configuracao = configuracao;
-    this.#relogio = relogio;
     this.#registrarErro = registrarErro;
   }
 
@@ -180,26 +179,26 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   }
 
   ligarManutencaoPeriodicaDoConjunto(): void {
-    // A manutenção nunca lança: a falha (até a de ler a Configuração) vai a `registrarErro`, e a do minuto seguinte roda.
     this.#relogioDaManutencaoDoConjunto = setInterval(() => {
-      try {
-        if (!this.#ehContainer || this.#manutencaoDoConjuntoEmAndamento) return;
-        // Depois dos ociosos, as credenciais: a renovação no host e a cópia do que mudou aos containers alocados.
-        const reconciliacaoOuEliminacaoDeOciosos = this.#conjuntoConferido
-          ? this.#sandboxes
-              .eliminarOciosos(this.#relogio.agora())
-              .catch(this.#registrarErro)
-              .then(() => this.#credenciais.manter(this.#sandboxes.containersAlocados(), this.#registrarErro))
-          : this.reconciliarNaSubida();
-        this.#manutencaoDoConjuntoEmAndamento = reconciliacaoOuEliminacaoDeOciosos.finally(() => {
-          this.#manutencaoDoConjuntoEmAndamento = undefined;
-        });
-      } catch (erro) {
-        this.#registrarErro(erro);
-      }
+      this.#manterOConjunto().catch(this.#registrarErro);
     }, INTERVALO_DA_MANUTENCAO_DO_CONJUNTO_MS);
-    // O relógio não segura o processo: quem o mantém vivo é o servidor; os testes que não param a gestão terminam.
     this.#relogioDaManutencaoDoConjunto.unref();
+  }
+
+  async #manterOConjunto(): Promise<void> {
+    if (!this.#ehContainer || this.#manutencaoDoConjuntoEmAndamento) return;
+    const manutencao = this.#conjuntoConferido ? this.#eliminarSujosEManterCredenciais() : this.reconciliarNaSubida();
+    this.#manutencaoDoConjuntoEmAndamento = manutencao.finally(() => {
+      this.#manutencaoDoConjuntoEmAndamento = undefined;
+    });
+    await this.#manutencaoDoConjuntoEmAndamento;
+  }
+
+  #eliminarSujosEManterCredenciais(): Promise<void> {
+    return this.#sandboxes
+      .eliminarParados()
+      .catch(this.#registrarErro)
+      .then(() => this.#credenciais.manter(this.#sandboxes.containersAlocados(), this.#registrarErro));
   }
 
   #comoAmbienteContainer({ id, container_id }: Pick<AmbienteGravado, "id" | "container_id">): AmbienteContainer {

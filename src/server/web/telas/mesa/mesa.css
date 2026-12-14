@@ -3,10 +3,9 @@
   --ceu-halo: #11131a;
   --ceu-borda: #15171b;
   --ceu-cintilar: #c4c7ce;
-  --ceu-estrela: #c9d0ff;
-  --ceu-brilho-da-estrela: rgb(124 140 255 / 0.75);
-  --ceu-rastro: #c4c7ce;
-  --ceu-linha-do-rastro: rgb(196 199 206 / 0.22);
+  --ceu-planeta: #c9d0ff;
+  --ceu-brilho-do-planeta: rgb(124 140 255 / 0.75);
+  --ceu-lua: #c4c7ce;
   --ceu-agente: rgb(124 140 255 / 0.45);
   --ceu-rotulo: #c4c7ce;
   --ceu-eixo: #6e727b;
@@ -21,10 +20,9 @@
   --ceu-halo: #ffffff;
   --ceu-borda: var(--borda);
   --ceu-cintilar: #9aa0ad;
-  --ceu-estrela: #4f5bd5;
-  --ceu-brilho-da-estrela: rgb(79 91 213 / 0.45);
-  --ceu-rastro: #656973;
-  --ceu-linha-do-rastro: rgb(60 64 72 / 0.25);
+  --ceu-planeta: #4f5bd5;
+  --ceu-brilho-do-planeta: rgb(79 91 213 / 0.45);
+  --ceu-lua: #656973;
   --ceu-agente: rgb(79 91 213 / 0.45);
   --ceu-rotulo: #3b3e45;
   --ceu-eixo: #656973;
@@ -100,10 +98,6 @@
 .eixo-entregues {
   fill: var(--ok-texto);
 }
-.linha-rastro {
-  stroke: var(--ceu-linha-do-rastro);
-  stroke-width: 1;
-}
 .linha-agente {
   stroke: var(--ceu-agente);
   stroke-width: 1;
@@ -123,8 +117,14 @@
   stroke-width: 1;
   stroke-opacity: 0.35;
 }
-.ponto-rastro {
-  fill: var(--ceu-rastro);
+.lua {
+  fill: var(--ceu-lua);
+}
+.lua-por-fazer {
+  fill: none;
+  stroke: var(--ceu-lua);
+  stroke-width: 1;
+  opacity: 0.8;
 }
 .ponto-entrega {
   fill: var(--ok);
@@ -142,7 +142,7 @@
 }
 .polo-etapa circle {
   stroke: var(--acento);
-  filter: drop-shadow(0 0 5px var(--ceu-brilho-da-estrela));
+  filter: drop-shadow(0 0 5px var(--ceu-brilho-do-planeta));
 }
 .polo-etapa text {
   fill: var(--link);
@@ -157,32 +157,36 @@
 .polo-voce.polo-ativo text {
   fill: var(--aguarda-texto);
 }
-.estrela {
+.planeta {
   cursor: pointer;
 }
-.estrela circle {
-  fill: var(--ceu-estrela);
-  filter: drop-shadow(0 0 5px var(--ceu-brilho-da-estrela));
+.planeta circle {
+  fill: var(--ceu-planeta);
+  filter: drop-shadow(0 0 5px var(--ceu-brilho-do-planeta));
 }
-.estrela text {
+.planeta text {
   font-size: 12px;
   fill: var(--ceu-rotulo);
+  paint-order: stroke;
+  stroke: var(--ceu-fundo);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
-.estrela:hover text,
-.estrela:focus-visible text {
+.planeta:hover text,
+.planeta:focus-visible text {
   fill: var(--texto);
   text-decoration: underline;
 }
-.estrela:focus-visible {
+.planeta:focus-visible {
   outline: none;
 }
-.estrela:focus-visible circle {
+.planeta:focus-visible circle {
   stroke: var(--texto);
   stroke-width: 2;
 }
-.estrela-aguarda circle {
+.planeta-aguarda circle {
   fill: var(--aguarda);
-  animation: estrela-pulsar 1.8s ease-in-out infinite;
+  animation: planeta-pulsar 1.8s ease-in-out infinite;
 }
 .mesa-agora {
   display: flex;
@@ -229,7 +233,7 @@
     opacity: 0.7;
   }
 }
-@keyframes estrela-pulsar {
+@keyframes planeta-pulsar {
   0%,
   100% {
     filter: drop-shadow(0 0 3px var(--aguarda));
@@ -240,7 +244,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ceu-fundo circle,
-  .estrela-aguarda circle {
+  .planeta-aguarda circle {
     animation: none;
   }
 }
