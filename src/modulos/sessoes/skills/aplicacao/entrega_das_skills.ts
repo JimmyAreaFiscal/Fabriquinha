@@ -3,26 +3,22 @@ import { join, relative, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import type { EtapaTicket } from "../../etapas/publico.ts";
 import {
-  lerAtribuicaoGravadaDaEtapa,
   lerSkillInstalada,
   listarVersoesDoConteudo,
   registrarSkillsDaExecucao,
 } from "../armazenamento/catalogo_de_skills.ts";
 import { extrairSkillDoGit } from "../infra/origem_git.ts";
 import { copiarSkillDaPasta } from "../infra/origem_pasta.ts";
-import { skillsAtribuidasNaEtapa } from "../nucleo/atribuicao_por_etapa.ts";
 import { ErroDeSkillInacessivel, lerCabecalhoDoSkillMd, type Skill } from "../nucleo/skill.ts";
 
-/** O que a entrega precisa: o banco do catálogo, a raiz do cache do Git, a execução e o projeto/etapa que decidem as skills. */
+/** O que a entrega precisa: o banco do catálogo, a raiz do cache do Git, a execução, a pasta dela e os nomes das skills. */
 interface PedidoDeEntregaDasSkills {
   banco: DatabaseSync;
   raizDoCacheDoGit: string;
   execucaoId: string;
   pastaDaExecucao: string;
-  projeto: string;
-  etapa: EtapaTicket;
+  nomes: readonly string[];
   pastaDasEmbutidas?: string;
 }
 
@@ -110,17 +106,15 @@ async function entregarUmaSkill(
 }
 
 /**
- * Resolve as skills da etapa no projeto (embutidas da etapa, padrão global e ajuste do projeto), lendo a origem de cada
- * uma agora: a cada execução, inclusive a retomada, pega o estado atual (branch na ponta, tag congelada, pasta como
- * está, última versão do conteúdo). Copia cada uma para `<pasta da execução>/skills/<nome>`, registra a versão exata
+ * Entrega as skills dos nomes pedidos, lendo a origem de cada uma agora: a cada execução, inclusive a retomada, pega o
+ * estado atual (branch na ponta, tag congelada, pasta como está, última versão do conteúdo). Copia cada uma para `<pasta da execução>/skills/<nome>`, registra a versão exata
  * (commit para Git; SHA-256 do que foi copiado para as demais) e devolve as pastas. Origem que falha lança
  * ErroDeSkillInacessivel e nada é registrado.
  */
 export async function entregarSkillsDaExecucao(pedido: PedidoDeEntregaDasSkills): Promise<SkillEntregue[]> {
-  const { banco, execucaoId, projeto, etapa } = pedido;
-  const nomesDasSkills = skillsAtribuidasNaEtapa(etapa, lerAtribuicaoGravadaDaEtapa(banco, etapa, projeto));
+  const { banco, execucaoId, nomes } = pedido;
   const entregas = [];
-  for (const nomeDaSkill of nomesDasSkills) entregas.push(await entregarUmaSkill(pedido, nomeDaSkill));
+  for (const nomeDaSkill of nomes) entregas.push(await entregarUmaSkill(pedido, nomeDaSkill));
   registrarSkillsDaExecucao(
     banco,
     execucaoId,

@@ -96,7 +96,6 @@ async function copiarSkillDoCommit(
  * instalação registrou para uma tag), usa esse commit mesmo que a tag tenha andado. Sem o caminho com `SKILL.md`, falha
  * com "SKILL.md não encontrado em <caminho>"; falha do Git sobe com a mensagem dele.
  */
-/** @testes a entrega de skills ao pi, ticket seguinte da rodada, ainda não a consome */
 export async function extrairSkillDoGit(
   raiz: string,
   origem: OrigemGitDaSkill,

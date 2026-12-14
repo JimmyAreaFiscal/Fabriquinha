@@ -133,9 +133,7 @@ CREATE TABLE faxina_demanda (
 
 const VERSAO_DAS_SKILLS_DE_PARTIDA = 79;
 
-const PASTA_DAS_SKILLS_DE_PARTIDA = fileURLToPath(
-  new URL("../../../modulos/ciclo_de_vida/skills/partida", import.meta.url),
-);
+const PASTA_DAS_SKILLS_DE_PARTIDA = fileURLToPath(new URL("../../../modulos/sessoes/skills/partida", import.meta.url));
 
 const PREFIXO_DAS_SKILLS_DE_METODO = "metodo-";
 

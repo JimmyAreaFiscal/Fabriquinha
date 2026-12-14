@@ -73,7 +73,7 @@ const reaberto = (instrucao: string) =>
   montarRetornoAoAgente(tentativaAnteriorEmMemoria(Endereco.doTicket("I-1", 1), { instrucao }));
 const metodoDa = (etapa: string) =>
   readFileSync(
-    new URL(`../../../skills/partida/metodo-${etapa.replaceAll("_", "-")}/SKILL.md`, import.meta.url),
+    new URL(`../../../../sessoes/skills/partida/metodo-${etapa.replaceAll("_", "-")}/SKILL.md`, import.meta.url),
     "utf8",
   );
 const montar = (

@@ -20,10 +20,9 @@ export const REGRAS_DO_CICLO_DE_VIDA: RegrasDoDominio = {
   dependeDe: ["sessoes", "repositorio", "ambiente"],
   subdominios: {
     etapas: [],
-    skills: ["etapas"],
     processo: ["etapas", "evidencias"],
     evidencias: ["etapas"],
-    conducao: ["processo", "evidencias", "etapas", "metricas_de_qualidade", "skills"],
+    conducao: ["processo", "evidencias", "etapas", "metricas_de_qualidade"],
     despacho: ["processo", "conducao", "etapas"],
     metricas_de_qualidade: ["etapas", "processo", "evidencias"],
     previsao: ["etapas", "processo", "despacho"],

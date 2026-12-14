@@ -9,10 +9,7 @@ import {
   fabricaDeBancosTemporarios,
   removerSkillsDeMetodoSemeadas,
 } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import type { EtapaTicket } from "../../etapas/publico.ts";
 import {
-  acrescentarAoPadraoGlobalDaEtapa,
-  ajustarSkillDaEtapaNoProjeto,
   criarSkillDeConteudo,
   instalarSkillDaPasta,
   instalarSkillDoGit,
@@ -20,7 +17,6 @@ import {
   listarSkillsDaExecucao,
   salvarConteudoDaSkill,
 } from "../armazenamento/catalogo_de_skills.ts";
-import { skillsEmbutidasDaEtapa } from "../nucleo/atribuicao_por_etapa.ts";
 import { ErroDeSkillInacessivel } from "../nucleo/skill.ts";
 import { entregarSkillsDaExecucao } from "./entrega_das_skills.ts";
 
@@ -79,15 +75,14 @@ function novoCenario() {
     );
   }
   const raizDoCacheDoGit = novaPasta("cache");
-  const entregar = async (execucaoId: string, projeto: string, etapa: EtapaTicket, pastaDasEmbutidas?: string) => {
+  const entregar = async (execucaoId: string, nomes: string[], pastaDasEmbutidas?: string) => {
     const pastaDaExecucao = novaPasta("execucao");
     const entregues = await entregarSkillsDaExecucao({
       banco,
       raizDoCacheDoGit,
       execucaoId,
       pastaDaExecucao,
-      projeto,
-      etapa,
+      nomes,
       pastaDasEmbutidas,
     });
     return { entregues, pastaDaExecucao };
@@ -105,11 +100,11 @@ test("embutida: copia a pasta da skill declarada na etapa e registra o SHA-256 d
   const { banco, entregar } = novoCenario();
   const doPacote = await lerSkillsEmbutidas();
 
-  const { entregues, pastaDaExecucao } = await entregar("E-1", "a", "planejar");
+  const { entregues, pastaDaExecucao } = await entregar("E-1", ["artefato-plano"]);
 
   assert.deepEqual(
     entregues.map(({ nome, caminho }) => ({ nome, caminho })),
-    skillsEmbutidasDaEtapa("planejar").map((nome) => ({ nome, caminho: join(pastaDaExecucao, "skills", nome) })),
+    [{ nome: "artefato-plano", caminho: join(pastaDaExecucao, "skills", "artefato-plano") }],
   );
   const plano = doPacote.find(({ nome }) => nome === "artefato-plano");
   assert.ok(plano);
@@ -120,7 +115,7 @@ test("embutida: copia a pasta da skill declarada na etapa e registra o SHA-256 d
     origem: "embutida",
     versao: plano.sha256,
   });
-  assert.deepEqual((await entregar("E-2", "a", "implementar")).entregues, []);
+  assert.deepEqual((await entregar("E-2", [])).entregues, []);
   assert.deepEqual(listarSkillsDaExecucao(banco, "E-2"), []);
 });
 
@@ -140,11 +135,10 @@ test("git de branch: cada execução pega a ponta atual, e a execução anterior
     },
     [],
   );
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
 
-  const primeira = await entregar("E-1", "a", "implementar");
+  const primeira = await entregar("E-1", ["revisao-sql"]);
   const segundo = commitar(repo, { "skills/revisao-sql/SKILL.md": skillMd("revisao-sql", "v2") });
-  const segunda = await entregar("E-2", "a", "implementar");
+  const segunda = await entregar("E-2", ["revisao-sql"]);
 
   assert.deepEqual(versaoRegistrada(banco, "E-1", "revisao-sql"), {
     nome: "revisao-sql",
@@ -171,11 +165,10 @@ test("git de tag: o commit congelado na instalação continua mesmo que a tag e 
     { nome: "revisao-sql", origem: { tipo: "git", url: repo, ref: "v1", caminho: "s" }, commitCongelado: congelado },
     [],
   );
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
   commitar(repo, { "s/SKILL.md": skillMd("revisao-sql", "v2") });
   git(repo, "tag", "-f", "v1");
 
-  const { entregues } = await entregar("E-1", "a", "implementar");
+  const { entregues } = await entregar("E-1", ["revisao-sql"]);
 
   assert.equal(versaoRegistrada(banco, "E-1", "revisao-sql")?.versao, congelado);
   assert.match(readFileSync(join(entregues[0]?.caminho ?? "", "SKILL.md"), "utf8"), /v1/);
@@ -186,11 +179,10 @@ test("pasta: cada execução registra o SHA-256 atual da pasta, e a edição che
   const pasta = novaPasta("estilo");
   writeFileSync(join(pasta, "SKILL.md"), skillMd("estilo-da-casa", "antes"));
   instalarSkillDaPasta(banco, { nome: "estilo-da-casa", origem: { tipo: "pasta", caminho: pasta } }, []);
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "estilo-da-casa");
 
-  await entregar("E-1", "a", "implementar");
+  await entregar("E-1", ["estilo-da-casa"]);
   writeFileSync(join(pasta, "SKILL.md"), skillMd("estilo-da-casa", "depois"));
-  const { entregues } = await entregar("E-2", "a", "implementar");
+  const { entregues } = await entregar("E-2", ["estilo-da-casa"]);
 
   const antes = versaoRegistrada(banco, "E-1", "estilo-da-casa");
   const depois = versaoRegistrada(banco, "E-2", "estilo-da-casa");
@@ -205,9 +197,8 @@ test("conteúdo: entrega a última versão salva e registra o SHA-256 dela", asy
   const { banco, entregar } = novoCenario();
   criarSkillDeConteudo(banco, skillMd("checklist-pr", "um"), [], INSTANTE_DA_VERSAO);
   const dois = salvarConteudoDaSkill(banco, "checklist-pr", skillMd("checklist-pr", "dois"), INSTANTE_DA_VERSAO);
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "checklist-pr");
 
-  const { entregues } = await entregar("E-1", "a", "implementar");
+  const { entregues } = await entregar("E-1", ["checklist-pr"]);
 
   assert.deepEqual(versaoRegistrada(banco, "E-1", "checklist-pr"), {
     nome: "checklist-pr",
@@ -218,54 +209,35 @@ test("conteúdo: entrega a última versão salva e registra o SHA-256 dela", asy
   assert.equal(readFileSync(join(entregues[0]?.caminho ?? "", "SKILL.md"), "utf8"), skillMd("checklist-pr", "dois"));
 });
 
-test("atribuição: o projeto que retira e acrescenta recebe o seu conjunto, e o outro segue o padrão global", async () => {
+test("entrega só as skills dos nomes pedidos, na ordem pedida", async () => {
   const { banco, entregar } = novoCenario();
   criarSkillDeConteudo(banco, skillMd("revisao-sql"), [], INSTANTE_DA_VERSAO);
   criarSkillDeConteudo(banco, skillMd("estilo-da-casa"), [], INSTANTE_DA_VERSAO);
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
-  ajustarSkillDaEtapaNoProjeto(banco, { projeto: "a", etapa: "implementar", nome: "revisao-sql", acao: "retira" });
-  ajustarSkillDaEtapaNoProjeto(banco, {
-    projeto: "a",
-    etapa: "implementar",
-    nome: "estilo-da-casa",
-    acao: "acrescenta",
-  });
 
-  const deA = await entregar("E-1", "a", "implementar");
-  const deB = await entregar("E-2", "b", "implementar");
+  const { entregues, pastaDaExecucao } = await entregar("E-1", ["estilo-da-casa"]);
 
   assert.deepEqual(
-    deA.entregues.map(({ nome }) => nome),
+    entregues.map(({ nome }) => nome),
     ["estilo-da-casa"],
-  );
-  assert.deepEqual(
-    deB.entregues.map(({ nome }) => nome),
-    ["revisao-sql"],
   );
   assert.deepEqual(
     listarSkillsDaExecucao(banco, "E-1").map(({ nome }) => nome),
     ["estilo-da-casa"],
   );
-  assert.deepEqual(
-    listarSkillsDaExecucao(banco, "E-2").map(({ nome }) => nome),
-    ["revisao-sql"],
-  );
-  assert.ok(!existsSync(join(deA.pastaDaExecucao, "skills", "revisao-sql")));
+  assert.ok(!existsSync(join(pastaDaExecucao, "skills", "revisao-sql")));
 });
 
 test("git inacessível: lança ErroDeSkillInacessivel com o nome e a URL, e não registra nenhuma skill da execução", async () => {
   const { banco, entregar } = novoCenario();
   criarSkillDeConteudo(banco, skillMd("checklist-pr"), [], INSTANTE_DA_VERSAO);
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "checklist-pr");
   const url = join(base, "repositorio-que-nao-existe");
   instalarSkillDoGit(
     banco,
     { nome: "revisao-sql", origem: { tipo: "git", url, ref: "main", caminho: "s" }, commitCongelado: null },
     [],
   );
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "revisao-sql");
 
-  await assert.rejects(entregar("E-1", "a", "implementar"), (erro: unknown) => {
+  await assert.rejects(entregar("E-1", ["checklist-pr", "revisao-sql"]), (erro: unknown) => {
     assert.ok(erro instanceof ErroDeSkillInacessivel);
     assert.match(erro.message, new RegExp(`^skill revisao-sql inacessível \\(${escaparParaRegExp(url)}\\): .+`));
     return true;
@@ -278,16 +250,15 @@ test("pasta removida ou com SKILL.md de outro name: lança ErroDeSkillInacessive
   const pasta = novaPasta("estilo");
   writeFileSync(join(pasta, "SKILL.md"), skillMd("estilo-da-casa"));
   instalarSkillDaPasta(banco, { nome: "estilo-da-casa", origem: { tipo: "pasta", caminho: pasta } }, []);
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "estilo-da-casa");
 
   writeFileSync(join(pasta, "SKILL.md"), skillMd("outro-nome"));
-  await assert.rejects(entregar("E-1", "a", "implementar"), {
+  await assert.rejects(entregar("E-1", ["estilo-da-casa"]), {
     name: "ErroDeSkillInacessivel",
     message: `skill estilo-da-casa inacessível (${pasta}): SKILL.md com name outro-nome, mas a skill é estilo-da-casa`,
   });
 
   rmSync(pasta, { recursive: true });
-  await assert.rejects(entregar("E-2", "a", "implementar"), {
+  await assert.rejects(entregar("E-2", ["estilo-da-casa"]), {
     name: "ErroDeSkillInacessivel",
     message: `skill estilo-da-casa inacessível (${pasta}): pasta não encontrada: ${pasta}`,
   });
@@ -300,19 +271,18 @@ test("embutida ausente da pasta das embutidas e conteúdo sem versão salva: lan
   mkdirSync(join(pastaDasEmbutidas, "artefato-plano"));
   writeFileSync(join(pastaDasEmbutidas, "artefato-plano", "SKILL.md"), skillMd("artefato-plano"));
 
-  const { entregues } = await entregar("E-1", "a", "planejar", pastaDasEmbutidas);
+  const { entregues } = await entregar("E-1", ["artefato-plano"], pastaDasEmbutidas);
   assert.deepEqual(
     entregues.map(({ nome }) => nome),
     ["artefato-plano"],
   );
-  await assert.rejects(entregar("E-2", "a", "planejar", novaPasta("embutidas-vazia")), {
+  await assert.rejects(entregar("E-2", ["artefato-plano"], novaPasta("embutidas-vazia")), {
     name: "ErroDeSkillInacessivel",
     message: /^skill artefato-plano inacessível \(embutida\): pasta não encontrada/,
   });
 
   banco.exec("INSERT INTO skill (nome, origem) VALUES ('sem-versao', 'conteudo')");
-  acrescentarAoPadraoGlobalDaEtapa(banco, "implementar", "sem-versao");
-  await assert.rejects(entregar("E-3", "a", "implementar"), {
+  await assert.rejects(entregar("E-3", ["sem-versao"]), {
     message: "skill sem-versao inacessível (conteúdo salvo): nenhuma versão do conteúdo foi salva",
   });
 });
@@ -326,9 +296,8 @@ test("nome de skill com travessia de caminho: não apaga nem grava nada fora da 
   writeFileSync(join(pastaDeFora, "SKILL.md"), skillMd("estilo-da-casa"));
   const nomeMalicioso = `../../../../${alvo.slice(1)}`;
   banco.prepare("INSERT INTO skill (nome, origem, caminho) VALUES (?, 'pasta', ?)").run(nomeMalicioso, pastaDeFora);
-  banco.prepare("INSERT INTO skill_padrao_etapa (etapa, skill_nome) VALUES ('implementar', ?)").run(nomeMalicioso);
 
-  await assert.rejects(entregar("E-1", "a", "implementar"), {
+  await assert.rejects(entregar("E-1", [nomeMalicioso]), {
     name: "ErroDeSkillInacessivel",
     message: new RegExp(`nome de skill inválido: ${escaparParaRegExp(nomeMalicioso)}`),
   });
