@@ -176,6 +176,7 @@ test("duas execuções na mesma sessão: cada seção traz só as chamadas da ja
   assert.deepEqual(entradasDaJanelaDaExecucao(entradas, semFim), entradas.slice(2));
   assert.deepEqual(entradasDaJanelaDaExecucao(entradas, terceira), []);
   assert.deepEqual(entradasDaJanelaDaExecucao([{ message: {} }], primeira), []);
+  assert.deepEqual(entradasDaJanelaDaExecucao([null, ...entradas], primeira), entradas.slice(0, 2));
 
   const texto = montarDemandaParaAMemoria(
     {
