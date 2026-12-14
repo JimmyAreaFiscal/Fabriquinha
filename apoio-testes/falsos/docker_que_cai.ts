@@ -13,6 +13,10 @@ export interface DockerQueCai {
   parar: () => void;
   /** O docker volta a responder; os containers continuam como estavam. */
   religar: () => void;
+  /** Todo `docker rm` falha com "remoção negada" e código 1 até `religarRemocao`; os outros comandos seguem. */
+  falharRemocao: () => void;
+  /** O `docker rm` volta a remover. */
+  religarRemocao: () => void;
   /** Deixa a listagem do conjunto mostrar o container `containerId`. */
   incluir: (containerId: string) => void;
   /** Devolve o PATH de antes da instalação. */
@@ -26,6 +30,13 @@ if [ -e "$pasta_do_estado/parado" ]; then
   exit 1
 fi
 case "$1 $*" in
+  "rm "*)
+    if [ -e "$pasta_do_estado/remocao_negada" ]; then
+      echo "Error response from daemon: remoção negada" >&2
+      exit 1
+    fi
+    exec "__DOCKER_DE_VERDADE__" "$@"
+    ;;
   "ps "*label=fabriquinha.ambiente*)
     saida=$("__DOCKER_DE_VERDADE__" "$@") || exit $?
     printf '%s\n' "$saida" | while IFS= read -r linha; do
@@ -56,6 +67,12 @@ export function instalarDockerQueCai(dir: string): DockerQueCai {
     },
     religar: () => {
       rmSync(join(dir, "parado"), { force: true });
+    },
+    falharRemocao: () => {
+      writeFileSync(join(dir, "remocao_negada"), "");
+    },
+    religarRemocao: () => {
+      rmSync(join(dir, "remocao_negada"), { force: true });
     },
     incluir: (containerId) => {
       appendFileSync(join(dir, "incluidos"), `${containerId}\n`);

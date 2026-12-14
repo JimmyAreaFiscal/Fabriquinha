@@ -1,8 +1,8 @@
 /**
  * O conjunto compartilhado de sandboxes em container (CONCEITOS.md §7 e §13): aloca um container a cada ocupante
- * (exclusivo enquanto ele o usa), limpa e devolve ao conjunto quando ele acaba e, no conjunto variável, elimina os que
- * ficam ociosos até o mínimo; o fixo os mantém. Na capacidade, um parado cede a vaga ao novo e, sem parado, o ocupante
- * espera numa fila por ordem de chegada até um sandbox ser liberado (MELHORIAS §8, regra 4).
+ * (exclusivo enquanto ele o usa) e o elimina quando ele acaba: nenhum container é reaproveitado, o próximo ocupante
+ * recebe um novo. Na capacidade, o ocupante espera numa fila por ordem de chegada até um sandbox ser liberado
+ * (MELHORIAS §8, regra 4).
  * O banco diz quem é de quem; o `GeradorDeAmbientes` é o único que cria e elimina os containers. A alocação devolvida é a
  * referência que a Execução usa para rodar comandos no container.
  */
@@ -12,11 +12,9 @@ import {
 } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import {
   type AmbienteGravado,
-  alocarAmbienteLivreDaImagem,
   buscarAmbienteAlocadoPara,
   eliminarAmbiente,
   inserirAmbienteAlocado,
@@ -27,13 +25,6 @@ import {
 import type { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 import type { Copias, GeradorDeAmbientes, Montagens, Recursos } from "../infra/gerador_de_ambientes.ts";
 import { recolherParaOEspaco } from "../infra/pastas_do_ambiente.ts";
-
-const MS_POR_MINUTO = 60_000;
-
-/** O parado (livre ou sujo) que sai primeiro: o sujo, que nunca é reusado, e depois o liberado há mais tempo. */
-const primeiroOSujoDepoisOMaisAntigo = (a: AmbienteGravado, b: AmbienteGravado): number =>
-  Number(a.estado !== "sujo") - Number(b.estado !== "sujo") ||
-  String(a.liberado_em).localeCompare(String(b.liberado_em));
 
 /** O que `#alocarSeHouverVaga` devolve quando o ocupante deve esperar na fila. */
 const SEM_VAGA = Symbol("sem_vaga");
@@ -57,8 +48,6 @@ function tirarDoSono(espera: EsperaDormindo): EsperaDormindo["sono"] {
 
 const estaDormindo = (espera: EsperaPorVaga): espera is EsperaDormindo => espera.sono !== undefined;
 
-const estaParado = ({ estado, liberado_em }: AmbienteGravado): boolean => estado !== "alocado" && liberado_em !== null;
-
 /**
  * O que o conjunto precisa saber do serviço para montar o `AmbienteContainer`: a raiz da Fabriquinha, a porta da API do
  * agente, o home do usuário, de onde o container copia o `.claude` e o `.codex`, e o que o harness leva ao container: o
@@ -70,8 +59,7 @@ export interface ServicoDoConjunto {
   home_do_usuario: string;
   pacote_do_harness: string;
   /**
-   * Perguntada a cada entrega de um sandbox livre (a identidade dela confere com a do container) e na criação: o host sem o
-   * harness instalado roda no host_local. Na liberação, a falha ao perguntar mantém a liberação de hoje.
+   * Perguntada na criação de cada container: o host sem o harness instalado roda no host_local.
    */
   instalacao_do_harness: () => InstalacaoDoHarness;
   dir_do_harness_do_auditor: string;
@@ -87,7 +75,7 @@ export interface OcupanteDoAmbiente {
    * onde recolhe as pastas de processo na liberação; quem pede escolhe o formato.
    */
   dono: string;
-  /** A pasta das worktrees do projeto: o container volta ao conjunto e serve a outro trabalho do projeto, então monta a pasta do projeto, não a de um trabalho só. */
+  /** A pasta das worktrees do projeto: o container serve a todos os trabalhos do ocupante no projeto, então monta a pasta do projeto, não a de um trabalho só. */
   pasta_das_worktrees_do_projeto: string;
 }
 
@@ -170,11 +158,10 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * Dá ao ocupante um livre da mesma imagem ou, sem nenhum, um container novo; o que já tem um recebe o mesmo. Na
-   * capacidade, o novo toma a vaga de um parado e, sem parado, espera na fila: cada liberação de vaga acorda o primeiro,
-   * que refaz a alocação, e quem chega com a fila não vazia entra atrás. `rejeitarEsperas` encerra a espera com erro. O
-   * container que parou, ou que foi religado fora da Fabriquinha e perdeu as regras de rede, nunca é entregue: é
-   * eliminado e o ocupante recebe outro.
+   * Dá ao ocupante um container novo; o que já tem um recebe o mesmo. Na capacidade, espera na fila: cada liberação de
+   * vaga acorda o primeiro, que refaz a alocação, e quem chega com a fila não vazia entra atrás. `rejeitarEsperas`
+   * encerra a espera com erro. O container que parou, ou que foi religado fora da Fabriquinha e perdeu as regras de
+   * rede, nunca é entregue: é eliminado e o ocupante recebe outro.
    */
   alocar(ocupante: OcupanteDoAmbiente, projeto: Required<ProjetoDoAmbiente>): Promise<AmbienteGravado> {
     return this.#enfileirarNoDono(ocupante.dono, () => this.#alocarEsperandoVaga(ocupante, projeto));
@@ -282,15 +269,6 @@ export class ConjuntoDeSandboxes {
     }
     if (!naFila && this.#filaDeEsperaPorVaga.length > 0 && this.#configuracao().capacidade_do_conjunto !== null)
       return SEM_VAGA;
-    const pegarLivre = () => alocarAmbienteLivreDaImagem(this.#banco, imagem, alocadoPara);
-    for (let livre = pegarLivre(); livre; livre = pegarLivre()) {
-      if (livre.instalacao_do_harness !== identidadeDaInstalacao) {
-        await this.#eliminarPerdido(livre);
-        continue;
-      }
-      if (await this.#gerador.regrasDeRedeIntactas(livre)) return livre;
-      await this.#eliminarPerdido(livre);
-    }
     const montagens: Montagens = {
       pastaDasWorktreesDoProjeto: pasta_das_worktrees_do_projeto,
       raiz_git: projeto.raiz_git,
@@ -299,12 +277,10 @@ export class ConjuntoDeSandboxes {
       harness: instalacaoDoHarness,
     };
     const copias: Copias = { dir_do_pi: servico.dir_do_harness_do_auditor, home_do_usuario: servico.home_do_usuario };
-    const paradoQueCedeAVaga = this.#reservarVagaNoConjunto();
-    if (paradoQueCedeAVaga === SEM_VAGA) return SEM_VAGA;
+    if (!this.#reservarVagaNoConjunto()) return SEM_VAGA;
     let slot: number | undefined;
     let criou = false;
     try {
-      if (paradoQueCedeAVaga) await this.#eliminarContainerReservado(paradoQueCedeAVaga);
       const slotsTomadosNoDocker = await this.#gerador.listarSlotsTomadosNoDocker();
       slot = this.#reservarMenorSlotLivre(slotsTomadosNoDocker);
       const alocado = await this.#criarAlocado(
@@ -326,21 +302,15 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * Reserva a vaga do container que o `alocar` vai criar, ainda no trecho síncrono: abaixo da capacidade (ou sem ela),
-   * só conta a criação; na capacidade, reserva para eliminar o parado que cede a vaga e o devolve; sem parado, devolve
-   * `SEM_VAGA`.
+   * Reserva a vaga do container que o `alocar` vai criar, ainda no trecho síncrono: só conta a criação e devolve
+   * `true`; na capacidade, devolve `false` e o ocupante espera.
    */
-  #reservarVagaNoConjunto(): AmbienteGravado | typeof SEM_VAGA | undefined {
+  #reservarVagaNoConjunto(): boolean {
     const capacidade = this.#configuracao().capacidade_do_conjunto;
-    const vivos = listarAmbientes(this.#banco);
-    let paradoQueCedeAVaga: AmbienteGravado | undefined;
-    if (capacidade !== null && vivos.length + this.#criacoesEmAndamento >= capacidade) {
-      const [primeiroParado] = vivos.filter(estaParado).sort(primeiroOSujoDepoisOMaisAntigo);
-      paradoQueCedeAVaga = primeiroParado && reservarAmbienteParaEliminar(this.#banco, primeiroParado.id);
-      if (!paradoQueCedeAVaga) return SEM_VAGA;
-    }
+    if (capacidade !== null && listarAmbientes(this.#banco).length + this.#criacoesEmAndamento >= capacidade)
+      return false;
     this.#criacoesEmAndamento++;
-    return paradoQueCedeAVaga;
+    return true;
   }
 
   /**
@@ -360,13 +330,13 @@ export class ConjuntoDeSandboxes {
     return slot;
   }
 
-  /** Limpa o container `id` alocado e o devolve ao conjunto: `livre` se a limpeza deu certo, `sujo` se não. O que não está alocado fica como está. */
+  /** Libera o container `id` alocado: recolhe o que o ocupante pôs nele e o elimina; `sujo` se a eliminação falha. O que não está alocado fica como está. */
   async limpar(id: string): Promise<void> {
     const alocado = this.#buscarAlocado(id);
     if (!alocado) return;
     await this.#enfileirarNoDono(String(alocado.alocado_para), async () => {
       const aindaAlocado = this.#buscarAlocado(id);
-      if (aindaAlocado) await this.#limparEDevolver(aindaAlocado);
+      if (aindaAlocado) await this.#recolherEEliminar(aindaAlocado);
     });
   }
 
@@ -374,31 +344,14 @@ export class ConjuntoDeSandboxes {
     return listarAmbientes(this.#banco).find((candidato) => candidato.id === id && candidato.estado === "alocado");
   }
 
-  /** Se a instalação do harness do host já não é a do container; a falha ao lê-la mantém a liberação de hoje. */
-  #instalacaoDoHarnessMudou(ambiente: AmbienteGravado): boolean {
-    try {
-      const identidadeAtual = identidadeDaInstalacaoDoHarness(this.#servico.instalacao_do_harness());
-      return ambiente.instalacao_do_harness !== identidadeAtual;
-    } catch {
-      return false;
-    }
-  }
-
-  async #limparEDevolver(ambiente: AmbienteGravado): Promise<void> {
-    let estadoDepoisDaLiberacao: "livre" | "sujo" = "livre";
+  async #recolherEEliminar(ambiente: AmbienteGravado): Promise<void> {
     try {
       recolherParaOEspaco(this.#servico.raiz, ambiente.id, String(ambiente.alocado_para));
-      if (this.#instalacaoDoHarnessMudou(ambiente)) {
-        eliminarAmbiente(this.#banco, ambiente.id);
-        await this.#gerador.eliminar(ambiente).catch(() => undefined);
-        this.#acordarOPrimeiroDaFila();
-        return;
-      }
-      await this.#gerador.limpar(ambiente);
+      await this.#gerador.eliminar(ambiente);
+      eliminarAmbiente(this.#banco, ambiente.id);
     } catch {
-      estadoDepoisDaLiberacao = "sujo";
+      liberarAmbiente(this.#banco, ambiente.id, "sujo", this.#relogio.agora());
     }
-    liberarAmbiente(this.#banco, ambiente.id, estadoDepoisDaLiberacao, this.#relogio.agora());
     this.#acordarOPrimeiroDaFila();
   }
 
@@ -411,24 +364,20 @@ export class ConjuntoDeSandboxes {
     throw new ErroDeRegra(`o ambiente ${id} está alocado a ${String(ambiente.alocado_para)}`, "espere o Espaço acabar");
   }
 
-  /**
-   * No conjunto variável, elimina os `livre` e `sujo` parados há mais de `ociosidade_para_eliminar_min`, sem deixar o
-   * conjunto abaixo do mínimo: o sujo sai primeiro, depois o mais antigo. O fixo mantém os que criou.
-   */
-  async eliminarOciosos(agora: Instante): Promise<void> {
-    const { conjunto, ociosidade_para_eliminar_min, minimo_do_conjunto } = this.#configuracao();
-    if (conjunto === "fixo") return;
-    const limiteMs = ociosidade_para_eliminar_min * MS_POR_MINUTO;
-    const vivos = listarAmbientes(this.#banco);
-    const reservados = vivos
-      .filter(
-        (ambiente) => estaParado(ambiente) && Date.parse(agora) - Date.parse(String(ambiente.liberado_em)) >= limiteMs,
-      )
-      .sort(primeiroOSujoDepoisOMaisAntigo)
-      .slice(0, Math.max(0, vivos.length - minimo_do_conjunto))
-      .map(({ id }) => reservarAmbienteParaEliminar(this.#banco, id))
-      .filter((reservado) => reservado !== undefined);
-    for (const reservado of reservados) await this.#eliminarContainerReservadoEAcordar(reservado);
+  /** Tenta eliminar de novo os containers que não estão alocados (`sujo`, que a liberação não conseguiu eliminar): o que falha continua `sujo` para o ciclo seguinte. */
+  async eliminarParados(): Promise<void> {
+    const parados = listarAmbientes(this.#banco).filter(({ estado }) => estado !== "alocado");
+    await Promise.all(parados.map((parado) => this.#eliminarParado(parado)));
+  }
+
+  async #eliminarParado(parado: AmbienteGravado): Promise<void> {
+    try {
+      await this.#gerador.eliminar(parado);
+      eliminarAmbiente(this.#banco, parado.id);
+      this.#acordarOPrimeiroDaFila();
+    } catch {
+      return;
+    }
   }
 
   /**
@@ -438,7 +387,7 @@ export class ConjuntoDeSandboxes {
    * sumiu (inclusive o antigo, que a listagem não vê) vira `eliminado`. O que parou está perdido (religado, ficaria sem
    * as regras de rede) e o sem slot (de antes do slot existir) também: as sessões e execuções do ocupante vão para o
    * Espaço e o container é eliminado. Todo container ainda `alocado` e rodando era de um ocupante da instância anterior,
-   * cujo processo morreu com o reinício: é limpo e volta `livre` (`sujo` se a limpeza falhar).
+   * cujo processo morreu com o reinício: é recolhido e eliminado (`sujo` se a eliminação falhar).
    * ponytail: um `alocar` que chegue durante esta espera pode ter o container recém-alocado limpo; a subida é curta e o
    * agendador só liga depois dela.
    */
@@ -456,7 +405,7 @@ export class ConjuntoDeSandboxes {
       if (!containersDoDocker.has(ambiente.container_id)) eliminarAmbiente(this.#banco, ambiente.id);
       else if (containersParados.has(ambiente.container_id) || ambiente.slot === null)
         await this.#eliminarPerdido(ambiente);
-      else if (ambiente.estado === "alocado") await this.#limparEDevolver(ambiente);
+      else if (ambiente.estado === "alocado") await this.#recolherEEliminar(ambiente);
     }
   }
 
@@ -504,14 +453,10 @@ export class ConjuntoDeSandboxes {
     }
   }
 
-  async #eliminarContainerReservado(reservado: AmbienteGravado): Promise<void> {
-    await this.#gerador.eliminar(reservado);
-  }
-
   /** Elimina o container reservado e, acabado o `rm`, acorda o primeiro da fila: a vaga que ele deixa é de quem espera. */
   async #eliminarContainerReservadoEAcordar(reservado: AmbienteGravado): Promise<void> {
     try {
-      await this.#eliminarContainerReservado(reservado);
+      await this.#gerador.eliminar(reservado);
     } finally {
       this.#acordarOPrimeiroDaFila();
     }
