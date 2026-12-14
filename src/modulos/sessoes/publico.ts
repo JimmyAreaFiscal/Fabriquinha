@@ -53,6 +53,7 @@ export {
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
 } from "./memoria/publico.ts";
+export { exigirNomesDeFerramentasPreenchidos } from "./tools/publico.ts";
 export { ConfiguracaoDoModelo, Effort, Modelo } from "./modelos/publico.ts";
 export {
   AlteracaoDaPersona,

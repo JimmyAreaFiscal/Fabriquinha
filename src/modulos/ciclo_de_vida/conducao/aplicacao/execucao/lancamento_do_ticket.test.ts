@@ -24,7 +24,7 @@ const base = {
 };
 /** A linha de comando que o adapter pi monta do lançamento do ticket. */
 const argumentosDoAgenteDoTicket = (entrada: Parameters<typeof lancamentoDoTicket>[0]): string[] =>
-  new HarnessPi().argumentosDoLancamento(lancamentoDoTicket(entrada));
+  new HarnessPi().argumentosDoLancamento(lancamentoDoTicket(entrada), { caminhoNoAmbiente: (caminho) => caminho });
 const ticket = (campos: Partial<TicketDemanda> = {}) =>
   ({ etapa: "implementar", ...campos }) as unknown as TicketDemanda;
 const daEtapa = {
@@ -43,7 +43,7 @@ test("o lançamento é do ticket, com a sessão, a pasta e o repositório de ond
 });
 
 test("o pi roda sem a descoberta de skills e só com as entregues, uma por --skill (CA-21)", () => {
-  const skills = ["/r/execucoes/E-1/skills/revisao-sql", "/r/execucoes/E-1/skills/artefato-plano"];
+  const skills = ["revisao-sql", "artefato-plano"];
   const args = argumentosDoAgenteDoTicket({
     ...base,
     skills,
@@ -51,7 +51,10 @@ test("o pi roda sem a descoberta de skills e só com as entregues, uma por --ski
     etapasDoProjeto: [],
   });
   assert.ok(args.includes("--no-skills"));
-  assert.deepEqual(flags(args, "--skill"), skills);
+  assert.deepEqual(
+    flags(args, "--skill"),
+    skills.map((nome) => `/r/execucoes/E-1/skills/${nome}`),
+  );
 });
 
 test("as ferramentas vão ao pi por etapa, sem SubagentWorkflow nem steer_subagent (CA-1, CA-2)", () => {

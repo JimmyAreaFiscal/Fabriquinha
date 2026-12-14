@@ -458,28 +458,32 @@ test("a sessão que já nasceu solta em sessoes/ (antes da pasta própria) conti
   assert.equal(harness.pastaDaSessao(raiz, "s-9"), join(raiz, "sessoes", "s-9"));
 });
 
-test("lançamento do ticket: --no-skills e um --skill por caminho entregue (CA-21) e a confiança do trust.json do pi do Auditor", () => {
+test("lançamento do ticket: --no-skills e um --skill por pasta das skills entregues (CA-1, CA-21) e a confiança do trust.json do pi do Auditor", () => {
   const agente = join(base, "agente-da-confianca");
   mkdirSync(agente);
   writeFileSync(join(agente, "trust.json"), JSON.stringify({ [base]: true }));
   const anterior = process.env.PI_CODING_AGENT_DIR;
   process.env.PI_CODING_AGENT_DIR = agente;
   try {
-    const args = harness.argumentosDoLancamento({
-      tipo: "ticket",
-      raiz: RAIZ_DO_PI,
-      sessao: "s-1",
-      dir: join(RAIZ_DO_PI, "execucoes", "E-1"),
-      skills: ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
-      ferramentas: FERRAMENTAS_DA_ETAPA,
-      modelo: undefined,
-      modo: "autonomo",
-      repositorio: base,
-    });
+    const dir = join(RAIZ_DO_PI, "execucoes", "E-1");
+    const args = harness.argumentosDoLancamento(
+      {
+        tipo: "ticket",
+        raiz: RAIZ_DO_PI,
+        sessao: "s-1",
+        dir,
+        skills: ["artefato-plano", "revisao-sql"],
+        ferramentas: FERRAMENTAS_DA_ETAPA,
+        modelo: undefined,
+        modo: "autonomo",
+        repositorio: base,
+      },
+      { caminhoNoAmbiente: (caminho) => `/no-ambiente${caminho}` },
+    );
     assert.ok(args.includes("--no-skills"));
     assert.deepEqual(
       args.flatMap((a, i) => (args[i - 1] === "--skill" ? [a] : [])),
-      ["/e/skills/artefato-plano", "/e/skills/revisao-sql"],
+      [`/no-ambiente${dir}/skills/artefato-plano`, `/no-ambiente${dir}/skills/revisao-sql`],
     );
     assert.ok(args.includes("--approve"));
     assert.deepEqual(
