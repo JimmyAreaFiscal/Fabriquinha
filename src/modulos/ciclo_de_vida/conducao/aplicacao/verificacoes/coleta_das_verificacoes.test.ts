@@ -7,16 +7,16 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { Projeto } from "../../../demandas/publico.ts";
+import { AmbienteHostLocal } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { Projeto } from "../../../../demandas/publico.ts";
 import { coletarVerificacoes } from "./coleta_das_verificacoes.ts";
-import { exigirGitNoAmbiente } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
+import { exigirGitNoAmbiente } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import {
   comandoQueEscreveArquivo,
   comandoQueExecutaScriptEmNode,
   comandoQueSaiComCodigo,
-} from "../../../comandos_de_shell_para_teste.ts";
+} from "../../../../comandos_de_shell_para_teste.ts";
 
 /** A coleta com o git da worktree no Ambiente, como a condução o entrega. */
 const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGitDoEspaco">) =>

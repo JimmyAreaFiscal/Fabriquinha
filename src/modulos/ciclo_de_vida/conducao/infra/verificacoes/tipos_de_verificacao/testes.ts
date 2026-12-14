@@ -1,5 +1,5 @@
 import { join, matchesGlob } from "node:path";
-import type { ProjetoAVerificar } from "../../nucleo/projeto_a_verificar.ts";
+import type { ProjetoAVerificar } from "../../../nucleo/verificacoes/projeto_a_verificar.ts";
 import { VerificacaoE2E } from "./e2e.ts";
 import {
   aprovacao,

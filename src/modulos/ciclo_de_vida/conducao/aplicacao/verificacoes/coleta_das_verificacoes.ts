@@ -1,10 +1,14 @@
-import type { Ambiente } from "../../../ambiente/publico.ts";
-import type { ProjetoAVerificar } from "../nucleo/projeto_a_verificar.ts";
-import { VerificacaoDeFitness } from "../infra/tipos_de_verificacao/fitness.ts";
-import { arquivosAlterados, type OpcoesSonar, VerificacaoSonar } from "../infra/tipos_de_verificacao/sonar.ts";
-import { VerificacaoDeTestes } from "../infra/tipos_de_verificacao/testes.ts";
-import { montarVerificacoesDaEtapa, type RegistroDaVerificacao } from "../infra/verificacao.ts";
-import type { EtapaTicket } from "../../etapas/publico.ts";
+import type { Ambiente } from "../../../../ambiente/publico.ts";
+import type { ProjetoAVerificar } from "../../nucleo/verificacoes/projeto_a_verificar.ts";
+import { VerificacaoDeFitness } from "../../infra/verificacoes/tipos_de_verificacao/fitness.ts";
+import {
+  arquivosAlterados,
+  type OpcoesSonar,
+  VerificacaoSonar,
+} from "../../infra/verificacoes/tipos_de_verificacao/sonar.ts";
+import { VerificacaoDeTestes } from "../../infra/verificacoes/tipos_de_verificacao/testes.ts";
+import { montarVerificacoesDaEtapa, type RegistroDaVerificacao } from "../../infra/verificacoes/verificacao.ts";
+import type { EtapaTicket } from "../../../etapas/publico.ts";
 
 interface EntradaVerificacoes {
   /** A Etapa que verifica o código depois do agente; as verificações são as que ela declara. */
