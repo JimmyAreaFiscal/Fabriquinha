@@ -499,7 +499,6 @@ test(
     };
     const configuracao = ConfiguracaoDoAmbiente.parse({
       tipo: "container",
-      conjunto: "fixo",
       capacidade_do_conjunto: 1,
     });
     const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
@@ -570,7 +569,7 @@ async function servicoComODockerForaDoAr(t: TestContext) {
     instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
     dir_do_harness_do_auditor: c.raiz,
   };
-  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", conjunto: "fixo", capacidade_do_conjunto: 1 });
+  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", capacidade_do_conjunto: 1 });
   const silencio = silenciar(t);
   const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
   return { banco, config, docker, gestao, log: silencio };

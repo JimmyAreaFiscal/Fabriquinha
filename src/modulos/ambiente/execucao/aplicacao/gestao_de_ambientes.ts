@@ -1,7 +1,9 @@
-// A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
-// banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o docker na subida (e, sem o docker,
-// de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
-// conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
+/**
+ * A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
+ * banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o docker na subida (e, sem o docker,
+ * de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
+ * conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { ErroDeConjuntoNaoConferido, ErroExterno } from "../../../../shared/nucleo/erros.ts";
@@ -48,8 +50,7 @@ export interface GestaoDeAmbientes {
    */
   listar(): Promise<SituacaoDoAmbiente[]>;
   /**
-   * O Ambiente em que o ocupante passa a rodar. No `container`, o do conjunto: o que ele já tem, um livre da imagem do
-   * projeto ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
+   * O Ambiente em que o ocupante passa a rodar. No `container`, o do conjunto: o que ele já tem ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
    * ser liberado, ou até `parar`, que lança `ErroExterno`. No `host_local`, ou para o projeto sem arquivo de
    * dependências, o do serviço, sem espera.
    */
@@ -60,7 +61,7 @@ export interface GestaoDeAmbientes {
   ambienteDo(ocupante?: string): Ambiente;
   /** Libera o container `id` alocado: recolhe o que o ocupante pôs nele e o elimina (`sujo`, se a eliminação falha); o do serviço e o não alocado ficam como estão. */
   limpar(id: string): Promise<void>;
-  /** Elimina o container `id` livre ou sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
+  /** Elimina o container `id` sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
   deletar(id: string): Promise<void>;
   /** Se o `alocar` já pode usar o conjunto: o docker o conferiu; no `host_local`, sempre, porque nada é conferido lá. */
   conjuntoConferidoComODocker(): boolean;
