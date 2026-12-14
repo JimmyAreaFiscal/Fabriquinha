@@ -14,7 +14,12 @@ import {
 } from "../../apresentacao/etapas.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
 import { caminhoDaDemanda, caminhoDaSessao, escapar, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
-import { frasePrevisaoAteOGate, ROTULO_DO_TIPO_DE_PENDENCIA, textoDaPrevisao } from "../inicio/inicio.ts";
+import {
+  frasePrevisaoAteOGate,
+  frasePrevisaoDoFim,
+  ROTULO_DO_TIPO_DE_PENDENCIA,
+  textoDaPrevisao,
+} from "../inicio/inicio.ts";
 import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda } from "./andamento-da-demanda.ts";
 import {
   type CriterioDeAceite,
@@ -278,6 +283,11 @@ function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): strin
     : `${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
 }
 
+/** O encerramento da demanda: o horário previsto, ou `sem previsão` com o motivo; nada quando o gate está sem previsão. */
+function paragrafoDoFimPrevisto(previsao: NonNullable<Pagina["previsao"]>): string {
+  return "fim" in previsao ? `<p class="dm-previsao-fim">Encerramento: ${frasePrevisaoDoFim(previsao.fim)}</p>` : "";
+}
+
 /**
  * A página: no alto, o cabeçalho, as fases e o "Sobre a demanda"; ao centro, o que aguarda o Auditor, os painéis de
  * decisão, as rodadas e o encerramento; à direita, os fatos, os artefatos, quem fez e as ações.
@@ -291,7 +301,7 @@ export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDe
   ];
   return `${cabecalho(paginaDaDemanda)}
   ${progresso(paginaDaDemanda)}
-  ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>` : ""}
+  ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>${paragrafoDoFimPrevisto(paginaDaDemanda.previsao)}` : ""}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
     <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>
