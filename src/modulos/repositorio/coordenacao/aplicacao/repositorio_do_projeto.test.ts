@@ -7,7 +7,7 @@ import { test } from "node:test";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import { AmbienteHostLocal, gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
-import { espacoDaDemanda } from "../../espaco_de_trabalho/publico.ts";
+import { espacoDaDemanda } from "../../worktree/publico.ts";
 import { montarRepositorio } from "./repositorio_do_projeto.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 

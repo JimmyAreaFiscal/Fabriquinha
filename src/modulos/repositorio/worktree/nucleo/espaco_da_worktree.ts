@@ -2,16 +2,9 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { Id, Slug } from "../../../../shared/nucleo/primitivos.ts";
 import type { ProjetoDoRepositorio } from "../../git/publico.ts";
+import { PullRequest, prDoEspaco } from "../../pull_request/publico.ts";
 import { branchDemanda, branchRodada } from "./nome_do_espaco.ts";
 import { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
-
-/** O PR do Espaço: lido de um lugar só (`pull_request`), por rodada ou, sem rodada, o final da demanda. */
-export const PullRequest = z.object({
-  numero: z.number().int().positive(),
-  url: z.url(),
-  head: z.string().min(1),
-  estado: z.enum(["aberto", "integrado", "fechado"]),
-});
 
 /** @testes tipo que o teste usa para conferir o resultado */
 export const EspacoDeTrabalho = z.object({
@@ -58,27 +51,9 @@ export function espacoDaRodada(
   };
 }
 
-/** A única busca do PR por rodada: o da rodada ou, com `rodada_id` indefinido, o final da demanda. */
-export const prDoEscopo = <T extends { rodada_id?: number }>(
-  pull_requests: readonly T[] | undefined,
-  rodada_id: number | undefined,
-): T | undefined => pull_requests?.find((pr) => pr.rodada_id === rodada_id);
-
-/** O PR como a demanda o guarda: o da rodada, ou o final, sem `rodada_id`. */
-type PullRequestDaDemanda = PullRequest & { rodada_id?: number };
-
-/** A leitura única do PR do Espaço: o da rodada ou, sem rodada, o final da demanda. */
-export function prDoEspaco(
-  ag: { pull_requests?: readonly PullRequestDaDemanda[] | undefined },
-  rodada_id: number | undefined,
-): PullRequest | undefined {
-  const achado = prDoEscopo(ag.pull_requests, rodada_id);
-  return achado && { numero: achado.numero, url: achado.url, head: achado.head, estado: achado.estado };
-}
-
 /** A única regra da pasta do ticket; os casos de uso a chamam em vez de escolher entre a demanda e a rodada. */
 export function espacoDoTicket(
-  ag: { demanda: { id: string }; pull_requests?: readonly PullRequestDaDemanda[] | undefined },
+  ag: { demanda: { id: string } } & Parameters<typeof prDoEspaco>[0],
   ticket: { rodada_id?: number | undefined },
   projeto: Pick<ProjetoDoRepositorio, "nome" | "branch_base">,
   raiz: string,
@@ -90,5 +65,3 @@ export function espacoDoTicket(
   const pr = prDoEspaco(ag, ticket.rodada_id);
   return pr ? { ...espaco, pr } : espaco;
 }
-
-type PullRequest = z.infer<typeof PullRequest>;
