@@ -96,6 +96,10 @@ test("só o aprender que gerou a versão atual do memoria.md tem Desfazer (CA-5,
   );
 });
 
+test("o aprender sem versão anterior não tem Desfazer", () => {
+  assert.doesNotMatch(aba([aprender(1, { conteudo_anterior: undefined })], {}, 1), /desfazer-aprendizado/);
+});
+
 test("sem aprender nem refletir, a aba diz que não há (CA-8)", () => {
   assert.match(abaDeAprendizados(APRENDIZADOS_SEM_CARGA, []), /Nenhum aprendizado ainda\./);
 });

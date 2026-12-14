@@ -6,6 +6,7 @@ import { buscarPersona } from "../../personas/publico.ts";
 import { arquivarFato, buscarEstadoDoFato, listarFatosDaPersona } from "../armazenamento/fatos.ts";
 import { listarVersoesDoArquivoDaMemoria } from "../armazenamento/memoria.ts";
 import { ARQUIVO_DA_MEMORIA } from "../nucleo/memoria.ts";
+import { reverterArquivoDaMemoria } from "./memoria_da_persona.ts";
 
 const LIMITE_DE_APRENDIZADOS = 50;
 
@@ -107,5 +108,27 @@ export function arquivarFatoPeloUsuario(
     if (estado.arquivado_por !== null || arquivarFato(banco, personaId, fatoId, instante) === 0) {
       throw new ErroDeRegra("o fato já está arquivado");
     }
+  });
+}
+
+export function desfazerAprendizadoDaPersona(
+  banco: DatabaseSync,
+  personaId: number,
+  versao: number,
+  instante: string,
+): void {
+  escrever(banco, () => {
+    if (buscarPersona(banco, personaId) === undefined) {
+      throw new ErroDeInexistente(`não existe a persona ${String(personaId)}`, "liste as personas");
+    }
+    const versoes = listarVersoesDoArquivoDaMemoria(banco, personaId, ARQUIVO_DA_MEMORIA);
+    const atual = versoes.at(-1);
+    if (atual?.versao !== versao || atual.aprendizado === undefined) {
+      throw new ErroDeRegra("o aprendizado já não é a versão atual do memoria.md");
+    }
+    if (versoes.at(-2)?.conteudo === undefined) {
+      throw new ErroDeRegra("o aprendizado não tem versão anterior do memoria.md para restaurar");
+    }
+    reverterArquivoDaMemoria(banco, personaId, ARQUIVO_DA_MEMORIA, versao - 1, instante);
   });
 }

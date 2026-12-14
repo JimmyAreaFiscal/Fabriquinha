@@ -213,7 +213,7 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
 
   async function desfazerAprendizado(versao: number): Promise<void> {
     const erro = await mensagemDaApiQueRecusou(() =>
-      api(`${caminhoDoArquivo("memoria.md")}/reverter`, { ...comoJson("POST", { versao: versao - 1 }), signal }),
+      api(`${caminhoDosAprendizados()}/${String(versao)}/desfazer`, { method: "POST", signal }),
     );
     await recarregarArquivos();
     alterarEdicao({ aberto: undefined });

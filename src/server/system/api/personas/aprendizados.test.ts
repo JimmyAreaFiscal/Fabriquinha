@@ -37,3 +37,19 @@ test("GET lista aprendizados e POST arquiva fato, repetição responde conflito"
   assert.equal((await pedir(caminho, { metodo: "POST" })).status, 409);
   assert.equal((await pedir("/api/personas/1/fatos/999/arquivar", { metodo: "POST" })).status, 404);
 });
+
+test("POST desfaz o aprender da versão atual e recusa o que já não é a atual", async () => {
+  const banco = abrirBancoTemporario().banco;
+  const { pedir } = await servir(banco);
+  const gravar = banco.prepare(
+    `INSERT INTO versao_memoria_persona
+    (persona_id, arquivo, versao, conteudo, origem, referencia, aprendizado, justificativa, em)
+    VALUES (1, 'memoria.md', ?, ?, 'reprocessamento', 'I-10', 'rode testes', 'evita falha', ?)`,
+  );
+  gravar.run(1, "v1", data);
+  gravar.run(2, "v2", data);
+  assert.equal((await pedir("/api/personas/1/aprendizados/1/desfazer", { metodo: "POST" })).status, 409);
+  assert.equal((await pedir("/api/personas/1/aprendizados/2/desfazer", { metodo: "POST" })).status, 204);
+  const atual = banco.prepare("SELECT versao, conteudo, origem FROM versao_memoria_persona ORDER BY versao DESC").get();
+  assert.deepEqual({ ...atual }, { versao: 3, conteudo: "v1", origem: "reversao" });
+});

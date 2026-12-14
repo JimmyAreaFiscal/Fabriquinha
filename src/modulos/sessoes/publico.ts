@@ -38,6 +38,7 @@ export {
   type FatoLembrado,
   NovoFato,
   type ExecucaoDoReprocessamento,
+  desfazerAprendizadoDaPersona,
   lembrarFatos,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
