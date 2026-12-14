@@ -286,6 +286,36 @@ export const contextoDaExecucao = (
 
 const hashDoToken = (token: string): string => createHash("sha256").update(token).digest("hex");
 
+/** A execução de uma conversa com a persona: a sessão dela, a persona e se a execução já terminou. */
+export interface ExecucaoDaConversa {
+  execucao: IdDaExecucao;
+  sessao: IdDaSessao;
+  persona_id: number;
+  terminada: boolean;
+}
+
+/** A execução de conversa com a persona pelo id dela ou pelo `token`; `undefined` se não é de uma conversa. */
+export function execucaoDaConversaComPersona(
+  banco: DatabaseSync,
+  filtro: { execucao: IdDaExecucao } | { token: string },
+): ExecucaoDaConversa | undefined {
+  const [coluna, valor] = "token" in filtro ? ["hash_do_token", hashDoToken(filtro.token)] : ["id", filtro.execucao];
+  const linha = banco
+    .prepare(
+      `SELECT e.id, e.trabalho_id, e.fim, c.persona_id FROM processo_do_trabalho e
+         JOIN conversa_com_persona c ON c.trabalho_id = e.trabalho_id WHERE e.${coluna} = ?`,
+    )
+    .get(valor);
+  return (
+    linha && {
+      execucao: String(linha.id),
+      sessao: String(linha.trabalho_id),
+      persona_id: Number(linha.persona_id),
+      terminada: linha.fim !== null,
+    }
+  );
+}
+
 /** Grava só o hash do token da execução aberta; execução inexistente ou já encerrada não recebe token. */
 export function gravarTokenDaExecucao(banco: DatabaseSync, execucao: IdDaExecucao, token: string): void {
   const { changes } = banco

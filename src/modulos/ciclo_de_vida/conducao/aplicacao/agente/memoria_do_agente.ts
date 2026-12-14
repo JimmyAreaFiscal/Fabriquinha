@@ -11,9 +11,24 @@ import { DEFINICAO_DO_ENCERRAR_DEMANDA } from "../../../etapas/publico.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import { execucoesDoTicket } from "../politica_dos_agentes/processo_do_ticket.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
-import { type EscopoDoAgente, exigirTicket, reconferirExecucao } from "./escopo.ts";
+import {
+  type EscopoDaConversa,
+  type EscopoDoAgente,
+  ehEscopoDaConversa,
+  exigirTicket,
+  reconferirExecucao,
+} from "./escopo.ts";
 
-function personaDaExecucao(modulos: ModulosDoCiclo, agente: EscopoDoAgente): number {
+type EscopoDaMemoria = EscopoDoAgente | EscopoDaConversa;
+
+function origemDoFato(agente: EscopoDaMemoria): { demanda_id: string; ticket_id?: number } {
+  return ehEscopoDaConversa(agente)
+    ? { demanda_id: `conversa:${agente.sessao}` }
+    : { demanda_id: agente.demanda_id, ticket_id: agente.ticket_id };
+}
+
+function personaDaExecucao(modulos: ModulosDoCiclo, agente: EscopoDaMemoria): number {
+  if (ehEscopoDaConversa(agente)) return agente.persona_id;
   const execucaoId = agente.ator.trabalho_id;
   const { persona_id } = encontrado(
     execucoesDoTicket(modulos.sessoes, agente).find((execucao) => execucao.id === execucaoId),
@@ -29,8 +44,9 @@ function personaDaExecucao(modulos: ModulosDoCiclo, agente: EscopoDoAgente): num
   return persona_id;
 }
 
-/** A execução da reflexão é a que roda no ticket do encerramento da demanda; nas outras, `comando` é ErroDeRegra. */
-function exigirExecucaoDaReflexao(modulos: ModulosDoCiclo, agente: EscopoDoAgente, comando: string): void {
+/** A execução da reflexão é a que roda no ticket do encerramento da demanda, ou a conversa com a persona; nas outras, `comando` é ErroDeRegra. */
+function exigirExecucaoDaReflexao(modulos: ModulosDoCiclo, agente: EscopoDaMemoria, comando: string): void {
+  if (ehEscopoDaConversa(agente)) return;
   const { etapa } = exigirTicket(carregarDemanda(modulos.banco, agente.demanda_id), agente.ticket_id);
   if (etapa !== DEFINICAO_DO_ENCERRAR_DEMANDA.nome) {
     throw new ErroDeRegra(
@@ -41,12 +57,12 @@ function exigirExecucaoDaReflexao(modulos: ModulosDoCiclo, agente: EscopoDoAgent
 }
 
 /**
- * Os fatos ativos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança da demanda e
- * da execução; a execução sem persona e a situação vazia são ErroDeRegra.
+ * Os fatos ativos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança da demanda (na
+ * conversa, `conversa:<sessão>`) e da execução; a execução sem persona e a situação vazia são ErroDeRegra.
  */
 export function lembrarFatosDaPersona(
   modulos: ModulosDoCiclo,
-  agente: EscopoDoAgente,
+  agente: EscopoDaMemoria,
   situacao: string,
   relogio: Relogio,
 ): FatoLembrado[] {
@@ -58,7 +74,7 @@ export function lembrarFatosDaPersona(
   return lembrarFatos(modulos.banco, {
     persona_id,
     situacao,
-    demanda_id: agente.demanda_id,
+    demanda_id: origemDoFato(agente).demanda_id,
     execucao_id: agente.ator.trabalho_id,
     em: relogio.agora(),
   });
@@ -72,12 +88,13 @@ interface PedidoDeReflexao {
 }
 
 /**
- * Grava o fato da persona da execução da reflexão, com a demanda, o ticket, a execução e o instante, e devolve o número
- * dele; fora da reflexão, na execução sem persona ou com campo vazio é ErroDeRegra, sem gravar.
+ * Grava o fato da persona da execução da reflexão ou da conversa, com a origem (demanda e ticket, ou `conversa:<sessão>`), a
+ * execução e o instante, e devolve o número dele; fora da reflexão, na execução sem persona ou com campo vazio é ErroDeRegra,
+ * sem gravar.
  */
 export function refletirFatoDaPersona(
   modulos: ModulosDoCiclo,
-  agente: EscopoDoAgente,
+  agente: EscopoDaMemoria,
   pedido: PedidoDeReflexao,
   relogio: Relogio,
 ): number {
@@ -87,8 +104,7 @@ export function refletirFatoDaPersona(
   return refletirFato(modulos.banco, {
     ...pedido,
     persona_id,
-    demanda_id: agente.demanda_id,
-    ticket_id: agente.ticket_id,
+    ...origemDoFato(agente),
     execucao_id: agente.ator.trabalho_id,
     em: relogio.agora(),
   });
@@ -101,12 +117,13 @@ interface PedidoDeAprendizadoDaPersona {
 }
 
 /**
- * Publica o `texto` como o `memoria.md` novo da persona da execução da reflexão, com o aprendizado, a justificativa, a
- * demanda e a execução; fora da reflexão, na execução sem persona ou com texto acima de 100 linhas é ErroDeRegra, sem gravar.
+ * Publica o `texto` como o `memoria.md` novo da persona da execução da reflexão ou da conversa, com o aprendizado, a
+ * justificativa, a origem (a demanda, ou a sessão da conversa) e a execução; fora da reflexão, na execução sem persona ou
+ * com texto acima de 100 linhas é ErroDeRegra, sem gravar.
  */
 export function aprenderNaMemoriaDaPersona(
   modulos: ModulosDoCiclo,
-  agente: EscopoDoAgente,
+  agente: EscopoDaMemoria,
   pedido: PedidoDeAprendizadoDaPersona,
   relogio: Relogio,
 ): VersaoDaMemoria {
@@ -116,7 +133,7 @@ export function aprenderNaMemoriaDaPersona(
   return aprenderNaMemoria(modulos.banco, {
     ...pedido,
     persona_id,
-    demanda_id: agente.demanda_id,
+    ...(ehEscopoDaConversa(agente) ? { sessao_da_conversa: agente.sessao } : { demanda_id: agente.demanda_id }),
     execucao_id: agente.ator.trabalho_id,
     em: relogio.agora(),
   });

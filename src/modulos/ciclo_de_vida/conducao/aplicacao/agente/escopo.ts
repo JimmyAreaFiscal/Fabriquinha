@@ -1,11 +1,18 @@
-// Onde o agente de uma execução age (comparacao-sdlc-implementacao.md §6): da identidade do processo vêm o Ator, a sessão, o
-// ticket composto e o projeto. Os casos de uso do agente conferem aqui que a execução segue aberta e que o endereço pedido
-// é o do próprio ticket ou da própria demanda; ninguém além do próprio agente lê ou escreve.
+/**
+ * Onde o agente de uma execução age (comparacao-sdlc-implementacao.md §6): da identidade do processo vêm o Ator, a sessão, o
+ * ticket composto e o projeto, ou a persona, na conversa com ela. Os casos de uso do agente conferem aqui que a execução
+ * segue aberta e que o endereço pedido é o do próprio ticket ou da própria demanda; ninguém além do próprio agente lê ou escreve.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { type AgregadoDemanda, pedidosRecebidosEmLote, type TicketDemanda } from "../../../processo/publico.ts";
 import { type Ator, Endereco, formatarTicketRef } from "../../../etapas/publico.ts";
 import { encontrado, ErroDeEscopo, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { type Execucao, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
+import {
+  type Execucao,
+  type ExecucaoDaConversa,
+  execucaoDaConversaComPersona,
+  montarSessoesDeAgente,
+} from "../../../../sessoes/publico.ts";
 import { exigirTrabalhoDoTicket } from "../politica_dos_agentes/trabalho_do_ticket.ts";
 
 /** A identidade do processo que age: o `id` basta, e o `Execucao` inteiro também serve. */
@@ -19,6 +26,16 @@ export interface EscopoDoAgente {
   readonly ticket_id: number;
   readonly projeto: string;
 }
+
+/** Onde o agente da conversa com a persona age: sem demanda, ticket nem projeto, só a persona que conversa. */
+export interface EscopoDaConversa {
+  readonly ator: Extract<Ator, { tipo: "agente" }>;
+  readonly sessao: string;
+  readonly persona_id: number;
+}
+
+export const ehEscopoDaConversa = (escopo: EscopoDoAgente | EscopoDaConversa): escopo is EscopoDaConversa =>
+  "persona_id" in escopo;
 
 /** Lê o JSON de um valor de opção (um arquivo, ou o stdin com `-`); `opcao` é a opção que o erro cita. */
 export type LeitorDeJson = (valor: string, opcao?: string) => Promise<unknown>;
@@ -46,11 +63,39 @@ function resolverEscopoDoAgente(banco: DatabaseSync, execucao: string): EscopoDo
   };
 }
 
-/** O escopo do agente do processo vivo que tem `token`; `undefined` se o token é desconhecido ou o processo já terminou. */
-export function resolverEscopoDoToken(banco: DatabaseSync, token: string): EscopoDoAgente | undefined {
+/** O escopo da conversa da execução; terminada é ErroDeEscopo. */
+function escopoDaConversaDaExecucao(conversa: ExecucaoDaConversa): EscopoDaConversa {
+  if (conversa.terminada) {
+    throw new ErroDeEscopo(`a execução ${conversa.execucao} já terminou`, "abra uma nova conversa com a persona");
+  }
+  return {
+    ator: { tipo: "agente", trabalho_id: conversa.execucao },
+    sessao: conversa.sessao,
+    persona_id: conversa.persona_id,
+  };
+}
+
+/** O escopo da conversa com a persona do processo, que existe e segue aberto. */
+function escopoDaConversaAberta(banco: DatabaseSync, processo: ProcessoDoAgente): EscopoDaConversa {
+  return escopoDaConversaDaExecucao(
+    existe(
+      execucaoDaConversaComPersona(banco, { execucao: processo.id }),
+      `a execução ${processo.id} não existe`,
+      "confira a execução",
+    ),
+  );
+}
+
+/** O escopo do agente do processo vivo que tem `token`, de ticket ou de conversa; `undefined` se o token é desconhecido ou o processo já terminou. */
+export function resolverEscopoDoToken(
+  banco: DatabaseSync,
+  token: string,
+): EscopoDoAgente | EscopoDaConversa | undefined {
   const [sessao] = montarSessoesDeAgente({ banco }).listar({ token });
   const execucao = sessao?.execucoes.find((e) => e.fim == null);
-  return execucao === undefined ? undefined : resolverEscopoDoAgente(banco, execucao.id);
+  if (execucao !== undefined) return resolverEscopoDoAgente(banco, execucao.id);
+  const conversa = execucaoDaConversaComPersona(banco, { token });
+  return conversa === undefined || conversa.terminada ? undefined : escopoDaConversaDaExecucao(conversa);
 }
 
 /** O escopo do agente do `processo`, que existe e segue aberto. */
@@ -63,7 +108,11 @@ export function escopoDoProcessoAberto(banco: DatabaseSync, processo: ProcessoDo
 }
 
 /** A reconferência que cada escrita faz dentro da transação: a execução segue aberta e é do ticket do agente. */
-export function reconferirExecucao(banco: DatabaseSync, agente: EscopoDoAgente): void {
+export function reconferirExecucao(banco: DatabaseSync, agente: EscopoDoAgente | EscopoDaConversa): void {
+  if (ehEscopoDaConversa(agente)) {
+    escopoDaConversaAberta(banco, { id: agente.ator.trabalho_id });
+    return;
+  }
   escopoDoProcessoAberto(banco, { id: agente.ator.trabalho_id });
   exigirTrabalhoDoTicket(banco, agente.ator, agente);
 }
