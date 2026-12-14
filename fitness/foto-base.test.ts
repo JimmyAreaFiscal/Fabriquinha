@@ -30,6 +30,8 @@ const MOTIVO_PLANO_E_DESENHO_NO_PROMPT =
 const MOTIVO_NOME_NOVO = "o fluxo de issues foi desligado (cutover de 2026-10-28), e o texto passa a falar de demanda";
 const MOTIVO_REVISOES_ANTERIORES =
   "I-294: a revisar_rodada recebe as revisões anteriores da rodada e confere primeiro os motivos, sem reabrir o decidido";
+const MOTIVO_DEFEITOS_NA_REVISAO_DA_RODADA =
+  "I-385: a revisar_rodada reprova com `--defeitos` (com `criterio` ou de qualidade do código) e a revisão seguinte confere cada um com `--conferencia`";
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
 const SECAO_VERIFICACOES_JA_FEITAS =
@@ -273,6 +275,29 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: "\n## Revisões anteriores da rodada\n\nDecisões reprovadas dos tickets anteriores da rodada, pelo revisor ou pelo Auditor; confira cada uma e não reabra o que já foi decidido:\n\n(nenhuma)\n\n## Arquivos alterados\n",
     motivo: `${MOTIVO_REVISOES_ANTERIORES}; I-272: o vocabulário do gate é aprovar ou reprovar`,
   },
+  ...(
+    [
+      [
+        "reprovar --motivo <texto> --correcoes <json|->`; `--correcoes`",
+        "reprovar --motivo <texto> --defeitos <json|-> --correcoes <json|->`; `--defeitos` é a lista de defeitos, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` (entrada, comando ou arquivo:linha e o resultado errado) e, quando descumpre um critério, `criterio` (`CA-n`); sem `criterio`, o defeito é de qualidade do código. `--correcoes`",
+      ],
+      [
+        "Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree.\n",
+        'Cada correção cita o critério ou o defeito material que a justifica e pede mudança em arquivos da worktree. O defeito é citado pelo `D-n` que a correção corrige.\nQuando a seção "Revisões anteriores da rodada" traz defeitos, aprovar ou reprovar leva também `--conferencia <json|->`, com todos os `D-n` anteriores: `[{"id":"D-1","situacao":"corrigido|persiste","como_conferido":"..."}]`. Aprovar não leva `--defeitos`.\n',
+      ],
+      [
+        "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",
+        "A Fabriquinha recusa reprovar sem `--defeitos`, a decisão que deixa algum `D-n` de fora da conferência e aprovar com `D-n` que persiste, com critério não atendido ou com fitness function falhando.",
+      ],
+    ] as const
+  ).flatMap(([de, para]) =>
+    ["prompts/revisar_rodada.txt", "textos/src/execucao/etapas/revisar_rodada.md.txt"].map((arquivo) => ({
+      arquivo,
+      de,
+      para,
+      motivo: MOTIVO_DEFEITOS_NA_REVISAO_DA_RODADA,
+    })),
+  ),
   ...["revisar_rodada", "revisar_demanda"].map((etapa) => ({
     arquivo: `prompts/${etapa}.txt`,
     de: `## Modo de trabalhar: ${etapa.replace("_", " ")}\n`,
