@@ -801,7 +801,6 @@ test(
       assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(id)?.estado, "eliminado");
       assert.equal(containerExisteNoDocker(container_id), false);
     }
-    assert.equal(c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado = 'livre'").get()?.total, 0);
 
     const segunda = await demandaEmExecucao(c, [{ tickets: 1 }]);
 

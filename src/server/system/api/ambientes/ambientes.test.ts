@@ -141,17 +141,17 @@ test("os tickets em execução no mesmo Espaço saem juntos", async () => {
   assert.equal(container?.ticket, "I-1.T3, I-1.T4");
 });
 
-test("CA-3: o container livre traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
+test("CA-3: o container sujo traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
   const { banco, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
   semearContainerAlocado("a-1", "I-1.R1");
-  liberarAmbiente(banco, "a-1", "livre", "2026-11-09T11:00:00.000Z");
+  liberarAmbiente(banco, "a-1", "sujo", "2026-11-09T11:00:00.000Z");
 
   assert.deepEqual((await consultarAmbientesDoCenario()).containers, [
     {
       id: "a-1",
       slot: 1,
       imagem: "alpine",
-      estado: "livre",
+      estado: "sujo",
       medido: { cpus: 0, memoria_mb: 0 },
       projeto: null,
       demanda: null,
