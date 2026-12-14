@@ -60,7 +60,7 @@ import {
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { criarArquivoDaMemoria, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
+import { editarArquivoDaMemoria, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { criarRepositorioDeTeste } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { interromperExecucaoDemanda, iniciarExecucaoDemanda } from "./execucao_demanda.ts";
 import {
@@ -355,7 +355,7 @@ test(
     assert.doesNotMatch(readFileSync(join(pastaSem, "prompt.md"), "utf8"), /Sua memória/);
 
     const { banco, c, piFalso, registro } = await cenario({ etapas });
-    criarArquivoDaMemoria(banco, 1, "testes.md", "# Testes\n- uma regra", "2026-10-01T12:00:00.000Z");
+    editarArquivoDaMemoria(banco, 1, "memoria.md", "# Testes\n- uma regra", "2026-10-01T12:00:00.000Z");
     piFalso.roteirizar([
       {
         ...PASSO_PI,
@@ -384,11 +384,11 @@ test(
     });
     await fim;
     const { dir } = pastasDoProcesso(c.raiz, id);
-    assert.equal(readFileSync(join(dir, "memoria", "testes.md"), "utf8"), "# Testes\n- uma regra");
+    assert.equal(readFileSync(join(dir, "memoria", "memoria.md"), "utf8"), "# Testes\n- uma regra");
     const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
-    assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- testes\.md — # Testes\n/);
+    assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- memoria\.md — # Testes\n/);
     const triagem = registro().find((r) => r.evento === "chamada_unica");
-    assert.match(String(triagem?.argv?.at(-1)), /### testes\.md\n\n# Testes\n- uma regra/);
+    assert.match(String(triagem?.argv?.at(-1)), /### memoria\.md\n\n# Testes\n- uma regra/);
   },
 );
 

@@ -12,7 +12,11 @@ import { after, test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { entregarMemoriaDaPersona } from "./entrega_da_memoria.ts";
-import { criarArquivoDaMemoria, lerHistoricoDoArquivoDaMemoria, listarMemoriaDaPersona } from "./memoria_da_persona.ts";
+import {
+  editarArquivoDaMemoria,
+  lerHistoricoDoArquivoDaMemoria,
+  listarMemoriaDaPersona,
+} from "./memoria_da_persona.ts";
 import { reprocessarMemoriasDaDemanda } from "./reprocessamento.ts";
 import {
   listarEntradasDaPersona,
@@ -162,7 +166,7 @@ test("só roda a persona que atuou na demanda", async () => {
 
 test("sem mudança no memoria.md é sucesso sem versão nova, e as entradas são incorporadas", async () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória da Desenvolvimento", ANTES);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória da Desenvolvimento", ANTES);
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
   await reprocessar(
@@ -226,7 +230,7 @@ test("a execução que lança erro é falha sem execução, e a falha de uma per
 
 test("CA-4: o arquivo a mais na pasta falha o reprocessamento citando-o, sem versão e com as entradas pendentes", async () => {
   const banco = bancoEmMemoria();
-  criarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória", ANTES);
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "# Memória", ANTES);
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
   await reprocessar(
