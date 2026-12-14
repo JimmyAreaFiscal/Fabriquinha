@@ -15,14 +15,14 @@ import { Verificacao } from "./verificacao.ts";
 export class ConferenciaDoPR extends Verificacao {
   readonly tipo = "conferencia_do_pr";
   readonly #repositorio: Pick<RepositorioDoProjeto, "situacaoDoPR">;
-  readonly #projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">;
+  readonly #projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">;
   readonly #idDoPR: string;
   readonly #log: string;
   readonly #opcoes: OpcoesVerificacao | undefined;
 
   constructor(
     repositorio: Pick<RepositorioDoProjeto, "situacaoDoPR">,
-    projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
     idDoPR: string,
     log: string,
     opcoes?: OpcoesVerificacao,

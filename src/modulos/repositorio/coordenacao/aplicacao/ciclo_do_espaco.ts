@@ -15,8 +15,8 @@ import {
 } from "../../worktree/publico.ts";
 import { exigirGit, exigirGitNoAmbiente, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { integrarPR } from "../../pull_request/publico.ts";
-import { plataformaDaHospedagem } from "../../saas/publico.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
+import { plataformaNaFila } from "./plataforma_na_fila.ts";
 
 /** O Projeto como o ciclo o lê: o repositório e, se houver, a imagem do Ambiente que o conjunto aloca ao Espaço. */
 type ProjetoDoCiclo = ProjetoDoRepositorio & { arquivos_de_dependencias?: readonly string[] };
@@ -133,7 +133,7 @@ export class CicloDoEspacoDaRodada extends CicloDoEspaco {
     const { demanda_id } = this.espaco.dono;
     const pr = existe(this.espaco.pr, `o Espaço ${this.espaco.branch} não tem PR publicado`, "publique o PR da rodada");
     const { raiz } = this.registro;
-    await integrarPR(plataformaDaHospedagem(this.projeto.hospedagem), this.projeto, String(pr.numero));
+    await integrarPR(plataformaNaFila(raiz, this.projeto), this.projeto, String(pr.numero));
     const { pasta: demanda, branch } = espacoDaDemanda(this.projeto, demanda_id, raiz);
     await naFilaDoProjeto(raiz, this.projeto.nome, async () => {
       const refRemota = `refs/remotes/origin/${branch}`;

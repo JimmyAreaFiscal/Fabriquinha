@@ -9,6 +9,7 @@ import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../
 import {
   commitarArquivo,
   criarRepositorioDeTeste,
+  ocuparAFilaDoProjeto,
   rodarGit,
 } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
@@ -151,6 +152,31 @@ test("integrar da rodada integra o PR pela hospedagem e avança a demanda local 
     rodarGit(c.repo, "rev-parse", espacoDemanda.branch),
     rodarGit(c.bare, "rev-parse", espacoDemanda.branch),
   );
+});
+
+test("integrar da rodada espera a fila git do projeto: sem chamada da hospedagem antes da liberação, e a fila segue livre", async () => {
+  const { c, espacoDemanda, espacoRodada, daDemanda, daRodada, daRodadaComPr } = cenario();
+  await daDemanda().criar();
+  const { pasta } = await daRodada().criar();
+  commitarArquivo(pasta, "a.txt", "a\n");
+  rodarGit(c.repo, "push", "-q", "origin", espacoDemanda.branch, espacoRodada.branch);
+  hospedagem.abrirPr({
+    head: espacoRodada.branch,
+    base: espacoDemanda.branch,
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+  });
+  const liberar = await ocuparAFilaDoProjeto(c.raiz, c.projeto.nome);
+  const integracao = daRodadaComPr().integrar();
+  await new Promise((resolver) => setTimeout(resolver, 100));
+  assert.deepEqual(hospedagem.chamadas(), []);
+  assert.equal(hospedagem.prs()[0]?.estado, "aberto");
+
+  await liberar();
+  await integracao;
+  assert.equal(hospedagem.prs()[0]?.estado, "mergeado");
+  assert.equal(await naFilaDoProjeto(c.raiz, c.projeto.nome, () => Promise.resolve("livre")), "livre");
 });
 
 test("integrar avança a demanda mesmo quando o Ambiente ainda vê a ref remota de antes do fetch", async () => {
