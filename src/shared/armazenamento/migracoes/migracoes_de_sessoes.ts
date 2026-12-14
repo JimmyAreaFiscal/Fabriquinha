@@ -286,6 +286,36 @@ ALTER TABLE versao_memoria_persona ADD COLUMN justificativa TEXT CHECK (justific
 ALTER TABLE versao_memoria_persona ADD COLUMN execucao_id TEXT CHECK (execucao_id IS NULL OR length(execucao_id) > 0);
 `;
 
+/**
+ * A versão do banco que entrega a sessão de conversa com a persona, sem demanda nem ticket: `demanda_id` e `ticket_id`
+ * passam a ser opcionais, os dois juntos, e a persona da conversa fica em `conversa_com_persona`. A tabela da sessão
+ * é refeita com as mesmas colunas, na mesma ordem; as sessões de ticket ficam como estavam.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DA_CONVERSA_COM_PERSONA = 84;
+
+const MIGRACAO_DA_CONVERSA_COM_PERSONA = `
+CREATE TABLE trabalho_agentico_com_conversa (
+    id                  TEXT PRIMARY KEY CHECK (length(id) > 0),
+    demanda_id          TEXT,
+    ticket_id           INTEGER,
+    modo                TEXT NOT NULL CHECK (modo IN ('autonomo','interativo','consulta')),
+    conversa_referencia TEXT NOT NULL CHECK (length(conversa_referencia) > 0),
+    CHECK ((demanda_id IS NULL) = (ticket_id IS NULL)),
+    FOREIGN KEY (demanda_id, ticket_id) REFERENCES ticket_demanda(demanda_id, ticket_id)
+  );
+INSERT INTO trabalho_agentico_com_conversa (id, demanda_id, ticket_id, modo, conversa_referencia)
+  SELECT id, demanda_id, ticket_id, modo, conversa_referencia FROM trabalho_agentico ORDER BY rowid;
+DROP TABLE trabalho_agentico;
+ALTER TABLE trabalho_agentico_com_conversa RENAME TO trabalho_agentico;
+CREATE INDEX ix_trabalho_agentico_ticket ON trabalho_agentico(demanda_id, ticket_id);
+CREATE TABLE conversa_com_persona (
+    trabalho_id TEXT PRIMARY KEY REFERENCES trabalho_agentico(id),
+    persona_id  INTEGER NOT NULL REFERENCES persona(id)
+  );
+CREATE INDEX ix_conversa_com_persona_persona ON conversa_com_persona (persona_id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -302,5 +332,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
     { versao: VERSAO_DOS_FATOS_DA_MEMORIA, migracao: MIGRACAO_DOS_FATOS_DA_MEMORIA },
     { versao: VERSAO_DO_APRENDIZADO_NA_MEMORIA, migracao: MIGRACAO_DO_APRENDIZADO_NA_MEMORIA },
+    { versao: VERSAO_DA_CONVERSA_COM_PERSONA, migracao: MIGRACAO_DA_CONVERSA_COM_PERSONA },
   ],
 };

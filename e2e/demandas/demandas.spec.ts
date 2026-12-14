@@ -449,9 +449,11 @@ test.describe("I-281 CA-3", () => {
     await expect(pagina.locator("[data-aviso]")).toHaveText("Limite de paralelismo cheio: 1 de 1 em uso");
     await expect(pagina.getByRole("button", { name: "Executar agora" })).toHaveCount(1);
     const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
-    expect(execucoesAbertas(banco).map(({ demanda_id, ticket_id }) => `${demanda_id}.T${String(ticket_id)}`)).toEqual([
-      "I-230.T1",
-    ]);
+    expect(
+      execucoesAbertas(banco).map((aberta) =>
+        "demanda_id" in aberta ? `${aberta.demanda_id}.T${String(aberta.ticket_id)}` : "conversa",
+      ),
+    ).toEqual(["I-230.T1"]);
     banco.close();
   });
 });

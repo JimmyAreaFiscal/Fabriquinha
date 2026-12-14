@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { criarSessao, encerrarExecucao, Execucao, iniciarExecucao, retomarSessao, Sessao } from "./sessao.ts";
+import {
+  criarSessao,
+  ehConversaComPersona,
+  encerrarExecucao,
+  Execucao,
+  iniciarExecucao,
+  retomarSessao,
+  Sessao,
+  SessaoDeTicketOuDeConversa,
+} from "./sessao.ts";
 import { acumularUso, registrarUso, UsoDaExecucao } from "../../metricas_de_execucao/publico.ts";
 
 const sessao = (id: string, ticket_id = 1, demanda_id = "D-1"): Sessao => ({
@@ -161,4 +170,27 @@ test("acumularUso soma à mesma chave, e o custo desconhecido de qualquer parcel
   assert.equal(acumularUso([uso("e1", "b", 5)], uso("e1", "b", 1, 0.5)).at(-1)?.custo, undefined);
   assert.equal(acumularUso([uso("e1", "a", 1, 0.5)], uso("e1", "a", 1)).at(-1)?.custo, undefined);
   assert.equal(acumularUso([uso("e1", "a", 1)], uso("e2", "a", 1)).length, 2);
+});
+
+test("a conversa com a persona é sessão sem demanda nem ticket, e a de ticket segue exigindo os dois", () => {
+  const conversa = { id: "c1", persona_id: 4, modo: "interativo" as const, conversa_referencia: "c1" };
+  const { demanda_id: _demanda, ...semDemanda } = sessao("s1");
+  const { ticket_id: _ticket, ...semTicket } = sessao("s1");
+  assert.ok(SessaoDeTicketOuDeConversa.safeParse(conversa).success);
+  assert.ok(SessaoDeTicketOuDeConversa.safeParse(sessao("s1")).success);
+  assert.ok(!SessaoDeTicketOuDeConversa.safeParse(semDemanda).success);
+  assert.ok(!SessaoDeTicketOuDeConversa.safeParse(semTicket).success);
+  assert.ok(!SessaoDeTicketOuDeConversa.safeParse({ ...conversa, persona_id: 0 }).success);
+  assert.ok(ehConversaComPersona({ persona_id: 4 }));
+  assert.ok(!ehConversaComPersona({ demanda_id: "D-1", ticket_id: 1 }));
+  const todas = criarSessao<SessaoDeTicketOuDeConversa>(
+    criarSessao<SessaoDeTicketOuDeConversa>([sessao("s1")], conversa),
+    { ...conversa, id: "c2" },
+  );
+  assert.deepEqual(
+    todas.map((s) => s.id),
+    ["s1", "c1", "c2"],
+  );
+  assert.throws(() => criarSessao(todas, conversa), regra);
+  assert.equal(iniciarExecucao(todas, [], exec("e1", "c1")).length, 1);
 });

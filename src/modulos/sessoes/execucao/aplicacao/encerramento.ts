@@ -1,7 +1,9 @@
-// O fim de cada execução: o fim com a falha e o Uso na mesma unidade de trabalho, o Uso de uma consulta somado à execução
-// que a pediu e a execução que ficou aberta sem processo. O Uso sem custo informado pelo harness recebe aqui, antes de ser
-// gravado, o custo estimado pelo preço do catálogo vigente no instante (MELHORIAS §13, item 2). Quem mata o processo é `SessoesDeAgente`; o que a falha
-// significa para quem pediu a sessão é da política, que recebe a execução encerrada.
+/**
+ * O fim de cada execução: o fim com a falha e o Uso na mesma unidade de trabalho, o Uso de uma consulta somado à execução
+ * que a pediu e a execução que ficou aberta sem processo. O Uso sem custo informado pelo harness recebe aqui, antes de ser
+ * gravado, o custo estimado pelo preço do catálogo vigente no instante (MELHORIAS §13, item 2). Quem mata o processo é `SessoesDeAgente`; o que a falha
+ * significa para quem pediu a sessão é da política, que recebe a execução encerrada.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { existe, mensagem } from "../../../../shared/nucleo/erros.ts";
@@ -16,20 +18,20 @@ import {
 } from "../../metricas_de_execucao/publico.ts";
 import { lerPrecoVigente } from "../../modelos/publico.ts";
 import {
-  type ContextoDaSessao,
+  type ContextoDeTicketOuDeConversa,
   encerrarExecucao,
   type Execucao,
   type IdDaExecucao,
   type IdDaSessao,
-  type Sessao,
+  type SessaoDeTicketOuDeConversa,
 } from "../nucleo/sessao.ts";
 import { carregarSessoesDoContexto, comSessoesDoContexto } from "./sessoes_do_contexto.ts";
 
 /** A execução a encerrar, com a sessão e o contexto dela. */
 interface ExecucaoEncerravel {
   banco: DatabaseSync;
-  ref: ContextoDaSessao;
-  sessao: Sessao;
+  ref: ContextoDeTicketOuDeConversa;
+  sessao: SessaoDeTicketOuDeConversa;
   execucao: Execucao;
 }
 
@@ -56,7 +58,6 @@ function coletarUso(c: ExecucaoEncerravel, fim: string, log: string, harness: Le
       .lerUsoDaSessao(raizDo(c.banco), c.sessao.id, Date.parse(c.execucao.inicio), Date.parse(fim))
       .map((linha) => usoComCustoEstimado(c.banco, c.execucao.id, linha, fim));
   } catch (error_) {
-    // Métrica nunca impede o encerramento.
     anotar(log, `coleta de uso falhou: ${mensagem(error_)}`);
     return [];
   }
@@ -75,7 +76,6 @@ export function encerrarExecucaoComUso(
   comSessoesDoContexto(c.banco, c.ref, (estado) => ({
     ...estado,
     execucoes: encerrarExecucao(estado.execucoes, c.execucao.id, fim, falhou),
-    // Soma, não substitui: a execução pode já ter o Uso de uma consulta (`registrarUsoDaConsulta`).
     usos: usos.reduce((acumulado, uso) => acumularUso(acumulado, uso), estado.usos),
   }));
 }
@@ -83,7 +83,7 @@ export function encerrarExecucaoComUso(
 /** Soma o Uso de uma consulta à execução que a pediu, para ele contar no contexto dela, com o custo estimado se faltar. */
 export function registrarUsoDaConsulta(
   banco: DatabaseSync,
-  ref: ContextoDaSessao,
+  ref: ContextoDeTicketOuDeConversa,
   execucao: IdDaExecucao,
   linhas: readonly LinhaDeUso[],
   relogio: Relogio = relogioDoSistema,
@@ -101,7 +101,7 @@ export function registrarUsoDaConsulta(
 /** Execução aberta sem processo vivo (o harness já foi morto): encerra com falha e devolve a sessão dela. */
 export function encerrarExecucaoOrfa(
   banco: DatabaseSync,
-  ref: ContextoDaSessao,
+  ref: ContextoDeTicketOuDeConversa,
   id: IdDaExecucao,
   log: string,
   harness: LeitorDeUso,

@@ -126,3 +126,59 @@ test("interromper a execução órfã no Windows não manda taskkill ao PID dela
   assert.deepEqual(encerradas, [{ demanda_id: "I-1", ticket_id: 1 }]);
   banco.close();
 });
+
+function bancoComConversaAbertaDeOutraInstancia() {
+  const banco = bancoComUmaSessao();
+  comSessoesDoContexto(banco, { persona_id: 2 }, (estado) => ({
+    ...estado,
+    sessoes: [{ persona_id: 2, id: "c1", modo: "interativo", conversa_referencia: "c1" }],
+    execucoes: [{ id: "ec1", trabalho_id: "c1", inicio: T, falha: false, persona_id: 2 }],
+  }));
+  return banco;
+}
+
+const fimDaExecucao = (banco: ReturnType<typeof bancoComUmaSessao>, id: string) =>
+  banco.prepare("SELECT fim FROM processo_do_trabalho WHERE id = ?").get(id)?.fim;
+
+test("a subida encerra a conversa aberta de outra instância sem avisar quem pediu ticket", async () => {
+  const banco = bancoComConversaAbertaDeOutraInstancia();
+  const { ambiente } = hostLocalComPidDoWindows();
+  const avisadas: unknown[] = [];
+  await montarSessoesDeAgente({
+    banco,
+    ambientes: gestaoQueSoUsa(ambiente),
+    subida: {
+      aoEncerrarExecucaoOrfa: (contexto) => {
+        avisadas.push(contexto);
+      },
+    },
+  });
+  assert.deepEqual(avisadas, [{ demanda_id: "I-1", ticket_id: 1 }]);
+  assert.notEqual(fimDaExecucao(banco, "ec1"), null);
+  assert.equal(banco.prepare("SELECT falha FROM processo_do_trabalho WHERE id = 'ec1'").get()?.falha, 1);
+  banco.close();
+});
+
+test("interromper a conversa órfã a encerra sem avisar quem pediu ticket, e execução fechada ou inexistente não se interrompe", () => {
+  const banco = bancoComConversaAbertaDeOutraInstancia();
+  const { ambiente } = hostLocalComPidDoWindows();
+  const encerradas: unknown[] = [];
+  const sessoes = montarSessoesDeAgente({ banco });
+  const orfa = {
+    ambiente: () => ambiente,
+    aoEncerrar: (contexto: unknown) => {
+      encerradas.push(contexto);
+    },
+    relogio: relogioFixo(T),
+  };
+  sessoes.interromper("ec1", orfa);
+  assert.deepEqual(encerradas, []);
+  assert.notEqual(fimDaExecucao(banco, "ec1"), null);
+  assert.throws(() => {
+    sessoes.interromper("ec1", orfa);
+  }, /a execução ec1 não está aberta/);
+  assert.throws(() => {
+    sessoes.interromper("nao-existe", orfa);
+  }, /a execução nao-existe não está aberta/);
+  banco.close();
+});

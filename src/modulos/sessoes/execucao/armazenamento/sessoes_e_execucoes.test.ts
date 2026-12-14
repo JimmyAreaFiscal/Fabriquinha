@@ -9,6 +9,8 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import {
   apagarSessoesDasDemandas,
+  contextoDaExecucao,
+  execucoesAbertas,
   gravarSessoesEExecucoes,
   lerSessoesEExecucoes,
   resumosDasSessoesEmLote,
@@ -73,5 +75,66 @@ test("a persona da execução é gravada e lida, e a execução anterior à atri
     .run();
   apagarSessoesDasDemandas(banco, ["I-1"]);
   assert.equal(banco.prepare("SELECT count(*) AS n FROM resposta_automatica").get()?.n, 0);
+  fechar();
+});
+
+const donoDaExecucaoAberta = (aberta: ReturnType<typeof execucoesAbertas>[number]) => [
+  aberta.id,
+  "persona_id" in aberta ? aberta.persona_id : aberta.demanda_id,
+];
+
+test("a conversa com a persona é gravada e lida pela persona, sem aparecer entre as sessões de ticket", () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "em_execucao"));
+  const { trabalho_id } = abrirTrabalhoDoAgente(banco, { demanda_id: "I-1", ticket_id: 1 });
+  const conversa = { id: "c-1", persona_id: 2, modo: "interativo" as const, conversa_referencia: "c-1" };
+  const execucao = { id: "E-c", trabalho_id: "c-1", inicio: "2026-01-02T00:00:00.000Z", falha: false, persona_id: 2 };
+  const vazio = lerSessoesEExecucoes(banco, { persona_id: 2 });
+  assert.deepEqual(vazio, { sessoes: [], execucoes: [] });
+
+  gravarSessoesEExecucoes(banco, vazio, { sessoes: [conversa], execucoes: [execucao] });
+  gravarSessoesEExecucoes(banco, lerSessoesEExecucoes(banco, { persona_id: 2 }), {
+    sessoes: [conversa],
+    execucoes: [{ ...execucao, fim: "2026-01-02T00:01:00.000Z" }],
+  });
+
+  const lida = lerSessoesEExecucoes(banco, { persona_id: 2 });
+  assert.deepEqual(lida.sessoes, [conversa]);
+  assert.equal(lida.execucoes[0]?.fim, "2026-01-02T00:01:00.000Z");
+  assert.deepEqual(lerSessoesEExecucoes(banco, { persona_id: 1 }), { sessoes: [], execucoes: [] });
+  assert.deepEqual(
+    lerSessoesEExecucoes(banco, { demanda_id: "I-1", ticket_id: null }).sessoes.map((s) => s.id),
+    [`s-${trabalho_id}`],
+  );
+  assert.deepEqual(
+    resumosDasSessoesEmLote(banco).map((s) => s.id),
+    [`s-${trabalho_id}`],
+  );
+  assert.deepEqual(resumosDasSessoesEmLote(banco, { abertas: true }).length, 1);
+  assert.deepEqual(contextoDaExecucao(banco, "E-c"), { persona_id: 2 });
+  assert.deepEqual(contextoDaExecucao(banco, trabalho_id), { demanda_id: "I-1", ticket_id: 1 });
+  assert.equal(contextoDaExecucao(banco, "nao-existe"), undefined);
+  assert.deepEqual(execucoesAbertas(banco).map(donoDaExecucaoAberta), [[trabalho_id, "I-1"]]);
+
+  gravarSessoesEExecucoes(banco, lida, { sessoes: lida.sessoes, execucoes: [{ ...execucao, fim: undefined }] });
+  assert.deepEqual(execucoesAbertas(banco).map(donoDaExecucaoAberta), [
+    [trabalho_id, "I-1"],
+    ["E-c", 2],
+  ]);
+  apagarSessoesDasDemandas(banco, ["I-1"]);
+  assert.deepEqual(lerSessoesEExecucoes(banco, { persona_id: 2 }).sessoes, [conversa]);
+  fechar();
+});
+
+test("a conversa de uma persona que não existe não é gravada", () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  const vazio = lerSessoesEExecucoes(banco, { persona_id: 999 });
+  assert.throws(() => {
+    gravarSessoesEExecucoes(banco, vazio, {
+      sessoes: [{ id: "c-1", persona_id: 999, modo: "interativo", conversa_referencia: "c-1" }],
+      execucoes: [],
+    });
+  }, /FOREIGN KEY constraint failed/);
   fechar();
 });
