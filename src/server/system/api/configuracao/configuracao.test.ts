@@ -394,6 +394,23 @@ test("o formulário do projeto não tem mais o link do produto da Simulação (t
   assert.equal(buscarProjeto(banco, "loja"), undefined);
 });
 
+test("harness: o formulário escolhe pi ou claude-code, e outro valor dá 422 sem mudar o projeto (CA-2, CA-4)", async () => {
+  const repo = clone();
+  await chamar("POST", "/api/projetos", formulario(repo));
+  assert.equal(buscarProjeto(banco, "loja")?.harness, "pi");
+  assert.deepEqual(await chamar("POST", "/api/projetos/loja", { ...formulario(repo), harness: "claude-code" }), {
+    ...gravado(repo),
+    harness: "claude-code",
+  });
+  const [status, erro] = (await chamar("POST", "/api/projetos/loja", { ...formulario(repo), harness: "codex" })) as [
+    number,
+    string,
+  ];
+  assert.equal(status, 422);
+  assert.match(erro, /→ at harness/);
+  assert.equal(buscarProjeto(banco, "loja")?.harness, "claude-code");
+});
+
 test("arquivos_de_dependencias: o formulário os grava e devolve, e a imagem do Ambiente não existe mais (CA-5)", async () => {
   const repo = clone();
   const arquivos_de_dependencias = ["package.json", "api/requirements.txt"];

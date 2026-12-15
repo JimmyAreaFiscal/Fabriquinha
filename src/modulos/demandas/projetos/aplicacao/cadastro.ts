@@ -108,6 +108,7 @@ export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto
 /** O projeto como o formulário o manda: a hospedagem, que ele só mostra, é ignorada; o F5 a deduz do remoto. */
 export type FormularioDoProjeto = Pick<Projeto, "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias"> & {
   hospedagem?: Hospedagem;
+  harness?: Projeto["harness"];
   preparacao: Projeto["verificacoes"]["preparacao"];
   instalacao: Projeto["verificacoes"]["instalacao"];
   configuracoes: AlocacoesDasEtapas;

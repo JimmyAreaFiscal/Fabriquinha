@@ -80,6 +80,7 @@ function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): 
     nome: valor(form, '[name="nome"]'),
     raiz_git: valor(form, '[name="raiz_git"]'),
     branch_base: valor(form, '[name="branch_base"]'),
+    harness: valor(form, '[name="harness"]') as Rascunho["harness"],
     ...(arquivosDeDependencias.length > 0 && { arquivos_de_dependencias: arquivosDeDependencias }),
     ...(hospedagem && { hospedagem }),
     preparacao: [...form.querySelectorAll<HTMLInputElement>('[data-lista="preparacao"] input')].map((i) => i.value),
