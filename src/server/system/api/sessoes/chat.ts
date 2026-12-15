@@ -194,4 +194,13 @@ export const ROTAS_DO_CHAT: Rota[] = [
       sessoes.abortar(execucao);
     },
   },
+  {
+    metodo: "POST",
+    caminho: "/api/sessoes/:sessao/encerrar",
+    resposta: SemCorpoEmJson,
+    tratar: async ({ banco, params }) => {
+      const { sessoes, execucao } = conversaVivaDaPersona(banco, String(params.sessao));
+      await sessoes.encerrar(execucao);
+    },
+  },
 ];

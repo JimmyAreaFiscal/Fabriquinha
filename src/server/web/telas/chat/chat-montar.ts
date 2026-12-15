@@ -220,6 +220,8 @@ export function montarChat(main: HTMLElement, params: Parametros, signal: AbortS
       desenhar();
     } else if (botao.dataset.abortar !== undefined) {
       acao(postar(`/api/sessoes/${encodeURIComponent(sessao)}/abortar`));
+    } else if (botao.dataset.encerrar !== undefined) {
+      acao(postar(`/api/sessoes/${encodeURIComponent(sessao)}/encerrar`));
     } else if (botao.dataset.cancelar !== undefined) {
       acao(respondeDialogo(String(dialogoAberto), { cancelado: true }));
     } else if ("verTudo" in botao.dataset) verSaida(botao);
