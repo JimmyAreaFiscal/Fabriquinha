@@ -26,6 +26,7 @@ import {
   type Modelo,
   type ModoTrabalho,
   montarSessoesDeAgente,
+  type SessoesDeAgente,
 } from "../../../../modulos/sessoes/publico.ts";
 import { emMarkdown } from "./markdown_da_conversa.ts";
 import {
@@ -307,14 +308,7 @@ export function exportarHistoricoDemanda(
   if (!c) return undefined;
   const { ag, ticket } = c;
   const enderecoDoTicket = Endereco.doTicket(ag.demanda.id, ticket.ticket_id).toString();
-  const conversa = montarSessoesDeAgente({ banco }).conversa(id);
-  const mensagens = conversa.entradas.flatMap((entrada) => {
-    const { type, message } = entrada as { type?: string; message?: Mensagem };
-    return type === "message" && message ? [message] : [];
-  });
-  const modelos = new Set(
-    mensagens.filter((m) => m.role === "assistant").map((m) => `${String(m.provider)}/${String(m.model)}`),
-  );
+  const { conversa, mensagens, modelos } = lerMensagensDaSessao(banco, id);
   const cabecalho = [
     `# Histórico da sessão ${enderecoDoTicket} (${ticket.etapa})`,
     "",
@@ -325,13 +319,56 @@ export function exportarHistoricoDemanda(
       : [`- Rodada: ${Endereco.daRodada(ag.demanda.id, ticket.rodada_id).toString()}`]),
     `- Ticket: ${enderecoDoTicket} — ${ticket.titulo ?? ticket.etapa}`,
     `- Etapa: ${ticket.etapa}`,
-    `- Modelo: ${[...modelos].join(", ") || "—"}`,
+    `- Modelo: ${modelos}`,
     `- Início: ${c.primeira.inicio}`,
     `- Fim: ${c.ultima.fim ?? "em andamento"}`,
   ].join("\n");
-  const daFabriquinha = conversa.promptsDoPedido;
   return {
     nome: `historico-${enderecoDoTicket}.md`,
-    markdown: [cabecalho, ...mensagens.flatMap((m) => emMarkdown(m, daFabriquinha))].join("\n\n") + "\n",
+    markdown: historicoEmMarkdown(cabecalho, conversa.promptsDoPedido, mensagens),
   };
+}
+
+/** O histórico da conversa com a persona em Markdown, sem demanda; `undefined` se o id não é de uma conversa. */
+export function exportarHistoricoDaPersona(
+  banco: DatabaseSync,
+  id: string,
+): { nome: string; markdown: string } | undefined {
+  const resumo = montarSessoesDeAgente({ banco }).conversaComPersona(id);
+  if (!resumo) return undefined;
+  const { conversa, mensagens, modelos } = lerMensagensDaSessao(banco, id);
+  const { execucoes, persona_id } = resumo;
+  const primeira = encontrado(execucoes[0], `a sessão ${id} não tem execução`, "confira o banco");
+  const ultima = encontrado(execucoes.at(-1), `a sessão ${id} não tem execução`, "confira o banco");
+  const persona = encontrado(buscarPersona(banco, persona_id), "a persona não existe", "confira a persona");
+  const cabecalho = [
+    `# Histórico da conversa com a persona ${persona.nome}`,
+    "",
+    `- Sessão: ${id}`,
+    `- Modelo: ${modelos}`,
+    `- Início: ${primeira.inicio}`,
+    `- Fim: ${ultima.fim ?? "em andamento"}`,
+  ].join("\n");
+  return { nome: `historico-${id}.md`, markdown: historicoEmMarkdown(cabecalho, conversa.promptsDoPedido, mensagens) };
+}
+
+/** As mensagens da sessão na ordem da conversa e os modelos que responderam, em texto. */
+function lerMensagensDaSessao(banco: DatabaseSync, id: string) {
+  const conversa = montarSessoesDeAgente({ banco }).conversa(id);
+  const mensagens = conversa.entradas.flatMap((entrada) => {
+    const { type, message } = entrada as { type?: string; message?: Mensagem };
+    return type === "message" && message ? [message] : [];
+  });
+  const modelos = new Set(
+    mensagens.filter((m) => m.role === "assistant").map((m) => `${String(m.provider)}/${String(m.model)}`),
+  );
+  return { conversa, mensagens, modelos: [...modelos].join(", ") || "—" };
+}
+
+function historicoEmMarkdown(
+  cabecalho: string,
+  promptsDoPedido: ReturnType<SessoesDeAgente["conversa"]>["promptsDoPedido"],
+  mensagens: Mensagem[],
+): string {
+  return [cabecalho, ...mensagens.flatMap((m) => emMarkdown(m, promptsDoPedido))].join("\n\n") + "\n";
 }

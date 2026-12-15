@@ -10,6 +10,7 @@ import {
   abrirChatDemanda,
   type ChatDaPersona,
   type ChatDemanda,
+  exportarHistoricoDaPersona,
   exportarHistoricoDemanda,
   lerSessaoParaMedicao,
 } from "./consulta_chat.ts";
@@ -38,13 +39,8 @@ function chatDa(
   return chat;
 }
 
-/** A mensagem do usuário ao pi vivo da conversa com a persona; a conversa que terminou é só leitura. */
-function mandarNaConversaDaPersona(
-  banco: DatabaseSync,
-  sessao: string,
-  texto: string,
-  modo: z.infer<typeof NovaMensagemDoChat>["modo"],
-): void {
+/** O pi vivo da conversa com a persona: a execução e os diálogos pendentes; a conversa que terminou é só leitura. */
+function conversaVivaDaPersona(banco: DatabaseSync, sessao: string) {
   const sessoes = montarSessoesDeAgente({ banco });
   const { situacao } = encontrado(
     sessoes.conversaComPersona(sessao),
@@ -52,8 +48,8 @@ function mandarNaConversaDaPersona(
     "confira o endereço do chat",
   );
   if (!situacao)
-    throw new ErroDeRegra("a conversa terminou e não recebe mensagem", "abra outra conversa pela página da persona");
-  sessoes.mandar(String(situacao.execucao), { type: modo, message: texto });
+    throw new ErroDeRegra("a conversa terminou e não aceita mais ações", "abra outra conversa pela página da persona");
+  return { sessoes, execucao: String(situacao.execucao), dialogos: situacao.dialogos };
 }
 
 /** A medição nunca quebra nem atrasa a ação do chat: a falha vai só para o log do serviço. */
@@ -105,7 +101,8 @@ export const ROTAS_DO_CHAT: Rota[] = [
       const { texto, modo } = NovaMensagemDoChat.parse(corpo);
       const sessao = String(params.sessao);
       if (!cicloDeVida.mandar(sessao, texto, modo)) {
-        mandarNaConversaDaPersona(banco, sessao, texto, modo);
+        const { sessoes, execucao } = conversaVivaDaPersona(banco, sessao);
+        sessoes.mandar(execucao, { type: modo, message: texto });
         return;
       }
       executarMedicaoSemPropagarFalha("mensagem_livre", () => {
@@ -131,7 +128,8 @@ export const ROTAS_DO_CHAT: Rota[] = [
     resposta: SemCorpoEmJson,
     tratar: ({ banco, cicloDeVida, params, resposta }) => {
       const sessao = String(params.sessao);
-      const historico = exportarHistoricoDemanda(banco, cicloDeVida, sessao);
+      const historico =
+        exportarHistoricoDemanda(banco, cicloDeVida, sessao) ?? exportarHistoricoDaPersona(banco, sessao);
       if (!historico) throw naoExiste(sessao);
       resposta
         .writeHead(200, {
@@ -154,7 +152,12 @@ export const ROTAS_DO_CHAT: Rota[] = [
       );
       const dialogo = medicao?.dialogos.find((pendente) => pendente.id === idDoDialogo);
       if (medicao && !dialogo) throw dialogoNaoPendente(sessao, idDoDialogo);
-      if (!cicloDeVida.responder(sessao, idDoDialogo, resposta)) throw naoExiste(sessao);
+      if (!cicloDeVida.responder(sessao, idDoDialogo, resposta)) {
+        const { sessoes, execucao, dialogos } = conversaVivaDaPersona(banco, sessao);
+        if (!dialogos.some((pendente) => pendente.id === idDoDialogo)) throw dialogoNaoPendente(sessao, idDoDialogo);
+        sessoes.responder(execucao, idDoDialogo, resposta);
+        return;
+      }
       if (!medicao || !dialogo?.pergunta || !("value" in resposta)) return;
       const { etapa, projeto, demanda } = medicao;
       const valor = resposta.value;
@@ -184,9 +187,11 @@ export const ROTAS_DO_CHAT: Rota[] = [
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/abortar",
     resposta: SemCorpoEmJson,
-    tratar: ({ cicloDeVida, params }) => {
+    tratar: ({ banco, cicloDeVida, params }) => {
       const sessao = String(params.sessao);
-      if (!cicloDeVida.abortar(sessao)) throw naoExiste(sessao);
+      if (cicloDeVida.abortar(sessao)) return;
+      const { sessoes, execucao } = conversaVivaDaPersona(banco, sessao);
+      sessoes.abortar(execucao);
     },
   },
 ];

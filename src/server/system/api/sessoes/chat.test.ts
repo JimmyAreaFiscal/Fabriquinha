@@ -496,3 +496,39 @@ test("CA-1: a conversa com a persona abre o chat sem demanda, recebe mensagens a
   assert.equal(depois.status, 409);
   assert.match(depois.texto, /a conversa terminou/);
 });
+
+test("a conversa com a persona viva responde o diálogo, aborta e exporta o histórico, e terminada recusa a ação", async () => {
+  const nomeDaPersona = String(servico.banco.prepare("SELECT nome FROM persona WHERE id = 1").get()?.nome);
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse((await postar("/api/personas/1/conversas")).corpo);
+  const situacao = () => motorDoBanco(servico.banco).situacao(sessao);
+  await ate(() => situacao()?.ocupado === false, "o pi ocioso");
+
+  assert.equal(
+    (await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "pergunte confirm", modo: "prompt" })).status,
+    204,
+  );
+  await ate(() => situacao()?.dialogos.length === 1, "o diálogo");
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/d-404`, { valor: "x" })).status, 404);
+  const idDoDialogo = String(situacao()?.dialogos[0]?.id);
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { confirmado: true })).status, 204);
+  await ate(() => situacao()?.dialogos.length === 0 && situacao()?.ocupado === false, "o pi ocioso após o diálogo");
+
+  assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
+  assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
+  await ate(() => situacao()?.ocupado === false, "o pi ocioso depois do aborto");
+
+  const historico = await pedir(`/api/sessoes/${sessao}/historico.md`);
+  assert.equal(historico.status, 200);
+  assert.match(historico.texto, new RegExp(`^# Histórico da conversa com a persona ${nomeDaPersona}`));
+  assert.match(historico.texto, /- Fim: em andamento/);
+  assert.match(historico.texto, new RegExp(`- Sessão: ${sessao}`));
+  assert.doesNotMatch(historico.texto, /Demanda:/);
+
+  const execucao = String(
+    servico.banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.id,
+  );
+  await montarSessoesDeAgente({ banco: servico.banco }).encerrar(execucao);
+  assert.doesNotMatch((await pedir(`/api/sessoes/${sessao}/historico.md`)).texto, /em andamento/);
+  assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 409);
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { confirmado: true })).status, 409);
+});
