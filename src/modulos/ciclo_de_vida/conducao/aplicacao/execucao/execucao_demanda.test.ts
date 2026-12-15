@@ -376,6 +376,25 @@ test("I-406 CA-1, CA-2: o projeto com harness claude-code roda o ticket no claud
   }
 });
 
+test("I-406 CA-3: o projeto com harness claude-code, sem o claude no PATH, falha a execução com o motivo 'o claude não está no ambiente'", async () => {
+  const { banco, sessoes } = await cenario({ harness: "claude-code" });
+  const pathAntes = process.env.PATH;
+  process.env.PATH = (pathAntes ?? "")
+    .split(delimiter)
+    .filter((pasta) => !existsSync(join(pasta, "claude")))
+    .join(delimiter);
+  try {
+    const falha = await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+      montarPrompt: promptDaEtapa,
+      limiteMin: 1,
+    }).fim;
+    assert.equal(sessoes(1).execucoes[0]?.falha, true);
+    assert.match(falha?.motivo ?? "", /o claude não está no ambiente/);
+  } finally {
+    process.env.PATH = pathAntes;
+  }
+});
+
 test("CA-7: o argv do pi do implementar traz as ferramentas da etapa", async () => {
   const { banco, registro } = await cenario({});
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;

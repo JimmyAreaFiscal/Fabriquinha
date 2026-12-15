@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { setTimeout as dormir } from "node:timers/promises";
 import { after, test } from "node:test";
-import type { executar } from "../../../../../shared/infra/processo.ts";
+import { erroDeProgramaQueNaoRodou, type executar } from "../../../../../shared/infra/processo.ts";
 import type { Ambiente, ComandoNoAmbiente } from "../../../../ambiente/publico.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type { LancamentoDoTicket } from "../../nucleo/harness.ts";
@@ -266,10 +266,15 @@ test("claude fora do ambiente: o ENOENT do host e o código 126 ou 127 do contai
   harness.lancar(noHost.ambiente, lancamento("s-host"), { cwd: base, log: join(base, "log-host") }, (e) =>
     eventosDoHost.push(e),
   );
-  noHost.falhar(Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" }));
+  noHost.falhar(
+    erroDeProgramaQueNaoRodou("claude", Object.assign(new Error("spawn claude ENOENT"), { code: "ENOENT" })),
+  );
   noHost.falhar(Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
   assert.deepEqual(eventosDoHost, [recusa]);
-  assert.match(readFileSync(join(base, "log-host"), "utf8"), /claude: spawn claude ENOENT\n.*claude: write EPIPE/s);
+  assert.match(
+    readFileSync(join(base, "log-host"), "utf8"),
+    /claude: não foi possível rodar claude: spawn claude ENOENT \(instale claude ou confira o PATH\)\n.*claude: write EPIPE/s,
+  );
 
   for (const [codigo, esperado] of [
     [127, [recusa]],

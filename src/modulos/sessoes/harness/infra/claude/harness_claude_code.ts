@@ -157,7 +157,8 @@ export class HarnessClaudeCode implements Harness {
     };
     processo.aoFalhar((erro) => {
       anotar(log, `${BINARIO_DO_CLAUDE}: ${erro.message}`);
-      if ((erro as NodeJS.ErrnoException).code === "ENOENT") emitir(RECUSA_DO_CLAUDE_AUSENTE);
+      const falhaOriginal = erro.cause instanceof Error ? erro.cause : erro;
+      if ((falhaOriginal as NodeJS.ErrnoException).code === "ENOENT") emitir(RECUSA_DO_CLAUDE_AUSENTE);
     });
     processo.stderr.on("data", (parte: Buffer) => {
       appendFileSync(log, parte);
