@@ -22,7 +22,7 @@ import {
   type RespostaAPergunta,
   type RespostaAutomatica,
   type Situacao,
-} from "../../chat/publico.ts";
+} from "../../conversa/publico.ts";
 import type {
   EventoDoAgente,
   Harness,

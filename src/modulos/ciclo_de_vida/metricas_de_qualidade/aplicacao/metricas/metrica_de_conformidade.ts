@@ -1,5 +1,5 @@
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
-import { planosDasDemandas } from "../../../planejamento/publico.ts";
+import { planosDasDemandas } from "../../../processo/publico.ts";
 import { porUnidadeDeCodigo } from "../../../../../shared/nucleo/primitivos.ts";
 import { noPeriodo } from "../../nucleo/metrica.ts";
 import { MetricaPorEtapa } from "../calculo_de_metrica.ts";

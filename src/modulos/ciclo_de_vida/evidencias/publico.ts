@@ -1,6 +1,8 @@
-// A API de Evidências (MELHORIAS §11): os formatos de cada tipo, a autoria, os anexos, a avaliação (o formato, puro, e
-// o contexto, recebido como dado de quem submete) e a submissão, que dá a evidência aceita ou a submissão recusada.
-// Aceitar uma evidência não decide gate. As tabelas `evidencia_demanda` e `arquivo_evidencia` só passam por aqui.
+/**
+ * A API de Evidências (MELHORIAS §11): os formatos de cada tipo, a autoria, os anexos, a avaliação (o formato, puro, e
+ * o contexto, recebido como dado de quem submete) e a submissão, que dá a evidência aceita ou a submissão recusada.
+ * Aceitar uma evidência não decide gate. As tabelas `evidencia_demanda` e `arquivo_evidencia` só passam por aqui.
+ */
 export {
   ArvorePRsCriteriosCustos,
   ComandoRodado,
@@ -13,6 +15,7 @@ export {
   LIMITE,
 } from "./nucleo/schemas.ts";
 export { dadosNoFormato, schemaDoTipo } from "./nucleo/formatos.ts";
+export { ArquivosPrevistos, PlanoProposto, RodadaDoPlano, TicketDoPlano } from "./nucleo/plano_proposto.ts";
 export {
   agregadoDaRodada,
   type Avaliacao,

@@ -7,7 +7,7 @@ import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { type AgregadoDemanda, carregarDemanda, submeterEvidencia } from "../../../processo/publico.ts";
-import { VerificacaoDeFitness, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
+import { VerificacaoDeFitness, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 

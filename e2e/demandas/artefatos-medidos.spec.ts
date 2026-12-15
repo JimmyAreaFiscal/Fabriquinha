@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { gravarAgregadoPronto } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { type AgregadoDemanda, gravarAnexos } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
-import { gravarEventoDeInteracao, lerEventosDeArtefato } from "../../src/modulos/interacao/publico.ts";
+import { registrarEventoDeInteracao, lerEventosDeArtefato } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { guardarBytes } from "../../src/shared/armazenamento/arquivos.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
@@ -338,7 +338,7 @@ test("CA-10 e CA-11: a linha do tipo mostra as taxas de abertura e de leitura, e
     agregadoSemeado("I-306", { evidencias: [evidenciaDaDemanda("I-306", "criterios_aceite", { criterios: [] }, em)] }),
   );
   const evento = (tipo: "abertura_de_artefato" | "fim_de_artefato", demanda: string) =>
-    gravarEventoDeInteracao(banco, {
+    registrarEventoDeInteracao(banco, {
       tipo,
       projeto: "loja",
       demanda,

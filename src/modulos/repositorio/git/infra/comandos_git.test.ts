@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { Ambiente, ComandoNoAmbiente, SaidaDoComando } from "../../../ambiente/publico.ts";
 import { exigirGitNoAmbiente, gitNoAmbiente } from "./comandos_git.ts";
-import { preparar } from "../../espaco_de_trabalho/infra/worktree.ts";
+import { preparar } from "../../worktree/infra/worktree.ts";
 
 const valorDoPath = (env: NodeJS.ProcessEnv): string | undefined =>
   Object.entries(env).find(([chave]) => chave.toUpperCase() === "PATH")?.[1];

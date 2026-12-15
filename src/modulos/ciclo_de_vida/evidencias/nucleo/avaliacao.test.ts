@@ -6,7 +6,14 @@ import {
   montarAgregadoDemanda,
   montarTicket,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { type Ator, AUDITOR, TipoEvidencia, CATALOGO_ETAPAS, Endereco } from "../../etapas/publico.ts";
+import {
+  type Ator,
+  AUDITOR,
+  TipoEvidencia,
+  CATALOGO_ETAPAS,
+  Endereco,
+  type EtapaTicket,
+} from "../../etapas/publico.ts";
 import { ErroDeEscopo, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   type Avaliacao,
@@ -17,6 +24,10 @@ import {
 } from "./avaliacao.ts";
 import { conferirQuantidadeENomes, SCHEMA_DA_EVIDENCIA, schemaDoTipo } from "./formatos.ts";
 import { validarPlano } from "../../processo/nucleo/transicoes/transicoes_demanda.ts";
+import { type AgregadoDemanda, ticketAtualDaEtapa } from "../../processo/publico.ts";
+
+const ultimoTicketConcluidoDaEtapa = (ag: AgregadoDemanda, etapa: EtapaTicket) =>
+  ticketAtualDaEtapa(ag, etapa, undefined, (ticket) => ticket.estado === "concluido");
 
 test("todo tipo tem entrada em SCHEMA_DA_EVIDENCIA, inclusive os que n\u00e3o tinham schema", () => {
   for (const tipo of TipoEvidencia.options) {
@@ -110,7 +121,7 @@ const motivo = (avaliacao: Avaliacao) => {
   return avaliacao.motivo;
 };
 
-const avaliador = new AvaliadorDeEvidencia(CATALOGO_ETAPAS, () => undefined);
+const avaliador = new AvaliadorDeEvidencia(CATALOGO_ETAPAS, () => undefined, ultimoTicketConcluidoDaEtapa);
 
 test("catálogo: tipo fora da etapa, dono errado e produtor errado são recusados com o motivo", () => {
   const ag = agregado();
@@ -256,12 +267,10 @@ test("evidenciasPendentes lista só as obrigatórias ausentes da Etapa do ticket
     "matriz_fitness",
     "relatorio_sonar",
   ]);
-  // A do ticket 3 e a da rodada não são do ticket 2.
   assert.deepEqual(evidenciasPendentes(comEvidencias, implementar, CATALOGO_ETAPAS), [
     "matriz_fitness",
     "relatorio_sonar",
   ]);
-  // Na Etapa da demanda o dono é a própria demanda: a evidência do ticket 2 não conta, a dos critérios sim.
   assert.deepEqual(
     evidenciasPendentes(comEvidencias, { ticket_id: 1, etapa: "entender_e_desenhar" }, CATALOGO_ETAPAS),
     ["desenho_solucao"],
@@ -278,7 +287,8 @@ test("regra do tipo plano: a validação do plano recusa; o erro que não é de 
     rodadas: [],
     tickets: [],
   });
-  const com = (validar: () => never) => new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validar);
+  const com = (validar: () => never) =>
+    new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validar, ultimoTicketConcluidoDaEtapa);
   assert.equal(
     motivo(
       com(() => {
@@ -353,7 +363,7 @@ test("definição congelada: depois do envio a autora também é recusada", () =
 
 test("plano: só o agente submete, e a validação do plano real recusa fora de planejar", () => {
   const ag = agregado();
-  const comValidacaoReal = new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validarPlano);
+  const comValidacaoReal = new AvaliadorDeEvidencia(CATALOGO_ETAPAS, validarPlano, ultimoTicketConcluidoDaEtapa);
   const plano = { demanda_id: "I-1", criterios: ["CA-1"], decisoes: [], rodadas: [], tickets: [] };
   for (const produtor of [AUDITOR, EXTERNO, FABRIQUINHA]) {
     assert.match(

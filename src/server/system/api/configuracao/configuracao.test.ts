@@ -126,24 +126,24 @@ const gravado = (repo: string) => ({
   hospedagem: "github",
   chave_sonarqube: "loja",
   etapas: [
-    { etapa: "ajustar_resultado", persona_id: 1 },
-    { etapa: "encerrar_rodada", persona_id: 3 },
-    { etapa: "implementar", persona_id: 1 },
-    { etapa: "planejar", persona_id: 1 },
-    { etapa: "resolver_conflito", persona_id: 1 },
-    { etapa: "revisar_demanda", persona_id: 2 },
-    { etapa: "revisar_rodada", persona_id: 2 },
+    { etapa: "ajustar_resultado", persona_id: 4 },
+    { etapa: "encerrar_rodada", persona_id: 8 },
+    { etapa: "implementar", persona_id: 4 },
+    { etapa: "planejar", persona_id: 5 },
+    { etapa: "resolver_conflito", persona_id: 4 },
+    { etapa: "revisar_demanda", persona_id: 7 },
+    { etapa: "revisar_rodada", persona_id: 6 },
   ],
   persona_auditor_automatico: 1,
   verificacoes: { preparacao: [], instalacao: [], fitness: [], linguagens: [], e2e: [], globs: [] },
   configuracoes: {
-    ajustar_resultado: { persona_id: 1 },
-    encerrar_rodada: { persona_id: 3 },
-    implementar: { persona_id: 1 },
-    planejar: { persona_id: 1 },
-    resolver_conflito: { persona_id: 1 },
-    revisar_demanda: { persona_id: 2 },
-    revisar_rodada: { persona_id: 2 },
+    ajustar_resultado: { persona_id: 4 },
+    encerrar_rodada: { persona_id: 8 },
+    implementar: { persona_id: 4 },
+    planejar: { persona_id: 5 },
+    resolver_conflito: { persona_id: 4 },
+    revisar_demanda: { persona_id: 7 },
+    revisar_rodada: { persona_id: 6 },
   },
 });
 
@@ -258,12 +258,12 @@ test("alocação por etapa: grava persona e sobreposição de effort, sem modelo
   assert.deepEqual(resposta.configuracoes.implementar, configuracoes.implementar);
   assert.deepEqual(resposta.configuracoes.revisar_rodada, configuracoes.revisar_rodada);
   assert.deepEqual(etapasGravadas(), [
-    { projeto: "loja", etapa: "ajustar_resultado", persona_id: 1, effort: null },
-    { projeto: "loja", etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { projeto: "loja", etapa: "ajustar_resultado", persona_id: 4, effort: null },
+    { projeto: "loja", etapa: "encerrar_rodada", persona_id: 8, effort: null },
     { projeto: "loja", etapa: "implementar", persona_id: 3, effort: null },
     { projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" },
-    { projeto: "loja", etapa: "resolver_conflito", persona_id: 1, effort: null },
-    { projeto: "loja", etapa: "revisar_demanda", persona_id: 2, effort: null },
+    { projeto: "loja", etapa: "resolver_conflito", persona_id: 4, effort: null },
+    { projeto: "loja", etapa: "revisar_demanda", persona_id: 7, effort: null },
     { projeto: "loja", etapa: "revisar_rodada", persona_id: 1, effort: "low" },
   ]);
   const [statusEtapa, erroEtapa] = (await chamar("POST", "/api/projetos/loja", {
@@ -323,7 +323,7 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
   const lida = montarDemandasDoBanco(banco).projeto("loja");
   assert.deepEqual(
     lida.etapas.find(({ etapa }) => etapa === "implementar"),
-    { etapa: "implementar", persona_id: 1, effort: "max" },
+    { etapa: "implementar", persona_id: 4, effort: "max" },
   );
   assert.equal(lida.verificacoes.linguagens.length, 1);
 
@@ -338,11 +338,11 @@ test("as etapas do cadastro e a configuração SDLC não se apagam: cada gravaç
     (salva.configuracao.etapas as { etapa: string; persona_id: number; effort?: string }[]).find(
       ({ etapa }) => etapa === "implementar",
     ),
-    { etapa: "implementar", persona_id: 1, effort: "max" },
+    { etapa: "implementar", persona_id: 4, effort: "max" },
   );
   assert.deepEqual(
     etapasGravadas().find((linha) => linha.etapa === "implementar"),
-    { projeto: "loja", etapa: "implementar", persona_id: 1, effort: "max" },
+    { projeto: "loja", etapa: "implementar", persona_id: 4, effort: "max" },
   );
 });
 
@@ -459,10 +459,7 @@ const AMBIENTE_PADRAO = {
   tipo: "host_local",
   memoria_maxima_mb: 2048,
   cpus: 2,
-  ociosidade_para_eliminar_min: 60,
-  conjunto: "variavel",
   capacidade_do_conjunto: null,
-  minimo_do_conjunto: 0,
 };
 
 test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um valor inválido dá 422 sem mudar nada", async () => {
@@ -471,10 +468,7 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
     tipo: "container",
     memoria_maxima_mb: 1024,
     cpus: 1.5,
-    ociosidade_para_eliminar_min: 15,
-    conjunto: "fixo",
     capacidade_do_conjunto: 3,
-    minimo_do_conjunto: 0,
   };
   assert.deepEqual(await chamar("POST", "/api/ambiente", salvo), { configuracao: salvo, conjunto: [] });
 
@@ -484,26 +478,33 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
   ];
   assert.equal(status, 422);
   assert.match(erro, /→ at memoria_maxima_mb/);
-  const [statusDoFixo, erroDoFixo] = (await chamar("POST", "/api/ambiente", {
-    ...salvo,
-    capacidade_do_conjunto: null,
-  })) as [number, string];
-  assert.equal(statusDoFixo, 422);
-  assert.match(erroDoFixo, /✖ o conjunto fixo precisa de uma capacidade\n {2}→ at capacidade_do_conjunto/);
   assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: salvo, conjunto: [] });
 });
 
-test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o livre e recusa o alocado, sem tocar nos outros containers", async () => {
+test("ambiente: campo que saiu da configuração dá 422 citando o campo, sem gravar nada", async () => {
+  for (const removido of ["conjunto", "minimo_do_conjunto", "ociosidade_para_eliminar_min"]) {
+    const [status, erro] = (await chamar("POST", "/api/ambiente", {
+      ...AMBIENTE_PADRAO,
+      tipo: "container",
+      [removido]: 1,
+    })) as [number, string];
+    assert.equal(status, 422, removido);
+    assert.match(erro, new RegExp(removido), removido);
+  }
+  assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: AMBIENTE_PADRAO, conjunto: [] });
+});
+
+test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o sujo e recusa o alocado, sem tocar nos outros containers", async () => {
   const docker = instalarDockerFalso(join(base, "docker"));
   const sonarqube = docker.semearContainer({ imagem: "sonarqube" });
   const doUsuario = docker.semearContainer({ imagem: "postgres" });
-  const livre = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "a-livre" } });
+  const sujo = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "a-sujo" } });
   const alocado = docker.semearContainer({
     rotulos: { "fabriquinha.ambiente": "a-alocado" },
     uso: { cpu: "50.00%", memoria: "512MiB / 2GiB" },
   });
   for (const [id, container_id, alocado_para] of [
-    ["a-livre", livre.id, "I-2"],
+    ["a-sujo", sujo.id, "I-2"],
     ["a-alocado", alocado.id, "I-1"],
   ] as const)
     inserirAmbienteAlocado(banco, {
@@ -513,13 +514,13 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o li
       alocado_para,
       criado_em: "2026-11-09T10:00:00.000Z",
     });
-  liberarAmbiente(banco, "a-livre", "livre", "2026-11-09T11:00:00.000Z");
+  liberarAmbiente(banco, "a-sujo", "sujo", "2026-11-09T11:00:00.000Z");
 
   const { conjunto } = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string; estado: string }[] };
   assert.deepEqual(
     conjunto.map(({ id, estado }) => ({ id, estado })),
     [
-      { id: "a-livre", estado: "livre" },
+      { id: "a-sujo", estado: "sujo" },
       { id: "a-alocado", estado: "alocado" },
     ],
   );
@@ -543,7 +544,7 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o li
   const [status, erro] = (await chamar("DELETE", "/api/ambiente/a-alocado")) as [number, string];
   assert.equal(status, 409);
   assert.match(erro, /está alocado a I-1/);
-  assert.equal(await chamar("DELETE", "/api/ambiente/a-livre"), undefined);
+  assert.equal(await chamar("DELETE", "/api/ambiente/a-sujo"), undefined);
   const restante = (await chamar("GET", "/api/ambiente")) as { conjunto: { id: string }[] };
   assert.deepEqual(
     restante.conjunto.map(({ id }) => id),
@@ -552,7 +553,7 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o li
 
   assert.deepEqual(
     docker.registro().filter(([comando]) => comando === "rm"),
-    [["rm", "--force", livre.id]],
+    [["rm", "--force", sujo.id]],
   );
   const idsMexidos = docker.registro().flat();
   assert.ok(!idsMexidos.includes(sonarqube.id) && !idsMexidos.includes(doUsuario.id));
