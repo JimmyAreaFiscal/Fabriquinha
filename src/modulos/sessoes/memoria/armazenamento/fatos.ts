@@ -55,3 +55,36 @@ export function inserirLembrancaDoFato(banco: DatabaseSync, lembranca: Lembranca
     "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (?, ?, ?, ?)",
   ).run(lembranca.fato_id, lembranca.demanda_id, lembranca.execucao_id, lembranca.em);
 }
+
+/**
+ * Arquiva em `arquivado_em` os fatos ativos que, desde a última lembrança (ou a criação, se nunca lembrados), ficaram
+ * atrás de `demandasSemLembrar` demandas distintas com reprocessamento da memória da persona, sem contar a demanda
+ * que criou o fato nem as demandas em que ele foi lembrado; origem `consolidacao`.
+ * Repetir não muda nada: o fato arquivado deixa de ser ativo.
+ */
+export const arquivarFatosEsquecidosPelaConsolidacao = (
+  banco: DatabaseSync,
+  demandasSemLembrar: number,
+  arquivadoEm: string,
+): void => {
+  instrucaoPreparada(
+    banco,
+    `UPDATE fato_memoria_persona
+     SET arquivado_em = ?, arquivado_por = 'consolidacao'
+     WHERE arquivado_em IS NULL AND ? <= (
+       SELECT COUNT(DISTINCT reprocessamento.demanda_id)
+       FROM reprocessamento_memoria AS reprocessamento
+       WHERE reprocessamento.persona_id = fato_memoria_persona.persona_id
+         AND reprocessamento.demanda_id <> fato_memoria_persona.demanda_id
+         AND reprocessamento.demanda_id NOT IN (
+           SELECT lembranca.demanda_id FROM lembranca_memoria_persona AS lembranca
+           WHERE lembranca.fato_id = fato_memoria_persona.id
+         )
+         AND reprocessamento.em > COALESCE(
+           (SELECT MAX(lembranca.em) FROM lembranca_memoria_persona AS lembranca
+            WHERE lembranca.fato_id = fato_memoria_persona.id),
+           fato_memoria_persona.em
+         )
+     )`,
+  ).run(arquivadoEm, demandasSemLembrar);
+};
