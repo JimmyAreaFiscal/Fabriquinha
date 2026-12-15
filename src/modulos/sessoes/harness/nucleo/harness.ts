@@ -30,6 +30,8 @@ export interface LancamentoDoTicket extends EntregaDaSessao {
   modo: ModoTrabalho;
   /** A raiz git do projeto, de onde vem a confiança herdada do Auditor. */
   repositorio: string;
+  /** O harness do projeto que roda o agente; ausente, o pi. */
+  harness?: "pi" | "claude-code";
 }
 
 /** O processo do agente lançado num Ambiente. */

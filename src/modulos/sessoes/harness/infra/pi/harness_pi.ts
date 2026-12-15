@@ -92,7 +92,6 @@ const GRACA_MS = 10_000;
  * Divide o stdout em registros JSONL só em `\n`, tirando um `\r` final (F4 §6.1.2). O `readline` do Node não serve:
  * ele também quebra em U+2028 e U+2029, que são válidos dentro de strings JSON.
  */
-/** @testes o teste exercita direto; a produção a usa só dentro do módulo */
 export function divisorJsonl(): (parte: string) => string[] {
   let resto = "";
   return (parte) => {
@@ -111,7 +110,7 @@ export function divisorJsonl(): (parte: string) => string[] {
  * O objeto JSON da linha, ou `undefined` se ela não é JSON ou não é objeto (`null`, número): um neto que herda o
  * stdout pode escrever qualquer coisa nele, e o ouvinte do `data` não pode lançar.
  */
-function objetoJson(linha: string): RegistroDoPi | undefined {
+export function objetoJson(linha: string): RegistroDoPi | undefined {
   try {
     const valor: unknown = JSON.parse(linha);
     return typeof valor === "object" && valor !== null ? (valor as RegistroDoPi) : undefined;

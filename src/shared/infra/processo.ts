@@ -18,10 +18,12 @@ export function sinalNoGrupo(pgid: number, sinal: NodeJS.Signals): void {
 
 /** O erro de um programa que nem chega a rodar (ex.: não está instalado). */
 export function erroDeProgramaQueNaoRodou(programa: string, falha: Error): ErroDeRegra {
-  return new ErroDeRegra(
+  const erro = new ErroDeRegra(
     `não foi possível rodar ${programa}: ${falha.message}`,
     `instale ${programa} ou confira o PATH`,
   );
+  erro.cause = falha;
+  return erro;
 }
 
 interface Saida {

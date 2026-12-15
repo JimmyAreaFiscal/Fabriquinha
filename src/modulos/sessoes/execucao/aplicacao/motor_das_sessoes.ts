@@ -1,8 +1,10 @@
-// As sessões de agente (MELHORIAS §9, Execução): o único que lança o harness e consulta o modelo. Roda o agente com o
-// mesmo código de processo e protocolo nos modos autônomo e interativo, guarda os processos vivos com os diálogos de
-// extensão pendentes (F4 §5.4), repassa os eventos a quem assina a sessão, espera as execuções na parada do serviço e, na
-// subida, mata os grupos de processos que a instância anterior deixou. A política (prompt, modelo, capacidades, a
-// resposta automática a uma pergunta) chega pronta no pedido.
+/**
+ * As sessões de agente (MELHORIAS §9, Execução): o único que lança o harness e consulta o modelo. Roda o agente com o
+ * mesmo código de processo e protocolo nos modos autônomo e interativo, guarda os processos vivos com os diálogos de
+ * extensão pendentes (F4 §5.4), repassa os eventos a quem assina a sessão, espera as execuções na parada do serviço e, na
+ * subida, mata os grupos de processos que a instância anterior deixou. A política (prompt, modelo, capacidades, a
+ * resposta automática a uma pergunta) chega pronta no pedido.
+ */
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -33,7 +35,7 @@ import type {
   ProcessoDoAgente,
   RespostaDaConsulta,
 } from "../../harness/publico.ts";
-import { HarnessPi } from "../../harness/publico.ts";
+import { HarnessClaudeCode, HarnessPi } from "../../harness/publico.ts";
 import type { Effort, Modelo } from "../../modelos/publico.ts";
 import { gravarRespostaAutomatica } from "../armazenamento/respostas_automaticas.ts";
 import { execucoesAbertas, gravarTokenDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
@@ -116,6 +118,7 @@ function sinalizarSemEsperar(
 
 export class MotorDasSessoes {
   #harness: Harness;
+  readonly #harnessClaudeCode: Harness;
   #ambientes: GestaoDeAmbientes | undefined;
   private readonly vivas = new Map<number | string, Viva>();
   private readonly ouvintes = new OuvintesDasSessoes();
@@ -134,8 +137,9 @@ export class MotorDasSessoes {
   urlDaApi: string | undefined;
 
   /** Sem o harness, o do pi; os testes trocam pelo falso (`montarHarness`). */
-  constructor(harness: Harness = new HarnessPi()) {
+  constructor(harness: Harness = new HarnessPi(), harnessClaudeCode: Harness = new HarnessClaudeCode()) {
     this.#harness = harness;
+    this.#harnessClaudeCode = harnessClaudeCode;
   }
 
   /** O harness que roda o agente. */
@@ -145,6 +149,11 @@ export class MotorDasSessoes {
 
   montarHarness(harness: Harness): void {
     this.#harness = harness;
+  }
+
+  /** O harness que roda o agente do lançamento: o do projeto, ou o pi se o lançamento não diz. */
+  #harnessDoLancamento(lancamento: LancamentoDoTicket): Harness {
+    return lancamento.harness === "claude-code" ? this.#harnessClaudeCode : this.#harness;
   }
 
   /** O Ambiente do serviço, onde roda o pi do pedido que não traz o seu, e quem sinaliza os processos dele na subida. */
@@ -417,10 +426,7 @@ export class MotorDasSessoes {
           resolve(falha);
         });
       };
-      // Autônoma (F4 §6.7): só o tempo ativo conta; o relógio para enquanto algum diálogo espera o Auditor.
-      // Interativa (F4 §6.6): a ociosidade conta do zero cada vez que o agente assenta sem diálogo pendente.
       const acertarRelogio = () => {
-        // Depois do fim, eventos atrasados do pi não armam relógio novo: ele seguraria o processo à toa.
         if (feito) return;
         if (autonoma) {
           if (pendentes.size > 0 && temporizadorDoLimite) {
@@ -463,7 +469,6 @@ export class MotorDasSessoes {
             motivo: `o modelo ficou ${String(silencioMin)} min sem responder (tempo limite sem eventos do pi)`,
           };
           anotar(r.log, falha.motivo);
-          // Com o sandbox vivo a falha é a de sempre; com ele caído, o silêncio é consequência dele.
           void falhaConsiderandoOSandbox(falha).then(fim);
         }, silencioMin * 60_000);
       };
@@ -498,8 +503,6 @@ export class MotorDasSessoes {
           fim({ tipo: "falha_do_agente", motivo: recusa });
           return;
         }
-        // Na interativa a recusa já chegou ao chat; um `steer` que cruzou o `agent_settled` não derruba a sessão. O prompt
-        // rejeitado devolve o estado de antes dele: o pi que o recusa por já estar trabalhando continua ocupado.
         anotar(r.log, recusa);
         if (evento.command === "prompt") {
           ocupar(ocupadoAntesDoPrompt);
@@ -553,7 +556,6 @@ export class MotorDasSessoes {
       const aoDialogo = (evento: PedidoDeExtensao) => {
         const dialogo = evento.id;
         const em = relogio.agora();
-        // F4 §5.4: o diálogo com tempo limite também espera o Auditor; o pi o resolve sozinho quando expira.
         const timeout = typeof evento.timeout === "number" ? evento.timeout : undefined;
         const pergunta = evento.method === "select" ? daPergunta(evento, perguntas.values()) : undefined;
         pendentes.set(dialogo, {
@@ -612,8 +614,9 @@ export class MotorDasSessoes {
         (await ambienteDoPi.sandboxCaiu())
           ? { tipo: "falha_infraestrutura", causa: "sandbox_caiu", motivo: `o sandbox caiu: ${falha.motivo}` }
           : falha;
+      const harness = this.#harnessDoLancamento(r.lancamento);
       const pi = this.lancarSemPrenderASessao(sessao, () =>
-        this.harness.lancar(ambienteDoPi, r.lancamento, { cwd: r.cwd, log: r.log, variaveisDoServico }, (evento) => {
+        harness.lancar(ambienteDoPi, r.lancamento, { cwd: r.cwd, log: r.log, variaveisDoServico }, (evento) => {
           if (agenteTerminou) estaViva.naoGravadas = [];
           agenteTerminou = false;
           this.repassar(sessao, evento, r.log);
@@ -631,7 +634,6 @@ export class MotorDasSessoes {
             case "message_end": {
               estaViva.eventosDaMensagemEmEscrita = [];
               estaViva.naoGravadas.push(evento);
-              // `message` ausente não derruba o ouvinte: vale como mensagem sem papel.
               const mensagem = evento.message ?? {};
               if (mensagem.role === "assistant") {
                 ultima = mensagem;
@@ -648,7 +650,6 @@ export class MotorDasSessoes {
               ferramentasRodando.delete(evento.toolCallId);
               desarmarVigiaDaFerramenta(evento.toolCallId);
               perguntas.delete(evento.toolCallId);
-              // O CLI `fabriquinha` roda noutro processo e não alcança os ouvintes: o fim da ferramenta avisa o chat.
               this.avisar(sessao, r.log);
               break;
             case "agent_start":
@@ -665,25 +666,20 @@ export class MotorDasSessoes {
           rearmarVigiaDoModelo();
         }),
       );
-      // Sem pid (o pi nem subiu) não há grupo a gravar; o `saiu` do pi relata o erro.
       if (Number.isInteger(pi.identificador.grupo_processo)) {
         const ativa = this.ativas.get(String(id));
         if (ativa) {
           ativa.identificador = pi.identificador;
           ativa.ambienteDoPi = ambienteDoPi;
-          // Interrompido durante a preparação: o pi que acaba de subir recebe o término já.
           if (ativa.interrompida) sinalizarSemEsperar(ambienteDoPi, pi.identificador, "SIGTERM");
         }
         r.aoLancar(pi.identificador.grupo_processo, pi.identificador.ambiente_id);
       }
       void pi.saiu.then((codigo) => {
-        // Sem código, o pi do Ambiente cujos processos morrem com o serviço morreu por sinal: o cgroup do serviço ou um kill
-        // externo, que a Fabriquinha trata como reinício. Nos outros o reinício é decidido na subida do serviço.
         if (codigo === null && ambienteDoPi.processosMorremComOServico) {
           fim({ tipo: "servico_reiniciado" });
           return;
         }
-        // Depois do fim (a execução terminou e o pi saiu), não há o que consultar.
         if (feito) return;
         void falhaConsiderandoOSandbox({
           tipo: "falha_do_agente",
