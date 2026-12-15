@@ -166,6 +166,10 @@ for (const [arquivoDeDependencias, comPlaywright] of [
     const instrucoes = instrucoesDoDockerfile(docker.dockerfileDaImagem(imagem));
     assert.equal(instrucoes.at(-1), "USER node");
     assert.ok(instrucoes.includes("ENV TZ=America/Sao_Paulo"), instrucoes.join("\n"));
+    assert.ok(
+      instrucoes.includes("COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /usr/local/bin/"),
+      instrucoes.join("\n"),
+    );
     const camadasDeRoot = instrucoes.filter((instrucao) => instrucao.startsWith("RUN "));
     const [camadaDaBase = ""] = camadasDeRoot;
     const pacotesDoApt = /apt-get install -y --no-install-recommends ([^&]+)/
