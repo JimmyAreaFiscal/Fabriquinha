@@ -4,6 +4,7 @@ import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import {
   entregarMemoriaDaPersona,
+  FERRAMENTAS_DE_LEITURA_E_EDICAO,
   type ExecucaoAberta,
   type ExecucaoDoReprocessamento,
   type Persona,
@@ -69,7 +70,7 @@ async function executarAPersonaSobreAMemoria(
         sessao: sessao.id,
         dir,
         skills: [],
-        ferramentas: ["read", "bash", "edit", "write"],
+        ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO,
         modelo: persona.modelo,
         effort: persona.effort,
         modo: "autonomo",

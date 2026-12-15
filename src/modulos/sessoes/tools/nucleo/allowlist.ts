@@ -8,3 +8,11 @@ export function exigirNomesDeFerramentasPreenchidos(ferramentas: readonly string
       "declare só nomes de ferramentas, como read ou bash",
     );
 }
+
+export const FERRAMENTAS_DE_LEITURA_E_EDICAO: readonly string[] = ["read", "bash", "edit", "write"];
+export const FERRAMENTAS_DO_AGENTE: readonly string[] = [...FERRAMENTAS_DE_LEITURA_E_EDICAO, "perguntar"];
+export const FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES: readonly string[] = [
+  ...FERRAMENTAS_DO_AGENTE,
+  "Agent",
+  "get_subagent_result",
+];
