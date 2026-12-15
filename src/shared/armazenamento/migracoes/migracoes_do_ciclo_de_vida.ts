@@ -144,6 +144,17 @@ const PREFIXO_DAS_SKILLS_DE_METODO = "metodo-";
  * tabelas porque o shared não importa o catálogo do domínio.
  */
 function semearSkillsDePartida(banco: DatabaseSync): void {
+  const semearSkillDeConteudo = criarSemeadorDeSkillDeConteudo(banco);
+  for (const nome of readdirSync(PASTA_DAS_SKILLS_DE_PARTIDA).sort()) {
+    const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DE_PARTIDA}/${nome}/SKILL.md`, "utf8");
+    const etapa = nome.slice(PREFIXO_DAS_SKILLS_DE_METODO.length).replaceAll("-", "_");
+    semearSkillDeConteudo(nome, conteudo, [etapa]);
+  }
+}
+
+function criarSemeadorDeSkillDeConteudo(
+  banco: DatabaseSync,
+): (nome: string, conteudo: string, etapas: readonly string[]) => boolean {
   const instante = relogioDoSistema.agora();
   const existe = banco.prepare("SELECT 1 FROM skill WHERE nome = ?");
   const criarSkill = banco.prepare("INSERT INTO skill (nome, origem) VALUES (?, 'conteudo')");
@@ -151,13 +162,45 @@ function semearSkillsDePartida(banco: DatabaseSync): void {
     "INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em) VALUES (?, 1, ?, ?, ?)",
   );
   const acrescentarAoPadrao = banco.prepare("INSERT INTO skill_padrao_etapa (etapa, skill_nome) VALUES (?, ?)");
-  for (const nome of readdirSync(PASTA_DAS_SKILLS_DE_PARTIDA).sort()) {
-    if (existe.get(nome) !== undefined) continue;
-    const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DE_PARTIDA}/${nome}/SKILL.md`, "utf8");
-    const etapa = nome.slice(PREFIXO_DAS_SKILLS_DE_METODO.length).replaceAll("-", "_");
+  return (nome, conteudo, etapas) => {
+    if (existe.get(nome) !== undefined) return false;
     criarSkill.run(nome);
     gravarVersao.run(nome, conteudo, createHash("sha256").update(conteudo).digest("hex"), instante);
-    acrescentarAoPadrao.run(etapa, nome);
+    for (const etapa of etapas) acrescentarAoPadrao.run(etapa, nome);
+    return true;
+  };
+}
+
+const VERSAO_DAS_SKILLS_DA_EQUIPE = 84;
+
+const PASTA_DAS_SKILLS_DA_EQUIPE = fileURLToPath(new URL("../../../modulos/sessoes/skills/equipe", import.meta.url));
+
+const ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE = ["implementar", "ajustar_resultado"];
+
+const SKILLS_DA_EQUIPE: Record<string, { etapas: string[]; metodoSubstituido?: string }> = {
+  tdd: { etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  "diagnosticar-bug": { etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  "simplificar-o-diff": { etapas: ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE },
+  "verificar-antes-de-concluir": { etapas: [...ETAPAS_DE_IMPLEMENTACAO_E_AJUSTE, "resolver_conflito"] },
+  "resolver-conflito": { etapas: ["resolver_conflito"] },
+  "revisar-rodada": { etapas: ["revisar_rodada"], metodoSubstituido: "metodo-revisar-rodada" },
+  "revisar-demanda": { etapas: ["revisar_demanda"], metodoSubstituido: "metodo-revisar-demanda" },
+};
+
+/**
+ * A migração 80, do Ciclo de Vida: semeia, uma vez só, as skills da equipe de `sessoes/skills/equipe` como skills de
+ * conteúdo na versão 1 e as acrescenta ao padrão global das etapas, conforme `SKILLS_DA_EQUIPE`. `revisar-rodada` e
+ * `revisar-demanda` tiram do padrão a `metodo-*` da etapa, que continua instalada. Skill de mesmo nome já existente fica
+ * como está, sem entrar no padrão nem tirar a `metodo-*`, e a retirada que o operador fizer depois não volta, porque a
+ * migração não roda de novo.
+ */
+function semearSkillsDaEquipe(banco: DatabaseSync): void {
+  const semearSkillDeConteudo = criarSemeadorDeSkillDeConteudo(banco);
+  const retirarDoPadrao = banco.prepare("DELETE FROM skill_padrao_etapa WHERE etapa = ? AND skill_nome = ?");
+  for (const [nome, { etapas, metodoSubstituido }] of Object.entries(SKILLS_DA_EQUIPE)) {
+    const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DA_EQUIPE}/${nome}/SKILL.md`, "utf8");
+    if (!semearSkillDeConteudo(nome, conteudo, etapas) || metodoSubstituido === undefined) continue;
+    for (const etapa of etapas) retirarDoPadrao.run(etapa, metodoSubstituido);
   }
 }
 
@@ -172,5 +215,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DA_FAXINA_DE_DEMANDA, migracao: MIGRACAO_DA_FAXINA_DE_DEMANDA },
     { versao: VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL, migracao: MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL },
     { versao: VERSAO_DAS_SKILLS_DE_PARTIDA, migracao: semearSkillsDePartida },
+    { versao: VERSAO_DAS_SKILLS_DA_EQUIPE, migracao: semearSkillsDaEquipe },
   ],
 };

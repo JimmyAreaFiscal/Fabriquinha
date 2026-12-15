@@ -68,3 +68,27 @@ test("a lista atual traz a última versão de cada arquivo da persona, por nome,
   assert.deepEqual(listarVersoesAtuaisDaMemoria(banco, 3), []);
   banco.close();
 });
+
+test("o aprendizado, a justificativa e a execução da versão são gravados e lidos; sem eles, ficam ausentes", () => {
+  const banco = bancoEmMemoria();
+  inserirVersaoDaMemoria(banco, {
+    persona_id: 1,
+    arquivo: "memoria.md",
+    conteudo: "a",
+    origem: "reprocessamento",
+    referencia: "I-7",
+    aprendizado: "rode a fitness",
+    justificativa: "reprovou",
+    execucao_id: "E-1",
+    em: T,
+  });
+  inserirVersaoDaMemoria(banco, { persona_id: 1, arquivo: "memoria.md", conteudo: "b", origem: "usuario", em: T });
+
+  const [com, sem] = listarVersoesDoArquivoDaMemoria(banco, 1, "memoria.md");
+  assert.deepEqual([com?.aprendizado, com?.justificativa, com?.execucao_id], ["rode a fitness", "reprovou", "E-1"]);
+  assert.deepEqual(
+    Object.keys(sem ?? {}).filter((chave) => ["aprendizado", "justificativa", "execucao_id"].includes(chave)),
+    [],
+  );
+  banco.close();
+});

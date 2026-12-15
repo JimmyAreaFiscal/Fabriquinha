@@ -101,18 +101,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     ...(persona?.prompt_base.trim()
       ? [secao("Quem você é", `${persona.nome}, ${persona.papel}\n\n${persona.prompt_base}`)]
       : []),
-    ...(c.memoria && c.memoria.indice.length > 0
-      ? [
-          secao(
-            "Sua memória",
-            [
-              `Seus arquivos de memória, de todos os projetos, estão em ${c.memoria.pasta}. Leia o arquivo quando o tema tocar o trabalho; o que você alterar nessa pasta é descartado.`,
-              "",
-              ...c.memoria.indice.map(({ nome, primeiraLinha }) => `- ${nome} — ${primeiraLinha}`),
-            ].join("\n"),
-          ),
-        ]
-      : []),
+    ...(c.memoria === undefined ? [] : [secao("Sua memória", c.memoria)]),
     "# Contexto\n",
     [
       `- Projeto: ${c.projeto.nome} (branch base ${c.projeto.branch_base})`,
@@ -154,8 +143,8 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
     ...(persona
       ? [
           secao(
-            "Aprendizado (opcional)",
-            'Se aprendeu algo que sua memória deveria guardar, registre com `fabriquinha memoria registrar --texto "<o que você aprendeu>"`. Só registre quando aprendeu algo: o ticket conclui sem o registro.',
+            "Lembrar de experiências anteriores",
+            'Antes de decidir como agir numa situação nova, consulte o que você já viveu com `fabriquinha memoria lembrar --situacao "<a situação em poucas palavras>"`. A saída traz até 5 fatos parecidos, cada um com id, fato, resultado e conclusão; lista vazia quer dizer que não há experiência parecida.',
           ),
         ]
       : []),

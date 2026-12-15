@@ -28,6 +28,7 @@ import type { Ambiente } from "../../../../ambiente/publico.ts";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import {
   buscarPersona,
+  ARQUIVO_DA_MEMORIA,
   entregarMemoriaDaPersona,
   entregarSkillsDaExecucao,
   listarMemoriaDaPersona,
@@ -180,13 +181,16 @@ async function prepararOAgente(
     "aloque outra persona ao Auditor automático do projeto",
   );
   const personaDaExecucao = execucao.persona_id === undefined ? undefined : buscarPersona(c.banco, execucao.persona_id);
-  const indiceDaMemoria =
-    personaDaExecucao === undefined ? [] : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir);
+  const conteudoDaMemoria =
+    personaDaExecucao === undefined
+      ? undefined
+      : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA)
+          ?.conteudo;
   const prompt =
     opcoes.mensagem ??
     opcoes.montarPrompt({
       ...(personaDaExecucao && { persona: personaDaExecucao }),
-      memoria: { pasta: caminhoNoAmbiente(join(dir, "memoria")), indice: indiceDaMemoria },
+      ...(conteudoDaMemoria !== undefined && { memoria: conteudoDaMemoria }),
       ag,
       ticket: c.ticket,
       projeto: { nome: projeto.nome, branch_base: projeto.branch_base },

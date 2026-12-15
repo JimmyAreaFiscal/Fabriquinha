@@ -1,0 +1,40 @@
+export interface PRNaPlataforma {
+  id: string;
+  url: string;
+  estado: "aberto" | "fechado" | "mergeado";
+  corpo: string;
+  base: string;
+  deFork: boolean;
+}
+
+type ChecksFalhos = readonly { nome: string; url?: string }[];
+
+export interface SituacaoDoPR {
+  conflito: "sim" | "nao" | "calculando";
+  checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
+}
+
+interface LeituraNaPlataforma {
+  estado: PRNaPlataforma["estado"];
+  url: string;
+  mergeadoEm?: string;
+  mergeSha?: string;
+}
+
+/** Os comandos de PR de uma plataforma, rodados em `repo`, de onde o CLI descobre o repositório remoto. */
+export interface PlataformaDePR {
+  listar(repo: string, branch: string): Promise<PRNaPlataforma[]>;
+  criar(
+    repo: string,
+    base: string,
+    branch: string,
+    titulo: string,
+    corpo: string,
+  ): Promise<{ id: string; url: string }>;
+  atualizar(repo: string, pr: PRNaPlataforma, titulo: string, corpo: string): Promise<{ id: string; url: string }>;
+  reabrir(repo: string, id: string): Promise<void>;
+  ler(repo: string, id: string): Promise<LeituraNaPlataforma>;
+  integrar(repo: string, id: string): Promise<void>;
+  situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+}

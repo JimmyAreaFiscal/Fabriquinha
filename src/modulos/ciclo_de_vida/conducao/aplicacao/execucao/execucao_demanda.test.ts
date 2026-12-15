@@ -391,7 +391,7 @@ test(
     const { dir } = pastasDoProcesso(c.raiz, id);
     assert.equal(readFileSync(join(dir, "memoria", "memoria.md"), "utf8"), "# Testes\n- uma regra");
     const prompt = readFileSync(join(dir, "prompt.md"), "utf8");
-    assert.match(prompt, /## Sua memória\n\n.*memoria.*\n\n- memoria\.md — # Testes\n/);
+    assert.match(prompt, /## Sua memória\n\n# Testes\n- uma regra\n\n# Contexto/);
     const triagem = registro().find((r) => r.evento === "chamada_unica");
     assert.match(String(triagem?.argv?.at(-1)), /### memoria\.md\n\n# Testes\n- uma regra/);
   },
@@ -448,7 +448,7 @@ test("a etapa padrão usa o modelo e o effort da persona alocada", async () => {
     modelo: MODELO_DA_ETAPA,
     effort: "medium",
   });
-  assert.equal(sessoes(1).execucoes[0]?.persona_id, 1);
+  assert.equal(sessoes(1).execucoes[0]?.persona_id, 4);
   const argv = registro()[0]?.argv ?? [];
   assert.deepEqual(
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],

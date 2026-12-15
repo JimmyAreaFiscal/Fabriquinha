@@ -34,6 +34,7 @@ const gh = ghFalso(base);
 
 const usoDaConsulta = { input: 7000, output: 300, custo: 0.5 };
 const modeloDoPiFalso = { modelo_provedor: "anthropic", modelo_nome: "claude-opus-5-5" };
+const PERSONA_PADRAO_DO_IMPLEMENTAR = 4;
 
 test("CA-4: o Uso da consulta do Auditor automático conta para o ticket que perguntou", async (t) => {
   const c = criarCenario(t);
@@ -128,7 +129,7 @@ test("ticket 27: a execução cujo pi não informa o custo tem o custo estimado 
   const c = criarCenario(t);
   alterarPersona(
     c.banco,
-    1,
+    PERSONA_PADRAO_DO_IMPLEMENTAR,
     { modelo: { provedor: "anthropic", nome: "claude-opus-5-5" } },
     "2026-01-01T00:00:00.000Z",
   );

@@ -16,7 +16,7 @@ const personaNova = {
   effort: "low",
 };
 
-test("GET /api/personas lista as três personas padrão com modelo e effort", async () => {
+test("GET /api/personas lista as personas padrão com modelo e effort", async () => {
   const { pedir } = await servir(abrirBancoTemporario().banco);
   const r = await pedir("/api/personas");
   assert.equal(r.status, 200);
@@ -27,6 +27,11 @@ test("GET /api/personas lista as três personas padrão com modelo e effort", as
       ["Desenvolvimento", "claude-bridge/claude-sonnet-5-5", "medium"],
       ["Revisão", "claude-bridge/claude-opus-5-5", "medium"],
       ["Encerramento", "claude-bridge/claude-sonnet-5-5", "low"],
+      ["Johnny Dev", "claude-bridge/claude-sonnet-5-5", "medium"],
+      ["Ruth Tech Lead", "claude-bridge/claude-sonnet-5-5", "medium"],
+      ["Amanda QA", "claude-bridge/claude-opus-5-5", "medium"],
+      ["Montesquieu Revisor", "claude-bridge/claude-opus-5-5", "medium"],
+      ["Fátima", "claude-bridge/claude-sonnet-5-5", "low"],
     ],
   );
   assert.equal((await pedir("/api/personas", { cookie: false })).status, 401);
@@ -61,7 +66,7 @@ test("CA-13: POST /api/personas com o nome de uma persona existente é recusado 
   const r = await pedir("/api/personas", { metodo: "POST", corpo: { ...personaNova, nome: "Revisão" } });
   assert.equal(r.status, 409);
   assert.match(r.json<{ erro: string }>().erro, /nome repetido/);
-  assert.equal(ListaDePersonas.parse((await pedir("/api/personas")).json()).length, 3);
+  assert.equal(ListaDePersonas.parse((await pedir("/api/personas")).json()).length, 8);
 });
 
 test("CA-7: PATCH /api/personas/:id troca o modelo mantendo id e nome, e o GET traz a troca no histórico", async () => {

@@ -273,7 +273,11 @@ test("CA-14: repositório sumido ou sem a branch base mostra o erro com o motivo
 
   await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "sem-base" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sem-base`);
-  await pagina.getByRole("navigation", { name: "Abas do projeto" }).getByRole("link", { name: "Heatmap" }).click();
+  const abaHeatmapDoSemBase = pagina
+    .getByRole("navigation", { name: "Abas do projeto" })
+    .getByRole("link", { name: "Heatmap" });
+  await expect(abaHeatmapDoSemBase).toHaveAttribute("href", "/projects/sem-base/heatmap");
+  await abaHeatmapDoSemBase.click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/projects/sem-base/heatmap`);
   await expect(pagina.getByRole("alert")).toContainText("a branch base main não existe");
 });

@@ -2,12 +2,14 @@
  * O que a previsão lê dos outros subdomínios, sem SQL: os tickets concluídos como amostras de tempo de relógio por Etapa
  * e as demandas em andamento com o tamanho que cada uma planejou. Cada ticket entra na Etapa quando ficou pronto para
  * despachar: o maior entre a criação (só o backfill a grava) e a conclusão das dependências; sem nenhum dos dois, quando
- * a primeira Tentativa começou.
+ * a primeira Tentativa começou. A espera de cada gate humano é o tempo entre o fim da última Tentativa do ticket e a
+ * Decisão dele.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
-import { Endereco, EtapaTicket } from "../../etapas/publico.ts";
+import { Endereco, EtapaTicket, type NomeGate } from "../../etapas/publico.ts";
 import {
+  decisoesEmLote,
   lerTentativasDasDemandas,
   listarResumosDasDemandas,
   pedidosRecebidosEmLote,
@@ -16,12 +18,17 @@ import {
   tamanhosDasDemandas,
   ticketsConcluidos,
 } from "../../processo/publico.ts";
+import { GATE_HUMANO_DA_ETAPA } from "../nucleo/caminho_ate_o_gate.ts";
 import type { AmostraDeEtapa, Tamanho } from "../nucleo/regressao_linear.ts";
 
-/** Uma demanda em andamento com o que ela planejou. */
+/** As predecessoras que ainda não concluíram de cada demanda de `demandaIds`; a demanda sem nenhuma está liberada. */
+export type PredecessorasPendentes = (demandaIds: readonly string[]) => ReadonlyMap<string, readonly string[]>;
+
+/** Uma demanda em andamento com o que ela planejou e as predecessoras que ainda a bloqueiam. */
 export interface DemandaEmAndamento {
   resumo: ResumoDaDemanda;
   tamanho: TamanhoDaDemanda;
+  predecessorasPendentes: readonly string[];
 }
 
 /** As variáveis de tamanho do ticket da rodada `rodadaId`; o ticket da demanda, sem rodada, não tem tickets de rodada. */
@@ -78,12 +85,53 @@ export function lerAmostrasDeEtapas(banco: DatabaseSync): AmostraDeEtapa[] {
   });
 }
 
-/** As demandas que ainda não terminaram, com o tamanho de cada uma. */
-export function lerDemandasEmAndamento(banco: DatabaseSync): DemandaEmAndamento[] {
+/** As demandas que ainda não terminaram, com o tamanho de cada uma e as predecessoras que ainda a bloqueiam. */
+export function lerDemandasEmAndamento(
+  banco: DatabaseSync,
+  predecessorasPendentes: PredecessorasPendentes,
+): DemandaEmAndamento[] {
   const resumos = listarResumosDasDemandas(banco, { soNaoTerminadas: true });
-  const tamanhos = tamanhosDasDemandas(
-    banco,
-    resumos.map(({ demanda }) => demanda.id),
+  const demandaIds = resumos.map(({ demanda }) => demanda.id);
+  const tamanhos = tamanhosDasDemandas(banco, demandaIds);
+  const pendentes = predecessorasPendentes(demandaIds);
+  return resumos.map((resumo) => ({
+    resumo,
+    tamanho: tamanhoDaDemanda(tamanhos, resumo.demanda.id),
+    predecessorasPendentes: pendentes.get(resumo.demanda.id) ?? [],
+  }));
+}
+
+const mediaDe = (valores: readonly number[]): number =>
+  valores.reduce((total, valor) => total + valor, 0) / valores.length;
+
+/** A espera média, em milissegundos, de cada gate do Auditor que já decidiu algum ticket; o gate sem Decisão não tem. */
+export function lerEsperaMediaDosGates(banco: DatabaseSync): Map<NomeGate, number> {
+  const ticketsConcluidosDeGateHumano = ticketsConcluidos(banco).flatMap(({ demanda_id, ticket_id, etapa }) => {
+    const gate = GATE_HUMANO_DA_ETAPA.get(etapa);
+    return gate === undefined
+      ? []
+      : [{ demanda_id, ticket: Endereco.doTicket(demanda_id, ticket_id).toString(), gate }];
+  });
+  const gateDoTicket = new Map(ticketsConcluidosDeGateHumano.map(({ ticket, gate }) => [ticket, gate]));
+  const demandaIds = [...new Set(ticketsConcluidosDeGateHumano.map(({ demanda_id }) => demanda_id))];
+  const tentativasDoTicket = Map.groupBy(lerTentativasDasDemandas(banco, demandaIds), ({ ticket }) =>
+    ticket.toString(),
   );
-  return resumos.map((resumo) => ({ resumo, tamanho: tamanhoDaDemanda(tamanhos, resumo.demanda.id) }));
+  const esperas = decisoesEmLote(banco, { demandas: demandaIds }).flatMap(({ demanda_id, ticket_id, em }) => {
+    const ticket = Endereco.doTicket(demanda_id, ticket_id).toString();
+    const gate = gateDoTicket.get(ticket);
+    const decididaEmMs = Date.parse(em);
+    const fimsAnterioresMs = (tentativasDoTicket.get(ticket) ?? [])
+      .map(({ fim }) => Date.parse(fim ?? ""))
+      .filter((fimMs) => fimMs <= decididaEmMs);
+    return gate === undefined || fimsAnterioresMs.length === 0
+      ? []
+      : [{ gate, esperaMs: decididaEmMs - Math.max(...fimsAnterioresMs) }];
+  });
+  return new Map(
+    [...Map.groupBy(esperas, ({ gate }) => gate)].map(([gate, doGate]) => [
+      gate,
+      mediaDe(doGate.map(({ esperaMs }) => esperaMs)),
+    ]),
+  );
 }

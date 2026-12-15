@@ -149,14 +149,17 @@ test("reprovar a revisão de rodada completa as correções com demanda, rodada 
   const resposta = await decidirRevisao(
     modulosDoCicloDeTeste(banco),
     processo,
-    { ticket: "I-206.T9", veredito: "reprovar", motivo: "falta", correcoes },
+    { ticket: "I-206.T9", veredito: "reprovar", motivo: "falta", correcoes, defeitos: JSON.stringify(DEFEITOS) },
     (valor, opcao) => {
       lidos.push([valor, opcao]);
       return lerJson(valor);
     },
   );
   assert.deepEqual(resposta, { ticket: "I-206.T9", rodada: "I-206.R2", resultado: "reprovado" });
-  assert.deepEqual(lidos, [[correcoes, "--correcoes"]]);
+  assert.deepEqual(lidos, [
+    [correcoes, "--correcoes"],
+    [JSON.stringify(DEFEITOS), "--defeitos"],
+  ]);
   const agregado = carregarDemanda(banco, "I-206");
   assert.equal(agregado.rodadas[0]?.estado, "implementar");
   assert.equal(agregado.tickets.filter((t) => t.etapa === "implementar").length, 2);
@@ -276,18 +279,20 @@ test("CA-7: reprovar com D-n que persiste é aceito e grava a conferência com o
   assert.deepEqual(gravada.conferencia, JSON.parse(conferenciaDe("corrigido", "persiste")));
 });
 
-test("CA-10: a revisão de rodada não leva defeitos nem conferência", async () => {
+test("CA-1 e CA-7: a revisão de rodada exige --defeitos ao reprovar e não os leva ao aprovar", async () => {
   const { banco, processo } = cenario("em_execucao", "revisar_rodada", "revisar_rodada");
   const correcoes = JSON.stringify([{ titulo: "a", descricao: "b" }]);
-  const reprovar = (extra: object) =>
-    decidirRevisao(
-      modulosDoCicloDeTeste(banco),
-      processo,
-      { ticket: "I-206.T9", veredito: "reprovar", motivo: "falta", correcoes, ...extra },
-      lerJson,
-    );
-  await assert.rejects(reprovar({ defeitos: JSON.stringify(DEFEITOS) }), /não leva defeitos nem conferência/);
-  await assert.rejects(reprovar({ conferencia: conferenciaDe("corrigido") }), /não leva defeitos nem conferência/);
+  const decidir = (veredito: string, extra: object = {}) =>
+    decidirRevisao(modulosDoCicloDeTeste(banco), processo, { ticket: "I-206.T9", veredito, ...extra }, lerJson);
+  await assert.rejects(
+    decidir("reprovar", { motivo: "falta", correcoes }),
+    /reprovar a revisão da rodada exige --defeitos/,
+  );
+  await assert.rejects(decidir("aprovar", { defeitos: JSON.stringify(DEFEITOS) }), /aprovar não leva --defeitos/);
+  await assert.rejects(
+    decidir("aprovar", { conferencia: conferenciaDe("corrigido") }),
+    /a conferência cita D-1, que a reprovação anterior não tem/,
+  );
   assert.deepEqual(decisoes(banco), []);
 });
 
@@ -301,7 +306,10 @@ test("veredito fora de aprovar|reprovar, opção que falta ou sobra e ticket alh
     message: "reprovar exige --correcoes (passe --correcoes)",
   });
   await assert.rejects(decidir("reprovar", { motivo: "m", correcoes: "{" }), SyntaxError);
-  await assert.rejects(decidir("reprovar", { motivo: "m", correcoes: "{}" }), /vetor/);
+  await assert.rejects(
+    decidir("reprovar", { motivo: "m", correcoes: "{}", defeitos: JSON.stringify(DEFEITOS) }),
+    /vetor/,
+  );
   for (const opcao of ["motivo", "correcoes", "plano"]) {
     await assert.rejects(decidir("aprovar", { [opcao]: "m" }), { message: /^aprovar não leva/ });
   }
