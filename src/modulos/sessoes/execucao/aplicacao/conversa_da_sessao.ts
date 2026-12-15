@@ -6,8 +6,14 @@
  */
 import { join } from "node:path";
 import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
-import { PREFIXO_DA_RESPOSTA_AUTOMATICA, type RespostaAutomatica } from "../../chat/publico.ts";
-import { lerConversaDoArquivo, type Mensagem, perguntasRespondidasNaConversa, texto } from "../../historico/publico.ts";
+import {
+  lerConversaDoArquivo,
+  type Mensagem,
+  perguntasRespondidasNaConversa,
+  PREFIXO_DA_RESPOSTA_AUTOMATICA,
+  type RespostaAutomatica,
+  texto,
+} from "../../conversa/publico.ts";
 
 /** A marca de uma mensagem: o prompt do pedido, ou a resposta da `perguntar`, com o Agente que respondeu sozinho. */
 type MarcaDaMensagem =

@@ -75,12 +75,30 @@ export {
   svgDoRostoDaPersona,
 } from "./personas/publico.ts";
 export { type CustoDoUso, Uso, type UsoDeclarado } from "./metricas_de_execucao/publico.ts";
-export type { Mensagem } from "./historico/publico.ts";
 export type {
   Dialogo,
   EventoDaSessao,
+  Mensagem,
   PerguntaDoAgente,
   RespostaAPergunta,
   RespostaAutomatica,
   Situacao,
-} from "./chat/publico.ts";
+} from "./conversa/publico.ts";
+export {
+  criarSkillDeConteudo,
+  entregarSkillsDaExecucao,
+  exigirSkillInstalada,
+  extrairSkillDoGit,
+  instalarSkillDaPasta,
+  instalarSkillDoGit,
+  lerDescricaoDaSkillDoGitEmCache,
+  lerSkillDaPasta,
+  lerSkillInstalada,
+  lerSkillsEmbutidas,
+  listarCatalogo,
+  listarSkillsDaExecucao,
+  listarVersoesDoConteudo,
+  salvarConteudoDaSkill,
+  type Skill,
+  type SkillEmbutida,
+} from "./skills/publico.ts";

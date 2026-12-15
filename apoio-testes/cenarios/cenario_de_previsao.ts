@@ -3,7 +3,8 @@
  * concluída própria, com o tempo de relógio e o tamanho que o teste escolhe.
  */
 import type { DatabaseSync } from "node:sqlite";
-import { instanteAntes } from "../../src/shared/nucleo/relogio.ts";
+import { CATALOGO_DE_ETAPAS, type EtapaTicket } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
+import { instanteAntes, instanteDepois } from "../../src/shared/nucleo/relogio.ts";
 import { abrirBancoTemporario } from "../banco/banco_temporario.ts";
 import { gravarAgregadoPronto, montarAgregadoDemanda, montarRodada, montarTicket } from "./cenarios_de_demanda.ts";
 
@@ -23,11 +24,15 @@ export function bancoDaPrevisao(): DatabaseSync {
   return banco;
 }
 
-/** O ticket concluído de uma Etapa que o histórico guarda: quanto levou e o tamanho da demanda dele. */
+/**
+ * O ticket concluído de uma Etapa que o histórico guarda: quanto levou e o tamanho da demanda dele. Com
+ * `esperaNoGateEmMinutos`, a Etapa tem gate e a Decisão dele veio esse tempo depois do fim da última Tentativa.
+ */
 interface AmostraDoHistorico {
   projeto: string;
   etapa: string;
   minutos: number;
+  esperaNoGateEmMinutos?: number;
   diasAtras?: number;
   arquivos?: number;
   rodadas?: number;
@@ -36,10 +41,42 @@ interface AmostraDoHistorico {
 
 let proximaDemandaDoHistorico = 1_000;
 
+function gravarDecisaoDoGate(
+  banco: DatabaseSync,
+  demandaId: string,
+  etapa: EtapaTicket,
+  esperaEmMinutos: number,
+): void {
+  const fimDaTentativa = instanteAntes(AGORA_DA_PREVISAO, DIA_MS + 10 * MINUTO_MS);
+  banco
+    .prepare(
+      "INSERT INTO tentativa (demanda_id, ticket_id, numero, inicio, fim, resultado_tipo) VALUES (?, 1, 1, ?, ?, 'sucesso')",
+    )
+    .run(demandaId, instanteAntes(fimDaTentativa, MINUTO_MS), fimDaTentativa);
+  banco
+    .prepare(
+      "INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em) VALUES (?, 1, 1, ?, 'aprovado', 'auditor', ?)",
+    )
+    .run(
+      demandaId,
+      CATALOGO_DE_ETAPAS[etapa].gate?.nome ?? null,
+      instanteDepois(fimDaTentativa, esperaEmMinutos * MINUTO_MS),
+    );
+}
+
 /** Grava o ticket concluído numa demanda concluída nova; `criado_em` e `concluido_em` como o backfill os grava. */
 export function gravarAmostraDoHistorico(banco: DatabaseSync, amostra: AmostraDoHistorico): string {
   const id = `I-${String(proximaDemandaDoHistorico++)}`;
-  const { projeto, etapa, minutos, diasAtras = 1, arquivos = 1, rodadas = 1, criterios = 1 } = amostra;
+  const {
+    projeto,
+    etapa,
+    minutos,
+    esperaNoGateEmMinutos,
+    diasAtras = 1,
+    arquivos = 1,
+    rodadas = 1,
+    criterios = 1,
+  } = amostra;
   const rodadasDaDemanda = Array.from({ length: rodadas }, (_, i) => montarRodada(id, i + 1, "concluida"));
   const agregado = montarAgregadoDemanda(id, "concluida", {
     rodadas: rodadasDaDemanda,
@@ -59,5 +96,6 @@ export function gravarAmostraDoHistorico(banco: DatabaseSync, amostra: AmostraDo
   banco
     .prepare("UPDATE ticket_demanda SET criado_em = ?, concluido_em = ? WHERE demanda_id = ?")
     .run(instanteAntes(concluidoEm, minutos * MINUTO_MS), concluidoEm, id);
+  if (esperaNoGateEmMinutos !== undefined) gravarDecisaoDoGate(banco, id, etapa as EtapaTicket, esperaNoGateEmMinutos);
   return id;
 }

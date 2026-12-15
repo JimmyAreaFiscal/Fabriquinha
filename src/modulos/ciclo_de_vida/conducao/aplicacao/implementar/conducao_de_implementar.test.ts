@@ -147,7 +147,7 @@ test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, n
       ...todas(true).slice(1),
     ]),
   );
-  const entradas = listarEntradasDaPersona(c.banco, 1);
+  const entradas = listarEntradasDaPersona(c.banco, 4);
   assert.equal(entradas.length, 1);
   const entrada = encontrado(entradas[0], "a persona não recebeu a entrada", "confira o banco");
   assert.deepEqual(
@@ -158,7 +158,7 @@ test("CA-4: a reprovação técnica deixa o relatório, até 2.000 caracteres, n
   assert.ok(entrada.texto.startsWith("- execucao_testes: npm test saiu com código 1\n"));
   assert.equal(
     entrada.execucao_id,
-    c.banco.prepare("SELECT id FROM processo_do_trabalho WHERE persona_id = 1").get()?.id,
+    c.banco.prepare("SELECT id FROM processo_do_trabalho WHERE persona_id = 4").get()?.id,
   );
 });
 
@@ -468,15 +468,12 @@ test("CA-2, CA-3 e CA-4: o commit sai com a persona de autor e os trailers do mo
     coletorQueConfiguraAExecucao(c, { provedor: "claude-bridge", modelo: "claude-sonnet-5-5", effort: "high" }),
   );
   assert.equal(c.status(1)?.estado, "concluido");
-  assert.equal(
-    rodarGit(c.worktree, "log", "-1", "--format=%an <%ae>").trim(),
-    "Desenvolvimento <desenvolvimento@fabriquinha.local>",
-  );
+  assert.equal(rodarGit(c.worktree, "log", "-1", "--format=%an <%ae>").trim(), "Johnny Dev <johnny@fabriquinha.local>");
   assert.equal(
     rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
-    "Persona: Desenvolvimento\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
+    "Persona: Johnny Dev\nModelo: claude-bridge/claude-sonnet-5-5\nEffort: high",
   );
-  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, 1);
+  assert.equal(commitDoTicketDemanda(c.banco, DEMANDA, 1)?.persona_id, 4);
 });
 
 test("sem modelo nem effort resolvidos na execução, os trailers dizem padrão do harness", async () => {
@@ -484,7 +481,7 @@ test("sem modelo nem effort resolvidos na execução, os trailers dizem padrão 
   await conduzir(c, 1, coletorQueConfiguraAExecucao(c, undefined));
   assert.equal(
     rodarGit(c.worktree, "log", "-1", "--format=%(trailers:only,unfold)").trim(),
-    "Persona: Desenvolvimento\nModelo: padrão do harness\nEffort: padrão do harness",
+    "Persona: Johnny Dev\nModelo: padrão do harness\nEffort: padrão do harness",
   );
 });
 
