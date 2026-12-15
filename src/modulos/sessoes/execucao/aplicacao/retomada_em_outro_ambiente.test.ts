@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { Harness, LancamentoDoTicket } from "../../harness/publico.ts";
@@ -102,5 +103,47 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
   await sessoes.encerrar(segunda.execucao.id);
   await segunda.fim;
   assert.equal(motorDoBanco(banco).situacao(primeira.sessao.id), undefined);
+  fechar();
+});
+
+test("CA-3: a allowlist com um nome vazio recusa a montagem do lançamento com erro de regra, sem lançar o pi", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('p', '/repo/p', 'main', 'github', 'k');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch) VALUES ('I-1', 'p', 't', 'funcionalidade', 'd', 'gate_planejamento', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda;
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'planejar', 'em_execucao', '${T}');`);
+  const { harness, lancamentos } = harnessQueRegistraOsLancamentos();
+  const sessoes = montarSessoesDeAgente({ banco, harness });
+  const lancada = sessoes.lancar({
+    contexto: CONTEXTO,
+    modo: "autonomo",
+    limiteMin: 30,
+    relogio: relogioDoSistema,
+    aoAbrir: () => undefined,
+    preparar: ({ sessao, dir }) =>
+      Promise.resolve({
+        lancamento: {
+          tipo: "ticket",
+          raiz: dir,
+          sessao: sessao.id,
+          dir,
+          skills: [],
+          ferramentas: ["read", ""],
+          modelo: undefined,
+          modo: "autonomo",
+          repositorio: "/repo/p",
+        },
+        cwd: dir,
+        ambiente: ambienteDoConjunto("amb-1"),
+        prompt: undefined,
+      }),
+    aoEncerrar: () => Promise.resolve(),
+  });
+  const falha = await lancada.fim;
+  assert.equal(falha?.tipo, "preparacao_falhou");
+  assert.ok(falha.erro instanceof ErroDeRegra);
+  assert.equal(lancamentos.length, 0);
   fechar();
 });

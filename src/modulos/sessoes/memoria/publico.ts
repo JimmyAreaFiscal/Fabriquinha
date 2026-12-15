@@ -14,6 +14,7 @@ export {
   reverterArquivoDaMemoria,
 } from "./aplicacao/memoria_da_persona.ts";
 export { apagarFeedbackPendente, editarFeedbackPendente, registrarFeedbackDaPersona } from "./aplicacao/feedback.ts";
+export { consolidarFatosDaMemoria } from "./aplicacao/consolidacao_da_memoria.ts";
 export { lembrarFatos, refletirFato } from "./aplicacao/fatos_da_persona.ts";
 export {
   arquivarFatoPeloUsuario,
