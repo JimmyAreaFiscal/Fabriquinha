@@ -27,6 +27,7 @@ import { anotar } from "../../../../../shared/infra/registro.ts";
 import { ambienteSemCredenciais, chavesDeProvedorDoLlm } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
 import { type Ambiente } from "../../../../ambiente/publico.ts";
 import type { Effort, Modelo, PrecoDoModelo } from "../../../modelos/publico.ts";
+import { pastaDaSkillEntregue } from "../../nucleo/entrega.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type {
   ConversaCompactada,
@@ -226,11 +227,11 @@ export class HarnessPi implements Harness {
     ];
   }
 
-  /** A linha de comando do `lancamento`, com as skills entregues e a confiança do Auditor no repositório. */
-  argumentosDoLancamento(lancamento: LancamentoDoTicket): string[] {
+  /** A linha de comando do `lancamento`, com a pasta de cada skill entregue no `ambiente` e a confiança do Auditor no repositório. */
+  argumentosDoLancamento(lancamento: LancamentoDoTicket, ambiente: Pick<Ambiente, "caminhoNoAmbiente">): string[] {
     return this.argumentos({
       ...lancamento,
-      skills: lancamento.skills,
+      skills: lancamento.skills.map((nome) => ambiente.caminhoNoAmbiente(pastaDaSkillEntregue(lancamento.dir, nome))),
       confianca: confianca(lancamento.repositorio),
     });
   }
@@ -272,7 +273,7 @@ export class HarnessPi implements Harness {
     { cwd, log, variaveisDoServico }: { cwd: string; log: string; variaveisDoServico?: Record<string, string> },
     aoEvento: (evento: EventoDoAgente) => void,
   ): ProcessoDoAgente {
-    const args = this.argumentosDoLancamento(lancamento);
+    const args = this.argumentosDoLancamento(lancamento, ambiente);
     anotar(log, `pi ${args.join(" ")}`);
     const env = { ...this.variaveisDeAmbiente(lancamento.dir, ambiente), ...variaveisDoServico };
     return this.lancarProcesso(ambiente, args, { cwd, env, log }, aoEvento);

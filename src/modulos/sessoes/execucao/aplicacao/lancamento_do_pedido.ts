@@ -15,6 +15,7 @@ import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
 import type { LancamentoDoTicket } from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
+import { exigirNomesDeFerramentasPreenchidos } from "../../tools/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
 import type { FalhaDaExecucao } from "../nucleo/falha_da_execucao.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
@@ -168,8 +169,10 @@ async function conduzir(
   let preparo: PreparoDoLancamento | undefined;
   try {
     preparo = await pedido.preparar(aberta);
+    exigirNomesDeFerramentasPreenchidos(preparo.lancamento.ferramentas);
   } catch (erro) {
     falha = { tipo: "preparacao_falhou", erro };
+    preparo = undefined;
   }
   if (preparo) {
     if (preparo.prompt !== undefined) writeFileSync(join(aberta.dir, "prompt.md"), preparo.prompt);
