@@ -63,13 +63,13 @@ test("os projetos trazem a persona e o effort de cada etapa; o que n√£o existe √
   });
   const loja = consultarProjetoCadastrado(montarDemandasDoBanco(banco), "loja");
   assert.deepEqual(loja.configuracoes, {
-    ajustar_resultado: { persona_id: 1 },
-    encerrar_rodada: { persona_id: 3 },
+    ajustar_resultado: { persona_id: 4 },
+    encerrar_rodada: { persona_id: 8 },
     implementar: { persona_id: 2, effort: "low" },
-    planejar: { persona_id: 1 },
-    resolver_conflito: { persona_id: 1 },
-    revisar_demanda: { persona_id: 2 },
-    revisar_rodada: { persona_id: 2 },
+    planejar: { persona_id: 5 },
+    resolver_conflito: { persona_id: 4 },
+    revisar_demanda: { persona_id: 7 },
+    revisar_rodada: { persona_id: 6 },
   });
   assert.deepEqual(consultarProjetosCadastrados(montarDemandasDoBanco(banco)), [loja]);
   assert.deepEqual(ProjetoCadastrado.parse(loja), loja);

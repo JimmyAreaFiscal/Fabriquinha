@@ -413,6 +413,7 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
             previsao: {
               gate: "gate_pr",
               restante_ms: 130 * 60_000,
+              inicia_em: "2026-10-28T14:00:00.000Z",
               chega_em: chegaEm,
               fim: { restante_ms: 250 * 60_000, chega_em: "2026-10-28T18:40:00.000Z" },
             },
@@ -430,7 +431,7 @@ test("previsão: o total, o gate e o horário de cada demanda, e «sem previsão
     new RegExp(`<span class="muted previsao-calculada">calculada às ${hora("2026-10-28T11:50:00.000Z")}</span>`),
   );
   assert.match(html, /gate_planejamento<\/span> ~0 min · por volta de/);
-  assert.match(html, /gate_pr<\/span> ~2 h 10 min · por volta de/);
+  assert.match(html, /começa em \d{2}:\d{2} · <span class="tag tag-gate">gate_pr<\/span> ~2 h 10 min · por volta de/);
   assert.match(html, /encerra ~4 h 10 min · por volta de/);
   assert.match(html, /encerra <strong>sem previsão<\/strong> <span class="muted">falta espera do gate_pr<\/span>/);
   assert.match(html, /<strong>sem previsão<\/strong> <span class="muted">ticket falho &#60;exige você&#62;<\/span>/);
