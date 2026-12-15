@@ -113,3 +113,15 @@ test("o erro da última ação aparece, com ou sem itens (CA-11)", () => {
   assert.match(aba([refletir(7)], { erro: "o fato já está arquivado" }), /role="alert">o fato já está arquivado</);
   assert.match(aba([], { erro: "falhou" }), /role="alert">falhou<[\s\S]*Nenhum aprendizado ainda\./);
 });
+
+test("o aprender da conversa mostra a origem conversa e o id da sessão com link para a sessão, sem link de demanda (CA-3)", () => {
+  const html = aba([aprender(4, { demanda_id: undefined, ticket_id: undefined, sessao_da_conversa: "S-9" })]);
+  assert.match(html, /<a href="\/sessions\/S-9">conversa S-9<\/a> · execução E-1/);
+  assert.doesNotMatch(html, /\/demandas\//);
+});
+
+test("o refletir da conversa mostra a origem conversa e o id da sessão com link para a sessão (CA-4)", () => {
+  const html = aba([refletir(7, { demanda_id: undefined, sessao_da_conversa: "S-9" })]);
+  assert.match(html, /<a href="\/sessions\/S-9">conversa S-9<\/a>/);
+  assert.doesNotMatch(html, /\/demandas\//);
+});

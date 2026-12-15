@@ -72,7 +72,8 @@ const AprendizadoDaPersona = z.object({
   versao: z.number(),
   aprendizado: z.string(),
   justificativa: z.string(),
-  demanda_id: z.string(),
+  demanda_id: z.string().optional(),
+  sessao_da_conversa: z.string().optional(),
   ticket_id: z.number().optional(),
   execucao_id: z.string().optional(),
   em: z.string(),
@@ -87,7 +88,8 @@ const ReflexaoDaPersona = z.object({
   resultado: z.string(),
   conclusao: z.string(),
   justificativa: z.string(),
-  demanda_id: z.string(),
+  demanda_id: z.string().optional(),
+  sessao_da_conversa: z.string().optional(),
   ticket_id: z.number().optional(),
   execucao_id: z.string().optional(),
   em: z.string(),
@@ -112,3 +114,7 @@ export const NovoFeedbackDaPersona = z.object({
 export type NovoFeedbackDaPersona = z.infer<typeof NovoFeedbackDaPersona>;
 
 export const EdicaoDoFeedbackDaPersona = z.object({ texto: z.string() });
+
+/** `POST /api/personas/:id/conversas`: a sessão nova da conversa com a persona, que o chat abre em `/sessions/:sessao_id`. */
+export const ConversaComPersonaAberta = z.object({ sessao_id: z.string() });
+export type ConversaComPersonaAberta = z.infer<typeof ConversaComPersonaAberta>;

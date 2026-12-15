@@ -14,7 +14,9 @@ import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { iniciarServico, type Servico } from "../../montagem.ts";
-import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
+import { ConversaComPersonaAberta } from "../contrato/personas.ts";
+import { DadosDoChat, type DadosDoChatDaPersona, DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
+import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { lerEventosDeInteracao } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   gravarAgregadoPronto,
@@ -239,6 +241,7 @@ test("CA-3: a sessão que não é de uma demanda não existe em nenhuma rota do 
     ["/api/sessoes/sd-nada/mensagens", { texto: "oi", modo: "prompt" }],
     ["/api/sessoes/sd-nada/dialogos/d1", { valor: "x" }],
     ["/api/sessoes/sd-nada/abortar", {}],
+    ["/api/sessoes/sd-nada/encerrar", {}],
   ] as const) {
     const r = await pedir(caminho, corpo);
     assert.equal(r.status, 404, caminho);
@@ -438,6 +441,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   );
   tarde.fechar();
   assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 404);
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso depois do aborto");
 
   servico.banco.exec("DROP TABLE eventos_de_interacao");
@@ -460,4 +464,85 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso após falha de medição");
   interromperExecucaoDemanda(modulosDoCicloDeTeste(servico.banco), ref);
   await fim;
+});
+
+test("CA-1: a conversa com a persona abre o chat sem demanda, recebe mensagens ao vivo e, terminada, só se lê", async () => {
+  const nomeDaPersona = String(servico.banco.prepare("SELECT nome FROM persona WHERE id = 1").get()?.nome);
+  const aberta = await postar("/api/personas/1/conversas");
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse(aberta.corpo);
+  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
+
+  const chat = DadosDoChat.parse((await pedir(`/api/sessoes/${sessao}`)).corpo);
+  assert.equal(chat.origem, "persona");
+  assert.deepEqual(
+    [chat.persona.nome, chat.sessao.estado, chat.sessao.modo, chat.execucoes.length],
+    [nomeDaPersona, "aguardando_humano", "interativo", 1],
+  );
+  assert.ok(textos(chat.conversa).some((linha) => linha.startsWith("assistant: ")));
+
+  const sse = await assinar(sessao);
+  assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
+  await ate(() => sse.eventos.some((evento) => evento.type === "message_end"), "a resposta ao vivo");
+  const [retrato] = sse.eventos as [Evento & DadosDoChatDaPersona];
+  assert.deepEqual([retrato.type, retrato.origem, retrato.persona.nome], ["chat", "persona", nomeDaPersona]);
+  assert.ok(sse.eventos.some((evento) => evento.type === "estado" && evento.origem === "persona"));
+  sse.fechar();
+
+  const execucao = String(
+    servico.banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.id,
+  );
+  await montarSessoesDeAgente({ banco: servico.banco }).encerrar(execucao);
+  const terminada = DadosDoChat.parse((await pedir(`/api/sessoes/${sessao}`)).corpo);
+  assert.deepEqual([terminada.origem, terminada.sessao.estado], ["persona", "terminada"]);
+  const depois = await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "oi", modo: "prompt" });
+  assert.equal(depois.status, 409);
+  assert.match(depois.texto, /a conversa terminou/);
+});
+
+test("a conversa com a persona viva responde o diálogo, aborta e exporta o histórico, e terminada recusa a ação", async () => {
+  const nomeDaPersona = String(servico.banco.prepare("SELECT nome FROM persona WHERE id = 1").get()?.nome);
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse((await postar("/api/personas/1/conversas")).corpo);
+  const situacao = () => motorDoBanco(servico.banco).situacao(sessao);
+  await ate(() => situacao()?.ocupado === false, "o pi ocioso");
+
+  assert.equal(
+    (await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "pergunte confirm", modo: "prompt" })).status,
+    204,
+  );
+  await ate(() => situacao()?.dialogos.length === 1, "o diálogo");
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/d-404`, { valor: "x" })).status, 404);
+  const idDoDialogo = String(situacao()?.dialogos[0]?.id);
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { confirmado: true })).status, 204);
+  await ate(() => situacao()?.dialogos.length === 0 && situacao()?.ocupado === false, "o pi ocioso após o diálogo");
+
+  assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
+  assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
+  await ate(() => situacao()?.ocupado === false, "o pi ocioso depois do aborto");
+
+  const historico = await pedir(`/api/sessoes/${sessao}/historico.md`);
+  assert.equal(historico.status, 200);
+  assert.match(historico.texto, new RegExp(`^# Histórico da conversa com a persona ${nomeDaPersona}`));
+  assert.match(historico.texto, /- Fim: em andamento/);
+  assert.match(historico.texto, new RegExp(`- Sessão: ${sessao}`));
+  assert.doesNotMatch(historico.texto, /Demanda:/);
+
+  const execucao = String(
+    servico.banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.id,
+  );
+  await montarSessoesDeAgente({ banco: servico.banco }).encerrar(execucao);
+  assert.doesNotMatch((await pedir(`/api/sessoes/${sessao}/historico.md`)).texto, /em andamento/);
+  assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 409);
+  assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { confirmado: true })).status, 409);
+});
+
+test("CA-9: encerrar a conversa com a persona viva grava o fim da execução; terminada responde 409", async () => {
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse((await postar("/api/personas/1/conversas")).corpo);
+  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
+  const fimDaExecucao = () =>
+    servico.banco.prepare("SELECT fim FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.fim;
+  assert.equal(fimDaExecucao(), null);
+
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 204);
+  await ate(() => fimDaExecucao() !== null, "o fim da execução gravado");
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 409);
 });

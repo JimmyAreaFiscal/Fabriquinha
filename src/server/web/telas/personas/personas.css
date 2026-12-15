@@ -87,11 +87,12 @@
 }
 .identidade-da-persona {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-4);
 }
 .nome-e-papel {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
   display: flex;
   flex-direction: column;

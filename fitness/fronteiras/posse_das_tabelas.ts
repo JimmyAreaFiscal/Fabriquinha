@@ -12,6 +12,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   processo_do_trabalho: "sessoes/execucao",
   resposta_automatica: "sessoes/execucao",
   imagem_da_conversa: "sessoes/execucao",
+  conversa_com_persona: "sessoes/execucao",
   uso_modelo_execucao: "sessoes/metricas_de_execucao",
   uso_modelo_historico: "sessoes/metricas_de_execucao",
   uso_declarado: "sessoes/metricas_de_execucao",

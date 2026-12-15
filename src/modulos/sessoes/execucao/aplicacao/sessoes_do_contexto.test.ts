@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { registrarUso, type UsoDaExecucao } from "../../metricas_de_execucao/publico.ts";
 import { execucoesEmLote, resumosDasSessoesEmLote } from "../armazenamento/sessoes_e_execucoes.ts";
-import { type Execucao, type Sessao } from "../nucleo/sessao.ts";
-import { comSessoesDoContexto, usoEmLote } from "./sessoes_do_contexto.ts";
+import { type ContextoDeTicketOuDeConversa, type Execucao, type Sessao } from "../nucleo/sessao.ts";
+import { carregarSessoesDoContexto, comSessoesDoContexto, usoEmLote } from "./sessoes_do_contexto.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 const T = "'2026-01-01T00:00:00.000Z'";
@@ -159,4 +159,43 @@ test("os resumos em lote trazem as sessões das demandas pedidas, ou de todas, c
     resumosDasSessoesEmLote(banco, { demandas: ["I-1"] })[0],
     resumosDasSessoesEmLote(banco, { sessoes: ["s1"] })[0],
   );
+});
+
+test("o contexto da conversa só aceita sessões da persona dela, e o do ticket só as do ticket", () => {
+  const banco = bancoComDuasSessoes();
+  const conversa = (id: string, persona_id: number) => ({
+    id,
+    persona_id,
+    modo: "interativo" as const,
+    conversa_referencia: id,
+  });
+  const gravada = comSessoesDoContexto(banco, { persona_id: 2 }, (estado) => ({
+    ...estado,
+    sessoes: [conversa("c1", 2)],
+  }));
+  assert.deepEqual(gravada.sessoes, [conversa("c1", 2)]);
+  assert.deepEqual(carregarSessoesDoContexto(banco, { persona_id: 2 }).sessoes, [conversa("c1", 2)]);
+  assert.deepEqual(carregarSessoesDoContexto(banco, { persona_id: 3 }).sessoes, []);
+
+  assert.throws(
+    () => comSessoesDoContexto(banco, { persona_id: 3 }, (estado) => ({ ...estado, sessoes: [conversa("c2", 2)] })),
+    /sessão c2 não é da conversa com a persona 3/,
+  );
+  assert.throws(
+    () =>
+      comSessoesDoContexto<ContextoDeTicketOuDeConversa>(banco, { persona_id: 2 }, (estado) => ({
+        ...estado,
+        sessoes: [sessao("s9", 1)],
+      })),
+    /sessão s9 não é da conversa com a persona 2/,
+  );
+  assert.throws(
+    () =>
+      comSessoesDoContexto<ContextoDeTicketOuDeConversa>(banco, { demanda_id: "I-1", ticket_id: 1 }, (estado) => ({
+        ...estado,
+        sessoes: [conversa("c3", 2)],
+      })),
+    /sessão c3 não é do ticket I-1\/1/,
+  );
+  banco.close();
 });

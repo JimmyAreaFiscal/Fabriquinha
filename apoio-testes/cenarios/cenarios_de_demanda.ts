@@ -1,4 +1,4 @@
-// Agregados de demanda prontos em cada estado do Ciclo de Vida, para os testes que partem de uma demanda já avançada.
+/** Agregados de demanda prontos em cada estado do Ciclo de Vida, para os testes que partem de uma demanda já avançada. */
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -36,7 +36,6 @@ export function comEvidencia(
   em: string = INSTANTE_DO_CENARIO,
 ): AgregadoDemanda {
   const { tipo, dados, rodada_id, ticket_id } = entrada;
-  // O agregado persistido não traz o dono ausente como `undefined`; sem as chaves, o relido e o devolvido se igualam.
   const nova = {
     demanda_id: ag.demanda.id,
     tipo,
@@ -153,7 +152,7 @@ export function agregadoNoEstado(id: string, estado: EstadoDemanda): AgregadoDem
   return montarAgregadoDemanda(id, estado, { tickets, rodadas });
 }
 
-// A ordem do Ciclo de Vida; os estados terminais vêm por último, na ordem em que se alcançam a partir do encerramento.
+/** A ordem do Ciclo de Vida; os estados terminais vêm por último, na ordem em que se alcançam a partir do encerramento. */
 const ESTADOS_DO_CICLO: readonly EstadoDemanda[] = [
   "entender_e_desenhar",
   "gate_demanda",
@@ -275,6 +274,23 @@ export function abrirTrabalhoDoAgente(
   return { tipo: "agente", trabalho_id };
 }
 
+/** A conversa aberta com a persona, sem demanda nem ticket: a sessão `s-e-conversa` e a execução `e-conversa`, dela. */
+export function abrirConversaDoAgente(
+  banco: DatabaseSync,
+  persona_id: number,
+): Extract<Ator, { tipo: "agente" }> & { sessao: string } {
+  const trabalho_id = "e-conversa";
+  const sessao = "s-e-conversa";
+  banco
+    .prepare("INSERT INTO trabalho_agentico (id, modo, conversa_referencia) VALUES (?, 'interativo', 'c')")
+    .run(sessao);
+  banco.prepare("INSERT INTO conversa_com_persona (trabalho_id, persona_id) VALUES (?, ?)").run(sessao, persona_id);
+  banco
+    .prepare("INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, persona_id) VALUES (?, ?, ?, 0, ?)")
+    .run(trabalho_id, sessao, INSTANTE_DO_CENARIO, persona_id);
+  return { tipo: "agente", trabalho_id, sessao };
+}
+
 /**
  * O pedido que o agregado montado traz, na situação que o estado e o envio dele implicam, como a migração 51 a derivou
  * das linhas antigas e os fluxos a deixariam.
@@ -333,7 +349,7 @@ export function gravarAgregadoPronto(banco: DatabaseSync, agregado: AgregadoDema
     return criarDemandaNova(banco, () => ({
       ...agregado,
       pull_requests: (agregado as Partial<AgregadoDemanda>).pull_requests ?? [],
-    })); // os cenários prontos não trazem PR
+    }));
   } finally {
     if (anterior) banco.prepare("UPDATE sequencia SET valor = ? WHERE nome = 'demanda'").run(anterior.valor);
     else banco.exec("DELETE FROM sequencia WHERE nome = 'demanda'");
@@ -343,7 +359,7 @@ export function gravarAgregadoPronto(banco: DatabaseSync, agregado: AgregadoDema
 export const REF_RODADA = { demanda_id: "I-1", ticket_id: 2 };
 export const REF_GLOBAL = { demanda_id: "I-1", ticket_id: 3 };
 
-// Os testes não precisam fechar o banco: o que sobrar é fechado ao fim do processo de teste, como os repositórios.
+/** Os testes não precisam fechar o banco: o que sobrar é fechado ao fim do processo de teste, como os repositórios. */
 const bancosDeRevisaoAbertos = new Set<() => void>();
 process.on("exit", () => {
   for (const fechar of bancosDeRevisaoAbertos) fechar();

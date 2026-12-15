@@ -9,6 +9,7 @@ import { ARQUIVO_DA_MEMORIA } from "../nucleo/memoria.ts";
 import { reverterArquivoDaMemoria } from "./memoria_da_persona.ts";
 
 const LIMITE_DE_APRENDIZADOS = 50;
+const PREFIXO_DA_REFERENCIA_DA_CONVERSA = "conversa:";
 
 interface AprendizadoDaPersona {
   tipo: "aprender";
@@ -16,7 +17,8 @@ interface AprendizadoDaPersona {
   versao: number;
   aprendizado: string;
   justificativa: string;
-  demanda_id: string;
+  demanda_id?: string;
+  sessao_da_conversa?: string;
   ticket_id?: number;
   execucao_id?: string;
   em: string;
@@ -31,7 +33,8 @@ interface ReflexaoDaPersona {
   resultado: string;
   conclusao: string;
   justificativa: string;
-  demanda_id: string;
+  demanda_id?: string;
+  sessao_da_conversa?: string;
   ticket_id?: number;
   execucao_id?: string;
   em: string;
@@ -69,18 +72,25 @@ export function listarAprendizadosDaPersona(
         versao: versao.versao,
         aprendizado: versao.aprendizado,
         justificativa: versao.justificativa,
-        demanda_id: versao.referencia,
+        ...(versao.origem === "conversa"
+          ? { sessao_da_conversa: versao.referencia }
+          : { demanda_id: versao.referencia }),
         ...(versao.execucao_id === undefined ? {} : { execucao_id: versao.execucao_id }),
-        ...(contextoDaExecucaoDoAprender === undefined ? {} : { ticket_id: contextoDaExecucaoDoAprender.ticket_id }),
+        ...(contextoDaExecucaoDoAprender !== undefined && "ticket_id" in contextoDaExecucaoDoAprender
+          ? { ticket_id: contextoDaExecucaoDoAprender.ticket_id }
+          : {}),
         em: versao.em,
         ...(versao.conteudo === undefined ? {} : { conteudo: versao.conteudo }),
         ...(anterior?.conteudo === undefined ? {} : { conteudo_anterior: anterior.conteudo }),
       },
     ];
   });
-  const reflexoes: ReflexaoDaPersona[] = listarFatosDaPersona(banco, personaId).map((fato) => ({
+  const reflexoes: ReflexaoDaPersona[] = listarFatosDaPersona(banco, personaId).map(({ demanda_id, ...fato }) => ({
     tipo: "refletir",
     ...fato,
+    ...(demanda_id.startsWith(PREFIXO_DA_REFERENCIA_DA_CONVERSA)
+      ? { sessao_da_conversa: demanda_id.slice(PREFIXO_DA_REFERENCIA_DA_CONVERSA.length) }
+      : { demanda_id }),
   }));
   const todos = [...aprendizados, ...reflexoes].sort(
     (primeiro, segundo) => segundo.em.localeCompare(primeiro.em) || segundo.id - primeiro.id,

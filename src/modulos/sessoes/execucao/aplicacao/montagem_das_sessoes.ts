@@ -28,14 +28,17 @@ import {
   contextoDaExecucao,
   execucoesAbertas,
   type FiltroDeSessoes,
+  type ResumoDaConversaComPersona,
   type ResumoDaSessao,
+  resumoDaConversaComPersona,
   resumosDasSessoesEmLote,
 } from "../armazenamento/sessoes_e_execucoes.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
-import type { ContextoDaSessao, IdDaExecucao, IdDaSessao } from "../nucleo/sessao.ts";
+import { type ContextoDaSessao, ehConversaComPersona, type IdDaExecucao, type IdDaSessao } from "../nucleo/sessao.ts";
 import { encerrarExecucaoOrfa, registrarUsoDaConsulta } from "./encerramento.ts";
 import { type ExecucaoLancada, lancarExecucaoDoPedido, type PedidoDeSessao } from "./lancamento_do_pedido.ts";
 import { MotorDasSessoes, type RespostaAoDialogo } from "./motor_das_sessoes.ts";
+import { carregarSessoesDoContexto } from "./sessoes_do_contexto.ts";
 import { type PedidoDasMetricasDeUso, usoDasMetricas, type UsoPorContexto } from "./uso_das_metricas.ts";
 
 /** Os motores, um por arquivo do banco: os pi vivos das sessões gravadas nele, de qualquer conexão a ele. */
@@ -62,6 +65,9 @@ const LIMITE_PARADA_MS = 10_000;
 
 /** O resumo da sessão com o processo vivo dela neste serviço, se há um. */
 export type ResumoDaSessaoComSituacao = ResumoDaSessao & { situacao?: Situacao };
+
+/** O resumo da conversa com a persona com o processo vivo dela neste serviço, se há um. */
+type ResumoDaConversaComSituacao = ResumoDaConversaComPersona & { situacao?: Situacao };
 
 /** Um comando de conversa ao pi vivo: `prompt` acorda a sessão ociosa; `steer` e `follow_up` entram no passo atual. */
 interface MensagemAoAgente {
@@ -103,6 +109,8 @@ export interface SessoesDeAgente {
   consultar(pedido: PedidoDeConsulta): Promise<string | undefined>;
   /** As sessões do filtro, sem a conversa, com o processo vivo de cada uma. */
   listar(filtro?: FiltroDeSessoes): ResumoDaSessaoComSituacao[];
+  /** A sessão `id`, se é uma conversa com a persona (que `listar` não traz), com o processo vivo dela. */
+  conversaComPersona(id: IdDaSessao): ResumoDaConversaComSituacao | undefined;
   /** Os eventos do pi da sessão e `{ type: "estado" }` quando o estado dela pode ter mudado; devolve quem cancela. */
   assinar(sessao: IdDaSessao, ouvinte: (evento: EventoDaSessao) => void): () => void;
   mandar(execucao: IdDaExecucao, mensagem: MensagemAoAgente): void;
@@ -149,22 +157,19 @@ export interface SubidaDasSessoes {
 
 /** Encerra com falha a execução aberta sem pi vivo, depois de matar o pi dela pelo Ambiente em que rodou. */
 function interromperOrfa(banco: DatabaseSync, motor: MotorDasSessoes, execucao: IdDaExecucao, orfa: InterrupcaoDaOrfa) {
-  const [daOrfa] = resumosDasSessoesEmLote(banco, { execucoes: [execucao] }).flatMap((resumo) =>
-    resumo.execucoes.filter((e) => e.id === execucao && e.fim == null).map((aberta) => ({ resumo, aberta })),
-  );
-  const { resumo, aberta } = existe(
-    daOrfa,
-    `a execução ${execucao} não está aberta`,
-    "só se interrompe uma execução aberta",
+  const naoEstaAberta = [`a execução ${execucao} não está aberta`, "só se interrompe uma execução aberta"] as const;
+  const contexto = existe(contextoDaExecucao(banco, execucao), ...naoEstaAberta);
+  const aberta = existe(
+    carregarSessoesDoContexto(banco, contexto).execucoes.find((e) => e.id === execucao && e.fim == null),
+    ...naoEstaAberta,
   );
   if (aberta.grupo_processo !== undefined) {
     const ambiente = orfa.ambiente();
     ambiente.sinalizar({ ambiente_id: ambiente.id, grupo_processo: aberta.grupo_processo }, "SIGKILL").catch(noLog);
   }
-  const contexto = { demanda_id: resumo.demanda_id, ticket_id: resumo.ticket_id };
   const { log } = pastasDoProcesso(raizDo(banco), execucao);
   const sessao = encerrarExecucaoOrfa(banco, contexto, execucao, log, motor.harness, orfa.relogio);
-  orfa.aoEncerrar(contexto);
+  if (!ehConversaComPersona(contexto)) orfa.aoEncerrar(contexto);
   motor.avisar(sessao, log);
 }
 
@@ -199,6 +204,11 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
         const situacao = motor().situacao(resumo.id);
         return situacao ? { ...resumo, situacao } : resumo;
       }),
+    conversaComPersona(id) {
+      const resumo = resumoDaConversaComPersona(banco, id);
+      const situacao = resumo && motor().situacao(id);
+      return situacao ? { ...resumo, situacao } : resumo;
+    },
     assinar: (sessao, ouvinte) => motor().assinar(sessao, ouvinte),
     mandar: (execucao, mensagem) => {
       motor().mandar(execucao, mensagem);
@@ -208,7 +218,8 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     },
     conversa: (sessao) => {
       const raiz = raizDo(banco);
-      const [resumo] = resumosDasSessoesEmLote(banco, { sessoes: [sessao] });
+      const resumo =
+        resumosDasSessoesEmLote(banco, { sessoes: [sessao] })[0] ?? resumoDaConversaComPersona(banco, sessao);
       return conversaDaSessao({
         modo: resumo?.modo ?? "autonomo",
         arquivo: motor().harness.arquivoDaSessao(raiz, sessao),
@@ -237,11 +248,11 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
 async function recuperarExecucoesDaInstanciaAnterior(banco: DatabaseSync, subida: SubidaDasSessoes): Promise<void> {
   const motor = motorDoBanco(banco);
   await motor.matarProcessosDaInstanciaAnterior(banco);
-  for (const { id, demanda_id, ticket_id } of execucoesAbertas(banco)) {
-    const contexto = { demanda_id, ticket_id };
+  for (const { id } of execucoesAbertas(banco)) {
+    const contexto = existe(contextoDaExecucao(banco, id), `a execução ${id} não existe`, "confira o banco");
     const { log } = pastasDoProcesso(raizDo(banco), id);
     const sessao = encerrarExecucaoOrfa(banco, contexto, id, log, motor.harness);
-    subida.aoEncerrarExecucaoOrfa(contexto);
+    if (!ehConversaComPersona(contexto)) subida.aoEncerrarExecucaoOrfa(contexto);
     motor.avisar(sessao, log);
   }
 }

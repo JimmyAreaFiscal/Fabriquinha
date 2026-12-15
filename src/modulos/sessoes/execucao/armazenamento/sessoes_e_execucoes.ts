@@ -7,7 +7,17 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { z } from "zod";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
-import { type ContextoDaSessao, Execucao, type IdDaExecucao, type IdDaSessao, Sessao } from "../nucleo/sessao.ts";
+import {
+  type ContextoDaConversa,
+  type ContextoDaSessao,
+  type ContextoDeTicketOuDeConversa,
+  Execucao,
+  type IdDaExecucao,
+  type IdDaSessao,
+  Sessao,
+  SessaoDeTicketOuDeConversa,
+  type SessaoDoContexto,
+} from "../nucleo/sessao.ts";
 import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
 import { apagarUsoDasExecucoes, apagarUsoDeclaradoDasDemandas } from "../../metricas_de_execucao/publico.ts";
 
@@ -17,8 +27,8 @@ export interface ContextoDaLeitura {
   ticket_id: number | null;
 }
 
-export interface SessoesEExecucoes {
-  sessoes: Sessao[];
+export interface SessoesEExecucoes<S extends SessaoDeTicketOuDeConversa = Sessao> {
+  sessoes: S[];
   execucoes: Execucao[];
 }
 
@@ -51,14 +61,30 @@ const execucaoDaLinha = (linha: Linha) => ({
   falha: linha.falha === 1,
 });
 
-const DO_CONTEXTO = "demanda_id = $demanda_id AND ($ticket_id IS NULL OR ticket_id = $ticket_id)";
+const SESSAO_COM_PERSONA = `SELECT trabalho_agentico.*, conversa_com_persona.persona_id FROM trabalho_agentico
+  LEFT JOIN conversa_com_persona ON conversa_com_persona.trabalho_id = trabalho_agentico.id`;
+
+const DO_TICKET = "demanda_id = $demanda_id AND ($ticket_id IS NULL OR ticket_id = $ticket_id)";
+
+const DA_CONVERSA = "id IN (SELECT trabalho_id FROM conversa_com_persona WHERE persona_id = $persona_id)";
 
 /** As sessões do contexto e as execuções delas, na ordem em que foram criadas. */
-export function lerSessoesEExecucoes(banco: DatabaseSync, contexto: ContextoDaLeitura): SessoesEExecucoes {
-  const filtro = { demanda_id: contexto.demanda_id, ticket_id: contexto.ticket_id };
+export function lerSessoesEExecucoes<C extends ContextoDaLeitura | ContextoDaConversa>(
+  banco: DatabaseSync,
+  contexto: C,
+): SessoesEExecucoes<SessaoDoContexto<C>> {
+  const conversa = "persona_id" in contexto;
+  const DO_CONTEXTO = conversa ? DA_CONVERSA : DO_TICKET;
+  const filtro: Record<string, SQLInputValue> = conversa
+    ? { persona_id: contexto.persona_id }
+    : { demanda_id: contexto.demanda_id, ticket_id: contexto.ticket_id };
   const ler = (sql: string) => banco.prepare(sql).all(filtro);
   return {
-    sessoes: z.array(Sessao).parse(ler(`SELECT * FROM trabalho_agentico WHERE ${DO_CONTEXTO} ORDER BY rowid`)),
+    sessoes: z
+      .array(SessaoDeTicketOuDeConversa)
+      .parse(
+        ler(`${SESSAO_COM_PERSONA} WHERE ${DO_CONTEXTO} ORDER BY trabalho_agentico.rowid`).map(semNulos),
+      ) as SessaoDoContexto<C>[],
     execucoes: z
       .array(Execucao)
       .parse(
@@ -86,14 +112,31 @@ function gravarPorId(
   }
 }
 
+const colunasDaSessao = (sessao: SessaoDeTicketOuDeConversa) =>
+  "persona_id" in sessao
+    ? {
+        id: sessao.id,
+        demanda_id: null,
+        ticket_id: null,
+        modo: sessao.modo,
+        conversa_referencia: sessao.conversa_referencia,
+      }
+    : sessao;
+
 /** Grava `depois` sobre o que foi lido em `antes`; quem chama roda dentro da unidade de trabalho. */
 export function gravarSessoesEExecucoes(
   banco: DatabaseSync,
-  antes: SessoesEExecucoes,
-  depois: SessoesEExecucoes,
+  antes: SessoesEExecucoes<SessaoDeTicketOuDeConversa>,
+  depois: SessoesEExecucoes<SessaoDeTicketOuDeConversa>,
 ): void {
   const ids = (linhas: readonly { id: string }[]) => new Set(linhas.map(({ id }) => id));
-  gravarPorId(banco, "trabalho_agentico", depois.sessoes, ids(antes.sessoes));
+  gravarPorId(banco, "trabalho_agentico", depois.sessoes.map(colunasDaSessao), ids(antes.sessoes));
+  for (const sessao of depois.sessoes) {
+    if ("persona_id" in sessao)
+      banco
+        .prepare("INSERT OR IGNORE INTO conversa_com_persona (trabalho_id, persona_id) VALUES (?, ?)")
+        .run(sessao.id, sessao.persona_id);
+  }
   gravarPorId(
     banco,
     "processo_do_trabalho",
@@ -186,23 +229,41 @@ export function execucoesEmLote(banco: DatabaseSync, filtro: FiltroDasExecucoes)
     }));
 }
 
+/** O contexto de uma linha com `demanda_id`, `ticket_id` e `persona_id`: o da conversa quando há persona. */
+const contextoDaLinha = ({
+  demanda_id,
+  ticket_id,
+  persona_id,
+}: Record<string, unknown>): ContextoDeTicketOuDeConversa =>
+  persona_id === null ? ({ demanda_id, ticket_id } as ContextoDaSessao) : { persona_id: Number(persona_id) };
+
 /** Uma execução sem fim, com o contexto da sessão dela, o grupo do harness e o Ambiente que a lançou. */
-interface ExecucaoAberta extends ContextoDaSessao {
+type ExecucaoAberta = ContextoDeTicketOuDeConversa & {
   id: IdDaExecucao;
   trabalho_id: IdDaSessao;
   grupo_processo: number | null;
   ambiente_id: string;
-}
+};
 
 /** As execuções sem fim de qualquer contexto: no reinício do serviço, todas são de uma instância anterior. */
 export const execucoesAbertas = (banco: DatabaseSync): ExecucaoAberta[] =>
   banco
     .prepare(
-      `SELECT e.id, e.trabalho_id, s.demanda_id, s.ticket_id, e.grupo_processo, e.ambiente_id
-         FROM processo_do_trabalho e JOIN trabalho_agentico s ON s.id = e.trabalho_id WHERE e.fim IS NULL ORDER BY e.rowid`,
+      `SELECT e.id, e.trabalho_id, s.demanda_id, s.ticket_id, c.persona_id, e.grupo_processo, e.ambiente_id
+         FROM processo_do_trabalho e JOIN trabalho_agentico s ON s.id = e.trabalho_id
+         LEFT JOIN conversa_com_persona c ON c.trabalho_id = s.id WHERE e.fim IS NULL ORDER BY e.rowid`,
     )
     .all()
-    .map((l) => ({ ...l }) as unknown as ExecucaoAberta);
+    .map(
+      (linha) =>
+        ({
+          id: linha.id,
+          trabalho_id: linha.trabalho_id,
+          grupo_processo: linha.grupo_processo,
+          ambiente_id: linha.ambiente_id,
+          ...contextoDaLinha(linha),
+        }) as unknown as ExecucaoAberta,
+    );
 
 /** O Ambiente que lançou a execução, para a recuperação da subida sinalizá-la pelo mesmo Ambiente depois de um reinício. */
 export const gravarAmbienteDaExecucao = (banco: DatabaseSync, execucao: IdDaExecucao, ambienteId: string): void => {
@@ -210,14 +271,50 @@ export const gravarAmbienteDaExecucao = (banco: DatabaseSync, execucao: IdDaExec
 };
 
 /** O contexto da sessão da execução, ou `undefined` se a execução não existe. */
-export const contextoDaExecucao = (banco: DatabaseSync, execucao: IdDaExecucao): ContextoDaSessao | undefined =>
-  banco
+export const contextoDaExecucao = (
+  banco: DatabaseSync,
+  execucao: IdDaExecucao,
+): ContextoDeTicketOuDeConversa | undefined => {
+  const linha = banco
     .prepare(
-      "SELECT s.demanda_id, s.ticket_id FROM processo_do_trabalho e JOIN trabalho_agentico s ON s.id = e.trabalho_id WHERE e.id = ?",
+      `SELECT s.demanda_id, s.ticket_id, c.persona_id FROM processo_do_trabalho e JOIN trabalho_agentico s ON s.id = e.trabalho_id
+         LEFT JOIN conversa_com_persona c ON c.trabalho_id = s.id WHERE e.id = ?`,
     )
-    .get(execucao) as ContextoDaSessao | undefined;
+    .get(execucao);
+  return linha && contextoDaLinha(linha);
+};
 
 const hashDoToken = (token: string): string => createHash("sha256").update(token).digest("hex");
+
+/** A execução de uma conversa com a persona: a sessão dela, a persona e se a execução já terminou. */
+export interface ExecucaoDaConversa {
+  execucao: IdDaExecucao;
+  sessao: IdDaSessao;
+  persona_id: number;
+  terminada: boolean;
+}
+
+/** A execução de conversa com a persona pelo id dela ou pelo `token`; `undefined` se não é de uma conversa. */
+export function execucaoDaConversaComPersona(
+  banco: DatabaseSync,
+  filtro: { execucao: IdDaExecucao } | { token: string },
+): ExecucaoDaConversa | undefined {
+  const [coluna, valor] = "token" in filtro ? ["hash_do_token", hashDoToken(filtro.token)] : ["id", filtro.execucao];
+  const linha = banco
+    .prepare(
+      `SELECT e.id, e.trabalho_id, e.fim, c.persona_id FROM processo_do_trabalho e
+         JOIN conversa_com_persona c ON c.trabalho_id = e.trabalho_id WHERE e.${coluna} = ?`,
+    )
+    .get(valor);
+  return (
+    linha && {
+      execucao: String(linha.id),
+      sessao: String(linha.trabalho_id),
+      persona_id: Number(linha.persona_id),
+      terminada: linha.fim !== null,
+    }
+  );
+}
 
 /** Grava só o hash do token da execução aberta; execução inexistente ou já encerrada não recebe token. */
 export function gravarTokenDaExecucao(banco: DatabaseSync, execucao: IdDaExecucao, token: string): void {
@@ -230,9 +327,33 @@ export function gravarTokenDaExecucao(banco: DatabaseSync, execucao: IdDaExecuca
 /** A sessão sem a conversa: o registro e as execuções dela. */
 export type ResumoDaSessao = Sessao & { execucoes: Execucao[] };
 
+/** A conversa com a persona sem a conversa em si: o registro e as execuções dela. */
+export type ResumoDaConversaComPersona = SessaoDoContexto<ContextoDaConversa> & { execucoes: Execucao[] };
+
+/** O resumo da sessão `id` se ela é uma conversa com a persona; `undefined` se não é. */
+export function resumoDaConversaComPersona(
+  banco: DatabaseSync,
+  id: IdDaSessao,
+): ResumoDaConversaComPersona | undefined {
+  const linha = banco
+    .prepare(`${SESSAO_COM_PERSONA} WHERE trabalho_agentico.id = ? AND conversa_com_persona.persona_id IS NOT NULL`)
+    .get(id);
+  if (!linha) return undefined;
+  const execucoes = z
+    .array(Execucao)
+    .parse(
+      banco
+        .prepare("SELECT * FROM processo_do_trabalho WHERE trabalho_id = ? ORDER BY rowid")
+        .all(id)
+        .map(execucaoDaLinha),
+    );
+  return { ...(SessaoDeTicketOuDeConversa.parse(semNulos(linha)) as SessaoDoContexto<ContextoDaConversa>), execucoes };
+}
+
 /**
  * Quais sessões ler: as de `sessoes`, as das `demandas`, as das `execucoes`, a da execução aberta que tem o `token` do
- * agente, só as que têm execução aberta; os filtros se somam, e sem nenhum vêm todas.
+ * agente, só as que têm execução aberta; os filtros se somam, e sem nenhum vêm todas as sessões de ticket: a conversa com
+ * a persona não entra aqui.
  */
 export interface FiltroDeSessoes {
   sessoes?: readonly IdDaSessao[];
@@ -244,10 +365,12 @@ export interface FiltroDeSessoes {
 
 /**
  * O resumo de cada sessão do filtro, na ordem em que foram criadas, sem carregar a conversa (regra 8): numa leitura das
- * sessões e outra das execuções, sem uma por sessão. Só os filtros pedidos entram no SQL.
+ * sessões e outra das execuções, sem uma por sessão. Só os filtros pedidos entram no SQL, além da restrição às sessões de
+ * ticket.
  */
 export function resumosDasSessoesEmLote(banco: DatabaseSync, filtro: FiltroDeSessoes = {}): ResumoDaSessao[] {
   const condicoes = [
+    "demanda_id IS NOT NULL",
     ...(filtro.sessoes === undefined ? [] : ["id IN (SELECT value FROM json_each($sessoes))"]),
     ...(filtro.demandas === undefined ? [] : ["demanda_id IN (SELECT value FROM json_each($demandas))"]),
     ...(filtro.execucoes === undefined
@@ -264,7 +387,7 @@ export function resumosDasSessoesEmLote(banco: DatabaseSync, filtro: FiltroDeSes
     ...(filtro.execucoes !== undefined && { execucoes: JSON.stringify(filtro.execucoes) }),
     ...(filtro.token !== undefined && { token: hashDoToken(filtro.token) }),
   };
-  const DO_FILTRO = condicoes.length === 0 ? "1" : condicoes.join(" AND ");
+  const DO_FILTRO = condicoes.join(" AND ");
   const sessoes = z
     .array(Sessao)
     .parse(

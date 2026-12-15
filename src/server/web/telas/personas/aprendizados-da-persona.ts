@@ -3,7 +3,7 @@
  * antigo, com a origem, a justificativa e o Desfazer. O DOM e a rede ficam em personas-montar.ts.
  */
 import type { ListaDaMemoriaDaPersona, PaginaDeAprendizadosDaPersona } from "../../../system/api/contrato/personas.ts";
-import { caminhoDaDemanda, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+import { caminhoDaDemanda, caminhoDaSessao, diaMes, escapar, hora } from "../../apresentacao/render.ts";
 
 type ItemDeAprendizado = PaginaDeAprendizadosDaPersona["itens"][number];
 
@@ -19,10 +19,17 @@ export const APRENDIZADOS_SEM_CARGA: AprendizadosCarregados = { itens: [], pagin
 
 const ARQUIVO_DA_MEMORIA = "memoria.md";
 
-function origemDoAprendizado({ demanda_id, ticket_id, execucao_id }: ItemDeAprendizado): string {
-  const referencia = ticket_id === undefined ? demanda_id : `${demanda_id}.T${String(ticket_id)}`;
-  const execucao = execucao_id === undefined ? "" : ` · execução ${escapar(execucao_id)}`;
-  return `<a href="${caminhoDaDemanda(demanda_id)}">${escapar(referencia)}</a>${execucao}`;
+function ligacaoDaOrigem({ demanda_id, sessao_da_conversa, ticket_id }: ItemDeAprendizado): string {
+  if (sessao_da_conversa !== undefined)
+    return `<a href="${caminhoDaSessao(sessao_da_conversa)}">conversa ${escapar(sessao_da_conversa)}</a>`;
+  const demanda = String(demanda_id);
+  const referencia = ticket_id === undefined ? demanda : `${demanda}.T${String(ticket_id)}`;
+  return `<a href="${caminhoDaDemanda(demanda)}">${escapar(referencia)}</a>`;
+}
+
+function origemDoAprendizado(item: ItemDeAprendizado): string {
+  const execucao = item.execucao_id === undefined ? "" : ` · execução ${escapar(item.execucao_id)}`;
+  return `${ligacaoDaOrigem(item)}${execucao}`;
 }
 
 const instanteDoAprendizado = (em: string): string =>

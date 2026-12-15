@@ -166,7 +166,7 @@ export function detalheDaPersona(dadosDaPersona: DadosDaPersona, aba: AbaDaPerso
   const { autor_git, modelo } = persona;
   return `<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">
     <div class="topo-da-persona">
-      <div class="identidade-da-persona">${rostoDaPersona(persona.id, persona.nome, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div><button type="button" class="btn" data-gerar-rosto="${String(persona.id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(persona.id)}">Editar</button></div>
+      <div class="identidade-da-persona">${rostoDaPersona(persona.id, persona.nome, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div><button type="button" class="btn" data-gerar-rosto="${String(persona.id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(persona.id)}">Editar</button><button type="button" class="btn btn-primario" data-conversar="${String(persona.id)}">Conversar</button></div>
       <dl class="dados-da-persona"><div><dt>Modelo</dt><dd title="${escapar(modelo.provedor)}/${escapar(modelo.nome)}">${escapar(modelo.nome)}</dd></div><div><dt>Esforço</dt><dd>${persona.effort}</dd></div><div><dt>Autor Git</dt><dd class="mono" title="${escapar(autor_git.nome)} &lt;${escapar(autor_git.email)}&gt;">${escapar(autor_git.email)}</dd></div></dl>
       <div class="abas abas-da-persona" role="tablist" aria-label="Seções da persona">${ABAS_DA_PERSONA.map((cada) => botaoDaAba(cada, aba)).join("")}</div>
     </div>

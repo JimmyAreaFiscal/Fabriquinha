@@ -12,6 +12,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_CONVERSA_COM_PERSONA,
   VERSAO_DA_EQUIPE_PADRAO,
   VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_MEMORIA_DA_PERSONA,
@@ -89,6 +90,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DOS_FATOS_DA_MEMORIA,
       VERSAO_DO_APRENDIZADO_NA_MEMORIA,
       VERSAO_DA_EQUIPE_PADRAO,
+      VERSAO_DA_CONVERSA_COM_PERSONA,
     ],
   );
   banco.close();
@@ -519,5 +521,52 @@ test("a migração do aprendizado preserva as versões antigas com os três camp
   assert.throws(() => {
     banco.exec("UPDATE versao_memoria_persona SET aprendizado = ''");
   }, /CHECK constraint failed/);
+  banco.close();
+});
+
+test("a migração da conversa preserva as sessões de ticket e aceita a sessão sem demanda nem ticket, os dois juntos", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_CONVERSA_COM_PERSONA - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'implementar', 'aberto', '${T}');
+    INSERT INTO trabalho_agentico VALUES ('s1', 'I-1', 1, 'autonomo', 'c1'), ('s2', 'I-1', 1, 'interativo', 'c2');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 's2', '${T}', '${T}', 0);`);
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_CONVERSA_COM_PERSONA);
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT * FROM trabalho_agentico ORDER BY rowid")
+      .all()
+      .map((s) => ({ ...s })),
+    [
+      { id: "s1", demanda_id: "I-1", ticket_id: 1, modo: "autonomo", conversa_referencia: "c1" },
+      { id: "s2", demanda_id: "I-1", ticket_id: 1, modo: "interativo", conversa_referencia: "c2" },
+    ],
+  );
+  assert.equal(banco.prepare("SELECT trabalho_id FROM processo_do_trabalho").get()?.trabalho_id, "s2");
+  banco.exec("INSERT INTO trabalho_agentico VALUES ('c3', NULL, NULL, 'interativo', 'c3')");
+  banco.exec("INSERT INTO conversa_com_persona VALUES ('c3', 1)");
+  assert.throws(() => {
+    banco.exec("INSERT INTO trabalho_agentico VALUES ('c4', 'I-1', NULL, 'interativo', 'c4')");
+  }, /CHECK constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO trabalho_agentico VALUES ('c5', 'I-1', 9, 'interativo', 'c5')");
+  }, /FOREIGN KEY constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO conversa_com_persona VALUES ('c3', 99)");
+  }, /constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO conversa_com_persona VALUES ('nao-existe', 1)");
+  }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

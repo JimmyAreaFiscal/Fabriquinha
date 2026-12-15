@@ -325,9 +325,9 @@ test("a persona migrada e a persona nova aparecem com rosto ilustrado, sem inici
   await pagina.getByRole("button", { name: "Nova persona" }).click();
   await preencherArquiteta(pagina, "arquiteta@fabriquinha.local");
   await pagina.getByRole("button", { name: "Cadastrar persona" }).click();
-  await expect(pagina).toHaveURL(/\/personas\/4$/);
-  await expect(rostoDaPersonaNaLista(pagina, 4)).toHaveAttribute("alt", "Rosto de Arquiteta");
-  expect(await rostoCarregado(rostoDaPersonaNaLista(pagina, 4))).toBe(true);
+  await expect(pagina).toHaveURL(/\/personas\/9$/);
+  await expect(rostoDaPersonaNaLista(pagina, 9)).toHaveAttribute("alt", "Rosto de Arquiteta");
+  expect(await rostoCarregado(rostoDaPersonaNaLista(pagina, 9))).toBe(true);
   await expect(rostoDaPersonaNoDetalhe(pagina)).toHaveAttribute("alt", "Rosto de Arquiteta");
   expect(await rostoCarregado(rostoDaPersonaNoDetalhe(pagina))).toBe(true);
 });

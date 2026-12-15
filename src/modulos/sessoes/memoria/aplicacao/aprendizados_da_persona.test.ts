@@ -215,3 +215,37 @@ test("recusa desfazer a versão atual que não é de um aprender, o aprender sem
   assert.equal(lerArquivoDaMemoria(banco, 1, "memoria.md").versao, 2);
   banco.close();
 });
+
+test("lista o aprender e o refletir da conversa com a sessão no lugar da demanda (CA-3, CA-4)", () => {
+  const banco = bancoEmMemoria();
+  const instante = "2026-10-01T12:00:00.000Z";
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('S-9', NULL, NULL, 'interativo', 'c');
+    INSERT INTO conversa_com_persona VALUES ('S-9', 1);
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-9', 'S-9', '${instante}', '${instante}', 0);`);
+  aprenderNaMemoria(banco, {
+    persona_id: 1,
+    aprendizado: "ouvir o feedback",
+    justificativa: "o usuário pediu",
+    texto: "memória da conversa",
+    sessao_da_conversa: "S-9",
+    execucao_id: "E-9",
+    em: "2026-10-02T12:00:00.000Z",
+  });
+  refletirFato(banco, { ...fato(instante), demanda_id: "conversa:S-9" });
+  const [aprender, refletir] = listarAprendizadosDaPersona(banco, 1).itens;
+  assert.deepEqual(aprender, {
+    tipo: "aprender",
+    id: 1,
+    versao: 1,
+    aprendizado: "ouvir o feedback",
+    justificativa: "o usuário pediu",
+    sessao_da_conversa: "S-9",
+    execucao_id: "E-9",
+    em: "2026-10-02T12:00:00.000Z",
+    conteudo: "memória da conversa",
+  });
+  assert.ok(refletir?.tipo === "refletir");
+  assert.equal(refletir.sessao_da_conversa, "S-9");
+  assert.equal(refletir.demanda_id, undefined);
+  banco.close();
+});

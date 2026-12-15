@@ -1,10 +1,12 @@
 import type { ThreadMessageLike } from "@assistant-ui/react";
-import type { DadosDoChatDemanda } from "../../../system/api/contrato/sessoes/chat.ts";
+import type { DadosDoChatDaPersona, DadosDoChatDemanda } from "../../../system/api/contrato/sessoes/chat.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
 import { duracao, escapar, nomeDoModelo, plural } from "../../apresentacao/render.ts";
 
-export type Dados = DadosDoChatDemanda;
-export type Cabecalho = Omit<Dados, "conversa">;
+export type Dados = DadosDoChatDemanda | DadosDoChatDaPersona;
+export type CabecalhoDaDemanda = Omit<DadosDoChatDemanda, "conversa">;
+type CabecalhoDaPersona = Omit<DadosDoChatDaPersona, "conversa">;
+export type Cabecalho = CabecalhoDaDemanda | CabecalhoDaPersona;
 /** @testes tipo que o teste usa para montar a conversa */
 export type Entrada = Dados["conversa"][number];
 export type Dialogo = Dados["sessao"]["dialogos"][number];
@@ -88,7 +90,7 @@ export function linhasDaExecucao(e: ExecucaoDoChat): (Item & { em: string })[] {
  */
 export function erroDaFalha(c: Cabecalho): Item[] {
   const { sessao } = c;
-  if (sessao.pendencia?.tipo !== "item_bloqueado") return [];
+  if (c.origem === "persona" || sessao.pendencia?.tipo !== "item_bloqueado") return [];
   const e = rotuloDaExecucao(sessao.execucao);
   const { erro, ticket } = c;
   return [

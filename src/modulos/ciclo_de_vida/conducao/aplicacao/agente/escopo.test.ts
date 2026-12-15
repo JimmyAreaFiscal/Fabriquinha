@@ -1,8 +1,9 @@
-// O escopo do agente: a execução precisa existir e estar aberta, e só o próprio ticket e a própria demanda passam.
+/** O escopo do agente: a execução precisa existir e estar aberta, e só o próprio ticket e a própria demanda passam. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
+  abrirConversaDoAgente,
   abrirTrabalhoDoAgente,
   cadastrarProjetoLoja,
   gravarAgregadoPronto,
@@ -12,14 +13,17 @@ import {
   montarTicket,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { ErroDeEscopo } from "../../../../../shared/nucleo/erros.ts";
+import { gravarTokenDaExecucao } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import {
+  ehEscopoDaConversa,
   enderecoDoTicketDoAgente,
   escopoDoProcessoAberto,
   exigirDemandaPropria,
   exigirTicket,
   exigirTicketProprio,
   reconferirExecucao,
+  resolverEscopoDoToken,
 } from "./escopo.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -148,4 +152,46 @@ test("o ticket que não existe é ErroDeInexistente com o endereço público", (
     name: "ErroDeInexistente",
     message: "o ticket I-206.T4 não existe (confira a execução)",
   });
+});
+
+test("o escopo da conversa traz o Ator, a sessão e a persona, sem demanda, ticket nem projeto", () => {
+  const { banco } = abrirBancoTemporario();
+  const { trabalho_id, sessao } = abrirConversaDoAgente(banco, 1);
+  gravarTokenDaExecucao(banco, trabalho_id, "token-da-conversa");
+  const esperado = { ator: { tipo: "agente" as const, trabalho_id }, sessao, persona_id: 1 };
+  assert.deepEqual(resolverEscopoDoToken(banco, "token-da-conversa"), esperado);
+  assert.equal(resolverEscopoDoToken(banco, "outro-token"), undefined);
+  assert.equal(ehEscopoDaConversa(esperado), true);
+});
+
+test("CA-9: a conversa encerrada perde o token e a reconferência dela é ErroDeEscopo", () => {
+  const { banco } = abrirBancoTemporario();
+  const { trabalho_id, sessao } = abrirConversaDoAgente(banco, 1);
+  gravarTokenDaExecucao(banco, trabalho_id, "token-da-conversa");
+  const escopo = { ator: { tipo: "agente" as const, trabalho_id }, sessao, persona_id: 1 };
+  reconferirExecucao(banco, escopo);
+  banco.prepare("UPDATE processo_do_trabalho SET fim = ? WHERE id = ?").run(INSTANTE_DO_CENARIO, trabalho_id);
+  assert.equal(resolverEscopoDoToken(banco, "token-da-conversa"), undefined);
+  assert.throws(
+    () => {
+      reconferirExecucao(banco, escopo);
+    },
+    { name: "ErroDeEscopo", message: `a execução ${trabalho_id} já terminou (abra uma nova conversa com a persona)` },
+  );
+});
+
+test("a reconferência da conversa de execução que não existe é recusada", () => {
+  const { banco } = abrirBancoTemporario();
+  assert.throws(
+    () => {
+      reconferirExecucao(banco, { ator: { tipo: "agente", trabalho_id: "exec-x" }, sessao: "s", persona_id: 1 });
+    },
+    { name: "ErroDeRegra", message: "a execução exec-x não existe (confira a execução)" },
+  );
+});
+
+test("o token da execução de ticket segue resolvendo o escopo do ticket", () => {
+  const { banco, execucao } = cenario();
+  gravarTokenDaExecucao(banco, execucao, "token-do-ticket");
+  assert.equal(resolverEscopoDoToken(banco, "token-do-ticket")?.ator.trabalho_id, execucao);
 });

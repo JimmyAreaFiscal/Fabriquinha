@@ -34,6 +34,7 @@ import { ROTAS_DA_INTERACAO } from "./interacao/eventos.ts";
 import { ROTAS_DAS_PASTAS } from "./pastas/pastas.ts";
 import { ROTAS_DAS_METRICAS } from "./metricas/metricas.ts";
 import { ROTAS_DAS_METRICAS_POR_PERSONA } from "./metricas/metricas_por_persona.ts";
+import { ROTAS_DAS_CONVERSAS_COM_PERSONAS } from "./personas/conversas.ts";
 import { ROTAS_DO_FEEDBACK_DAS_PERSONAS } from "./personas/feedback.ts";
 import { ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS } from "./personas/aprendizados.ts";
 import { ROTAS_DA_MEMORIA_DAS_PERSONAS } from "./personas/memoria.ts";
@@ -60,6 +61,7 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_PERSONAS,
   ...ROTAS_DA_MEMORIA_DAS_PERSONAS,
   ...ROTAS_DO_FEEDBACK_DAS_PERSONAS,
+  ...ROTAS_DAS_CONVERSAS_COM_PERSONAS,
   ...ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS,
   ...ROTAS_DAS_PASTAS,
   ...ROTAS_DAS_SKILLS,

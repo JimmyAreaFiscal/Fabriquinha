@@ -1,12 +1,13 @@
 /**
- * O `lembrar` do agente contra banco real: devolve os fatos da persona da execução e recusa a execução sem persona e a
- * situação vazia.
+ * O `lembrar`, o `refletir` e o `aprender` do agente contra banco real, no ticket e na conversa com a persona: devolvem
+ * e gravam a memória da persona da execução e recusam a execução sem persona e a situação vazia.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
+  abrirConversaDoAgente,
   abrirTrabalhoDoAgente,
   cadastrarProjetoLoja,
   gravarAgregadoPronto,
@@ -15,7 +16,7 @@ import {
   montarRodada,
   montarTicket,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { ErroDeEscopo, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { inserirFato } from "../../../../sessoes/memoria/armazenamento/fatos.ts";
 import { escopoDoProcessoAberto } from "./escopo.ts";
@@ -145,4 +146,91 @@ test("refletir e aprender na reflexão de execução sem persona são recusados"
   ]) {
     assert.throws(chamar, (erro) => erro instanceof ErroDeRegra && erro.message.includes("a memória é da persona"));
   }
+});
+
+function cenarioDaConversa() {
+  const { banco } = abrirBancoTemporario();
+  const { trabalho_id, sessao } = abrirConversaDoAgente(banco, DESENVOLVIMENTO);
+  const agente = { ator: { tipo: "agente" as const, trabalho_id }, sessao, persona_id: DESENVOLVIMENTO };
+  return { banco, agente, modulos: modulosDoCicloDeTeste(banco) };
+}
+
+const textoDeLinhas = (linhas: number): string =>
+  Array.from({ length: linhas }, (_, i) => `- [E ${String(i)}] regra`).join("\n");
+
+test("CA-3: aprender na conversa grava o texto de 40 linhas com origem conversa e o id da sessão", () => {
+  const { banco, agente, modulos } = cenarioDaConversa();
+  const texto = textoDeLinhas(40);
+  aprenderNaMemoriaDaPersona(modulos, agente, { ...aprendizado, texto }, relogio);
+  const [arquivo] = listarMemoriaDaPersona(banco, DESENVOLVIMENTO);
+  assert.deepEqual(
+    [arquivo?.conteudo, arquivo?.origem, arquivo?.referencia, arquivo?.execucao_id, arquivo?.aprendizado],
+    [texto, "conversa", agente.sessao, agente.ator.trabalho_id, aprendizado.aprendizado],
+  );
+});
+
+test("CA-4: refletir na conversa grava o fato com a origem conversa e o id da sessão, sem ticket", () => {
+  const { banco, agente, modulos } = cenarioDaConversa();
+  refletirFatoDaPersona(modulos, agente, fatoDaReflexao, relogio);
+  assert.deepEqual(
+    fatosGravados(banco).map((linha) => ({ ...linha })),
+    [
+      {
+        persona_id: DESENVOLVIMENTO,
+        demanda_id: `conversa:${agente.sessao}`,
+        ticket_id: null,
+        execucao_id: agente.ator.trabalho_id,
+        em: INSTANTE_DO_CENARIO,
+      },
+    ],
+  );
+});
+
+test("CA-5: lembrar na conversa traz o fato da persona sobre a situação e grava a lembrança da conversa", () => {
+  const { banco, agente, modulos } = cenarioDaConversa();
+  const id = inserirFato(banco, {
+    persona_id: DESENVOLVIMENTO,
+    fato: "rodei só o teste do arquivo",
+    resultado: "testes afetados quebraram no CI",
+    conclusao: "rode os testes afetados",
+    justificativa: "custou uma rodada",
+    demanda_id: "I-1",
+    em: INSTANTE_DO_CENARIO,
+  });
+  const fatos = lembrarFatosDaPersona(modulos, agente, "testes afetados", relogio);
+  assert.deepEqual(
+    fatos.map((fato) => fato.id),
+    [id],
+  );
+  assert.deepEqual(lembrancas(banco), [
+    { fato_id: id, demanda_id: `conversa:${agente.sessao}`, execucao_id: agente.ator.trabalho_id },
+  ]);
+});
+
+test("CA-6: aprender na conversa com 101 linhas é recusado mandando converter itens em fatos, sem mudar a memória", () => {
+  const { banco, agente, modulos } = cenarioDaConversa();
+  aprenderNaMemoriaDaPersona(modulos, agente, { ...aprendizado, texto: textoDeLinhas(40) }, relogio);
+  assert.throws(
+    () => aprenderNaMemoriaDaPersona(modulos, agente, { ...aprendizado, texto: textoDeLinhas(101) }, relogio),
+    (erro) => erro instanceof ErroDeRegra && erro.message.includes("refletir"),
+  );
+  assert.deepEqual(
+    listarMemoriaDaPersona(banco, DESENVOLVIMENTO).map(({ conteudo, versao }) => [conteudo, versao]),
+    [[textoDeLinhas(40), 1]],
+  );
+});
+
+test("CA-9: depois de encerrada a conversa, lembrar, refletir e aprender falham com o erro de execução terminada", () => {
+  const { banco, agente, modulos } = cenarioDaConversa();
+  banco
+    .prepare("UPDATE processo_do_trabalho SET fim = ? WHERE id = ?")
+    .run(INSTANTE_DO_CENARIO, agente.ator.trabalho_id);
+  for (const chamar of [
+    () => lembrarFatosDaPersona(modulos, agente, "qualquer", relogio),
+    () => refletirFatoDaPersona(modulos, agente, fatoDaReflexao, relogio),
+    () => aprenderNaMemoriaDaPersona(modulos, agente, aprendizado, relogio),
+  ]) {
+    assert.throws(chamar, (erro) => erro instanceof ErroDeEscopo && erro.message.includes("já terminou"));
+  }
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
 });

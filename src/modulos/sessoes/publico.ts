@@ -6,6 +6,8 @@ export {
   type ConversaDaSessao,
   Execucao,
   type ExecucaoAberta,
+  type ExecucaoDaConversa,
+  execucaoDaConversaComPersona,
   type ExecucaoLancada,
   type FalhaDaExecucao,
   type FiltroDeSessoes,
