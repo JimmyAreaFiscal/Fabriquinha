@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { comprimirArquivo } from "../../../../shared/infra/texto_comprimido.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../chat/publico.ts";
+import { PREFIXO_DA_RESPOSTA_AUTOMATICA } from "../../conversa/publico.ts";
 import { conversaDaSessao } from "./conversa_da_sessao.ts";
 
 const raiz = mkdtempSync(join(tmpdir(), "fabriquinha-conversa-"));

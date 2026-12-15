@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 
-type EstadoDoAmbiente = "livre" | "alocado" | "sujo" | "eliminado";
+type EstadoDoAmbiente = "alocado" | "sujo" | "eliminado";
 
 export interface AmbienteGravado {
   id: string;
@@ -64,7 +64,7 @@ export function buscarAmbienteAlocadoPara(banco: DatabaseSync, alocadoPara: stri
 export function liberarAmbiente(
   banco: DatabaseSync,
   id: string,
-  estadoDepoisDaLiberacao: "livre" | "sujo",
+  estadoDepoisDaLiberacao: "sujo",
   liberadoEm: string,
 ): void {
   const { changes } = banco
@@ -76,7 +76,7 @@ export function liberarAmbiente(
 }
 
 /**
- * Reserva para eliminar o livre ou sujo `id`, num único UPDATE: o que um `alocar` já pegou não muda e devolve
+ * Reserva para eliminar o sujo `id`, num único UPDATE: o que um `alocar` já pegou não muda e devolve
  * `undefined`. Só quem reserva pode remover o container, então ele nunca some debaixo de um Espaço.
  */
 export function reservarAmbienteParaEliminar(banco: DatabaseSync, id: string): AmbienteGravado | undefined {
@@ -84,7 +84,7 @@ export function reservarAmbienteParaEliminar(banco: DatabaseSync, id: string): A
     banco
       .prepare(
         `UPDATE ambiente SET estado = 'eliminado', alocado_para = NULL
-         WHERE id = ? AND estado IN ('livre', 'sujo')
+         WHERE id = ? AND estado = 'sujo'
          RETURNING ${COLUNAS_DO_AMBIENTE}`,
       )
       .get(id),

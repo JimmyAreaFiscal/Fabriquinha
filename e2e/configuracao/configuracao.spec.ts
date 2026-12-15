@@ -157,7 +157,17 @@ const ETAPAS_COM_AGENTE = [
   "Auditor automático",
 ];
 
-const PERSONAS_PADRAO = ["persona padrão", "Desenvolvimento", "Revisão", "Encerramento"];
+const PERSONAS_PADRAO = [
+  "persona padrão",
+  "Desenvolvimento",
+  "Revisão",
+  "Encerramento",
+  "Johnny Dev",
+  "Ruth Tech Lead",
+  "Amanda QA",
+  "Montesquieu Revisor",
+  "Fátima",
+];
 
 test("aloca a persona e o effort de cada etapa com agente e do Auditor automático, salva e vê o mesmo, sem modelo (CA-9, CA-10)", async ({
   pagina,
@@ -178,9 +188,9 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   await expect(grupo.getByLabel(/^Modelo de /)).toHaveCount(0);
   const personaImplementar = pagina.getByLabel("Persona de Implementar");
   await expect(personaImplementar.locator("option")).toHaveText(PERSONAS_PADRAO);
-  await expect(personaImplementar).toHaveValue("1");
-  await expect(pagina.getByLabel("Persona de Revisar rodada")).toHaveValue("2");
-  await expect(pagina.getByLabel("Persona de Encerrar rodada")).toHaveValue("3");
+  await expect(personaImplementar).toHaveValue("4");
+  await expect(pagina.getByLabel("Persona de Revisar rodada")).toHaveValue("6");
+  await expect(pagina.getByLabel("Persona de Encerrar rodada")).toHaveValue("8");
   await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("1");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   const effortImplementar = pagina.getByLabel("Effort de Implementar");
@@ -217,7 +227,7 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   await pagina.reload();
   await expect(pagina.getByLabel("Persona de Implementar")).toHaveValue("2");
   await expect(pagina.getByLabel("Effort de Implementar")).toHaveValue("low");
-  await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("1");
+  await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("5");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   await expect(pagina.getByLabel("Effort de Planejar")).toHaveClass("padrao");
   await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("3");
@@ -228,13 +238,13 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
       .all()
       .map((l) => ({ ...l })),
   ).toEqual([
-    { etapa: "ajustar_resultado", persona_id: 1, effort: null },
-    { etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { etapa: "ajustar_resultado", persona_id: 4, effort: null },
+    { etapa: "encerrar_rodada", persona_id: 8, effort: null },
     { etapa: "implementar", persona_id: 2, effort: "low" },
-    { etapa: "planejar", persona_id: 1, effort: null },
-    { etapa: "resolver_conflito", persona_id: 1, effort: null },
-    { etapa: "revisar_demanda", persona_id: 2, effort: null },
-    { etapa: "revisar_rodada", persona_id: 2, effort: "high" },
+    { etapa: "planejar", persona_id: 5, effort: null },
+    { etapa: "resolver_conflito", persona_id: 4, effort: null },
+    { etapa: "revisar_demanda", persona_id: 7, effort: null },
+    { etapa: "revisar_rodada", persona_id: 6, effort: "high" },
   ]);
   expect({
     ...banco
@@ -244,26 +254,26 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   banco.close();
 });
 
-test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container livre pede confirmação, e o alocado não tem como (I-286, CA-5)", async ({
+test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container sujo pede confirmação, e o alocado não tem como (I-286, CA-5)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
   const { dockerFalso } = fabriquinha;
-  const livre = dockerFalso.semearContainer({ imagem: "alpine", rotulos: { "fabriquinha.ambiente": "amb-livre" } });
+  const sujo = dockerFalso.semearContainer({ imagem: "alpine", rotulos: { "fabriquinha.ambiente": "amb-sujo" } });
   const alocado = dockerFalso.semearContainer({
     imagem: "node:22",
     rotulos: { "fabriquinha.ambiente": "amb-alocado" },
   });
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   inserirAmbienteAlocado(banco, {
-    id: "amb-livre",
-    container_id: livre.id,
+    id: "amb-sujo",
+    container_id: sujo.id,
     imagem: "alpine",
     slot: 1,
     alocado_para: "I-1",
     criado_em: "2026-11-09T10:00:00.000Z",
   });
-  liberarAmbiente(banco, "amb-livre", "livre", "2026-11-09T11:00:00.000Z");
+  liberarAmbiente(banco, "amb-sujo", "sujo", "2026-11-09T11:00:00.000Z");
   inserirAmbienteAlocado(banco, {
     id: "amb-alocado",
     container_id: alocado.id,
@@ -281,13 +291,15 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container liv
   await expect(pagina.getByLabel("Tipo de Ambiente")).toHaveValue("host_local");
   await expect(pagina.getByRole("spinbutton", { name: "Memória máxima por container" })).toHaveValue("2048");
   await expect(pagina.getByRole("spinbutton", { name: "CPUs por container" })).toHaveValue("2");
-  await expect(pagina.getByRole("spinbutton", { name: "Eliminar container livre após" })).toHaveValue("60");
+  await expect(pagina.getByRole("spinbutton", { name: "Capacidade do conjunto" })).toHaveValue("");
+  for (const removido of ["Manter ao menos", "Eliminar container livre após", "Tipo de conjunto"])
+    await expect(pagina.getByLabel(removido)).toHaveCount(0);
 
-  const linhaDoLivre = pagina.locator('tr[data-ambiente="amb-livre"]');
+  const linhaDoSujo = pagina.locator('tr[data-ambiente="amb-sujo"]');
   const linhaDoAlocado = pagina.locator('tr[data-ambiente="amb-alocado"]');
   const data = /\d{2}\/\d{2}\/\d{4}/;
   for (const [linha, id, container, imagem, estado, alocadoPara] of [
-    [linhaDoLivre, "amb-livre", "Fabriquinha - Slot 1", "alpine", "livre", "—"],
+    [linhaDoSujo, "amb-sujo", "Fabriquinha - Slot 1", "alpine", "sujo", "—"],
     [linhaDoAlocado, "amb-alocado", "Fabriquinha - Slot 2", "node:22", "alocado", "I-2"],
   ] as const) {
     const celulas = linha.locator("td");
@@ -301,24 +313,24 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container liv
     await expect(celulas.nth(7)).toHaveText("—");
   }
   await expect(linhaDoAlocado.getByRole("button", { name: "Eliminar" })).toBeDisabled();
-  await expect(linhaDoLivre.getByRole("button", { name: "Eliminar" })).toBeEnabled();
+  await expect(linhaDoSujo.getByRole("button", { name: "Eliminar" })).toBeEnabled();
   await fotografar(pagina, info, "configuracao-ambiente");
 
-  await linhaDoLivre.getByRole("button", { name: "Eliminar" }).click();
-  const confirmacao = pagina.getByRole("dialog", { name: "Eliminar o container amb-livre" });
+  await linhaDoSujo.getByRole("button", { name: "Eliminar" }).click();
+  const confirmacao = pagina.getByRole("dialog", { name: "Eliminar o container amb-sujo" });
   await expect(confirmacao).toBeVisible();
   await confirmacao.getByRole("button", { name: "Cancelar" }).click();
-  await expect(linhaDoLivre).toBeVisible();
+  await expect(linhaDoSujo).toBeVisible();
   expect(dockerFalso.registro().filter(([comando]) => comando === "rm")).toEqual([]);
 
-  await linhaDoLivre.getByRole("button", { name: "Eliminar" }).click();
+  await linhaDoSujo.getByRole("button", { name: "Eliminar" }).click();
   await pagina
-    .getByRole("dialog", { name: "Eliminar o container amb-livre" })
+    .getByRole("dialog", { name: "Eliminar o container amb-sujo" })
     .getByRole("button", { name: "Eliminar container" })
     .click();
-  await expect(linhaDoLivre).toHaveCount(0);
+  await expect(linhaDoSujo).toHaveCount(0);
   await expect(linhaDoAlocado).toBeVisible();
-  expect(dockerFalso.registro().filter(([comando]) => comando === "rm")).toEqual([["rm", "--force", livre.id]]);
+  expect(dockerFalso.registro().filter(([comando]) => comando === "rm")).toEqual([["rm", "--force", sujo.id]]);
   expect(dockerFalso.containers().map(({ id }) => id)).toEqual([alocado.id]);
 });
 
@@ -349,7 +361,7 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker me
       alocado_para,
       criado_em: "2026-11-09T12:00:00.000Z",
     });
-  liberarAmbiente(banco, "amb-ocioso", "livre", "2026-11-09T13:00:00.000Z");
+  liberarAmbiente(banco, "amb-ocioso", "sujo", "2026-11-09T13:00:00.000Z");
   salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "container" }));
   banco.close();
 
@@ -410,50 +422,29 @@ test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Con
   expect(fabriquinha.dockerFalso.registro()).toEqual([]);
 });
 
-test("Ambiente: o tamanho do conjunto é variável sem limite por padrão; o fixo exige a capacidade, desativa o mínimo e a ociosidade, e é gravado", async ({
+test("Ambiente: o conjunto não tem limite por padrão e só a capacidade é gravada", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
   await pagina.goto(`${fabriquinha.base}/config?ambiente`);
-  const tipoDeConjunto = pagina.getByLabel("Tipo de conjunto");
   const capacidade = pagina.getByRole("spinbutton", { name: "Capacidade do conjunto" });
-  const minimo = pagina.getByRole("spinbutton", { name: "Manter ao menos" });
-  const ociosidade = pagina.getByRole("spinbutton", { name: "Eliminar container livre após" });
-  await expect(tipoDeConjunto).toHaveValue("variavel");
   await expect(capacidade).toHaveValue("");
   await expect(capacidade).toHaveAttribute("placeholder", "sem limite");
-  await expect(minimo).toHaveValue("0");
-  for (const campo of [minimo, ociosidade]) await expect(campo).toBeEnabled();
-
-  await tipoDeConjunto.selectOption("fixo");
-  for (const campo of [minimo, ociosidade]) await expect(campo).toBeDisabled();
-  await pagina.getByRole("button", { name: "Salvar" }).click();
-  const erroDaCapacidade = pagina.locator("#campo-capacidade_do_conjunto-erro");
-  await expect(erroDaCapacidade).toHaveText("o conjunto fixo precisa de uma capacidade");
-  await expect(capacidade).toHaveAttribute("aria-invalid", "true");
-  await fotografar(pagina, info, "configuracao-ambiente-fixo-sem-capacidade");
+  for (const removido of ["Manter ao menos", "Eliminar container livre após", "Tipo de conjunto"])
+    await expect(pagina.getByLabel(removido)).toHaveCount(0);
 
   await capacidade.fill("3");
   await pagina.getByRole("button", { name: "Salvar" }).click();
-  await expect(erroDaCapacidade).toHaveCount(0);
+  await expect(pagina.locator(".msg-erro")).toHaveCount(0);
   await pagina.reload();
-  await expect(tipoDeConjunto).toHaveValue("fixo");
   await expect(capacidade).toHaveValue("3");
-  for (const campo of [minimo, ociosidade]) await expect(campo).toBeDisabled();
-  await fotografar(pagina, info, "configuracao-ambiente-fixo");
+  await fotografar(pagina, info, "configuracao-ambiente-capacidade");
 
-  await tipoDeConjunto.selectOption("variavel");
-  for (const campo of [minimo, ociosidade]) await expect(campo).toBeEnabled();
-  await minimo.fill("4");
-  await pagina.getByRole("button", { name: "Salvar" }).click();
-  await expect(pagina.locator("#campo-minimo_do_conjunto-erro")).toHaveText("o mínimo passa da capacidade do conjunto");
   await capacidade.fill("");
   await pagina.getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.locator(".msg-erro")).toHaveCount(0);
   await pagina.reload();
-  await expect(tipoDeConjunto).toHaveValue("variavel");
   await expect(capacidade).toHaveValue("");
-  await expect(minimo).toHaveValue("4");
   expect(fabriquinha.dockerFalso.registro()).toEqual([]);
 });
 
@@ -478,13 +469,11 @@ test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem le
     await expect(caixa.getByRole("button", { name: "fechada inacessível" })).toBeVisible();
     await fotografar(pagina, info, "navegador-de-pastas");
 
-    // CA-5: a pasta sem leitura avisa e a caixa segue usável pela pasta pai.
     await caixa.getByRole("button", { name: "fechada inacessível" }).click();
     await expect(caixa.getByRole("alert")).toHaveText("Pasta inacessível: sem permissão de leitura.");
     await caixa.getByRole("button", { name: "↑ Pasta pai" }).click();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));
 
-    // CA-3: entrar no repositório e escolher fecha a caixa e põe o caminho absoluto no campo.
     await caixa.getByRole("button", { name: "loja git" }).click();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(repo);
     await caixa.getByRole("button", { name: "Escolher esta pasta" }).click();

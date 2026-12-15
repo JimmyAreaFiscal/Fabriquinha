@@ -1,7 +1,8 @@
-// Conteúdo de cada tipo de evidência (F3 §3.1, §4): o schema de `dados` e as regras dos arquivos.
+/**
+ * Conteúdo de cada tipo de evidência (F3 §3.1, §4): o schema de `dados` e as regras dos arquivos.
+ */
 import { z } from "zod";
 import type { EtapaTicket, TipoEvidencia } from "../../etapas/publico.ts";
-import { ticketAtualDaEtapa } from "../../planejamento/publico.ts";
 import { type Id, Motivo, Slug, Titulo, unicoPor } from "../../../../shared/nucleo/primitivos.ts";
 import type { EvidenciaDemanda } from "./evidencia_demanda.ts";
 
@@ -67,11 +68,15 @@ export interface ContextoDaAvaliacao {
   readonly evidencias: readonly EvidenciaDemanda[];
 }
 
-/** O que as regras cruzadas consultam: o contexto antes da submissão, o ticket (ausente na evidência da demanda) e os nomes dos anexos. */
+/**
+ * O que as regras cruzadas consultam: o contexto antes da submissão, o ticket (ausente na evidência da demanda), os
+ * nomes dos anexos e o último ticket concluído de uma Etapa, que quem submete resolve.
+ */
 interface Cruzamento {
   readonly ag: ContextoDaAvaliacao;
   readonly ticket?: Id;
   readonly anexos: readonly string[];
+  readonly ultimoTicketConcluidoDaEtapa: (etapa: EtapaTicket) => Pick<TicketNoContexto, "ticket_id"> | undefined;
 }
 
 export type Veredito = "atende" | "nao_atende";
@@ -88,15 +93,14 @@ export interface EsquemaDeEvidencia<Dados extends Record<string, unknown> = Reco
 }
 
 /**
- * A evidência `tipo` do último ticket concluído da `etapa`: a da revisão que levou ao encerramento, a do último
- * ticket de desenvolvimento.
+ * A evidência `tipo` do `ticket` já resolvido por quem chama: o último ticket concluído de uma Etapa, como o da revisão
+ * que levou ao encerramento.
  */
 export function daUltimaConcluida(
-  ag: ContextoDaAvaliacao,
-  etapa: EtapaTicket,
+  ag: Pick<ContextoDaAvaliacao, "evidencias">,
+  ticket: Pick<TicketNoContexto, "ticket_id"> | undefined,
   tipo: TipoEvidencia,
 ): EvidenciaDemanda | undefined {
-  const ticket = ticketAtualDaEtapa(ag, etapa, undefined, (t) => t.estado === "concluido");
   return ticket && ag.evidencias.find((e) => e.ticket_id === ticket.ticket_id && e.tipo === tipo);
 }
 
@@ -145,7 +149,6 @@ const INTEIRO = /^\d+$/;
  */
 /** @testes o teste exercita direto; a produção a usa só dentro do módulo */
 export function simbolosDe(expressao: string): ReadonlySet<string> | undefined {
-  // Qualquer outro caractere (maiúscula, sobrescrito) vira um token sozinho, que nenhuma regra aceita.
   const tokens = expressao.match(/[a-z][a-z0-9_]*|\d+|\S/g) ?? [];
   const simbolos = new Set<string>();
   let i = 0;
@@ -240,7 +243,6 @@ export const RelatorioComplexidade = z
     fluxos.forEach((fluxo, f) => {
       for (const quando of ["antes", "depois"] as const) {
         for (const medida of ["tempo", "espaco"] as const) {
-          // Expressão fora da gramática ou `antes` indevido já têm o erro do próprio campo.
           const expressao = fluxo[quando]?.[medida];
           const simbolos = expressao === undefined ? undefined : simbolosDe(expressao);
           for (const simbolo of simbolos ?? []) {
@@ -302,7 +304,6 @@ export const ComprovacaoCriterios = z.object({
 /** Texto não vazio de até `max` caracteres. */
 const TextoAte = (max: number) => z.string().trim().min(1).max(max);
 
-// F3 §4.5: só as partes do PR que exigem julgamento; o resto a Fabriquinha gera (§4.6).
 export const MensagemPR = z.object({
   titulo: TextoAte(72)
     .regex(/^[^\r\n]*$/, "título ocupa uma linha só")
@@ -323,7 +324,6 @@ export const MensagemPR = z.object({
 /** Até 60 linhas: um trecho de aula é uma ideia; um trecho maior se divide. */
 const LINHAS_POR_TRECHO = 60;
 
-// F3 §4.5: só a explicação de cada trecho; o código e o HTML a Fabriquinha lê do git e gera (aula.ts).
 export const AulaCodigo = z.object({
   trechos: z
     .array(
@@ -424,8 +424,6 @@ const Obrigatorio = (campo: string, como: string) =>
     .trim()
     .min(1, `${campo} é obrigatório: ${como}`);
 
-// Uso declarado (D10): uma sessão da ferramenta fora da Fabriquinha, com linhas por provedor/modelo. Custo ausente é
-// desconhecido (null), nunca 0, e não há tabela de preços.
 export const CustosRealizados = z.object({
   sessoes: z
     .array(
@@ -461,7 +459,6 @@ export const CustosRealizados = z.object({
 
 const Custo = z.strictObject({
   valor: z.number().nonnegative(),
-  // `incompleto`: o valor é só um piso, há consumo sem custo medido.
   situacao: z.enum(["conhecido", "incompleto"]),
 });
 const TextoNaoVazio = z.string().min(1);
@@ -480,9 +477,7 @@ export const ArvorePRsCriteriosCustos = z.strictObject({
       tickets: z.array(z.strictObject({ ticket: TextoNaoVazio, etapa: TextoNaoVazio, custo: Custo })),
     }),
   ),
-  // Tickets que não são de rodada (demanda, planejamento, encerramento).
   tickets_sem_rodada: z.array(z.strictObject({ ticket: TextoNaoVazio, etapa: TextoNaoVazio, custo: Custo })),
-  // Dois totais que nunca se somam: o interno vem das execuções da Fabriquinha, o externo do Uso declarado.
   custos: z.strictObject({
     internos: Custo,
     externos: z.strictObject({
@@ -499,7 +494,6 @@ const ItemLimpeza = z.strictObject({
 });
 export const DemonstracaoLimpeza = z.strictObject({
   removidas: z.array(ItemLimpeza),
-  // A regra `nada_sobrou` é do Avaliador: sobras vazias.
   sobras: z.array(ItemLimpeza),
 });
 export type DemonstracaoLimpeza = z.infer<typeof DemonstracaoLimpeza>;

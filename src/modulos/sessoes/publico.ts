@@ -1,9 +1,3 @@
-/**
- * A fachada de Sessões de IA (MELHORIAS §9): a montagem e a interface `SessoesDeAgente`, com os tipos de entrada e saída
- * dela. A política (prompt, modelo, capacidades, a resposta automática a uma pergunta) chega pronta de quem pede; o
- * contexto (demanda, ticket) chega como identificador opaco. Sessão, execução e chamada ao modelo têm identificações
- * distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
- */
 export {
   compactarConversasDasSessoes,
   comprimirLogsEPromptsDasExecucoes,
@@ -36,6 +30,7 @@ export {
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
   aprenderNaMemoria,
+  arquivarFatoPeloUsuario,
   ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
   apagarFeedbackPendente,
@@ -45,9 +40,11 @@ export {
   type FatoLembrado,
   NovoFato,
   type ExecucaoDoReprocessamento,
+  desfazerAprendizadoDaPersona,
   lembrarFatos,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
+  listarAprendizadosDaPersona,
   listarEntradasDaPersona,
   listarMemoriaDaPersona,
   listarReprocessamentosDaPersona,
@@ -76,12 +73,32 @@ export {
   svgDoRostoDaPersona,
 } from "./personas/publico.ts";
 export { type CustoDoUso, Uso, type UsoDeclarado } from "./metricas_de_execucao/publico.ts";
-export type { Mensagem } from "./historico/publico.ts";
 export type {
   Dialogo,
   EventoDaSessao,
+  Mensagem,
+  PassoDaConversa,
   PerguntaDoAgente,
   RespostaAPergunta,
   RespostaAutomatica,
   Situacao,
-} from "./chat/publico.ts";
+} from "./conversa/publico.ts";
+export { passosDaConversa } from "./conversa/publico.ts";
+export {
+  criarSkillDeConteudo,
+  entregarSkillsDaExecucao,
+  exigirSkillInstalada,
+  extrairSkillDoGit,
+  instalarSkillDaPasta,
+  instalarSkillDoGit,
+  lerDescricaoDaSkillDoGitEmCache,
+  lerSkillDaPasta,
+  lerSkillInstalada,
+  lerSkillsEmbutidas,
+  listarCatalogo,
+  listarSkillsDaExecucao,
+  listarVersoesDoConteudo,
+  salvarConteudoDaSkill,
+  type Skill,
+  type SkillEmbutida,
+} from "./skills/publico.ts";

@@ -154,5 +154,5 @@ em `fitness/foto-base.test.ts`: os dois arquivos renomeados (`ARQUIVOS_RENOMEADO
 ## I-384.R2: instruções só com o contrato
 
 A `base/` **não** foi regerada, mas os trechos do modo de trabalhar das sete etapas com agente foram atualizados à mão em `base/textos/src/execucao/etapas/*.md.txt` e na seção "Modo de trabalhar" de `base/prompts/*.txt`.
-A I-384.R2 tirou das instruções o método (passos, o que reprova, fora da revisão, ambiente fora do ar, testes, modo incremental, commit-base) e o levou para as skills de partida `metodo-<etapa>` (`src/modulos/ciclo_de_vida/skills/partida/`).
+A I-384.R2 tirou das instruções o método (passos, o que reprova, fora da revisão, ambiente fora do ar, testes, modo incremental, commit-base) e o levou para as skills de partida `metodo-<etapa>` (`src/modulos/sessoes/skills/partida/`).
 Por isso as trocas de texto que `fitness/foto-base.test.ts` declarava sobre esses trechos saíram: a foto da base já traz o texto novo, e o resto do prompt segue comparado com a base de `7ce3c2f`.

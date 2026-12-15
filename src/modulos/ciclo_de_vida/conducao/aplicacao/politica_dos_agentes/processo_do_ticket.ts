@@ -1,10 +1,12 @@
-// A política do fim do processo de um ticket: o encerramento e o Uso são de Sessões; aqui fica o que a falha significa
-// para o ticket, na recuperação dos processos que uma instância anterior do serviço deixou abertos.
+/**
+ * A política do fim do processo de um ticket: o encerramento e o Uso são de Sessões; aqui fica o que a falha significa
+ * para o ticket, na recuperação dos processos que uma instância anterior do serviço deixou abertos.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { CATALOGO_DE_ETAPAS, type FalhaDaTentativa, falhaPorServicoReiniciado } from "../../../etapas/publico.ts";
 import { type Relogio, relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
 import type { Execucao, Sessao, SessoesDeAgente } from "../../../../sessoes/publico.ts";
-import { ticketsEmExecucaoDasEtapas } from "../../../planejamento/publico.ts";
+import { ticketsEmExecucaoDasEtapas } from "../../../processo/publico.ts";
 
 export type TicketRef = Pick<Sessao, "demanda_id" | "ticket_id">;
 
@@ -47,8 +49,7 @@ export function falharTicketsPresosNaSubida(
   falharTicket: FalharTicketSemProcesso,
   relogio: Relogio = relogioDoSistema,
 ): void {
-  // Execução já encerrada e fechamento interrompido (coleta, ou entre o commit e a conclusão): sem execução aberta, o
-  // ticket `em_execucao` não sairia mais (o `planejar` fica de fora: a retomada do despacho o assume; o gate do PR também). ponytail: falha em vez de repetir o fechamento; repetir fica para quando pedirem.
+  // ponytail: falha em vez de repetir o fechamento; repetir fica para quando pedirem.
   const presos = ticketsEmExecucaoDasEtapas(banco, ETAPAS_FECHADAS_DEPOIS_DA_EXECUCAO);
   for (const { demanda_id, ticket_id } of presos) {
     falharTicket(banco, { demanda_id, ticket_id }, falhaPorServicoReiniciado, relogio);

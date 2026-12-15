@@ -102,6 +102,11 @@ test("GET /api/metricas/personas: uma linha por persona cadastrada, com as métr
       [DESENVOLVIMENTO, "Desenvolvimento"],
       [REVISAO, "Revisão"],
       [ENCERRAMENTO, "Encerramento"],
+      [4, "Johnny Dev"],
+      [5, "Ruth Tech Lead"],
+      [6, "Amanda QA"],
+      [7, "Montesquieu Revisor"],
+      [8, "Fátima"],
     ],
   );
   const [desenvolvimento, revisao, encerramento] = linhas;
@@ -131,7 +136,7 @@ test("GET /api/metricas/personas: uma linha por persona cadastrada, com as métr
 test("GET /api/metricas/personas: fora do período, todas as personas voltam sem atuação", async () => {
   demandaDaRodadaAtribuida();
   const linhas = (await chamar("/api/metricas/personas?de=2026-02&ate=2026-02")) as MetricasPorPersona;
-  assert.equal(linhas.length, 3);
+  assert.equal(linhas.length, 8);
   assert.ok(linhas.every(({ media_das_notas_do_pr, uso }) => media_das_notas_do_pr === null && uso.execucoes === 0));
 });
 

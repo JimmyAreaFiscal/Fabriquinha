@@ -18,7 +18,7 @@ import {
 } from "../agregado/agregado_demanda.ts";
 import { CICLO_DA_DEMANDA, CICLO_DO_TICKET, estadoDaDemandaNaEtapa } from "../ciclos/ciclos.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { criarTicket, ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
+import { criarTicket, ticketAtualDaEtapa } from "../item_de_trabalho.ts";
 import { Motivo } from "../../../../../shared/nucleo/primitivos.ts";
 import { type ContextoDemanda, exigirDemandaDaEntrada, mudarTicket } from "./transicoes_demanda.ts";
 

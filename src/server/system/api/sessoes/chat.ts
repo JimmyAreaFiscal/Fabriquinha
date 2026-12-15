@@ -1,7 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import {
+  type CicloDeVida,
+  classificarRespostaAPergunta,
+  registrarEventoDeInteracao,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
-import { classificarRespostaAPergunta, gravarEventoDeInteracao } from "../../../../modulos/interacao/publico.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { z } from "zod";
 import { encontrado, ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
@@ -111,7 +114,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
           `a sessão ${sessao} não existe`,
           "confira o endereço do chat",
         );
-        gravarEventoDeInteracao(banco, {
+        registrarEventoDeInteracao(banco, {
           tipo: "mensagem_livre",
           sessao,
           etapa: medicao.etapa,
@@ -165,7 +168,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
         const opcoes = dialogo.options ?? [];
         const recomendada =
           dialogo.recommendedOption === undefined ? null : (opcoes[dialogo.recommendedOption] ?? null);
-        gravarEventoDeInteracao(banco, {
+        registrarEventoDeInteracao(banco, {
           tipo: "resposta_a_pergunta",
           sessao,
           etapa,

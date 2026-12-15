@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { HarnessPi } from "../../apoio-testes/sessoes_de_teste.ts";
 import { PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
 import { CATALOGO_DE_ETAPAS } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
-import { skillsEmbutidasDaEtapa } from "../../src/modulos/ciclo_de_vida/skills/publico.ts";
+import { skillsEmbutidasDaEtapa } from "../../src/modulos/ciclo_de_vida/etapas/publico.ts";
 import { MotorDasSessoes } from "../../apoio-testes/sessoes_de_teste.ts";
 
 delete process.env.FABRIQUINHA_PI;

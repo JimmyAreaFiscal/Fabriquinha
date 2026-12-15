@@ -22,10 +22,22 @@ import {
   metricasDasDemandasDoPeriodo,
   metricasDasEtapas,
   metricasDosMeses,
+  custosConhecidosDasDemandas,
+  usoDaDemanda,
   NIVEIS,
 } from "./metricas_do_periodo.ts";
 
 const [FEV, MAR] = [1, 2];
+
+test("o custo conhecido em lote é igual ao custo conhecido de cada página da demanda", () => {
+  const origem = origemDe(bancoDoPeriodo());
+  const custos = custosConhecidosDasDemandas(origem);
+  for (const [demandaId, conhecido] of custos) {
+    assert.equal(conhecido, usoDaDemanda(origem, demandaId).custo.conhecido);
+  }
+  assert.equal(custos.get("I-1"), 7);
+  assert.equal(custos.get("I-3"), 8);
+});
 const ver = <T>(x: T | undefined): T => {
   assert.ok(x);
   return x;

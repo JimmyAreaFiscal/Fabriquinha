@@ -35,8 +35,8 @@ const exigirOpcao = (valor: string | undefined, opcao: string, veredito: string)
 
 /**
  * Aprova ou reprova o gate de revisão do próprio ticket do agente (sobre `decidirGate`): a revisão de rodada reprova com
- * `correcoes`, a da demanda com `plano` e `defeitos`; a decisão da revisão da demanda seguinte a uma reprovação leva
- * `conferencia`. Recusa o que não é veredito, ticket de revisão nem a opção certa antes de ler o JSON.
+ * `correcoes` e `defeitos`, a da demanda com `plano` e `defeitos`; a decisão de qualquer das duas seguinte a uma
+ * reprovação leva `conferencia`. Recusa o que não é veredito, ticket de revisão nem a opção certa antes de ler o JSON.
  */
 export async function decidirRevisao(
   modulos: ModulosDoCiclo,
