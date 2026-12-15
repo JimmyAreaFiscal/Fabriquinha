@@ -3,6 +3,10 @@
  * nome da persona no topo; com a persona apagada e a página ainda aberta, a tela mostra o erro e nenhuma sessão nasce.
  */
 import type { Page } from "@playwright/test";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, test } from "../apoio.ts";
 
@@ -137,4 +141,42 @@ test.describe("Aprendizados da conversa na aba Aprendizados", () => {
     await expect(pagina.getByText("perguntar o tom antes de responder")).toBeVisible();
     await expect(pagina.locator('a[href^="/demandas/"]')).toHaveCount(0);
   });
+});
+
+test("CA-9: Encerrar a conversa no chat termina a execução e o token dela deixa de gravar na memória", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
+  await pagina.getByRole("button", { name: "Conversar" }).click();
+  await expect(pagina).toHaveURL(/\/sessions\/[^/]+$/);
+  const sessao = decodeURIComponent(new URL(pagina.url()).pathname.slice("/sessions/".length));
+  const tokenDaConversa = "token-da-conversa-do-teste";
+  const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
+  banco
+    .prepare("UPDATE processo_do_trabalho SET hash_do_token = ? WHERE trabalho_id = ?")
+    .run(createHash("sha256").update(tokenDaConversa).digest("hex"), sessao);
+
+  await pagina.getByRole("button", { name: "Encerrar a conversa" }).click();
+
+  await expect(pagina.getByText("Sessão terminada")).toBeVisible();
+  await expect(pagina.getByRole("button", { name: "Encerrar a conversa" })).toHaveCount(0);
+  const execucao = banco.prepare("SELECT fim FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao);
+  banco.close();
+  expect(execucao?.fim).not.toBeNull();
+  const textoDaMemoria = join(fabriquinha.raiz, "texto-da-memoria.md");
+  writeFileSync(textoDaMemoria, "# Memória\n");
+  const saida = spawnSync(
+    process.execPath,
+    [
+      join(import.meta.dirname, "../../pacote-pi/bin/fabriquinha"),
+      ...["memoria", "aprender", "--aprendizado", "a", "--justificativa", "j", "--texto", textoDaMemoria],
+    ],
+    {
+      env: { FABRIQUINHA_API: fabriquinha.base.replace("http://", ""), FABRIQUINHA_TOKEN: tokenDaConversa },
+      encoding: "utf8",
+    },
+  );
+  expect(saida.status).toBe(1);
+  expect(saida.stderr).toMatch(/de execução encerrada/);
 });
