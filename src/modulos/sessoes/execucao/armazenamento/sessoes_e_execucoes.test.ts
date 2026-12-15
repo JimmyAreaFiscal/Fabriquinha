@@ -13,6 +13,7 @@ import {
   execucoesAbertas,
   gravarSessoesEExecucoes,
   lerSessoesEExecucoes,
+  resumoDaConversaComPersona,
   resumosDasSessoesEmLote,
 } from "./sessoes_e_execucoes.ts";
 
@@ -136,5 +137,23 @@ test("a conversa de uma persona que não existe não é gravada", () => {
       execucoes: [],
     });
   }, /FOREIGN KEY constraint failed/);
+  fechar();
+});
+
+test("o resumo da conversa traz a persona e as execuções, e a sessão de ticket ou inexistente não é conversa", () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "em_execucao"));
+  const { trabalho_id } = abrirTrabalhoDoAgente(banco, { demanda_id: "I-1", ticket_id: 1 });
+  const conversa = { id: "c-1", persona_id: 2, modo: "interativo" as const, conversa_referencia: "c-1" };
+  const execucao = { id: "E-c", trabalho_id: "c-1", inicio: "2026-01-02T00:00:00.000Z", falha: false, persona_id: 2 };
+  gravarSessoesEExecucoes(banco, lerSessoesEExecucoes(banco, { persona_id: 2 }), {
+    sessoes: [conversa],
+    execucoes: [execucao],
+  });
+
+  assert.deepEqual(resumoDaConversaComPersona(banco, "c-1"), { ...conversa, execucoes: [{ ...execucao, fim: null }] });
+  assert.equal(resumoDaConversaComPersona(banco, `s-${trabalho_id}`), undefined);
+  assert.equal(resumoDaConversaComPersona(banco, "nao-existe"), undefined);
   fechar();
 });

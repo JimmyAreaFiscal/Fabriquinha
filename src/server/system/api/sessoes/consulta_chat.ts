@@ -1,7 +1,10 @@
-// A visão do chat da sessão de um ticket (comparacao-sdlc-implementacao.md §9.1): junta a situação técnica, de Sessões (a
-// sessão, as execuções, a conversa e o processo vivo), à do desenvolvimento, do Ciclo de Vida (a demanda, o ticket, o
-// estado da sessão, a Pendência que a segura e as da demanda), no cabeçalho com os endereços públicos, na conversa com
-// as marcas e no fluxo ao vivo; e o histórico da conversa em Markdown. A sessão que não é de um ticket não tem chat.
+/**
+ * A visão do chat da sessão de um ticket (comparacao-sdlc-implementacao.md §9.1): junta a situação técnica, de Sessões (a
+ * sessão, as execuções, a conversa e o processo vivo), à do desenvolvimento, do Ciclo de Vida (a demanda, o ticket, o
+ * estado da sessão, a Pendência que a segura e as da demanda), no cabeçalho com os endereços públicos, na conversa com
+ * as marcas e no fluxo ao vivo; e o histórico da conversa em Markdown. A conversa com a persona tem o chat dela, sem
+ * demanda; a sessão que não é de ticket nem de conversa não tem chat.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
@@ -15,6 +18,7 @@ import {
   type SessaoNoCicloDeVida,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
+  buscarPersona,
   type Dialogo,
   type EventoDaSessao,
   type Execucao,
@@ -74,14 +78,26 @@ interface CabecalhoDemanda extends CabecalhoDaSessao {
 type EntradaDemanda = Record<string, unknown> & { fabriquinha?: true };
 
 /** Um evento ao vivo do chat: o da sessão, com o cabeçalho novo no `estado` (o `message_end` leva também a autoria). */
-type EventoDoChat = Exclude<EventoDaSessao, { type: "estado" }> | ({ type: "estado" } & CabecalhoDemanda);
+type EventoDoChat<Cabecalho> = Exclude<EventoDaSessao, { type: "estado" }> | ({ type: "estado" } & Cabecalho);
 
-export interface ChatDemanda {
-  cabecalho: CabecalhoDemanda;
+interface ChatComConversa<Cabecalho> {
+  cabecalho: Cabecalho;
   conversa: EntradaDemanda[];
   /** Os eventos ao vivo; `{ type: "estado", ...cabecalho }` traz o cabeçalho novo. Devolve a função que cancela. */
-  assinar(ouvinte: (evento: EventoDoChat) => void): () => void;
+  assinar(ouvinte: (evento: EventoDoChat<Cabecalho>) => void): () => void;
 }
+
+export type ChatDemanda = ChatComConversa<CabecalhoDemanda>;
+
+/** O que o cabeçalho da conversa com a persona diz da sessão, sem demanda, ticket nem projeto. */
+interface CabecalhoDaPersona {
+  origem: "persona";
+  persona: { id: number; nome: string };
+  sessao: Omit<InfoSessaoDemanda, "projeto">;
+  execucoes: Execucao[];
+}
+
+export type ChatDaPersona = ChatComConversa<CabecalhoDaPersona>;
 
 /** A sessão `id` do ticket, com o agregado e as execuções dela; `undefined` se o id não é de uma sessão. */
 function lerSessaoDoTicket(
@@ -192,6 +208,33 @@ const montarCabecalho = (
   pendencias: pendenciasDoChat(banco, cicloDeVida, gestaoDeDemandas, c.ag, relogio),
 });
 
+/** A conversa do JSONL com as marcas e o fluxo ao vivo, com o cabeçalho que `cabecalhoAtual` relê a cada mudança de estado. */
+function abrirChat<Cabecalho extends object>(
+  banco: DatabaseSync,
+  cicloDeVida: CicloDeVida,
+  id: string,
+  cabecalho: Cabecalho,
+  cabecalhoAtual: () => Cabecalho,
+): ChatComConversa<Cabecalho> {
+  const sessoes = montarSessoesDeAgente({ banco });
+  const conversa = sessoes.conversa(id);
+  const marcar = cicloDeVida.marcasDaConversa(conversa);
+  return {
+    cabecalho,
+    conversa: conversa.entradas.map((e) => ({
+      ...(e as EntradaDemanda),
+      ...marcar((e as EntradaDemanda).message),
+    })),
+    assinar: (ouvinte) =>
+      sessoes.assinar(id, (evento) => {
+        if (evento.type === "estado") ouvinte({ type: "estado", ...cabecalhoAtual() });
+        else if (evento.type === "message_end") {
+          ouvinte({ ...evento, ...cicloDeVida.marcasDaConversa(sessoes.conversa(id))(evento.message) });
+        } else ouvinte(evento);
+      }),
+  };
+}
+
 /** A conversa do JSONL com o fluxo ao vivo; `undefined` se o id não é de uma sessão da demanda. */
 export function abrirChatDemanda(
   banco: DatabaseSync,
@@ -202,32 +245,56 @@ export function abrirChatDemanda(
 ): ChatDemanda | undefined {
   const c = lerSessaoDoTicket(banco, cicloDeVida, id, relogio);
   if (!c) return undefined;
-  const sessoes = montarSessoesDeAgente({ banco });
-  const conversa = sessoes.conversa(id);
-  const marcar = cicloDeVida.marcasDaConversa(conversa);
-  // Cada evento relê a sessão, que já existia ao abrir o chat.
   const relida = () =>
     encontrado(
       lerSessaoDoTicket(banco, cicloDeVida, id, relogio),
       `a sessão ${id} não existe`,
       "confira o endereço do chat",
     );
-  return {
-    cabecalho: montarCabecalho(banco, cicloDeVida, gestaoDeDemandas, c, relogio),
-    conversa: conversa.entradas.map((e) => ({
-      ...(e as EntradaDemanda),
-      ...marcar((e as EntradaDemanda).message),
-    })),
-    assinar: (ouvinte) =>
-      sessoes.assinar(id, (evento) => {
-        if (evento.type === "estado")
-          ouvinte({ type: "estado", ...montarCabecalho(banco, cicloDeVida, gestaoDeDemandas, relida(), relogio) });
-        else if (evento.type === "message_end") {
-          // A conversa relida: a resposta automática pode ter chegado depois de o chat abrir.
-          ouvinte({ ...evento, ...cicloDeVida.marcasDaConversa(sessoes.conversa(id))(evento.message) });
-        } else ouvinte(evento);
-      }),
+  return abrirChat(banco, cicloDeVida, id, montarCabecalho(banco, cicloDeVida, gestaoDeDemandas, c, relogio), () =>
+    montarCabecalho(banco, cicloDeVida, gestaoDeDemandas, relida(), relogio),
+  );
+}
+
+/**
+ * O chat da conversa com a persona: a persona, a sessão com o estado (a conversa espera o usuário enquanto o pi está
+ * ocioso) e as execuções; `undefined` se o id não é de uma conversa.
+ */
+export function abrirChatDaPersona(
+  banco: DatabaseSync,
+  cicloDeVida: CicloDeVida,
+  id: string,
+): ChatDaPersona | undefined {
+  const cabecalhoAtual = (): CabecalhoDaPersona | undefined => {
+    const conversa = montarSessoesDeAgente({ banco }).conversaComPersona(id);
+    if (!conversa) return undefined;
+    const { execucoes, situacao, modo, persona_id } = conversa;
+    const ultima = encontrado(execucoes.at(-1), `a sessão ${id} não tem execução`, "confira o banco");
+    const aguardaOUsuario = situacao !== undefined && !situacao.ocupado;
+    const encerrada = ultima.fim != null;
+    return {
+      origem: "persona",
+      persona: {
+        id: persona_id,
+        nome: encontrado(buscarPersona(banco, persona_id), "a persona não existe", "confira a persona").nome,
+      },
+      sessao: {
+        sessao: id,
+        modo,
+        execucao: ultima.id,
+        modelo: ultima.configuracao_agente?.modelo,
+        estado: encerrada ? "terminada" : aguardaOUsuario ? "aguardando_humano" : "rodando",
+        desde: situacao?.desde ?? ultima.inicio,
+        dialogos: situacao?.dialogos ?? [],
+      },
+      execucoes,
+    };
   };
+  const cabecalho = cabecalhoAtual();
+  if (!cabecalho) return undefined;
+  return abrirChat(banco, cicloDeVida, id, cabecalho, () =>
+    encontrado(cabecalhoAtual(), `a sessão ${id} não existe`, "confira o endereço do chat"),
+  );
 }
 
 /** O histórico da sessão em Markdown, na ordem da conversa, e o nome do arquivo; `undefined` se o id não é da demanda. */

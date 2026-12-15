@@ -182,3 +182,17 @@ test("interromper a conversa órfã a encerra sem avisar quem pediu ticket, e ex
   }, /a execução nao-existe não está aberta/);
   banco.close();
 });
+
+test("conversaComPersona traz o resumo da conversa, sem situação sem pi vivo, e nada da sessão de ticket ou inexistente", () => {
+  const banco = bancoComConversaAbertaDeOutraInstancia();
+  const sessoes = montarSessoesDeAgente({ banco });
+
+  assert.deepEqual(
+    sessoes.conversaComPersona("c1")?.execucoes.map((e) => e.id),
+    ["ec1"],
+  );
+  assert.equal(sessoes.conversaComPersona("c1")?.situacao, undefined);
+  assert.equal(sessoes.conversaComPersona("s1"), undefined);
+  assert.equal(sessoes.conversaComPersona("nao-existe"), undefined);
+  banco.close();
+});

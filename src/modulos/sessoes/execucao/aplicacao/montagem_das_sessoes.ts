@@ -28,7 +28,9 @@ import {
   contextoDaExecucao,
   execucoesAbertas,
   type FiltroDeSessoes,
+  type ResumoDaConversaComPersona,
   type ResumoDaSessao,
+  resumoDaConversaComPersona,
   resumosDasSessoesEmLote,
 } from "../armazenamento/sessoes_e_execucoes.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
@@ -63,6 +65,9 @@ const LIMITE_PARADA_MS = 10_000;
 
 /** O resumo da sessão com o processo vivo dela neste serviço, se há um. */
 export type ResumoDaSessaoComSituacao = ResumoDaSessao & { situacao?: Situacao };
+
+/** O resumo da conversa com a persona com o processo vivo dela neste serviço, se há um. */
+type ResumoDaConversaComSituacao = ResumoDaConversaComPersona & { situacao?: Situacao };
 
 /** Um comando de conversa ao pi vivo: `prompt` acorda a sessão ociosa; `steer` e `follow_up` entram no passo atual. */
 interface MensagemAoAgente {
@@ -104,6 +109,8 @@ export interface SessoesDeAgente {
   consultar(pedido: PedidoDeConsulta): Promise<string | undefined>;
   /** As sessões do filtro, sem a conversa, com o processo vivo de cada uma. */
   listar(filtro?: FiltroDeSessoes): ResumoDaSessaoComSituacao[];
+  /** A sessão `id`, se é uma conversa com a persona (que `listar` não traz), com o processo vivo dela. */
+  conversaComPersona(id: IdDaSessao): ResumoDaConversaComSituacao | undefined;
   /** Os eventos do pi da sessão e `{ type: "estado" }` quando o estado dela pode ter mudado; devolve quem cancela. */
   assinar(sessao: IdDaSessao, ouvinte: (evento: EventoDaSessao) => void): () => void;
   mandar(execucao: IdDaExecucao, mensagem: MensagemAoAgente): void;
@@ -197,6 +204,11 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
         const situacao = motor().situacao(resumo.id);
         return situacao ? { ...resumo, situacao } : resumo;
       }),
+    conversaComPersona(id) {
+      const resumo = resumoDaConversaComPersona(banco, id);
+      const situacao = resumo && motor().situacao(id);
+      return situacao ? { ...resumo, situacao } : resumo;
+    },
     assinar: (sessao, ouvinte) => motor().assinar(sessao, ouvinte),
     mandar: (execucao, mensagem) => {
       motor().mandar(execucao, mensagem);
@@ -206,7 +218,8 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     },
     conversa: (sessao) => {
       const raiz = raizDo(banco);
-      const [resumo] = resumosDasSessoesEmLote(banco, { sessoes: [sessao] });
+      const resumo =
+        resumosDasSessoesEmLote(banco, { sessoes: [sessao] })[0] ?? resumoDaConversaComPersona(banco, sessao);
       return conversaDaSessao({
         modo: resumo?.modo ?? "autonomo",
         arquivo: motor().harness.arquivoDaSessao(raiz, sessao),

@@ -327,6 +327,29 @@ export function gravarTokenDaExecucao(banco: DatabaseSync, execucao: IdDaExecuca
 /** A sessão sem a conversa: o registro e as execuções dela. */
 export type ResumoDaSessao = Sessao & { execucoes: Execucao[] };
 
+/** A conversa com a persona sem a conversa em si: o registro e as execuções dela. */
+export type ResumoDaConversaComPersona = SessaoDoContexto<ContextoDaConversa> & { execucoes: Execucao[] };
+
+/** O resumo da sessão `id` se ela é uma conversa com a persona; `undefined` se não é. */
+export function resumoDaConversaComPersona(
+  banco: DatabaseSync,
+  id: IdDaSessao,
+): ResumoDaConversaComPersona | undefined {
+  const linha = banco
+    .prepare(`${SESSAO_COM_PERSONA} WHERE trabalho_agentico.id = ? AND conversa_com_persona.persona_id IS NOT NULL`)
+    .get(id);
+  if (!linha) return undefined;
+  const execucoes = z
+    .array(Execucao)
+    .parse(
+      banco
+        .prepare("SELECT * FROM processo_do_trabalho WHERE trabalho_id = ? ORDER BY rowid")
+        .all(id)
+        .map(execucaoDaLinha),
+    );
+  return { ...(SessaoDeTicketOuDeConversa.parse(semNulos(linha)) as SessaoDoContexto<ContextoDaConversa>), execucoes };
+}
+
 /**
  * Quais sessões ler: as de `sessoes`, as das `demandas`, as das `execucoes`, a da execução aberta que tem o `token` do
  * agente, só as que têm execução aberta; os filtros se somam, e sem nenhum vêm todas as sessões de ticket: a conversa com

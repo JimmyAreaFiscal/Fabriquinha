@@ -2,10 +2,18 @@ import type { DatabaseSync } from "node:sqlite";
 import type { CicloDeVida } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
 import { classificarRespostaAPergunta, gravarEventoDeInteracao } from "../../../../modulos/interacao/publico.ts";
+import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { z } from "zod";
-import { encontrado, ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
-import { abrirChatDemanda, type ChatDemanda, exportarHistoricoDemanda, lerSessaoParaMedicao } from "./consulta_chat.ts";
-import { DadosDoChatDemanda, NovaMensagemDoChat, RespostaDoDialogo } from "../contrato/sessoes/chat.ts";
+import { encontrado, ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import {
+  abrirChatDaPersona,
+  abrirChatDemanda,
+  type ChatDaPersona,
+  type ChatDemanda,
+  exportarHistoricoDemanda,
+  lerSessaoParaMedicao,
+} from "./consulta_chat.ts";
+import { DadosDoChat, NovaMensagemDoChat, RespostaDoDialogo } from "../contrato/sessoes/chat.ts";
 import { SemCorpoEmJson, type Rota } from "../rotas.ts";
 import { abrirFluxoSse } from "../sse.ts";
 
@@ -17,16 +25,35 @@ const naoExiste = (sessao: string): ErroDeInexistente =>
 const dialogoNaoPendente = (sessao: string, idDoDialogo: string): ErroDeInexistente =>
   new ErroDeInexistente(`o diálogo ${idDoDialogo} não está pendente na sessão ${sessao}`, "atualize o chat");
 
-/** A sessão da demanda aberta, ou 404. */
+/** A sessão da demanda ou da conversa com a persona aberta, ou 404. */
 function chatDa(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
   gestaoDeDemandas: GestaoDeDemandas,
   sessao: string,
-): ChatDemanda {
-  const chat = abrirChatDemanda(banco, cicloDeVida, gestaoDeDemandas, sessao);
+): ChatDemanda | ChatDaPersona {
+  const chat =
+    abrirChatDemanda(banco, cicloDeVida, gestaoDeDemandas, sessao) ?? abrirChatDaPersona(banco, cicloDeVida, sessao);
   if (!chat) throw naoExiste(sessao);
   return chat;
+}
+
+/** A mensagem do usuário ao pi vivo da conversa com a persona; a conversa que terminou é só leitura. */
+function mandarNaConversaDaPersona(
+  banco: DatabaseSync,
+  sessao: string,
+  texto: string,
+  modo: z.infer<typeof NovaMensagemDoChat>["modo"],
+): void {
+  const sessoes = montarSessoesDeAgente({ banco });
+  const { situacao } = encontrado(
+    sessoes.conversaComPersona(sessao),
+    `a sessão ${sessao} não existe`,
+    "confira o endereço do chat",
+  );
+  if (!situacao)
+    throw new ErroDeRegra("a conversa terminou e não recebe mensagem", "abra outra conversa pela página da persona");
+  sessoes.mandar(String(situacao.execucao), { type: modo, message: texto });
 }
 
 /** A medição nunca quebra nem atrasa a ação do chat: a falha vai só para o log do serviço. */
@@ -53,7 +80,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/sessoes/:sessao",
-    resposta: DadosDoChatDemanda,
+    resposta: DadosDoChat,
     tratar: ({ banco, cicloDeVida, demandas, params }) => {
       const chat = chatDa(banco, cicloDeVida, demandas, String(params.sessao));
       return { ...chat.cabecalho, conversa: chat.conversa };
@@ -77,7 +104,10 @@ export const ROTAS_DO_CHAT: Rota[] = [
     tratar: ({ banco, cicloDeVida, relogio, params, corpo }) => {
       const { texto, modo } = NovaMensagemDoChat.parse(corpo);
       const sessao = String(params.sessao);
-      if (!cicloDeVida.mandar(sessao, texto, modo)) throw naoExiste(sessao);
+      if (!cicloDeVida.mandar(sessao, texto, modo)) {
+        mandarNaConversaDaPersona(banco, sessao, texto, modo);
+        return;
+      }
       executarMedicaoSemPropagarFalha("mensagem_livre", () => {
         const medicao = encontrado(
           lerSessaoParaMedicao(banco, cicloDeVida, sessao, relogio),

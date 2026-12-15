@@ -14,7 +14,9 @@ import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { iniciarServico, type Servico } from "../../montagem.ts";
-import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
+import { ConversaComPersonaAberta } from "../contrato/personas.ts";
+import { DadosDoChat, type DadosDoChatDaPersona, DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
+import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { lerEventosDeInteracao } from "../../../../modulos/interacao/publico.ts";
 import {
   gravarAgregadoPronto,
@@ -460,4 +462,37 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso após falha de medição");
   interromperExecucaoDemanda(modulosDoCicloDeTeste(servico.banco), ref);
   await fim;
+});
+
+test("CA-1: a conversa com a persona abre o chat sem demanda, recebe mensagens ao vivo e, terminada, só se lê", async () => {
+  const nomeDaPersona = String(servico.banco.prepare("SELECT nome FROM persona WHERE id = 1").get()?.nome);
+  const aberta = await postar("/api/personas/1/conversas");
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse(aberta.corpo);
+  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
+
+  const chat = DadosDoChat.parse((await pedir(`/api/sessoes/${sessao}`)).corpo);
+  assert.equal(chat.origem, "persona");
+  assert.deepEqual(
+    [chat.persona.nome, chat.sessao.estado, chat.sessao.modo, chat.execucoes.length],
+    [nomeDaPersona, "aguardando_humano", "interativo", 1],
+  );
+  assert.ok(textos(chat.conversa).some((linha) => linha.startsWith("assistant: ")));
+
+  const sse = await assinar(sessao);
+  assert.equal((await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "[ao vivo]", modo: "prompt" })).status, 204);
+  await ate(() => sse.eventos.some((evento) => evento.type === "message_end"), "a resposta ao vivo");
+  const [retrato] = sse.eventos as [Evento & DadosDoChatDaPersona];
+  assert.deepEqual([retrato.type, retrato.origem, retrato.persona.nome], ["chat", "persona", nomeDaPersona]);
+  assert.ok(sse.eventos.some((evento) => evento.type === "estado" && evento.origem === "persona"));
+  sse.fechar();
+
+  const execucao = String(
+    servico.banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.id,
+  );
+  await montarSessoesDeAgente({ banco: servico.banco }).encerrar(execucao);
+  const terminada = DadosDoChat.parse((await pedir(`/api/sessoes/${sessao}`)).corpo);
+  assert.deepEqual([terminada.origem, terminada.sessao.estado], ["persona", "terminada"]);
+  const depois = await postar(`/api/sessoes/${sessao}/mensagens`, { texto: "oi", modo: "prompt" });
+  assert.equal(depois.status, 409);
+  assert.match(depois.texto, /a conversa terminou/);
 });
