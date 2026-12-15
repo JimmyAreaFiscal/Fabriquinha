@@ -745,3 +745,12 @@ test("detalhes da conversa com a persona: modo, execução e Exportar a conversa
   assert.doesNotMatch(html, /Rodada|Aguarda você/);
   assert.deepEqual(erroDaFalha(cabecalhoDaPersona("rodando")), []);
 });
+
+test("topo da conversa com a persona: Encerrar a conversa aparece com o agente ocioso ou rodando e some na terminada (CA-9)", () => {
+  for (const estado of ["aguardando_humano", "rodando"] as const)
+    assert.match(
+      topoDaSessao(cabecalhoDaPersona(estado), false),
+      /<button [^>]*data-encerrar>Encerrar a conversa<\/button>/,
+    );
+  assert.doesNotMatch(topoDaSessao(cabecalhoDaPersona("terminada"), false), /Encerrar a conversa/);
+});

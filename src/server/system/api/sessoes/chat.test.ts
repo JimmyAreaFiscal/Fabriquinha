@@ -241,6 +241,7 @@ test("CA-3: a sessão que não é de uma demanda não existe em nenhuma rota do 
     ["/api/sessoes/sd-nada/mensagens", { texto: "oi", modo: "prompt" }],
     ["/api/sessoes/sd-nada/dialogos/d1", { valor: "x" }],
     ["/api/sessoes/sd-nada/abortar", {}],
+    ["/api/sessoes/sd-nada/encerrar", {}],
   ] as const) {
     const r = await pedir(caminho, corpo);
     assert.equal(r.status, 404, caminho);
@@ -440,6 +441,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
   );
   tarde.fechar();
   assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 204);
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 404);
   await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso depois do aborto");
 
   servico.banco.exec("DROP TABLE eventos_de_interacao");
@@ -531,4 +533,16 @@ test("a conversa com a persona viva responde o diálogo, aborta e exporta o hist
   assert.doesNotMatch((await pedir(`/api/sessoes/${sessao}/historico.md`)).texto, /em andamento/);
   assert.equal((await postar(`/api/sessoes/${sessao}/abortar`)).status, 409);
   assert.equal((await postar(`/api/sessoes/${sessao}/dialogos/${idDoDialogo}`, { confirmado: true })).status, 409);
+});
+
+test("CA-9: encerrar a conversa com a persona viva grava o fim da execução; terminada responde 409", async () => {
+  const { sessao_id: sessao } = ConversaComPersonaAberta.parse((await postar("/api/personas/1/conversas")).corpo);
+  await ate(() => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false, "o pi ocioso");
+  const fimDaExecucao = () =>
+    servico.banco.prepare("SELECT fim FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao)?.fim;
+  assert.equal(fimDaExecucao(), null);
+
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 204);
+  await ate(() => fimDaExecucao() !== null, "o fim da execução gravado");
+  assert.equal((await postar(`/api/sessoes/${sessao}/encerrar`)).status, 409);
 });

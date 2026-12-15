@@ -23,6 +23,8 @@ export function etiquetaDoEstado({
 const ICONE_DOS_DETALHES =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
 
+const BOTAO_DE_ENCERRAR = '<button type="button" class="btn btn-fantasma" data-encerrar>Encerrar a conversa</button>';
+
 const botaoDosDetalhes = (detalhesAbertos: boolean): string =>
   `<button type="button" class="btn btn-icone botao-dos-detalhes" data-alternar-detalhes aria-controls="detalhes-da-sessao" aria-expanded="${String(detalhesAbertos)}" aria-label="Detalhes da sessão" title="Detalhes da sessão">${ICONE_DOS_DETALHES}</button>`;
 
@@ -40,6 +42,7 @@ export function topoDaSessao(cabecalho: Cabecalho, detalhesAbertos: boolean): st
   if (cabecalho.origem === "persona") {
     return (
       `<div class="identificacao-da-sessao"><h1>${escapar(cabecalho.persona.nome)}</h1>${etiquetaDaConversa(cabecalho.sessao)}</div>` +
+      (cabecalho.sessao.estado === "terminada" ? "" : BOTAO_DE_ENCERRAR) +
       `<a class="btn btn-fantasma" href="/personas/${String(cabecalho.persona.id)}">Abrir a persona</a>${botaoDosDetalhes(detalhesAbertos)}`
     );
   }
