@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
+  consolidarFatosDaMemoria,
   montarSessoesDeAgente,
   registrarEntradaDaMemoria,
   type RespostaAoDialogo,
@@ -280,6 +281,9 @@ function cicloDeVidaMontado(
     erroDaBatida !== undefined,
     rodarFaxina,
     previsao.recalcular,
+    () => {
+      consolidarFatosDaMemoria(banco, relogio);
+    },
   );
   if (erroDaBatida) void rodarFaxina();
   const contexto = (): ContextoDemanda => ({ agora: relogio.agora() });

@@ -6,6 +6,7 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import type { ItemEntregue } from "../../harness/publico.ts";
 import { buscarPersona } from "../../personas/publico.ts";
 import type { EntradaDaMemoria } from "../nucleo/entrada.ts";
 import { ARQUIVO_DA_MEMORIA, modeloVazioDaMemoria } from "../nucleo/memoria.ts";
@@ -16,8 +17,7 @@ const ARQUIVO_DAS_PENDENTES = "pendentes.md";
 const TITULO_DAS_PENDENTES = "# Entradas pendentes de reprocessamento";
 
 /** Um arquivo entregue: o nome e o conteúdo inteiro. */
-interface ArquivoEntregueDaMemoria {
-  nome: string;
+interface ArquivoEntregueDaMemoria extends ItemEntregue {
   conteudo: string;
 }
 

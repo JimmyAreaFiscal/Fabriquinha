@@ -3,11 +3,10 @@ import { join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import type { EspacoDeTrabalho } from "../nucleo/espaco_da_worktree.ts";
-import type { Ambiente } from "../../../ambiente/publico.ts";
 import { git } from "../../../../shared/infra/processo.ts";
 import { ErroDeRegra, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { caminhoDaWorktreeDemanda, caminhoDaWorktreeRodada } from "./worktree-demanda.ts";
-import { exigirGit, exigirGitNoAmbiente, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
+import { exigirGit, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { podarWorktreesNoCore } from "./worktree.ts";
 
 const TENTATIVAS_DE_REMOCAO_DA_WORKTREE = 20;
@@ -17,9 +16,8 @@ type ProjetoLimpeza = Pick<ProjetoDoRepositorio, "nome" | "raiz_git">;
 
 const refRemota = async (repo: string, branch: string): Promise<boolean> =>
   (await exigirGit(repo, "ls-remote", "--heads", "origin", `refs/heads/${branch}`)).trim() !== "";
-const refLocal = async (ambiente: Ambiente, repo: string, branch: string): Promise<boolean> =>
-  (await exigirGitNoAmbiente(ambiente, repo, "for-each-ref", "--format=%(refname)", `refs/heads/${branch}`)).trim() !==
-  "";
+const refLocal = async (repo: string, branch: string): Promise<boolean> =>
+  (await exigirGit(repo, "for-each-ref", "--format=%(refname)", `refs/heads/${branch}`)).trim() !== "";
 const partir = (item: string): [string, string] => {
   const i = item.indexOf(":");
   return [item.slice(0, i), item.slice(i + 1)];
@@ -28,25 +26,21 @@ const partir = (item: string): [string, string] => {
 const pendenciaDaWorktree = (caminho: string): string[] => (existsSync(caminho) ? [`worktree:${caminho}`] : []);
 
 /** `branch_local:<nome>` e `branch_remota:<nome>` da branch que a Fabriquinha criou; a posse vive na config da branch local. */
-async function pendenciasDaBranch(ambiente: Ambiente, raizGit: string, branch: string): Promise<string[]> {
+async function pendenciasDaBranch(raizGit: string, branch: string): Promise<string[]> {
   const posse = await exigirGit(raizGit, "config", "--default", "", "--get", `branch.${branch}.fabriquinha`);
   if (posse.trim() === "") return [];
   const pendentes: string[] = [];
-  if (await refLocal(ambiente, raizGit, branch)) pendentes.push(`branch_local:${branch}`);
+  if (await refLocal(raizGit, branch)) pendentes.push(`branch_local:${branch}`);
   if (await refRemota(raizGit, branch)) pendentes.push(`branch_remota:${branch}`);
   return pendentes;
 }
 
 /** O que o Espaço de Trabalho ainda deixa: a worktree e as branches que a Fabriquinha criou para ele. */
 export async function pendenciasDoEspaco(
-  ambiente: Ambiente,
   projeto: ProjetoLimpeza,
   espaco: Pick<EspacoDeTrabalho, "pasta" | "branch">,
 ): Promise<string[]> {
-  return [
-    ...pendenciaDaWorktree(espaco.pasta),
-    ...(await pendenciasDaBranch(ambiente, projeto.raiz_git, espaco.branch)),
-  ];
+  return [...pendenciaDaWorktree(espaco.pasta), ...(await pendenciasDaBranch(projeto.raiz_git, espaco.branch))];
 }
 
 /** A demanda que se limpa, com as rodadas dela: cada uma tem a sua worktree e a sua branch. */
@@ -57,7 +51,6 @@ interface DemandaComRodadas {
 
 /** O que a demanda ainda deixa: `worktree:<caminho>`, `branch_local:<nome>` e `branch_remota:<nome>`. */
 export async function pendenciasDeLimpeza(
-  ambiente: Ambiente,
   raiz: string,
   projeto: ProjetoLimpeza,
   ag: DemandaComRodadas,
@@ -68,7 +61,7 @@ export async function pendenciasDeLimpeza(
     caminhoDaWorktreeDemanda(raiz, projeto.nome, id),
   ].flatMap(pendenciaDaWorktree);
   for (const branch of [...ag.rodadas.map((r) => branchRodada(id, r.rodada_id)), branchDemanda(id)]) {
-    pendentes.push(...(await pendenciasDaBranch(ambiente, projeto.raiz_git, branch)));
+    pendentes.push(...(await pendenciasDaBranch(projeto.raiz_git, branch)));
   }
   return pendentes;
 }
@@ -113,7 +106,7 @@ async function apagarPastaDaWorktreeComRepeticao(repo: string, alvo: string): Pr
   );
 }
 
-async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: string): Promise<boolean> {
+async function executar(repo: string, tipo: string, alvo: string): Promise<boolean> {
   if (tipo === "worktree") {
     await apagarPastaDaWorktreeComRepeticao(repo, alvo);
     await podarWorktreesNoCore(repo);
@@ -121,7 +114,7 @@ async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: st
   }
   if (tipo === "branch_local") {
     await git(repo, "branch", "-D", alvo);
-    return !(await refLocal(ambiente, repo, alvo));
+    return !(await refLocal(repo, alvo));
   }
   if (tipo === "branch_remota") {
     if (await refRemota(repo, alvo)) await git(repo, "push", "origin", "--delete", alvo);
@@ -136,7 +129,6 @@ async function executar(ambiente: Ambiente, repo: string, tipo: string, alvo: st
  * posse que as identifica some junto com `branch -D`: uma remota que falhou ainda é reconhecida na reabertura.
  */
 export function limparDemanda(
-  ambiente: Ambiente,
   raiz: string,
   projeto: ProjetoLimpeza,
   pendentes: readonly string[],
@@ -150,7 +142,7 @@ export function limparDemanda(
   return naFilaDoProjeto(raiz, projeto.nome, async () => {
     const resultado = { removidos: [] as string[], pendentes: [] as string[], motivos: [] as string[] };
     for (const item of ordenados) {
-      const feito = await executar(ambiente, projeto.raiz_git, ...partir(item)).catch((erro: unknown) => {
+      const feito = await executar(projeto.raiz_git, ...partir(item)).catch((erro: unknown) => {
         resultado.motivos.push(mensagem(erro));
         return false;
       });
@@ -161,11 +153,7 @@ export function limparDemanda(
 }
 
 /** Confere no disco e no git que nada do que foi removido sobrou. */
-export async function sobrasDaDemanda(
-  ambiente: Ambiente,
-  projeto: ProjetoLimpeza,
-  removidos: readonly string[],
-): Promise<string[]> {
+export async function sobrasDaDemanda(projeto: ProjetoLimpeza, removidos: readonly string[]): Promise<string[]> {
   const sobras: string[] = [];
   for (const item of removidos) {
     const [tipo, alvo] = partir(item);
@@ -173,7 +161,7 @@ export async function sobrasDaDemanda(
       tipo === "worktree"
         ? existsSync(alvo)
         : tipo === "branch_local"
-          ? await refLocal(ambiente, projeto.raiz_git, alvo)
+          ? await refLocal(projeto.raiz_git, alvo)
           : await refRemota(projeto.raiz_git, alvo);
     if (sobrou) sobras.push(item);
   }

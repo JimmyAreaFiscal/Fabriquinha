@@ -2,9 +2,9 @@ import {
   type DefinicaoDaEtapa,
   evidenciasDeVerificacao,
   EXTENSOES_DO_AGENTE,
-  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
   VERIFICACOES_DE_CODIGO,
 } from "../definicao/definicao_da_etapa.ts";
+import { FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES } from "../../../../sessoes/publico.ts";
 
 export const DEFINICAO_DO_IMPLEMENTAR = {
   nome: "implementar",

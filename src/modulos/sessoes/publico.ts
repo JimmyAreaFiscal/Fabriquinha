@@ -34,6 +34,7 @@ export {
   ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
   apagarFeedbackPendente,
+  consolidarFatosDaMemoria,
   editarArquivoDaMemoria,
   editarFeedbackPendente,
   entregarMemoriaDaPersona,
@@ -57,6 +58,12 @@ export {
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
 } from "./memoria/publico.ts";
+export {
+  exigirNomesDeFerramentasPreenchidos,
+  FERRAMENTAS_DE_LEITURA_E_EDICAO,
+  FERRAMENTAS_DO_AGENTE,
+  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
+} from "./tools/publico.ts";
 export { ConfiguracaoDoModelo, Effort, Modelo } from "./modelos/publico.ts";
 export {
   AlteracaoDaPersona,

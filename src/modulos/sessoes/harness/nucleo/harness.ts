@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Ambiente, IdentificadorDoProcesso } from "../../../ambiente/publico.ts";
 import type { Effort, Modelo, PrecoDoModelo } from "../../modelos/publico.ts";
+import type { EntregaDaSessao } from "./entrega.ts";
 import type { EventoDoAgente } from "./eventos.ts";
 import type { LinhaDeUso } from "./uso.ts";
 
@@ -18,16 +19,12 @@ export interface RespostaDaConsulta {
  * O agente do ticket de uma demanda, ou o da sessão de ajustes: o adapter monta a linha de comando, com só as skills
  * entregues, e resolve a confiança do Auditor no `repositorio`.
  */
-export interface LancamentoDoTicket {
+export interface LancamentoDoTicket extends EntregaDaSessao {
   tipo: "ticket";
   raiz: string;
   sessao: string;
   /** A pasta do processo (`saida/`, `vazio/`), sob a raiz. */
   dir: string;
-  /** Os caminhos das pastas das skills entregues ao pi, uma por `--skill`. */
-  skills: readonly string[];
-  /** As ferramentas que o pi declara ao modelo, na allowlist do `--tools`. */
-  ferramentas: readonly string[];
   modelo: Modelo | undefined;
   effort?: Effort;
   modo: ModoTrabalho;

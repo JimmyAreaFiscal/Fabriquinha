@@ -217,6 +217,7 @@ test("o agendador recalcula a previsão a cada dez minutos, registra o erro do c
       calculos += 1;
       if (calculos === 2) throw new Error("falhou o cálculo");
     },
+    () => undefined,
   );
   t.mock.timers.tick(9 * 60_000);
   assert.equal(calculos, 0);
