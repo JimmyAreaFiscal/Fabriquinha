@@ -53,7 +53,7 @@ test("o pi roda sem a descoberta de skills e só com as entregues, uma por --ski
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
     flags(args, "--skill"),
-    skills.map((nome) => `/r/execucoes/E-1/skills/${nome}`),
+    skills.map((nome) => join(base.dir, "skills", nome)),
   );
 });
 

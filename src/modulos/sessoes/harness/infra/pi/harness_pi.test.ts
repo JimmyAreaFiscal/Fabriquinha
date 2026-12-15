@@ -483,7 +483,7 @@ test("lançamento do ticket: --no-skills e um --skill por pasta das skills entre
     assert.ok(args.includes("--no-skills"));
     assert.deepEqual(
       args.flatMap((a, i) => (args[i - 1] === "--skill" ? [a] : [])),
-      [`/no-ambiente${dir}/skills/artefato-plano`, `/no-ambiente${dir}/skills/revisao-sql`],
+      ["artefato-plano", "revisao-sql"].map((nome) => `/no-ambiente${join(dir, "skills", nome)}`),
     );
     assert.ok(args.includes("--approve"));
     assert.deepEqual(
