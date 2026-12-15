@@ -95,3 +95,7 @@ export type NovoFeedbackDaPersona = z.infer<typeof NovoFeedbackDaPersona>;
 
 /** `PATCH /api/personas/feedback/:id`: o corpo que troca o texto do feedback pendente. */
 export const EdicaoDoFeedbackDaPersona = z.object({ texto: z.string() });
+
+/** `POST /api/personas/:id/conversas`: a sessão nova da conversa com a persona, que o chat abre em `/sessions/:sessao_id`. */
+export const ConversaComPersonaAberta = z.object({ sessao_id: z.string() });
+export type ConversaComPersonaAberta = z.infer<typeof ConversaComPersonaAberta>;

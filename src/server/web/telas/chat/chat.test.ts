@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { ThreadMessageLike } from "@assistant-ui/react";
 import type { TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
-  type Cabecalho,
+  type CabecalhoDaDemanda as Cabecalho,
   chaveDa,
   comCursor,
   comResultado,
@@ -27,6 +27,7 @@ import {
   respostaDoDialogo,
   valorDoSelect,
 } from "./chat.ts";
+import type { DadosDoChatDaPersona } from "../../../system/api/contrato/sessoes/chat.ts";
 import { detalhesDaSessao, etiquetaDoEstado, topoDaSessao } from "./chat-topo.ts";
 import { gruposDaMensagem, type ParteDaMensagem, type PassoDaAtividade, resumoDaAtividade } from "./chat-atividade.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
@@ -705,4 +706,42 @@ test("erro da falha: a última execução, o motivo do ticket escapado e o que f
     itens.map((i) => i.id),
     ["inicio-E-abcdef12", "falha-E-abcdef12", "dialogo-d1"],
   );
+});
+
+type CabecalhoDaPersona = Omit<DadosDoChatDaPersona, "conversa">;
+
+const cabecalhoDaPersona = (estado: CabecalhoDaPersona["sessao"]["estado"]): CabecalhoDaPersona => ({
+  origem: "persona",
+  persona: { id: 7, nome: "Johnny <Dev>" },
+  sessao: {
+    sessao: "s/2",
+    modo: "interativo",
+    execucao: "abcdef12-0000-4000-8000-000000000002",
+    estado,
+    desde: T0,
+    dialogos: [],
+  },
+  execucoes: [{ ...execucao(), id: "abcdef12-0000-4000-8000-000000000002" }],
+});
+
+test("topo da conversa com a persona: o nome dela, o estado, Abrir a persona e os detalhes, sem demanda nem ticket (CA-1)", () => {
+  const html = topoDaSessao(cabecalhoDaPersona("aguardando_humano"), false);
+  assert.match(
+    html,
+    /^<div class="identificacao-da-sessao"><h1>Johnny &#60;Dev&#62;<\/h1><span class="pill pill-aguarda">aguarda você · conversa<\/span><\/div>/,
+  );
+  assert.match(html, /<a class="btn btn-fantasma" href="\/personas\/7">Abrir a persona<\/a>/);
+  assert.match(html, /data-alternar-detalhes aria-controls="detalhes-da-sessao" aria-expanded="false"/);
+  assert.doesNotMatch(html, /Abrir a demanda|\/demandas\//);
+  assert.match(topoDaSessao(cabecalhoDaPersona("rodando"), true), /pill-rodando">rodando<[\s\S]*aria-expanded="true"/);
+  assert.match(topoDaSessao(cabecalhoDaPersona("terminada"), false), /pill-neutro">terminada</);
+});
+
+test("detalhes da conversa com a persona: modo, execução e Exportar a conversa, sem rodada nem Pendências", () => {
+  const html = detalhesDaSessao(cabecalhoDaPersona("rodando"), "m");
+  assert.match(html, /<dt>Modo<\/dt><dd>interativa/);
+  assert.match(html, /<dt>Execução<\/dt>/);
+  assert.match(html, /Exportar a conversa/);
+  assert.doesNotMatch(html, /Rodada|Aguarda você/);
+  assert.deepEqual(erroDaFalha(cabecalhoDaPersona("rodando")), []);
 });

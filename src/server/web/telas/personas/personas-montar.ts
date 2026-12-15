@@ -7,12 +7,14 @@ import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
+  ConversaComPersonaAberta,
   HistoricoDoArquivoDaMemoria,
   ListaDaMemoriaDaPersona,
   ListaDeEntradasDaMemoria,
   ListaDeReprocessamentosDaMemoria,
   PersonaComHistorico,
 } from "../../../system/api/contrato/personas.ts";
+import { caminhoDaSessao } from "../../apresentacao/render.ts";
 import { usarVersaoDosRostos } from "../../apresentacao/rosto_da_persona.ts";
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
@@ -211,6 +213,14 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       rosto.src = `${new URL(rosto.src).pathname}?v=${versaoDosRostos}`;
   }
 
+  async function conversarComAPersona(id: string): Promise<void> {
+    const { sessao_id } = await api<ConversaComPersonaAberta>(`/api/personas/${id}/conversas`, {
+      method: "POST",
+      signal,
+    });
+    irPara(caminhoDaSessao(sessao_id));
+  }
+
   function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
     formulario = novoFormulario;
     desenhar();
@@ -254,7 +264,9 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const arquivoAberto = edicaoAtual().aberto?.arquivo;
       const botaoDoFeedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
       const personaParaNovoRosto = alvo?.closest<HTMLElement>("[data-gerar-rosto]")?.dataset.gerarRosto;
+      const personaParaConversar = alvo?.closest<HTMLElement>("[data-conversar]")?.dataset.conversar;
       if (personaParaNovoRosto) gerarOutroRosto(personaParaNovoRosto).catch(mostrarErro);
+      else if (personaParaConversar) conversarComAPersona(personaParaConversar).catch(mostrarErro);
       else if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
       else if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
       else if (versaoParaReverter && arquivoAberto)
