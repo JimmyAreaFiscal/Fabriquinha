@@ -26,7 +26,6 @@ import {
 } from "../../commits/publico.ts";
 import {
   descartarAlteracoes,
-  espacoDaDemanda,
   type EspacoDeTrabalho,
   ocupanteDoAmbiente,
   ocupanteDoDono,
@@ -391,14 +390,11 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
     logDoCheckFalho: (projeto, numero, check) =>
       lerLogDoCheckFalho(plataformaNaFila(raiz, projeto), projeto, numero, check),
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
-    pendenciasDeLimpeza: (projeto, demanda) =>
-      noAmbienteDoEspaco(projeto, espacoDaDemanda(projeto, demanda.demanda.id, raiz), (ambiente) =>
-        pendenciasDeLimpeza(ambiente, raiz, projeto, demanda),
-      ),
+    pendenciasDeLimpeza: (projeto, demanda) => pendenciasDeLimpeza(raiz, projeto, demanda),
     async limparEspaco(projeto, espaco, log, pendentes) {
       const cicloDoEspacoLimpo = ciclo(projeto, espaco, log);
       const feito = await cicloDoEspacoLimpo.limpar(pendentes);
-      const sobras = await sobrasDaDemanda(cicloDoEspacoLimpo.ambiente, projeto, feito.removidos);
+      const sobras = await sobrasDaDemanda(projeto, feito.removidos);
       return { ...feito, sobras };
     },
     devolverAmbiente: (projeto, espaco, log) => ciclo(projeto, espaco, log).devolverAmbiente(),
