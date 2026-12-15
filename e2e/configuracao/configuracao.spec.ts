@@ -93,6 +93,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     branch_base: "main",
     hospedagem: "github",
     chave_sonarqube: "loja",
+    harness: "pi",
     link_produto: null,
     arquivos_de_dependencias: JSON.stringify(["requirements.txt", "package.json"]),
     persona_auditor_automatico: 1,
@@ -478,13 +479,11 @@ test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem le
     await expect(caixa.getByRole("button", { name: "fechada inacessível" })).toBeVisible();
     await fotografar(pagina, info, "navegador-de-pastas");
 
-    // CA-5: a pasta sem leitura avisa e a caixa segue usável pela pasta pai.
     await caixa.getByRole("button", { name: "fechada inacessível" }).click();
     await expect(caixa.getByRole("alert")).toHaveText("Pasta inacessível: sem permissão de leitura.");
     await caixa.getByRole("button", { name: "↑ Pasta pai" }).click();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(realpathSync(fabriquinha.raiz));
 
-    // CA-3: entrar no repositório e escolher fecha a caixa e põe o caminho absoluto no campo.
     await caixa.getByRole("button", { name: "loja git" }).click();
     await expect(caixa.locator("[data-caminho-atual]")).toHaveText(repo);
     await caixa.getByRole("button", { name: "Escolher esta pasta" }).click();

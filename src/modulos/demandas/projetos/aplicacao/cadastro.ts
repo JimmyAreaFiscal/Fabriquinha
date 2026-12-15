@@ -79,10 +79,17 @@ export function editarProjeto(banco: DatabaseSync, entrada: unknown): Projeto {
  */
 export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto): Projeto {
   return escrever(banco, () => {
-    const { etapas, persona_auditor_automatico, effort_auditor_automatico, verificacoes, arquivos_de_dependencias } =
-      projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
+    const {
+      harness,
+      etapas,
+      persona_auditor_automatico,
+      effort_auditor_automatico,
+      verificacoes,
+      arquivos_de_dependencias,
+    } = projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
     const gravado = {
       ...configurado,
+      harness,
       etapas,
       persona_auditor_automatico,
       ...(effort_auditor_automatico && { effort_auditor_automatico }),
@@ -101,6 +108,7 @@ export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto
 /** O projeto como o formulário o manda: a hospedagem, que ele só mostra, é ignorada; o F5 a deduz do remoto. */
 export type FormularioDoProjeto = Pick<Projeto, "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias"> & {
   hospedagem?: Hospedagem;
+  harness?: Projeto["harness"];
   preparacao: Projeto["verificacoes"]["preparacao"];
   instalacao: Projeto["verificacoes"]["instalacao"];
   configuracoes: AlocacoesDasEtapas;

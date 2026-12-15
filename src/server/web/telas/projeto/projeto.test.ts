@@ -22,6 +22,7 @@ definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
 const projeto = (nome: string): ProjetoListado => ({
   nome,
+  harness: "pi",
   raiz_git: `/repos/${nome}`,
   branch_base: "main",
   hospedagem: "github",

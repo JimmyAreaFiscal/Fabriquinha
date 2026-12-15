@@ -31,7 +31,7 @@ export type ProjetoListado = Projeto;
  * O projeto no formulário, só com o que o cadastro pede; o novo ainda não tem hospedagem (o F5 a deduz do remoto ao
  * salvar).
  */
-export type Rascunho = Pick<Projeto, "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias"> &
+export type Rascunho = Pick<Projeto, "nome" | "raiz_git" | "branch_base" | "harness" | "arquivos_de_dependencias"> &
   ConfiguracoesPorEtapa & {
     auditor_automatico: Alocacao;
     preparacao: string[];
@@ -44,6 +44,7 @@ export const rascunhoDe = ({
   nome,
   raiz_git,
   branch_base,
+  harness,
   arquivos_de_dependencias,
   hospedagem,
   verificacoes,
@@ -54,6 +55,7 @@ export const rascunhoDe = ({
   nome,
   raiz_git,
   branch_base,
+  harness,
   ...(arquivos_de_dependencias && { arquivos_de_dependencias }),
   hospedagem,
   preparacao: verificacoes.preparacao,
@@ -80,6 +82,7 @@ export const NOVO: Rascunho = {
   nome: "",
   raiz_git: "",
   branch_base: "main",
+  harness: "pi",
   preparacao: [],
   instalacao: [],
   configuracoes: {},
@@ -170,6 +173,8 @@ export function agendador(estado: EstadoDaConfiguracao, erros: Erros): string {
     : "Desligado: <b>não procura tickets</b>";
   return `<h2>Agendador</h2><form class="agendador superficie" data-agendador novalidate><label class="chave"><input type="checkbox" name="agendadorAtivo"${estado.agendadorAtivo ? " checked" : ""}><span class="trilho-chave"></span><span><strong>Agendador</strong><small>procura tickets abertos das demandas e os executa</small></span></label>${numeros.join("")}<div class="status-ag"><span>${busca}</span></div><button type="submit" class="btn btn-primario">Salvar</button></form>`;
 }
+
+const HARNESSES: Record<Projeto["harness"], string> = { pi: "pi", "claude-code": "Claude Code" };
 
 const TIPOS_DE_AMBIENTE: Record<ConfiguracaoDoAmbiente["tipo"], string> = {
   host_local: "Host local",
@@ -414,7 +419,7 @@ export function formularioDeProjeto(
     ? ""
     : `<p class="link-sdlc"><a class="link" href="/projects/${encodeURIComponent(p.nome)}/sdlc">Configuração SDLC do projeto</a></p>`;
   return `<h2>${titulo}</h2>${sdlc}<form class="form" data-projeto novalidate>
-<div class="grupo"><h3>Repositório</h3><div class="grade">${nome}${texto(erros, "branch_base", "Branch base", p.branch_base, { mono: true })}${texto(erros, "raiz_git", "Caminho do repositório", p.raiz_git, { classe: " largo", mono: true, extra: ' placeholder="/home/…/meu-projeto"', botaoAoLado: BOTAO_ESCOLHER_PASTA, ajuda: "caminho absoluto; o repositório precisa ter o remoto <code>origin</code>" })}<div class="campo"><label for="campo-hospedagem">Hospedagem</label><input id="campo-hospedagem" value="${hospedagem}" readonly></div></div></div>
+<div class="grupo"><h3>Repositório</h3><div class="grade">${nome}${texto(erros, "branch_base", "Branch base", p.branch_base, { mono: true })}${texto(erros, "raiz_git", "Caminho do repositório", p.raiz_git, { classe: " largo", mono: true, extra: ' placeholder="/home/…/meu-projeto"', botaoAoLado: BOTAO_ESCOLHER_PASTA, ajuda: "caminho absoluto; o repositório precisa ter o remoto <code>origin</code>" })}<div class="campo"><label for="campo-hospedagem">Hospedagem</label><input id="campo-hospedagem" value="${hospedagem}" readonly></div>${seletorDoAmbiente(erros, "harness", "Harness", HARNESSES, p.harness)}</div></div>
 <div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${htmlDoCampoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
 <div class="grupo"><h3>Instalação</h3><div class="grade">${lista(erros, "instalacao", "Instalação das dependências", "opcional; roda uma vez por conjunto de dependências", p.instalacao)}</div></div>
 <div class="grupo"><h3>Preparação</h3><div class="grade">${lista(erros, "preparacao", "Preparação da worktree", "opcional; roda ao criar a worktree", p.preparacao)}</div></div>

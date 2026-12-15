@@ -109,7 +109,7 @@ export function paraProjeto(
   nome: string,
 ): Omit<
   Projeto,
-  "etapas" | "persona_auditor_automatico" | "effort_auditor_automatico" | "link_produto" | "verificacoes"
+  "etapas" | "harness" | "persona_auditor_automatico" | "effort_auditor_automatico" | "link_produto" | "verificacoes"
 > & {
   verificacoes: Omit<Verificacoes, "preparacao" | "instalacao">;
 } {
