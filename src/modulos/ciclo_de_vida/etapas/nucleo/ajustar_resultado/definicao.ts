@@ -1,4 +1,5 @@
-import { type DefinicaoDaEtapa, EXTENSOES_DO_AGENTE, FERRAMENTAS_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import { type DefinicaoDaEtapa, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import { FERRAMENTAS_DO_AGENTE } from "../../../../sessoes/publico.ts";
 
 export const DEFINICAO_DO_AJUSTAR_RESULTADO = {
   nome: "ajustar_resultado",

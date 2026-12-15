@@ -1,9 +1,5 @@
-import {
-  type DefinicaoDaEtapa,
-  evidenciaExigida,
-  EXTENSOES_DO_AGENTE,
-  FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES,
-} from "../definicao/definicao_da_etapa.ts";
+import { type DefinicaoDaEtapa, evidenciaExigida, EXTENSOES_DO_AGENTE } from "../definicao/definicao_da_etapa.ts";
+import { FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES } from "../../../../sessoes/publico.ts";
 
 export const DEFINICAO_DO_REVISAR_DEMANDA = {
   nome: "revisar_demanda",

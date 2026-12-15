@@ -216,7 +216,7 @@ async function prepararOAgente(
       dir,
       repositorio: projeto.raiz_git,
       modo: sessao.modo,
-      skills: skillsEntregues.map(({ caminho }) => caminhoNoAmbiente(caminho)),
+      skills: skillsEntregues.map(({ nome }) => nome),
       ticket: c.ticket,
       etapasDoProjeto: projeto.etapas,
     }),

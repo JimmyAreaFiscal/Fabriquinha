@@ -1,6 +1,7 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { type ItemEntregue, pastaDaSkillEntregue } from "../../harness/publico.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
@@ -22,9 +23,8 @@ interface PedidoDeEntregaDasSkills {
   pastaDasEmbutidas?: string;
 }
 
-/** Uma skill entregue ao pi: o nome, a descrição do `SKILL.md` e a pasta copiada, que vai em `--skill`. */
-interface SkillEntregue {
-  nome: string;
+/** Uma skill entregue: o nome, a descrição do `SKILL.md` e a pasta copiada. */
+interface SkillEntregue extends ItemEntregue {
   descricao: string;
   caminho: string;
 }
@@ -88,7 +88,7 @@ async function entregarUmaSkill(
   const skillInstalada = lerSkillInstalada(pedido.banco, nomeDaSkill);
   const origem: Skill["origem"] = skillInstalada?.origem ?? { tipo: "embutida" };
   const pastaDasSkills = join(pedido.pastaDaExecucao, "skills");
-  const caminho = join(pastaDasSkills, nomeDaSkill);
+  const caminho = pastaDaSkillEntregue(pedido.pastaDaExecucao, nomeDaSkill);
   try {
     exigirDestinoDentroDaPastaDasSkills(pastaDasSkills, caminho, nomeDaSkill);
     const copiada = await copiarSkillDaOrigem(pedido, nomeDaSkill, skillInstalada, caminho);
