@@ -1,15 +1,36 @@
-/**
- * Os fatos da memória de cada persona (tabelas `fato_memoria_persona`, `fato_memoria_persona_busca` e
- * `lembranca_memoria_persona`). A regra de negócio é da aplicação: aqui só se lê e se grava.
- */
 import type { DatabaseSync } from "node:sqlite";
 import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
 import type { FatoLembrado, LembrancaDoFato, NovoFato } from "../nucleo/fato.ts";
 
-/**
- * Grava o fato ativo e o devolve com o número que recebeu; o gatilho do banco o põe no índice de busca.
- * @testes os testes semeiam os fatos que a consulta devolve
- */
+interface LinhaDeFatoAprendido {
+  id: number;
+  fato: string;
+  resultado: string;
+  conclusao: string;
+  justificativa: string;
+  demanda_id: string;
+  ticket_id: number | null;
+  execucao_id: string | null;
+  em: string;
+  arquivado_por: string | null;
+  lembrancas: number;
+}
+
+interface FatoAprendido {
+  id: number;
+  fato: string;
+  resultado: string;
+  conclusao: string;
+  justificativa: string;
+  demanda_id: string;
+  ticket_id?: number;
+  execucao_id?: string;
+  em: string;
+  arquivado_por?: string;
+  lembrancas: number;
+}
+
+/** @testes os testes semeiam os fatos que a consulta devolve */
 export function inserirFato(banco: DatabaseSync, novo: NovoFato): number {
   const { lastInsertRowid } = instrucaoPreparada(
     banco,
@@ -29,7 +50,6 @@ export function inserirFato(banco: DatabaseSync, novo: NovoFato): number {
   return Number(lastInsertRowid);
 }
 
-/** Os fatos ativos da persona que casam com a `consulta` FTS5, os mais parecidos primeiro, até `limite`. */
 export const buscarFatosAtivosDaPersona = (
   banco: DatabaseSync,
   personaId: number,
@@ -48,7 +68,43 @@ export const buscarFatosAtivosDaPersona = (
     .all(consulta, personaId, limite)
     .map((linha) => ({ ...linha }) as unknown as FatoLembrado);
 
-/** Grava que o fato foi devolvido por uma consulta. */
+export function listarFatosDaPersona(banco: DatabaseSync, personaId: number): FatoAprendido[] {
+  return instrucaoPreparada(
+    banco,
+    `SELECT fato.id, fato.fato, fato.resultado, fato.conclusao, fato.justificativa, fato.demanda_id,
+            fato.ticket_id, fato.execucao_id, fato.em, fato.arquivado_por, COUNT(lembranca.id) AS lembrancas
+     FROM fato_memoria_persona AS fato
+     LEFT JOIN lembranca_memoria_persona AS lembranca ON lembranca.fato_id = fato.id
+     WHERE fato.persona_id = ?
+     GROUP BY fato.id
+     ORDER BY fato.em DESC, fato.id DESC`,
+  )
+    .all(personaId)
+    .map((linha) => {
+      const { ticket_id, execucao_id, arquivado_por, ...fato } = linha as unknown as LinhaDeFatoAprendido;
+      return {
+        ...fato,
+        ...(ticket_id === null ? {} : { ticket_id }),
+        ...(execucao_id === null ? {} : { execucao_id }),
+        ...(arquivado_por === null ? {} : { arquivado_por }),
+      };
+    });
+}
+
+export const buscarEstadoDoFato = (banco: DatabaseSync, personaId: number, fatoId: number) =>
+  instrucaoPreparada(banco, "SELECT arquivado_por FROM fato_memoria_persona WHERE persona_id = ? AND id = ?").get(
+    personaId,
+    fatoId,
+  ) as { arquivado_por: string | null } | undefined;
+
+export const arquivarFato = (banco: DatabaseSync, personaId: number, fatoId: number, instante: string): number =>
+  Number(
+    instrucaoPreparada(
+      banco,
+      "UPDATE fato_memoria_persona SET arquivado_em = ?, arquivado_por = 'usuario' WHERE persona_id = ? AND id = ? AND arquivado_em IS NULL",
+    ).run(instante, personaId, fatoId).changes,
+  );
+
 export function inserirLembrancaDoFato(banco: DatabaseSync, lembranca: LembrancaDoFato): void {
   instrucaoPreparada(
     banco,

@@ -1224,6 +1224,22 @@ test("a página mostra o próximo gate com o restante e o horário, ou «sem pre
     /Encerramento: <strong>sem previsão<\/strong> <span class="muted">falta histórico<\/span>/,
   );
   assert.match(
+    pagina(
+      dadosDaPagina({
+        previsao: {
+          gate: "gate_pr",
+          restante_ms: 130 * 60_000,
+          inicia_em: "2026-10-28T14:00:00.000Z",
+          chega_em: chegaEm,
+          fim: { restante_ms: 250 * 60_000, chega_em: "2026-10-28T18:40:00.000Z" },
+        },
+      }),
+    ),
+    new RegExp(
+      `Próximo gate: começa em ${hora("2026-10-28T14:00:00.000Z")} · gate_pr em ~2 h 10 min · por volta de ${hora(chegaEm)}`,
+    ),
+  );
+  assert.match(
     pagina(dadosDaPagina({ previsao: { sem_previsao: "ticket falho" } })),
     /Próximo gate: <strong>sem previsão<\/strong>/,
   );

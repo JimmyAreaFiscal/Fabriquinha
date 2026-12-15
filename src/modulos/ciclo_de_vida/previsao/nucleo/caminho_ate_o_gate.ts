@@ -11,6 +11,7 @@ import {
   gateQueEsperaGenteNaRodada,
   POLITICA_DE_TENTATIVAS,
   type ResumoDaDemanda,
+  type RodadaDemanda,
   tentativasDoTicket,
   type TicketDemanda,
 } from "../../processo/publico.ts";
@@ -34,7 +35,7 @@ export interface PassoDoCaminho {
 /** Os passos que faltam até encerrar a demanda, ou por que o fim não tem como ser previsto. */
 export type CaminhoAteOFim = { passos: PassoDoCaminho[] } | { semPrevisao: string };
 
-export type CaminhoDaDemanda =
+type CaminhoDaDemanda =
   | { tipo: "fora_da_previsao" }
   | { tipo: "sem_previsao"; motivo: string }
   | { tipo: "ate_o_gate"; gate: string; trilhas: PassoDoCaminho[][]; ateOFim: CaminhoAteOFim };
@@ -45,6 +46,20 @@ const ETAPAS_DEPOIS_DAS_RODADAS = ORDEM_DO_SDLC.demanda.slice(POSICAO_DAS_RODADA
 
 const etapasAPartirDe = (ordem: readonly string[], inicio: string): EtapaTicket[] =>
   ordem.slice(ordem.indexOf(inicio)) as EtapaTicket[];
+
+/**
+ * O que falta para a demanda concluir, supondo cada gate humano aprovado na chegada: `trilhasProntas` são as rodadas que
+ * já podem andar, em paralelo, e `depois` é a sequência que só começa quando elas terminam (as rodadas que esperam outra
+ * e as Etapas da demanda que seguem as rodadas).
+ */
+type CaminhoAteAConclusao =
+  | { tipo: "sem_previsao"; motivo: string }
+  | {
+      tipo: "ate_a_conclusao";
+      trilhasProntas: PassoDoCaminho[][];
+      rodadasEsperando: { rodadaId: number; dependeRodadaIds: number[]; passos: PassoDoCaminho[] }[];
+      depois: PassoDoCaminho[];
+    };
 
 /** As Etapas de `inicio` até a primeira com gate do Auditor, e o nome do gate; sem gate, até a espera do merge humano. */
 function etapasAteOGate(ordem: readonly string[], inicio: string): { etapas: EtapaTicket[]; gate: string } {
@@ -79,6 +94,9 @@ function jaEstaParadaNoGate(resumo: ResumoDaDemanda): boolean {
     resumo.encerramento?.aguardando_merge_humano === true
   );
 }
+
+const motivoDoTicketFalho = (falho: TicketDemanda): string =>
+  `o ticket ${String(falho.ticket_id)} falhou e espera o Auditor`;
 
 function ticketFalhoQueEsperaOAuditor(resumo: ResumoDaDemanda): TicketDemanda | undefined {
   return resumo.tickets.find(
@@ -134,7 +152,7 @@ function caminhoAteOFim(resumo: ResumoDaDemanda): CaminhoAteOFim {
 export function caminhoAteOGate(resumo: ResumoDaDemanda): CaminhoDaDemanda {
   if (jaEstaParadaNoGate(resumo)) return { tipo: "fora_da_previsao" };
   const falho = ticketFalhoQueEsperaOAuditor(resumo);
-  if (falho) return { tipo: "sem_previsao", motivo: `o ticket ${String(falho.ticket_id)} falhou e espera o Auditor` };
+  if (falho) return { tipo: "sem_previsao", motivo: motivoDoTicketFalho(falho) };
   if (resumo.demanda.estado !== "em_execucao") {
     const { etapas, gate } = etapasAteOGate(ORDEM_DO_SDLC.demanda, resumo.demanda.estado);
     return {
@@ -152,5 +170,96 @@ export function caminhoAteOGate(resumo: ResumoDaDemanda): CaminhoDaDemanda {
     gate: primeira.gate,
     trilhas: rodadasProntas.flatMap(({ trilhas }) => trilhas),
     ateOFim: caminhoAteOFim(resumo),
+  };
+}
+
+const rodadaEstaNoGateDeGente = (rodada: RodadaDemanda): boolean =>
+  gateQueEsperaGenteNaRodada(rodada.estado) !== undefined;
+
+function passosDaRodadaAteConcluir(resumo: ResumoDaDemanda, rodada: RodadaDemanda): PassoDoCaminho[] {
+  const ordem: readonly string[] = ORDEM_DO_SDLC.rodada;
+  return ordem
+    .slice(ordem.indexOf(rodada.estado))
+    .flatMap((etapa) => passosDaEtapa(resumo, etapa as EtapaTicket, rodada.rodada_id));
+}
+
+function passosDaDemandaDepoisDasRodadas(resumo: ResumoDaDemanda, etapaAtual: string): PassoDoCaminho[] {
+  if (resumo.encerramento?.aguardando_merge_humano === true) return [];
+  const ordem: readonly string[] = ORDEM_DO_SDLC.demanda;
+  return ordem
+    .slice(ordem.indexOf(etapaAtual))
+    .filter((nome) => nome !== "em_execucao")
+    .flatMap((etapa) => passosDaEtapa(resumo, etapa as EtapaTicket));
+}
+
+interface RodadaEmEspera {
+  rodadaId: number;
+  dependeRodadaIds: number[];
+  passos: PassoDoCaminho[];
+}
+
+/** As rodadas em espera com cada uma depois das que ela espera; numa dependência circular, a ordem original. */
+function ordenarPelaDependencia(rodadas: RodadaEmEspera[]): RodadaEmEspera[] {
+  const restantes = [...rodadas];
+  const ordenadas: RodadaEmEspera[] = [];
+  while (restantes.length > 0) {
+    const semEspera = restantes.findIndex(({ dependeRodadaIds }) =>
+      dependeRodadaIds.every((id) => !restantes.some(({ rodadaId }) => rodadaId === id)),
+    );
+    ordenadas.push(...restantes.splice(Math.max(semEspera, 0), 1));
+  }
+  return ordenadas;
+}
+
+function caminhoDasRodadasAteConcluir(resumo: ResumoDaDemanda): {
+  prontas: PassoDoCaminho[][];
+  esperando: RodadaEmEspera[];
+} {
+  const andando = resumo.rodadas.filter((rodada) => rodada.estado !== "concluida" && !rodadaEstaNoGateDeGente(rodada));
+  const terminouOuEspera = (rodadaId: number) =>
+    resumo.rodadas.some(
+      (rodada) => rodada.rodada_id === rodadaId && (rodada.estado === "concluida" || rodadaEstaNoGateDeGente(rodada)),
+    );
+  const estaPronta = (rodada: RodadaDemanda) =>
+    resumo.dependencias_rodada
+      .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
+      .every((dependencia) => terminouOuEspera(dependencia.depende_rodada_id));
+  return {
+    prontas: andando.filter(estaPronta).map((rodada) => passosDaRodadaAteConcluir(resumo, rodada)),
+    esperando: ordenarPelaDependencia(
+      andando
+        .filter((rodada) => !estaPronta(rodada))
+        .map((rodada) => ({
+          rodadaId: rodada.rodada_id,
+          dependeRodadaIds: resumo.dependencias_rodada
+            .filter((dependencia) => dependencia.rodada_id === rodada.rodada_id)
+            .map((dependencia) => dependencia.depende_rodada_id),
+          passos: passosDaRodadaAteConcluir(resumo, rodada),
+        })),
+    ),
+  };
+}
+
+/**
+ * O caminho da demanda até a conclusão: as rodadas que faltam e as Etapas da demanda depois delas, com cada gate humano
+ * aprovado na chegada, e o gate em que a demanda já espera aprovado agora. Sem rodadas planejadas, não há o que prever.
+ */
+export function caminhoAteAConclusao(resumo: ResumoDaDemanda): CaminhoAteAConclusao {
+  const falho = ticketFalhoQueEsperaOAuditor(resumo);
+  if (falho) return { tipo: "sem_previsao", motivo: motivoDoTicketFalho(falho) };
+  const ordem: readonly string[] = ORDEM_DO_SDLC.demanda;
+  const { estado } = resumo.demanda;
+  const etapaAtual = etapaDoEstado(estado) ?? estado;
+  if (ordem.indexOf(etapaAtual) < ordem.indexOf("em_execucao"))
+    return { tipo: "sem_previsao", motivo: "a demanda ainda não tem rodadas para prever até a conclusão" };
+  const passosDaDemanda = passosDaDemandaDepoisDasRodadas(resumo, etapaAtual);
+  if (estado !== "em_execucao")
+    return { tipo: "ate_a_conclusao", trilhasProntas: [passosDaDemanda], rodadasEsperando: [], depois: [] };
+  const { prontas, esperando } = caminhoDasRodadasAteConcluir(resumo);
+  return {
+    tipo: "ate_a_conclusao",
+    trilhasProntas: prontas,
+    rodadasEsperando: esperando,
+    depois: passosDaDemanda,
   };
 }

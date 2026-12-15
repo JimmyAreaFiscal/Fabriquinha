@@ -1,6 +1,3 @@
-/**
- * O contrato de `/api/personas`: a persona como a API a lê e o histórico das trocas dela. Só tipos e schemas.
- */
 import { z } from "zod";
 import { OrigemDaMemoria, Persona } from "../../../../modulos/sessoes/publico.ts";
 
@@ -11,15 +8,12 @@ const AlteracaoDaPersonaRegistrada = z.object({
   alterada_em: z.string(),
 });
 
-/** `GET /api/personas`: as personas na ordem em que foram cadastradas. */
 export const ListaDePersonas = z.array(Persona);
 export type ListaDePersonas = z.infer<typeof ListaDePersonas>;
 
-/** `GET /api/personas/:id`: a persona com as trocas dela, da mais antiga à mais recente. */
 export const PersonaComHistorico = Persona.extend({ historico: z.array(AlteracaoDaPersonaRegistrada) });
 export type PersonaComHistorico = z.infer<typeof PersonaComHistorico>;
 
-/** Uma versão de um arquivo da memória da persona; sem `conteudo`, é o apagamento. */
 export const VersaoDoArquivoDaMemoria = z.object({
   persona_id: z.number(),
   arquivo: z.string(),
@@ -31,25 +25,16 @@ export const VersaoDoArquivoDaMemoria = z.object({
 });
 export type VersaoDoArquivoDaMemoria = z.infer<typeof VersaoDoArquivoDaMemoria>;
 
-/** `GET /api/personas/:id/memoria`: os arquivos atuais da persona, por nome, sem os apagados. */
 export const ListaDaMemoriaDaPersona = z.array(VersaoDoArquivoDaMemoria);
 export type ListaDaMemoriaDaPersona = z.infer<typeof ListaDaMemoriaDaPersona>;
 
-/** `GET /api/personas/:id/memoria/:arquivo/historico`: todas as versões do arquivo, da mais antiga à mais recente. */
 export const HistoricoDoArquivoDaMemoria = z.array(VersaoDoArquivoDaMemoria);
 export type HistoricoDoArquivoDaMemoria = z.infer<typeof HistoricoDoArquivoDaMemoria>;
 
-/** `PUT /api/personas/:id/memoria/:arquivo`: o corpo que troca o conteúdo do arquivo. */
 export const EdicaoDoArquivoDaMemoria = z.object({ conteudo: z.string() });
 
-/** `POST /api/personas/:id/memoria/:arquivo/reverter`: a versão cujo conteúdo volta numa versão nova. */
 export const ReversaoDoArquivoDaMemoria = z.object({ versao: z.number().int() });
 
-/**
- * Uma entrada bruta da memória da persona; sem `reprocessamento_id`, ela está pendente. O feedback traz o tipo e o id
- * do artefato: o sha do commit, ou `<ticket>@<em>` da decisão, `<tipo>@<em>` da evidência e `<execucao>@<em>` da
- * resposta automática, como a página da demanda os lista.
- */
 export const EntradaDaMemoriaDaPersona = z.object({
   id: z.number(),
   persona_id: z.number(),
@@ -65,11 +50,9 @@ export const EntradaDaMemoriaDaPersona = z.object({
   reprocessamento_id: z.number().optional(),
 });
 
-/** `GET /api/personas/:id/memoria/entradas`: as entradas da persona, da mais antiga à mais recente. */
 export const ListaDeEntradasDaMemoria = z.array(EntradaDaMemoriaDaPersona);
 export type ListaDeEntradasDaMemoria = z.infer<typeof ListaDeEntradasDaMemoria>;
 
-/** Um reprocessamento da memória; a falha traz o `motivo`. */
 const ReprocessamentoDaMemoriaDaPersona = z.object({
   id: z.number(),
   persona_id: z.number(),
@@ -80,11 +63,46 @@ const ReprocessamentoDaMemoriaDaPersona = z.object({
   em: z.string(),
 });
 
-/** `GET /api/personas/:id/memoria/reprocessamentos`: os reprocessamentos da persona, do mais antigo ao mais recente. */
 export const ListaDeReprocessamentosDaMemoria = z.array(ReprocessamentoDaMemoriaDaPersona);
 export type ListaDeReprocessamentosDaMemoria = z.infer<typeof ListaDeReprocessamentosDaMemoria>;
 
-/** `POST /api/personas/feedback`: o feedback ao artefato da demanda, que vai para a memória da persona autora. */
+const AprendizadoDaPersona = z.object({
+  tipo: z.literal("aprender"),
+  id: z.number(),
+  versao: z.number(),
+  aprendizado: z.string(),
+  justificativa: z.string(),
+  demanda_id: z.string(),
+  ticket_id: z.number().optional(),
+  execucao_id: z.string().optional(),
+  em: z.string(),
+  conteudo: z.string().optional(),
+  conteudo_anterior: z.string().optional(),
+});
+
+const ReflexaoDaPersona = z.object({
+  tipo: z.literal("refletir"),
+  id: z.number(),
+  fato: z.string(),
+  resultado: z.string(),
+  conclusao: z.string(),
+  justificativa: z.string(),
+  demanda_id: z.string(),
+  ticket_id: z.number().optional(),
+  execucao_id: z.string().optional(),
+  em: z.string(),
+  arquivado_por: z.string().optional(),
+  lembrancas: z.number(),
+});
+
+export const PaginaDeAprendizadosDaPersona = z.object({
+  itens: z.array(z.discriminatedUnion("tipo", [AprendizadoDaPersona, ReflexaoDaPersona])),
+  pagina: z.number().int().nonnegative(),
+  tem_mais: z.boolean(),
+});
+export type PaginaDeAprendizadosDaPersona = z.infer<typeof PaginaDeAprendizadosDaPersona>;
+export const PaginaDeAprendizados = z.coerce.number().int().nonnegative().default(0);
+
 export const NovoFeedbackDaPersona = z.object({
   demanda_id: z.string(),
   artefato_tipo: z.enum(["commit", "decisao", "evidencia", "resposta"]),
@@ -93,5 +111,4 @@ export const NovoFeedbackDaPersona = z.object({
 });
 export type NovoFeedbackDaPersona = z.infer<typeof NovoFeedbackDaPersona>;
 
-/** `PATCH /api/personas/feedback/:id`: o corpo que troca o texto do feedback pendente. */
 export const EdicaoDoFeedbackDaPersona = z.object({ texto: z.string() });

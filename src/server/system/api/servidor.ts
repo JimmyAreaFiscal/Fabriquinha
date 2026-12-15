@@ -1,7 +1,3 @@
-/**
- * Servidor web do F7 §4.1: o token de cada subida em `<raiz>/web.url`, a entrada pelo link, a guarda de toda
- * requisição, os estáticos do cliente, o `index.html` das páginas e o despacho das rotas da API (o contrato em rotas.ts, as de cada tela em rotas/).
- */
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, RequestListener, ServerResponse } from "node:http";
@@ -39,6 +35,7 @@ import { ROTAS_DAS_PASTAS } from "./pastas/pastas.ts";
 import { ROTAS_DAS_METRICAS } from "./metricas/metricas.ts";
 import { ROTAS_DAS_METRICAS_POR_PERSONA } from "./metricas/metricas_por_persona.ts";
 import { ROTAS_DO_FEEDBACK_DAS_PERSONAS } from "./personas/feedback.ts";
+import { ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS } from "./personas/aprendizados.ts";
 import { ROTAS_DA_MEMORIA_DAS_PERSONAS } from "./personas/memoria.ts";
 import { ROTAS_DAS_PERSONAS } from "./personas/personas.ts";
 import { ROTAS_DO_PROJETO } from "./projeto/projeto.ts";
@@ -63,6 +60,7 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_PERSONAS,
   ...ROTAS_DA_MEMORIA_DAS_PERSONAS,
   ...ROTAS_DO_FEEDBACK_DAS_PERSONAS,
+  ...ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS,
   ...ROTAS_DAS_PASTAS,
   ...ROTAS_DAS_SKILLS,
 ];

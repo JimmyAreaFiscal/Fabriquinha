@@ -1,6 +1,6 @@
 /**
  * O detalhe de uma persona como funções puras: o cabeçalho com o avatar, o modelo, o esforço e o autor Git, e as abas
- * Memória, Onde atua, Métricas, Prompt base e Histórico, com o que as APIs de personas, memória, projetos e métricas dão.
+ * Memória, Aprendizados, Onde atua, Métricas, Prompt base e Histórico, com o que as APIs de personas, memória, projetos e métricas dão.
  */
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
@@ -14,13 +14,23 @@ import { caminhoDaDemanda, compacto, diaMes, escapar, hora } from "../../apresen
 import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { ancoraDoArtefato } from "../demandas/artefatos-da-demanda.ts";
 import { rotuloMes } from "../metricas/metricas.ts";
+import { abaDeAprendizados, APRENDIZADOS_SEM_CARGA, type AprendizadosCarregados } from "./aprendizados-da-persona.ts";
 import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
-export const ABAS_DA_PERSONA = ["memoria", "feedbacks", "atua", "metricas", "prompt", "historico"] as const;
+export const ABAS_DA_PERSONA = [
+  "memoria",
+  "aprendizados",
+  "feedbacks",
+  "atua",
+  "metricas",
+  "prompt",
+  "historico",
+] as const;
 export type AbaDaPersona = (typeof ABAS_DA_PERSONA)[number];
 
 const ROTULO_DA_ABA: Record<AbaDaPersona, string> = {
   memoria: "Memória",
+  aprendizados: "Aprendizados",
   feedbacks: "Feedbacks",
   atua: "Onde atua",
   metricas: "Métricas",
@@ -33,6 +43,7 @@ export interface DadosDaPersona {
   persona: PersonaComHistorico;
   memoria: ListaDaMemoriaDaPersona;
   edicaoDaMemoria?: EdicaoDaMemoria;
+  aprendizados?: AprendizadosCarregados;
   projetos: readonly Pick<ProjetoCadastrado, "nome" | "etapas" | "persona_auditor_automatico">[];
   metricas: MetricasPorPersona[number] | undefined;
   periodo: { de: string; ate: string };
@@ -135,6 +146,8 @@ function conteudoDaAba(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): strin
   const { persona } = dadosDaPersona;
   if (aba === "memoria")
     return abaDaMemoria(persona.nome, dadosDaPersona.memoria, dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO);
+  if (aba === "aprendizados")
+    return abaDeAprendizados(dadosDaPersona.aprendizados ?? APRENDIZADOS_SEM_CARGA, dadosDaPersona.memoria);
   if (aba === "feedbacks") return abaDeFeedbacks((dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO).entradas);
   if (aba === "atua") return abaOndeAtua(persona.id, dadosDaPersona.projetos);
   if (aba === "metricas") return abaDeMetricas(dadosDaPersona.metricas, dadosDaPersona.periodo);

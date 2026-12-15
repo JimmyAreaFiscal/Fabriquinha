@@ -1,7 +1,3 @@
-/**
- * O armazenamento dos fatos: a busca por `bm25()` só devolve fato ativo da persona, sem acento e até o limite, e a
- * lembrança grava a demanda, a execução e o instante.
- */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -13,6 +9,7 @@ import {
   buscarFatosAtivosDaPersona,
   inserirFato,
   inserirLembrancaDoFato,
+  listarFatosDaPersona,
 } from "./fatos.ts";
 
 const T = "2026-10-01T12:00:00.000Z";
@@ -104,6 +101,36 @@ test("o banco recusa o arquivamento sem quem arquivou", () => {
   assert.throws(() => {
     banco.exec(`UPDATE fato_memoria_persona SET arquivado_em = '${T}' WHERE id = ${String(id)}`);
   }, /CHECK constraint failed/);
+  banco.close();
+});
+
+test("lista fatos arquivados com origem e contagem de lembranças", () => {
+  const banco = bancoEmMemoria();
+  const fatoId = inserirFato(banco, fatoDaPersona(1, "a migração quebrou"));
+  inserirLembrancaDoFato(banco, { fato_id: fatoId, demanda_id: "I-2", execucao_id: "E-2", em: T });
+  const fato = listarFatosDaPersona(banco, 1)[0];
+  assert.ok(fato);
+  assert.deepEqual(
+    [fato.fato, fato.demanda_id, fato.lembrancas, fato.arquivado_por],
+    ["a migração quebrou", "I-1", 1, undefined],
+  );
+  banco.exec(
+    `UPDATE fato_memoria_persona SET arquivado_em = '${T}', arquivado_por = 'consolidacao' WHERE id = ${String(fatoId)}`,
+  );
+  assert.equal(listarFatosDaPersona(banco, 1)[0]?.arquivado_por, "consolidacao");
+  const fatoComOrigemId = inserirFato(banco, {
+    ...fatoDaPersona(1, "a migração com origem"),
+    ticket_id: 7,
+    execucao_id: "E-2",
+  });
+  banco.exec(
+    `UPDATE fato_memoria_persona SET arquivado_em = '${T}', arquivado_por = 'usuario' WHERE id = ${String(fatoComOrigemId)}`,
+  );
+  const fatoComOrigem = listarFatosDaPersona(banco, 1).find(({ id }) => id === fatoComOrigemId);
+  assert.deepEqual(
+    [fatoComOrigem?.ticket_id, fatoComOrigem?.execucao_id, fatoComOrigem?.arquivado_por],
+    [7, "E-2", "usuario"],
+  );
   banco.close();
 });
 
