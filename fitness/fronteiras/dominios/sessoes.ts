@@ -11,7 +11,7 @@ export const REGRAS_DE_SESSOES: RegrasDoDominio = {
     harness: ["modelos"],
     modelos: [],
     personas: ["modelos"],
-    memoria: ["personas"],
+    memoria: ["personas", "execucao"],
     conversa: ["harness"],
     execucao: ["harness", "conversa", "metricas_de_execucao", "modelos"],
     metricas_de_execucao: ["harness", "modelos"],
