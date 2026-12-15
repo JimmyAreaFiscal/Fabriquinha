@@ -66,7 +66,7 @@ test("as demandas em andamento vêm com o tamanho; a concluída não entra", () 
   const banco = bancoDaPrevisao();
   gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "planejar", minutos: 10 });
   gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "planejar"));
-  const [demanda, ...demais] = lerDemandasEmAndamento(banco);
+  const [demanda, ...demais] = lerDemandasEmAndamento(banco, () => new Map());
   assert.deepEqual(demais, []);
   assert.equal(demanda?.resumo.demanda.id, "I-1");
   assert.deepEqual(demanda.tamanho, { arquivos: 0, rodadas: 0, criterios: 0, ticketsPorRodada: new Map() });
@@ -78,6 +78,27 @@ test("o tamanho do ticket conta os tickets da rodada dele, e zero sem rodada ou 
   assert.equal(tamanhoDoTicket(tamanho, 2).ticketsDaRodada, 0);
   assert.equal(tamanhoDoTicket(tamanho, undefined).ticketsDaRodada, 0);
   assert.deepEqual(tamanhoDoTicket(tamanho, null), { arquivos: 2, rodadas: 3, criterios: 4, ticketsDaRodada: 0 });
+});
+
+test("cada demanda em andamento traz as predecessoras pendentes que a leitura informa, e vazias sem nenhuma", () => {
+  const banco = bancoDaPrevisao();
+  gravarAmostraDoHistorico(banco, { projeto: "loja", etapa: "planejar", minutos: 10 });
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "planejar"));
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-2", "planejar"));
+  const pedidos: string[][] = [];
+  const demandas = lerDemandasEmAndamento(banco, (ids) => {
+    pedidos.push([...ids]);
+    return new Map([["I-2", ["I-1"]]]);
+  });
+  assert.deepEqual(pedidos, [["I-1", "I-2"]]);
+  assert.deepEqual(
+    demandas.map(({ resumo, predecessorasPendentes }) => [resumo.demanda.id, predecessorasPendentes]),
+    [
+      ["I-1", []],
+      ["I-2", ["I-1"]],
+    ],
+  );
+  banco.close();
 });
 
 test("a espera de cada gate humano é a média do fim da última Tentativa até a Decisão", () => {

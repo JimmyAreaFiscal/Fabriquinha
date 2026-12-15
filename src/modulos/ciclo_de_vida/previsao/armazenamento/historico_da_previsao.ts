@@ -21,10 +21,14 @@ import {
 import { GATE_HUMANO_DA_ETAPA } from "../nucleo/caminho_ate_o_gate.ts";
 import type { AmostraDeEtapa, Tamanho } from "../nucleo/regressao_linear.ts";
 
-/** Uma demanda em andamento com o que ela planejou. */
+/** As predecessoras que ainda não concluíram de cada demanda de `demandaIds`; a demanda sem nenhuma está liberada. */
+export type PredecessorasPendentes = (demandaIds: readonly string[]) => ReadonlyMap<string, readonly string[]>;
+
+/** Uma demanda em andamento com o que ela planejou e as predecessoras que ainda a bloqueiam. */
 export interface DemandaEmAndamento {
   resumo: ResumoDaDemanda;
   tamanho: TamanhoDaDemanda;
+  predecessorasPendentes: readonly string[];
 }
 
 /** As variáveis de tamanho do ticket da rodada `rodadaId`; o ticket da demanda, sem rodada, não tem tickets de rodada. */
@@ -81,14 +85,20 @@ export function lerAmostrasDeEtapas(banco: DatabaseSync): AmostraDeEtapa[] {
   });
 }
 
-/** As demandas que ainda não terminaram, com o tamanho de cada uma. */
-export function lerDemandasEmAndamento(banco: DatabaseSync): DemandaEmAndamento[] {
+/** As demandas que ainda não terminaram, com o tamanho de cada uma e as predecessoras que ainda a bloqueiam. */
+export function lerDemandasEmAndamento(
+  banco: DatabaseSync,
+  predecessorasPendentes: PredecessorasPendentes,
+): DemandaEmAndamento[] {
   const resumos = listarResumosDasDemandas(banco, { soNaoTerminadas: true });
-  const tamanhos = tamanhosDasDemandas(
-    banco,
-    resumos.map(({ demanda }) => demanda.id),
-  );
-  return resumos.map((resumo) => ({ resumo, tamanho: tamanhoDaDemanda(tamanhos, resumo.demanda.id) }));
+  const demandaIds = resumos.map(({ demanda }) => demanda.id);
+  const tamanhos = tamanhosDasDemandas(banco, demandaIds);
+  const pendentes = predecessorasPendentes(demandaIds);
+  return resumos.map((resumo) => ({
+    resumo,
+    tamanho: tamanhoDaDemanda(tamanhos, resumo.demanda.id),
+    predecessorasPendentes: pendentes.get(resumo.demanda.id) ?? [],
+  }));
 }
 
 const mediaDe = (valores: readonly number[]): number =>

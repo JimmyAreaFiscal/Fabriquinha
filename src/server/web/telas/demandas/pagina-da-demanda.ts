@@ -13,7 +13,7 @@ import {
   rotuloDaEtapa,
 } from "../../apresentacao/etapas.ts";
 import { markdown, markdownEmLinha } from "../../apresentacao/markdown.ts";
-import { caminhoDaDemanda, caminhoDaSessao, escapar, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
+import { caminhoDaDemanda, caminhoDaSessao, escapar, hora, nomeDoEstadoDoTicket } from "../../apresentacao/render.ts";
 import {
   frasePrevisaoAteOGate,
   frasePrevisaoDoFim,
@@ -280,7 +280,7 @@ function acoesDaDemanda({ demanda: { id, terminal, arquivavel }, dependentes }: 
 function frasePrevisaoDaPagina(previsao: NonNullable<Pagina["previsao"]>): string {
   return "sem_previsao" in previsao
     ? frasePrevisaoAteOGate(previsao)
-    : `${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
+    : `${previsao.inicia_em ? `começa em ${hora(previsao.inicia_em)} · ` : ""}${escapar(previsao.gate)} em ${escapar(textoDaPrevisao(previsao.restante_ms, previsao.chega_em))}`;
 }
 
 /** O encerramento da demanda: o horário previsto, ou `sem previsão` com o motivo; nada quando o gate está sem previsão. */
