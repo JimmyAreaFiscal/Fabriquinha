@@ -10,19 +10,19 @@ import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriq
 import { type Fabriquinha, expect, projeto, test } from "../apoio.ts";
 import { semearTicketAberto } from "../demandas-apoio.ts";
 
-const DESENVOLVIMENTO = 1;
+const PERSONA_PADRAO_DO_IMPLEMENTAR = 4;
 const SHA_DO_COMMIT = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
 const FEEDBACK = "mensagens de commit no imperativo";
 const FEEDBACK_EDITADO = "mensagens de commit curtas e no imperativo";
 const roteiroDoPiParado: PassoPi[] = [{ termina: "trava" }];
 
-function semearCommitDaDesenvolvimento(raiz: string): void {
+function semearCommitDaPersonaQueImplementa(raiz: string): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   banco
     .prepare(
       "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em, persona_id) VALUES (?, 'I-216', 1, 'm', ?, ?)",
     )
-    .run(SHA_DO_COMMIT, new Date().toISOString(), DESENVOLVIMENTO);
+    .run(SHA_DO_COMMIT, new Date().toISOString(), PERSONA_PADRAO_DO_IMPLEMENTAR);
   banco.close();
 }
 
@@ -43,7 +43,7 @@ async function lancarTicket({ base }: Fabriquinha, pagina: Page, ticket: string)
 }
 
 async function abrirFeedbacksDaPersona(pagina: Page, { base }: Fabriquinha): Promise<Locator> {
-  await pagina.goto(`${base}/personas/${String(DESENVOLVIMENTO)}`);
+  await pagina.goto(`${base}/personas/${String(PERSONA_PADRAO_DO_IMPLEMENTAR)}`);
   await pagina.getByRole("tab", { name: "Feedbacks" }).click();
   return pagina.locator(".entradas-da-memoria > li");
 }
@@ -51,7 +51,7 @@ async function abrirFeedbacksDaPersona(pagina: Page, { base }: Fabriquinha): Pro
 async function enviarFeedbackNoCommit(pagina: Page, { raiz, base }: Fabriquinha): Promise<void> {
   projeto(raiz);
   semearTicketAberto(raiz);
-  semearCommitDaDesenvolvimento(raiz);
+  semearCommitDaPersonaQueImplementa(raiz);
   await pagina.goto(`${base}/demandas/I-216`);
   const commit = pagina.locator(".dm-feedback[data-artefato-tipo='commit']");
   await commit.getByRole("button", { name: "Feedback", exact: true }).click();

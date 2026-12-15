@@ -157,7 +157,17 @@ const ETAPAS_COM_AGENTE = [
   "Auditor automático",
 ];
 
-const PERSONAS_PADRAO = ["persona padrão", "Desenvolvimento", "Revisão", "Encerramento"];
+const PERSONAS_PADRAO = [
+  "persona padrão",
+  "Desenvolvimento",
+  "Revisão",
+  "Encerramento",
+  "Johnny Dev",
+  "Ruth Tech Lead",
+  "Amanda QA",
+  "Montesquieu Revisor",
+  "Fátima",
+];
 
 test("aloca a persona e o effort de cada etapa com agente e do Auditor automático, salva e vê o mesmo, sem modelo (CA-9, CA-10)", async ({
   pagina,
@@ -178,9 +188,9 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   await expect(grupo.getByLabel(/^Modelo de /)).toHaveCount(0);
   const personaImplementar = pagina.getByLabel("Persona de Implementar");
   await expect(personaImplementar.locator("option")).toHaveText(PERSONAS_PADRAO);
-  await expect(personaImplementar).toHaveValue("1");
-  await expect(pagina.getByLabel("Persona de Revisar rodada")).toHaveValue("2");
-  await expect(pagina.getByLabel("Persona de Encerrar rodada")).toHaveValue("3");
+  await expect(personaImplementar).toHaveValue("4");
+  await expect(pagina.getByLabel("Persona de Revisar rodada")).toHaveValue("6");
+  await expect(pagina.getByLabel("Persona de Encerrar rodada")).toHaveValue("8");
   await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("1");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   const effortImplementar = pagina.getByLabel("Effort de Implementar");
@@ -217,7 +227,7 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   await pagina.reload();
   await expect(pagina.getByLabel("Persona de Implementar")).toHaveValue("2");
   await expect(pagina.getByLabel("Effort de Implementar")).toHaveValue("low");
-  await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("1");
+  await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("5");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   await expect(pagina.getByLabel("Effort de Planejar")).toHaveClass("padrao");
   await expect(pagina.getByLabel("Persona de Auditor automático")).toHaveValue("3");
@@ -228,13 +238,13 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
       .all()
       .map((l) => ({ ...l })),
   ).toEqual([
-    { etapa: "ajustar_resultado", persona_id: 1, effort: null },
-    { etapa: "encerrar_rodada", persona_id: 3, effort: null },
+    { etapa: "ajustar_resultado", persona_id: 4, effort: null },
+    { etapa: "encerrar_rodada", persona_id: 8, effort: null },
     { etapa: "implementar", persona_id: 2, effort: "low" },
-    { etapa: "planejar", persona_id: 1, effort: null },
-    { etapa: "resolver_conflito", persona_id: 1, effort: null },
-    { etapa: "revisar_demanda", persona_id: 2, effort: null },
-    { etapa: "revisar_rodada", persona_id: 2, effort: "high" },
+    { etapa: "planejar", persona_id: 5, effort: null },
+    { etapa: "resolver_conflito", persona_id: 4, effort: null },
+    { etapa: "revisar_demanda", persona_id: 7, effort: null },
+    { etapa: "revisar_rodada", persona_id: 6, effort: "high" },
   ]);
   expect({
     ...banco
