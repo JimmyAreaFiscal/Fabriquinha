@@ -93,10 +93,9 @@ abstract class CicloDoEspaco {
   ): Promise<{ removidos: string[]; pendentes: string[]; motivos: string[] }> {
     await this.alocarAmbiente();
     const resultado = await limparDemanda(
-      this.ambiente,
       this.registro.raiz,
       this.projeto,
-      pendentes ?? (await pendenciasDoEspaco(this.ambiente, this.projeto, this.espaco)),
+      pendentes ?? (await pendenciasDoEspaco(this.projeto, this.espaco)),
     );
     if (resultado.pendentes.length === 0) await this.devolverAmbiente();
     return resultado;

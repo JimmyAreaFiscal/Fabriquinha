@@ -689,7 +689,7 @@ test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto
   assert.equal(ag.demanda.estado, "concluida");
   assert.equal(c.ticket()?.estado, "concluido");
   assert.equal(existsSync(c.rodada), false);
-  assert.deepEqual(await pendenciasDeLimpeza(ambiente, c.raiz, c.projeto, ag), []);
+  assert.deepEqual(await pendenciasDeLimpeza(c.raiz, c.projeto, ag), []);
   assert.equal(c.noRemoto("develop"), "develop");
   const limpeza = ag.evidencias.findLast((e) => e.tipo === "demonstracao_limpeza")?.dados as {
     removidas: unknown[];
