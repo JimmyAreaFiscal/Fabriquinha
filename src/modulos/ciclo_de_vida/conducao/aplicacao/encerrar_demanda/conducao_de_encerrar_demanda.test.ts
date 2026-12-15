@@ -48,7 +48,6 @@ import {
   listarEntradasDaPersona,
   listarMemoriaDaPersona,
   listarReprocessamentosDaPersona,
-  lerHistoricoDoArquivoDaMemoria,
   registrarEntradaDaMemoria,
   registrarFeedbackDaPersona,
 } from "../../../../sessoes/publico.ts";
@@ -690,7 +689,7 @@ test("CA-10, CA-12 e CA-13: a limpeza que falha mantém a integração; reaberto
   assert.equal(ag.demanda.estado, "concluida");
   assert.equal(c.ticket()?.estado, "concluido");
   assert.equal(existsSync(c.rodada), false);
-  assert.deepEqual(await pendenciasDeLimpeza(ambiente, c.raiz, c.projeto, ag), []);
+  assert.deepEqual(await pendenciasDeLimpeza(c.raiz, c.projeto, ag), []);
   assert.equal(c.noRemoto("develop"), "develop");
   const limpeza = ag.evidencias.findLast((e) => e.tipo === "demonstracao_limpeza")?.dados as {
     removidas: unknown[];
@@ -834,18 +833,18 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   assert.equal(outrosPrompts.length, 1);
   assert.equal(prompt?.cwd, pastasDoProcesso(c.raiz, reprocessamento.id).dir);
   assert.match(prompt.prompt, new RegExp(`${persona?.prompt_base.slice(0, 20) ?? ""}[\\s\\S]*pendentes\\.md`));
-  assert.match(prompt.prompt, /item a item[\s\S]*Nunca reescreva[\s\S]*\[E\|S\|A n\][\s\S]*Ajudou[\s\S]*Atrapalhou/);
+  assert.match(prompt.prompt, /pendentes\.md/);
   assert.match(prompt.prompt, /demanda\.md/);
-  assert.doesNotMatch(prompt.prompt, /crie|criar/i);
+  assert.match(prompt.prompt, /memoria\.md. atual, inteiro:\n\n# Memória/);
+  assert.match(prompt.prompt, /`lembrar --situacao[\s\S]*`refletir --fato[\s\S]*`aprender --aprendizado/);
+  assert.match(prompt.prompt, /deu certo e o que deu errado[\s\S]*feedback do usuário[\s\S]*consumo de tokens/);
+  assert.match(prompt.prompt, /Ignore as chamadas de ferramenta bem-sucedidas/);
+  assert.match(prompt.prompt, /\[E\|S\|A n\] Regra\. Porquê: … Origem: I-x`, sem contadores/);
+  assert.match(prompt.prompt, /Antes de remover um item[\s\S]*`refletir`[\s\S]*`aprender`/);
+  assert.doesNotMatch(prompt.prompt, /Ajudou|Atrapalhou/);
   const demandaMd = readFileSync(join(pastasDoProcesso(c.raiz, reprocessamento.id).dir, "demanda.md"), "utf8");
   assert.match(demandaMd, /^# Demanda I-206/);
   assert.match(demandaMd, /### I-206\.T3[\s\S]*- e-atuou-1: 0 s/);
-  assert.deepEqual(
-    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo, conteudo }) => [arquivo, conteudo]),
-    [["memoria.md", "# Memória\n- [E1] rode a fitness"]],
-  );
-  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
-  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
   assert.deepEqual(
     listarEntradasDaPersona(c.banco, DESENVOLVIMENTO).map((entrada) => entrada.reprocessamento_id),
     [1, 1, 1],
@@ -865,10 +864,6 @@ test("CA-2: a persona que atuou e não tem entrada pendente reprocessa a memóri
   assert.equal(ag.demanda.estado, "concluida");
   const [reprocessamento] = listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO);
   assert.deepEqual([reprocessamento?.resultado, reprocessamento?.demanda_id], ["sucesso", D]);
-  assert.deepEqual(
-    listarMemoriaDaPersona(c.banco, DESENVOLVIMENTO).map(({ arquivo }) => arquivo),
-    ["memoria.md"],
-  );
 });
 
 test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como aplicar, e fica incorporado no reprocessamento da demanda", async () => {
@@ -897,8 +892,6 @@ test("CA-11: o feedback pendente da persona que atuou vira regra, porquê e como
     ]),
     [["feedback", 1]],
   );
-  const versao = lerHistoricoDoArquivoDaMemoria(c.banco, DESENVOLVIMENTO, "memoria.md").at(-1);
-  assert.deepEqual([versao?.origem, versao?.referencia], ["reprocessamento", D]);
 });
 
 test("CA-12: a execução do reprocessamento que falha não impede a conclusão e as entradas seguem pendentes", async () => {

@@ -13,7 +13,7 @@ const situacaoGravada = (banco: DatabaseSync, id: string): unknown =>
 
 const versaoDo = (banco: DatabaseSync): unknown => banco.prepare("PRAGMA user_version").get()?.user_version;
 
-/** Cada tabela do banco com todas as linhas, na ordem de gravação, sem as colunas `ignoradas`. */
+/** Cada tabela do banco com todas as linhas, na ordem da primeira coluna, sem as colunas `ignoradas`. */
 function linhasDeTodasAsTabelas(banco: DatabaseSync, ignoradas: readonly string[] = []): Record<string, unknown[]> {
   const tabelas = banco
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -23,7 +23,7 @@ function linhasDeTodasAsTabelas(banco: DatabaseSync, ignoradas: readonly string[
     tabelas.map((tabela) => [
       tabela,
       banco
-        .prepare(`SELECT * FROM "${tabela}" ORDER BY rowid`)
+        .prepare(`SELECT * FROM "${tabela}" ORDER BY 1`)
         .all()
         .map((linha) => Object.fromEntries(Object.entries(linha).filter(([coluna]) => !ignoradas.includes(coluna)))),
     ]),
@@ -150,14 +150,14 @@ test("a migração 65 substitui modelo de etapa pela persona padrão e preserva 
   banco.close();
 });
 
-test("a migração 82 põe o harness pi nos projetos gravados e recusa valor fora de pi e claude-code", () => {
+test("a migração 88 põe o harness pi nos projetos gravados e recusa valor fora de pi e claude-code", () => {
   const banco = new DatabaseSync(":memory:");
   banco.exec("PRAGMA foreign_keys = ON");
-  migrarBancoDaFabriquinha(banco, 81);
+  migrarBancoDaFabriquinha(banco, 87);
   cadastrarProjetoLoja(banco);
   const antes = linhasDeTodasAsTabelas(banco);
 
-  migrarBancoDaFabriquinha(banco, 82);
+  migrarBancoDaFabriquinha(banco, 88);
 
   assert.equal(banco.prepare("SELECT harness FROM projeto WHERE nome = 'loja'").get()?.harness, "pi");
   assert.deepEqual(linhasDeTodasAsTabelas(banco, ["harness"]), antes);
@@ -167,11 +167,11 @@ test("a migração 82 põe o harness pi nos projetos gravados e recusa valor for
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65 e a 82 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65 e a 88 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59, 65, 82],
+    [51, 53, 58, 59, 65, 88],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;

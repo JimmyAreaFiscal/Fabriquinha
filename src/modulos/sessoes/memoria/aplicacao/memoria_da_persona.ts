@@ -14,10 +14,12 @@ import {
 import {
   ARQUIVO_DA_MEMORIA,
   ConteudoDoArquivoDaMemoria,
+  NovoAprendizado,
   nomeValidoDoArquivoDaMemoria,
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
   type ArquivoAtualDaMemoria,
+  textoDentroDoLimiteDeLinhas,
   type VersaoDaMemoria,
 } from "../nucleo/memoria.ts";
 
@@ -72,6 +74,50 @@ export function editarArquivoDaMemoria(
       conteudo: texto,
       origem: "usuario",
       em: instante,
+    });
+  });
+}
+
+interface PedidoDeAprendizado {
+  persona_id: number;
+  aprendizado: unknown;
+  justificativa: unknown;
+  texto: unknown;
+  execucao_id: string;
+  em: string;
+}
+
+type PedidoDeAprendizadoDaDemanda = PedidoDeAprendizado & { demanda_id: string };
+type PedidoDeAprendizadoDaConversa = PedidoDeAprendizado & { sessao_da_conversa: string };
+
+/**
+ * Publica o `texto` como a versão nova do `memoria.md`, com o aprendizado, a justificativa e a origem: `reprocessamento`
+ * com a demanda, ou `conversa` com a sessão. Passou de 100 linhas é ErroDeRegra, sem gravar; a versão atual maior não
+ * barra o texto novo de até 100.
+ * @testes o canal do agente que chama o aprenderNaMemoria chega na rodada seguinte
+ */
+export function aprenderNaMemoria(
+  banco: DatabaseSync,
+  pedido: PedidoDeAprendizadoDaDemanda | PedidoDeAprendizadoDaConversa,
+): VersaoDaMemoria {
+  const { aprendizado, justificativa, texto } = NovoAprendizado.parse(pedido);
+  textoDentroDoLimiteDeLinhas(texto);
+  const [origem, referencia] =
+    "sessao_da_conversa" in pedido
+      ? (["conversa", pedido.sessao_da_conversa] as const)
+      : (["reprocessamento", pedido.demanda_id] as const);
+  return escrever(banco, () => {
+    recusarPersonaInexistente(banco, pedido.persona_id);
+    return inserirVersaoDaMemoria(banco, {
+      persona_id: pedido.persona_id,
+      arquivo: ARQUIVO_DA_MEMORIA,
+      conteudo: texto,
+      origem,
+      referencia,
+      aprendizado,
+      justificativa,
+      execucao_id: pedido.execucao_id,
+      em: pedido.em,
     });
   });
 }

@@ -1,5 +1,7 @@
-// O relógio do serviço: a única leitura da hora do código vem de `relogioDoSistema`, injetado pela composição; os
-// testes usam `relogioFixo`. Aqui também ficam as contas de calendário que precisam de `Date`.
+/**
+ * O relógio do serviço: a única leitura da hora do código vem de `relogioDoSistema`, injetado pela composição; os
+ * testes usam `relogioFixo`. Aqui também ficam as contas de calendário que precisam de `Date`.
+ */
 import type { Instante } from "./primitivos.ts";
 
 export interface Relogio {
@@ -37,3 +39,13 @@ export const instanteDepois = (instante: Instante, ms: number): Instante =>
 
 /** A `data` (ISO ou qualquer texto que o `Date` entenda) como Instante. */
 export const comoInstante = (data: string): Instante => new Date(data).toISOString();
+
+const HORA_EM_BRASILIA = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "America/Sao_Paulo",
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Se o `instante` cai entre 21h00 e 23h59 em America/Sao_Paulo, qualquer que seja o fuso do servidor. */
+export const estaNaJanelaDaConsolidacao = (instante: Instante): boolean =>
+  Number(HORA_EM_BRASILIA.format(new Date(instante))) >= 21;

@@ -1,7 +1,9 @@
-// O lançamento de uma sessão pedida (MELHORIAS §9): abre a execução (sessão nova ou a retomada da mais recente do
-// contexto), espera quem pediu preparar o pi (o Espaço, o prompt, o lançamento), sobe o pi pelo motor e encerra a
-// execução com o Uso, venha o fim do pi, da preparação, da interrupção ou da parada do serviço. O que cada fim significa
-// é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
+/**
+ * O lançamento de uma sessão pedida (MELHORIAS §9): abre a execução (sessão nova ou a retomada da mais recente do
+ * contexto; a conversa com a persona é sempre sessão nova), espera quem pediu preparar o pi (o Espaço, o prompt, o
+ * lançamento), sobe o pi pelo motor e encerra a execução com o Uso, venha o fim do pi, da preparação, da interrupção
+ * ou da parada do serviço. O que cada fim significa é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
+ */
 import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,12 +22,13 @@ import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.t
 import type { FalhaDaExecucao } from "../nucleo/falha_da_execucao.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import {
-  type ContextoDaSessao,
+  type ContextoDeTicketOuDeConversa,
+  ehConversaComPersona,
   criarSessao,
   type Execucao,
   iniciarExecucao,
   retomarSessao,
-  type Sessao,
+  type SessaoDeTicketOuDeConversa,
 } from "../nucleo/sessao.ts";
 import { encerrarExecucaoComUso } from "./encerramento.ts";
 import type { MotorDasSessoes } from "./motor_das_sessoes.ts";
@@ -33,7 +36,7 @@ import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
 
 /** A execução que o lançamento abriu, com a sessão dela e as pastas fora do banco: `dir` para o prompt e a saída, e o `log`. */
 export interface ExecucaoAberta {
-  sessao: Sessao;
+  sessao: SessaoDeTicketOuDeConversa;
   execucao: Execucao;
   dir: string;
   log: string;
@@ -53,7 +56,7 @@ export interface PreparoDoLancamento {
 
 export interface PedidoDeSessao {
   /** A correlação de quem pede; a execução retoma a sessão mais recente dele, se há uma. */
-  contexto: ContextoDaSessao;
+  contexto: ContextoDeTicketOuDeConversa;
   /** O modo da sessão nova; a retomada segue no da sessão. */
   modo: "autonomo" | "interativo";
   /** Abre sessão nova mesmo com sessão no contexto: a conversa anterior foi descartada. */
@@ -81,7 +84,7 @@ function abrirExecucao(
   banco: DatabaseSync,
   pedido: PedidoDeSessao,
   relogio: Relogio,
-): { sessao: Sessao; execucao: Execucao } {
+): { sessao: SessaoDeTicketOuDeConversa; execucao: Execucao } {
   const abrirNaSessao = (trabalho_id: string): Execucao => ({
     id: randomUUID(),
     trabalho_id,
@@ -90,11 +93,10 @@ function abrirExecucao(
     ...(pedido.configuracao_agente && { configuracao_agente: pedido.configuracao_agente }),
     ...(pedido.persona_id !== undefined && { persona_id: pedido.persona_id }),
   });
-  let sessao!: Sessao;
+  let sessao!: SessaoDeTicketOuDeConversa;
   let execucao!: Execucao;
   comSessoesDoContexto(banco, pedido.contexto, (estado) => {
-    // Com mais de uma sessão no contexto, retoma-se a mais recente.
-    const existente = pedido.sessaoNova ? undefined : estado.sessoes.at(-1);
+    const existente = pedido.sessaoNova || ehConversaComPersona(pedido.contexto) ? undefined : estado.sessoes.at(-1);
     if (existente) {
       sessao = existente;
       execucao = abrirNaSessao(sessao.id);
@@ -150,7 +152,6 @@ async function subirOPi(
       },
     });
   } catch (erro) {
-    // O harness que recusa o lançamento (a raiz git sumiu) e a parada: o agente nem subiu.
     const texto = motivo(mensagem(erro));
     anotar(log, `preparação falhou: ${texto}`);
     return { tipo: "falha_do_agente", motivo: texto };
@@ -178,13 +179,11 @@ async function conduzir(
     if (preparo.prompt !== undefined) writeFileSync(join(aberta.dir, "prompt.md"), preparo.prompt);
     falha = await subirOPi(banco, motor, pedido, aberta, preparo);
   }
-  // Interrompida: o pi saiu pelo SIGTERM, mas a causa verdadeira é a interrupção; na parada, o reinício.
   if (motor.foiInterrompido(execucao.id)) falha = { tipo: "interrompida" };
   else if (motor.emParada()) falha = { tipo: "servico_reiniciado" };
   motor.deixarDeAcompanhar(execucao.id);
   encerrarExecucaoComUso({ banco, ref: sessao, sessao, execucao }, falha !== undefined, log, motor.harness, relogio);
   await pedido.aoEncerrar(aberta, falha);
-  // O último `estado` do SSE sai depois do fim gravado e do que quem pediu fez com ele: o chat precisa do cabeçalho novo.
   motor.avisar(sessao.id, log);
   return falha;
 }

@@ -81,7 +81,7 @@ const dadosDaPersona: DadosDaPersona = {
   periodo: { de: "2026-01", ate: "2026-12" },
 };
 
-test("o cabeçalho traz o rosto, o nome, o papel, o modelo, o esforço, o autor Git e os botões de gerar outro rosto e de editar", () => {
+test("o cabeçalho traz o rosto, o nome, o papel, o modelo, o esforço, o autor Git e os botões de gerar outro rosto, de editar e de conversar (CA-1)", () => {
   const html = detalheDaPersona(dadosDaPersona, "memoria");
   assert.match(html, /<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">/);
   assert.match(
@@ -91,19 +91,20 @@ test("o cabeçalho traz o rosto, o nome, o papel, o modelo, o esforço, o autor 
   assert.match(html, /<button type="button" class="btn" data-gerar-rosto="1">Gerar outro rosto<\/button>/);
   assert.match(
     texto(html),
-    /Desenvolvimento Planeja e implementa Gerar outro rosto Editar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
+    /Desenvolvimento Planeja e implementa Gerar outro rosto Editar Conversar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
   );
   assert.match(html, /<dd title="claude-bridge\/claude-sonnet-5-5">/);
   assert.match(html, /<dd class="mono" title="Desenvolvimento &lt;desenvolvimento@fabriquinha.local&gt;">/);
   assert.match(html, /data-editar="1"/);
+  assert.match(html, /<button type="button" class="btn btn-primario" data-conversar="1">Conversar<\/button>/);
 });
 
-test("as abas são Memória, Feedbacks, Onde atua, Métricas, Prompt base e Histórico, e só a escolhida fica selecionada", () => {
+test("as abas são Memória, Aprendizados, Feedbacks, Onde atua, Métricas, Prompt base e Histórico, e só a escolhida fica selecionada", () => {
   const html = detalheDaPersona(dadosDaPersona, "atua");
   assert.match(html, /role="tablist" aria-label="Seções da persona"/);
   assert.deepEqual(
     [...html.matchAll(/role="tab"[^>]*>([^<]+)</g)].map(([, rotulo]) => rotulo),
-    ["Memória", "Feedbacks", "Onde atua", "Métricas", "Prompt base", "Histórico"],
+    ["Memória", "Aprendizados", "Feedbacks", "Onde atua", "Métricas", "Prompt base", "Histórico"],
   );
   assert.equal(html.match(/aria-selected="true"/g)?.length, 1);
   assert.match(html, /id="aba-da-persona-atua" aria-controls="painel-da-aba-da-persona" aria-selected="true"/);
@@ -225,4 +226,42 @@ test("o feedback sem referência do artefato linka para a página da demanda", (
 
 test("sem feedback, a aba diz que não há", () => {
   assert.match(detalheDaPersona(dadosDaPersona, "feedbacks"), /Nenhum feedback recebido\./);
+});
+
+test("a aba Aprendizados usa a versão atual do memoria.md e, sem carga, diz que não há aprendizado", () => {
+  assert.match(detalheDaPersona(dadosDaPersona, "aprendizados"), /Nenhum aprendizado ainda\./);
+  const html = detalheDaPersona(
+    {
+      ...dadosDaPersona,
+      aprendizados: {
+        itens: [
+          {
+            tipo: "aprender",
+            id: 4,
+            versao: 4,
+            aprendizado: "rodar só os afetados",
+            justificativa: "mais rápido",
+            demanda_id: "I-10",
+            em: "2026-12-14T10:00:00.000Z",
+            conteudo: "x",
+            conteudo_anterior: "w",
+          },
+        ],
+        pagina: 0,
+        tem_mais: false,
+      },
+      memoria: [
+        {
+          persona_id: 1,
+          arquivo: "memoria.md",
+          versao: 4,
+          conteudo: "x",
+          origem: "usuario",
+          em: "2026-12-14T10:00:00.000Z",
+        },
+      ],
+    },
+    "aprendizados",
+  );
+  assert.match(html, /data-aprendizado="desfazer-aprendizado" data-id="4"/);
 });

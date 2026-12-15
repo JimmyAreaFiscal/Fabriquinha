@@ -83,8 +83,16 @@ const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["enc
 /** A previsão de uma demanda do último cálculo, nos nomes do contrato. */
 export function previsaoAteOGate(previsao: PrevisaoDosGates["demandas"][number]): PrevisaoAteOGate {
   if ("semPrevisao" in previsao) return { sem_previsao: previsao.semPrevisao };
-  const { gate, restanteMs, chegaEm } = previsao.chegada;
-  return { gate, restante_ms: restanteMs, chega_em: chegaEm };
+  const { gate, restanteMs, chegaEm, iniciaEm } = previsao.chegada;
+  const { fim } = previsao;
+  return {
+    gate,
+    restante_ms: restanteMs,
+    chega_em: chegaEm,
+    ...(iniciaEm && { inicia_em: iniciaEm }),
+    fim:
+      "semPrevisao" in fim ? { sem_previsao: fim.semPrevisao } : { restante_ms: fim.restanteMs, chega_em: fim.chegaEm },
+  };
 }
 
 /** A página da demanda `id`, lida num snapshot só; as dependentes que o cancelamento leva junto vêm de uma leitura em lote. */

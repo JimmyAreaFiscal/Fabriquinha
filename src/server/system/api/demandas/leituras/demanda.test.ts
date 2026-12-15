@@ -256,16 +256,38 @@ test("a previsão da página é a da demanda no último cálculo, com o motivo q
       semSessaoViva,
     );
   const chegada = { gate: "gate_planejamento", restanteMs: 7_800_000, chegaEm: "2026-01-01T02:10:00.000Z" };
+  const fim = { restanteMs: 9_000_000, chegaEm: "2026-01-01T02:30:00.000Z" };
   const comChegada = paginaComPrevisao([
     { demanda: "I-2", semPrevisao: "x" },
-    { demanda: id, chegada },
+    { demanda: id, chegada, fim },
   ]);
   assert.deepEqual(comChegada.previsao, {
     gate: "gate_planejamento",
     restante_ms: 7_800_000,
     chega_em: "2026-01-01T02:10:00.000Z",
+    fim: { restante_ms: 9_000_000, chega_em: "2026-01-01T02:30:00.000Z" },
   });
   assert.deepEqual(PaginaDaDemanda.parse(comChegada), comChegada);
+  const bloqueada = paginaComPrevisao([
+    { demanda: id, chegada: { ...chegada, iniciaEm: "2026-01-01T01:00:00.000Z" }, fim },
+  ]);
+  assert.deepEqual(bloqueada.previsao, {
+    gate: "gate_planejamento",
+    restante_ms: 7_800_000,
+    chega_em: "2026-01-01T02:10:00.000Z",
+    inicia_em: "2026-01-01T01:00:00.000Z",
+    fim: { restante_ms: 9_000_000, chega_em: "2026-01-01T02:30:00.000Z" },
+  });
+  assert.deepEqual(PaginaDaDemanda.parse(bloqueada), bloqueada);
+  assert.equal("inicia_em" in (comChegada.previsao ?? {}), false);
+  const comFimSemPrevisao = paginaComPrevisao([{ demanda: id, chegada, fim: { semPrevisao: "falta histórico" } }]);
+  assert.deepEqual(comFimSemPrevisao.previsao, {
+    gate: "gate_planejamento",
+    restante_ms: 7_800_000,
+    chega_em: "2026-01-01T02:10:00.000Z",
+    fim: { sem_previsao: "falta histórico" },
+  });
+  assert.deepEqual(PaginaDaDemanda.parse(comFimSemPrevisao), comFimSemPrevisao);
   const semPrevisao = paginaComPrevisao([{ demanda: id, semPrevisao: "o ticket falhou e espera o Auditor" }]);
   assert.deepEqual(semPrevisao.previsao, { sem_previsao: "o ticket falhou e espera o Auditor" });
   assert.deepEqual(PaginaDaDemanda.parse(semPrevisao), semPrevisao);

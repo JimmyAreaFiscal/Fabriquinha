@@ -1,5 +1,7 @@
-// O contrato da API do chat da sessão de ticket da demanda: a entrada de cada rota e o corpo da resposta JSON.
-// São só tipos e schemas: quem monta o valor é a aplicação, quem o valida na saída é o teste de rota.
+/**
+ * O contrato da API do chat da sessão de ticket da demanda e da conversa com a persona: a entrada de cada rota e o corpo
+ * da resposta JSON. São só tipos e schemas: quem monta o valor é a aplicação, quem o valida na saída é o teste de rota.
+ */
 import { z } from "zod";
 import { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { EtapaTicket } from "../../../../../modulos/ciclo_de_vida/publico.ts";
@@ -65,6 +67,22 @@ export const DadosDoChatDemanda = z.object({
   conversa: z.array(EntradaDoChat),
 });
 export type DadosDoChatDemanda = z.infer<typeof DadosDoChatDemanda>;
+
+/**
+ * O chat da conversa do usuário com uma persona: sem demanda nem ticket, o cabeçalho tem `origem: "persona"`, a persona
+ * e a sessão.
+ */
+export const DadosDoChatDaPersona = z.object({
+  origem: z.literal("persona"),
+  persona: z.object({ id: z.number(), nome: Texto }),
+  sessao: SessaoDoChat.omit({ projeto: true }),
+  execucoes: z.array(ExecucaoDoChat),
+  conversa: z.array(EntradaDoChat),
+});
+export type DadosDoChatDaPersona = z.infer<typeof DadosDoChatDaPersona>;
+
+/** `GET /api/sessoes/:sessao`: o chat da sessão de ticket ou da conversa com a persona. */
+export const DadosDoChat = z.discriminatedUnion("origem", [DadosDoChatDemanda, DadosDoChatDaPersona]);
 
 /** @testes a rota do chat passa a consumi-lo; o teste do contrato o confere */
 export const NovaMensagemDoChat = z.strictObject({

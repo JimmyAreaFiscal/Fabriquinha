@@ -117,7 +117,7 @@ test("foto projeto ver: devolve o projeto da demanda; execução que não existe
   const { env } = await naRodada("revisar_rodada", "revisar_rodada");
   foto(await cli(env, ["projeto", "ver"]), {
     codigo: 0,
-    out: '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","harness":"pi","etapas":[{"etapa":"ajustar_resultado","persona_id":1,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"encerrar_rodada","persona_id":3,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"low"}},{"etapa":"implementar","persona_id":1,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"planejar","persona_id":1,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"resolver_conflito","persona_id":1,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"revisar_demanda","persona_id":2,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}},{"etapa":"revisar_rodada","persona_id":2,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}}],"persona_auditor_automatico":1,"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n',
+    out: '{"nome":"loja","raiz_git":"/repos/loja","branch_base":"main","hospedagem":"github","chave_sonarqube":"k","harness":"pi","etapas":[{"etapa":"ajustar_resultado","persona_id":4,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"encerrar_rodada","persona_id":8,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"low"}},{"etapa":"implementar","persona_id":4,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"planejar","persona_id":5,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"resolver_conflito","persona_id":4,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-sonnet-5-5"},"effort":"medium"}},{"etapa":"revisar_demanda","persona_id":7,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}},{"etapa":"revisar_rodada","persona_id":6,"configuracao_agente":{"modelo":{"provedor":"claude-bridge","nome":"claude-opus-5-5"},"effort":"medium"}}],"persona_auditor_automatico":1,"verificacoes":{"preparacao":[],"instalacao":[],"fitness":[],"linguagens":[],"e2e":[],"globs":[]}}\n',
     err: "",
   });
   foto(await cli({ ...env, FABRIQUINHA_TOKEN: "token-x" }, ["projeto", "ver"]), {
@@ -182,7 +182,13 @@ test("foto revisao decidir: veredito inválido é recusado; reprovar com correç
     err: 'veredito "talvez" inválido (use aprovar ou reprovar)\n',
   });
   const correcoes = JSON.stringify([{ titulo: "a", descricao: "b" }]);
-  foto(await cli(env, ["revisao", "decidir", "I-206.T9", "reprovar", "--motivo", "falta", "--correcoes", correcoes]), {
+  const reprovar = (...extra: string[]) =>
+    cli(env, ["revisao", "decidir", "I-206.T9", "reprovar", "--motivo", "falta", "--correcoes", correcoes, ...extra]);
+  const semDefeitos = await reprovar();
+  assert.equal(semDefeitos.codigo, 1);
+  assert.match(semDefeitos.err, /^reprovar a revisão da rodada exige --defeitos \(passe --defeitos com a lista/);
+  const defeitos = JSON.stringify([{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }]);
+  foto(await reprovar("--defeitos", defeitos), {
     codigo: 0,
     out: '{"ticket":"I-206.T9","rodada":"I-206.R2","resultado":"reprovado"}\n',
     err: "",

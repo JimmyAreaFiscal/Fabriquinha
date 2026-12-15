@@ -36,19 +36,25 @@ export const ETAPAS_COM_AGENTE = [
 const EtapaComAgente = z.enum(ETAPAS_COM_AGENTE);
 type EtapaComAgente = z.infer<typeof EtapaComAgente>;
 
-/** Os ids das três personas padrão, que a migração das personas cria nesta ordem; elas não se apagam nem mudam de nome. */
+/**
+ * Os ids das personas padrão, que as migrações das personas criam nesta ordem; elas não se apagam nem mudam de nome.
+ * A equipe padrão (Johnny Dev, Ruth Tech Lead, Amanda QA, Montesquieu Revisor e Fátima) é a alocação de partida das etapas.
+ */
 export const PERSONA_DESENVOLVIMENTO = 1;
-const PERSONA_REVISAO = 2;
-const PERSONA_ENCERRAMENTO = 3;
+const PERSONA_JOHNNY_DEV = 4;
+const PERSONA_RUTH_TECH_LEAD = 5;
+const PERSONA_AMANDA_QA = 6;
+const PERSONA_MONTESQUIEU_REVISOR = 7;
+const PERSONA_FATIMA = 8;
 
 export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
-  ajustar_resultado: PERSONA_DESENVOLVIMENTO,
-  encerrar_rodada: PERSONA_ENCERRAMENTO,
-  implementar: PERSONA_DESENVOLVIMENTO,
-  planejar: PERSONA_DESENVOLVIMENTO,
-  resolver_conflito: PERSONA_DESENVOLVIMENTO,
-  revisar_demanda: PERSONA_REVISAO,
-  revisar_rodada: PERSONA_REVISAO,
+  ajustar_resultado: PERSONA_JOHNNY_DEV,
+  encerrar_rodada: PERSONA_FATIMA,
+  implementar: PERSONA_JOHNNY_DEV,
+  planejar: PERSONA_RUTH_TECH_LEAD,
+  resolver_conflito: PERSONA_JOHNNY_DEV,
+  revisar_demanda: PERSONA_MONTESQUIEU_REVISOR,
+  revisar_rodada: PERSONA_AMANDA_QA,
 };
 
 /** A persona alocada à Etapa, com a sobreposição do effort dela; sem `effort`, vale o da persona. */

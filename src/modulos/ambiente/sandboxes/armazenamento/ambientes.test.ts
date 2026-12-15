@@ -95,7 +95,7 @@ test("eliminar tira o Ambiente da lista, mas a linha fica gravada", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
   inserirAmbienteAlocado(banco, novo("a2"));
-  liberarAmbiente(banco, "a1", "livre", T1);
+  liberarAmbiente(banco, "a1", "sujo", T1);
   eliminarAmbiente(banco, "a1");
   eliminarAmbiente(banco, "a2");
 
@@ -134,10 +134,10 @@ test("liberar e eliminar um Ambiente inexistente ou já eliminado recusam com or
 
   for (const operacao of [
     () => {
-      liberarAmbiente(banco, "nao-existe", "livre", T1);
+      liberarAmbiente(banco, "nao-existe", "sujo", T1);
     },
     () => {
-      liberarAmbiente(banco, "a1", "livre", T1);
+      liberarAmbiente(banco, "a1", "sujo", T1);
     },
     () => {
       eliminarAmbiente(banco, "nao-existe");
@@ -151,17 +151,15 @@ test("liberar e eliminar um Ambiente inexistente ou já eliminado recusam com or
   banco.close();
 });
 
-test("reservar para eliminar só vale para o livre ou sujo, uma vez, e devolve o container", () => {
+test("reservar para eliminar só vale para o sujo, uma vez, e devolve o container", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
-  inserirAmbienteAlocado(banco, novo("a2"));
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
-  liberarAmbiente(banco, "a1", "livre", T1);
-  liberarAmbiente(banco, "a2", "sujo", T1);
+  liberarAmbiente(banco, "a1", "sujo", T1);
 
   assert.equal(reservarAmbienteParaEliminar(banco, "a1")?.container_id, novo("a1").container_id);
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
-  assert.equal(reservarAmbienteParaEliminar(banco, "a2")?.estado, "eliminado");
+  assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'a1'").get()?.estado, "eliminado");
   assert.equal(reservarAmbienteParaEliminar(banco, "nao-existe"), undefined);
   banco.close();
 });

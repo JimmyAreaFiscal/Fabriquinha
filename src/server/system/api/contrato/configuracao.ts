@@ -26,7 +26,7 @@ const AmbienteDoConjunto = z.strictObject({
   slot: z.number().nullable(),
   /** A instalação do harness do host com que o container nasceu; a tela não a mostra. */
   instalacao_do_harness: z.string().nullable(),
-  estado: z.enum(["livre", "alocado", "sujo", "eliminado"]),
+  estado: z.enum(["alocado", "sujo", "eliminado"]),
   alocado_para: z.string().nullable(),
   criado_em: z.string(),
   liberado_em: z.string().nullable(),

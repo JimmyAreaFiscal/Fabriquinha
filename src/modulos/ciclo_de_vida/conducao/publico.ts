@@ -2,9 +2,15 @@ export { adicionarEvidenciaComAnexosEnviados, tipoDoAgente } from "./aplicacao/a
 export { verDemanda, verProjeto, verTicket } from "./aplicacao/agente/consultas.ts";
 export { criarTicketCorretivo } from "./aplicacao/agente/criar_ticket_corretivo.ts";
 export { decidirRevisao } from "./aplicacao/agente/decidir_revisao.ts";
-export { registrarAprendizado } from "./aplicacao/agente/registrar_aprendizado.ts";
 export {
+  aprenderNaMemoriaDaPersona,
+  lembrarFatosDaPersona,
+  refletirFatoDaPersona,
+} from "./aplicacao/agente/memoria_do_agente.ts";
+export {
+  type EscopoDaConversa,
   type EscopoDoAgente,
+  ehEscopoDaConversa,
   exigirDemandaPropria,
   exigirTicketProprio,
   type ProcessoDoAgente,
@@ -22,6 +28,7 @@ export {
   type SessaoDoTicket,
   trabalhoVivoDaSessao,
 } from "./aplicacao/chat_do_auditor/sessao_do_ticket.ts";
+export { conversarComPersona } from "./aplicacao/conversa_com_persona/conversa_com_persona.ts";
 export { ConducaoAgentica } from "./aplicacao/conducao_de_etapa/conducao_de_etapa.ts";
 export { enviarDemanda } from "./aplicacao/conducao_de_etapa/mensagem_do_auditor.ts";
 export {

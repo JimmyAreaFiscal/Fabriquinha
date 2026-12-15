@@ -1,9 +1,3 @@
-/**
- * A fachada de Sessões de IA (MELHORIAS §9): a montagem e a interface `SessoesDeAgente`, com os tipos de entrada e saída
- * dela. A política (prompt, modelo, capacidades, a resposta automática a uma pergunta) chega pronta de quem pede; o
- * contexto (demanda, ticket) chega como identificador opaco. Sessão, execução e chamada ao modelo têm identificações
- * distintas: `IdDaSessao`, `IdDaExecucao`, e a chamada só existe somada no Uso da execução.
- */
 export {
   compactarConversasDasSessoes,
   comprimirLogsEPromptsDasExecucoes,
@@ -12,6 +6,8 @@ export {
   type ConversaDaSessao,
   Execucao,
   type ExecucaoAberta,
+  type ExecucaoDaConversa,
+  execucaoDaConversaComPersona,
   type ExecucaoLancada,
   type FalhaDaExecucao,
   type FiltroDeSessoes,
@@ -33,15 +29,23 @@ export {
 } from "./execucao/publico.ts";
 export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
+  aprenderNaMemoria,
+  arquivarFatoPeloUsuario,
   ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
   apagarFeedbackPendente,
+  consolidarFatosDaMemoria,
   editarArquivoDaMemoria,
   editarFeedbackPendente,
   entregarMemoriaDaPersona,
+  type FatoLembrado,
+  NovoFato,
   type ExecucaoDoReprocessamento,
+  desfazerAprendizadoDaPersona,
+  lembrarFatos,
   lerArquivoDaMemoria,
   lerHistoricoDoArquivoDaMemoria,
+  listarAprendizadosDaPersona,
   listarEntradasDaPersona,
   listarMemoriaDaPersona,
   listarReprocessamentosDaPersona,
@@ -49,6 +53,7 @@ export {
   OrigemDaMemoria,
   registrarEntradaDaMemoria,
   registrarFeedbackDaPersona,
+  refletirFato,
   reprocessarMemoriasDaDemanda,
   reverterArquivoDaMemoria,
   type VersaoDaMemoria,
@@ -79,11 +84,13 @@ export type {
   Dialogo,
   EventoDaSessao,
   Mensagem,
+  PassoDaConversa,
   PerguntaDoAgente,
   RespostaAPergunta,
   RespostaAutomatica,
   Situacao,
 } from "./conversa/publico.ts";
+export { passosDaConversa } from "./conversa/publico.ts";
 export {
   criarSkillDeConteudo,
   entregarSkillsDaExecucao,

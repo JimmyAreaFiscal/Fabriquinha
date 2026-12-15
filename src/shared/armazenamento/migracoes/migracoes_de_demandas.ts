@@ -118,10 +118,10 @@ UPDATE projeto SET persona_auditor_automatico = (SELECT id FROM persona WHERE no
 `;
 
 /**
- * A migração 82, de Demandas: o projeto escolhe o harness que roda as sessões, `pi` ou `claude-code`; os projetos já
+ * A migração 88, de Demandas: o projeto escolhe o harness que roda as sessões, `pi` ou `claude-code`; os projetos já
  * gravados ficam no `pi`.
  */
-const MIGRACAO_82_HARNESS_DO_PROJETO = `
+const MIGRACAO_88_HARNESS_DO_PROJETO = `
 ALTER TABLE projeto ADD COLUMN harness TEXT NOT NULL DEFAULT 'pi' CHECK (harness IN ('pi', 'claude-code'));
 `;
 
@@ -137,6 +137,6 @@ export const MIGRACOES_DE_DEMANDAS = {
     { versao: 58, migracao: MIGRACAO_58_ARQUIVOS_DE_DEPENDENCIAS },
     { versao: 59, migracao: MIGRACAO_59_COMANDO_DE_INSTALACAO },
     { versao: VERSAO_DA_ALOCACAO_DE_PERSONAS, migracao: MIGRACAO_DA_ALOCACAO_DE_PERSONAS },
-    { versao: 82, migracao: MIGRACAO_82_HARNESS_DO_PROJETO },
+    { versao: 88, migracao: MIGRACAO_88_HARNESS_DO_PROJETO },
   ],
 };

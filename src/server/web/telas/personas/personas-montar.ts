@@ -7,12 +7,15 @@ import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
+  ConversaComPersonaAberta,
   HistoricoDoArquivoDaMemoria,
   ListaDaMemoriaDaPersona,
   ListaDeEntradasDaMemoria,
   ListaDeReprocessamentosDaMemoria,
+  PaginaDeAprendizadosDaPersona,
   PersonaComHistorico,
 } from "../../../system/api/contrato/personas.ts";
+import { caminhoDaSessao } from "../../apresentacao/render.ts";
 import { usarVersaoDosRostos } from "../../apresentacao/rosto_da_persona.ts";
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
@@ -20,6 +23,7 @@ import { api, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
 import { type Erros, errosDoZod } from "../configuracao/configuracao.ts";
 import { mesDe, periodoPadrao } from "../metricas/metricas.ts";
 import { ABAS_DA_PERSONA, type AbaDaPersona, type DadosDaPersona } from "./detalhe-da-persona.ts";
+import type { AprendizadosCarregados } from "./aprendizados-da-persona.ts";
 import { type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 import {
   corpoDaPersona,
@@ -44,18 +48,21 @@ function errosDaApi(erro: unknown): Erros {
 async function carregarDadosDaPersona(id: string, signal: AbortSignal): Promise<DadosDaPersona> {
   const { de, ate } = periodoPadrao(mesDe(agoraNoNavegador()));
   const caminhoDaPersona = `/api/personas/${encodeURIComponent(id)}`;
-  const [persona, memoria, entradas, reprocessamentos, projetos, metricas] = await Promise.all([
-    api<PersonaComHistorico>(caminhoDaPersona, { signal }),
-    api<ListaDaMemoriaDaPersona>(`${caminhoDaPersona}/memoria`, { signal }),
-    api<ListaDeEntradasDaMemoria>(`${caminhoDaPersona}/memoria/entradas`, { signal }),
-    api<ListaDeReprocessamentosDaMemoria>(`${caminhoDaPersona}/memoria/reprocessamentos`, { signal }),
-    api<ProjetoCadastrado[]>("/api/projetos", { signal }),
-    api<MetricasPorPersona>(`/api/metricas/personas?${new URLSearchParams({ de, ate }).toString()}`, { signal }),
-  ]);
+  const [persona, memoria, entradas, reprocessamentos, primeiraPaginaDeAprendizados, projetos, metricas] =
+    await Promise.all([
+      api<PersonaComHistorico>(caminhoDaPersona, { signal }),
+      api<ListaDaMemoriaDaPersona>(`${caminhoDaPersona}/memoria`, { signal }),
+      api<ListaDeEntradasDaMemoria>(`${caminhoDaPersona}/memoria/entradas`, { signal }),
+      api<ListaDeReprocessamentosDaMemoria>(`${caminhoDaPersona}/memoria/reprocessamentos`, { signal }),
+      api<PaginaDeAprendizadosDaPersona>(`${caminhoDaPersona}/aprendizados`, { signal }),
+      api<ProjetoCadastrado[]>("/api/projetos", { signal }),
+      api<MetricasPorPersona>(`/api/metricas/personas?${new URLSearchParams({ de, ate }).toString()}`, { signal }),
+    ]);
   return {
     persona,
     memoria,
     edicaoDaMemoria: { ...MEMORIA_SEM_EDICAO, entradas, reprocessamentos },
+    aprendizados: primeiraPaginaDeAprendizados,
     projetos,
     metricas: metricas.find((linha) => linha.persona_id === persona.id),
     periodo: { de, ate },
@@ -160,6 +167,69 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     });
   }
 
+  const caminhoDosAprendizados = (): string => `/api/personas/${String(dadosDaPersona?.persona.id)}/aprendizados`;
+
+  async function recarregarAprendizados(erro?: string): Promise<void> {
+    const paginaAberta = dadosDaPersona?.aprendizados?.pagina ?? 0;
+    const paginas: PaginaDeAprendizadosDaPersona[] = [];
+    for (let pagina = 0; pagina <= paginaAberta; pagina++)
+      paginas.push(
+        await api<PaginaDeAprendizadosDaPersona>(`${caminhoDosAprendizados()}?pagina=${String(pagina)}`, { signal }),
+      );
+    const ultima = paginas.at(-1);
+    if (dadosDaPersona && ultima)
+      dadosDaPersona = {
+        ...dadosDaPersona,
+        aprendizados: {
+          itens: paginas.flatMap(({ itens }) => itens),
+          pagina: ultima.pagina,
+          tem_mais: ultima.tem_mais,
+          erro,
+        },
+      };
+  }
+
+  async function mostrarMaisAprendizados(): Promise<void> {
+    const atuais = dadosDaPersona?.aprendizados;
+    if (!dadosDaPersona || !atuais) return;
+    const proxima = await api<PaginaDeAprendizadosDaPersona>(
+      `${caminhoDosAprendizados()}?pagina=${String(atuais.pagina + 1)}`,
+      { signal },
+    );
+    const aprendizados: AprendizadosCarregados = {
+      itens: [...atuais.itens, ...proxima.itens],
+      pagina: proxima.pagina,
+      tem_mais: proxima.tem_mais,
+    };
+    dadosDaPersona = { ...dadosDaPersona, aprendizados };
+    desenhar();
+  }
+
+  async function desfazerFato(fato: string): Promise<void> {
+    const erro = await mensagemDaApiQueRecusou(() =>
+      api(`/api/personas/${String(dadosDaPersona?.persona.id)}/fatos/${fato}/arquivar`, { method: "POST", signal }),
+    );
+    await recarregarAprendizados(erro);
+    desenhar();
+  }
+
+  async function desfazerAprendizado(versao: number): Promise<void> {
+    const erro = await mensagemDaApiQueRecusou(() =>
+      api(`${caminhoDosAprendizados()}/${String(versao)}/desfazer`, { method: "POST", signal }),
+    );
+    await recarregarArquivos();
+    alterarEdicao({ aberto: undefined });
+    await recarregarAprendizados(erro);
+    desenhar();
+  }
+
+  async function agirNosAprendizados(botao: HTMLButtonElement): Promise<void> {
+    const acao = botao.dataset.aprendizado;
+    if (acao === "mais") await mostrarMaisAprendizados();
+    else if (acao === "desfazer-fato") await desfazerFato(String(botao.dataset.id));
+    else await desfazerAprendizado(Number(botao.dataset.id));
+  }
+
   async function agirNoFeedback(botao: HTMLButtonElement): Promise<void> {
     const acao = botao.dataset.feedback;
     const item = botao.closest<HTMLElement>("[data-entrada]");
@@ -211,6 +281,14 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       rosto.src = `${new URL(rosto.src).pathname}?v=${versaoDosRostos}`;
   }
 
+  async function conversarComAPersona(id: string): Promise<void> {
+    const { sessao_id } = await api<ConversaComPersonaAberta>(`/api/personas/${id}/conversas`, {
+      method: "POST",
+      signal,
+    });
+    irPara(caminhoDaSessao(sessao_id));
+  }
+
   function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
     formulario = novoFormulario;
     desenhar();
@@ -253,8 +331,12 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const versaoParaReverter = alvo?.closest<HTMLElement>("[data-reverter]")?.dataset.reverter;
       const arquivoAberto = edicaoAtual().aberto?.arquivo;
       const botaoDoFeedback = alvo?.closest<HTMLButtonElement>("button[data-feedback]");
+      const botaoDoAprendizado = alvo?.closest<HTMLButtonElement>("button[data-aprendizado]");
       const personaParaNovoRosto = alvo?.closest<HTMLElement>("[data-gerar-rosto]")?.dataset.gerarRosto;
+      const personaParaConversar = alvo?.closest<HTMLElement>("[data-conversar]")?.dataset.conversar;
       if (personaParaNovoRosto) gerarOutroRosto(personaParaNovoRosto).catch(mostrarErro);
+      else if (personaParaConversar) conversarComAPersona(personaParaConversar).catch(mostrarErro);
+      else if (botaoDoAprendizado) agirNosAprendizados(botaoDoAprendizado).catch(mostrarErro);
       else if (botaoDoFeedback) agirNoFeedback(botaoDoFeedback).catch(mostrarErro);
       else if (arquivoParaAbrir) abrirArquivo(arquivoParaAbrir).then(desenhar).catch(mostrarErro);
       else if (versaoParaReverter && arquivoAberto)

@@ -342,10 +342,22 @@ test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e
     calculadaEm: em(5),
     total: { restanteMs: 7_200_000, chegaEm: em(59) },
     demandas: [
-      { demanda: "I-300", chegada: { gate: "gate_demanda", restanteMs: 1_800_000, chegaEm: em(35) } },
-      { demanda: "I-303", chegada: { gate: "gate_pr", restanteMs: 7_200_000, chegaEm: em(59) } },
+      {
+        demanda: "I-300",
+        chegada: { gate: "gate_demanda", restanteMs: 1_800_000, chegaEm: em(35) },
+        fim: { semPrevisao: "ainda não há histórico" },
+      },
+      {
+        demanda: "I-303",
+        chegada: { gate: "gate_pr", restanteMs: 7_200_000, chegaEm: em(59), iniciaEm: em(30) },
+        fim: { restanteMs: 3_000_000, chegaEm: em(58) },
+      },
       { demanda: "I-304", semPrevisao: "o ticket falhou e espera o Auditor" },
-      { demanda: "I-306", chegada: { gate: "gate_pr", restanteMs: 60_000, chegaEm: em(6) } },
+      {
+        demanda: "I-306",
+        chegada: { gate: "gate_pr", restanteMs: 60_000, chegaEm: em(6) },
+        fim: { restanteMs: 120_000, chegaEm: em(7) },
+      },
     ],
   };
   const dados = consultarInicio(
@@ -363,13 +375,24 @@ test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e
         demanda: "I-300",
         projeto: "loja",
         titulo: "demanda I-300",
-        previsao: { gate: "gate_demanda", restante_ms: 1_800_000, chega_em: em(35) },
+        previsao: {
+          gate: "gate_demanda",
+          restante_ms: 1_800_000,
+          chega_em: em(35),
+          fim: { sem_previsao: "ainda não há histórico" },
+        },
       },
       {
         demanda: "I-303",
         projeto: "loja",
         titulo: "demanda I-303",
-        previsao: { gate: "gate_pr", restante_ms: 7_200_000, chega_em: em(59) },
+        previsao: {
+          gate: "gate_pr",
+          restante_ms: 7_200_000,
+          chega_em: em(59),
+          inicia_em: em(30),
+          fim: { restante_ms: 3_000_000, chega_em: em(58) },
+        },
       },
       {
         demanda: "I-304",

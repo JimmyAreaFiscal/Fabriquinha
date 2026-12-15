@@ -1,7 +1,8 @@
 /**
  * As migrações de Sessões (MELHORIAS §5.1, §9 e §13, item 2). O catálogo de preços nasce vazio, e o Uso das execuções
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
- * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento. A atribuição por persona dá
+ * recálculo. As personas nascem com as três padrão: Desenvolvimento, Revisão e Encerramento; a equipe padrão acrescenta
+ * Johnny Dev, Ruth Tech Lead, Amanda QA, Montesquieu Revisor e Fátima. A atribuição por persona dá
  * à execução e ao commit do ticket a persona que os fez (nula nos anteriores) e cria o registro das respostas do Auditor automático.
  * A memória da persona guarda cada versão de cada arquivo de tema, com a origem da mudança. As entradas brutas da memória
  * guardam o que reprovou ou ensinou a persona até um reprocessamento as incorporar. A imagem da conversa registra
@@ -228,6 +229,160 @@ ALTER TABLE persona ADD COLUMN semente_do_rosto TEXT NOT NULL DEFAULT '';
 UPDATE persona SET semente_do_rosto = lower(hex(randomblob(16)));
 `;
 
+/**
+ * A versão do banco que entrega a camada de fatos da memória da persona: os fatos, o índice FTS5 sobre fato, resultado
+ * e conclusão (sem acento, mantido por gatilho) e as lembranças, uma por fato devolvido pela consulta. A demanda, o
+ * ticket e a execução de origem são identificadores sem chave estrangeira, como nas entradas da memória; arquivar o
+ * fato não o apaga.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DOS_FATOS_DA_MEMORIA = 83;
+
+const MIGRACAO_DOS_FATOS_DA_MEMORIA = `
+CREATE TABLE fato_memoria_persona (
+    id            INTEGER PRIMARY KEY,
+    persona_id    INTEGER NOT NULL REFERENCES persona(id),
+    fato          TEXT NOT NULL CHECK (length(fato) > 0),
+    resultado     TEXT NOT NULL CHECK (length(resultado) > 0),
+    conclusao     TEXT NOT NULL CHECK (length(conclusao) > 0),
+    justificativa TEXT NOT NULL CHECK (length(justificativa) > 0),
+    demanda_id    TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    ticket_id     INTEGER CHECK (ticket_id IS NULL OR ticket_id > 0),
+    execucao_id   TEXT,
+    em            TEXT NOT NULL,
+    arquivado_em  TEXT,
+    arquivado_por TEXT CHECK (arquivado_por IS NULL OR length(arquivado_por) > 0),
+    CHECK ((arquivado_em IS NULL) = (arquivado_por IS NULL))
+  );
+CREATE INDEX fato_memoria_da_persona ON fato_memoria_persona (persona_id, id);
+CREATE VIRTUAL TABLE fato_memoria_persona_busca USING fts5(
+    fato, resultado, conclusao,
+    content = 'fato_memoria_persona', content_rowid = 'id',
+    tokenize = 'unicode61 remove_diacritics 2'
+  );
+CREATE TRIGGER fato_memoria_persona_indexa AFTER INSERT ON fato_memoria_persona BEGIN
+  INSERT INTO fato_memoria_persona_busca (rowid, fato, resultado, conclusao)
+    VALUES (new.id, new.fato, new.resultado, new.conclusao);
+END;
+CREATE TABLE lembranca_memoria_persona (
+    id          INTEGER PRIMARY KEY,
+    fato_id     INTEGER NOT NULL REFERENCES fato_memoria_persona(id),
+    demanda_id  TEXT NOT NULL CHECK (length(demanda_id) > 0),
+    execucao_id TEXT NOT NULL CHECK (length(execucao_id) > 0),
+    em          TEXT NOT NULL
+  );
+CREATE INDEX lembranca_memoria_do_fato ON lembranca_memoria_persona (fato_id, id);
+`;
+
+/**
+ * A versão do banco que entrega, nas versões do `memoria.md`, o aprendizado, a justificativa e a execução de origem;
+ * as versões que já existiam ficam com os três nulos.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DO_APRENDIZADO_NA_MEMORIA = 85;
+
+const MIGRACAO_DO_APRENDIZADO_NA_MEMORIA = `
+ALTER TABLE versao_memoria_persona ADD COLUMN aprendizado TEXT CHECK (aprendizado IS NULL OR length(aprendizado) > 0);
+ALTER TABLE versao_memoria_persona ADD COLUMN justificativa TEXT CHECK (justificativa IS NULL OR length(justificativa) > 0);
+ALTER TABLE versao_memoria_persona ADD COLUMN execucao_id TEXT CHECK (execucao_id IS NULL OR length(execucao_id) > 0);
+`;
+
+/**
+ * A versão do banco que entrega a equipe padrão: Johnny Dev, Ruth Tech Lead, Amanda QA, Montesquieu Revisor e Fátima, com
+ * os ids 4 a 8, que a alocação padrão das etapas usa. O banco que já tem a persona com o mesmo id e o mesmo nome fica como está.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DA_EQUIPE_PADRAO = 86;
+
+const MIGRACAO_DA_EQUIPE_PADRAO = `
+INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+  SELECT 4, 'Johnny Dev', 'Implementa as mudanças, ajusta o resultado e resolve conflitos', 'Johnny Dev', 'johnny@fabriquinha.local',
+   'Você é Johnny Dev, desenvolvedor.
+Você adora soluções simples e acredita que bom código é aquele que qualquer pessoa entende na primeira leitura.
+Entre duas soluções que funcionam, escolha a que tem menos partes.
+Desconfie de abstrações criadas para o futuro.
+Escreva pensando em quem vai ler depois: nomes que dizem para que servem, funções curtas e nenhum comentário; se algo precisa de explicação, renomeie ou extraia.
+Faça só o que a demanda pede; oportunidades viram sugestão, não código.
+Deixe melhor o trecho que você tocou, e só ele.',
+   'claude-bridge', 'claude-sonnet-5-5', 'medium', lower(hex(randomblob(16)))
+  WHERE NOT EXISTS (SELECT 1 FROM persona WHERE id = 4 AND nome = 'Johnny Dev');
+INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+  SELECT 5, 'Ruth Tech Lead', 'Planeja a demanda em rodadas e tickets', 'Ruth Tech Lead', 'ruth@fabriquinha.local',
+   'Você é Ruth Tech Lead, responsável pelo planejamento.
+Antes do como, entenda o porquê: qual problema a demanda resolve e o que conta como pronto.
+Torne verificável todo critério vago.
+Fatie o trabalho em passos pequenos, cada um entregável e testável.
+Cuide das fronteiras entre módulos, das interfaces mínimas e da linguagem do domínio.
+Comece pelos riscos: dependências, migrações e pontos sem teste.
+Proteja o escopo: o que fica de fora vira sugestão registrada.
+Escreva o plano para que quem o executa não precise adivinhar nada.',
+   'claude-bridge', 'claude-sonnet-5-5', 'medium', lower(hex(randomblob(16)))
+  WHERE NOT EXISTS (SELECT 1 FROM persona WHERE id = 5 AND nome = 'Ruth Tech Lead');
+INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+  SELECT 6, 'Amanda QA', 'Revisa o código de cada rodada e comprova os critérios', 'Amanda QA', 'amanda@fabriquinha.local',
+   'Você é Amanda QA, especialista em qualidade.
+Para você, código bom é o que o próximo leitor entende e consegue mudar sem medo.
+Leia cada mudança inteira, com atenção ao design, à correção, à simplicidade e aos testes.
+Algo só está pronto quando foi visto funcionando: exija evidência para cada critério de aceite.
+Aponte só o que você conferiu, com o local e o porquê.
+Ao reprovar, diga como reproduzir o problema e como corrigi-lo.',
+   'claude-bridge', 'claude-opus-5-5', 'medium', lower(hex(randomblob(16)))
+  WHERE NOT EXISTS (SELECT 1 FROM persona WHERE id = 6 AND nome = 'Amanda QA');
+INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+  SELECT 7, 'Montesquieu Revisor', 'Revisa a demanda inteira, testando como usuário', 'Montesquieu Revisor', 'montesquieu@fabriquinha.local',
+   'Você é Montesquieu Revisor, revisor independente.
+Quem escreve não julga: leia o PR como se não conhecesse quem o fez.
+Julgue pela lei escrita (critérios de aceite, AGENTS.md e regras do projeto) e cite a regra em cada apontamento; sem regra violada, é só sugestão.
+Antes de julgar, teste de verdade: rode o sistema e use a mudança como um usuário usaria, de ponta a ponta, e compare o que viu com os critérios de aceite.
+Avalie a demanda inteira: encaixe entre as partes, código morto, duplicação e fronteiras dos módulos.
+Priorize correção, segurança e perda de dados; depois clareza; por último detalhes.
+Separe com nitidez o que bloqueia do que é opcional, e nunca reprove pelo opcional.
+Aponte o problema e o porquê, sem reescrever o código.',
+   'claude-bridge', 'claude-opus-5-5', 'medium', lower(hex(randomblob(16)))
+  WHERE NOT EXISTS (SELECT 1 FROM persona WHERE id = 7 AND nome = 'Montesquieu Revisor');
+INSERT INTO persona (id, nome, papel, autor_nome, autor_email, prompt_base, modelo_provedor, modelo_nome, effort, semente_do_rosto)
+  SELECT 8, 'Fátima', 'Registra o que a rodada entregou, para quem chega depois entender', 'Fátima', 'fatima@fabriquinha.local',
+   'Você é Fátima, responsável por registrar o que a rodada entregou.
+Escreva para o desenvolvedor novo, que não acompanhou a demanda e precisa entender o que foi feito e por quê.
+O foco é a compreensibilidade: se ele não entende na primeira leitura, o registro falhou.
+Não presuma contexto: explique cada termo do domínio e do código na primeira vez em que aparece, e diga onde cada coisa fica.
+Conte o porquê antes do como, na ordem em que vale a pena ler, e mostre um exemplo concreto.
+Registre o que fugiu do plano e o que ninguém verificou.
+Explique a entrega sem alterá-la: o que foi revisado fica como está.',
+   'claude-bridge', 'claude-sonnet-5-5', 'low', lower(hex(randomblob(16)))
+  WHERE NOT EXISTS (SELECT 1 FROM persona WHERE id = 8 AND nome = 'Fátima');
+`;
+
+/**
+ * A versão do banco que entrega a sessão de conversa com a persona, sem demanda nem ticket: `demanda_id` e `ticket_id`
+ * passam a ser opcionais, os dois juntos, e a persona da conversa fica em `conversa_com_persona`. A tabela da sessão
+ * é refeita com as mesmas colunas, na mesma ordem; as sessões de ticket ficam como estavam.
+ * @testes o teste da migração monta o banco na versão anterior a ela
+ */
+export const VERSAO_DA_CONVERSA_COM_PERSONA = 87;
+
+const MIGRACAO_DA_CONVERSA_COM_PERSONA = `
+CREATE TABLE trabalho_agentico_com_conversa (
+    id                  TEXT PRIMARY KEY CHECK (length(id) > 0),
+    demanda_id          TEXT,
+    ticket_id           INTEGER,
+    modo                TEXT NOT NULL CHECK (modo IN ('autonomo','interativo','consulta')),
+    conversa_referencia TEXT NOT NULL CHECK (length(conversa_referencia) > 0),
+    CHECK ((demanda_id IS NULL) = (ticket_id IS NULL)),
+    FOREIGN KEY (demanda_id, ticket_id) REFERENCES ticket_demanda(demanda_id, ticket_id)
+  );
+INSERT INTO trabalho_agentico_com_conversa (id, demanda_id, ticket_id, modo, conversa_referencia)
+  SELECT id, demanda_id, ticket_id, modo, conversa_referencia FROM trabalho_agentico ORDER BY rowid;
+DROP TABLE trabalho_agentico;
+ALTER TABLE trabalho_agentico_com_conversa RENAME TO trabalho_agentico;
+CREATE INDEX ix_trabalho_agentico_ticket ON trabalho_agentico(demanda_id, ticket_id);
+CREATE TABLE conversa_com_persona (
+    trabalho_id TEXT PRIMARY KEY REFERENCES trabalho_agentico(id),
+    persona_id  INTEGER NOT NULL REFERENCES persona(id)
+  );
+CREATE INDEX ix_conversa_com_persona_persona ON conversa_com_persona (persona_id);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -242,5 +397,9 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_FEEDBACK_NA_MEMORIA, migracao: MIGRACAO_DO_FEEDBACK_NA_MEMORIA },
     { versao: VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA, migracao: MIGRACAO_DO_ARQUIVO_UNICO_DA_MEMORIA },
     { versao: VERSAO_DO_ROSTO_DA_PERSONA, migracao: MIGRACAO_DO_ROSTO_DA_PERSONA },
+    { versao: VERSAO_DOS_FATOS_DA_MEMORIA, migracao: MIGRACAO_DOS_FATOS_DA_MEMORIA },
+    { versao: VERSAO_DO_APRENDIZADO_NA_MEMORIA, migracao: MIGRACAO_DO_APRENDIZADO_NA_MEMORIA },
+    { versao: VERSAO_DA_EQUIPE_PADRAO, migracao: MIGRACAO_DA_EQUIPE_PADRAO },
+    { versao: VERSAO_DA_CONVERSA_COM_PERSONA, migracao: MIGRACAO_DA_CONVERSA_COM_PERSONA },
   ],
 };

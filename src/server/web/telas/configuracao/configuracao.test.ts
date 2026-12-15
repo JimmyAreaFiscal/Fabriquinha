@@ -364,26 +364,23 @@ const AMBIENTE: EstadoDoAmbiente = {
     tipo: "container",
     memoria_maxima_mb: 1024,
     cpus: 1.5,
-    ociosidade_para_eliminar_min: 30,
-    conjunto: "variavel",
     capacidade_do_conjunto: 4,
-    minimo_do_conjunto: 1,
   },
   conjunto: [
     {
-      id: "a-livre",
+      id: "a-sujo",
       container_id: "c1",
       slot: 1,
       instalacao_do_harness: "/pi:1:1",
       imagem: "fabriquinha/loja:abc",
-      estado: "livre",
+      estado: "sujo",
       alocado_para: null,
       criado_em: "2026-11-09T10:00:00.000Z",
       liberado_em: "2026-11-09T11:30:00.000Z",
       medido: { cpus: 0, memoria_mb: 2.25 },
     },
     {
-      id: "a-sujo",
+      id: "a-sem-slot",
       container_id: "c2",
       slot: null,
       instalacao_do_harness: null,
@@ -408,31 +405,31 @@ const AMBIENTE: EstadoDoAmbiente = {
   ],
 };
 
-test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória medidas; Eliminar só ativo para livre e sujo", () => {
+test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória medidas; Eliminar só ativo para o sujo", () => {
   const html = ambiente(AMBIENTE, new Map());
   assert.match(html, /<h2>Ambiente<\/h2><form class="form" data-ambiente novalidate>/);
   assert.match(html, /<option value="host_local">Host local<\/option><option value="container" selected>Container</);
   assert.match(html, /name="memoria_maxima_mb" value="1024" min="512" step="1"> MB/);
   assert.match(html, /name="cpus" value="1.5" min="0.1" step="any"> CPUs/);
-  assert.match(html, /name="ociosidade_para_eliminar_min" value="30" min="5" step="1" data-so-no-variavel> min/);
-  assert.match(html, /<option value="fixo">Fixo<\/option><option value="variavel" selected>Variável<\/option>/);
+  assert.doesNotMatch(
+    html,
+    /name="conjunto"|minimo_do_conjunto|ociosidade_para_eliminar_min|Manter ao menos|Eliminar container livre|Fixo|Variável/,
+  );
   assert.match(
     html,
     /<label for="campo-capacidade_do_conjunto">Capacidade do conjunto<\/label><span class="com-unidade"><input type="number" id="campo-capacidade_do_conjunto" name="capacidade_do_conjunto" value="4" min="1" step="1" placeholder="sem limite"> containers/,
   );
-  assert.match(html, /name="minimo_do_conjunto" value="1" min="0" step="1" data-so-no-variavel> containers/);
-  assert.doesNotMatch(html, /data-so-no-variavel disabled/);
   assert.match(
     html,
     /<thead><tr><th>Id<\/th><th>Container<\/th><th>Imagem<\/th><th>Estado<\/th><th>Alocado para<\/th><th>Desde<\/th><th class="num">CPU<\/th><th class="num">Memória<\/th><th><\/th><\/tr><\/thead>/,
   );
   assert.match(
     html,
-    /<tr data-ambiente="a-livre"><td class="mono">a-livre<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono corta" title="fabriquinha\/loja:abc">fabriquinha\/loja:abc<\/td><td>livre<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-livre" aria-label="Eliminar o container a-livre">Eliminar<\/button>/,
+    /<tr data-ambiente="a-sujo"><td class="mono">a-sujo<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono corta" title="fabriquinha\/loja:abc">fabriquinha\/loja:abc<\/td><td>sujo<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-sujo" aria-label="Eliminar o container a-sujo">Eliminar<\/button>/,
   );
   assert.match(
     html,
-    /<tr data-ambiente="a-sujo"><td class="mono">a-sujo<\/td><td>—<\/td>.*<td>sujo<\/td><td>—<\/td><td>09\/11\/2026,? 07:00<\/td><td class="num">—<\/td><td class="num">—<\/td><td><button[^>]*>Eliminar</,
+    /<tr data-ambiente="a-sem-slot"><td class="mono">a-sem-slot<\/td><td>—<\/td>.*<td>sujo<\/td><td>—<\/td><td>09\/11\/2026,? 07:00<\/td><td class="num">—<\/td><td class="num">—<\/td><td><button[^>]*>Eliminar</,
   );
   assert.match(
     html,
@@ -441,16 +438,7 @@ test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória 
   assert.equal(html.match(/ disabled>/g)?.length, 1);
 });
 
-test("ambiente: o fixo desativa o mínimo e a ociosidade, e o variável sem capacidade fica sem limite", () => {
-  const fixo = ambiente({ ...AMBIENTE, configuracao: { ...AMBIENTE.configuracao, conjunto: "fixo" } }, new Map());
-  assert.match(fixo, /<option value="fixo" selected>Fixo<\/option>/);
-  assert.match(fixo, /name="minimo_do_conjunto" value="1" min="0" step="1" data-so-no-variavel disabled> containers/);
-  assert.match(
-    fixo,
-    /name="ociosidade_para_eliminar_min" value="30" min="5" step="1" data-so-no-variavel disabled> min/,
-  );
-  assert.equal(fixo.match(/data-so-no-variavel disabled/g)?.length, 2);
-
+test("ambiente: a capacidade vazia fica sem limite", () => {
   const semLimite = ambiente(
     { ...AMBIENTE, configuracao: { ...AMBIENTE.configuracao, capacidade_do_conjunto: null } },
     new Map(),

@@ -810,13 +810,13 @@ test("cadastrarProjetoDoFormulario confere, deduz a hospedagem do remoto, grava 
   assert.equal(salvo.hospedagem, "github");
   assert.equal(salvo.chave_sonarqube, "loja");
   assert.deepEqual(salvo.etapas, [
-    { etapa: "ajustar_resultado", persona_id: 1 },
-    { etapa: "encerrar_rodada", persona_id: 3 },
+    { etapa: "ajustar_resultado", persona_id: 4 },
+    { etapa: "encerrar_rodada", persona_id: 8 },
     { etapa: "implementar", persona_id: 3 },
     { etapa: "planejar", persona_id: 2, effort: "high" },
-    { etapa: "resolver_conflito", persona_id: 1 },
-    { etapa: "revisar_demanda", persona_id: 2 },
-    { etapa: "revisar_rodada", persona_id: 2, effort: "low" },
+    { etapa: "resolver_conflito", persona_id: 4 },
+    { etapa: "revisar_demanda", persona_id: 7 },
+    { etapa: "revisar_rodada", persona_id: 6, effort: "low" },
   ]);
   assert.deepEqual(
     linhasDasEtapas(banco),

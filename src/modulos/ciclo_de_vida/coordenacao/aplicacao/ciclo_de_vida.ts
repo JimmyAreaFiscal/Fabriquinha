@@ -8,6 +8,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
+  consolidarFatosDaMemoria,
   montarSessoesDeAgente,
   registrarEntradaDaMemoria,
   type RespostaAoDialogo,
@@ -43,6 +44,7 @@ import type { Origens } from "../../evidencias/publico.ts";
 import {
   abortarDemanda,
   concluirSessaoAjustes,
+  conversarComPersona,
   decidirGate,
   despachoDasEtapas,
   enviarDemanda,
@@ -173,6 +175,8 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   reabrir(ticket: RefTicket, instrucao: string): TicketDemanda;
   /** A mensagem do Auditor à sessão do ticket; `false` se o id não é de uma sessão da demanda. */
   mandar(sessao: string, texto: string, modo: ModoDaMensagem): boolean;
+  /** Abre a conversa do usuário com a persona, sem demanda nem ticket; persona que não existe é ErroDeInexistente. */
+  conversarComPersona(persona: number): ReturnType<typeof conversarComPersona>;
   /** Responde o diálogo aberto pelo agente; `false` se o id não é de uma sessão da demanda. */
   responder(sessao: string, dialogo: string, resposta: RespostaAoDialogo): boolean;
   /** Aborta a execução em andamento da sessão do ticket; `false` se o id não é de uma sessão da demanda. */
@@ -258,7 +262,8 @@ function cicloDeVidaMontado(
     emParada: () => emParada,
   };
   const despacho = despachoDasEtapas();
-  const previsao = montarPrevisaoDosGates(banco, relogio);
+  const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
+  const previsao = montarPrevisaoDosGates(banco, relogio, predecessorasPendentes);
   const registrarNoLog = erroDaBatida ?? noLog;
   let faxinaEmCurso: Promise<void> | undefined;
   const rodarFaxina = (): Promise<void> =>
@@ -268,7 +273,6 @@ function cicloDeVidaMontado(
       .finally(() => {
         faxinaEmCurso = undefined;
       }));
-  const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
   const agendador = ligarAgendadorDoDespacho(
     banco,
     () => cicloDoDespacho(modulos, configuracao(banco), despacho, predecessorasPendentes, relogio),
@@ -277,6 +281,9 @@ function cicloDeVidaMontado(
     erroDaBatida !== undefined,
     rodarFaxina,
     previsao.recalcular,
+    () => {
+      consolidarFatosDaMemoria(banco, relogio);
+    },
   );
   if (erroDaBatida) void rodarFaxina();
   const contexto = (): ContextoDemanda => ({ agora: relogio.agora() });
@@ -343,6 +350,7 @@ function cicloDeVidaMontado(
     reabrir: (ticket, instrucao) =>
       reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, AUDITOR, relogio),
     mandar: (sessao, texto, modo) => enviarDemanda(modulos, sessao, texto, modo, undefined, relogio),
+    conversarComPersona: (persona) => conversarComPersona(modulos, persona, relogio),
     responder: (sessao, dialogo, resposta) => responderDialogoDemanda(banco, sessao, dialogo, resposta),
     abortar: (sessao) => abortarDemanda(modulos, sessao),
     cancelar: (demanda, dependentes) =>
