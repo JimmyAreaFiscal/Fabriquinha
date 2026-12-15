@@ -31,6 +31,7 @@ process.env.TZ = "America/Sao_Paulo";
 
 const LOJA: ProjetoCadastrado = {
   nome: "loja",
+  harness: "pi",
   raiz_git: "/code/loja",
   branch_base: "main",
   hospedagem: "github",

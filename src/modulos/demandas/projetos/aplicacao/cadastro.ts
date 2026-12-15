@@ -79,10 +79,17 @@ export function editarProjeto(banco: DatabaseSync, entrada: unknown): Projeto {
  */
 export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto): Projeto {
   return escrever(banco, () => {
-    const { etapas, persona_auditor_automatico, effort_auditor_automatico, verificacoes, arquivos_de_dependencias } =
-      projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
+    const {
+      harness,
+      etapas,
+      persona_auditor_automatico,
+      effort_auditor_automatico,
+      verificacoes,
+      arquivos_de_dependencias,
+    } = projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
     const gravado = {
       ...configurado,
+      harness,
       etapas,
       persona_auditor_automatico,
       ...(effort_auditor_automatico && { effort_auditor_automatico }),

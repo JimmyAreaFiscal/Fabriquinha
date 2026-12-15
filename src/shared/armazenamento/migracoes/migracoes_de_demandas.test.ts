@@ -150,11 +150,28 @@ test("a migração 65 substitui modelo de etapa pela persona padrão e preserva 
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59 e a 65 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("a migração 82 põe o harness pi nos projetos gravados e recusa valor fora de pi e claude-code", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 81);
+  cadastrarProjetoLoja(banco);
+  const antes = linhasDeTodasAsTabelas(banco);
+
+  migrarBancoDaFabriquinha(banco, 82);
+
+  assert.equal(banco.prepare("SELECT harness FROM projeto WHERE nome = 'loja'").get()?.harness, "pi");
+  assert.deepEqual(linhasDeTodasAsTabelas(banco, ["harness"]), antes);
+  assert.throws(() => {
+    banco.exec("UPDATE projeto SET harness = 'codex'");
+  }, /CHECK/);
+  banco.close();
+});
+
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65 e a 82 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59, 65],
+    [51, 53, 58, 59, 65, 82],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;

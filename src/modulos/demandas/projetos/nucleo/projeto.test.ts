@@ -27,9 +27,16 @@ const erros = (entrada: unknown) =>
   Projeto.safeParse(entrada).error?.issues.map((ocorrencia) => `${ocorrencia.path.join(".")}: ${ocorrencia.message}`) ??
   [];
 
+test("harness vale pi por padrão, aceita claude-code e recusa outro valor", () => {
+  assert.equal(Projeto.parse(cadastro).harness, "pi");
+  assert.equal(Projeto.parse({ ...cadastro, harness: "claude-code" }).harness, "claude-code");
+  assert.equal(Projeto.safeParse({ ...cadastro, harness: "codex" }).error?.issues[0]?.path.join("."), "harness");
+});
+
 test("Projeto mínimo válido ganha personas padrão e verificações vazias", () => {
   assert.deepEqual(Projeto.parse(cadastro), {
     ...cadastro,
+    harness: "pi",
     etapas: [
       { etapa: "ajustar_resultado", persona_id: 1 },
       { etapa: "encerrar_rodada", persona_id: 3 },

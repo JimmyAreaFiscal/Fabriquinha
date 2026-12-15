@@ -124,6 +124,7 @@ const gravado = (repo: string) => ({
   raiz_git: repo,
   branch_base: "main",
   hospedagem: "github",
+  harness: "pi",
   chave_sonarqube: "loja",
   etapas: [
     { etapa: "ajustar_resultado", persona_id: 1 },

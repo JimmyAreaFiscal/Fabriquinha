@@ -249,6 +249,7 @@ test("CA-3: a sessão que não é de uma demanda não existe em nenhuma rota do 
 function configurarProjetoLoja(): void {
   montarDemandasDoBanco(servico.banco).configurarSdlc({
     nome: "loja",
+    harness: "pi",
     branch_base: "main",
     chave_sonarqube: "loja",
     persona_auditor_automatico: 1,

@@ -95,6 +95,7 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       ALTER TABLE configuracao_etapa_projeto_antiga RENAME TO configuracao_etapa_projeto;
       ALTER TABLE projeto DROP COLUMN persona_auditor_automatico;
       ALTER TABLE projeto DROP COLUMN effort_auditor_automatico;
+      ALTER TABLE projeto DROP COLUMN harness;
     `);
     const doProcesso = (coluna: string) =>
       `(SELECT p.${coluna} FROM processo_demanda p WHERE p.demanda_id = demanda.id)`;

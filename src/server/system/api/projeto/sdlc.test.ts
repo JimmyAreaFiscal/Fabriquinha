@@ -99,6 +99,7 @@ test("GET sem configuração devolve o Projeto do banco com verificações vazia
       chave_sonarqube: "chave",
       raiz_git: "/repo/loja",
       hospedagem: "github",
+      harness: "pi",
       etapas: [
         { etapa: "ajustar_resultado", persona_id: 1 },
         { etapa: "encerrar_rodada", persona_id: 3 },
@@ -138,6 +139,7 @@ test("POST mantém a alocação das personas e a preparação gravadas no cadast
   const esperado = {
     ...valida(),
     nome: "loja",
+    harness: "pi",
     etapas: montarDemandasDoBanco(banco).projeto("loja").etapas,
     persona_auditor_automatico: 3,
     effort_auditor_automatico: "high",
