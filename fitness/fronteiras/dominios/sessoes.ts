@@ -4,6 +4,8 @@ import type { RegrasDoDominio } from "../motor.ts";
 export const ARQUIVO_DO_CONDUTOR = "modulos/sessoes/execucao/aplicacao/motor_das_sessoes.ts";
 /** O adapter pi, que implementa `.lancar(` e `.perguntar(`. */
 export const ARQUIVO_DO_HARNESS = "modulos/sessoes/harness/infra/pi/harness_pi.ts";
+/** O adapter Claude Code, que também implementa `.lancar(` e `.perguntar(`. */
+export const ARQUIVO_DO_HARNESS_CLAUDE_CODE = "modulos/sessoes/harness/infra/claude/harness_claude_code.ts";
 
 export const REGRAS_DE_SESSOES: RegrasDoDominio = {
   dependeDe: ["ambiente", "repositorio"],
@@ -21,6 +23,6 @@ export const REGRAS_DE_SESSOES: RegrasDoDominio = {
   processoDoHost: {
     pastasLiberadas: [],
     importamChildProcess: [ARQUIVO_DO_HARNESS],
-    chamadoresDiretos: [ARQUIVO_DO_HARNESS],
+    chamadoresDiretos: [ARQUIVO_DO_HARNESS, ARQUIVO_DO_HARNESS_CLAUDE_CODE],
   },
 };
