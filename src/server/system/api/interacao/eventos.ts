@@ -1,4 +1,4 @@
-import { gravarEventoDeInteracao } from "../../../../modulos/interacao/publico.ts";
+import { registrarEventoDeInteracao } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { NovoEventoDeInteracao } from "../contrato/interacao.ts";
 import { ORIENTACAO_PROJETO_INEXISTENTE } from "../projeto/consulta_projeto.ts";
 import { type Rota, SemCorpoEmJson } from "../rotas.ts";
@@ -17,14 +17,14 @@ export const ROTAS_DA_INTERACAO: Rota[] = [
       const evento = NovoEventoDeInteracao.parse(corpo);
       const instante = relogio.agora();
       if (!("visita" in evento)) {
-        gravarEventoDeInteracao(banco, { ...evento, projeto: demandas.pedido(evento.demanda).projeto, instante });
+        registrarEventoDeInteracao(banco, { ...evento, projeto: demandas.pedido(evento.demanda).projeto, instante });
         return;
       }
       const projeto =
         evento.demanda !== undefined
           ? demandas.pedido(evento.demanda).projeto
           : evento.projeto && demandas.projeto(evento.projeto, ORIENTACAO_PROJETO_INEXISTENTE).nome;
-      gravarEventoDeInteracao(banco, { ...evento, projeto, instante });
+      registrarEventoDeInteracao(banco, { ...evento, projeto, instante });
     },
   },
 ];

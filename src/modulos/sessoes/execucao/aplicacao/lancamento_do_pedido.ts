@@ -14,7 +14,7 @@ import { motivo } from "../../../../shared/nucleo/primitivos.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
-import type { PerguntaDoAgente, RespostaAPergunta } from "../../chat/publico.ts";
+import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
 import type { LancamentoDoTicket } from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";

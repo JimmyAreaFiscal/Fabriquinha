@@ -17,7 +17,7 @@ import { iniciarServico, type Servico } from "../../montagem.ts";
 import { ConversaComPersonaAberta } from "../contrato/personas.ts";
 import { DadosDoChat, type DadosDoChatDaPersona, DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
-import { lerEventosDeInteracao } from "../../../../modulos/interacao/publico.ts";
+import { lerEventosDeInteracao } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,

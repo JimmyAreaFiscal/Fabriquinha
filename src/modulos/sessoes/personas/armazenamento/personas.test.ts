@@ -31,18 +31,23 @@ const nova = NovaPersona.parse({
   effort: "high",
 });
 
-test("a persona gravada volta igual, com o id novo, depois das três padrão", () => {
+test("a persona gravada volta igual, com o id novo, depois das personas padrão", () => {
   const banco = bancoEmMemoria();
   const gravada = inserirPersona(banco, nova, "semente-a");
-  assert.deepEqual(gravada, { ...nova, id: 4 });
-  assert.deepEqual(buscarPersona(banco, 4), gravada);
+  assert.deepEqual(gravada, { ...nova, id: 9 });
+  assert.deepEqual(buscarPersona(banco, 9), gravada);
   assert.deepEqual(
     listarPersonas(banco).map(({ id, nome }) => [id, nome]),
     [
       [1, "Desenvolvimento"],
       [2, "Revisão"],
       [3, "Encerramento"],
-      [4, "Auditoria"],
+      [4, "Johnny Dev"],
+      [5, "Ruth Tech Lead"],
+      [6, "Amanda QA"],
+      [7, "Montesquieu Revisor"],
+      [8, "Fátima"],
+      [9, "Auditoria"],
     ],
   );
   assert.equal(buscarPersona(banco, 99), undefined);

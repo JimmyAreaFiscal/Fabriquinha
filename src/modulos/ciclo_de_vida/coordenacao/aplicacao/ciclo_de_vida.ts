@@ -261,7 +261,8 @@ function cicloDeVidaMontado(
     emParada: () => emParada,
   };
   const despacho = despachoDasEtapas();
-  const previsao = montarPrevisaoDosGates(banco, relogio);
+  const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
+  const previsao = montarPrevisaoDosGates(banco, relogio, predecessorasPendentes);
   const registrarNoLog = erroDaBatida ?? noLog;
   let faxinaEmCurso: Promise<void> | undefined;
   const rodarFaxina = (): Promise<void> =>
@@ -271,7 +272,6 @@ function cicloDeVidaMontado(
       .finally(() => {
         faxinaEmCurso = undefined;
       }));
-  const predecessorasPendentes = (ids: readonly string[]) => montagem.demandas(banco).predecessorasPendentes(ids);
   const agendador = ligarAgendadorDoDespacho(
     banco,
     () => cicloDoDespacho(modulos, configuracao(banco), despacho, predecessorasPendentes, relogio),

@@ -13,7 +13,7 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
-import type { EventoDaSessao, Situacao } from "../../chat/publico.ts";
+import type { EventoDaSessao, Situacao } from "../../conversa/publico.ts";
 import type { Harness } from "../../harness/publico.ts";
 import { type ConversaDaSessao, conversaDaSessao } from "./conversa_da_sessao.ts";
 import { gravarUsoDeclarado, type UsoDeclarado } from "../../metricas_de_execucao/publico.ts";

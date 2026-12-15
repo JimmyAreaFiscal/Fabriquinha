@@ -1,5 +1,7 @@
-// A migração do slot sobre um banco com Ambientes antigos: a linha segue como estava, com o slot nulo, e o slot é único só
-// entre os que não foram eliminados.
+/**
+ * A migração do slot sobre um banco com Ambientes antigos: a linha segue como estava, com o slot nulo, e o slot é único só
+ * entre os que não foram eliminados.
+ */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -7,6 +9,7 @@ import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriq
 import {
   VERSAO_DA_INSTALACAO_DO_HARNESS,
   VERSAO_DA_INSTANCIA,
+  VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
 
@@ -46,16 +49,16 @@ test("o slot é único entre os Ambientes vivos: o do eliminado volta a servir, 
   const banco = new DatabaseSync(":memory:");
   migrarBancoDaFabriquinha(banco);
 
-  inserirAmbiente(banco, "b1", "livre", 1);
+  inserirAmbiente(banco, "b1", "sujo", 1);
   assert.throws(() => {
-    inserirAmbiente(banco, "b2", "livre", 1);
+    inserirAmbiente(banco, "b2", "sujo", 1);
   }, /UNIQUE/);
   banco.exec("UPDATE ambiente SET estado = 'eliminado' WHERE id = 'b1'");
-  inserirAmbiente(banco, "b3", "livre", 1);
-  inserirAmbiente(banco, "b4", "livre");
-  inserirAmbiente(banco, "b5", "livre");
+  inserirAmbiente(banco, "b3", "sujo", 1);
+  inserirAmbiente(banco, "b4", "sujo");
+  inserirAmbiente(banco, "b5", "sujo");
   assert.throws(() => {
-    inserirAmbiente(banco, "b6", "livre", 0);
+    inserirAmbiente(banco, "b6", "sujo", 0);
   }, /CHECK/);
   banco.close();
 });
@@ -82,7 +85,7 @@ test("a migração da instância dá ao banco um nome fab- com 4 hexadecimais, q
 test("a migração da instalação do harness não perde linha e deixa a coluna nula nos Ambientes que existem", () => {
   const banco = new DatabaseSync(":memory:");
   migrarBancoDaFabriquinha(banco, VERSAO_DA_INSTALACAO_DO_HARNESS - 1);
-  inserirAmbiente(banco, "c1", "livre");
+  inserirAmbiente(banco, "c1", "sujo");
   inserirAmbiente(banco, "c2", "alocado");
 
   migrarBancoDaFabriquinha(banco);
@@ -97,5 +100,56 @@ test("a migração da instalação do harness não perde linha e deixa a coluna 
       { id: "c2", instalacao_do_harness: null },
     ],
   );
+  banco.close();
+});
+
+test("a remoção do estado livre tira as três colunas do conjunto, guarda a capacidade e converte o livre em sujo sem perder a linha", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE - 1);
+  banco.exec(`UPDATE configuracao_ambiente SET tipo = 'container', conjunto = 'fixo', capacidade_do_conjunto = 4,
+    minimo_do_conjunto = 2, ociosidade_para_eliminar_min = 30`);
+  inserirAmbiente(banco, "d1", "livre", 1);
+  inserirAmbiente(banco, "d2", "alocado", 2);
+  inserirAmbiente(banco, "d3", "sujo");
+  inserirAmbiente(banco, "d4", "eliminado", 3);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT * FROM configuracao_ambiente")
+      .all()
+      .map((linha) => ({ ...linha })),
+    [{ id: 1, tipo: "container", memoria_maxima_mb: 2048, cpus: 2, capacidade_do_conjunto: 4 }],
+  );
+  assert.deepEqual(
+    banco
+      .prepare("SELECT id, estado, slot, alocado_para FROM ambiente ORDER BY id")
+      .all()
+      .map((linha) => ({ ...linha })),
+    [
+      { id: "d1", estado: "sujo", slot: 1, alocado_para: null },
+      { id: "d2", estado: "alocado", slot: 2, alocado_para: "d2-dono" },
+      { id: "d3", estado: "sujo", slot: null, alocado_para: null },
+      { id: "d4", estado: "eliminado", slot: 3, alocado_para: null },
+    ],
+  );
+  banco.close();
+});
+
+test("depois da remoção, o banco recusa o ambiente livre e mantém o índice do slot", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco);
+
+  assert.throws(() => {
+    inserirAmbiente(banco, "e1", "livre");
+  }, /CHECK/);
+  inserirAmbiente(banco, "e2", "sujo", 1);
+  assert.throws(() => {
+    inserirAmbiente(banco, "e3", "sujo", 1);
+  }, /UNIQUE/);
+  assert.throws(() => {
+    banco.exec("UPDATE ambiente SET estado = 'livre'");
+  }, /CHECK/);
   banco.close();
 });

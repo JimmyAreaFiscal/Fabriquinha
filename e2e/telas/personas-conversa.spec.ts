@@ -82,6 +82,67 @@ test("CA-7: Conversar com a persona apagada, com a página ainda aberta, mostra 
   expect(sessoesDeConversa(fabriquinha.raiz)).toEqual([]);
 });
 
+test.describe("Aprendizados da conversa na aba Aprendizados", () => {
+  const memoriaDaConversa = Array.from({ length: 40 }, (_, linha) => `linha ${String(linha + 1)} da memória`).join(
+    "\n",
+  );
+  test.use({
+    roteiroDoPi: [
+      {
+        escreve: { "memoria/memoria.md": memoriaDaConversa },
+        cli: [
+          [
+            "memoria",
+            "aprender",
+            "--aprendizado",
+            "ouvir o feedback antes de agir",
+            "--justificativa",
+            "o usuário pediu na conversa",
+            "--texto",
+            "memoria/memoria.md",
+          ],
+          [
+            "memoria",
+            "refletir",
+            "--fato",
+            "o usuário corrigiu o tom da resposta",
+            "--resultado",
+            "a resposta foi refeita",
+            "--conclusao",
+            "perguntar o tom antes de responder",
+            "--justificativa",
+            "evita retrabalho",
+          ],
+        ],
+      },
+    ],
+  });
+
+  test("CA-3, CA-4: o aprender e o refletir da conversa aparecem com a origem conversa e o id da sessão", async ({
+    pagina,
+    fabriquinha,
+  }) => {
+    await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
+    await pagina.getByRole("button", { name: "Conversar" }).click();
+    await expect(pagina).toHaveURL(/\/sessions\/[^/]+$/);
+    const sessao = decodeURIComponent(new URL(pagina.url()).pathname.slice("/sessions/".length));
+
+    await expect(async () => {
+      await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
+      await pagina.getByRole("tab", { name: "Aprendizados" }).click();
+      await expect(pagina.locator("li.aprendizado-da-persona")).toHaveCount(2, { timeout: 1000 });
+    }).toPass();
+
+    const itens = pagina.locator("li.aprendizado-da-persona");
+    await expect(itens).toHaveCount(2);
+    await expect(itens.getByRole("link", { name: `conversa ${sessao}` })).toHaveCount(2);
+    for (const ligacao of await itens.getByRole("link", { name: `conversa ${sessao}` }).all())
+      await expect(ligacao).toHaveAttribute("href", `/sessions/${encodeURIComponent(sessao)}`);
+    await expect(pagina.getByText("perguntar o tom antes de responder")).toBeVisible();
+    await expect(pagina.locator('a[href^="/demandas/"]')).toHaveCount(0);
+  });
+});
+
 test("CA-9: Encerrar a conversa no chat termina a execução e o token dela deixa de gravar na memória", async ({
   pagina,
   fabriquinha,

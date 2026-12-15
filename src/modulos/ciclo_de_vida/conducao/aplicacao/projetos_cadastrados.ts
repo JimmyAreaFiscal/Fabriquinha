@@ -2,7 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { buscarPersona, type Effort } from "../../../sessoes/publico.ts";
 import { ErroDeRegra, encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { ConfiguracaoAgente, EtapaTicket } from "../../etapas/publico.ts";
-import type { ProjetoAVerificar } from "../../verificacoes/publico.ts";
+import type { ProjetoAVerificar } from "./verificacoes/publico.ts";
 import type { ProjetoDoRepositorio } from "../../../repositorio/publico.ts";
 
 /** O que a Condução lê do projeto: o repositório, as verificações, a configuração de cada Etapa e os arquivos de dependências do Ambiente. */
