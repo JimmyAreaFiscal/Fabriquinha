@@ -2,18 +2,23 @@
  * O que a previsão lê dos outros subdomínios, sem SQL: os tickets concluídos como amostras de tempo de relógio por Etapa
  * e as demandas em andamento com o tamanho que cada uma planejou. Cada ticket entra na Etapa quando ficou pronto para
  * despachar: o maior entre a criação (só o backfill a grava) e a conclusão das dependências; sem nenhum dos dois, quando
- * a primeira Tentativa começou.
+ * a primeira Tentativa começou. A espera de cada gate humano é o tempo entre o fim da última Tentativa do ticket e a
+ * Decisão dele.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
-import { Endereco, EtapaTicket } from "../../etapas/publico.ts";
-import { type TamanhoDaDemanda, tamanhosDasDemandas, ticketsConcluidos } from "../../planejamento/publico.ts";
+import { Endereco, EtapaTicket, type NomeGate } from "../../etapas/publico.ts";
 import {
+  decisoesEmLote,
   lerTentativasDasDemandas,
   listarResumosDasDemandas,
   pedidosRecebidosEmLote,
   type ResumoDaDemanda,
+  type TamanhoDaDemanda,
+  tamanhosDasDemandas,
+  ticketsConcluidos,
 } from "../../processo/publico.ts";
+import { GATE_HUMANO_DA_ETAPA } from "../nucleo/caminho_ate_o_gate.ts";
 import type { AmostraDeEtapa, Tamanho } from "../nucleo/regressao_linear.ts";
 
 /** Uma demanda em andamento com o que ela planejou. */
@@ -84,4 +89,39 @@ export function lerDemandasEmAndamento(banco: DatabaseSync): DemandaEmAndamento[
     resumos.map(({ demanda }) => demanda.id),
   );
   return resumos.map((resumo) => ({ resumo, tamanho: tamanhoDaDemanda(tamanhos, resumo.demanda.id) }));
+}
+
+const mediaDe = (valores: readonly number[]): number =>
+  valores.reduce((total, valor) => total + valor, 0) / valores.length;
+
+/** A espera média, em milissegundos, de cada gate do Auditor que já decidiu algum ticket; o gate sem Decisão não tem. */
+export function lerEsperaMediaDosGates(banco: DatabaseSync): Map<NomeGate, number> {
+  const ticketsConcluidosDeGateHumano = ticketsConcluidos(banco).flatMap(({ demanda_id, ticket_id, etapa }) => {
+    const gate = GATE_HUMANO_DA_ETAPA.get(etapa);
+    return gate === undefined
+      ? []
+      : [{ demanda_id, ticket: Endereco.doTicket(demanda_id, ticket_id).toString(), gate }];
+  });
+  const gateDoTicket = new Map(ticketsConcluidosDeGateHumano.map(({ ticket, gate }) => [ticket, gate]));
+  const demandaIds = [...new Set(ticketsConcluidosDeGateHumano.map(({ demanda_id }) => demanda_id))];
+  const tentativasDoTicket = Map.groupBy(lerTentativasDasDemandas(banco, demandaIds), ({ ticket }) =>
+    ticket.toString(),
+  );
+  const esperas = decisoesEmLote(banco, { demandas: demandaIds }).flatMap(({ demanda_id, ticket_id, em }) => {
+    const ticket = Endereco.doTicket(demanda_id, ticket_id).toString();
+    const gate = gateDoTicket.get(ticket);
+    const decididaEmMs = Date.parse(em);
+    const fimsAnterioresMs = (tentativasDoTicket.get(ticket) ?? [])
+      .map(({ fim }) => Date.parse(fim ?? ""))
+      .filter((fimMs) => fimMs <= decididaEmMs);
+    return gate === undefined || fimsAnterioresMs.length === 0
+      ? []
+      : [{ gate, esperaMs: decididaEmMs - Math.max(...fimsAnterioresMs) }];
+  });
+  return new Map(
+    [...Map.groupBy(esperas, ({ gate }) => gate)].map(([gate, doGate]) => [
+      gate,
+      mediaDe(doGate.map(({ esperaMs }) => esperaMs)),
+    ]),
+  );
 }

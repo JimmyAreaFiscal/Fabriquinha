@@ -6,16 +6,16 @@ export const ARQUIVO_DO_CONDUTOR = "modulos/sessoes/execucao/aplicacao/motor_das
 export const ARQUIVO_DO_HARNESS = "modulos/sessoes/harness/infra/pi/harness_pi.ts";
 
 export const REGRAS_DE_SESSOES: RegrasDoDominio = {
-  dependeDe: ["ambiente"],
+  dependeDe: ["ambiente", "repositorio"],
   subdominios: {
     harness: ["modelos"],
     modelos: [],
     personas: ["modelos"],
     memoria: ["personas"],
-    historico: [],
-    execucao: ["harness", "historico", "chat", "metricas_de_execucao", "modelos"],
-    chat: ["harness"],
+    conversa: ["harness"],
+    execucao: ["harness", "conversa", "metricas_de_execucao", "modelos"],
     metricas_de_execucao: ["harness", "modelos"],
+    skills: [],
   },
   processoDoHost: {
     pastasLiberadas: [],

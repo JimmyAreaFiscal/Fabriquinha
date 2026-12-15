@@ -11,10 +11,10 @@ import {
   conferirPRDaRodada,
   registrarPRDaRodada,
   submeterEvidencia,
+  ticketAtualDaEtapa,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { ticketAtualDaEtapa } from "../../../planejamento/publico.ts";
 import { espacoDoTicket, type ProblemasDoPR, type ProjetoDoRepositorio } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
@@ -22,7 +22,7 @@ import { produtividadeDaRodada } from "../../../metricas_de_qualidade/publico.ts
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
-import { ConferenciaDoPR, linhasDeFalha, montarVerificacoesDaEtapa } from "../../../verificacoes/publico.ts";
+import { ConferenciaDoPR, linhasDeFalha, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, type SessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
@@ -121,7 +121,7 @@ const arquivoDoLogDoCheck = (nome: string): string => `ci-${nome.replaceAll(/[^\
  */
 async function baixarLogDoCheckFalho(
   repositorio: ModulosDoCiclo["repositorio"],
-  projeto: Pick<ProjetoDoRepositorio, "raiz_git" | "hospedagem">,
+  projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
   idDoPR: string,
   check: CheckFalho,
   log: string,

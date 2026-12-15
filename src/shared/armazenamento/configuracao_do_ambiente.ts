@@ -1,21 +1,19 @@
-// A Configuração do Ambiente, na linha única de `configuracao_ambiente`. Quem monta a gestão de Ambientes (o servidor) a lê
-// e a grava aqui e a entrega à montagem; o Ambiente não a lê do banco.
 import type { DatabaseSync } from "node:sqlite";
 import { ConfiguracaoDoAmbiente } from "../nucleo/configuracao_do_ambiente.ts";
 
+/**
+ * A Configuração do Ambiente, na linha única de `configuracao_ambiente`. Quem monta a gestão de Ambientes (o servidor) a lê
+ * e a grava aqui e a entrega à montagem; o Ambiente não a lê do banco.
+ */
 const COLUNAS = [
   "tipo",
   "memoria_maxima_mb",
   "cpus",
-  "ociosidade_para_eliminar_min",
-  "conjunto",
   "capacidade_do_conjunto",
-  "minimo_do_conjunto",
 ] as const satisfies readonly (keyof ConfiguracaoDoAmbiente)[];
 
 /** O Ambiente em que o trabalho roda, os limites de cada container e os do conjunto. Fora de `Configuracao`, que a web grava inteira. */
 export function configuracaoDoAmbiente(banco: DatabaseSync): ConfiguracaoDoAmbiente {
-  // O node:sqlite devolve objetos sem protótipo; a cópia dá um objeto comum.
   return ConfiguracaoDoAmbiente.parse({
     ...banco.prepare(`SELECT ${COLUNAS.join(", ")} FROM configuracao_ambiente`).get(),
   });
@@ -28,9 +26,11 @@ export function salvarConfiguracaoDoAmbiente(banco: DatabaseSync, a: Configuraca
     .run(...COLUNAS.map((coluna) => a[coluna]));
 }
 
-// A migração 54, do Ambiente (MELHORIAS §5.1 e §8): a Configuração do Ambiente ganha tabela própria, de linha única. Até a
-// versão 53 ela morava nas colunas `ambiente_*` da `configuracao`, que é do Despacho; a migração copia os valores, e as
-// colunas antigas ficam lá sem uso, com o que tinham: nada se apaga.
+/**
+ * A migração 54, do Ambiente (MELHORIAS §5.1 e §8): a Configuração do Ambiente ganha tabela própria, de linha única. Até a
+ * versão 53 ela morava nas colunas `ambiente_*` da `configuracao`, que é do Despacho; a migração copia os valores, e as
+ * colunas antigas ficam lá sem uso, com o que tinham: nada se apaga.
+ */
 const MIGRACAO_54_CONFIGURACAO_DO_AMBIENTE = `
 CREATE TABLE configuracao_ambiente (
     id                           INTEGER PRIMARY KEY CHECK (id = 1),
@@ -50,8 +50,10 @@ INSERT INTO configuracao_ambiente (id, tipo, memoria_maxima_mb, cpus, ociosidade
  */
 export const VERSAO_DO_CONJUNTO_FIXO_OU_VARIAVEL = 55;
 
-// A migração do conjunto fixo ou variável, do Ambiente (MELHORIAS §13, item 1): o conjunto ganha o tipo (fixo ou variável) e os limites. O padrão é
-// o que o conjunto já fazia: variável, sem capacidade e sem mínimo (cria sob demanda e elimina todo ocioso).
+/**
+ * A migração do conjunto fixo ou variável, do Ambiente (MELHORIAS §13, item 1): o conjunto ganha o tipo (fixo ou variável) e os limites. O padrão é
+ * o que o conjunto já fazia: variável, sem capacidade e sem mínimo (cria sob demanda e elimina todo ocioso).
+ */
 const MIGRACAO_DO_CONJUNTO_FIXO_OU_VARIAVEL = `
 ALTER TABLE configuracao_ambiente ADD COLUMN conjunto TEXT NOT NULL DEFAULT 'variavel' CHECK (conjunto IN ('fixo','variavel'));
 ALTER TABLE configuracao_ambiente ADD COLUMN capacidade_do_conjunto INTEGER CHECK (capacidade_do_conjunto IS NULL OR (typeof(capacidade_do_conjunto) = 'integer' AND capacidade_do_conjunto >= 1));

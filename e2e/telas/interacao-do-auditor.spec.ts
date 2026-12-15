@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
-import { gravarEventoDeInteracao } from "../../src/modulos/interacao/publico.ts";
+import { registrarEventoDeInteracao } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
 import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
@@ -38,7 +38,7 @@ const linhaDaTabela = (pagina: Page, tabela: string, inicio: RegExp) =>
 function gravarRespostasSemeadas(raiz: string, tipos: ("recomendada" | "outra")[]): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   for (const tipoDeResposta of tipos) {
-    gravarEventoDeInteracao(banco, {
+    registrarEventoDeInteracao(banco, {
       tipo: "resposta_a_pergunta",
       sessao: "sessao-semeada",
       etapa: "planejar",

@@ -1,6 +1,6 @@
 import { consultarMetricasDasDemandas, consultarMetricasDosMeses } from "./consulta_metricas.ts";
 import { FiltroDeMetricas, InteracaoDoAuditor, MetricasDasDemandas, MetricasDosMeses } from "../contrato/metricas.ts";
-import { consultarInteracaoDoAuditor } from "./interacao_do_auditor.ts";
+import { consultarInteracaoDoAuditor } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import type { Rota } from "../rotas.ts";
 

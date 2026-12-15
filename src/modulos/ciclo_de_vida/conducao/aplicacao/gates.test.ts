@@ -68,7 +68,12 @@ const casos: CasoDeEntradaReprovada[] = [
     nome: "gate_revisao_rodada",
     agregado: agregadoEmRevisao(),
     endereco: Endereco.daRodada("I-1", 1),
-    entrada: { resultado: "reprovado", motivo: "corrigir", correcoes: [] },
+    entrada: {
+      resultado: "reprovado",
+      motivo: "corrigir",
+      correcoes: [],
+      defeitos: [{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }],
+    },
     ator: (banco) => abrirTrabalhoDoAgente(banco, REF_RODADA),
   },
   {
@@ -96,7 +101,12 @@ test("CA-4: o gate de revisão da rodada grava o instante do Relogio injetado", 
     modulosDoCicloDeTeste(banco),
     "gate_revisao_rodada",
     Endereco.daRodada("I-1", 1),
-    { resultado: "reprovado", motivo: "corrigir", correcoes: [correcao] },
+    {
+      resultado: "reprovado",
+      motivo: "corrigir",
+      correcoes: [correcao],
+      defeitos: [{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }],
+    },
     abrirTrabalhoDoAgente(banco, REF_RODADA),
     relogioFixo(instante),
   );
@@ -236,7 +246,12 @@ test("CA-3: a reprovação da revisão da rodada deixa o motivo na persona que i
     modulosDoCicloDeTeste(banco),
     "gate_revisao_rodada",
     Endereco.daRodada("I-1", 1),
-    { resultado: "reprovado", motivo: "faltou o caso vazio", correcoes: [correcao] },
+    {
+      resultado: "reprovado",
+      motivo: "faltou o caso vazio",
+      correcoes: [correcao],
+      defeitos: [{ id: "D-1", descricao: "falha", caso_concreto: "src/a.ts:1 devolve vazio" }],
+    },
     revisor,
   );
 

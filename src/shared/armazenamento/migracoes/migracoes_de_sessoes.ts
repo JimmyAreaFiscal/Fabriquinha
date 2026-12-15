@@ -235,7 +235,7 @@ UPDATE persona SET semente_do_rosto = lower(hex(randomblob(16)));
  * fato não o apaga.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DOS_FATOS_DA_MEMORIA = 82;
+export const VERSAO_DOS_FATOS_DA_MEMORIA = 83;
 
 const MIGRACAO_DOS_FATOS_DA_MEMORIA = `
 CREATE TABLE fato_memoria_persona (
@@ -278,7 +278,7 @@ CREATE INDEX lembranca_memoria_do_fato ON lembranca_memoria_persona (fato_id, id
  * as versões que já existiam ficam com os três nulos.
  * @testes o teste da migração monta o banco na versão anterior a ela
  */
-export const VERSAO_DO_APRENDIZADO_NA_MEMORIA = 83;
+export const VERSAO_DO_APRENDIZADO_NA_MEMORIA = 85;
 
 const MIGRACAO_DO_APRENDIZADO_NA_MEMORIA = `
 ALTER TABLE versao_memoria_persona ADD COLUMN aprendizado TEXT CHECK (aprendizado IS NULL OR length(aprendizado) > 0);

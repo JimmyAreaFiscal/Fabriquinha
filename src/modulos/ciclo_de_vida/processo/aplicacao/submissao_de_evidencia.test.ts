@@ -113,6 +113,52 @@ test("a mesma submissão sem anexo, ou com anexo da classe errada, é recusada e
   assert.equal(carregarDemanda(banco, "I-1").evidencias.length, 1);
 });
 
+const emEncerramentoDaRodada = () =>
+  montarAgregadoDemanda("I-1", "em_execucao", {
+    rodadas: [montarRodada("I-1", 1, "encerrar_rodada")],
+    tickets: [
+      montarTicket("I-1", 3, "revisar_rodada", { rodada_id: 1, estado: "concluido" }),
+      montarTicket("I-1", 4, "encerrar_rodada", { rodada_id: 1, estado: "em_execucao" }),
+    ],
+    criterios_citados: [{ demanda_id: "I-1", rodada_id: 1, criterio_id: "CA-1" }],
+    evidencias: [
+      definicao,
+      {
+        demanda_id: "I-1",
+        ticket_id: 3,
+        tipo: "arquivos_alterados",
+        autor: EXTERNO,
+        em: INSTANTE_DO_CENARIO,
+        dados: { arquivos: [{ caminho: "metrica.ts", previsto: null }] },
+      },
+    ],
+  });
+
+test("mensagem_pr: os não previstos são conferidos contra a evidência do último ticket concluído da revisão", () => {
+  const { banco, origens } = cenario(emEncerramentoDaRodada());
+  const mensagemComNaoPrevistos = (caminhos: string[]): SubmissaoDeEvidencia => ({
+    tipo: "mensagem_pr",
+    dono: Endereco.doTicket("I-1", 4),
+    produtor: AGENTE,
+    dados: {
+      titulo: "Responder a busca pelo cache",
+      oQueMudou: "a busca lê do cache",
+      decisoesNaoObvias: [],
+      naoFeito: [],
+      naoPrevistos: caminhos.map((caminho) => ({ caminho, motivo: "mede o cache" })),
+      comoRevisar: ["comece por busca.ts"],
+      naoVerificado: [],
+    },
+    anexos: [],
+  });
+  const recusada = submeterEvidencia(banco, mensagemComNaoPrevistos([]), { origens });
+  assert.match(
+    recusada.resultado === "recusada" ? recusada.motivo : "",
+    /a última revisão concluída tem \[metrica\.ts\]/,
+  );
+  assert.equal(submeterEvidencia(banco, mensagemComNaoPrevistos(["metrica.ts"]), { origens }).resultado, "aceita");
+});
+
 test("a conferência da fronteira roda dentro da transação e, se lançar, nada é gravado", () => {
   const { banco, origens, arquivo } = cenario(emRevisaoDaRodada());
   const execucaoEncerrada = new ErroDeRegra("a execução já terminou", "peça outra");

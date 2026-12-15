@@ -662,6 +662,37 @@ test("a decisão da revisão integral mostra os defeitos e a conferência da rev
   assert.match(html, /<strong>D-2<\/strong> persiste: entrada vazia ainda passa/);
 });
 
+test("a decisão da revisão da rodada rotula o defeito sem critério como qualidade do código (CA-2)", () => {
+  const html = pagina(
+    dadosDaPagina({
+      tickets: [ticketDe("I-206.T1", "revisar_rodada")],
+      decisoes: [
+        {
+          ticket: "I-206.T1",
+          gate: "gate_revisao_rodada",
+          em: EM,
+          persona: null,
+          resultado: "reprovado",
+          motivo: "dois defeitos",
+          defeitos: [
+            { id: "D-1", descricao: "fila trava", caso_concreto: "src/a.ts:10 devolve 2", criterio: "CA-2" },
+            { id: "D-2", descricao: "sem validação", caso_concreto: "entrada vazia passa" },
+          ],
+          por: "agente",
+        },
+      ],
+    }),
+  );
+  assert.match(
+    html,
+    /<strong>D-1<\/strong> \(CA-2\): fila trava<div class="dm-caso-concreto">Caso concreto: src\/a\.ts:10 devolve 2/,
+  );
+  assert.match(
+    html,
+    /<strong>D-2<\/strong> \(qualidade do código\): sem validação<div class="dm-caso-concreto">Caso concreto: entrada vazia passa/,
+  );
+});
+
 test("o ticket em falha traz a instrução e Reabrir; o aberto elegível traz Executar agora (CA-17, CA-24 a CA-26)", () => {
   const com = (estado: "falhou" | "aberto" | "concluido", elegivel = true) =>
     pagina(
@@ -1161,18 +1192,42 @@ test("sem persona a página mostra — nos lugares da persona e carrega sem erro
 
 test("a página mostra o próximo gate com o restante e o horário, ou «sem previsão», ou nada sem previsão no contrato", () => {
   const chegaEm = "2026-10-28T16:40:00.000Z";
-  assert.match(
-    pagina(dadosDaPagina({ previsao: { gate: "gate_planejamento", restante_ms: 130 * 60_000, chega_em: chegaEm } })),
-    new RegExp(`Próximo gate: gate_planejamento em ~2 h 10 min · por volta de ${hora(chegaEm)}`),
+  const fimEm = "2026-10-28T18:40:00.000Z";
+  const comFim = pagina(
+    dadosDaPagina({
+      previsao: {
+        gate: "gate_planejamento",
+        restante_ms: 130 * 60_000,
+        chega_em: chegaEm,
+        fim: { restante_ms: 250 * 60_000, chega_em: fimEm },
+      },
+    }),
   );
+  assert.match(comFim, new RegExp(`Próximo gate: gate_planejamento em ~2 h 10 min · por volta de ${hora(chegaEm)}`));
   assert.match(
-    pagina(dadosDaPagina({ previsao: { gate: "gate_pr", restante_ms: 0, chega_em: chegaEm } })),
-    /Próximo gate: gate_pr em ~0 min/,
+    comFim,
+    new RegExp(`<p class="dm-previsao-fim">Encerramento: ~4 h 10 min · por volta de ${hora(fimEm)}</p>`),
+  );
+  const fimSemPrevisao = pagina(
+    dadosDaPagina({
+      previsao: {
+        gate: "gate_pr",
+        restante_ms: 0,
+        chega_em: chegaEm,
+        fim: { sem_previsao: "falta histórico" },
+      },
+    }),
+  );
+  assert.match(fimSemPrevisao, /Próximo gate: gate_pr em ~0 min/);
+  assert.match(
+    fimSemPrevisao,
+    /Encerramento: <strong>sem previsão<\/strong> <span class="muted">falta histórico<\/span>/,
   );
   assert.match(
     pagina(dadosDaPagina({ previsao: { sem_previsao: "ticket falho" } })),
     /Próximo gate: <strong>sem previsão<\/strong>/,
   );
+  assert.doesNotMatch(pagina(dadosDaPagina({ previsao: { sem_previsao: "ticket falho" } })), /Encerramento:/);
   assert.doesNotMatch(pagina(dadosDaPagina()), /Próximo gate/);
 });
 

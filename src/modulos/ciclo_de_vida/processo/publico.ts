@@ -135,3 +135,28 @@ export {
   lerTentativasDasDemandas,
   tentativasReprovadasEmLote,
 } from "./armazenamento/estado_do_processo.ts";
+export {
+  CorrecaoDoPlano,
+  correcaoDasRodadasNovas,
+  correcaoDosTicketsDaRodada,
+  lerPlanoGravado,
+  materializarVersaoDoPlano,
+  OrigemDaVersao,
+  Plano,
+  validarPlanoDaDemanda,
+} from "./nucleo/plano.ts";
+export { criarTicket, estaOcupado, ticketAtualDaEtapa } from "./nucleo/item_de_trabalho.ts";
+export {
+  apagarItensDasDemandas,
+  apagarItensQueSumiram,
+  carregarItensDoPlanejamento,
+  carregarResumoDosItensDoPlanejamento,
+  gravarItensNovosEMudados,
+  planosDasDemandas,
+  type ResumoDoTicket,
+  type TamanhoDaDemanda,
+  tamanhosDasDemandas,
+  ticketsConcluidos,
+  ticketsDasDemandas,
+  ticketsEmExecucaoDasEtapas,
+} from "./armazenamento/itens_do_planejamento.ts";
