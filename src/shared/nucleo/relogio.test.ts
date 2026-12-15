@@ -1,5 +1,5 @@
-// O relógio e a conta de calendário. O fuso é fixado antes de qualquer data, para o teste não depender da máquina.
-process.env.TZ = "America/Sao_Paulo"; // UTC−3, sem horário de verão desde 2019
+/** O relógio e a conta de calendário. O fuso é fixado antes de qualquer data, para o teste não depender da máquina. */
+process.env.TZ = "America/Sao_Paulo";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

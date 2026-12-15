@@ -32,6 +32,7 @@ export {
   ARQUIVO_DA_MEMORIA,
   type ArquivoAtualDaMemoria,
   apagarFeedbackPendente,
+  consolidarFatosDaMemoria,
   editarArquivoDaMemoria,
   editarFeedbackPendente,
   entregarMemoriaDaPersona,

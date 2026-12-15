@@ -2,7 +2,8 @@
  * O agendador do Despacho (F4 §4, passos 2 a 4): a batida do relógio de minuto em minuto, que relê a configuração do
  * serviço e, a cada `intervaloMin` batidas com o agendador ligado, roda um ciclo do Despacho e a faxina das demandas
  * terminais; a etapa despachada que termina antecipa a busca seguinte para a próxima batida. A cada dez minutos
- * recalcula a previsão dos gates. Só a montagem do serviço liga as batidas, e o `parar` as desliga; sem elas, a próxima
+ * recalcula a previsão dos gates. Toda batida, ligado ou pausado o despacho, aciona a consolidação da memória, e uma
+ * falha dela não impede o ciclo da batida. Só a montagem do serviço liga as batidas, e o `parar` as desliga; sem elas, a próxima
  * busca conta da montagem.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -33,6 +34,7 @@ export function ligarAgendadorDoDespacho(
   comBatida: boolean,
   rodarFaxina: () => Promise<void>,
   recalcularPrevisao: () => void,
+  consolidarMemoria: () => void,
 ): AgendadorDoDespacho {
   let minutos = 0;
   /** A última batida do relógio (ou a subida): a próxima busca conta a partir dela. */
@@ -44,8 +46,16 @@ export function ligarAgendadorDoDespacho(
    * minuto de espera pesar.
    */
   let etapaTerminou = false;
+  function consolidarAMemoria(): void {
+    try {
+      consolidarMemoria();
+    } catch (erro) {
+      registrarErro(erro);
+    }
+  }
   function baterORelogio(): void {
     batida = relogio.agora();
+    consolidarAMemoria();
     try {
       const c = configuracao(banco);
       if ((++minutos < c.intervaloMin && !etapaTerminou) || !c.agendadorAtivo) return;
