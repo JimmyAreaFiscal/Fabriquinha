@@ -75,11 +75,13 @@ export type {
   Dialogo,
   EventoDaSessao,
   Mensagem,
+  PassoDaConversa,
   PerguntaDoAgente,
   RespostaAPergunta,
   RespostaAutomatica,
   Situacao,
 } from "./conversa/publico.ts";
+export { passosDaConversa } from "./conversa/publico.ts";
 export {
   criarSkillDeConteudo,
   entregarSkillsDaExecucao,

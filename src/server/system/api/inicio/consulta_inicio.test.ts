@@ -349,7 +349,7 @@ test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e
       },
       {
         demanda: "I-303",
-        chegada: { gate: "gate_pr", restanteMs: 7_200_000, chegaEm: em(59) },
+        chegada: { gate: "gate_pr", restanteMs: 7_200_000, chegaEm: em(59), iniciaEm: em(30) },
         fim: { restanteMs: 3_000_000, chegaEm: em(58) },
       },
       { demanda: "I-304", semPrevisao: "o ticket falhou e espera o Auditor" },
@@ -390,6 +390,7 @@ test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e
           gate: "gate_pr",
           restante_ms: 7_200_000,
           chega_em: em(59),
+          inicia_em: em(30),
           fim: { restante_ms: 3_000_000, chega_em: em(58) },
         },
       },

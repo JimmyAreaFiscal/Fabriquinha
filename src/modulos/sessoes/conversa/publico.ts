@@ -11,5 +11,11 @@ export {
   type Situacao,
 } from "./nucleo/eventos_da_sessao.ts";
 export { OuvintesDasSessoes } from "./aplicacao/ouvintes_das_sessoes.ts";
-export { type Mensagem, perguntasRespondidasNaConversa, texto } from "./nucleo/conversa.ts";
+export {
+  type Mensagem,
+  type PassoDaConversa,
+  passosDaConversa,
+  perguntasRespondidasNaConversa,
+  texto,
+} from "./nucleo/conversa.ts";
 export { lerConversaDoArquivo } from "./infra/arquivo_da_conversa.ts";
