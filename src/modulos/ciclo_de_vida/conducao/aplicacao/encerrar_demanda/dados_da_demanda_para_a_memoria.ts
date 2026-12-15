@@ -1,8 +1,9 @@
 /**
  * O `demanda.md` que a persona lê ao refletir sobre a própria memória: os tickets em que atuou (título e estado final),
- * as tentativas deles com o motivo de cada reprovação, de gate e técnica, e a duração e os tokens de cada execução dela.
+ * as tentativas deles com o motivo de cada reprovação, de gate e técnica, e a duração, os tokens e a conversa de cada
+ * execução dela, com as chamadas de ferramenta sem a saída.
  */
-import type { Uso } from "../../../../sessoes/publico.ts";
+import { type PassoDaConversa, passosDaConversa, type Uso } from "../../../../sessoes/publico.ts";
 import { Endereco } from "../../../etapas/publico.ts";
 import type { AgregadoDemanda, Decisao, Tentativa, TicketDemanda } from "../../../processo/publico.ts";
 
@@ -17,6 +18,7 @@ interface FatosDaDemandaParaAPersona {
   agregado: AgregadoDemanda;
   execucoes: readonly ExecucaoDaDemanda[];
   usoPorExecucao: ReadonlyMap<string, Uso>;
+  conversaPorExecucao: ReadonlyMap<string, readonly unknown[]>;
 }
 
 const resultadoDaTentativa = ({ resultado }: Tentativa): string => {
@@ -36,8 +38,21 @@ function tokensDaExecucao(uso: Uso | undefined): string {
   return `${String(soma("tokens_entrada"))} de entrada e ${String(soma("tokens_saida"))} de saída`;
 }
 
+const linhaDoPasso = (passo: PassoDaConversa): string => {
+  if (passo.tipo === "chamada") return `Chamada ${passo.nome} ${passo.argumentos}: ${passo.resultado}`;
+  return `${passo.autor === "usuario" ? "Fabriquinha ou usuário" : "Agente"}: ${passo.texto}`;
+};
+
+function conversaDaExecucao(execucaoId: string, conversa: readonly unknown[] | undefined): string[] {
+  const passos = passosDaConversa(conversa ?? []);
+  return [
+    `#### Conversa da execução ${execucaoId}`,
+    ...(passos.length === 0 ? ["conversa indisponível"] : passos.map(linhaDoPasso)),
+  ];
+}
+
 function secaoDoTicket(ticket: TicketDemanda, fatos: FatosDaDemandaParaAPersona, personaId: number): string[] {
-  const { agregado, execucoes, usoPorExecucao } = fatos;
+  const { agregado, execucoes, usoPorExecucao, conversaPorExecucao } = fatos;
   const endereco = Endereco.doTicket(ticket.demanda_id, ticket.ticket_id).toString();
   const tentativas = agregado.tentativas.filter((t) => t.ticket.ticket_id === ticket.ticket_id);
   const reprovacoesDeGate = agregado.decisoes.filter(
@@ -58,6 +73,7 @@ function secaoDoTicket(ticket: TicketDemanda, fatos: FatosDaDemandaParaAPersona,
     ...execucoesDela.map(
       (e) => `- ${e.id}: ${String(Math.round(e.duracaoMs / 1000))} s, ${tokensDaExecucao(usoPorExecucao.get(e.id))}`,
     ),
+    ...execucoesDela.flatMap((e) => conversaDaExecucao(e.id, conversaPorExecucao.get(e.id))),
   ];
 }
 

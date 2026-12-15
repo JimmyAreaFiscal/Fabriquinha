@@ -29,7 +29,7 @@ const promptDoReprocessamento = (
   [
     persona.prompt_base,
     `A demanda ${demandaId} acaba de ser integrada. Reflita sobre o seu trabalho nela e atualize a sua memória. O \`memoria.md\` atual, inteiro:\n\n${memoriaMd}`,
-    `Na pasta ${pastaDaMemoria} estão o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração e tokens das suas execuções) estão em ${arquivoDaDemanda}.`,
+    `Na pasta ${pastaDaMemoria} estão o \`memoria.md\` e o \`pendentes.md\`, com as entradas que ainda não entraram na memória. Os dados da demanda sobre o seu trabalho (tickets, tentativas, motivos de reprovação, duração, tokens e conversa das suas execuções, com as chamadas de ferramenta) estão em ${arquivoDaDemanda}.`,
     "Avalie o que deu certo e o que deu errado, e o que melhorar com base no feedback do usuário e no consumo de tokens. Ignore as chamadas de ferramenta bem-sucedidas, para não sobrecarregar a memória.",
     "Use três comandos, todos de `fabriquinha memoria`:",
     '- `lembrar --situacao "<a situação em poucas palavras>"`: traz até 5 fatos parecidos que você já registrou, para não repetir o que já guardou.',
@@ -43,6 +43,22 @@ const promptDoReprocessamento = (
     "- Cada entrada `feedback` do `pendentes.md` é uma instrução do usuário sobre um artefato seu: estruture-a em um item, com regra, porquê e como aplicar.",
     "- Se nada mudou, não rode o `aprender`. Não mexa em nada fora da pasta; o `pendentes.md` não faz parte da memória.",
   ].join("\n\n");
+
+/**
+ * As entradas da conversa com `timestamp` dentro de `[inicio, fim]` da execução, o critério do Uso (`lerUsoDoPi`);
+ * a execução sem fim (duração 0) vai até o fim do arquivo. @testes recorte usado só pelo teste da montagem do demanda.md
+ */
+export function entradasDaJanelaDaExecucao(
+  entradas: readonly unknown[],
+  { inicio, duracaoMs }: { inicio: string; duracaoMs: number },
+): unknown[] {
+  const inicioMs = Date.parse(inicio);
+  const fimMs = duracaoMs === 0 ? Infinity : inicioMs + duracaoMs;
+  return entradas.filter((entrada) => {
+    const instante = Date.parse(String((entrada as { timestamp?: unknown } | null)?.timestamp));
+    return instante >= inicioMs && instante <= fimMs;
+  });
+}
 
 /** O pedido da execução autônoma da persona, no contexto do ticket do encerramento, sem worktree do projeto. */
 async function executarAPersonaSobreAMemoria(
@@ -61,13 +77,16 @@ async function executarAPersonaSobreAMemoria(
       "confira a entrega da memória",
     ).conteudo;
     const arquivoDaDemanda = join(dir, "demanda.md");
+    const metricas = sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} });
+    const conversaPorExecucao = new Map(
+      metricas.execucoes
+        .filter((e) => e.persona_id === persona.id && e.ticket_id !== ticketId)
+        .map((e) => [e.id, entradasDaJanelaDaExecucao(sessoes.conversa(e.sessao).entradas, e)]),
+    );
     writeFileSync(
       arquivoDaDemanda,
       montarDemandaParaAMemoria(
-        {
-          agregado: carregarDemanda(banco, ticket.demanda_id),
-          ...sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} }),
-        },
+        { agregado: carregarDemanda(banco, ticket.demanda_id), ...metricas, conversaPorExecucao },
         persona.id,
         ticketId,
       ),
