@@ -9,13 +9,14 @@ export const REGRAS_DE_SESSOES: RegrasDoDominio = {
   dependeDe: ["ambiente", "repositorio"],
   subdominios: {
     harness: ["modelos"],
+    tools: [],
     modelos: [],
     personas: ["modelos"],
-    memoria: ["personas"],
+    memoria: ["harness", "personas"],
     conversa: ["harness"],
-    execucao: ["harness", "conversa", "metricas_de_execucao", "modelos"],
+    execucao: ["harness", "conversa", "metricas_de_execucao", "modelos", "tools"],
     metricas_de_execucao: ["harness", "modelos"],
-    skills: [],
+    skills: ["harness"],
   },
   processoDoHost: {
     pastasLiberadas: [],
