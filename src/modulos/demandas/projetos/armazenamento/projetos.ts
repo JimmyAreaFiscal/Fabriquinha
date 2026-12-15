@@ -17,7 +17,7 @@ const listar = (banco: DatabaseSync, sql: string, nome: string): Linha[] => banc
 const semNulos = (l: Linha): Linha => Object.fromEntries(Object.entries(l).filter(([, v]) => v !== null));
 
 const COLUNAS_DO_PROJETO =
-  "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, arquivos_de_dependencias, persona_auditor_automatico, effort_auditor_automatico";
+  "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, harness, arquivos_de_dependencias, persona_auditor_automatico, effort_auditor_automatico";
 
 /** Monta o projeto da `linha` com as tabelas da sua configuração; quem chama garante o snapshot. */
 function montarProjeto(banco: DatabaseSync, linha: Linha): Projeto {
@@ -116,9 +116,9 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
   escrever(banco, () => {
     banco
       .prepare(
-        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (nome) DO UPDATE SET raiz_git = excluded.raiz_git, branch_base = excluded.branch_base,
-           hospedagem = excluded.hospedagem, chave_sonarqube = excluded.chave_sonarqube,
+           hospedagem = excluded.hospedagem, chave_sonarqube = excluded.chave_sonarqube, harness = excluded.harness,
            arquivos_de_dependencias = excluded.arquivos_de_dependencias,
            persona_auditor_automatico = excluded.persona_auditor_automatico,
            effort_auditor_automatico = excluded.effort_auditor_automatico`,
@@ -129,6 +129,7 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
         projeto.branch_base,
         projeto.hospedagem,
         projeto.chave_sonarqube,
+        projeto.harness,
         projeto.arquivos_de_dependencias ? JSON.stringify(projeto.arquivos_de_dependencias) : null,
         projeto.persona_auditor_automatico,
         projeto.effort_auditor_automatico ?? null,

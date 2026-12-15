@@ -103,6 +103,7 @@ async function cenario(gate: "demanda" | "planejamento" | "pr", recusa?: MotivoD
     .run(c.repo);
   montarDemandasDoBanco(banco).configurarSdlc({
     nome: "loja",
+    harness: "pi",
     branch_base: "integracao",
     chave_sonarqube: "k",
     persona_auditor_automatico: 1,

@@ -22,6 +22,7 @@ import {
 
 const FABRIQUINHA: Projeto = {
   nome: "fabriquinha",
+  harness: "pi",
   branch_base: "develop",
   chave_sonarqube: "fab",
   persona_auditor_automatico: 1,
@@ -49,6 +50,7 @@ test("doProjeto e paraProjeto: a conversão de ida e volta devolve o contrato se
   assert.deepEqual(estado.e2e[0]?.codigo_falha, "1");
   const {
     etapas: _,
+    harness: ______,
     persona_auditor_automatico: ____,
     effort_auditor_automatico: _____,
     verificacoes,

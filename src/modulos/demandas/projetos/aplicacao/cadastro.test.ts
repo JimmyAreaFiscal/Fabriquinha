@@ -170,6 +170,21 @@ test("gravarConfiguracaoSdlc grava as verificações e preserva etapas, prepara�
   banco.close();
 });
 
+test("gravarConfiguracaoSdlc preserva o harness do cadastro", () => {
+  const banco = novoBanco();
+  registrarProjeto(banco, { ...exemplo, harness: "claude-code" });
+  const configurado = Projeto.parse({
+    ...exemplo,
+    verificacoes: {
+      fitness: [{ nome: "fitness", comando: "npm run fitness", descricao: "Arquitetura" }],
+      linguagens: [{ caminho: ".", linguagem: "typescript", comando_teste: "npm test" }],
+    },
+  });
+  assert.equal(gravarConfiguracaoSdlc(banco, configurado).harness, "claude-code");
+  assert.equal(buscarProjeto(banco, exemplo.nome)?.harness, "claude-code");
+  banco.close();
+});
+
 test("gravarConfiguracaoSdlc recusa projeto inexistente com orientação para cadastrar antes", () => {
   const banco = novoBanco();
   assert.throws(

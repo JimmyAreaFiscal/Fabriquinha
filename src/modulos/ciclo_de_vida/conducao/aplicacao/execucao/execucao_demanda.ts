@@ -215,6 +215,7 @@ async function prepararOAgente(
       sessao: sessao.id,
       dir,
       repositorio: projeto.raiz_git,
+      harness: projeto.harness,
       modo: sessao.modo,
       skills: skillsEntregues.map(({ nome }) => nome),
       ticket: c.ticket,

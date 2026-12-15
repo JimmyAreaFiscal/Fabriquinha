@@ -140,6 +140,7 @@ const CAMPOS_DO_PROJETO = {
   branch_base: NomeDeBranch,
   hospedagem: Hospedagem,
   chave_sonarqube: Texto,
+  harness: z.enum(["pi", "claude-code"]).default("pi"),
   etapas: Etapas,
   persona_auditor_automatico: Id.default(PERSONA_DESENVOLVIMENTO),
   effort_auditor_automatico: Effort.optional(),

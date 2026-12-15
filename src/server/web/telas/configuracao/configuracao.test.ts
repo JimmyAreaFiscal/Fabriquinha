@@ -31,6 +31,7 @@ process.env.TZ = "America/Sao_Paulo";
 
 const LOJA: ProjetoCadastrado = {
   nome: "loja",
+  harness: "pi",
   raiz_git: "/code/loja",
   branch_base: "main",
   hospedagem: "github",
@@ -54,6 +55,7 @@ test("rascunhoDe mantém os campos editáveis e solta apenas a preparação e a 
     nome: "loja",
     raiz_git: "/code/loja",
     branch_base: "main",
+    harness: "pi",
     arquivos_de_dependencias: ["requirements.txt", "package.json"],
     hospedagem: "github",
     preparacao: ["npm run build"],
@@ -171,6 +173,21 @@ test("projeto salvo: nome só leitura, hospedagem, preparação e etapas; sem te
     /<span class="ajuda">Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.<\/span><button/,
   );
   assert.match(html, /<button type="submit" class="btn btn-primario">Salvar projeto<\/button>/);
+});
+
+test("harness: o seletor traz pi e Claude Code com o do projeto marcado, e o erro do campo ao lado (CA-4)", () => {
+  const opcoes = (harness: "pi" | "claude-code", erros = new Map<string, string[]>()) =>
+    formularioDeProjeto(rascunhoDe({ ...LOJA, harness }), { novo: false, erros });
+  assert.match(
+    opcoes("pi"),
+    /<label for="campo-harness">Harness<\/label><select id="campo-harness" name="harness"><option value="pi" selected>pi<\/option><option value="claude-code">Claude Code<\/option><\/select>/,
+  );
+  assert.match(opcoes("claude-code"), /<option value="claude-code" selected>Claude Code<\/option>/);
+  assert.match(
+    opcoes("pi", new Map([["harness", ["valor inválido"]]])),
+    /<select id="campo-harness" name="harness"[^>]*aria-invalid="true"[^>]*>.*valor inválido/,
+  );
+  assert.equal(NOVO.harness, "pi");
 });
 
 const PERSONAS = [

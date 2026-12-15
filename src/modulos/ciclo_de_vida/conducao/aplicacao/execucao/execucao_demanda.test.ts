@@ -13,12 +13,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { zstdCompressSync } from "node:zlib";
-import { basename, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
 import { comandoQueDormeSegundos, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
+import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import {
   abrirBancoTemporario,
   removerSkillsDeMetodoSemeadas,
@@ -135,10 +136,11 @@ interface Opcoes {
   semWorktree?: boolean;
   /** Comando de preparação da worktree (padrão: sair com código 0). */
   preparacao?: string;
+  harness?: "pi" | "claude-code";
 }
 
 /** Projeto `loja` configurado, demanda I-1 em execução (rodadas 1 e 2) e a worktree da demanda criada. */
-async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiComCodigo(0) }: Opcoes = {}) {
+async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiComCodigo(0), harness }: Opcoes = {}) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   removerSkillsDeMetodoSemeadas(banco);
@@ -149,6 +151,7 @@ async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiCom
     chave_sonarqube: "k",
     raiz_git: c.repo,
     hospedagem: "github",
+    ...(harness && { harness }),
     etapas,
     verificacoes: {
       preparacao: [preparacao],
@@ -328,6 +331,68 @@ test("CA-3: effort do ticket e modelo da etapa, gravados e passados ao pi", asyn
     [valorDe(argv, "--provider"), valorDe(argv, "--model"), valorDe(argv, "--thinking")],
     ["claude-bridge", "claude-sonnet-5-5", "high"],
   );
+});
+
+const CLAUDE_FALSO = `
+const readline = require("node:readline");
+const emitir = (registro) => console.log(JSON.stringify(registro));
+emitir({ type: "system", subtype: "init" });
+readline.createInterface({ input: process.stdin }).on("line", (linha) => {
+  if (JSON.parse(linha).type !== "user") return;
+  const message = { id: "m1", model: "claude-teste", content: [{ type: "text", text: "feito no claude" }], usage: { input_tokens: 3, output_tokens: 2 } };
+  emitir({ type: "assistant", message });
+  emitir({ type: "result", subtype: "success", is_error: false });
+}).on("close", () => process.exit(0));
+`;
+
+test("I-406 CA-1, CA-2: o projeto com harness claude-code roda o ticket no claude e a conversa fica na sessão; sem o campo, roda o pi", async () => {
+  const noClaude = await cenario({ harness: "claude-code" });
+  const pastaDoClaude = join(noClaude.c.dir, "claude-falso");
+  mkdirSync(pastaDoClaude, { recursive: true });
+  instalarProgramaFalsoEmNode(pastaDoClaude, "claude", CLAUDE_FALSO);
+  const pathAntes = process.env.PATH;
+  process.env.PATH = [pastaDoClaude, pathAntes].join(delimiter);
+  try {
+    const falha = await iniciarExecucaoDemanda(modulosDoCicloDeTeste(noClaude.banco), ref(1), {
+      montarPrompt: promptDaEtapa,
+      limiteMin: 1,
+    }).fim;
+    assert.equal(falha, undefined);
+    assert.deepEqual(noClaude.registro(), []);
+    const { execucoes, usos } = noClaude.sessoes(1);
+    assert.equal(execucoes[0]?.falha, false);
+    assert.equal(usos[0]?.modelo_nome, "claude-teste");
+    const [sessao] = montarSessoesDeAgente({ banco: noClaude.banco }).listar({ demandas: ["I-1"] });
+    const conversa = montarSessoesDeAgente({ banco: noClaude.banco }).conversa(sessao?.id ?? "");
+    assert.match(JSON.stringify(conversa.entradas), /feito no claude/);
+    const noPi = await cenario();
+    await iniciarExecucaoDemanda(modulosDoCicloDeTeste(noPi.banco), ref(1), {
+      montarPrompt: promptDaEtapa,
+      limiteMin: 1,
+    }).fim;
+    assert.equal(noPi.registro().length > 0, true);
+  } finally {
+    process.env.PATH = pathAntes;
+  }
+});
+
+test("I-406 CA-3: o projeto com harness claude-code, sem o claude no PATH, falha a execução com o motivo 'o claude não está no ambiente'", async () => {
+  const { banco, sessoes } = await cenario({ harness: "claude-code" });
+  const pathAntes = process.env.PATH;
+  process.env.PATH = (pathAntes ?? "")
+    .split(delimiter)
+    .filter((pasta) => !existsSync(join(pasta, "claude")))
+    .join(delimiter);
+  try {
+    const falha = await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+      montarPrompt: promptDaEtapa,
+      limiteMin: 1,
+    }).fim;
+    assert.equal(sessoes(1).execucoes[0]?.falha, true);
+    assert.match(falha?.motivo ?? "", /o claude não está no ambiente/);
+  } finally {
+    process.env.PATH = pathAntes;
+  }
 });
 
 test("CA-7: o argv do pi do implementar traz as ferramentas da etapa", async () => {

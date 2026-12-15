@@ -93,6 +93,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     branch_base: "main",
     hospedagem: "github",
     chave_sonarqube: "loja",
+    harness: "pi",
     link_produto: null,
     arquivos_de_dependencias: JSON.stringify(["requirements.txt", "package.json"]),
     persona_auditor_automatico: 1,

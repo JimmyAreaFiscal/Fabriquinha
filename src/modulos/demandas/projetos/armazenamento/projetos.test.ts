@@ -257,6 +257,18 @@ test("arquivos_de_dependencias é gravada, lida e removida ao regravar sem ela",
   });
 });
 
+test("harness é gravado, lido e regravado; sem ele, o projeto roda no pi", () => {
+  comBanco((banco) => {
+    const base = ProjetoConfigurado.parse(minima());
+    gravarProjeto(banco, base);
+    assert.equal(buscarProjeto(banco, "a")?.harness, "pi");
+    gravarProjeto(banco, { ...base, harness: "claude-code" });
+    assert.equal(buscarProjeto(banco, "a")?.harness, "claude-code");
+    gravarProjeto(banco, base);
+    assert.equal(buscarProjeto(banco, "a")?.harness, "pi");
+  });
+});
+
 test("mesmo nome de linguagem em caminhos distintos e leitura após reabrir", () => {
   comBanco((banco, raiz) => {
     gravarCompleta(banco);
