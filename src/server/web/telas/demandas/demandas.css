@@ -786,6 +786,18 @@
 .dm-papel::first-letter {
   text-transform: uppercase;
 }
+.dm-tempo-por-etapa li {
+  justify-content: space-between;
+}
+.dm-etapa-do-tempo {
+  flex: 1 1 auto;
+  color: var(--mudo);
+  overflow-wrap: normal;
+}
+.dm-duracao-da-etapa {
+  flex: none;
+  white-space: nowrap;
+}
 .dm-selos {
   display: flex;
   flex-wrap: wrap;
