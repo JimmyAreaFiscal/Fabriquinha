@@ -26,6 +26,7 @@ import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import type { anotar } from "../../../../../shared/infra/registro.ts";
 import { type OpcoesExecucaoDemanda, iniciarExecucaoDemanda } from "../execucao/execucao_demanda.ts";
 import { montarPromptDemanda } from "../prompt/prompt_demanda.ts";
+import { instrucoesDeSistemaDoTicket } from "../prompt/instrucoes_de_sistema.ts";
 import type { SecaoDoPrompt } from "../prompt/secoes_do_prompt.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
 import { execucoesDoTicket } from "../politica_dos_agentes/processo_do_ticket.ts";
@@ -126,6 +127,7 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
       modo: this.definicao.executor === "agente_interativo" ? "interativo" : "autonomo",
       ...this.retomadaDe(ticket),
       montarPrompt: (contexto) => this.montarPrompt(contexto),
+      instrucoesDeSistema: instrucoesDeSistemaDoTicket,
       espaco,
       fechar: (_banco, _ticket, { falha }) => this.fechar(ticket, falha),
     });

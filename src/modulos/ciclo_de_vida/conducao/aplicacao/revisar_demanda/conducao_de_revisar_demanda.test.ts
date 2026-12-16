@@ -91,7 +91,7 @@ test("o revisor que decide deixa o ticket concluído, sem falha", async () => {
         demanda_id: "I-1",
         tipo: "criterios_aceite",
         autor: ag.demanda.criada_por,
-        dados: { criterios: [{ id: "CA-2" }] },
+        dados: { criterios: [{ id: "CA-2", dado: "d", quando: "e", entao: "f" }] },
         em: "2026-01-01T00:00:00.000Z",
       },
     ] as never,

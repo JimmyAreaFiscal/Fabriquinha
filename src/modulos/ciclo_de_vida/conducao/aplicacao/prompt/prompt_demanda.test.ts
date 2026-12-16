@@ -102,7 +102,7 @@ test("as oito etapas montam com contexto da demanda, da rodada, do ticket e o mo
 test("o modo de trabalhar de cada etapa traz só Objetivo, Entregas, Quando parar e O que não fazer (I-384 CA-1)", () => {
   for (const etapa of NOVAS.filter((e) => e !== "encerrar_demanda")) {
     const prompt = montar(etapa);
-    const modo = prompt.slice(prompt.indexOf("## Modo de trabalhar"), prompt.indexOf("## Leitura e edição"));
+    const modo = prompt.slice(prompt.indexOf("## Modo de trabalhar")).split("\n## ", 1)[0] ?? "";
     const rotulos = [...modo.matchAll(/^\*\*([^*]+):\*\*/gm)].map((m) => m[1]);
     assert.deepEqual(rotulos, ["Objetivo", "Entregas", "Quando parar", "O que não fazer"], etapa);
     assert.doesNotMatch(modo, /Passos|O que reprova|Fica fora da revisão|modo incremental|commit-base/, etapa);
@@ -118,15 +118,12 @@ test("cada etapa com agente tem a sua skill de partida, com o nome da pasta e a 
   }
 });
 
-test("toda etapa pede leitura por faixa, edit em vez de heredoc e exploração delegada ao Explore", () => {
-  for (const etapa of NOVAS) assert.match(montar(etapa), /## Leitura e edição.*offset.*`edit`.*`Explore`/s, etapa);
-});
-
-test("toda etapa proíbe kill por padrão de nome e ensina a encerrar pelo PID", () => {
+test("CA-4, CA-5: o prompt de nenhuma etapa traz as instruções que vão no prompt de sistema", () => {
+  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
   for (const etapa of NOVAS)
-    assert.match(
-      montar(etapa),
-      /## Encerrar processos.*`pkill`, `killall`, `pgrep -f`.*`kill <PID>`.*`timeout`/s,
+    assert.doesNotMatch(
+      promptDaEtapa({ ...base, ticket: ticket(etapa), persona }),
+      /## (Leitura e edição|Encerrar processos|Lembrar de experiências anteriores)/,
       etapa,
     );
 });
@@ -221,10 +218,36 @@ test("I-280 CA-5: planejar explica os três níveis de arquivos previstos, a inc
 test("CA-3, CA-4: critério que nenhuma rodada cita aparece na revisão da demanda e não na da rodada", () => {
   const soCA1 = { ...ag, criterios_citados: [{ demanda_id: "I-206", rodada_id: 2, criterio_id: "CA-1" }] };
   const prompt = (etapa: string) => promptDaEtapa({ ...base, ag: soCA1, ticket: ticket(etapa) });
-  const demanda = prompt("revisar_demanda");
-  assert.match(demanda, /## Critérios de aceite da demanda\n[\s\S]*\*\*CA-2\*\*/);
-  const citados = prompt("revisar_rodada").split("Critérios citados:")[1] ?? "";
-  assert.ok(citados.includes("**CA-1**") && !citados.includes("**CA-2**"));
+  const demanda = promptDaEtapa({ ...base, ag: soCA1, ticket: ticket("revisar_demanda", { rodada_id: undefined }) });
+  assert.match(demanda, /## Critérios\n[\s\S]*\*\*CA-1\*\*[\s\S]*\*\*CA-2\*\*/);
+  const rodada = prompt("revisar_rodada");
+  assert.ok(rodada.includes("**CA-1**") && !rodada.includes("**CA-2**"));
+});
+
+const ocorrencias = (texto: string, trecho: string): number => texto.split(trecho).length - 1;
+
+test("CA-1: o ticket da rodada recebe só os critérios que ela cita, cada um uma vez", () => {
+  const prompt = montar("implementar");
+  assert.equal(ocorrencias(prompt, "dado d, quando e, então f."), 1);
+  assert.doesNotMatch(prompt, /dado a, quando b|Critérios citados|Critérios de aceite da demanda/);
+});
+
+test("CA-2: o ticket sem rodada recebe todos os critérios, cada um uma vez", () => {
+  for (const etapa of ["planejar", "revisar_demanda"]) {
+    const prompt = montar(etapa, { rodada_id: undefined });
+    assert.equal(ocorrencias(prompt, "dado a, quando b, então c."), 1, etapa);
+    assert.equal(ocorrencias(prompt, "dado d, quando e, então f."), 1, etapa);
+  }
+});
+
+test("CA-9: o critério cujo então termina em ponto não ganha outro", () => {
+  const comPonto = {
+    ...ag,
+    evidencias: [{ ...ag.evidencias[0], dados: { criterios: [{ id: "CA-2", dado: "d", quando: "e", entao: "f." }] } }],
+  } as unknown as AgregadoDemanda;
+  const prompt = promptDaEtapa({ ...base, ag: comPonto, ticket: ticket("implementar") });
+  assert.match(prompt, /então f\.\n/);
+  assert.doesNotMatch(prompt, /\.\./);
 });
 
 test("planejar é autônomo, não pergunta ao Auditor e manda registrar as decisões no plano (CA-3)", () => {
@@ -276,7 +299,7 @@ test("seção de evidências e skills vêm do catálogo", () => {
   assert.ok(p.includes("`explicacao_fitness`") && p.includes("A Fabriquinha produz"));
   assert.ok(montar("encerrar_rodada").includes("`video_demonstracao` (opcional)"));
   const vazia = montar("ajustar_resultado");
-  assert.ok(vazia.includes("não tem evidência do agente") && vazia.includes("não produz evidência"));
+  assert.doesNotMatch(vazia, /## Evidências/);
   assert.match(vazia, /tickets corretivos da rodada I-206\.R2[^]*antes de concluir/);
   assert.ok(!vazia.includes("descartadas"));
 });
@@ -698,11 +721,12 @@ const montarComPlanoEDesenho = (etapa: string, campos: Partial<TicketDemanda> = 
 test("o implementar traz o plano da rodada com os outros tickets sem descrição, e a do próprio ticket fica na seção Ticket (I-375 CA-1, CA-2)", () => {
   const prompt = montarComPlanoEDesenho("implementar");
   assert.match(prompt, /## Plano da rodada\n\n### I-206\.R2, Índice/);
-  assert.match(prompt, /Critérios citados: CA-2/);
-  assert.match(prompt, /- `src\/a\.ts`/);
+  assert.doesNotMatch(prompt, /Critérios citados/);
   assert.match(prompt, /- I-206\.R1, Base/);
-  assert.match(prompt, /- I-206\.T2, Índice\n {2}- Caminhos: \(nenhum\)\n {2}- Dependências: \(nenhuma\)/);
-  assert.match(prompt, /- I-206\.T3, Fazer\n {2}- Caminhos: `src\/a\.ts`\n {2}- Dependências: I-206\.T1/);
+  assert.match(prompt, /- I-206\.T2, Índice\n {2}- Dependências: \(nenhuma\)/);
+  assert.match(prompt, /- I-206\.T3, Fazer\n {2}- Dependências: I-206\.T1/);
+  assert.equal(ocorrencias(prompt, "Caminhos:"), 1);
+  assert.equal(ocorrencias(prompt, "`src/a.ts`"), 1);
   assert.doesNotMatch(prompt, /DESCRICAO-LONGA/);
   assert.match(prompt, /## Ticket\n\nI-206\.T3, Fazer \(etapa implementar\)\n\nDetalhe\./);
   assert.doesNotMatch(prompt, /## Plano da demanda/);
@@ -782,14 +806,6 @@ test("CA-9: a seção Sua memória vem depois de Quem você é e traz o memoria.
   const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona, memoria });
   assert.ok(prompt.includes(`Seja direto.\n\n## Sua memória\n\n${memoria}\n\n# Contexto`));
   assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar"), persona }), /Sua memória/);
-});
-
-test("CA-10: a persona recebe a seção do lembrar e nenhuma citação do registrar; sem persona, a seção não existe", () => {
-  const persona = { nome: "Desenvolvimento", papel: "Implementa", prompt_base: "Seja direto." };
-  const prompt = promptDaEtapa({ ...base, ticket: ticket("implementar"), persona });
-  assert.match(prompt, /## Lembrar de experiências anteriores\n\n.*fabriquinha memoria lembrar --situacao/);
-  assert.doesNotMatch(prompt, /memoria registrar|Aprendizado/);
-  assert.doesNotMatch(promptDaEtapa({ ...base, ticket: ticket("implementar") }), /memoria lembrar/);
 });
 
 const skillDaEquipe = (nome: string) =>

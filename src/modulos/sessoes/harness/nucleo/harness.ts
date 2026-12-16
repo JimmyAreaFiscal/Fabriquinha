@@ -28,6 +28,8 @@ export interface LancamentoDoTicket extends EntregaDaSessao {
   modelo: Modelo | undefined;
   effort?: Effort;
   modo: ModoTrabalho;
+  /** O texto que o agente recebe no prompt de sistema, além do prompt do ticket. */
+  instrucoesDeSistema?: string;
   /** A raiz git do projeto, de onde vem a confiança herdada do Auditor. */
   repositorio: string;
   /** O harness do projeto que roda o agente; ausente, o pi. */

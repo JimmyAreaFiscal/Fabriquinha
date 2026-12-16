@@ -48,6 +48,7 @@ import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import { copiarLogsDaDevolucaoParaExecucao } from "../implementar/logs_da_devolucao.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import { instrucoesDeSistemaDoTicket } from "../prompt/instrucoes_de_sistema.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
@@ -72,7 +73,12 @@ export type OpcoesExecucaoDemanda = OpcoesComunsDaExecucao &
         mensagem: string;
         montarPrompt?: undefined;
       }
-    | { mensagem?: undefined; montarPrompt: (contexto: ContextoDoPrompt) => string }
+    | {
+        mensagem?: undefined;
+        montarPrompt: (contexto: ContextoDoPrompt) => string;
+        /** O que vai no prompt de sistema do agente, do mesmo contexto do prompt. */
+        instrucoesDeSistema?: (contexto: ContextoDoPrompt) => string;
+      }
   );
 
 interface Conducao extends ModulosDoCiclo {
@@ -146,6 +152,17 @@ function commitsDosTickets({ repositorio, ag }: Conducao): ContextoDoPrompt["com
   return new Map(commits.map((commit) => [commit.ticket_id, commit.sha] as const));
 }
 
+/** A mensagem do Auditor é o prompt, sem remontar o prompt da Etapa; as instruções de sistema vão nos dois casos, do mesmo contexto. */
+function promptEInstrucoesDeSistema(
+  opcoes: OpcoesExecucaoDemanda,
+  montarContexto: () => ContextoDoPrompt,
+): { prompt: string; instrucoesDeSistema?: string } {
+  const contexto = montarContexto();
+  if (opcoes.mensagem !== undefined)
+    return { prompt: opcoes.mensagem, instrucoesDeSistema: instrucoesDeSistemaDoTicket(contexto) };
+  return { prompt: opcoes.montarPrompt(contexto), instrucoesDeSistema: opcoes.instrucoesDeSistema?.(contexto) };
+}
+
 /** O Espaço, o prompt e o lançamento do agente do ticket, na execução que Sessões abriu. */
 async function prepararOAgente(
   c: Conducao,
@@ -186,31 +203,30 @@ async function prepararOAgente(
       ? undefined
       : entregarMemoriaDaPersona(c.banco, personaDaExecucao.id, dir).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA)
           ?.conteudo;
-  const prompt =
-    opcoes.mensagem ??
-    opcoes.montarPrompt({
-      ...(personaDaExecucao && { persona: personaDaExecucao }),
-      ...(conteudoDaMemoria !== undefined && { memoria: conteudoDaMemoria }),
-      ag,
-      ticket: c.ticket,
-      projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
-      worktree: caminhoNoAmbiente(worktree),
-      saida: caminhoNoAmbiente(join(dir, "saida")),
-      skills: skillsEntregues.map(({ nome, descricao }) => ({ nome, descricao })),
-      retomada: opcoes.retomada,
-      logsDaDevolucao: logsCopiadosParaAExecucao.map(caminhoNoAmbiente),
-      ...(oAgenteDecideOGate(c.ticket.etapa) &&
-        CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
-          perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
-        }),
-      commitsDosTickets: commitsDosTickets(c),
-      anexos: anexos.map((a) => ({
-        ...a,
-        caminho: anexosAusentes.has(a.sha256) ? null : caminhoNoAmbiente(join(pastaDosAnexos, a.sha256)),
-      })),
-    });
+  const { prompt, instrucoesDeSistema } = promptEInstrucoesDeSistema(opcoes, () => ({
+    ...(personaDaExecucao && { persona: personaDaExecucao }),
+    ...(conteudoDaMemoria !== undefined && { memoria: conteudoDaMemoria }),
+    ag,
+    ticket: c.ticket,
+    projeto: { nome: projeto.nome, branch_base: projeto.branch_base },
+    worktree: caminhoNoAmbiente(worktree),
+    saida: caminhoNoAmbiente(join(dir, "saida")),
+    skills: skillsEntregues.map(({ nome, descricao }) => ({ nome, descricao })),
+    retomada: opcoes.retomada,
+    logsDaDevolucao: logsCopiadosParaAExecucao.map(caminhoNoAmbiente),
+    ...(oAgenteDecideOGate(c.ticket.etapa) &&
+      CATALOGO_DE_ETAPAS[c.ticket.etapa].escopo === "rodada" && {
+        perguntasDasRevisoesAnteriores: perguntasDosTicketsReprovadosDaRodada(c),
+      }),
+    commitsDosTickets: commitsDosTickets(c),
+    anexos: anexos.map((a) => ({
+      ...a,
+      caminho: anexosAusentes.has(a.sha256) ? null : caminhoNoAmbiente(join(pastaDosAnexos, a.sha256)),
+    })),
+  }));
   return {
     lancamento: lancamentoDoTicket({
+      instrucoesDeSistema,
       raiz,
       sessao: sessao.id,
       dir,

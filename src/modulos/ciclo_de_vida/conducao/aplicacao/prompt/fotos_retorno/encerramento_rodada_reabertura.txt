@@ -22,17 +22,13 @@ I-206, Demanda (funcionalidade)
 
 d
 
-## Critérios de aceite da demanda
+## Critérios
 
 (vazio)
 
 ## Rodada
 
 I-206.R2, r2 (estado encerrar_rodada)
-
-Critérios citados:
-
-(nenhum)
 
 ## Ticket
 
@@ -74,24 +70,6 @@ A Fabriquinha monta o PR com a sua mensagem, faz o push e o publica depois de vo
 **Quando parar:** quando as evidências estiverem aceitas; termine a sua resposta.
 
 **O que não fazer:** não crie nem altere PR, não faça commit nem push, não mude o código (as alterações da worktree são descartadas) e não mexa em nada fora do ticket I-206.T8. Refira-se a tickets e rodadas só pelos endereços públicos.
-
-## Leitura e edição
-
-Tudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.
-
-- Localize com `grep -n` antes de abrir um arquivo e abra só a faixa que interessa, com `read` e `offset`/`limit`.
-- Não despeje arquivos inteiros, nem vários de uma vez, com `cat`, `sed -n` ou `head`.
-- Altere arquivos com `edit` e crie com `write`; não use heredoc, `python` ou `sed -i` para editar código.
-- Para explorar várias partes do código, delegue ao subagente `Explore` e traga só a conclusão.
-
-## Encerrar processos
-
-Nunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.
-Para encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.
-
-## Lembrar de experiências anteriores
-
-Antes de decidir como agir numa situação nova, consulte o que você já viveu com `fabriquinha memoria lembrar --situacao "<a situação em poucas palavras>"`. A saída traz até 5 fatos parecidos, cada um com id, fato, resultado e conclusão; lista vazia quer dizer que não há experiência parecida.
 
 ## Evidências
 

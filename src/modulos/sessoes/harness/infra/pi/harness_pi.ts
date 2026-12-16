@@ -11,6 +11,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -168,6 +169,9 @@ function trocarImagensPorReferencias(
   );
 }
 
+/** O texto de sistema vai por arquivo: o `pi.cmd` do Windows não aceita argumento com quebra de linha. */
+export const arquivoDeInstrucoesDeSistemaDoLancamento = (dir: string): string => join(dir, "instrucoes_de_sistema.md");
+
 /** Como a consulta roda o pi: `executar` do host; os testes trocam. */
 type RodarComando = typeof executar;
 
@@ -177,6 +181,7 @@ interface LinhaDeComandoDoTicket extends Pick<
   "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas"
 > {
   skills: readonly string[];
+  arquivoDeInstrucoesDeSistema?: string;
   confianca: boolean | undefined;
 }
 
@@ -210,6 +215,7 @@ export class HarnessPi implements Harness {
       l.sessao,
       ...(l.modelo ? ["--provider", l.modelo.provedor, "--model", l.modelo.nome] : []),
       ...(l.effort ? ["--thinking", l.effort] : []),
+      ...(l.arquivoDeInstrucoesDeSistema ? ["--append-system-prompt", l.arquivoDeInstrucoesDeSistema] : []),
       "--no-skills",
       ...l.skills.flatMap((caminho) => ["--skill", caminho]),
       "--tools",
@@ -231,6 +237,9 @@ export class HarnessPi implements Harness {
     return this.argumentos({
       ...lancamento,
       skills: lancamento.skills.map((nome) => ambiente.caminhoNoAmbiente(pastaDaSkillEntregue(lancamento.dir, nome))),
+      arquivoDeInstrucoesDeSistema: lancamento.instrucoesDeSistema
+        ? ambiente.caminhoNoAmbiente(arquivoDeInstrucoesDeSistemaDoLancamento(lancamento.dir))
+        : undefined,
       confianca: confianca(lancamento.repositorio),
     });
   }
@@ -272,6 +281,8 @@ export class HarnessPi implements Harness {
     { cwd, log, variaveisDoServico }: { cwd: string; log: string; variaveisDoServico?: Record<string, string> },
     aoEvento: (evento: EventoDoAgente) => void,
   ): ProcessoDoAgente {
+    if (lancamento.instrucoesDeSistema)
+      writeFileSync(arquivoDeInstrucoesDeSistemaDoLancamento(lancamento.dir), lancamento.instrucoesDeSistema);
     const args = this.argumentosDoLancamento(lancamento, ambiente);
     anotar(log, `pi ${args.join(" ")}`);
     const env = { ...this.variaveisDeAmbiente(lancamento.dir, ambiente), ...variaveisDoServico };

@@ -18,6 +18,7 @@ import { erroDeProgramaQueNaoRodou, type executar } from "../../../../../shared/
 import type { Ambiente, ComandoNoAmbiente } from "../../../../ambiente/publico.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type { LancamentoDoTicket } from "../../nucleo/harness.ts";
+import { criarWindows } from "../../../../../shared/infra/plataforma/windows.ts";
 import { HarnessClaudeCode } from "./harness_claude_code.ts";
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-harness-claude-")));
@@ -113,6 +114,10 @@ test("linha de comando: stream-json nos dois sentidos, sessão nova ou retomada,
       "Read,Bash,Edit,Write",
     ],
   );
+  const comInstrucoes = harness.argumentos(lancamento("s-1"), false, "/ambiente/instrucoes_de_sistema.md");
+  assert.deepEqual(comInstrucoes.slice(-6, -4), ["--append-system-prompt-file", "/ambiente/instrucoes_de_sistema.md"]);
+  assert.ok(!comInstrucoes.some((argumento) => argumento.includes("\n")));
+  assert.ok(!harness.argumentos(lancamento("s-1"), false).includes("--append-system-prompt-file"));
   const retomada = harness.argumentos(lancamento("s-1", { effort: "off" }), true);
   assert.deepEqual(retomada.slice(7, 9), ["--resume", "s-1"]);
   assert.ok(!retomada.includes("--model") && !retomada.includes("--effort"));
@@ -431,4 +436,24 @@ test("modelos e preços: os apelidos do --model e nenhum preço publicado", asyn
     { provedor: "anthropic", nome: "haiku" },
   ]);
   assert.deepEqual(await harness.precosDosModelos(), []);
+});
+
+test("lancar: as instruções de sistema vão por arquivo da pasta do processo, sem argumento com quebra de linha, e o claude.cmd as aceita", () => {
+  const harness = new HarnessClaudeCode();
+  const { ambiente, comandos } = ambienteFalso();
+  const dir = join(base, "processo-instrucoes");
+  const texto = "## Leitura e edição\n\n## Encerrar processos\n";
+  harness.lancar(
+    ambiente,
+    lancamento("s-instrucoes", { dir, instrucoesDeSistema: texto }),
+    { cwd: base, log: join(base, "log-instrucoes") },
+    () => undefined,
+  );
+  const arquivo = join(dir, "instrucoes_de_sistema.md");
+  assert.equal(readFileSync(arquivo, "utf8"), texto);
+  const argumentos = comandos.flatMap((comando) => comando.argumentos);
+  assert.deepEqual(argumentos.slice(-6, -4), ["--append-system-prompt-file", `no-ambiente:${arquivo}`]);
+  assert.ok(!argumentos.some((argumento) => /[\r\n]/.test(argumento)));
+  const windows = criarWindows({ existeNoDisco: (caminho) => caminho === "C:\\bin\\claude.cmd" });
+  assert.doesNotThrow(() => windows.resolverExecutavel("claude", argumentos, { PATH: "C:\\bin" }));
 });
