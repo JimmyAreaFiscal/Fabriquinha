@@ -704,11 +704,9 @@ test("CA-4: as instruções de sistema vão no --append-system-prompt do pi e fo
   }).fim;
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { limiteMin: 1, mensagem: "segue assim" }).fim;
   const [primeiro, retomada] = registro().filter((r) => r.evento === "inicio");
-  assert.match(
-    valorDe(primeiro?.argv ?? [], "--append-system-prompt") ?? "",
-    /## Leitura e edição[\s\S]*## Encerrar processos/,
-  );
-  assert.match(valorDe(retomada?.argv ?? [], "--append-system-prompt") ?? "", /## Encerrar processos/);
+  const instrucoesDe = (argv: string[] = []) => readFileSync(valorDe(argv, "--append-system-prompt") ?? "", "utf8");
+  assert.match(instrucoesDe(primeiro?.argv), /## Leitura e edição[\s\S]*## Encerrar processos/);
+  assert.match(instrucoesDe(retomada?.argv), /## Encerrar processos/);
   for (const { comando } of registro().filter((r) => r.comando?.type === "prompt"))
     assert.doesNotMatch(String(comando?.message), /## Leitura e edição|## Encerrar processos/);
 });

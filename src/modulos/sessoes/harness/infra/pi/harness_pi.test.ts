@@ -121,12 +121,12 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     skills: [],
     modelo: undefined,
     confianca: false,
-    instrucoesDeSistema: "## Encerrar processos\n\nUse kill <PID>.\n",
+    arquivoDeInstrucoesDeSistema: "/execucao/instrucoes_de_sistema.md",
   });
   const posicao = comInstrucoes.indexOf("--append-system-prompt");
   assert.deepEqual(comInstrucoes.slice(posicao, posicao + 3), [
     "--append-system-prompt",
-    "## Encerrar processos\n\nUse kill <PID>.\n",
+    "/execucao/instrucoes_de_sistema.md",
     "--no-skills",
   ]);
   assert.ok(!comEffort.includes("--append-system-prompt"));
