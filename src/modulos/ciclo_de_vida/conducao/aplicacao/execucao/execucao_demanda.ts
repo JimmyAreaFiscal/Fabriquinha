@@ -48,6 +48,7 @@ import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
 import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import { copiarLogsDaDevolucaoParaExecucao } from "../implementar/logs_da_devolucao.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import { instrucoesDeSistemaDoTicket } from "../prompt/instrucoes_de_sistema.ts";
 import { projetosCadastrados, type ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
@@ -151,13 +152,14 @@ function commitsDosTickets({ repositorio, ag }: Conducao): ContextoDoPrompt["com
   return new Map(commits.map((commit) => [commit.ticket_id, commit.sha] as const));
 }
 
-/** A mensagem do Auditor é o prompt, sem remontar o contexto; senão, a Etapa monta o prompt e as instruções de sistema do mesmo contexto. */
+/** A mensagem do Auditor é o prompt, sem remontar o prompt da Etapa; as instruções de sistema vão nos dois casos, do mesmo contexto. */
 function promptEInstrucoesDeSistema(
   opcoes: OpcoesExecucaoDemanda,
   montarContexto: () => ContextoDoPrompt,
 ): { prompt: string; instrucoesDeSistema?: string } {
-  if (opcoes.mensagem !== undefined) return { prompt: opcoes.mensagem };
   const contexto = montarContexto();
+  if (opcoes.mensagem !== undefined)
+    return { prompt: opcoes.mensagem, instrucoesDeSistema: instrucoesDeSistemaDoTicket(contexto) };
   return { prompt: opcoes.montarPrompt(contexto), instrucoesDeSistema: opcoes.instrucoesDeSistema?.(contexto) };
 }
 

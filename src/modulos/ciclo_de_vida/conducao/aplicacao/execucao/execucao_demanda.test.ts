@@ -695,7 +695,7 @@ test("CA-8: a devolução sem logs na pasta do ticket não lista nenhum log", as
   assert.doesNotMatch(prompt, /Log completo de cada comando/);
 });
 
-test("CA-4: as instruções de sistema vão no --append-system-prompt do pi e fora do prompt; a mensagem do Auditor não as leva", async () => {
+test("CA-4: as instruções de sistema vão no --append-system-prompt do pi e fora do prompt, também na retomada pela mensagem do Auditor", async () => {
   const { banco, registro } = await cenario();
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
     montarPrompt: promptDaEtapa,
@@ -708,9 +708,9 @@ test("CA-4: as instruções de sistema vão no --append-system-prompt do pi e fo
     valorDe(primeiro?.argv ?? [], "--append-system-prompt") ?? "",
     /## Leitura e edição[\s\S]*## Encerrar processos/,
   );
-  assert.equal(retomada?.argv?.includes("--append-system-prompt"), false);
-  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
-  assert.doesNotMatch(String(prompt), /## Leitura e edição|## Encerrar processos/);
+  assert.match(valorDe(retomada?.argv ?? [], "--append-system-prompt") ?? "", /## Encerrar processos/);
+  for (const { comando } of registro().filter((r) => r.comando?.type === "prompt"))
+    assert.doesNotMatch(String(comando?.message), /## Leitura e edição|## Encerrar processos/);
 });
 
 test("a opção mensagem é o prompt da retomada, sem remontar o contexto", async () => {
