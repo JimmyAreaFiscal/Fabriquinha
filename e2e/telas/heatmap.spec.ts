@@ -100,7 +100,10 @@ test("CA-1 e CA-2: a página do projeto tem as abas Demandas (ativa) e Heatmap, 
 }) => {
   fabriquinhaComHistorico(fabriquinha.raiz);
   await pagina.reload();
-  await pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha" }).click();
+  await pagina
+    .getByRole("navigation", { name: "Páginas" })
+    .getByRole("link", { name: "fabriquinha", exact: true })
+    .click();
   const abas = pagina.getByRole("navigation", { name: "Abas do projeto" });
   await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
   await expect(pagina.getByRole("group", { name: "Filtrar demandas" })).toBeVisible();
@@ -110,7 +113,7 @@ test("CA-1 e CA-2: a página do projeto tem as abas Demandas (ativa) e Heatmap, 
   await expect(abas.getByRole("link", { name: "Heatmap" })).toHaveAttribute("aria-current", "page");
   await expect(pagina.locator("[data-arvore] > details")).toHaveCount(3);
   await expect(
-    pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha" }),
+    pagina.getByRole("navigation", { name: "Páginas" }).getByRole("link", { name: "fabriquinha", exact: true }),
   ).toHaveAttribute("aria-current", "page");
 });
 

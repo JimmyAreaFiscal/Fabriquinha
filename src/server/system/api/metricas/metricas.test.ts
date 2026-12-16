@@ -1,4 +1,3 @@
-// Rotas das métricas (F7 §4.2) chamadas como o servidor as chama, contra um banco de verdade.
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import type { AmbientesDoServico } from "../rotas.ts";
 import assert from "node:assert/strict";
@@ -6,6 +5,7 @@ import type { ServerResponse } from "node:http";
 import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import type { InteracaoDoAuditor } from "../contrato/metricas.ts";
 import type { MetricasDoMes, MetricasPorDemanda } from "./metricas_do_periodo.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { casar } from "../../../web/compartilhado/caminhos.ts";
@@ -242,11 +242,43 @@ test("GET /api/metricas e /api/metricas/demandas: o Uso declarado soma ao medido
   assert.equal(total.textoDoCusto, texto);
 });
 
-test("GET /api/metricas/interacao-do-auditor retorna taxas vazias como sem dados", async () => {
-  const resultado = (await chamar("/api/metricas/interacao-do-auditor")) as {
-    etapas: { percentual: number | null }[];
-    gates: { aprovadoSemMudanca: number | null }[];
-  };
+test("GET /api/metricas/interacao-do-auditor: sem nada medido, as taxas vêm sem dados e nenhuma Etapa custou nem entregou", async () => {
+  const resultado = (await chamar("/api/metricas/interacao-do-auditor")) as InteracaoDoAuditor;
   assert.ok(resultado.etapas.every((etapa) => etapa.percentual === null));
   assert.ok(resultado.gates.every((gate) => gate.aprovadoSemMudanca === null));
+  assert.ok(resultado.fluxo.every((etapa) => etapa.execucoes === 0 && etapa.custo.conhecido === 0));
+  assert.ok(resultado.fluxo.every((etapa) => etapa.artefatos.every((artefato) => artefato.gerados === 0)));
+});
+
+test("GET /api/metricas/interacao-do-auditor: o fluxo traz de cada Etapa o custo e os artefatos do período medido", async () => {
+  demandaComExecucao("I-1", "loja");
+  demandaComExecucao("I-2", "site");
+  const agoraIso = new Date().toISOString();
+  banco.exec(`UPDATE demanda SET branch = 'fabriquinha/' || id;
+    UPDATE processo_demanda SET branch = 'fabriquinha/' || demanda_id;
+    INSERT INTO uso_declarado VALUES ('claude', 's1', 'I-1', json_array(json_object(
+      'modelo', 'p/m', 'tokens_entrada', 3, 'tokens_saida', 1, 'tokens_cache_leitura', 0, 'tokens_cache_escrita', 0,
+      'custo', 5, 'chamadas', 0)));
+    INSERT INTO evidencia_demanda (id, demanda_id, ticket_id, tipo, dados, em, autor_tipo, autor_trabalho_id)
+      VALUES ('plano-I-1', 'I-1', 1, 'plano', '{"resumo":"12345678"}', '${agoraIso}', 'agente', 'x-I-1');`);
+  const etapaDoFluxo = async (endereco: string, etapa: string) => {
+    const { fluxo } = (await chamar(endereco)) as InteracaoDoAuditor;
+    return fluxo.find((doFluxo) => doFluxo.etapa === etapa);
+  };
+  const planejar = await etapaDoFluxo("/api/metricas/interacao-do-auditor", "planejar");
+  assert.partialDeepStrictEqual(planejar, {
+    execucoes: 2,
+    sessoesExternas: 0,
+    custo: { conhecido: 4, trabalhosSemCusto: 0, trabalhosComCustoEstimado: 0 },
+    artefatos: [{ tipo: "plano", produtor: "agente", gerados: 1, abertos: 0, tokensEscritos: 6, escritosSemPreco: 1 }],
+  });
+  assert.partialDeepStrictEqual(await etapaDoFluxo("/api/metricas/interacao-do-auditor", "entender_e_desenhar"), {
+    execucoes: 0,
+    sessoesExternas: 1,
+    custo: { conhecido: 5 },
+  });
+  const planejarDoSite = await etapaDoFluxo("/api/metricas/interacao-do-auditor?projeto=site", "planejar");
+  assert.partialDeepStrictEqual(planejarDoSite, { execucoes: 1, custo: { conhecido: 2 }, artefatos: [{ gerados: 0 }] });
+  const { periodoMedido } = (await chamar("/api/metricas/interacao-do-auditor")) as InteracaoDoAuditor;
+  assert.ok(periodoMedido.inicio <= agoraIso && agoraIso < periodoMedido.fim);
 });

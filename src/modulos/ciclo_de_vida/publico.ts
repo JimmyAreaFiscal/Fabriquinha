@@ -27,6 +27,7 @@ export {
   skillsAtribuidasNaEtapa,
   skillsEmbutidasDaEtapa,
   type PapelDaEtapa,
+  ProdutorDaEvidencia,
   TipoEvidencia,
   type TipoMetrica,
 } from "./etapas/publico.ts";

@@ -1,7 +1,6 @@
 import type { EstadoDemanda, EtapaTicket, TipoMetrica } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { CustoDoUso, LinhaDeUso } from "../../../../modulos/sessoes/publico.ts";
 import type {
-  InteracaoDoAuditor,
   MetricasDasDemandas,
   MetricasDoMes,
   MetricasPorPersona,
@@ -92,7 +91,7 @@ export type Coluna =
   | "nota";
 
 /** Os recortes dos detalhes do mês, um por aba. */
-export type AbaDosDetalhes = "etapa" | "persona" | "modelo" | "demanda" | "nivel" | "interacao" | "outros";
+export type AbaDosDetalhes = "etapa" | "persona" | "modelo" | "demanda" | "nivel" | "outros";
 
 /** O que o Auditor escolheu na página. `projeto` vazio é "todos". */
 export interface EstadoDasMetricas {
@@ -113,7 +112,6 @@ export interface DadosDasMetricas {
   /** Um por mês de `de` a `ate` (`GET /api/metricas`). */
   meses: readonly MetricasMes[];
   demandas: readonly MetricasDaDemandaNoPeriodo[];
-  interacao: InteracaoDoAuditor;
   /** Uma linha por persona cadastrada no período (`GET /api/metricas/personas`). */
   personas: MetricasPorPersona;
   /** O Uso somado das `demandas`, com a conformidade e a nota do período, que o servidor entrega para o rodapé da tabela. */
@@ -261,7 +259,10 @@ const SETA_PARA_A_DIREITA =
   '<svg class="seta" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 
 /** O projeto e o período, à direita do título; "últimos 12 meses" só aparece quando o período foi trocado. */
-function filtros(dados: DadosDasMetricas, e: EstadoDasMetricas): string {
+export function filtrosDoPeriodo(
+  dados: Pick<DadosDasMetricas, "projetos" | "atual">,
+  e: Pick<EstadoDasMetricas, "projeto" | "de" | "ate">,
+): string {
   const projetos = dados.projetos
     .map((p) => `<option value="${escapar(p)}"${p === e.projeto ? " selected" : ""}>${escapar(p)}</option>`)
     .join("");
@@ -770,97 +771,6 @@ function porPersona(personas: MetricasPorPersona, estadoDasMetricas: EstadoDasMe
     ${corpo}`;
 }
 
-const PERCENTUAL_SEM_DADOS = "sem dados";
-
-const taxaDaInteracao = (percentual: number | null, parte: number, total: number): string =>
-  percentual === null ? PERCENTUAL_SEM_DADOS : `${qtd(percentual)}% (${qtd(parte)} de ${qtd(total)})`;
-
-const COLUNAS_DE_MUDANCA_DO_GATE: readonly (readonly [
-  chave: keyof InteracaoDoAuditor["gates"][number]["mudancas"],
-  rotulo: string,
-])[] = [
-  ["reprovacao", "Reprovação"],
-  ["ajuste_na_conversa", "Ajuste na conversa"],
-  ["resposta_fora_da_recomendada", "Resposta fora da recomendada"],
-  ["nota_abaixo_de_5", "Nota abaixo de 5"],
-];
-
-/** Um bloco da Interação do Auditor: o título, a explicação e a tabela. */
-const blocoDaInteracao = (titulo: string, explicacao: string, cabecalho: string, linhas: readonly string[]): string =>
-  `<section class="bloco-da-interacao" aria-label="${titulo}"><div class="cabeca-do-bloco"><h3>${titulo}</h3><span class="sub">${explicacao}</span></div>
-    <div class="rola"><table class="tabela"><thead><tr>${cabecalho}</tr></thead>
-    <tbody>${linhas.join("")}</tbody></table></div></section>`;
-
-function perguntasPorEtapa({ etapas }: InteracaoDoAuditor): string {
-  const ordem = etapasNaOrdemDoFluxo();
-  const linhas = etapas
-    .toSorted((a, b) => ordem.indexOf(a.etapa) - ordem.indexOf(b.etapa))
-    .map(
-      (linha) =>
-        `<tr><td>${escapar(etapaDoSdlc(linha.etapa).exibicao.nasMetricas.titulo)}</td><td class="num">${taxaDaInteracao(linha.percentual, linha.recomendadas, linha.total)}</td></tr>`,
-    );
-  return blocoDaInteracao(
-    "Perguntas por Etapa",
-    "recomendada aceita: respostas na opção recomendada sobre as respostas a perguntas com recomendação",
-    '<th>Etapa</th><th class="num">Recomendada aceita</th>',
-    linhas,
-  );
-}
-
-function decisoesPorGate({ gates }: InteracaoDoAuditor): string {
-  const cabecalhos = COLUNAS_DE_MUDANCA_DO_GATE.map(([, rotulo]) => `<th class="num">${rotulo}</th>`).join("");
-  const linhas = gates.map((gate) => {
-    const mudancas = COLUNAS_DE_MUDANCA_DO_GATE.map(
-      ([chave]) => `<td class="num">${qtd(gate.mudancas[chave])}</td>`,
-    ).join("");
-    return `<tr><td>${gate.gate}</td><td class="num">${qtd(gate.total)}</td><td class="num">${taxaDaInteracao(gate.aprovadoSemMudanca, gate.semMudanca, gate.total)}</td>${mudancas}</tr>`;
-  });
-  return blocoDaInteracao(
-    "Decisões por Gate",
-    "aprovado sem mudança: aprovação sem reprovação, ajuste na conversa, resposta fora da recomendada nem nota abaixo de 5",
-    `<th>Gate</th><th class="num">Decisões</th><th class="num">Aprovado sem mudança</th>${cabecalhos}`,
-    linhas,
-  );
-}
-
-const LEITURA_DO_PR_NAO_MEDIDA = "não medido";
-
-function leituraDoArtefato(artefato: InteracaoDoAuditor["artefatos"][number]): string {
-  if (artefato.lidosAteOFim === null) return LEITURA_DO_PR_NAO_MEDIDA;
-  return taxaDaInteracao(artefato.taxaDeLeituraAteOFim, artefato.lidosAteOFim, artefato.abertos);
-}
-
-function artefatosAbertos({ artefatos }: InteracaoDoAuditor): string {
-  const linhas = artefatos.map(
-    (artefato) =>
-      `<tr><td>${escapar(artefato.tipo)}</td><td class="num">${taxaDaInteracao(artefato.taxaDeAbertura, artefato.abertos, artefato.gerados)}</td><td class="num">${leituraDoArtefato(artefato)}</td></tr>`,
-  );
-  return blocoDaInteracao(
-    "Artefatos abertos e lidos",
-    "abertura: artefatos abertos sobre os gerados no período · leitura até o fim: lidos até o fim sobre os abertos",
-    '<th>Artefato</th><th class="num">Abertura</th><th class="num">Leitura até o fim</th>',
-    linhas,
-  );
-}
-
-function telasVisitadas({ telas }: InteracaoDoAuditor): string {
-  const linhas = telas.map(
-    (tela) =>
-      `<tr><td>${escapar(tela.pagina)}</td><td class="num">${qtd(tela.visitas)}</td><td class="num">${tela.cliquesPorVisita === null ? PERCENTUAL_SEM_DADOS : qtd(tela.cliquesPorVisita)}</td><td class="num">${taxaDaInteracao(tela.taxaDeRolagemAteOFim, tela.roladas, tela.visitas)}</td></tr>`,
-  );
-  return blocoDaInteracao(
-    "Telas visitadas",
-    "cliques por visita: cliques em botão, link, chip e aba sobre as visitas · rolagem até o fim: visitas roladas até o fim, ou em página que coube na janela, sobre as visitas · páginas globais só em todos os projetos",
-    '<th>Tela</th><th class="num">Visitas</th><th class="num">Cliques por visita</th><th class="num">Rolagem até o fim</th>',
-    linhas,
-  );
-}
-
-function interacaoDoAuditor(interacao: InteracaoDoAuditor, estadoDasMetricas: EstadoDasMetricas): string {
-  return `${descricaoDoRecorte(`${rotuloMes(estadoDasMetricas.de)} a ${rotuloMes(estadoDasMetricas.ate)} · só números, contados desde a entrega da medição`)}
-  ${perguntasPorEtapa(interacao)}\n  ${decisoesPorGate(interacao)}\n  ${artefatosAbertos(interacao)}\n  ${telasVisitadas(interacao)}`;
-}
-
 function outrosIndicadores(meses: readonly MetricasMes[], estadoDasMetricas: EstadoDasMetricas): string {
   return `${descricaoDoRecorte(`${rotuloMes(estadoDasMetricas.foco)} · clique num indicador para vê-lo no gráfico por mês`)}
   ${cards(meses, estadoDasMetricas, OUTROS_INDICADORES, "kpis kpis-outros")}`;
@@ -893,11 +803,6 @@ const ABAS_DOS_DETALHES: Record<
     conteudo: (dadosDasMetricas, estadoDasMetricas) =>
       porNivel(recorte(dadosDasMetricas.meses, estadoDasMetricas.foco).atual),
   },
-  interacao: {
-    rotulo: "Interação do Auditor",
-    conteudo: (dadosDasMetricas, estadoDasMetricas) =>
-      interacaoDoAuditor(dadosDasMetricas.interacao, estadoDasMetricas),
-  },
   outros: {
     rotulo: "Outros indicadores",
     conteudo: (dadosDasMetricas, estadoDasMetricas) => outrosIndicadores(dadosDasMetricas.meses, estadoDasMetricas),
@@ -924,7 +829,7 @@ function detalhesDoMes(dadosDasMetricas: DadosDasMetricas, estadoDasMetricas: Es
 export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas): string {
   const { meses } = dados;
   return `<header class="cabeca-das-metricas"><div class="titulo-das-metricas"><h1>Métricas</h1><span class="resumo">${resumo(e)}</span></div>
-  ${filtros(dados, e)}</header>
+  ${filtrosDoPeriodo(dados, e)}</header>
   ${cards(meses, e, METRICAS_DO_TOPO, "kpis")}
   ${blocoDaEvolucao(meses, e)}
   ${detalhesDoMes(dados, e)}

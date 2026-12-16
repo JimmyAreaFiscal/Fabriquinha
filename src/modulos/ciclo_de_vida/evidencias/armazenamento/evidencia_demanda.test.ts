@@ -15,6 +15,7 @@ import {
   anexosDaDemanda,
   anexosDeTexto,
   evidenciasDoTipoDasDemandas,
+  evidenciasRegistradasNoPeriodo,
   gravarAnexos,
   lerAnexo,
   primeiraEvidenciaDasDemandas,
@@ -224,4 +225,42 @@ test("em lote: a primeira evidência de cada demanda e onde e quando foi registr
     { demanda_id: "I-1", rodada_id: null, ticket_id: 1, em: "2026-03-01T00:00:00.000Z", comAnexo: false },
     { demanda_id: "I-1", rodada_id: 1, ticket_id: null, em, comAnexo: false },
   ]);
+});
+
+test("as evidências do período vêm com o tipo, o dono, a execução do agente que as escreveu e o tamanho dos dados", () => {
+  const b = novoBanco();
+  b.exec(`INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'planejar', 'concluido', ${T});
+    INSERT INTO evidencia_demanda (id, demanda_id, ticket_id, tipo, dados, em, autor_tipo, autor_trabalho_id)
+      VALUES ('e-plano', 'I-1', 1, 'plano', '{"resumo":"ação"}', '2026-03-01T00:00:00.000Z', 'agente', 'exec-1');
+    INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em) VALUES ('e-antiga', 'I-1', 'comportamento', '{}', ${T});
+    INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em)
+      VALUES ('e-desenho', 'I-2', 'desenho_solucao', '{}', '2026-03-02T00:00:00.000Z');
+    INSERT INTO evidencia_demanda (id, demanda_id, tipo, dados, em)
+      VALUES ('e-do-fim', 'I-2', 'criterios_aceite', '{}', '2026-04-01T00:00:00.000Z');
+    INSERT INTO arquivo_evidencia VALUES ('e-desenho', 1, 'desenho.html', 'sha', 'text/html', 2);`);
+  const noPeriodo = { de: "2026-03-01T00:00:00.000Z", ate: "2026-04-01T00:00:00.000Z" };
+  assert.deepEqual(evidenciasRegistradasNoPeriodo(b, { demandas: ["I-1", "I-2"], ...noPeriodo }), [
+    {
+      demanda_id: "I-1",
+      rodada_id: null,
+      ticket_id: 1,
+      tipo: "plano",
+      em: "2026-03-01T00:00:00.000Z",
+      comAnexo: false,
+      execucaoDoAutor: "exec-1",
+      caracteresDosDados: 17,
+    },
+    {
+      demanda_id: "I-2",
+      rodada_id: null,
+      ticket_id: null,
+      tipo: "desenho_solucao",
+      em: "2026-03-02T00:00:00.000Z",
+      comAnexo: true,
+      execucaoDoAutor: null,
+      caracteresDosDados: 2,
+    },
+  ]);
+  assert.deepEqual(evidenciasRegistradasNoPeriodo(b, { demandas: ["I-2"], ...noPeriodo }).length, 1);
 });

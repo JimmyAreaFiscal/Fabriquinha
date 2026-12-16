@@ -187,7 +187,6 @@ const DADOS: DadosDasMetricas = {
   projetos: ["loja", "site <x>"],
   meses: MESES,
   demandas: [],
-  interacao: { etapas: [], gates: [], artefatos: [], telas: [] },
   personas: [],
   totalDasDemandas: { ...consumo(0), conformidade: null, nota: null },
   atual: "2026-10",
@@ -860,119 +859,6 @@ test("milhares: as contagens das tabelas com o separador de milhar", () => {
   assert.match(html, /I-1 Demanda I-1 .* 24\.929 1\.234 5\.678 .* 1 demanda .* 24\.929 1\.234 5\.678 /);
 });
 
-const SEM_MUDANCAS = { reprovacao: 0, ajuste_na_conversa: 0, resposta_fora_da_recomendada: 0, nota_abaixo_de_5: 0 };
-
-const secaoDaInteracao = (interacao: DadosDasMetricas["interacao"]) =>
-  texto(htmlDaAbaAberta({ ...DADOS, interacao }, { ...ESTADO, aba: "interacao" }));
-
-test("Interação do Auditor: a taxa e a contagem por Etapa e por Gate, só números", () => {
-  const secao = secaoDaInteracao({
-    etapas: [
-      { etapa: "implementar", total: 3, recomendadas: 1, percentual: (100 * 1) / 3 },
-      { etapa: "planejar", total: 4, recomendadas: 3, percentual: 75 },
-    ],
-    artefatos: [],
-    telas: [],
-    gates: [
-      {
-        gate: "gate_demanda",
-        total: 1,
-        aprovadoSemMudanca: 0,
-        semMudanca: 0,
-        mudancas: { ...SEM_MUDANCAS, reprovacao: 1 },
-      },
-      {
-        gate: "gate_planejamento",
-        total: 2,
-        aprovadoSemMudanca: 50,
-        semMudanca: 1,
-        mudancas: { ...SEM_MUDANCAS, ajuste_na_conversa: 1 },
-      },
-      {
-        gate: "gate_pr",
-        total: 1,
-        aprovadoSemMudanca: 0,
-        semMudanca: 0,
-        mudancas: { ...SEM_MUDANCAS, nota_abaixo_de_5: 1 },
-      },
-    ],
-  });
-  assert.match(secao, /Etapa Recomendada aceita Planejar 75% \(3 de 4\) Implementar 33,3% \(1 de 3\)/);
-  assert.match(
-    secao,
-    /Gate Decisões Aprovado sem mudança Reprovação Ajuste na conversa Resposta fora da recomendada Nota abaixo de 5 gate_demanda 1 0% \(0 de 1\) 1 0 0 0 gate_planejamento 2 50% \(1 de 2\) 0 1 0 0 gate_pr 1 0% \(0 de 1\) 0 0 0 1/,
-  );
-  assert.doesNotMatch(secao, /sem dados|limiar|sugest/i);
-});
-
-test("Interação do Auditor: sem eventos, cada taxa mostra sem dados, e não 0%", () => {
-  const secao = secaoDaInteracao({
-    etapas: [{ etapa: "planejar", total: 0, recomendadas: 0, percentual: null }],
-    gates: [{ gate: "gate_pr", total: 0, aprovadoSemMudanca: null, semMudanca: 0, mudancas: SEM_MUDANCAS }],
-    artefatos: [],
-    telas: [],
-  });
-  assert.match(secao, /Planejar sem dados/);
-  assert.match(secao, /gate_pr 0 sem dados 0 0 0 0/);
-  assert.doesNotMatch(secao, /\d%/);
-});
-
-test("Interação do Auditor: a tabela de artefatos mostra abertura e leitura até o fim, sem limiar nem sugestão", () => {
-  const secao = secaoDaInteracao({
-    etapas: [],
-    gates: [],
-    artefatos: [
-      { tipo: "plano", gerados: 4, abertos: 2, lidosAteOFim: 1, taxaDeAbertura: 50, taxaDeLeituraAteOFim: 50 },
-      {
-        tipo: "aula_codigo",
-        gerados: 3,
-        abertos: 0,
-        lidosAteOFim: 0,
-        taxaDeAbertura: 0,
-        taxaDeLeituraAteOFim: null,
-      },
-      { tipo: "pr", gerados: 2, abertos: 1, lidosAteOFim: null, taxaDeAbertura: 50, taxaDeLeituraAteOFim: null },
-    ],
-    telas: [],
-  });
-  assert.match(
-    secao,
-    /Artefato Abertura Leitura até o fim plano 50% \(2 de 4\) 50% \(1 de 2\) aula_codigo 0% \(0 de 3\) sem dados pr 50% \(1 de 2\) não medido/,
-  );
-  assert.doesNotMatch(secao, /limiar|sugest/i);
-});
-
-test("Interação do Auditor: a tabela de telas mostra visitas, cliques por visita e rolagem até o fim, sem limiar nem sugestão", () => {
-  const secao = secaoDaInteracao({
-    etapas: [],
-    gates: [],
-    artefatos: [],
-    telas: [
-      {
-        pagina: "metricas",
-        visitas: 4,
-        cliques: 10,
-        roladas: 1,
-        cliquesPorVisita: 2.5,
-        taxaDeRolagemAteOFim: 25,
-      },
-      {
-        pagina: "chat",
-        visitas: 0,
-        cliques: 0,
-        roladas: 0,
-        cliquesPorVisita: null,
-        taxaDeRolagemAteOFim: null,
-      },
-    ],
-  });
-  assert.match(
-    secao,
-    /Tela Visitas Cliques por visita Rolagem até o fim metricas 4 2,5 25% \(1 de 4\) chat 0 sem dados sem dados/,
-  );
-  assert.doesNotMatch(secao, /limiar|sugest/i);
-});
-
 const linhaDaPersona = (p: Partial<MetricasPorPersona[number]>): MetricasPorPersona[number] => ({
   persona_id: 1,
   nome: "Desenvolvimento",
@@ -1037,7 +923,6 @@ test("detalhes do mês: fechados mostram só o botão; abertos, as abas com a es
       ["modelo", "false", "Por modelo"],
       ["demanda", "false", "Por demanda"],
       ["nivel", "true", "Por nível"],
-      ["interacao", "false", "Interação do Auditor"],
       ["outros", "false", "Outros indicadores"],
     ],
   );

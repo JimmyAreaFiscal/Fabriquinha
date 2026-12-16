@@ -29,6 +29,7 @@ import { montarPersona, montarPersonas } from "./telas/personas/personas-montar.
 import { montarProjeto } from "./telas/projeto/projeto-montar.ts";
 import { montarSdlc } from "./telas/sdlc/sdlc-montar.ts";
 import { montarSkills } from "./telas/skills/skills-montar.ts";
+import { montarUso } from "./telas/uso/uso-montar.ts";
 import { montarVisualizador } from "./telas/visualizador/visualizador-montar.ts";
 import { CAMINHO_DO_VISUALIZADOR } from "./telas/visualizador/visualizador.ts";
 
@@ -47,6 +48,7 @@ const MONTAR: Record<Pagina, Montar> = {
   projeto: montarProjeto,
   heatmap: montarHeatmap,
   metricas: montarMetricas,
+  uso: montarUso,
   historico: montarHistorico,
   ambientes: montarAmbientes,
   personas: montarPersonas,

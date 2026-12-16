@@ -111,6 +111,7 @@ export const TITULOS: Record<Pagina, string> = {
   projeto: "Projetos",
   heatmap: "Heatmap",
   metricas: "Métricas",
+  uso: "Uso da Fabriquinha",
   historico: "Histórico",
   ambientes: "Ambientes",
   personas: "Personas",

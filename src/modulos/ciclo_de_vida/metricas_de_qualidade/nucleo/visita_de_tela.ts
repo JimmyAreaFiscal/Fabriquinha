@@ -11,6 +11,7 @@ export const PAGINAS_VISITAVEIS = [
   "demandas",
   "demanda",
   "metricas",
+  "uso",
   "historico",
   "ambientes",
   "chat",
@@ -69,10 +70,12 @@ interface EventoDeFimDaVisita extends ContextoDaVisita {
 
 export type EventoDeVisita = EventoDeVisitaDeTela | EventoDeCliqueNaVisita | EventoDeFimDaVisita;
 
-const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
+/** As páginas que não são de um projeto nem de uma demanda. */
+export const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
   "inicio",
   "mesa",
   "metricas",
+  "uso",
   "historico",
   "ambientes",
   "configuracao",

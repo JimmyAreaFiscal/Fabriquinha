@@ -12,6 +12,7 @@
 @import url("telas/projeto/projeto.css") layer(telas);
 @import url("telas/sdlc/sdlc.css") layer(telas);
 @import url("telas/skills/skills.css") layer(telas);
+@import url("telas/uso/uso.css") layer(telas);
 @import url("telas/visualizador/visualizador.css") layer(telas);
 
 @layer base {

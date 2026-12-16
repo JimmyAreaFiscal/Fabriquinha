@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { classificarRespostaAPergunta, type TipoDeResposta } from "./interacao_do_auditor.ts";
+import { classificarRespostaAPergunta, percentualDaParteNoTotal, type TipoDeResposta } from "./interacao_do_auditor.ts";
 
 const OPCOES = ["A", "B", "C"];
 
@@ -34,4 +34,10 @@ test("na múltipla escolha só a recomendada sozinha é `recomendada`", () => {
 
 test("sem escolha a classificação é recusada com orientação", () => {
   assert.throws(() => classificar([]), ErroDeRegra);
+});
+
+test("o percentual da parte no total não existe quando não há total", () => {
+  assert.equal(percentualDaParteNoTotal(1, 4), 25);
+  assert.equal(percentualDaParteNoTotal(0, 4), 0);
+  assert.equal(percentualDaParteNoTotal(0, 0), null);
 });

@@ -1,18 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
-import { EtapaTicket, etapaDonaDoGate, TipoEvidencia } from "../../etapas/publico.ts";
-import { evidenciasDoTipoDasDemandas } from "../../evidencias/publico.ts";
+import { EtapaTicket, etapaDonaDoGate } from "../../etapas/publico.ts";
 import { type Decisao, MOTIVO_APROVACAO_AUTOMATICA_PR, type ResumoDaDemanda } from "../../processo/publico.ts";
-import {
-  inicioDaMedicao,
-  lerEventosDeArtefato,
-  lerEventosDeInteracao,
-  lerEventosDeVisita,
-} from "../armazenamento/eventos_de_interacao.ts";
-import { TIPO_DE_ARTEFATO_PR } from "../nucleo/abertura_de_artefato.ts";
-import type { EventoDeInteracao } from "../nucleo/interacao_do_auditor.ts";
+import { inicioDaMedicao, lerEventosDeInteracao, lerEventosDeVisita } from "../armazenamento/eventos_de_interacao.ts";
+import { type EventoDeInteracao, percentualDaParteNoTotal } from "../nucleo/interacao_do_auditor.ts";
 import { Periodo } from "../nucleo/periodo.ts";
-import { type PaginaVisitavel, PAGINAS_VISITAVEIS } from "../nucleo/visita_de_tela.ts";
+import { type PaginaVisitavel, PAGINAS_GLOBAIS, PAGINAS_VISITAVEIS } from "../nucleo/visita_de_tela.ts";
+import { artefatosPorEtapa } from "./artefatos_por_etapa.ts";
 import { somarMeses } from "../../../../shared/nucleo/periodo.ts";
 import { mesDoInstante, type Relogio } from "../../../../shared/nucleo/relogio.ts";
 
@@ -72,80 +66,6 @@ function classificarMudancas(decisao: Decisao, eventos: readonly EventoDeInterac
   return mudancas;
 }
 
-const percentual = (parte: number, total: number) => (total === 0 ? null : (100 * parte) / total);
-
-const chaveDoArtefato = (demanda: string, tipo: string, dono: string) => `${demanda}|${tipo}|${dono}`;
-
-function donoDaEvidencia(evidencia: { demanda_id: string; ticket_id: number | null; rodada_id: number | null }) {
-  if (evidencia.ticket_id !== null) return `${evidencia.demanda_id}.T${String(evidencia.ticket_id)}`;
-  if (evidencia.rodada_id !== null) return `${evidencia.demanda_id}.R${String(evidencia.rodada_id)}`;
-  return "";
-}
-
-function artefatosGeradosPorTipo(
-  banco: DatabaseSync,
-  demandas: readonly string[],
-  { de, ate }: { de: string; ate: string },
-): { geradosPorTipo: Map<string, Set<string>>; comAnexo: Set<string> } {
-  const geradosPorTipo = new Map<string, Set<string>>();
-  const comAnexo = new Set<string>();
-  if (demandas.length === 0) return { geradosPorTipo, comAnexo };
-  for (const tipo of TipoEvidencia.options) {
-    for (const evidencia of evidenciasDoTipoDasDemandas(banco, { demandas, tipo })) {
-      if (evidencia.em < de || evidencia.em >= ate) continue;
-      const dono = donoDaEvidencia(evidencia);
-      const nomes = tipo === "pr_aberto" ? [tipo, TIPO_DE_ARTEFATO_PR] : [tipo];
-      for (const nome of nomes) {
-        const chaves = geradosPorTipo.get(nome) ?? new Set<string>();
-        const chave = chaveDoArtefato(evidencia.demanda_id, nome, dono);
-        chaves.add(chave);
-        if (evidencia.comAnexo) comAnexo.add(chave);
-        geradosPorTipo.set(nome, chaves);
-      }
-    }
-  }
-  return { geradosPorTipo, comAnexo };
-}
-
-function consultarArtefatos(
-  banco: DatabaseSync,
-  demandas: readonly string[],
-  recorte: { de: string; ate: string; projeto?: string },
-) {
-  const { geradosPorTipo, comAnexo } = artefatosGeradosPorTipo(banco, demandas, recorte);
-  const abertos = new Set<string>();
-  const lidos = new Set<string>();
-  for (const evento of lerEventosDeArtefato(banco, { ...recorte, ate: "9999-12-31T00:00:00.000Z" })) {
-    const chave = chaveDoArtefato(evento.demanda, evento.tipoDeArtefato, evento.ticket ?? evento.rodada ?? "");
-    if (evento.tipo === "abertura_de_artefato") abertos.add(chave);
-    else if (evento.classe !== "dados" || !comAnexo.has(chave)) lidos.add(chave);
-  }
-  return [...geradosPorTipo]
-    .map(([tipo, gerados]) => {
-      const abertosDoTipo = [...gerados].filter((chave) => abertos.has(chave));
-      const lidosDoTipo = abertosDoTipo.filter((chave) => lidos.has(chave));
-      const soAbertura = tipo === TIPO_DE_ARTEFATO_PR;
-      return {
-        tipo: tipo as TipoEvidencia | typeof TIPO_DE_ARTEFATO_PR,
-        gerados: gerados.size,
-        abertos: abertosDoTipo.length,
-        lidosAteOFim: soAbertura ? null : lidosDoTipo.length,
-        taxaDeAbertura: percentual(abertosDoTipo.length, gerados.size),
-        taxaDeLeituraAteOFim: soAbertura ? null : percentual(lidosDoTipo.length, abertosDoTipo.length),
-      };
-    })
-    .toSorted((a, b) => a.tipo.localeCompare(b.tipo));
-}
-
-const PAGINAS_GLOBAIS: readonly PaginaVisitavel[] = [
-  "inicio",
-  "mesa",
-  "metricas",
-  "historico",
-  "ambientes",
-  "configuracao",
-];
-
 function telasVisitadas(banco: DatabaseSync, { de, ate, projeto }: { de: string; ate: string; projeto?: string }) {
   const eventos = lerEventosDeVisita(banco, { projeto, de, ate: "9999-12-31T00:00:00.000Z" });
   const paginaDaVisita = new Map<string, PaginaVisitavel>();
@@ -176,7 +96,7 @@ function telasVisitadas(banco: DatabaseSync, { de, ate, projeto }: { de: string;
         cliques,
         roladas,
         cliquesPorVisita: visitas === 0 ? null : cliques / visitas,
-        taxaDeRolagemAteOFim: percentual(roladas, visitas),
+        taxaDeRolagemAteOFim: percentualDaParteNoTotal(roladas, visitas),
       };
     },
   );
@@ -251,18 +171,11 @@ export function consultarInteracaoDoAuditor(
       for (const mudanca of mudancas) registro.mudancas[mudanca]++;
     }
   }
-  const artefatos = consultarArtefatos(
-    banco,
-    andamentos.map((resumo) => resumo.demanda.id),
-    { ...recorte, de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao },
-  );
-  const telas = telasVisitadas(banco, {
-    ...recorte,
-    de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao,
-  });
+  const recorteMedido = { ...recorte, de: recorte.de > inicioMedicao ? recorte.de : inicioMedicao };
   return {
-    artefatos,
-    telas,
+    periodoMedido: { inicio: recorteMedido.de, fim: recorteMedido.ate },
+    artefatosPorEtapa: artefatosPorEtapa(banco, andamentos, recorteMedido),
+    telas: telasVisitadas(banco, recorteMedido),
     etapas: EtapaTicket.options.map((etapa) => {
       const total = etapas.get(etapa) ?? { recomendadas: 0, total: 0 };
       return {

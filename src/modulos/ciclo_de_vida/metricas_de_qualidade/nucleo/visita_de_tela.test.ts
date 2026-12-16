@@ -7,6 +7,7 @@ const problema = (pagina: PaginaVisitavel, projeto?: string, demanda?: string): 
 
 test("a página global sem projeto, a de projeto com projeto e a de demanda com demanda valem", () => {
   assert.equal(problema("metricas"), undefined);
+  assert.equal(problema("uso"), undefined);
   assert.equal(problema("heatmap", "loja"), undefined);
   assert.equal(problema("demanda", "loja", "I-1"), undefined);
   assert.equal(problema("projeto"), undefined);
@@ -15,6 +16,7 @@ test("a página global sem projeto, a de projeto com projeto e a de demanda com 
 
 test("a página global com projeto ou demanda é recusada", () => {
   assert.match(String(problema("inicio", "loja")), /global/);
+  assert.match(String(problema("uso", "loja")), /global/);
   assert.match(String(problema("configuracao", undefined, "I-1")), /global/);
 });
 

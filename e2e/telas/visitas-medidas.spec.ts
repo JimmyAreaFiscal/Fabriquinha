@@ -1,16 +1,15 @@
 import type { Page } from "@playwright/test";
 import type { EventoDeVisitaMedido } from "../../src/server/web/compartilhado/medicao.ts";
 import { expect, projeto, test } from "../apoio.ts";
+import { abrirAbaDoQueFoiMedidoNoUso } from "../metricas-apoio.ts";
 
 const ALTURA_QUE_CABE_AS_PAGINAS = 4000;
 
-const linhaDaTela = (pagina: Page, inicio: RegExp) =>
-  pagina.getByRole("region", { name: "Telas visitadas" }).getByRole("row").filter({ hasText: inicio });
+const linhaDaTela = (pagina: Page, paginaVisitada: string) => pagina.locator(`tr[data-tela="${paginaVisitada}"]`);
 
 async function abrirTelasVisitadas(pagina: Page): Promise<void> {
-  await pagina.getByRole("button", { name: "Ver os detalhes do mês" }).click();
-  await pagina.getByRole("tab", { name: "Interação do Auditor" }).click();
-  await expect(pagina.getByRole("region", { name: "Telas visitadas" })).toBeVisible();
+  await expect(pagina.getByRole("region", { name: "Fluxo por etapa" })).toBeVisible();
+  await abrirAbaDoQueFoiMedidoNoUso(pagina, "Telas");
 }
 
 const visitaDaPagina = (eventos: EventoDeVisitaMedido[], pagina: string) =>
@@ -49,20 +48,21 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await pagina.goBack();
   await expect(pagina).toHaveURL(/\/projects\/loja$/);
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
-  await menu.getByRole("link", { name: "Métricas" }).click();
+  await menu.getByRole("link", { name: "Uso da Fabriquinha" }).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/uso`);
   await abrirTelasVisitadas(pagina);
 
   await expect(async () => {
     await pagina.reload();
     await abrirTelasVisitadas(pagina);
-    await expect(linhaDaTela(pagina, /^inicio/)).toHaveText(/inicio\s*1\s*1\s*100% \(1 de 1\)/);
-    await expect(linhaDaTela(pagina, /^projeto/)).toHaveText(/projeto\s*2\s*1\s*100% \(2 de 2\)/);
-    await expect(linhaDaTela(pagina, /^heatmap/)).toHaveText(/heatmap\s*1\s*0\s*100% \(1 de 1\)/);
-    await expect(linhaDaTela(pagina, /^metricas/)).toHaveText(/metricas\s*[1-9]/);
+    await expect(linhaDaTela(pagina, "inicio")).toHaveText(/Para você\s*1\s*1\s*100%/);
+    await expect(linhaDaTela(pagina, "projeto")).toHaveText(/Projetos\s*2\s*1\s*100%/);
+    await expect(linhaDaTela(pagina, "heatmap")).toHaveText(/Heatmap\s*1\s*0\s*100%/);
+    await expect(linhaDaTela(pagina, "uso")).toHaveText(/Uso da Fabriquinha\s*[1-9]/);
   }).toPass();
 
-  await expect(linhaDaTela(pagina, /^historico/)).toHaveText(/historico\s*0\s*sem dados\s*sem dados/);
-  await expect(pagina.getByRole("region", { name: "Telas visitadas" })).not.toContainText(/limiar|sugest/i);
+  await expect(linhaDaTela(pagina, "historico")).toHaveText(/Histórico\s*0\s*—\s*sem visita/);
+  await expect(pagina.getByRole("tabpanel")).not.toContainText(/limiar|sugest/i);
 });
 
 test("CA-5: a visita só é marcada como rolada até o fim quando o Auditor chega ao fim da página", async ({

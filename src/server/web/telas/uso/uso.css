@@ -1,0 +1,372 @@
+.indicadores-do-uso {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s-3);
+  margin-bottom: var(--s-6);
+}
+.indicador-do-uso {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: var(--s-4) 18px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-lg);
+}
+.indicador-do-uso.indicador-em-destaque {
+  border-color: var(--aguarda-borda);
+}
+.indicador-rotulo,
+.indicador-apoio {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.indicador-valor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--s-2);
+  font-size: 24px;
+  font-weight: var(--w-strong);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.indicador-valor small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--mudo);
+  white-space: nowrap;
+}
+
+.medidor,
+.barra-de-custo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.medidor-trilho {
+  flex: 1;
+  min-width: 48px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--trilho);
+  overflow: hidden;
+}
+.medidor-preenchimento {
+  display: block;
+  min-width: 3px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--acento);
+}
+.barra-de-custo .medidor-preenchimento {
+  background: var(--barra-media);
+}
+.medidor-rotulo {
+  flex: none;
+  width: 11ch;
+  font-size: var(--fs-sm);
+  color: var(--texto-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.medidor-rotulo.zerado {
+  color: var(--aguarda-texto);
+}
+.sem-medida,
+.medidor-rotulo.sem-medida {
+  color: var(--fraco);
+}
+
+.barra-do-fluxo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.barra-do-fluxo .explicacao {
+  flex: 1 1 320px;
+  font-size: var(--fs-ui);
+  color: var(--mudo);
+}
+.cabecalho-do-fluxo,
+.etapa-do-fluxo > summary {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 250px 250px;
+  align-items: center;
+  column-gap: var(--s-5);
+  padding: 13px var(--s-4);
+}
+.cabecalho-do-fluxo {
+  padding-block: var(--s-2);
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+  border-bottom: 1px solid var(--borda);
+}
+.etapa-do-fluxo + .etapa-do-fluxo {
+  border-top: 1px solid var(--borda);
+}
+.etapa-do-fluxo > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.etapa-do-fluxo > summary::-webkit-details-marker {
+  display: none;
+}
+.etapa-do-fluxo > summary:hover {
+  background: var(--realce);
+}
+.etapa-do-fluxo > summary:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.etapa-do-fluxo:last-child > summary {
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+}
+.etapa-do-fluxo[open]:last-child > summary {
+  border-radius: 0;
+}
+.etapa-do-fluxo .seta-da-etapa {
+  color: var(--mudo);
+  transition: transform 0.15s ease;
+}
+.etapa-do-fluxo[open] .seta-da-etapa {
+  transform: rotate(90deg);
+}
+.identidade-da-etapa {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.nome-da-etapa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  font-weight: var(--w-medio);
+}
+.nome-da-etapa .gate-da-etapa {
+  font-weight: 400;
+}
+.trabalho-da-etapa {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.artefatos-da-etapa {
+  padding: 0 var(--s-4) var(--s-4) calc(22px + var(--s-4) + var(--s-5));
+}
+.artefatos-da-etapa .tabela th,
+.painel-do-que-foi-medido .tabela th {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.artefatos-da-etapa .tabela {
+  table-layout: fixed;
+}
+.artefatos-da-etapa .tabela :is(th, td) {
+  padding: 7px var(--s-5) 7px 0;
+}
+.artefatos-da-etapa .tabela :is(th, td):last-child {
+  padding-right: 0;
+}
+.tabela .coluna-do-medidor {
+  width: 220px;
+}
+.artefatos-da-etapa .tabela .coluna-do-medidor {
+  width: 200px;
+}
+.nome-do-artefato {
+  display: flex;
+  flex-direction: column;
+}
+.nome-do-artefato strong {
+  font-weight: var(--w-medio);
+}
+.nome-do-artefato span {
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+}
+.artefatos-da-etapa .tabela .custo-de-escrita {
+  width: 150px;
+}
+.custo-de-escrita small {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--mudo);
+}
+.sem-artefatos {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.nota-do-uso {
+  max-width: 96ch;
+  margin: var(--s-5) 0 0;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+
+.detalhes-do-uso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin-top: var(--s-8);
+}
+.detalhes-do-uso .abas {
+  gap: var(--s-5);
+  margin-bottom: 0;
+}
+.painel-do-que-foi-medido {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.painel-do-que-foi-medido .explicacao {
+  max-width: 96ch;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.painel-do-que-foi-medido .tabela td {
+  padding-block: 10px;
+  font-size: 13.5px;
+}
+.painel-do-que-foi-medido .tabela tr:last-child td {
+  border-bottom: 1px solid var(--borda);
+}
+.cartoes-dos-gates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.cartao-do-gate {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4) 18px;
+}
+.cartao-do-gate h3 {
+  font-size: var(--fs-md);
+}
+.cartao-do-gate .numero-do-gate {
+  margin: 0;
+  font-size: 24px;
+  font-weight: var(--w-strong);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.cartao-do-gate .numero-do-gate small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--mudo);
+}
+.lista-de-fatos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px var(--s-4);
+  margin: 0;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--borda);
+  font-size: var(--fs-sm);
+}
+.lista-de-fatos dt {
+  color: var(--mudo);
+}
+.lista-de-fatos dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-2);
+}
+
+@container pagina (max-width: 1052px) {
+  .indicadores-do-uso {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cabecalho-do-fluxo,
+  .etapa-do-fluxo > summary {
+    grid-template-columns: 22px minmax(0, 1fr) 190px 190px;
+    column-gap: var(--s-4);
+  }
+  .cartoes-dos-gates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container pagina (max-width: 760px) {
+  .indicadores-do-uso {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cabecalho-do-fluxo {
+    display: none;
+  }
+  .etapa-do-fluxo > summary {
+    grid-template-columns: 22px minmax(0, 1fr);
+    row-gap: var(--s-2);
+  }
+  .etapa-do-fluxo > summary > :is(.barra-de-custo, .medidor) {
+    grid-column: 2;
+  }
+  .artefatos-da-etapa {
+    padding-left: var(--s-4);
+  }
+  .tabela.tabela-empilhavel thead {
+    display: none;
+  }
+  .tabela.tabela-empilhavel,
+  .tabela.tabela-empilhavel tbody {
+    display: block;
+  }
+  .tabela.tabela-empilhavel tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px var(--s-4);
+    padding: 10px 0;
+    border-top: 1px solid var(--borda);
+  }
+  .tabela.tabela-empilhavel td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .painel-do-que-foi-medido .tabela.tabela-empilhavel tr:last-child td {
+    border: 0;
+  }
+  .tabela.tabela-empilhavel td[data-rotulo] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    grid-column: 1 / -1;
+    width: auto;
+  }
+  .tabela.tabela-empilhavel td[data-rotulo]::before {
+    content: attr(data-rotulo);
+    flex: none;
+    width: 9.5em;
+    white-space: nowrap;
+    font-size: var(--fs-sm);
+    font-weight: 400;
+    color: var(--mudo);
+    text-align: left;
+  }
+  .tabela.tabela-empilhavel td.num[data-rotulo]::before {
+    flex: 1;
+    width: auto;
+  }
+  .tabela.tabela-empilhavel td[data-rotulo] .medidor {
+    flex: 1;
+  }
+  .tabela.tabela-empilhavel td.custo-de-escrita {
+    grid-column: 2;
+    grid-row: 1;
+    width: auto;
+  }
+}
