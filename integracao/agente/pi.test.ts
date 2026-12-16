@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HarnessPi } from "../../apoio-testes/sessoes_de_teste.ts";
@@ -13,6 +13,7 @@ import { MotorDasSessoes } from "../../apoio-testes/sessoes_de_teste.ts";
 delete process.env.FABRIQUINHA_PI;
 const harness = new HarnessPi();
 const dir = mkdtempSync(join(tmpdir(), "fabriquinha-fumaca-pi-"));
+const configuracaoDoPiDoAuditorNaMaquina = join(userInfo().homedir, ".pi", "agent");
 after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
@@ -43,7 +44,12 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
     });
     const pi = spawnSync(harness.binarioPi(), [...args, "-e", sonda], {
       cwd: dir,
-      env: { ...harness.variaveisDeAmbiente(dir), PI_TIMING: "1", FABRIQUINHA_SONDA: prompt },
+      env: {
+        ...harness.variaveisDeAmbiente(dir),
+        PI_CODING_AGENT_DIR: configuracaoDoPiDoAuditorNaMaquina,
+        PI_TIMING: "1",
+        FABRIQUINHA_SONDA: prompt,
+      },
       input: "",
       encoding: "utf8",
       timeout: 30_000,
