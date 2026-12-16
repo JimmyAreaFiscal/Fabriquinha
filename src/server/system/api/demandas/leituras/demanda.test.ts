@@ -10,7 +10,7 @@ import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import type { PrevisaoDosGates } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import { Endereco, type PrevisaoDosGates } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { PaginaDaDemanda } from "../../contrato/demanda.ts";
 import { consultarDemanda } from "./demanda.ts";
@@ -331,4 +331,52 @@ test("CA-8: a página traz os reprocessamentos da demanda, com a persona e o mot
     pagina("I-2").reprocessamentos.map((r) => [r.resultado, r.motivo]),
     [["sucesso", undefined]],
   );
+});
+
+test("CA-13: a página traz o tempo de tickets, rodada e etapas tirado das Tentativas, com criado_em e concluido_em nulos", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const tentativa = (ticket_id: number, numero: number, inicio: string, fim?: string) => ({
+    ticket: Endereco.doTicket("I-1", ticket_id),
+    numero,
+    inicio: `2026-01-01T${inicio}:00.000Z`,
+    ...(fim !== undefined && { fim: `2026-01-01T${fim}:00.000Z` }),
+  });
+  const base = agregadoNoEstado("I-1", "revisar_demanda");
+  gravarAgregadoPronto(banco, {
+    ...base,
+    tentativas: [
+      tentativa(2, 1, "10:00", "10:05"),
+      tentativa(3, 1, "10:10", "10:20"),
+      tentativa(3, 2, "10:50", "10:55"),
+      tentativa(4, 1, "11:00"),
+    ],
+  });
+  const pagina = consultarDemanda(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    "I-1",
+    relogio,
+    semSessaoViva,
+  );
+  const instante = (hora: string) => `2026-01-01T${hora}:00.000Z`;
+  assert.deepEqual(
+    pagina.tickets.map((t) => [t.ref, t.tempo]),
+    [
+      ["I-1.T1", undefined],
+      ["I-1.T2", { inicio: instante("10:00"), fim: instante("10:05") }],
+      ["I-1.T3", { inicio: instante("10:10"), fim: instante("10:55") }],
+      ["I-1.T4", { inicio: instante("11:00") }],
+    ],
+  );
+  assert.deepEqual(
+    pagina.rodadas.map((r) => r.tempo),
+    [{ inicio: instante("10:10"), fim: instante("10:55") }],
+  );
+  assert.deepEqual(pagina.tempo_por_etapa, [
+    { etapa: "planejar", duracao_ms: 5 * 60_000 },
+    { etapa: "implementar", duracao_ms: 45 * 60_000 },
+  ]);
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
