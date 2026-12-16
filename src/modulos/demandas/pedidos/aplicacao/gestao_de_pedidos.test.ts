@@ -1,4 +1,3 @@
-// Os casos de uso dos Pedidos num banco temporário: a edição do rascunho (CA-4 a CA-6) e a situação administrativa.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -16,6 +15,7 @@ import {
   enviarPedido,
   registrarCancelamentoDosPedidos,
   registrarConclusaoDoPedido,
+  registrarPedido,
 } from "./gestao_de_pedidos.ts";
 
 /** Os Pedidos sozinhos, sem o processo que o fluxo do servidor grava junto. */
@@ -29,6 +29,25 @@ test("CA-4: editar só o título mantém tipo e descrição; a edição vazia é
   assert.deepEqual([titulo, tipo, descricao], ["Novo", "funcionalidade", "Desc"]);
   assert.throws(() => editarPedido(banco, id, {}, AUTORA_DOS_PEDIDOS), /informe ao menos um campo/);
   assert.throws(() => editarPedido(banco, id, { tipo: "outro" }, AUTORA_DOS_PEDIDOS), /^ErroDeRegra: tipo:/);
+});
+
+test("CA-3: editar o objetivo troca só ele; objetivo em branco é recusado; pedido sem objetivo segue sem", () => {
+  const banco = bancoComProjeto();
+  const id = registrarPedidoDeTeste(banco);
+  assert.equal(lerPedido(banco, id).objetivo, "Obj");
+  assert.equal(editarPedido(banco, id, { objetivo: "Novo objetivo" }, AUTORA_DOS_PEDIDOS).objetivo, "Novo objetivo");
+  assert.deepEqual([lerPedido(banco, id).objetivo, lerPedido(banco, id).titulo], ["Novo objetivo", "Titulo"]);
+  assert.throws(() => editarPedido(banco, id, { objetivo: "  " }, AUTORA_DOS_PEDIDOS), /^ErroDeRegra: objetivo:/);
+  banco.prepare("UPDATE demanda SET objetivo = NULL WHERE id = ?").run(id);
+  assert.equal("objetivo" in lerPedido(banco, id), false);
+  assert.equal("objetivo" in editarPedido(banco, id, { titulo: "Outro" }, AUTORA_DOS_PEDIDOS), false);
+  assert.equal(lerPedido(banco, id).titulo, "Outro");
+});
+
+test("CA-2: registrar sem objetivo é recusado apontando o campo", () => {
+  const banco = bancoComProjeto();
+  const semObjetivo = { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D" };
+  assert.throws(() => registrarPedido(banco, semObjetivo, AUTORA_DOS_PEDIDOS, () => 0), /^ErroDeRegra: objetivo:/);
 });
 
 test("CA-5: o pedido enviado tem o conteúdo congelado", () => {

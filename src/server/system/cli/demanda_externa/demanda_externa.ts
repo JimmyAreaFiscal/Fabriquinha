@@ -1,7 +1,3 @@
-// Comandos da ferramenta externa (Claude Code, Codex, pi) sobre a demanda, fora de uma execução de agente
-// (comparacao-sdlc-implementacao.md §6 e §9.1): `fabriquinha demanda ...`. Cada comando só converte os argumentos e
-// chama a fachada de Demandas, um fluxo do servidor ou a do Ciclo de Vida; decidir, cancelar e arquivar são do Auditor
-// e não existem aqui.
 import { readFileSync, realpathSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import type { ParseArgsOptionsConfig } from "node:util";
@@ -75,7 +71,7 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
   {
     nome: "demanda registrar",
     posicionais: [],
-    opcoesDeUso: `--projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> [--dep I-<m>]... ${USO_IDENTIDADE}`,
+    opcoesDeUso: `--projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... ${USO_IDENTIDADE}`,
     argumentos: {
       options: {
         ...IDENTIDADE,
@@ -83,19 +79,21 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         titulo: { type: "string" },
         tipo: { type: "string" },
         descricao: { type: "string" },
+        objetivo: { type: "string" },
         dep: { type: "string", multiple: true },
       },
     },
     async executar(entrada, deps) {
       const { opcoes } = entrada;
-      const faltando = ["projeto", "titulo", "tipo", "descricao"].find((o) => opcoes[o] === undefined);
+      const faltando = ["projeto", "titulo", "tipo", "descricao", "objetivo"].find((o) => opcoes[o] === undefined);
       if (faltando !== undefined) throw new ErroDeUso(`falta --${faltando}`);
       const autor = autorDe(entrada, deps);
-      const { projeto, titulo, tipo } = opcoes;
+      const { projeto, titulo, tipo, objetivo } = opcoes;
       const dados = {
         projeto,
         titulo,
         tipo,
+        objetivo,
         descricao: await ler(opcoes.descricao as string, deps.stdin),
         dependencias: ((opcoes.dep ?? []) as string[]).map(idDe),
       };
@@ -111,9 +109,15 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
   {
     nome: "demanda editar",
     posicionais: ["I-<n>"],
-    opcoesDeUso: `[--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] ${USO_IDENTIDADE}`,
+    opcoesDeUso: `[--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] ${USO_IDENTIDADE}`,
     argumentos: {
-      options: { ...IDENTIDADE, titulo: { type: "string" }, tipo: { type: "string" }, descricao: { type: "string" } },
+      options: {
+        ...IDENTIDADE,
+        titulo: { type: "string" },
+        tipo: { type: "string" },
+        descricao: { type: "string" },
+        objetivo: { type: "string" },
+      },
     },
     async executar(entrada, deps) {
       const { posicionais, opcoes } = entrada;
@@ -123,6 +127,7 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
       const dados = {
         titulo: opcoes.titulo,
         tipo: opcoes.tipo,
+        objetivo: opcoes.objetivo,
         descricao: arquivo === undefined ? undefined : await ler(arquivo, deps.stdin),
       };
       return deps.comBanco((_banco, gestaoDeDemandas, cicloDeVida) => {
@@ -140,7 +145,6 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
     },
     executar(entrada, deps) {
       const { posicionais, opcoes } = entrada;
-      // O tipo vem do catálogo do Ciclo de Vida, que só existe com o banco aberto; as recusas seguem na mesma ordem.
       return deps.comBanco(async (_banco, gestaoDeDemandas, cicloDeVida) => {
         const id = idDe(String(posicionais[0]));
         const tipo = tipoDe(cicloDeVida.etapas(), String(posicionais[1]));
@@ -148,7 +152,6 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         const arquivo = opcoes.dados as string | undefined;
         if (arquivo === undefined) throw new ErroDeUso("falta --dados");
         const dados = await lerJsonDoArquivo(arquivo, deps.stdin);
-        // A pasta do comando é a única origem dos anexos.
         const pasta = realpathSync(process.cwd());
         const origens = {
           worktree: pasta,
@@ -208,7 +211,6 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
     posicionais: ["<tipo>"],
     opcoesDeUso: USO_IDENTIDADE,
     argumentos: { options: IDENTIDADE },
-    // O catálogo do Ciclo de Vida só existe com o banco aberto.
     executar: ({ posicionais }, deps) =>
       deps.comBanco((_banco, _gestaoDeDemandas, cicloDeVida) =>
         schemaJsonDoTipo(cicloDeVida.etapas(), tipoDe(cicloDeVida.etapas(), String(posicionais[0]))),

@@ -187,7 +187,7 @@ function demandaAprovada(c: Cenario): Promise<string> {
   const id = registrarPedidoComProcesso(
     cicloDeVidaNoContexto(c.banco, ctx),
     montarDemandasDoBanco(c.banco),
-    { projeto: c.projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc" },
+    { projeto: c.projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj" },
     AUTOR,
   ).demanda.id;
   const pasta = realpathSync(c.dir);
@@ -500,7 +500,7 @@ function processosEm(dir: string): number[] {
       try {
         return readlinkSync(`/proc/${p}/cwd`).startsWith(dir);
       } catch {
-        return false; // saiu entre a listagem e a leitura
+        return false;
       }
     })
     .map(Number);

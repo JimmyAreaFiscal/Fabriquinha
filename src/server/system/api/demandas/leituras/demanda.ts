@@ -147,6 +147,7 @@ export function consultarDemanda(
         titulo: demanda.titulo,
         tipo: demanda.tipo,
         descricao: demanda.descricao,
+        ...(demanda.objetivo !== undefined && { objetivo: demanda.objetivo }),
         estado: demanda.estado,
         terminal: catalogo.demanda.ehTerminal(demanda.estado),
         arquivavel: catalogo.demanda.arquivavel(demanda.estado),

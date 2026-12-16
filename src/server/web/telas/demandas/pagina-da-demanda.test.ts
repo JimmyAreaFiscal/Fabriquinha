@@ -233,6 +233,20 @@ test("Sobre a demanda resume pela seção Problema, ou pelo primeiro parágrafo,
   assert.doesNotMatch(sobre("Só uma linha."), /data-sobre/);
 });
 
+test("Sobre a demanda mostra o objetivo, escapado, acima do resumo, e nada quando a demanda não tem objetivo", () => {
+  const sobre = (objetivo?: string) =>
+    trecho(
+      pagina(dadosDaPagina({ demanda: demandaNoEstado("em_execucao", objetivo === undefined ? {} : { objetivo }) })),
+      'class="dm-sobre"',
+    );
+  const comObjetivo = sobre("Prompts <menores>");
+  assert.match(
+    comObjetivo,
+    /<p class="dm-sobre-objetivo"><strong>Objetivo:<\/strong> Prompts &#60;menores&#62;<\/p><div class="md dm-sobre-resumo">/,
+  );
+  assert.doesNotMatch(sobre(), /dm-sobre-objetivo/);
+});
+
 test("Aguarda você mostra as Pendências fora dos painéis e liga cada uma ao lugar onde o Auditor resolve", () => {
   const html = pagina(
     dadosDaPagina({

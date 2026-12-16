@@ -1,6 +1,3 @@
-// Apoio da suíte de integração do SDLC (CA-SDLC-01 a 13 e, na I-244, 14 a 25): cada cenário vive numa raiz temporária
-// (banco, repositórios git reais e execuções), removida ao fim do teste. Combinado com a I-244: quem precisa de mais,
-// acrescenta funções aqui. git e pi ficam isolados da máquina; o pi e o `gh` falsos estão em `falsos.ts`.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -39,7 +36,6 @@ export const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-integra
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
-// git sem a configuração da máquina; pi sem a confiança do Auditor; credencial que só o serviço tem.
 writeFileSync(join(base, "gitconfig"), "[user]\n\tname = Teste\n\temail = teste@exemplo.com\n");
 process.env.GIT_CONFIG_GLOBAL = join(base, "gitconfig");
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -159,7 +155,6 @@ export async function ciclo(c: Cenario, deps: DepsDespacho = despachoDasEtapas()
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, deps, liberacaoDasDemandas(c.banco)));
 }
 
-// Evidências de uma IA externa que registra a demanda (F3): critérios e desenho com o html.
 const criterios = { criterios: [{ id: "CA-1", dado: "um dado", quando: "quando", entao: "então" }] };
 const desenho = { resumo: "r", arquivosPrevistos: [{ caminho: "src/a.ts", acao: "criar", motivo: "porque" }] };
 
@@ -188,7 +183,7 @@ export const registrarExterna = (c: Cenario, dependencias?: string[], projeto = 
   registrarPedidoComProcesso(
     cicloDeVidaNoContexto(c.banco, CTX),
     montarDemandasDoBanco(c.banco),
-    { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", dependencias },
+    { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj", dependencias },
     AUTOR,
   ).demanda.id;
 

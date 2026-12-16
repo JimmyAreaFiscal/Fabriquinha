@@ -146,6 +146,7 @@ export const PaginaDaDemanda = z.object({
     titulo: z.string(),
     tipo: TipoDemanda,
     descricao: z.string(),
+    objetivo: z.string().optional(),
     estado: EstadoDemanda,
     terminal: z.boolean(),
     arquivavel: z.boolean(),
