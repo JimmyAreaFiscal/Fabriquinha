@@ -35,9 +35,9 @@ A Fabriquinha o valida na entrada e o cruza com a demanda congelada; o Auditor o
 - `decisoes` (obrigatório, pode ser `[]`): cada item tem `decisao`, `motivo` e `alternativas_descartadas` (lista de textos, pode ser vazia). O plano sem o campo é recusado.
 - `rodadas`: `demanda_id`, `rodada_id`, `titulo`, `e2e`, `criterios`, `arquivos_previstos`, `depende`.
 - `tickets`: `demanda_id`, `ticket_id`, `rodada_id`, `titulo`, `descricao`, `arquivos_previstos`, `depende`.
+- `descricao` do ticket, em até 8 linhas, nos tópicos `O que muda`, `Onde` e `Teste`; o diagnóstico longo fica na evidência que o originou e entra por referência.
 
-O endereço público vira campos separados: `I-206.T3` é `demanda_id: "I-206"` e `ticket_id: 3`; `I-206.R2` é `demanda_id: "I-206"` e `rodada_id: 2`.
-Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_id` do alvo.
+O endereço público vira campos separados: `I-206.T3` é `demanda_id: "I-206"` e `ticket_id: 3`; `I-206.R2` é `demanda_id: "I-206"` e `rodada_id: 2`. Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_id` do alvo.
 
 ```json
 {
@@ -71,7 +71,7 @@ Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_
       "ticket_id": 1,
       "rodada_id": 1,
       "titulo": "Endpoint de cadastro",
-      "descricao": "Cria o endpoint e valida a entrada.",
+      "descricao": "O que muda: cria o endpoint e valida a entrada.\nOnde: src/cadastro/.\nTeste: o cadastro válido grava e o inválido responde 400 (CA-1).",
       "arquivos_previstos": ["src/cadastro/**"],
       "depende": []
     },
@@ -80,7 +80,7 @@ Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_
       "ticket_id": 2,
       "rodada_id": 2,
       "titulo": "Tela de listagem",
-      "descricao": "Lista os cadastros.",
+      "descricao": "O que muda: lista os cadastros.\nOnde: src/listagem/.\nTeste: a tela mostra os cadastros gravados (CA-2).",
       "arquivos_previstos": ["src/listagem/**"],
       "depende": []
     }
@@ -96,5 +96,5 @@ Em `depende`, cada item repete o `demanda_id` e traz o `rodada_id` ou o `ticket_
 - [ ] Toda rodada tem pelo menos um ticket; nenhum `rodada_id` ou `ticket_id` se repete.
 - [ ] Todo `demanda_id` é o da demanda; as dependências não formam ciclo.
 - [ ] Os `arquivos_previstos` de rodadas diferentes não disputam o mesmo arquivo sem dependência entre elas.
-- [ ] Cada ticket cabe em uma sessão de trabalho e a descrição basta para quem não viu a conversa.
+- [ ] Cada ticket cabe em uma sessão de trabalho e a descrição, nos tópicos `O que muda`, `Onde` e `Teste` com até 8 linhas, basta para quem não viu a conversa.
 - [ ] Cada rodada toca, idealmente, até 30 arquivos.

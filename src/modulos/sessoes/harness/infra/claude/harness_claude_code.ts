@@ -114,6 +114,7 @@ export class HarnessClaudeCode implements Harness {
       lancamento.sessao,
       ...(lancamento.modelo ? ["--model", lancamento.modelo.nome] : []),
       ...argumentosDoEffort(lancamento.effort),
+      ...(lancamento.instrucoesDeSistema ? ["--append-system-prompt", lancamento.instrucoesDeSistema] : []),
       "--tools",
       ferramentas,
       "--allowedTools",

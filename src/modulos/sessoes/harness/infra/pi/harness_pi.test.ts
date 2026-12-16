@@ -116,6 +116,20 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--exclude-tools",
     "ask_user_question",
   ]);
+  const comInstrucoes = harness.argumentos({
+    ...comum,
+    skills: [],
+    modelo: undefined,
+    confianca: false,
+    arquivoDeInstrucoesDeSistema: "/execucao/instrucoes_de_sistema.md",
+  });
+  const posicao = comInstrucoes.indexOf("--append-system-prompt");
+  assert.deepEqual(comInstrucoes.slice(posicao, posicao + 3), [
+    "--append-system-prompt",
+    "/execucao/instrucoes_de_sistema.md",
+    "--no-skills",
+  ]);
+  assert.ok(!comEffort.includes("--append-system-prompt"));
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: undefined }).slice(-3), [
     join(PACOTE, "extensions", "tempo_limite.ts"),
     "--exclude-tools",

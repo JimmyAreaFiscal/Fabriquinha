@@ -113,6 +113,12 @@ test("linha de comando: stream-json nos dois sentidos, sessão nova ou retomada,
       "Read,Bash,Edit,Write",
     ],
   );
+  const comInstrucoes = harness.argumentos(
+    lancamento("s-1", { instrucoesDeSistema: "## Encerrar processos\n" }),
+    false,
+  );
+  assert.deepEqual(comInstrucoes.slice(-6, -4), ["--append-system-prompt", "## Encerrar processos\n"]);
+  assert.ok(!harness.argumentos(lancamento("s-1"), false).includes("--append-system-prompt"));
   const retomada = harness.argumentos(lancamento("s-1", { effort: "off" }), true);
   assert.deepEqual(retomada.slice(7, 9), ["--resume", "s-1"]);
   assert.ok(!retomada.includes("--model") && !retomada.includes("--effort"));
