@@ -119,7 +119,7 @@ export function tempoPorEtapa({ tempo_por_etapa: tempos }: Pagina): string {
   if (tempos.length === 0) return "";
   const linhas = tempos.map(
     ({ etapa, duracao_ms: duracaoEmMs }) =>
-      `<li><span class="dm-papel">${rotuloDaEtapa(etapa)}</span> <span>${duracao(duracaoEmMs)}</span></li>`,
+      `<li><span class="dm-etapa-do-tempo">${rotuloDaEtapa(etapa)}</span> <span class="dm-duracao-da-etapa">${duracao(duracaoEmMs)}</span></li>`,
   );
   return `<section class="dm-lateral-secao dm-tempo-por-etapa" aria-label="Tempo por etapa"><h2>Tempo por etapa</h2><ul>${linhas.join("")}</ul></section>`;
 }

@@ -1411,6 +1411,10 @@ test("Tempo por etapa lista as etapas com a soma, na ordem recebida, e some sem 
   );
   const secao = trecho(html, 'class="dm-lateral-secao dm-tempo-por-etapa"');
   assert.match(secao, /<h2>Tempo por etapa<\/h2>/);
-  assert.match(secao, /<span>5 min<\/span>.*<span>30 min<\/span>/s);
+  assert.match(
+    secao,
+    /<span class="dm-duracao-da-etapa">5 min<\/span>.*<span class="dm-duracao-da-etapa">30 min<\/span>/s,
+  );
+  assert.doesNotMatch(secao, /dm-papel/);
   assert.doesNotMatch(pagina(dadosDaPagina()), /Tempo por etapa/);
 });

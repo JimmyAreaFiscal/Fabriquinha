@@ -1112,7 +1112,7 @@ const tentativaEntre = (demanda_id: string, ticket_id: number, numero: number, i
 
 /**
  * A I-224 com tickets sem `criado_em`/`concluido_em` e tentativas de início e fim conhecidos: o T1 de planejar (5 min), o
- * T2 de implementar concluído em duas tentativas (19:47 a 19:55 e 20:49 a 20:53), o T3 de implementar em execução e o T4 aberto, sem tentativa.
+ * T2 de implementar concluído em duas tentativas (19:47 a 19:55 e 20:49 a 20:53), o T3 de implementar em execução, o T4 aberto, sem tentativa, e o T5 de encerrar a rodada (8 min).
  */
 export function semearTemposDaDemanda(raiz: string): void {
   const banco = abrirBancoDaFabriquinha(raiz);
@@ -1125,12 +1125,14 @@ export function semearTemposDaDemanda(raiz: string): void {
         ticket("I-224", 2, "implementar", 1, "concluido"),
         ticket("I-224", 3, "implementar", 1, "em_execucao"),
         ticket("I-224", 4, "implementar", 1, "aberto"),
+        ticket("I-224", 5, "encerrar_rodada", 1, "concluido"),
       ],
       tentativas: [
         tentativaEntre("I-224", 1, 1, "2026-10-11T09:00:00.000Z", "2026-10-11T09:05:00.000Z"),
         tentativaEntre("I-224", 2, 1, "2026-10-11T19:47:00.000Z", "2026-10-11T19:55:00.000Z"),
         tentativaEntre("I-224", 2, 2, "2026-10-11T20:49:00.000Z", "2026-10-11T20:53:00.000Z"),
         tentativaEntre("I-224", 3, 1, "2026-10-11T21:00:00.000Z"),
+        tentativaEntre("I-224", 5, 1, "2026-10-11T21:10:00.000Z", "2026-10-11T21:18:00.000Z"),
       ],
     }),
   );
