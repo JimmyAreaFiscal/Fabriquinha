@@ -25,4 +25,5 @@ export const DEFINICAO_DO_RESOLVER_CONFLITO = {
   instrucao: new URL("resolver_conflito.md", import.meta.url),
   papel: "resolve_o_conflito_da_integracao",
   devolveAoAgente: true,
+  recebeSoOObjetivoDaDemanda: true,
 } as const satisfies DefinicaoDaEtapa;

@@ -55,10 +55,10 @@ Os subagentes não entram na conta.
 
 ## Passo 4: registre e envie
 
-Mostre ao usuário o título, o tipo, a descrição, os critérios e o desenho, e só registre depois do "sim" dele.
+Mostre ao usuário o título, o tipo, o objetivo, a descrição, os critérios e o desenho, e só registre depois do "sim" dele.
 
 ```bash
-fabriquinha demanda registrar --projeto <p> --titulo "<título>" --tipo <funcionalidade|problema> --descricao desc.md [--dep I-<m>]...
+fabriquinha demanda registrar --projeto <p> --titulo "<título>" --tipo <funcionalidade|problema> --descricao desc.md --objetivo "<objetivo>" [--dep I-<m>]...
 fabriquinha demanda evidencia I-<n> criterios_aceite --dados criterios.json
 fabriquinha demanda evidencia I-<n> desenho_solucao --dados desenho.json --arquivo desenho.html
 fabriquinha demanda evidencia I-<n> comportamento --dados comp.json --arquivo <prova>...
@@ -67,6 +67,8 @@ fabriquinha demanda enviar I-<n>
 ```
 
 O título diz o efeito, não a solução: "Listagem de Processos precisa trazer os Objetos junto", e não "Adicionar campo objetos[] no schema".
+
+O objetivo diz em poucas palavras o efeito que a demanda quer alcançar; as etapas de execução o recebem no lugar da descrição.
 
 A descrição (`desc.md`, até 1.000 palavras) traz estas seções, nesta ordem, e omite a que estiver vazia:
 

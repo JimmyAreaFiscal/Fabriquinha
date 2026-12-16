@@ -831,3 +831,35 @@ test("revisar-rodada pede uma correção por ticket corretivo e --defeitos com c
 test("revisar-demanda reprova com o plano de correção e a lista de defeitos (I-391 CA-9)", () => {
   assert.match(skillDaEquipe("revisar-demanda"), /reprove com o plano de correção da demanda e a lista de defeitos/);
 });
+
+const DESCRICAO_LONGA = "## Problema\nA busca demora.\n\n## Decisões travadas com o usuário\n- Usar índice.";
+const agComObjetivo = (objetivo?: string) =>
+  ({ ...ag, demanda: { ...ag.demanda, descricao: DESCRICAO_LONGA, objetivo } }) as unknown as AgregadoDemanda;
+const montarComObjetivo = (etapa: string, objetivo?: string) =>
+  promptDaEtapa({ ...base, ag: agComObjetivo(objetivo), ticket: ticket(etapa) });
+
+test("CA-5, CA-6: as etapas de execução recebem endereço, título, tipo e objetivo no lugar da descrição", () => {
+  for (const etapa of ["implementar", "resolver_conflito", "ajustar_resultado"]) {
+    const prompt = montarComObjetivo(etapa, "Busca rápida");
+    assert.ok(
+      prompt.includes(
+        "I-206, Busca (problema)\n\nBusca rápida\n\nA descrição completa está em `fabriquinha demanda ver`.",
+      ),
+      etapa,
+    );
+    assert.doesNotMatch(prompt, /## Problema|Decisões travadas com o usuário|Usar índice/, etapa);
+  }
+});
+
+test("CA-7: planejar e as revisões recebem a descrição completa, mesmo com objetivo", () => {
+  for (const etapa of ["planejar", "revisar_rodada", "revisar_demanda"]) {
+    const prompt = montarComObjetivo(etapa, "Busca rápida");
+    assert.ok(prompt.includes(DESCRICAO_LONGA), etapa);
+    assert.doesNotMatch(prompt, /A descrição completa está em/, etapa);
+  }
+});
+
+test("CA-8: a demanda sem objetivo recebe a descrição completa na etapa de execução", () => {
+  for (const etapa of ["implementar", "resolver_conflito", "ajustar_resultado"])
+    assert.ok(montarComObjetivo(etapa).includes(DESCRICAO_LONGA), etapa);
+});

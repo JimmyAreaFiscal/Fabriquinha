@@ -26,4 +26,5 @@ export const DEFINICAO_DO_AJUSTAR_RESULTADO = {
   instrucao: new URL("ajustar_resultado.md", import.meta.url),
   seguePara: "implementar",
   papel: "ajusta_o_pr_reprovado",
+  recebeSoOObjetivoDaDemanda: true,
 } as const satisfies DefinicaoDaEtapa;

@@ -244,6 +244,46 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     motivo:
       "I-278: custos_realizados deixa de ser Evidência e vira o Uso declarado, pelo comando `fabriquinha demanda uso`",
   })),
+  ...(
+    [
+      [
+        "textos/skills/registrar-necessidade/SKILL.md.txt",
+        "Mostre ao usuário o título, o tipo, a descrição,",
+        "Mostre ao usuário o título, o tipo, o objetivo, a descrição,",
+      ],
+      [
+        "textos/skills/registrar-necessidade/SKILL.md.txt",
+        "--descricao desc.md [--dep",
+        '--descricao desc.md --objetivo "<objetivo>" [--dep',
+      ],
+      [
+        "textos/skills/registrar-necessidade/SKILL.md.txt",
+        "A descrição (`desc.md`, até 1.000",
+        "O objetivo diz em poucas palavras o efeito que a demanda quer alcançar; as etapas de execução o recebem no lugar da descrição.\n\nA descrição (`desc.md`, até 1.000",
+      ],
+      [
+        "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+        "--descricao descricao.md --dep I-12",
+        '--descricao descricao.md --objetivo "Agentes registram demandas sem abrir a interface" --dep I-12',
+      ],
+      [
+        "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+        "`--descricao` lê um arquivo ou `-`):",
+        "`--descricao` lê um arquivo ou `-`; `--objetivo` é obrigatório e diz o efeito que a demanda quer alcançar):",
+      ],
+      [
+        "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+        "(título, tipo e/ou descrição)",
+        "(título, tipo, descrição e/ou objetivo)",
+      ],
+    ] as const
+  ).map(([arquivo, de, para]) => ({
+    arquivo,
+    de,
+    para,
+    motivo:
+      "I-430: a demanda ganha o objetivo, que o registro pede e as etapas de execução recebem no lugar da descrição",
+  })),
   {
     arquivo: "textos/skills/registrar-necessidade/SKILL.md.txt",
     de: "mostra a fase,",
