@@ -20,7 +20,7 @@ import {
   ROTULO_DO_TIPO_DE_PENDENCIA,
   textoDaPrevisao,
 } from "../inicio/inicio.ts";
-import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda } from "./andamento-da-demanda.ts";
+import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda, tempoPorEtapa } from "./andamento-da-demanda.ts";
 import {
   type CriterioDeAceite,
   criteriosDaDemanda,
@@ -297,6 +297,7 @@ export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDe
     fatosDaDemanda(paginaDaDemanda),
     listaDeArtefatos(paginaDaDemanda),
     quemFez(paginaDaDemanda),
+    tempoPorEtapa(paginaDaDemanda),
     acoesDaDemanda(paginaDaDemanda),
   ];
   return `${cabecalho(paginaDaDemanda)}

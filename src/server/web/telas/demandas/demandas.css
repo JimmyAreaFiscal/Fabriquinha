@@ -437,6 +437,16 @@
   font-size: var(--fs-sm);
   color: var(--mudo);
 }
+.dm-rodada-tempo {
+  flex: none;
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+}
+.dm-no-tempo {
+  font-size: var(--fs-sm);
+  color: var(--mudo);
+  white-space: nowrap;
+}
 .dm-tom-aguarda {
   color: var(--aguarda-texto);
 }
@@ -752,7 +762,8 @@
   color: var(--mudo);
   white-space: nowrap;
 }
-.dm-quem-fez ul {
+.dm-quem-fez ul,
+.dm-tempo-por-etapa ul {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -760,7 +771,8 @@
   padding: 0;
   list-style: none;
 }
-.dm-quem-fez li {
+.dm-quem-fez li,
+.dm-tempo-por-etapa li {
   display: flex;
   align-items: center;
   gap: 10px;
