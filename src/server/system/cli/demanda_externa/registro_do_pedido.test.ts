@@ -1,4 +1,3 @@
-// O fluxo do registro: o pedido, o processo e as dependências nascem juntos, ou nada é gravado (CA-1 e CA-2).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -22,7 +21,7 @@ test("CA-1: registra o pedido I-n em rascunho e o processo no estado da primeira
   const processo = registrarPedidoComProcesso(
     cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
     montarDemandasDoBanco(banco),
-    { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D" },
+    { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
     AUTORA_DOS_PEDIDOS,
   );
   assert.match(processo.demanda.id, /^I-\d+$/);
@@ -45,6 +44,7 @@ test("CA-1: registra o pedido I-n em rascunho e o processo no estado da primeira
     titulo: "T",
     tipo: "funcionalidade",
     descricao: "D",
+    objetivo: "O",
     criada_por: AUTORA_DOS_PEDIDOS,
     enviada: false,
     situacao: "rascunho",
@@ -58,7 +58,7 @@ test("registrar recusa projeto inexistente e campo inválido com campo e correç
       registrarPedidoComProcesso(
         cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
         montarDemandasDoBanco(banco),
-        { projeto: "x", titulo: "T", tipo: "funcionalidade", descricao: "D" },
+        { projeto: "x", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
         AUTORA_DOS_PEDIDOS,
       ),
     ErroDeInexistente,
@@ -68,7 +68,7 @@ test("registrar recusa projeto inexistente e campo inválido com campo e correç
       registrarPedidoComProcesso(
         cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
         montarDemandasDoBanco(banco),
-        { projeto: "fabriquinha", titulo: "", tipo: "funcionalidade", descricao: "D" },
+        { projeto: "fabriquinha", titulo: "", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
         AUTORA_DOS_PEDIDOS,
       ),
     (erro: Error) =>

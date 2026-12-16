@@ -66,6 +66,7 @@ interface Visao {
   id: string;
   titulo: string;
   descricao: string;
+  objetivo?: string;
   estado: string;
   enviada: boolean;
   dependencias: string[];
@@ -99,7 +100,17 @@ const falha = (s: Saida, codigo: number, mensagem: RegExp) => {
   assert.match(s.err, mensagem);
 };
 
-const REGISTRAR = ["demanda", "registrar", "--projeto", "fabriquinha", "--titulo", "T", "--tipo", "funcionalidade"];
+const REGISTRAR_SEM_OBJETIVO = [
+  "demanda",
+  "registrar",
+  "--projeto",
+  "fabriquinha",
+  "--titulo",
+  "T",
+  "--tipo",
+  "funcionalidade",
+];
+const REGISTRAR = [...REGISTRAR_SEM_OBJETIVO, "--objetivo", "Prompts menores sem perder qualidade"];
 const registrar = async (env: NodeJS.ProcessEnv, extra: string[] = []) =>
   json(await cli(env, [...REGISTRAR, "--descricao", "desc.md", ...extra])).id;
 const outra = (env: NodeJS.ProcessEnv) => ({ ...env, FABRIQUINHA_SESSAO: "S2" });
@@ -119,6 +130,31 @@ test("CA-1 e CA-2: registra I-n não enviada e a seguinte com dependência", asy
   assert.deepEqual([r.id, r.enviada, r.dependencias], ["I-1", false, []]);
   const d = json(await cli(env, [...REGISTRAR, "--descricao", "-", "--dep", "1"], "do stdin"));
   assert.deepEqual([d.id, d.descricao, d.dependencias], ["I-2", "do stdin", ["I-1"]]);
+});
+
+test("CA-1: registrar com --objetivo grava o objetivo e a demanda o mostra", async () => {
+  const env = novaRaiz();
+  const registrada = json(await cli(env, [...REGISTRAR, "--descricao", "desc.md"]));
+  assert.equal(registrada.objetivo, "Prompts menores sem perder qualidade");
+  const vista = json(await cli(env, ["demanda", "ver", registrada.id]));
+  assert.equal(vista.objetivo, "Prompts menores sem perder qualidade");
+});
+
+test("CA-2: registrar sem --objetivo dá código 2 dizendo o que falta, e vazio é recusado; nada é criado", async () => {
+  const env = novaRaiz();
+  falha(await cli(env, [...REGISTRAR_SEM_OBJETIVO, "--descricao", "desc.md"]), 2, /^falta --objetivo/);
+  falha(await cli(env, [...REGISTRAR_SEM_OBJETIVO, "--objetivo", "  ", "--descricao", "desc.md"]), 1, /objetivo/);
+  assert.equal(await registrar(env), "I-1");
+});
+
+test("CA-3: editar --objetivo antes do envio troca o objetivo e a demanda o mostra", async () => {
+  const env = novaRaiz();
+  const id = await registrar(env);
+  assert.equal(
+    json(await cli(env, ["demanda", "editar", id, "--objetivo", "Novo objetivo"])).objetivo,
+    "Novo objetivo",
+  );
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).objetivo, "Novo objetivo");
 });
 
 test("CA-3: dependência inexistente é rejeitada e nada é criado", async () => {

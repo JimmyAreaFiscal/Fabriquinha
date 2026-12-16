@@ -53,6 +53,7 @@ const EntradaRegistro = z.strictObject({
   titulo: Titulo,
   tipo: TipoDemanda,
   descricao: Markdown,
+  objetivo: z.string().min(1).optional(),
 });
 
 /** Ticket global falho bloqueia o seu percurso: só `reabrirTicket` (Auditor, com instrução) o libera. */

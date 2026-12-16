@@ -76,6 +76,7 @@ export const Demanda = z
     titulo: Titulo,
     tipo: TipoDemanda,
     descricao: Markdown,
+    objetivo: z.string().min(1).optional(),
     estado: EstadoDemanda,
     estado_alterado_em: Instante,
     criada_por: AtorExterno,

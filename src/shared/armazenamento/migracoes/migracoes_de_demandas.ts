@@ -125,6 +125,11 @@ const MIGRACAO_88_HARNESS_DO_PROJETO = `
 ALTER TABLE projeto ADD COLUMN harness TEXT NOT NULL DEFAULT 'pi' CHECK (harness IN ('pi', 'claude-code'));
 `;
 
+/** A migração 89, de Demandas: a demanda ganha o objetivo, nulo nas já registradas. */
+const MIGRACAO_89_OBJETIVO_DA_DEMANDA = `
+ALTER TABLE demanda ADD COLUMN objetivo TEXT;
+`;
+
 /**
  * As migrações de Demandas, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. Moram
  * no histórico do esquema, e não na fachada de Demandas, que só expõe a GestaoDeDemandas.
@@ -138,5 +143,6 @@ export const MIGRACOES_DE_DEMANDAS = {
     { versao: 59, migracao: MIGRACAO_59_COMANDO_DE_INSTALACAO },
     { versao: VERSAO_DA_ALOCACAO_DE_PERSONAS, migracao: MIGRACAO_DA_ALOCACAO_DE_PERSONAS },
     { versao: 88, migracao: MIGRACAO_88_HARNESS_DO_PROJETO },
+    { versao: 89, migracao: MIGRACAO_89_OBJETIVO_DA_DEMANDA },
   ],
 };

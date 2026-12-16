@@ -1,7 +1,3 @@
-// Grupo do estresse dos comandos do CLI de `COMANDOS_DEMANDA_EXTERNA` e `COMANDOS_DO_AGENTE`: uma ação por comando, cada
-// chamada um processo `fabriquinha` de verdade na raiz temporária. O tempo vai do início do processo à saída dele; a
-// preparação (demandas, execuções abertas, arquivos) é semeada toda antes e fica fora do tempo medido. Saída diferente
-// de 0, `SQLITE_BUSY` ou `database is locked` contam como erro. `semMedicaoCli` confere a cobertura contra as duas tabelas.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -184,7 +180,6 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
   );
   const origens = { worktree: pasta, saida: pasta, fora: "da pasta do estresse", copie: "a pasta do estresse" };
 
-  // Um rascunho por chamada nos comandos que gravam na demanda; uma execução própria por chamada nos do agente que gravam.
   const rascunhos: string[] = [];
   const criar: Agente[] = [];
   const decidir: Agente[] = [];
@@ -196,13 +191,18 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
         "INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube) VALUES ('cli', ?, 'main', 'github', 'cli')",
       )
       .run(amb.raiz);
-    // O grupo HTTP semeia demandas com id escolhido (I-1001 em diante), fora da sequência: avança-a além do maior número.
     const maiorNumero = Number(banco.prepare("SELECT MAX(CAST(SUBSTR(id, 3) AS INTEGER)) AS n FROM demanda").get()?.n);
     escrever(banco, () => {
       while (novoId(banco, "demanda") <= maiorNumero);
     });
     for (let i = 0; i < CHAMADAS * 3; i++) {
-      const entrada = { projeto: "cli", titulo: "Demanda do estresse", tipo: "funcionalidade", descricao: "d" };
+      const entrada = {
+        projeto: "cli",
+        titulo: "Demanda do estresse",
+        tipo: "funcionalidade",
+        descricao: "d",
+        objetivo: "o",
+      };
       const autor = { tipo: "externo", ferramenta: "estresse", sessao: "s-estresse" } as const;
       rascunhos.push(
         registrarPedidoComProcesso(
@@ -213,7 +213,6 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
         ).demanda.id,
       );
     }
-    // `enviar` exige as duas evidências de quem registra; o rascunho de cada chamada nasce com elas.
     for (const id of rascunhos.slice(2 * CHAMADAS)) {
       const autor = { tipo: "externo", ferramenta: "estresse", sessao: "s-estresse" } as const;
       const completa = [
@@ -235,7 +234,6 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
     banco.close();
   }
 
-  // Cada ação consome a sua fatia (editar, evidência, enviar) uma vez por chamada.
   const externo = (palavras: string[], orcamento: number, args: (i: number) => string[]): AcaoCli => {
     let i = 0;
     return {
@@ -275,7 +273,7 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
   return [
     externo(["demanda", "registrar"], 2800, () => [
       ...["--projeto", "cli", "--titulo", "Demanda do estresse", "--tipo", "funcionalidade"],
-      ...["--descricao", "descricao.md", ...AUTOR],
+      ...["--descricao", "descricao.md", "--objetivo", "Objetivo do estresse", ...AUTOR],
     ]),
     externo(["demanda", "editar"], 2800, (i) => [rascunho(0, i), "--titulo", "Novo título", ...AUTOR]),
     externo(["demanda", "evidencia"], 2800, (i) => [
@@ -300,7 +298,6 @@ export function semMedicaoCli(acoes: readonly AcaoCli[]): string[] {
   const medidas = new Set(acoes.map((a) => a.nome));
   return [
     ...COMANDOS_DEMANDA_EXTERNA.map((c) => nomeExterno(c.nome.split(" "))),
-    // `evidencia schema` e `evidencia add` nunca tiveram ação aqui: o estresse mede os comandos de leitura e de decisão.
     ...COMANDOS_DO_AGENTE.filter((c) => !c.nome.startsWith("evidencia")).map((c) => nomeAgente(c.nome.split(" "))),
   ].filter((nome) => !medidas.has(nome));
 }

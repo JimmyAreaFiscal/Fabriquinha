@@ -1,5 +1,3 @@
-// Pedidos registrados, completos e enviados como a ferramenta externa os deixa, pelos fluxos do servidor, para os testes
-// dos Pedidos, das Dependências e dos fluxos que partem de um pedido real num banco temporário.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -52,7 +50,7 @@ export const registrarPedidoDeTeste = (
   registrarPedidoComProcesso(
     cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
     montarDemandasDoBanco(banco),
-    { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", dependencias },
+    { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj", dependencias },
     autor,
   ).demanda.id;
 

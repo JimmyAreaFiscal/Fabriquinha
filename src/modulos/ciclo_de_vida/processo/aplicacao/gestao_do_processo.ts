@@ -1,6 +1,3 @@
-// Gestão de Demandas na camada de aplicação (comparacao-sdlc-implementacao.md §6): o lado do processo no registro e no
-// envio do pedido, evidência, arquivar, reabrir e o Uso declarado, uma transação por operação. O registro, a edição, o
-// envio e o cancelamento do pedido são dos Pedidos (Demandas), e os fluxos do servidor os coordenam com estas funções.
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type Ator, AUDITOR, Endereco, TIPOS_DA_DEMANDA } from "../../etapas/publico.ts";
@@ -57,6 +54,7 @@ interface PedidoRecebido {
   readonly titulo: string;
   readonly tipo: string;
   readonly descricao: string;
+  readonly objetivo?: string;
   readonly criada_por: Ator;
 }
 
@@ -69,8 +67,11 @@ export const criarProcessoDoPedido = (
   pedido: PedidoRecebido,
   ctx: ContextoDemanda,
 ): AgregadoDemanda => {
-  const { id, projeto, titulo, tipo, descricao, criada_por } = pedido;
-  return gravarDemandaNova(banco, registrarDemanda({ id, projeto, titulo, tipo, descricao }, criada_por, ctx));
+  const { id, projeto, titulo, tipo, descricao, objetivo, criada_por } = pedido;
+  return gravarDemandaNova(
+    banco,
+    registrarDemanda({ id, projeto, titulo, tipo, descricao, objetivo }, criada_por, ctx),
+  );
 };
 
 /** CA-2 e CA-3: sem as obrigatórias recusa listando todas; completa, o processo vai ao Gate da demanda. */
@@ -158,7 +159,6 @@ export const declararUso = (banco: DatabaseSync, id: string, dados: unknown, aut
         ferramenta,
         sessao,
         demanda_id: id,
-        // A ferramenta externa não informa `chamadas`.
         linhas: linhas.map(({ provedor, modelo, ...numeros }) => ({
           modelo: `${provedor}/${modelo}`,
           ...numeros,

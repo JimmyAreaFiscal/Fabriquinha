@@ -1,4 +1,3 @@
-// As Dependências num banco temporário: o registro da aresta (CA-2 a CA-6) e os dependentes que ainda não terminaram.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { bancoComProjeto, registrarPedidoDeTeste } from "../../../../../apoio-testes/cenarios/pedidos_de_teste.ts";
@@ -78,7 +77,7 @@ test("dependentesNaoConcluidosDoPedido dentro de escrever não fecha a transaç�
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
     VALUES ('fabriquinha', '/repo/f', 'main', 'github', 'k')`);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "S1" } as const;
-  const conteudo = { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D" };
+  const conteudo = { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" };
   const ctx = { agora: "2026-01-01T00:00:00.000Z" };
   const [a, b] = [1, 2].map(
     () =>

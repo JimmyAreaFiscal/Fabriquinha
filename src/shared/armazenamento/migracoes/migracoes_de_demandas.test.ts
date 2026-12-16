@@ -167,15 +167,32 @@ test("a migração 88 põe o harness pi nos projetos gravados e recusa valor for
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65 e a 88 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("a migração 89 acrescenta o objetivo nulo à demanda, sem mudar linha nem quebrar chave estrangeira", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 88);
+  cadastrarProjetoLoja(banco);
+  banco.exec(`INSERT INTO demanda (id, projeto, titulo, tipo, descricao, criada_por_ferramenta, criada_por_sessao, enviada, situacao)
+    VALUES ('I-1', 'loja', 'T', 'problema', 'd', 'f', 's', 0, 'rascunho')`);
+  const antes = linhasDeTodasAsTabelas(banco);
+
+  migrarBancoDaFabriquinha(banco, 89);
+
+  assert.equal(banco.prepare("SELECT objetivo FROM demanda WHERE id = 'I-1'").get()?.objetivo, null);
+  assert.deepEqual(linhasDeTodasAsTabelas(banco, ["objetivo"]), antes);
+  assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
+  banco.close();
+});
+
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65, a 88 e a 89 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59, 65, 88],
+    [51, 53, 58, 59, 65, 88, 89],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;
-  const conteudo = { projeto: "loja", titulo: "Título", tipo: "problema", descricao: "d" };
+  const conteudo = { projeto: "loja", titulo: "Título", tipo: "problema", descricao: "d", objetivo: "o" };
   const pedido = montarDemandasDoBanco(banco).registrar(conteudo, autor, (registrado) => registrado);
   assert.equal(situacaoGravada(banco, pedido.id), "rascunho");
   assert.equal(banco.prepare("SELECT estado FROM demanda WHERE id = ?").get(pedido.id)?.estado, null);

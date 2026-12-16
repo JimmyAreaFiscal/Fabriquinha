@@ -160,6 +160,7 @@ test("CA-SDLC-25 (ticket 02): a demanda encaminhada de um achado antes da retira
       titulo: "Achado 1",
       tipo: "funcionalidade",
       descricao: `desc 1\n\nEvidência: ev 1\n\nOrigem: avaliação ${avaliacao}, achado 1.`,
+      objetivo: "Tratar o achado 1",
     },
     autor,
   );

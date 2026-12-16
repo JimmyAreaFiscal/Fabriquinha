@@ -11,6 +11,7 @@ export interface PedidoRecebido {
   readonly titulo: string;
   readonly tipo: string;
   readonly descricao: string;
+  readonly objetivo?: string;
   readonly criada_por: { readonly tipo: "externo"; readonly ferramenta: string; readonly sessao: string };
   readonly enviada: boolean;
   readonly predecessorasPendentes?: readonly string[];
