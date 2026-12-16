@@ -32,6 +32,10 @@ const MOTIVO_REVISOES_ANTERIORES =
   "I-294: a revisar_rodada recebe as revisões anteriores da rodada e confere primeiro os motivos, sem reabrir o decidido";
 const MOTIVO_DEFEITOS_NA_REVISAO_DA_RODADA =
   "I-385: a revisar_rodada reprova com `--defeitos` (com `criterio` ou de qualidade do código) e a revisão seguinte confere cada um com `--conferencia`";
+const MOTIVO_SEM_ROTEIRO_DE_VERIFICACAO =
+  "I-429: comandos e roteiros de verificação não entram no critério, que fica só com o resultado observável";
+const MOTIVO_DESCRICAO_EM_TOPICOS =
+  "I-429: a descrição do ticket segue o molde O que muda, Onde e Teste, com até 8 linhas, e o diagnóstico longo fica na evidência";
 const MOTIVO_VERIFICACOES_JA_FEITAS =
   "otimização: a revisão usa os testes, as fitness e o Sonar que a Fabriquinha já rodou no commit, sem sleep de espera";
 const SECAO_VERIFICACOES_JA_FEITAS =
@@ -478,6 +482,38 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     motivo:
       "I-381: o export novo e o primeiro consumidor de produção ficam no mesmo ticket, senão o ticket reprova na fitness sem-export-morto",
   },
+  {
+    arquivo: "textos/pacote-pi/skills/artefato-criterios-aceite/SKILL.md.txt",
+    de: 'Um número entra só com unidade e limite: "responde em até 2 s com 1.000 demandas".\n',
+    para: 'Um número entra só com unidade e limite: "responde em até 2 s com 1.000 demandas".\n\nComandos e roteiros de verificação (`npm test`, `curl …`, passo a passo de terminal) não entram em `dado`, `quando` nem `entao`: descreva o resultado observável, e quem revisa escolhe como comprová-lo.\n',
+    motivo: MOTIVO_SEM_ROTEIRO_DE_VERIFICACAO,
+  },
+  ...(
+    [
+      ["`rodada_id: 2`.\nEm `depende`", "`rodada_id: 2`. Em `depende`"],
+      [
+        "`titulo`, `descricao`, `arquivos_previstos`, `depende`.\n",
+        "`titulo`, `descricao`, `arquivos_previstos`, `depende`.\n- `descricao` do ticket, em até 8 linhas, nos tópicos `O que muda`, `Onde` e `Teste`; o diagnóstico longo fica na evidência que o originou e entra por referência.\n",
+      ],
+      [
+        '"descricao": "Cria o endpoint e valida a entrada."',
+        '"descricao": "O que muda: cria o endpoint e valida a entrada.\\nOnde: src/cadastro/.\\nTeste: o cadastro válido grava e o inválido responde 400 (CA-1)."',
+      ],
+      [
+        '"descricao": "Lista os cadastros."',
+        '"descricao": "O que muda: lista os cadastros.\\nOnde: src/listagem/.\\nTeste: a tela mostra os cadastros gravados (CA-2)."',
+      ],
+      [
+        "e a descrição basta para quem não viu a conversa.",
+        "e a descrição, nos tópicos `O que muda`, `Onde` e `Teste` com até 8 linhas, basta para quem não viu a conversa.",
+      ],
+    ] as const
+  ).map(([de, para]) => ({
+    arquivo: "textos/pacote-pi/skills/artefato-plano/SKILL.md.txt",
+    de,
+    para,
+    motivo: MOTIVO_DESCRICAO_EM_TOPICOS,
+  })),
   ...SKILLS_NO_MODO_INCREMENTAL.flatMap(({ arquivo, paragrafo, antes, depois }) => [
     {
       arquivo,

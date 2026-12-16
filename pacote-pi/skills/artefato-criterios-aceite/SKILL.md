@@ -43,6 +43,8 @@ A Fabriquinha monta a frase "dado …, quando …, então …", então escreva c
 
 Um número entra só com unidade e limite: "responde em até 2 s com 1.000 demandas".
 
+Comandos e roteiros de verificação (`npm test`, `curl …`, passo a passo de terminal) não entram em `dado`, `quando` nem `entao`: descreva o resultado observável, e quem revisa escolhe como comprová-lo.
+
 ### Mudança de mais de 30 arquivos
 
 Um PR que altera mais de 30 arquivos é difícil de analisar. Estime quantos arquivos a mudança pedida altera, testes incluídos.
