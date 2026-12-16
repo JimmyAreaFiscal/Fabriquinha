@@ -3,36 +3,8 @@ import { secao, type SecaoDoPrompt } from "./secoes_do_prompt.ts";
 import { type ContextoDoPrompt } from "./contexto_do_prompt.ts";
 
 type Criterio = Record<"id" | "dado" | "quando" | "entao", string>;
-const linhaCriterio = (c: Criterio): string => `- **${c.id}**: dado ${c.dado}, quando ${c.quando}, então ${c.entao}.`;
-
-/**
- * Tudo o que entra na conversa é reenviado a cada turno; arquivo inteiro despejado cedo é o maior custo das sessões
- * (investigação de 2026-11-04 sobre as sessões do pi).
- */
-const SECAO_LEITURA_ECONOMICA = secao(
-  "Leitura e edição",
-  [
-    "Tudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.",
-    "",
-    "- Localize com `grep -n` antes de abrir um arquivo e abra só a faixa que interessa, com `read` e `offset`/`limit`.",
-    "- Não despeje arquivos inteiros, nem vários de uma vez, com `cat`, `sed -n` ou `head`.",
-    "- Altere arquivos com `edit` e crie com `write`; não use heredoc, `python` ou `sed -i` para editar código.",
-    "- Para explorar várias partes do código, delegue ao subagente `Explore` e traga só a conclusão.",
-  ].join("\n"),
-);
-
-/**
- * Kill por padrão de nome (`pkill -f "node ..."`) já derrubou duas vezes o serviço da Fabriquinha, que também é node, e
- * falhou os tickets de todas as demandas em andamento (o último em 2026-11-08). No sandbox, o mesmo padrão ainda pega o
- * próprio agente.
- */
-const SECAO_ENCERRAR_PROCESSOS = secao(
-  "Encerrar processos",
-  [
-    "Nunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.",
-    "Para encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.",
-  ].join("\n"),
-);
+const linhaCriterio = (c: Criterio): string =>
+  `- **${c.id}**: dado ${c.dado}, quando ${c.quando}, então ${c.entao}${c.entao.endsWith(".") ? "" : "."}`;
 
 const listaDeCaminhos = (caminhos: readonly string[]): string =>
   caminhos.map((caminho) => `- \`${caminho}\``).join("\n");
@@ -86,6 +58,7 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
   const citados = new Set(
     ag.criterios_citados.filter((x) => x.rodada_id === rodada?.rodada_id).map((x) => x.criterio_id),
   );
+  const criteriosDoTicket = rodada ? criterios.filter((x) => citados.has(x.id)) : criterios;
   const dependencias = ag.dependencias_ticket
     .filter((d) => d.ticket_id === ticket.ticket_id)
     .map((d) => `- ${endDemanda}.T${String(d.depende_ticket_id)}`);
@@ -113,16 +86,10 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
       "",
     ].join("\n"),
     secao("Demanda", `${endDemanda}, ${demanda.titulo} (${demanda.tipo})\n\n${demanda.descricao}`),
-    secao("Critérios de aceite da demanda", criterios.map(linhaCriterio).join("\n")),
+    secao("Critérios", criteriosDoTicket.map(linhaCriterio).join("\n")),
     secao(
       "Rodada",
-      rodada
-        ? `${endRodada}, ${rodada.titulo} (estado ${rodada.estado})\n\nCritérios citados:\n\n` +
-            (criterios
-              .filter((x) => citados.has(x.id))
-              .map(linhaCriterio)
-              .join("\n") || "(nenhum)")
-        : "Este ticket não tem rodada.",
+      rodada ? `${endRodada}, ${rodada.titulo} (estado ${rodada.estado})` : "Este ticket não tem rodada.",
     ),
     secao(
       "Ticket",
@@ -138,28 +105,20 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
       ? [secao(retomada.titulo, retomada.texto + listaDosLogsDaDevolucao(logsDaDevolucao))]
       : secaoDosLogsDaPrimeiraExecucao(logsDaDevolucao)),
     modo.trim() + "\n",
-    SECAO_LEITURA_ECONOMICA,
-    SECAO_ENCERRAR_PROCESSOS,
-    ...(persona
+    ...(doAgente.length > 0
       ? [
           secao(
-            "Lembrar de experiências anteriores",
-            'Antes de decidir como agir numa situação nova, consulte o que você já viveu com `fabriquinha memoria lembrar --situacao "<a situação em poucas palavras>"`. A saída traz até 5 fatos parecidos, cada um com id, fato, resultado e conclusão; lista vazia quer dizer que não há experiência parecida.',
+            "Evidências",
+            [
+              "Você submete (`fabriquinha evidencia schema <tipo>` mostra o formato; `fabriquinha evidencia add <tipo> --dados <arquivo.json> --arquivo <caminho>...` submete):\n\n" +
+                doAgente.map(item).join("\n"),
+              daFabriquinha.length > 0
+                ? "A Fabriquinha produz:\n\n" + daFabriquinha.map(item).join("\n")
+                : "A Fabriquinha não produz evidência nesta etapa.",
+            ].join("\n\n"),
           ),
         ]
       : []),
-    secao(
-      "Evidências",
-      [
-        doAgente.length > 0
-          ? "Você submete (`fabriquinha evidencia schema <tipo>` mostra o formato; `fabriquinha evidencia add <tipo> --dados <arquivo.json> --arquivo <caminho>...` submete):\n\n" +
-            doAgente.map(item).join("\n")
-          : "Esta etapa não tem evidência do agente.",
-        daFabriquinha.length > 0
-          ? "A Fabriquinha produz:\n\n" + daFabriquinha.map(item).join("\n")
-          : "A Fabriquinha não produz evidência nesta etapa.",
-      ].join("\n\n"),
-    ),
     ...(skills.length > 0 ? [secao("Skills", textoDasSkills(skills))] : []),
   ];
   return partes.join("\n");

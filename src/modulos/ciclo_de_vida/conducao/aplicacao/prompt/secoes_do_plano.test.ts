@@ -95,15 +95,16 @@ const agregado = (mudanca: Record<string, unknown> = {}) =>
 const contexto = (ag: AgregadoDemanda, ticket: Partial<TicketDemanda> = { ticket_id: 4, rodada_id: 2 }) =>
   ({ ag, ticket, anexos: [] }) as unknown as ContextoDoPrompt;
 
-test("o plano da rodada traz título, critérios, arquivos, dependência e os tickets sem descrição", () => {
+test("o plano da rodada traz título, arquivos, dependência e os tickets sem descrição nem caminhos", () => {
   const texto = secaoDoPlanoDaRodada(contexto(agregado()));
   assert.match(texto, /^## Plano da rodada/);
   assert.match(texto, /### I-9\.R2, Busca/);
-  assert.match(texto, /Critérios citados: CA-1, CA-2/);
+  assert.doesNotMatch(texto, /Critérios citados/);
   for (const arquivo of ["indice", "consulta", "extra"]) assert.match(texto, new RegExp(`- \`src/${arquivo}\\.ts\``));
   assert.match(texto, /- I-9\.R1, Base/);
-  assert.match(texto, /- I-9\.T3, Índice\n {2}- Caminhos: `src\/indice\.ts`\n {2}- Dependências: \(nenhuma\)/);
-  assert.match(texto, /- I-9\.T4, Consulta\n {2}- Caminhos: `src\/consulta\.ts`\n {2}- Dependências: I-9\.T3/);
+  assert.match(texto, /- I-9\.T3, Índice\n {2}- Dependências: \(nenhuma\)/);
+  assert.match(texto, /- I-9\.T4, Consulta\n {2}- Dependências: I-9\.T3/);
+  assert.doesNotMatch(texto, /Caminhos/);
   assert.doesNotMatch(texto, /DESCRICAO-LONGA/);
   assert.doesNotMatch(texto, /I-9\.R3|I-9\.T5|Revisão/);
 });

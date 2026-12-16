@@ -116,6 +116,20 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "--exclude-tools",
     "ask_user_question",
   ]);
+  const comInstrucoes = harness.argumentos({
+    ...comum,
+    skills: [],
+    modelo: undefined,
+    confianca: false,
+    instrucoesDeSistema: "## Encerrar processos\n\nUse kill <PID>.\n",
+  });
+  const posicao = comInstrucoes.indexOf("--append-system-prompt");
+  assert.deepEqual(comInstrucoes.slice(posicao, posicao + 3), [
+    "--append-system-prompt",
+    "## Encerrar processos\n\nUse kill <PID>.\n",
+    "--no-skills",
+  ]);
+  assert.ok(!comEffort.includes("--append-system-prompt"));
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: undefined }).slice(-3), [
     join(PACOTE, "extensions", "tempo_limite.ts"),
     "--exclude-tools",

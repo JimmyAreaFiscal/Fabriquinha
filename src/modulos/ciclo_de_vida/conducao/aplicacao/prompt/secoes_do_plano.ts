@@ -60,22 +60,16 @@ function blocoDaRodada(ag: AgregadoDemanda, rodada: RodadaDoAgregado): string {
     return `- ${endereco("R", d.depende_rodada_id)}${titulo === undefined ? "" : `, ${titulo}`}`;
   });
   const blocoDoTicket = (t: (typeof ticketsDeImplementar)[number]) => {
-    const caminhos = ag.caminhos_ticket.filter((c) => c.ticket_id === t.ticket_id).map((c) => `\`${c.caminho}\``);
     const dependencias = ag.dependencias_ticket
       .filter((d) => d.ticket_id === t.ticket_id)
       .map((d) => endereco("T", d.depende_ticket_id));
     return [
       `- ${endereco("T", t.ticket_id)}, ${t.titulo ?? "sem título"}`,
-      `  - Caminhos: ${caminhos.join(", ") || "(nenhum)"}`,
       `  - Dependências: ${dependencias.join(", ") || "(nenhuma)"}`,
     ].join("\n");
   };
   return [
     `### ${endereco("R", rodada.rodada_id)}, ${rodada.titulo}`,
-    "Critérios citados: " +
-      (daRodada(ag.criterios_citados)
-        .map((c) => c.criterio_id)
-        .join(", ") || "(nenhum)"),
     "Arquivos previstos:\n\n" + listaOuNenhum(daRodada(ag.arquivos_previstos_rodada).map((a) => `- \`${a.caminho}\``)),
     "Rodadas de que depende:\n\n" + listaOuNenhum(rodadasDeQueDepende),
     "Tickets de implementar:\n\n" + listaOuNenhum(ticketsDeImplementar.map(blocoDoTicket)),

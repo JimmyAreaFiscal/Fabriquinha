@@ -76,6 +76,7 @@ import {
   gestaoLigadaNosModulos,
 } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { promptDaEtapa } from "../../../../../../apoio-testes/prompt_da_etapa.ts";
+import { instrucoesDeSistemaDoTicket } from "../prompt/instrucoes_de_sistema.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
 import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
 import {
@@ -692,6 +693,24 @@ test("CA-8: a devolução sem logs na pasta do ticket não lista nenhum log", as
   }).fim;
   const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message ?? "";
   assert.doesNotMatch(prompt, /Log completo de cada comando/);
+});
+
+test("CA-4: as instruções de sistema vão no --append-system-prompt do pi e fora do prompt; a mensagem do Auditor não as leva", async () => {
+  const { banco, registro } = await cenario();
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
+    montarPrompt: promptDaEtapa,
+    instrucoesDeSistema: instrucoesDeSistemaDoTicket,
+    limiteMin: 1,
+  }).fim;
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { limiteMin: 1, mensagem: "segue assim" }).fim;
+  const [primeiro, retomada] = registro().filter((r) => r.evento === "inicio");
+  assert.match(
+    valorDe(primeiro?.argv ?? [], "--append-system-prompt") ?? "",
+    /## Leitura e edição[\s\S]*## Encerrar processos/,
+  );
+  assert.equal(retomada?.argv?.includes("--append-system-prompt"), false);
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.doesNotMatch(String(prompt), /## Leitura e edição|## Encerrar processos/);
 });
 
 test("a opção mensagem é o prompt da retomada, sem remontar o contexto", async () => {

@@ -77,10 +77,16 @@ const MOTIVO_ESTADO_COM_NOME_DA_ETAPA =
 const MOTIVO_GATE_REPROVA = "I-272: o vocabulário do gate é aprovar ou reprovar";
 const MOTIVO_VEREDITO_DO_PARECER =
   "I-277: o parecer fala em veredito (atende ou nao_atende), derivado dos dados pela Fabriquinha";
-const MOTIVO_KILL_POR_PADRAO =
-  "2026-11-08: kill por padrão de nome derrubou o serviço da Fabriquinha; toda etapa encerra processo só pelo PID";
-const SECAO_ENCERRAR_PROCESSOS =
-  "## Encerrar processos\n\nNunca use `pkill`, `killall`, `pgrep -f` nem qualquer kill por padrão de nome: o padrão pega processos que você não iniciou, como o do próprio agente no sandbox, e derruba a demanda.\nPara encerrar um processo que você iniciou, guarde o PID (`$!`) e use `kill <PID>`, ou rode o comando com `timeout`.\n\n";
+const MOTIVO_CRITERIOS_UMA_VEZ =
+  "I-429: o ticket recebe os critérios numa seção só, cada um uma vez, e a rodada deixa de repeti-los";
+const MOTIVO_INSTRUCOES_NO_PROMPT_DE_SISTEMA =
+  "I-429: Leitura e edição vai no prompt de sistema do agente (--append-system-prompt), fora do prompt do ticket";
+const MOTIVO_SEM_EVIDENCIAS_DO_AGENTE =
+  "I-429: a seção Evidências some das etapas em que o agente não submete evidência";
+const SECAO_LEITURA_E_EDICAO =
+  "## Leitura e edição\n\nTudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.\n\n- Localize com `grep -n` antes de abrir um arquivo e abra só a faixa que interessa, com `read` e `offset`/`limit`.\n- Não despeje arquivos inteiros, nem vários de uma vez, com `cat`, `sed -n` ou `head`.\n- Altere arquivos com `edit` e crie com `write`; não use heredoc, `python` ou `sed -i` para editar código.\n- Para explorar várias partes do código, delegue ao subagente `Explore` e traga só a conclusão.\n\n";
+const EVIDENCIAS_DA_FABRIQUINHA_NO_COMMIT =
+  "A Fabriquinha produz:\n\n- `execucao_testes`\n- `matriz_fitness`\n- `relatorio_sonar`\n";
 const MOTIVO_ETAPA_RENOMEADA = "I-267.R1: a etapa sessao_em_aberto passa a se chamar ajustar_resultado";
 /** O arquivo da foto da base que passa a ter outro nome na foto atual. */
 const ARQUIVOS_RENOMEADOS: Readonly<Record<string, string>> = {
@@ -120,12 +126,39 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: SECAO_DE_SKILLS_ENTREGUES(skills),
     motivo: MOTIVO_TODAS_AS_SKILLS_ENTREGUES,
   })),
-  ...PROMPTS_DA_BASE.map((arquivo) => ({
-    arquivo,
-    de: "\n## Evidências\n",
-    para: `\n${SECAO_ENCERRAR_PROCESSOS}## Evidências\n`,
-    motivo: MOTIVO_KILL_POR_PADRAO,
+  ...PROMPTS_DA_BASE.flatMap((arquivo) => [
+    {
+      arquivo,
+      de: "## Critérios de aceite da demanda\n",
+      para: "## Critérios\n",
+      motivo: MOTIVO_CRITERIOS_UMA_VEZ,
+    },
+    {
+      arquivo,
+      de: "\n\nCritérios citados:\n\n- **CA-2**: dado d, quando e, então f.\n",
+      para: "\n",
+      motivo: MOTIVO_CRITERIOS_UMA_VEZ,
+    },
+    { arquivo, de: SECAO_LEITURA_E_EDICAO, para: "", motivo: MOTIVO_INSTRUCOES_NO_PROMPT_DE_SISTEMA },
+  ]),
+  ...["implementar", "resolver_conflito"].map((etapa) => ({
+    arquivo: `prompts/${etapa}.txt`,
+    de: `\n## Evidências\n\nEsta etapa não tem evidência do agente.\n\n${EVIDENCIAS_DA_FABRIQUINHA_NO_COMMIT}`,
+    para: "",
+    motivo: MOTIVO_SEM_EVIDENCIAS_DO_AGENTE,
   })),
+  {
+    arquivo: "prompts/encerrar_demanda.txt",
+    de: "\n## Evidências\n\nEsta etapa não tem evidência do agente.\n\nA Fabriquinha produz:\n\n- `arvore_prs_criterios_custos`\n- `demonstracao_limpeza`\n",
+    para: "",
+    motivo: MOTIVO_SEM_EVIDENCIAS_DO_AGENTE,
+  },
+  {
+    arquivo: "prompts/sessao_em_aberto.txt",
+    de: "\n## Evidências\n\nEsta etapa não tem evidência do agente.\n\nA Fabriquinha não produz evidência nesta etapa.\n",
+    para: "",
+    motivo: MOTIVO_SEM_EVIDENCIAS_DO_AGENTE,
+  },
   ...(
     [
       ['"devolucoes":0,"evidencias"', '"evidencias"'],

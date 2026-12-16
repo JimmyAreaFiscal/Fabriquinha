@@ -174,7 +174,7 @@ type RodarComando = typeof executar;
 /** A linha de comando do ticket, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
 interface LinhaDeComandoDoTicket extends Pick<
   LancamentoDoTicket,
-  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas"
+  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas" | "instrucoesDeSistema"
 > {
   skills: readonly string[];
   confianca: boolean | undefined;
@@ -210,6 +210,7 @@ export class HarnessPi implements Harness {
       l.sessao,
       ...(l.modelo ? ["--provider", l.modelo.provedor, "--model", l.modelo.nome] : []),
       ...(l.effort ? ["--thinking", l.effort] : []),
+      ...(l.instrucoesDeSistema ? ["--append-system-prompt", l.instrucoesDeSistema] : []),
       "--no-skills",
       ...l.skills.flatMap((caminho) => ["--skill", caminho]),
       "--tools",
