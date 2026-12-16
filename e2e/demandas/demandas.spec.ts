@@ -20,6 +20,7 @@ import {
   semearPlanejamentoComPi,
   semearPrDaRodada,
   registrarCorrecaoDaSessao,
+  semearTemposDaDemanda,
   semearTicketAberto,
 } from "../demandas-apoio.ts";
 import { execucoesAbertas } from "../../apoio-testes/sessoes_de_teste.ts";
@@ -104,6 +105,24 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
       contentType: "image/png",
     });
   }
+});
+
+test("a página da demanda mostra o tempo de cada ticket, da rodada e por etapa, tirado das tentativas", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearTemposDaDemanda(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-224`);
+  const rodada = pagina.locator("#I-224\\.R1");
+  await expect(rodada).toHaveAttribute("open");
+  await expect(rodada.locator(".dm-rodada-tempo")).toHaveText(/^desde \d{2}:\d{2} · /);
+  await expect(rodada.locator("#I-224\\.T2 .dm-no-tempo")).toHaveText(/^\d{2}:\d{2} → \d{2}:\d{2} · 1 h 6 min$/);
+  await expect(rodada.locator("#I-224\\.T3 .dm-no-tempo")).toHaveText(/^desde \d{2}:\d{2} · /);
+  await expect(rodada.locator("#I-224\\.T4 .dm-no-tempo")).toHaveCount(0);
+  const tempoPorEtapa = pagina.getByRole("region", { name: "Tempo por etapa" });
+  await expect(tempoPorEtapa).toContainText("Planejamento 5 min");
+  await expect(tempoPorEtapa).toContainText("Implementação 1 h 6 min");
 });
 
 test("CA-31: a demanda que não existe mostra o aviso e o link ao Início", async ({ pagina, fabriquinha }) => {

@@ -4,8 +4,16 @@
  */
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { aparenciaDoEstado, etapaDoPapel, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
-import { caminhoDaSessao, escapar, pilulaDoEstadoDoTicket, rotuloDoEstadoDoTicket } from "../../apresentacao/render.ts";
+import {
+  caminhoDaSessao,
+  duracao,
+  escapar,
+  hora,
+  pilulaDoEstadoDoTicket,
+  rotuloDoEstadoDoTicket,
+} from "../../apresentacao/render.ts";
 import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
+import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import {
   chipsDasEvidencias,
   type ContextoDasEvidencias,
@@ -81,6 +89,39 @@ export function quemFez(paginaDaDemanda: Pagina): string {
   return linhas.length === 0
     ? ""
     : `<section class="dm-lateral-secao dm-quem-fez" aria-label="Autoria da demanda"><h2>Quem fez</h2><ul>${linhas.join("")}</ul></section>`;
+}
+
+/** O início do trabalho e, quando terminou, o fim. */
+type TempoDoTrabalho = NonNullable<Ticket["tempo"]>;
+
+const duracaoEntre = (inicio: string, fim: string): string => duracao(Date.parse(fim) - Date.parse(inicio));
+
+const desdeAgora = ({ inicio }: TempoDoTrabalho): string =>
+  `desde ${hora(inicio)} · ${duracao(agoraNoNavegador() - Date.parse(inicio))}`;
+
+/** O tempo do ticket: "19:47 → 20:53 · 1 h 6 min" terminado, "desde 19:47 · 12 min" andando, só o início se terminou sem fim; sem tentativa, nada. */
+function textoDoTempoDoTicket({ tempo, estado }: Ticket): string {
+  if (tempo === undefined) return "";
+  if (tempo.fim !== undefined)
+    return `${hora(tempo.inicio)} → ${hora(tempo.fim)} · ${duracaoEntre(tempo.inicio, tempo.fim)}`;
+  return estado === "concluido" || estado === "falhou" || estado === "cancelado"
+    ? hora(tempo.inicio)
+    : desdeAgora(tempo);
+}
+
+function textoDoTempoDaRodada(tempo: Rodada["tempo"]): string {
+  if (tempo === undefined) return "";
+  return tempo.fim === undefined ? desdeAgora(tempo) : duracaoEntre(tempo.inicio, tempo.fim);
+}
+
+/** O tempo por etapa, na coluna da direita: a soma dos tickets terminados de cada etapa, na ordem do processo; sem nenhuma, nada. */
+export function tempoPorEtapa({ tempo_por_etapa: tempos }: Pagina): string {
+  if (tempos.length === 0) return "";
+  const linhas = tempos.map(
+    ({ etapa, duracao_ms: duracaoEmMs }) =>
+      `<li><span class="dm-papel">${rotuloDaEtapa(etapa)}</span> <span>${duracao(duracaoEmMs)}</span></li>`,
+  );
+  return `<section class="dm-lateral-secao dm-tempo-por-etapa" aria-label="Tempo por etapa"><h2>Tempo por etapa</h2><ul>${linhas.join("")}</ul></section>`;
 }
 
 const DECISAO = { aprovado: ["Aprovado", "pill-ok"], reprovado: ["Reprovado", "pill-falha"] } as const;
@@ -161,12 +202,13 @@ function ticket(ticketDaDemanda: Ticket, paginaDaDemanda: Pagina, contexto: Cont
   const estado = decidido
     ? pilula(DECISAO[decidido])
     : `<span class="pill ${pilulaDoEstadoDoTicket(ticketDaDemanda.estado, ticketDaDemanda.pi_ativo)}">${rotuloDoEstadoDoTicket(ticketDaDemanda.estado, ticketDaDemanda.pi_ativo)}</span>`;
+  const tempo = textoDoTempoDoTicket(ticketDaDemanda);
   const chat =
     ticketDaDemanda.sessao === undefined
       ? ""
       : ` <a class="link" href="${caminhoDaSessao(ticketDaDemanda.sessao)}">chat →</a>`;
   return `<li class="dm-ticket" id="${escapar(ticketDaDemanda.ref)}"><div class="dm-no">
-    <div class="dm-no-cabeca"><span class="id">${escapar(ticketDaDemanda.ref)}</span> <strong>${rotuloDaEtapa(ticketDaDemanda.etapa)}</strong>${ticketDaDemanda.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(ticketDaDemanda.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(ticketDaDemanda.ref, paginaDaDemanda)])}<span class="dm-no-estado">${estado}${chat}</span></div>
+    <div class="dm-no-cabeca"><span class="id">${escapar(ticketDaDemanda.ref)}</span> <strong>${rotuloDaEtapa(ticketDaDemanda.etapa)}</strong>${ticketDaDemanda.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(ticketDaDemanda.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(ticketDaDemanda.ref, paginaDaDemanda)])}<span class="dm-no-estado">${tempo === "" ? "" : `<span class="dm-no-tempo">${tempo}</span>`}${estado}${chat}</span></div>
     ${ticketDaDemanda.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(ticketDaDemanda.instrucao)}</p>`}
     ${ticketDaDemanda.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(ticketDaDemanda.motivo)}</p>`}
     ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map((decisaoDoTicket) => decisao(decisaoDoTicket, contexto)).join("")}</ul>` : ""}
@@ -214,14 +256,15 @@ interface LinhaDoAndamento {
   ref: string;
   titulo: string;
   estado: readonly [rotulo: string, pilula: string];
+  tempo?: string;
   pr: string;
   aberta: boolean;
   corpo: string;
 }
 
 /** A linha da rodada (ou dos tickets fora delas), que abre o corpo com os tickets. */
-const linhaDoAndamento = ({ id, ref, titulo, estado, pr, aberta, corpo }: LinhaDoAndamento): string =>
-  `<details class="dm-rodada" id="${escapar(id)}" aria-labelledby="titulo-${escapar(id)}"${aberta ? " open" : ""}><summary class="dm-rodada-linha"><span class="dm-rodada-ref">${escapar(ref)}</span><span class="dm-rodada-titulo" id="titulo-${escapar(id)}">${escapar(titulo)}</span><span class="dm-rodada-estado ${tomDoEstado(estado[1])}">${escapar(estado[0])}</span><span class="dm-rodada-pr">${pr}</span></summary><div class="dm-rodada-corpo">${corpo}</div></details>`;
+const linhaDoAndamento = ({ id, ref, titulo, estado, tempo = "", pr, aberta, corpo }: LinhaDoAndamento): string =>
+  `<details class="dm-rodada" id="${escapar(id)}" aria-labelledby="titulo-${escapar(id)}"${aberta ? " open" : ""}><summary class="dm-rodada-linha"><span class="dm-rodada-ref">${escapar(ref)}</span><span class="dm-rodada-titulo" id="titulo-${escapar(id)}">${escapar(titulo)}</span><span class="dm-rodada-estado ${tomDoEstado(estado[1])}">${escapar(estado[0])}</span>${tempo === "" ? "" : `<span class="dm-rodada-tempo">${tempo}</span>`}<span class="dm-rodada-pr">${pr}</span></summary><div class="dm-rodada-corpo">${corpo}</div></details>`;
 
 function linhaDaRodada(
   rodada: Rodada,
@@ -262,6 +305,7 @@ function linhaDaRodada(
     ref: refCurta(rodada.ref),
     titulo: rodada.titulo,
     estado,
+    tempo: textoDoTempoDaRodada(rodada.tempo),
     pr: pr === undefined ? "" : `#${escapar(pr.id)}`,
     aberta: atual || rodada.estado === etapaDosAjustes || rodada.estado === "gate_pr" || meus.some(pedeAtencao),
     corpo,

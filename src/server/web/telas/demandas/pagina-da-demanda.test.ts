@@ -1,6 +1,6 @@
 import { CATALOGO_DO_CICLO_DE_VIDA } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import type { PaginaDaDemanda, PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
@@ -61,6 +61,7 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   },
   rodadas: [],
   tickets: [],
+  tempo_por_etapa: [],
   decisoes: [],
   execucoes: [],
   commits: [],
@@ -1329,4 +1330,87 @@ test("o feedback pendente do artefato edita e apaga, e o incorporado só se lê 
   assert.ok(incorporado.includes('href="/personas/1"'));
   assert.doesNotMatch(incorporado, /data-feedback=|<textarea/);
   assert.doesNotMatch(html, /de outro artefato/);
+});
+
+const em = (horaEMinuto: string): string => `2026-10-28T${horaEMinuto}:00.000Z`;
+const cabecaDoTicket = (html: string, ref: string): string =>
+  /<span class="dm-no-estado">.*/s.exec(doTicket(html, ref))?.[0] ?? "";
+const linhaDaRodada = (html: string, ref: string): string => trecho(html, `<details class="dm-rodada" id="${ref}"`);
+const comTickets = (tickets: Ticket[], resto: Partial<PaginaDaDemanda> = {}) =>
+  pagina(dadosDaPagina({ rodadas: [rodadaDe("I-206.R1", "implementar")], tickets, ...resto }));
+
+test("o ticket terminado mostra do início da primeira tentativa ao fim da última, com a duração (CA-1, CA-2, CA-13)", () => {
+  const html = comTickets([
+    ticketDe("I-206.T1", "implementar", { rodada: "I-206.R1", tempo: { inicio: em("19:47"), fim: em("20:53") } }),
+  ]);
+  const esperado = `${hora(em("19:47"))} → ${hora(em("20:53"))} · 1 h 6 min`;
+  assert.ok(cabecaDoTicket(html, "I-206.T1").includes(`<span class="dm-no-tempo">${esperado}</span>`));
+});
+
+test("o ticket que falhou mostra o tempo ao lado da pílula Falhou (CA-3)", () => {
+  const html = comTickets([
+    ticketDe("I-206.T1", "implementar", {
+      rodada: "I-206.R1",
+      estado: "falhou",
+      tempo: { inicio: em("10:00"), fim: em("10:12") },
+    }),
+  ]);
+  assert.match(cabecaDoTicket(html, "I-206.T1"), /· 12 min<\/span><span class="pill [^"]*">Falhou<\/span>/);
+});
+
+for (const estado of ["concluido", "falhou", "cancelado"] as const)
+  test(`o ticket ${estado} sem fim mostra só o início`, () => {
+    const html = comTickets([
+      ticketDe("I-206.T1", "implementar", { rodada: "I-206.R1", estado, tempo: { inicio: em("10:00") } }),
+    ]);
+    assert.ok(cabecaDoTicket(html, "I-206.T1").includes(`<span class="dm-no-tempo">${hora(em("10:00"))}</span>`));
+  });
+
+test("o ticket em execução mostra desde o início e o tempo corrido, e a rodada também (CA-4, CA-7)", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.parse(em("19:59")) });
+  try {
+    const html = comTickets(
+      [
+        ticketDe("I-206.T1", "implementar", {
+          rodada: "I-206.R1",
+          estado: "em_execucao",
+          tempo: { inicio: em("19:47") },
+        }),
+      ],
+      { rodadas: [rodadaDe("I-206.R1", "implementar", { tempo: { inicio: em("19:47") } })] },
+    );
+    const esperado = `desde ${hora(em("19:47"))} · 12 min`;
+    assert.ok(cabecaDoTicket(html, "I-206.T1").includes(esperado));
+    assert.ok(linhaDaRodada(html, "I-206.R1").includes(`<span class="dm-rodada-tempo">${esperado}</span>`));
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test("o ticket e a rodada sem tentativa não mostram tempo (CA-5, CA-8)", () => {
+  const html = comTickets([ticketDe("I-206.T1", "implementar", { rodada: "I-206.R1", estado: "aberto" })]);
+  assert.doesNotMatch(html, /dm-no-tempo|dm-rodada-tempo/);
+});
+
+test("a rodada concluída mostra a duração do primeiro início ao último fim ao lado do estado (CA-6)", () => {
+  const html = comTickets(
+    [ticketDe("I-206.T1", "implementar", { rodada: "I-206.R1", tempo: { inicio: em("09:00"), fim: em("10:30") } })],
+    { rodadas: [rodadaDe("I-206.R1", "concluida", { tempo: { inicio: em("09:00"), fim: em("10:30") } })] },
+  );
+  assert.ok(linhaDaRodada(html, "I-206.R1").includes('</span><span class="dm-rodada-tempo">1 h 30 min</span>'));
+});
+
+test("Tempo por etapa lista as etapas com a soma, na ordem recebida, e some sem etapa terminada (CA-9 a CA-12)", () => {
+  const html = pagina(
+    dadosDaPagina({
+      tempo_por_etapa: [
+        { etapa: "planejar", duracao_ms: 300_000 },
+        { etapa: "implementar", duracao_ms: 1_800_000 },
+      ],
+    }),
+  );
+  const secao = trecho(html, 'class="dm-lateral-secao dm-tempo-por-etapa"');
+  assert.match(secao, /<h2>Tempo por etapa<\/h2>/);
+  assert.match(secao, /<span>5 min<\/span>.*<span>30 min<\/span>/s);
+  assert.doesNotMatch(pagina(dadosDaPagina()), /Tempo por etapa/);
 });
