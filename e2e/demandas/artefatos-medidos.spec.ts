@@ -7,7 +7,7 @@ import { registrarEventoDeInteracao, lerEventosDeArtefato } from "../../src/modu
 import { guardarBytes } from "../../src/shared/armazenamento/arquivos.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
-import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
+import { abrirUsoDaFabriquinha, linhaDoArtefatoNoUso } from "../metricas-apoio.ts";
 
 const HTML_ALTO = `<!doctype html><html><body><h1>Desenho alto</h1>${"<p>linha</p>".repeat(400)}<p id="fim">fim</p></body></html>`;
 const HTML_CURTO = "<!doctype html><html><body><h1>Aula curta</h1></body></html>";
@@ -159,9 +159,6 @@ const contar = (eventos: string[], evento: string): number => eventos.filter((gr
 const abertura = (tipoDeArtefato: string, classe: string) => `abertura_de_artefato:I-301:${tipoDeArtefato}:${classe}`;
 const fim = (tipoDeArtefato: string, classe: string) => `fim_de_artefato:I-301:${tipoDeArtefato}:${classe}`;
 
-const linhaDaTabela = (pagina: Page, inicio: RegExp) =>
-  pagina.getByRole("region", { name: "Artefatos abertos e lidos" }).getByRole("row").filter({ hasText: inicio });
-
 async function abrirAbaDoAnexo(pagina: Page, nomeDoChip: string, nomeDoAnexo: string): Promise<Page> {
   await pagina.locator(`button[data-evidencia="${nomeDoChip}"]`).click();
   const [aba] = await Promise.all([
@@ -254,7 +251,7 @@ test("CA-7: o texto abre no visualizador e rolar até o fim o marca", async ({ p
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("comprovacao_criterios", "texto"));
 });
 
-test("CA-6 e CA-10: abrir os dados do vídeo e o visualizador sem tocar não conta como visto até o fim nas Métricas", async ({
+test("CA-6 e CA-10: abrir os dados do vídeo e o visualizador sem tocar não conta como visto até o fim no Uso da Fabriquinha", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -271,12 +268,13 @@ test("CA-6 e CA-10: abrir os dados do vídeo e o visualizador sem tocar não con
     );
   await aba.close();
 
-  await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-  await expect(linhaDaTabela(pagina, /^video_demonstracao/)).toHaveText(/100% \(1 de 1\)\s*0% \(0 de 1\)/);
+  await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+  await expect(await linhaDoArtefatoNoUso(pagina, "encerrar_rodada", "video_demonstracao")).toHaveText(
+    /Vídeo de demonstração\s*escrito pelo agente\s*1 de 1\s*0 de 1/,
+  );
 });
 
-test("CA-9: abrir o PR grava a abertura do tipo pr, e as Métricas mostram a leitura como não medida", async ({
+test("CA-9: abrir o PR grava a abertura do tipo pr, e o Uso da Fabriquinha mostra a leitura como não medida", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -292,12 +290,13 @@ test("CA-9: abrir o PR grava a abertura do tipo pr, e as Métricas mostram a lei
   await expect(aba).toHaveURL(ENDERECO_DO_PR);
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toEqual([abertura("pr", "pr")]);
 
-  await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-  await expect(linhaDaTabela(pagina, /^pr(?!_)/)).toHaveText(/pr\s*100% \(1 de 1\)\s*não medido/);
+  await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+  await expect(await linhaDoArtefatoNoUso(pagina, "encerrar_rodada", "pr")).toHaveText(
+    /PR na hospedagem\s*gerado pela Fabriquinha\s*1 de 1\s*não medido\s*sem tokens/,
+  );
 });
 
-test("CA-1 a CA-7 nas Métricas: o que foi aberto e lido aparece por tipo de artefato, sem limiar nem sugestão", async ({
+test("CA-1 a CA-7 no Uso da Fabriquinha: o que foi aberto e lido aparece por tipo de artefato na etapa que o entrega, sem limiar nem sugestão", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -311,16 +310,23 @@ test("CA-1 a CA-7 nas Métricas: o que foi aberto e lido aparece por tipo de art
   await pagina.locator('button[data-evidencia="Aula do código · demanda"]').click();
   await expect.poll(() => eventosGravados(fabriquinha.raiz)).toContain(fim("aula_codigo", "html"));
 
-  await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-  const tabela = pagina.getByRole("region", { name: "Artefatos abertos e lidos" });
-  await expect(linhaDaTabela(pagina, /^desenho_solucao/)).toHaveText(/100% \(1 de 1\)\s*100% \(1 de 1\)/);
-  await expect(linhaDaTabela(pagina, /^aula_codigo/)).toHaveText(/100% \(1 de 1\)\s*100% \(1 de 1\)/);
-  await expect(linhaDaTabela(pagina, /^video_demonstracao/)).toHaveText(/0% \(0 de 1\)\s*sem dados/);
-  await expect(tabela).not.toContainText(/limiar|sugest/i);
+  await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+  await expect(await linhaDoArtefatoNoUso(pagina, "entender_e_desenhar", "desenho_solucao")).toHaveText(
+    /Desenho da solução\s*escrito na sua sessão\s*1 de 1\s*1 de 1\s*não medido/,
+  );
+  await expect(await linhaDoArtefatoNoUso(pagina, "encerrar_rodada", "aula_codigo")).toHaveText(
+    /Aula do código\s*escrito pelo agente\s*1 de 1\s*1 de 1/,
+  );
+  await expect(await linhaDoArtefatoNoUso(pagina, "encerrar_rodada", "video_demonstracao")).toHaveText(
+    /Vídeo de demonstração\s*escrito pelo agente\s*0 de 1\s*nada aberto/,
+  );
+  await expect(pagina.locator('details[data-etapa="encerrar_rodada"] > summary')).toHaveText(
+    /Encerrar rodada\s*aprovação do PR\s*sem execução no período · entregou 5 artefatos\s*sem custo\s*1 de 5/,
+  );
+  await expect(pagina.getByRole("region", { name: "Fluxo por etapa" })).not.toContainText(/limiar|sugest/i);
 });
 
-test("CA-10 e CA-11: a linha do tipo mostra as taxas de abertura e de leitura, e o nunca aberto mostra 0% e sem dados", async ({
+test("CA-10 e CA-11: a linha do tipo mostra quantos foram abertos e lidos até o fim, e o nunca aberto mostra 0 e nada aberto", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -351,12 +357,14 @@ test("CA-10 e CA-11: a linha do tipo mostra as taxas de abertura e de leitura, e
   evento("abertura_de_artefato", "I-303");
   banco.close();
 
-  await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-  const tabela = pagina.getByRole("region", { name: "Artefatos abertos e lidos" });
-  await expect(linhaDaTabela(pagina, /^plano/)).toHaveText(/plano\s*50% \(2 de 4\)\s*50% \(1 de 2\)/);
-  await expect(linhaDaTabela(pagina, /^criterios_aceite/)).toHaveText(/criterios_aceite\s*0% \(0 de 1\)\s*sem dados/);
-  await expect(tabela).not.toContainText(/limiar|sugest/i);
+  await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+  await expect(await linhaDoArtefatoNoUso(pagina, "planejar", "plano")).toHaveText(
+    /Plano\s*escrito pelo agente\s*2 de 4\s*1 de 2/,
+  );
+  await expect(await linhaDoArtefatoNoUso(pagina, "entender_e_desenhar", "criterios_aceite")).toHaveText(
+    /Critérios de aceite\s*escrito na sua sessão\s*0 de 1\s*nada aberto/,
+  );
+  await expect(pagina.getByRole("region", { name: "Fluxo por etapa" })).not.toContainText(/limiar|sugest/i);
 });
 
 test("CA-12: com a rota de eventos falhando, o HTML, o vídeo e o PR abrem como sempre, sem mensagem de erro", async ({

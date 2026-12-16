@@ -80,6 +80,43 @@ export const evidenciasDoTipoDasDemandas = (
       comAnexo: linha.com_anexo === 1,
     }));
 
+/** Uma evidência registrada, sem os dados dela: só de quem é, quem a escreveu e quanto texto os dados têm. */
+export interface EvidenciaRegistrada {
+  demanda_id: string;
+  rodada_id: number | null;
+  ticket_id: number | null;
+  tipo: string;
+  em: string;
+  comAnexo: boolean;
+  /** A execução do agente que a escreveu; `null` quando a escreveu a Fabriquinha ou uma sessão externa. */
+  execucaoDoAutor: string | null;
+  caracteresDosDados: number;
+}
+
+/** As evidências das demandas registradas no período `[de, ate)`, em lote, na ordem em que foram gravadas. */
+export const evidenciasRegistradasNoPeriodo = (
+  banco: DatabaseSync,
+  filtro: { demandas: readonly string[]; de: string; ate: string },
+): EvidenciaRegistrada[] =>
+  instrucaoPreparada(
+    banco,
+    `SELECT demanda_id, rodada_id, ticket_id, tipo, em, autor_trabalho_id, LENGTH(dados) AS caracteres_dos_dados,
+         EXISTS (SELECT 1 FROM arquivo_evidencia a WHERE a.evidencia_id = evidencia_demanda.id) AS com_anexo
+       FROM evidencia_demanda
+       WHERE em >= $de AND em < $ate AND demanda_id IN (SELECT value FROM json_each($demandas)) ORDER BY rowid`,
+  )
+    .all({ de: filtro.de, ate: filtro.ate, demandas: JSON.stringify(filtro.demandas) })
+    .map((linha) => ({
+      demanda_id: String(linha.demanda_id),
+      rodada_id: linha.rodada_id === null ? null : Number(linha.rodada_id),
+      ticket_id: linha.ticket_id === null ? null : Number(linha.ticket_id),
+      tipo: String(linha.tipo),
+      em: String(linha.em),
+      comAnexo: linha.com_anexo === 1,
+      execucaoDoAutor: linha.autor_trabalho_id === null ? null : String(linha.autor_trabalho_id),
+      caracteresDosDados: Number(linha.caracteres_dos_dados),
+    }));
+
 /**
  * Apaga as evidências que estavam em `antes` e não estão em `depois`. A evidência é filha do ticket e da rodada (FKs
  * RESTRICT): o repositório do agregado chama isto antes de apagar as linhas dele.

@@ -57,6 +57,7 @@ test("títulos das páginas, caminho da demanda e o status do ticket com a pílu
   assert.equal(TITULOS.sdlc, "Configuração SDLC");
   assert.equal(TITULOS.personas, "Personas");
   assert.equal(TITULOS.skills, "Skills");
+  assert.equal(TITULOS.uso, "Uso da Fabriquinha");
   assert.equal(caminhoDaDemanda("I-206"), "/demandas/I-206");
   assert.equal(rotuloDoEstadoDoTicket("em_execucao"), "Em execução (sistema)");
   assert.equal(rotuloDoEstadoDoTicket("em_execucao", true), "Sessão pi ativa");

@@ -38,6 +38,7 @@ import { type ContextoDaSessao, ehConversaComPersona, type IdDaExecucao, type Id
 import { encerrarExecucaoOrfa, registrarUsoDaConsulta } from "./encerramento.ts";
 import { type ExecucaoLancada, lancarExecucaoDoPedido, type PedidoDeSessao } from "./lancamento_do_pedido.ts";
 import { MotorDasSessoes, type RespostaAoDialogo } from "./motor_das_sessoes.ts";
+import { precoDeSaidaDasExecucoes } from "./preco_de_saida_das_execucoes.ts";
 import { carregarSessoesDoContexto } from "./sessoes_do_contexto.ts";
 import { type PedidoDasMetricasDeUso, usoDasMetricas, type UsoPorContexto } from "./uso_das_metricas.ts";
 
@@ -126,6 +127,11 @@ export interface SessoesDeAgente {
   respostasAutomaticas(demanda: DemandaId): RespostaAutomaticaDaDemanda[];
   /** A métrica "uso": o Uso de cada execução do período e de cada sessão externa declarada das demandas. */
   metricas(pedido: PedidoDasMetricasDeUso): UsoPorContexto;
+  /**
+   * O preço de saída, em dólares por milhão de tokens, do modelo de cada execução, vigente quando ela começou; a
+   * execução sem modelo conhecido ou sem preço no catálogo fica de fora.
+   */
+  precoDeSaidaDasExecucoes(execucoes: readonly IdDaExecucao[]): ReadonlyMap<IdDaExecucao, number>;
   /**
    * Apaga as sessões das `demandas`, as execuções e o Uso; devolve o que sobra no disco: as execuções, as conversas e as
    * imagens que elas citavam (que outra conversa ainda pode citar: veja `imagensCitadas`).
@@ -230,6 +236,7 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     declararUso: (uso) => gravarUsoDeclarado(banco, uso),
     respostasAutomaticas: (demanda) => respostasAutomaticasDaDemanda(banco, demanda),
     metricas: (pedido) => usoDasMetricas(banco, pedido),
+    precoDeSaidaDasExecucoes: (execucoes) => precoDeSaidaDasExecucoes(banco, execucoes),
     esquecer: (demandas) => apagarSessoesDasDemandas(banco, demandas),
     imagensCitadas: (sha256s) => imagensCitadasPorConversas(banco, sha256s),
     async parar() {

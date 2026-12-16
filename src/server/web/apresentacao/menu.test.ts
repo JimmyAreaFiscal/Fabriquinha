@@ -35,6 +35,7 @@ test("o menu tem a marca, o Para você, a Mesa de Trabalho logo abaixo, os grupo
       "/personas",
       "/skills",
       "/metrics",
+      "/uso",
       "/history",
       "/ambientes",
       "/config",
@@ -43,6 +44,10 @@ test("o menu tem a marca, o Para você, a Mesa de Trabalho logo abaixo, os grupo
   assert.deepEqual(
     [...html.matchAll(/<span class="menu-grupo">([^<]+)<\/span>/g)].map((capturasDoGrupo) => capturasDoGrupo[1]),
     ["Projetos", "Agentes", "Acompanhar"],
+  );
+  assert.match(
+    html,
+    /Métricas<\/span><\/a><a class="menu-item" href="\/uso"><svg[^>]*>.*?<\/svg><span class="menu-rotulo">Uso da Fabriquinha</,
   );
   assert.doesNotMatch(html, /Demandas|Auditoria/);
 });
@@ -77,6 +82,7 @@ test("o item da página atual fica marcado: a demanda no Para você, o projeto a
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "metricas", projetoAtual: "loja", projetos }))), [
     "/metrics",
   ]);
+  assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "uso" }))), ["/uso"]);
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "persona" }))), ["/personas"]);
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "skills" }))), ["/skills"]);
   assert.deepEqual(itensMarcados(menuLateral(estado({ pagina: "historico" }))), ["/history"]);

@@ -43,9 +43,12 @@ const TIPO_DA_EVIDENCIA: Record<string, string> = {
   relatorio_produtividade: "Produtividade",
   testes_estresse: "Testes de estresse",
   analise_seguranca: "Análise de segurança",
+  arvore_prs_criterios_custos: "Árvore de PRs, critérios e custos",
+  demonstracao_limpeza: "Demonstração da limpeza",
 };
 
-const tipoDaEvidencia = (tipo: string): string => TIPO_DA_EVIDENCIA[tipo] ?? tipo.replaceAll("_", " ");
+/** O tipo da evidência como as páginas o mostram: "Aula do código". */
+export const tipoDaEvidencia = (tipo: string): string => TIPO_DA_EVIDENCIA[tipo] ?? tipo.replaceAll("_", " ");
 
 const IMPACTO: Record<string, readonly [rotulo: string, tom: TomDaLeitura]> = {
   baixo: ["baixo", "ok"],

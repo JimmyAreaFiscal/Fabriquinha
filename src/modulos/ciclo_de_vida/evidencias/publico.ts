@@ -34,6 +34,8 @@ export {
   anexosDasDemandasEmLote,
   apagarEvidenciasDasDemandas,
   evidenciasDoTipoDasDemandas,
+  type EvidenciaRegistrada,
+  evidenciasRegistradasNoPeriodo,
   gravarAnexos,
   gravarEvidenciasNovasEAlteradas,
   gravarRetiradaDasEvidencias,

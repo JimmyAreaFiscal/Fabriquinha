@@ -28,6 +28,9 @@ const ICONE_PERSONAS = svgDoIcone(
 );
 const ICONE_SKILLS = svgDoIcone('<path d="M12 3 3 7.5l9 4.5 9-4.5z"/><path d="m3 12 9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>');
 const ICONE_METRICAS = svgDoIcone('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>');
+const ICONE_USO = svgDoIcone(
+  '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+);
 const ICONE_HISTORICO = svgDoIcone('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>');
 const ICONE_AMBIENTES = svgDoIcone(
   '<rect x="3" y="4" width="18" height="6" rx="1"/><rect x="3" y="14" width="18" height="6" rx="1"/>',
@@ -52,6 +55,7 @@ const AGENTES: readonly ItemFixo[] = [
 ];
 const ACOMPANHAR: readonly ItemFixo[] = [
   ["/metrics", "Métricas", ICONE_METRICAS, ["metricas"]],
+  ["/uso", "Uso da Fabriquinha", ICONE_USO, ["uso"]],
   ["/history", "Histórico", ICONE_HISTORICO, ["historico"]],
   ["/ambientes", "Ambientes", ICONE_AMBIENTES, ["ambientes"]],
 ];

@@ -1,9 +1,8 @@
-import type { Page } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { registrarEventoDeInteracao } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, projeto, test } from "../apoio.ts";
-import { abrirAbaDosDetalhesDoMes } from "../metricas-apoio.ts";
+import { abrirAbaDoQueFoiMedidoNoUso, abrirUsoDaFabriquinha } from "../metricas-apoio.ts";
 import { abrirOChatDoPlanejamento, semearPlanejamento, semearPlanejamentoComPi } from "../demandas-apoio.ts";
 
 const PERGUNTA = "Qual ordem os cupons devem ter?";
@@ -32,9 +31,6 @@ const roteiroComPerguntaRecomendada: PassoPi[] = [
   },
 ];
 
-const linhaDaTabela = (pagina: Page, tabela: string, inicio: RegExp) =>
-  pagina.getByRole("region", { name: tabela }).getByRole("row").filter({ hasText: inicio });
-
 function gravarRespostasSemeadas(raiz: string, tipos: ("recomendada" | "outra")[]): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   for (const tipoDeResposta of tipos) {
@@ -53,26 +49,25 @@ function gravarRespostasSemeadas(raiz: string, tipos: ("recomendada" | "outra")[
   banco.close();
 }
 
-test("CA-14: sem nenhum evento, cada taxa da seção Interação do Auditor mostra sem dados, e não 0%", async ({
+test("CA-14: sem nenhum evento, as perguntas e as decisões do Uso da Fabriquinha mostram sem dados, e não 0%", async ({
   pagina,
   fabriquinha,
 }) => {
-  await pagina.goto(`${fabriquinha.base}/metrics`);
-  await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-  const porEtapa = pagina.getByRole("region", { name: "Perguntas por Etapa" });
-  const porGate = pagina.getByRole("region", { name: "Decisões por Gate" });
-  await expect(porEtapa.locator("tbody tr")).toHaveCount(9);
-  await expect(porGate.locator("tbody tr")).toHaveCount(3);
-  await expect(porEtapa.getByText("sem dados", { exact: true })).toHaveCount(9);
-  await expect(porGate.getByText("sem dados", { exact: true })).toHaveCount(3);
-  await expect(porEtapa).not.toContainText("%");
-  await expect(porGate).not.toContainText("%");
+  await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+  const perguntas = await abrirAbaDoQueFoiMedidoNoUso(pagina, "Perguntas");
+  await expect(perguntas.locator("tbody tr")).toHaveCount(9);
+  await expect(perguntas.getByText("sem dados", { exact: true })).toHaveCount(9);
+  await expect(perguntas).not.toContainText("%");
+  const decisoes = await abrirAbaDoQueFoiMedidoNoUso(pagina, "Decisões");
+  await expect(decisoes.locator("[data-gate]")).toHaveCount(3);
+  await expect(decisoes.getByText("sem dados", { exact: true })).toHaveCount(3);
+  await expect(decisoes).not.toContainText("%");
 });
 
 test.describe("pergunta recomendada respondida no chat e gates decididos", () => {
   test.use({ roteiroDoPi: roteiroComPerguntaRecomendada });
 
-  test("CA-1, CA-7, CA-13: as taxas nas Métricas contam a resposta recomendada e a aprovação sem mudança", async ({
+  test("CA-1, CA-7, CA-13: o Uso da Fabriquinha conta a resposta recomendada e a aprovação sem mudança", async ({
     pagina,
     fabriquinha,
   }) => {
@@ -97,12 +92,13 @@ test.describe("pergunta recomendada respondida no chat e gates decididos", () =>
     await pagina.getByRole("button", { name: "Aprovar planejamento" }).click();
     await expect(pagina.getByRole("button", { name: "Aprovar planejamento" })).toHaveCount(0);
 
-    await pagina.goto(`${fabriquinha.base}/metrics`);
-    await abrirAbaDosDetalhesDoMes(pagina, "Interação do Auditor");
-    await expect(linhaDaTabela(pagina, "Perguntas por Etapa", /^Planejar/)).toHaveText(/Planejar\s*75% \(3 de 4\)/);
-    await expect(linhaDaTabela(pagina, "Decisões por Gate", /^gate_planejamento/)).toHaveText(
-      /gate_planejamento\s*2\s*50% \(1 de 2\)\s*1\s*0\s*0\s*0/,
+    await abrirUsoDaFabriquinha(pagina, fabriquinha.base);
+    const perguntas = await abrirAbaDoQueFoiMedidoNoUso(pagina, "Perguntas");
+    await expect(perguntas.locator('tr[data-perguntas-da-etapa="planejar"]')).toHaveText(/Planejar\s*4\s*3 de 4/);
+    const decisoes = await abrirAbaDoQueFoiMedidoNoUso(pagina, "Decisões");
+    await expect(decisoes.locator('[data-gate="gate_planejamento"]')).toHaveText(
+      /Aprovação do planejamento\s*50%\s*aprovadas sem mudança\s*1 de 2\s*Decisões suas\s*2\s*Reprovação\s*1\s*Ajuste na conversa\s*0\s*Resposta fora da recomendada\s*0\s*Nota abaixo de 5\s*0/,
     );
-    await expect(pagina.getByRole("region", { name: "Decisões por Gate" })).not.toContainText(/limiar|sugest/i);
+    await expect(decisoes).not.toContainText(/limiar|sugest/i);
   });
 });

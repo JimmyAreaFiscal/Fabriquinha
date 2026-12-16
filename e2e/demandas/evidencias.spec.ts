@@ -30,11 +30,11 @@ async function abrirChipDaEvidenciaDaDemanda(pagina: Page, nome: string): Promis
 }
 
 async function abrirOsDadosDaLimpeza(pagina: Page): Promise<Locator> {
-  await pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]').click();
+  await pagina.locator('.dm-artefatos [data-evidencia="Demonstração da limpeza · demanda"]').click();
   const caixa = pagina.locator(CAIXA);
   await caixa.getByRole("button", { name: "Dados" }).click();
   await expect(caixa.getByRole("button", { name: "Dados" })).toHaveAttribute("aria-pressed", "true");
-  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText("demonstracao limpeza");
+  await expect(caixa.locator("[data-caixa-titulo]")).toHaveText("Demonstração da limpeza");
   return caixa;
 }
 
@@ -225,7 +225,7 @@ test("CA-9: a lista de anexos fica acima da visualização, a imagem abre na cai
   await expect(caixa.getByRole("button", { name: "Dados" })).toHaveCount(0);
   await pagina.keyboard.press("Escape");
 
-  await pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]').click();
+  await pagina.locator('.dm-artefatos [data-evidencia="Demonstração da limpeza · demanda"]').click();
   await expect(caixa.getByRole("button", { name: "Documento" })).toHaveAttribute("aria-pressed", "true");
   await expect(caixa.getByRole("link", { name: "Abrir em nova aba" })).toHaveAttribute("href", /resumo|anexos/);
   await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Resumo da limpeza" })).toBeVisible();
@@ -243,7 +243,7 @@ test("o seletor Documento | Dados sai da janela quando ela fecha e quando o Audi
     history.pushState(null, "", "/demandas/I-222");
     dispatchEvent(new PopStateEvent("popstate"));
   });
-  const chipDaLimpeza = pagina.locator('.dm-artefatos [data-evidencia="demonstracao limpeza · demanda"]');
+  const chipDaLimpeza = pagina.locator('.dm-artefatos [data-evidencia="Demonstração da limpeza · demanda"]');
 
   await chipDaLimpeza.click();
   await expect(seletor).toHaveCount(1);

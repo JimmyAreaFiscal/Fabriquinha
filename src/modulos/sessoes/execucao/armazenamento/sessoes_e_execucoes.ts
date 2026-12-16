@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { z } from "zod";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
+import type { ConfiguracaoDoModelo, Modelo } from "../../modelos/publico.ts";
 import {
   type ContextoDaConversa,
   type ContextoDaSessao,
@@ -228,6 +228,23 @@ export function execucoesEmLote(banco: DatabaseSync, filtro: FiltroDasExecucoes)
       duracaoMs: Number(linha.duracao_ms),
     }));
 }
+
+/** O modelo e o início de cada execução de `execucoes` que rodou com modelo conhecido, na ordem em que foram criadas. */
+export const modelosDasExecucoes = (
+  banco: DatabaseSync,
+  execucoes: readonly IdDaExecucao[],
+): { id: IdDaExecucao; modelo: Modelo; inicio: string }[] =>
+  instrucaoPreparada(
+    banco,
+    `SELECT id, modelo_provedor, modelo_nome, inicio FROM processo_do_trabalho
+       WHERE modelo_nome IS NOT NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY rowid`,
+  )
+    .all(JSON.stringify(execucoes))
+    .map((linha) => ({
+      id: String(linha.id),
+      modelo: { provedor: String(linha.modelo_provedor), nome: String(linha.modelo_nome) },
+      inicio: String(linha.inicio),
+    }));
 
 /** O contexto de uma linha com `demanda_id`, `ticket_id` e `persona_id`: o da conversa quando há persona. */
 const contextoDaLinha = ({

@@ -56,3 +56,7 @@ export function classificarRespostaAPergunta({
   if (escolhidas.some((escolhida) => !opcoes.includes(escolhida))) return "texto_livre";
   return escolhidas.length === 1 && escolhidas[0] === recomendada ? "recomendada" : "outra";
 }
+
+/** Quanto a parte é do total, em %; `null` quando não há total a comparar. */
+export const percentualDaParteNoTotal = (parte: number, total: number): number | null =>
+  total === 0 ? null : (100 * parte) / total;

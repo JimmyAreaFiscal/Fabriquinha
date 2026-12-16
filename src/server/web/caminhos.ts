@@ -7,6 +7,7 @@ export type Pagina =
   | "projeto"
   | "heatmap"
   | "metricas"
+  | "uso"
   | "historico"
   | "ambientes"
   | "personas"
@@ -32,6 +33,7 @@ const PAGINAS: readonly (readonly [string, Pagina])[] = [
   ["/projects/:projeto/demandas", "demandas"],
   ["/demandas/:demanda", "demanda"],
   ["/metrics", "metricas"],
+  ["/uso", "uso"],
   ["/history", "historico"],
   ["/ambientes", "ambientes"],
   ["/personas", "personas"],

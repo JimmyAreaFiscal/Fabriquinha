@@ -482,12 +482,10 @@
   align-items: baseline;
   gap: var(--s-1) var(--s-3);
 }
-.cabeca-da-etapa h3,
-.cabeca-do-bloco h3 {
+.cabeca-da-etapa h3 {
   font-size: var(--fs-md);
 }
-.cabeca-da-etapa .sub,
-.cabeca-do-bloco .sub {
+.cabeca-da-etapa .sub {
   font-size: var(--fs-xs);
   color: var(--mudo);
 }
@@ -636,18 +634,6 @@
 .lista-de-modelos .trilho-do-modelo {
   height: 6px;
   border-radius: 3px;
-}
-
-.bloco-da-interacao {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-2);
-  margin-top: var(--s-3);
-}
-.cabeca-do-bloco {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .kpis-mes {

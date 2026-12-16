@@ -4,9 +4,10 @@ import {
   type TipoMetrica,
   EtapaTicket,
   PAGINAS_VISITAVEIS,
+  ProdutorDaEvidencia,
   TipoEvidencia,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import { Slug } from "../../../../shared/nucleo/primitivos.ts";
+import { Instante, Slug } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Sem `projeto`, todos; sem `ate`, o mês corrente; sem `de`, os 11 meses antes de `ate`. */
 export const FiltroDeMetricas = z.object({ projeto: Slug.optional(), de: Mes.optional(), ate: Mes.optional() });
@@ -166,7 +167,36 @@ const MudancasDaInteracao = z.object({
   resposta_fora_da_recomendada: Contagem,
   nota_abaixo_de_5: Contagem,
 });
+const ArtefatoDaEtapa = z.object({
+  tipo: z.union([TipoEvidencia, z.literal("pr")]),
+  produtor: ProdutorDaEvidencia,
+  gerados: Contagem,
+  abertos: Contagem,
+  lidosAteOFim: Contagem.nullable(),
+  taxaDeAbertura: PercentualDeInteracao,
+  taxaDeLeituraAteOFim: PercentualDeInteracao,
+  /** Os tokens que o agente gastou para escrever os artefatos, estimados pelo tamanho do texto deles. */
+  tokensEscritos: Contagem,
+  /** Os tokens escritos pelo preço de saída do modelo da execução que os escreveu, em dólares. */
+  custoDeEscrita: Numero.min(0),
+  /** Quantos artefatos ficaram fora de `custoDeEscrita` por o modelo que os escreveu não ter preço no catálogo. */
+  escritosSemPreco: Contagem,
+});
+/**
+ * O que o Auditor abriu, leu, visitou e decidiu no período, e o fluxo: de cada Etapa, quanto ela custou e os artefatos
+ * que entregou. Tudo conta de `periodoMedido.inicio` em diante: o começo do período pedido ou, se veio depois, o da medição.
+ */
 export const InteracaoDoAuditor = z.object({
+  periodoMedido: z.object({ inicio: Instante, fim: Instante }),
+  fluxo: z.array(
+    z.object({
+      etapa: EtapaTicket,
+      execucoes: Contagem,
+      sessoesExternas: Contagem,
+      custo: Custo,
+      artefatos: z.array(ArtefatoDaEtapa),
+    }),
+  ),
   etapas: z.array(
     z.object({ etapa: EtapaTicket, total: Contagem, recomendadas: Contagem, percentual: PercentualDeInteracao }),
   ),
@@ -177,16 +207,6 @@ export const InteracaoDoAuditor = z.object({
       aprovadoSemMudanca: PercentualDeInteracao,
       semMudanca: Contagem,
       mudancas: MudancasDaInteracao,
-    }),
-  ),
-  artefatos: z.array(
-    z.object({
-      tipo: z.union([TipoEvidencia, z.literal("pr")]),
-      gerados: Contagem,
-      abertos: Contagem,
-      lidosAteOFim: Contagem.nullable(),
-      taxaDeAbertura: PercentualDeInteracao,
-      taxaDeLeituraAteOFim: PercentualDeInteracao,
     }),
   ),
   telas: z.array(
