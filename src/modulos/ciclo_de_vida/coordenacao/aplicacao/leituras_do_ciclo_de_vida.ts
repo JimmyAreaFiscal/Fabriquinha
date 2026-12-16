@@ -35,6 +35,8 @@ import {
   PRIMEIRA_ETAPA_DA_RODADA,
   type ResumoDaDemanda,
   resumosDasDemandas,
+  tempoDoProcesso,
+  type TempoDoProcesso,
   ticketAtualDaEtapa,
   type TrabalhoVivo,
   visaoDaDemanda,
@@ -75,6 +77,8 @@ export interface Andamento {
   pr: ReturnType<typeof prDaDemanda>;
   /** O motivo da última Tentativa de cada ticket falho ou cancelado que tem um. */
   motivoDaFalha: ReadonlyMap<number, string>;
+  /** O tempo de cada ticket, de cada rodada e de cada Etapa, tirado das Tentativas. */
+  tempos: TempoDoProcesso;
   /** O ticket atual de cada Etapa, por rodada. */
   ticketAtualPorRodada: ReadonlyMap<number, Partial<Record<EtapaTicket, number>>>;
   /** Os tickets que o "Executar agora" do Auditor aceitaria, com as `predecessorasPendentes` pedidas. */
@@ -219,6 +223,7 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
             return motivo === undefined ? [] : [[ticket.ticket_id, motivo] as const];
           }),
         ),
+        tempos: tempoDoProcesso(agregado),
         ticketAtualPorRodada: new Map(
           agregado.rodadas.map((rodada) => [
             rodada.rodada_id,

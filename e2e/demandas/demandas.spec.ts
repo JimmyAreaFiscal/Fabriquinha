@@ -20,6 +20,7 @@ import {
   semearPlanejamentoComPi,
   semearPrDaRodada,
   registrarCorrecaoDaSessao,
+  semearTemposDaDemanda,
   semearTicketAberto,
 } from "../demandas-apoio.ts";
 import { execucoesAbertas } from "../../apoio-testes/sessoes_de_teste.ts";
@@ -104,6 +105,57 @@ test("a página da demanda mostra rodadas, tickets, decisões, evidências e o e
       contentType: "image/png",
     });
   }
+});
+
+test("a página da demanda mostra o tempo de cada ticket, da rodada e por etapa, tirado das tentativas", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  semearTemposDaDemanda(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-224`);
+  const rodada = pagina.locator("#I-224\\.R1");
+  await expect(rodada).toHaveAttribute("open");
+  await expect(rodada.locator(".dm-rodada-tempo")).toHaveText(/^desde \d{2}:\d{2} · /);
+  await expect(rodada.locator("#I-224\\.T2 .dm-no-tempo")).toHaveText(/^\d{2}:\d{2} → \d{2}:\d{2} · 1 h 6 min$/);
+  await expect(rodada.locator("#I-224\\.T3 .dm-no-tempo")).toHaveText(/^desde \d{2}:\d{2} · /);
+  await expect(rodada.locator("#I-224\\.T4 .dm-no-tempo")).toHaveCount(0);
+  const tempoPorEtapa = pagina.getByRole("region", { name: "Tempo por etapa" });
+  await expect(tempoPorEtapa).toContainText("Planejamento 5 min");
+  await expect(tempoPorEtapa).toContainText("Implementação 1 h 6 min");
+  await expect(tempoPorEtapa).toContainText("Encerramento da rodada 8 min");
+
+  await pagina.setViewportSize({ width: 1440, height: 900 });
+  await pagina.addStyleTag({ content: ".dm-tempo-por-etapa { font-size: 18px; }" });
+  const palavrasEmDuasLinhas = await tempoPorEtapa.locator(".dm-etapa-do-tempo").evaluateAll((rotulos) =>
+    rotulos.flatMap((rotulo) => {
+      const texto = rotulo.firstChild as Text;
+      return [...texto.data.matchAll(/\S+/g)]
+        .filter((palavra) => {
+          const intervalo = document.createRange();
+          intervalo.setStart(texto, palavra.index);
+          intervalo.setEnd(texto, palavra.index + palavra[0].length);
+          return intervalo.getClientRects().length > 1;
+        })
+        .map((palavra) => palavra[0]);
+    }),
+  );
+  expect(palavrasEmDuasLinhas).toEqual([]);
+  const duracoesForaDoItem = await tempoPorEtapa
+    .locator(".dm-duracao-da-etapa")
+    .evaluateAll(
+      (duracoes) =>
+        duracoes.filter(
+          (duracaoDaEtapa) =>
+            duracaoDaEtapa.getBoundingClientRect().right >
+            (duracaoDaEtapa.parentElement?.getBoundingClientRect().right ?? 0) + 1,
+        ).length,
+    );
+  expect(duracoesForaDoItem).toBe(0);
+  await info.attach("tempo-por-etapa-1440", {
+    body: await tempoPorEtapa.screenshot(),
+    contentType: "image/png",
+  });
 });
 
 test("CA-31: a demanda que não existe mostra o aviso e o link ao Início", async ({ pagina, fabriquinha }) => {

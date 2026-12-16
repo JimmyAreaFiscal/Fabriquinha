@@ -61,6 +61,7 @@ const paginaLida = (resto: Partial<PaginaDaDemanda> = {}): LeituraDaDemanda => (
     },
     rodadas: [],
     tickets: [],
+    tempo_por_etapa: [],
     decisoes: [],
     execucoes: [],
     commits: [],
