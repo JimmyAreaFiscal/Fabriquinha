@@ -100,7 +100,8 @@ test("o plano da rodada traz título, arquivos, dependência e os tickets sem de
   assert.match(texto, /^## Plano da rodada/);
   assert.match(texto, /### I-9\.R2, Busca/);
   assert.doesNotMatch(texto, /Critérios citados/);
-  for (const arquivo of ["indice", "consulta", "extra"]) assert.match(texto, new RegExp(`- \`src/${arquivo}\\.ts\``));
+  for (const arquivo of ["indice", "extra"]) assert.match(texto, new RegExp(`- \`src/${arquivo}\\.ts\``));
+  assert.doesNotMatch(texto, /src\/consulta\.ts/);
   assert.match(texto, /- I-9\.R1, Base/);
   assert.match(texto, /- I-9\.T3, Índice\n {2}- Dependências: \(nenhuma\)/);
   assert.match(texto, /- I-9\.T4, Consulta\n {2}- Dependências: I-9\.T3/);

@@ -726,6 +726,7 @@ test("o implementar traz o plano da rodada com os outros tickets sem descrição
   assert.match(prompt, /- I-206\.T2, Índice\n {2}- Dependências: \(nenhuma\)/);
   assert.match(prompt, /- I-206\.T3, Fazer\n {2}- Dependências: I-206\.T1/);
   assert.equal(ocorrencias(prompt, "Caminhos:"), 1);
+  assert.equal(ocorrencias(prompt, "`src/a.ts`"), 1);
   assert.doesNotMatch(prompt, /DESCRICAO-LONGA/);
   assert.match(prompt, /## Ticket\n\nI-206\.T3, Fazer \(etapa implementar\)\n\nDetalhe\./);
   assert.doesNotMatch(prompt, /## Plano da demanda/);
