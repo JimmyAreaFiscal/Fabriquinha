@@ -71,6 +71,8 @@ export interface DefinicaoDaEtapa<NomeDaEtapa extends string = string, NomeDoGat
   fase: FaseDaEtapa;
   /** A Fabriquinha verifica o código depois do agente e, reprovado, devolve o ticket a ele (D05). */
   devolveAoAgente?: true;
+  /** O prompt da Etapa traz o objetivo da demanda no lugar da descrição, quando a demanda tem objetivo. */
+  recebeSoOObjetivoDaDemanda?: true;
 }
 
 /** Uma evidência exigida pela Etapa; a de `entender_e_desenhar` é da demanda, as das outras são do ticket. */

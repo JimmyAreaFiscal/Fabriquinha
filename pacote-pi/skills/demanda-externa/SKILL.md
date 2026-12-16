@@ -19,13 +19,13 @@ Ou passe `--ferramenta <f> --sessao <s>` em cada comando. Cada comando imprime u
 
 ## Fluxo
 
-1. Registrar (o `id` `I-<n>` sai no JSON; `--dep` repete; `--descricao` lê um arquivo ou `-`):
+1. Registrar (o `id` `I-<n>` sai no JSON; `--dep` repete; `--descricao` lê um arquivo ou `-`; `--objetivo` é obrigatório e diz o efeito que a demanda quer alcançar):
 
 ```
-fabriquinha demanda registrar --projeto fabriquinha --titulo "CLI externo" --tipo funcionalidade --descricao descricao.md --dep I-12
+fabriquinha demanda registrar --projeto fabriquinha --titulo "CLI externo" --tipo funcionalidade --descricao descricao.md --objetivo "Agentes registram demandas sem abrir a interface" --dep I-12
 ```
 
-2. Editar, antes do envio (título, tipo e/ou descrição):
+2. Editar, antes do envio (título, tipo, descrição e/ou objetivo):
 
 ```
 fabriquinha demanda editar I-30 --titulo "Novo título"

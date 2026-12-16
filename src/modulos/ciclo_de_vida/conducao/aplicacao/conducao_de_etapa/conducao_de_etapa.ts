@@ -89,7 +89,7 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
 
   /** O prompt do ticket desta Etapa: o de todo ticket, com a seção que só ela lê. */
   montarPrompt(contexto: ContextoDoPrompt): string {
-    return montarPromptDemanda(contexto, this.secaoDoPrompt);
+    return montarPromptDemanda(contexto, this.secaoDoPrompt, this.definicao.recebeSoOObjetivoDaDemanda === true);
   }
 
   /** Inicia a etapa e espera o fim dela: o agente roda, a conferência roda e o ticket é concluído ou falhado. */
