@@ -170,7 +170,7 @@ function trocarImagensPorReferencias(
 }
 
 /** O texto de sistema vai por arquivo: o `pi.cmd` do Windows não aceita argumento com quebra de linha. */
-const arquivoDeInstrucoesDeSistemaDoLancamento = (dir: string): string => join(dir, "instrucoes_de_sistema.md");
+export const arquivoDeInstrucoesDeSistemaDoLancamento = (dir: string): string => join(dir, "instrucoes_de_sistema.md");
 
 /** Como a consulta roda o pi: `executar` do host; os testes trocam. */
 type RodarComando = typeof executar;

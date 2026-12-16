@@ -4,7 +4,7 @@
  * saber qual harness a escreveu. A consulta roda o `claude` no host, sem ferramentas.
  */
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
@@ -24,7 +24,7 @@ import type {
   RespostaDaConsulta,
 } from "../../nucleo/harness.ts";
 import type { LinhaDeUso } from "../../nucleo/uso.ts";
-import { divisorJsonl, HarnessPi, objetoJson } from "../pi/harness_pi.ts";
+import { arquivoDeInstrucoesDeSistemaDoLancamento, divisorJsonl, HarnessPi, objetoJson } from "../pi/harness_pi.ts";
 import { TradutorDoClaude } from "./eventos_do_claude.ts";
 
 const BINARIO_DO_CLAUDE = "claude";
@@ -97,7 +97,11 @@ export class HarnessClaudeCode implements Harness {
    * as cita pelo caminho.
    * ponytail: a `perguntar` e as demais ferramentas só do pi ficam de fora; o Auditor não é consultado no Claude Code.
    */
-  argumentos(lancamento: LancamentoDoTicket, conversaExistente: boolean): string[] {
+  argumentos(
+    lancamento: LancamentoDoTicket,
+    conversaExistente: boolean,
+    arquivoDeInstrucoesDeSistema?: string,
+  ): string[] {
     const ferramentas = lancamento.ferramentas
       .filter((nome) => lancamento.modo !== "consulta" || !FERRAMENTAS_DE_ESCRITA.has(nome))
       .flatMap((nome) => FERRAMENTAS_DO_CLAUDE[nome] ?? [])
@@ -114,7 +118,7 @@ export class HarnessClaudeCode implements Harness {
       lancamento.sessao,
       ...(lancamento.modelo ? ["--model", lancamento.modelo.nome] : []),
       ...argumentosDoEffort(lancamento.effort),
-      ...(lancamento.instrucoesDeSistema ? ["--append-system-prompt", lancamento.instrucoesDeSistema] : []),
+      ...(arquivoDeInstrucoesDeSistema ? ["--append-system-prompt-file", arquivoDeInstrucoesDeSistema] : []),
       "--tools",
       ferramentas,
       "--allowedTools",
@@ -136,7 +140,17 @@ export class HarnessClaudeCode implements Harness {
         `${relogioDoSistema.agora().replaceAll(/[:.]/g, "-")}_${lancamento.sessao}.jsonl`,
       );
     mkdirSync(dirname(arquivo), { recursive: true });
-    const args = this.argumentos(lancamento, conversaExistente !== undefined);
+    const arquivoDeInstrucoesDeSistema = arquivoDeInstrucoesDeSistemaDoLancamento(lancamento.dir);
+    const { instrucoesDeSistema } = lancamento;
+    if (instrucoesDeSistema) {
+      mkdirSync(lancamento.dir, { recursive: true });
+      writeFileSync(arquivoDeInstrucoesDeSistema, instrucoesDeSistema);
+    }
+    const args = this.argumentos(
+      lancamento,
+      conversaExistente !== undefined,
+      instrucoesDeSistema ? ambiente.caminhoNoAmbiente(arquivoDeInstrucoesDeSistema) : undefined,
+    );
     anotar(log, `${BINARIO_DO_CLAUDE} ${args.join(" ")}`);
     const env = { ...this.#conversaGuardada.variaveisDeAmbiente(lancamento.dir, ambiente), ...variaveisDoServico };
     const processo = ambiente.lancar({
