@@ -1,5 +1,6 @@
 import { catalogoDaEtapa, lerModoDeTrabalhar } from "../../../etapas/publico.ts";
 import { secao, type SecaoDoPrompt } from "./secoes_do_prompt.ts";
+import type { AgregadoDemanda } from "../../../processo/publico.ts";
 import { type ContextoDoPrompt } from "./contexto_do_prompt.ts";
 
 type Criterio = Record<"id" | "dado" | "quando" | "entao", string>;
@@ -41,7 +42,16 @@ function textoDasSkills(skills: readonly { nome: string; descricao: string }[]):
     .join("\n\n");
 }
 
-export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoPrompt): string {
+const textoDaDemanda = (demanda: AgregadoDemanda["demanda"], soOObjetivo: boolean): string =>
+  soOObjetivo && demanda.objetivo !== undefined
+    ? `${demanda.objetivo}\n\nA descrição completa está em \`fabriquinha demanda ver\`.`
+    : demanda.descricao;
+
+export function montarPromptDemanda(
+  c: ContextoDoPrompt,
+  secaoDaEtapa?: SecaoDoPrompt,
+  soOObjetivoDaDemanda = false,
+): string {
   const { ag, ticket, retomada, skills, logsDaDevolucao = [] } = c;
   const { demanda } = ag;
   const endDemanda = demanda.id;
@@ -85,7 +95,10 @@ export function montarPromptDemanda(c: ContextoDoPrompt, secaoDaEtapa?: SecaoDoP
       `- Diretório de saída (\`$FABRIQUINHA_SAIDA\`): ${c.saida}`,
       "",
     ].join("\n"),
-    secao("Demanda", `${endDemanda}, ${demanda.titulo} (${demanda.tipo})\n\n${demanda.descricao}`),
+    secao(
+      "Demanda",
+      `${endDemanda}, ${demanda.titulo} (${demanda.tipo})\n\n${textoDaDemanda(demanda, soOObjetivoDaDemanda)}`,
+    ),
     secao("Critérios", criteriosDoTicket.map(linhaCriterio).join("\n")),
     secao(
       "Rodada",

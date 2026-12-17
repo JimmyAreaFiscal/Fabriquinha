@@ -162,10 +162,10 @@ export function resumoDaDescricao(descricao: string): string {
 }
 
 /** "Sobre a demanda": o resumo e, quando a descrição diz mais que ele, o botão que a mostra inteira no lugar. */
-function sobreADemanda({ demanda: { descricao } }: Pagina): string {
+function sobreADemanda({ demanda: { descricao, objetivo } }: Pagina): string {
   const resumo = resumoDaDescricao(descricao);
   const temMais = resumo !== descricao.trim();
-  return `<section class="dm-sobre" aria-labelledby="titulo-sobre"><h2 id="titulo-sobre">Sobre a demanda</h2><div class="md dm-sobre-resumo">${markdown(resumo)}</div>${
+  return `<section class="dm-sobre" aria-labelledby="titulo-sobre"><h2 id="titulo-sobre">Sobre a demanda</h2>${objetivo === undefined ? "" : `<p class="dm-sobre-objetivo"><strong>Objetivo:</strong> ${escapar(objetivo)}</p>`}<div class="md dm-sobre-resumo">${markdown(resumo)}</div>${
     temMais
       ? `<div class="md dm-sobre-completa" hidden>${markdown(descricao)}</div><button type="button" class="link dm-sobre-alternar" data-sobre aria-expanded="false">Ler a descrição completa</button>`
       : ""

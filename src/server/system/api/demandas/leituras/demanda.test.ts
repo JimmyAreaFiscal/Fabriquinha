@@ -110,6 +110,18 @@ test("a página traz os dependentes não terminados com título e estado, e cump
   assert.equal(banco.isTransaction, false);
 });
 
+test("a página traz o objetivo da demanda quando ela tem e o omite quando não tem", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-1", "entender_e_desenhar"));
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-2", "entender_e_desenhar"));
+  banco.prepare("UPDATE demanda SET objetivo = 'Prompts menores' WHERE id = 'I-1'").run();
+  const consultar = (id: string) =>
+    consultarDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), id, relogio, semSessaoViva);
+  assert.equal(consultar("I-1").demanda.objetivo, "Prompts menores");
+  assert.equal("objetivo" in consultar("I-2").demanda, false);
+});
+
 test("a demanda encaminhada de um achado de avaliação, da Avaliação que saiu (ticket 02), abre com a origem legível", () => {
   const { banco } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);

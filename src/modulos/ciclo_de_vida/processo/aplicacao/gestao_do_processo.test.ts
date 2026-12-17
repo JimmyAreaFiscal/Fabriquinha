@@ -33,7 +33,7 @@ const registrar = (b: DatabaseSync) =>
   registrarPedidoComProcesso(
     cicloDeVidaNoContexto(b, ctx),
     montarDemandasDoBanco(b),
-    { projeto: "fabriquinha", titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc" },
+    { projeto: "fabriquinha", titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj" },
     autor,
   ).demanda.id;
 

@@ -1,5 +1,3 @@
-// Fotos do CLI externo da demanda, gravadas do código de antes da refatoração da I-282: stdout, stderr e código de
-// saída byte a byte para demanda registrar, editar, evidencia, enviar, ver e schema. Nenhum valor esperado muda depois.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,8 +11,8 @@ const novoBancoTemporario = fabricaDeBancosTemporarios();
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-fotos-externo-"));
 const pasta = mkdtempSync(join(base, "pasta-"));
 const cwd = process.cwd();
-process.chdir(pasta); // os anexos vêm da pasta do comando
-mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-01T00:00:00.000Z") }); // os instantes entram na saída
+process.chdir(pasta);
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-01T00:00:00.000Z") });
 after(() => {
   mock.timers.reset();
   process.chdir(cwd);
@@ -84,7 +82,18 @@ const foto = (s: Saida, esperado: Saida): void => {
   assert.deepEqual(s, esperado);
 };
 
-const REGISTRAR = ["demanda", "registrar", "--projeto", "fabriquinha", "--titulo", "T", "--tipo", "funcionalidade"];
+const REGISTRAR = [
+  "demanda",
+  "registrar",
+  "--projeto",
+  "fabriquinha",
+  "--titulo",
+  "T",
+  "--tipo",
+  "funcionalidade",
+  "--objetivo",
+  "Obj",
+];
 const DADOS_DAS_EVIDENCIAS = [
   ["criterios_aceite", "criterios.json"],
   ["desenho_solucao", "desenho.json", "--arquivo", "desenho.html"],
@@ -108,13 +117,13 @@ test("foto demanda registrar: registra a demanda; sem --titulo é uso inválido;
   const env = novaRaiz();
   foto(await cli(env, [...REGISTRAR, "--descricao", "desc.md"]), {
     codigo: 0,
-    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[]}\n',
+    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[]}\n',
     err: "",
   });
   foto(await cli(env, ["demanda", "registrar", "--projeto", "fabriquinha"]), {
     codigo: 2,
     out: "",
-    err: "falta --titulo\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
+    err: "falta --titulo\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
   });
   const projetoInexistente = [...REGISTRAR, "--descricao", "desc.md"];
   projetoInexistente[3] = "nao-existe";
@@ -129,7 +138,7 @@ test("foto demanda editar: edita pela autora; outra sessão é recusada", async 
   const env = await registrada();
   foto(await cli(env, ["demanda", "editar", "I-1", "--titulo", "Novo"]), {
     codigo: 0,
-    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"Novo","tipo":"funcionalidade","descricao":"descrição","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[]}\n',
+    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"Novo","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[]}\n',
     err: "",
   });
   foto(await cli({ ...env, FABRIQUINHA_SESSAO: "S2" }, ["demanda", "editar", "I-1", "--titulo", "X"]), {
@@ -143,7 +152,7 @@ test("foto demanda evidencia: grava a evidência com anexo; tipo inválido é re
   const env = await registrada();
   foto(await cli(env, ["demanda", "evidencia", "I-1", "criterios_aceite", "--dados", "criterios.json"]), {
     codigo: 0,
-    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]}],"avisos":[]}\n',
+    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]}],"avisos":[]}\n',
     err: "",
   });
   foto(
@@ -159,14 +168,14 @@ test("foto demanda evidencia: grava a evidência com anexo; tipo inválido é re
     ]),
     {
       codigo: 0,
-      out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}],"avisos":[]}\n',
+      out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}],"avisos":[]}\n',
       err: "",
     },
   );
   foto(await cli(env, ["demanda", "evidencia", "I-1", "nada", "--dados", "criterios.json"]), {
     codigo: 2,
     out: "",
-    err: "nada não é evidência da demanda; os tipos são: criterios_aceite, desenho_solucao, comportamento, prototipo, relatorio_complexidade, relatorio_impactos_arquitetura\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
+    err: "nada não é evidência da demanda; os tipos são: criterios_aceite, desenho_solucao, comportamento, prototipo, relatorio_complexidade, relatorio_impactos_arquitetura\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
   });
 });
 
@@ -182,7 +191,7 @@ test("foto demanda enviar: sem as evidências é recusado; completa, envia", asy
   }
   foto(await cli(env, ["demanda", "enviar", "I-1"]), {
     codigo: 0,
-    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","estado":"gate_demanda","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":true,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}]}\n',
+    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"gate_demanda","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":true,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}]}\n',
     err: "",
   });
 });
@@ -191,7 +200,7 @@ test("foto demanda ver: mostra a demanda com as evidências; demanda inexistente
   const env = await comAsEvidenciasDoEnvio();
   foto(await cli(env, ["demanda", "ver", "I-1"]), {
     codigo: 0,
-    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}]}\n',
+    out: '{"id":"I-1","projeto":"fabriquinha","titulo":"T","tipo":"funcionalidade","descricao":"descrição","objetivo":"Obj","estado":"entender_e_desenhar","estado_alterado_em":"2026-01-01T00:00:00.000Z","origem_ferramenta":"claude","origem_sessao":"S1","enviada":false,"branch":"fabriquinha/I-1","dependencias":[],"evidencias":[{"tipo":"criterios_aceite","em":"2026-01-01T00:00:00.000Z","arquivos":[]},{"tipo":"desenho_solucao","em":"2026-01-01T00:00:00.000Z","arquivos":[{"nome":"desenho.html","sha256":"d61d59af2514cd746526521954a6f462d03f3deaea1e665ca5f8ab9d845da6bc"}]}]}\n',
     err: "",
   });
   foto(await cli(env, ["demanda", "ver", "I-9"]), {
@@ -211,6 +220,6 @@ test("foto demanda schema: schema do tipo; tipo desconhecido é recusado", async
   foto(await cli(env, ["demanda", "schema", "nada"]), {
     codigo: 2,
     out: "",
-    err: "nada não é evidência da demanda; os tipos são: criterios_aceite, desenho_solucao, comportamento, prototipo, relatorio_complexidade, relatorio_impactos_arquitetura\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
+    err: "nada não é evidência da demanda; os tipos são: criterios_aceite, desenho_solucao, comportamento, prototipo, relatorio_complexidade, relatorio_impactos_arquitetura\n\nUso:\n\nFerramenta externa, demandas (sem FABRIQUINHA_EXECUCAO):\n  fabriquinha demanda registrar --projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda editar I-<n> [--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda evidencia I-<n> <tipo> --dados <arquivo.json|-> [--arquivo <caminho>]... [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda uso I-<n> --dados <arquivo.json|-> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda enviar I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda ver I-<n> [--ferramenta <f>] [--sessao <s>]\n  fabriquinha demanda schema <tipo> [--ferramenta <f>] [--sessao <s>]\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
   });
 });
