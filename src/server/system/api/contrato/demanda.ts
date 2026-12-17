@@ -134,6 +134,9 @@ const Anexo = z.object({
 /** A persona que fez o trabalho; `null` no que é anterior à atribuição por persona ou não foi de um agente. */
 const PersonaDoTrabalho = z.object({ id: Id, nome: z.string() }).nullable();
 
+/** O início do trabalho e, quando terminou, o fim; sem `fim`, segue em andamento ou o fim não foi registrado. */
+const TempoDoTrabalho = z.object({ inicio: Instante, fim: Instante.optional() });
+
 /** `GET /api/demandas/:id`: a página da demanda. */
 export const PaginaDaDemanda = z.object({
   /** O que a demanda tem parado esperando o Auditor, como o servidor derivou. */
@@ -165,6 +168,8 @@ export const PaginaDaDemanda = z.object({
       pr: PrDaRodada.optional(),
       /** O endereço do ticket atual de cada etapa que a rodada já teve. */
       ticket_atual_por_etapa: z.partialRecord(EtapaTicket, z.string()),
+      /** Do primeiro início ao último fim dos tickets da rodada; ausente sem nenhuma Tentativa. */
+      tempo: TempoDoTrabalho.optional(),
     }),
   ),
   tickets: z.array(
@@ -180,8 +185,12 @@ export const PaginaDaDemanda = z.object({
       titulo: z.string().optional(),
       instrucao: z.string().optional(),
       motivo: z.string().optional(),
+      /** Do início da primeira Tentativa ao fim da última (só terminal); ausente sem Tentativa. */
+      tempo: TempoDoTrabalho.optional(),
     }),
   ),
+  /** A soma início→fim dos tickets terminados de cada Etapa, na ordem das Etapas; a Etapa sem ticket terminado não consta. */
+  tempo_por_etapa: z.array(z.object({ etapa: EtapaTicket, duracao_ms: z.number().nonnegative() })),
   /** Ausente quando a demanda está parada num gate humano ou terminou: não há o que prever. */
   previsao: PrevisaoAteOGate.optional(),
   decisoes: z.array(

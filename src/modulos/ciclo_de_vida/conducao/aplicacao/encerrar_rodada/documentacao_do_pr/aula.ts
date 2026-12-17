@@ -42,6 +42,14 @@ export function linhasMudadas(diff: string): Set<number> {
   return mudadas;
 }
 
+/** A linha do lado novo logo antes de cada remoção pura do diff `-U0` (`+c,0`), ou a primeira quando a remoção abre o arquivo. */
+function pontosDeRemocao(diff: string): Set<number> {
+  const pontos = new Set<number>();
+  for (const [, depoisDe] of diff.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+),0 @@/gm))
+    pontos.add(Math.max(Number(depoisDe), 1));
+  return pontos;
+}
+
 /** `1-3, 7, 9-12`: as faixas de linhas, para o agente achar um trecho válido. */
 /** @testes o teste exercita direto; a produção a usa só dentro do módulo */
 export function faixas(linhas: ReadonlySet<number>): string {
@@ -101,12 +109,14 @@ async function lerTrechos(
         `${trecho.arquivo} tem ${String(linhas.length)} linhas`,
       );
     }
-    const mudadas = linhasMudadas(await lerGitDoEspaco("diff", "-U0", `${base}...${head}`, "--", trecho.arquivo));
-    const toca = [...mudadas].some((n) => n >= trecho.inicio && n <= trecho.fim);
+    const diff = await lerGitDoEspaco("diff", "-U0", `${base}...${head}`, "--", trecho.arquivo);
+    const mudadas = linhasMudadas(diff);
+    const tocaveis = new Set([...mudadas, ...pontosDeRemocao(diff)]);
+    const toca = [...tocaveis].some((n) => n >= trecho.inicio && n <= trecho.fim);
     if (!toca) {
       throw new ErroDeRegra(
         `${local} não toca nenhuma linha alterada pela demanda`,
-        `as linhas alteradas de ${trecho.arquivo} são ${faixas(mudadas)}`,
+        `as linhas alteradas de ${trecho.arquivo} são ${faixas(tocaveis)}`,
       );
     }
     lidos.push({ ...trecho, linhas: linhas.slice(trecho.inicio - 1, trecho.fim), mudadas });

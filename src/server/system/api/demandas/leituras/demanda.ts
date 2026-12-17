@@ -155,11 +155,13 @@ export function consultarDemanda(
       uso: { modelos, custo, textoDoCusto },
       rodadas: ag.rodadas.map((r) => {
         const pr = prDoGateDaRodada(cicloDeVida, ag, r.rodada_id);
+        const tempo = andamento.tempos.rodadas.get(r.rodada_id);
         return {
           ref: rodada(r.rodada_id),
           titulo: r.titulo,
           estado: r.estado,
           ...(pr && { pr }),
+          ...(tempo && { tempo }),
           ticket_atual_por_etapa: Object.fromEntries(
             Object.entries(
               encontrado(
@@ -173,6 +175,7 @@ export function consultarDemanda(
       }),
       tickets: ag.tickets.map((t) => {
         const motivo = andamento.motivoDaFalha.get(t.ticket_id);
+        const tempo = andamento.tempos.tickets.get(t.ticket_id);
         return {
           ref: ticket(t.ticket_id),
           etapa: t.etapa,
@@ -185,8 +188,10 @@ export function consultarDemanda(
           ...(t.titulo !== undefined && { titulo: t.titulo }),
           ...(t.instrucao !== undefined && { instrucao: t.instrucao }),
           ...(motivo !== undefined && { motivo }),
+          ...(tempo && { tempo }),
         };
       }),
+      tempo_por_etapa: andamento.tempos.porEtapa,
       ...(previsaoDaDemanda && { previsao: previsaoAteOGate(previsaoDaDemanda) }),
       decisoes: ag.decisoes.map(({ ticket_id, decisao_id: _, demanda_id: __, por, ...d }) => ({
         ticket: ticket(ticket_id),
