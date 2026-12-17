@@ -1,5 +1,3 @@
-// Aula do código (F3 §4.5) contra um git real: cada trecho conferido contra o diff da última revisão, e o HTML com o
-// código lido do git, a linha alterada marcada e a explicação escapada.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -45,11 +43,15 @@ git("rm", "-q", "velho.ts");
 git("add", ".");
 git("commit", "-q", "-m", "alteração");
 const head = git("rev-parse", "HEAD");
-// A branch da demanda avançou com a mesma mudança de busca.ts (o merge de outra rodada): o diff direto fica vazio.
 git("checkout", "-q", "-b", "demanda", base);
 writeFileSync(join(repo, "busca.ts"), "const a = 1;\nconst b = <b>;\nconst c = 3;\nconst d = 4;\n");
 git("commit", "-q", "-am", "outra rodada");
 const baseAvancada = git("rev-parse", "HEAD");
+git("checkout", "-q", "-");
+git("checkout", "-q", "-b", "so-remocao", base);
+writeFileSync(join(repo, "busca.ts"), "const a = 1;\nconst c = 3;\n");
+git("commit", "-q", "-am", "só remove");
+const headSoRemocao = git("rev-parse", "HEAD");
 git("checkout", "-q", "-");
 
 const AGORA = "2026-10-15T12:00:00.000Z";
@@ -174,4 +176,24 @@ test("a aula confere o trecho contra o diff desde o ancestral comum, como o arqu
   const avancada = { ...alterados, dados: { ...alterados.dados, base: baseAvancada } };
   const html = await gerarAula(lerGitDaRodada, ag({ evidencias: [avancada] }), [trecho()]);
   assert.match(html, /<tr class="mudou"><td class="n">2<\/td>/);
+});
+
+test("a rodada que só remove linhas: o trecho no ponto da remoção é aceito, sem linha marcada como adicionada", async () => {
+  const soRemocao = {
+    ...alterados,
+    dados: {
+      base,
+      head: headSoRemocao,
+      arquivos: [{ caminho: "busca.ts", status: "M", adicionadas: 0, removidas: 1, previsto: "busca.ts" }],
+      previstosNaoTocados: [],
+    },
+  };
+  const agSoRemocao = ag({ evidencias: [soRemocao] });
+  const html = await gerarAula(lerGitDaRodada, agSoRemocao, [trecho({ inicio: 1, fim: 1 })]);
+  assert.match(html, /const a = 1;/);
+  assert.doesNotMatch(html, /class="mudou"/);
+  await assert.rejects(
+    gerarAula(lerGitDaRodada, agSoRemocao, [trecho({ inicio: 2, fim: 2 })]),
+    recusa("busca.ts:2-2 não toca nenhuma linha alterada pela demanda (as linhas alteradas de busca.ts são 1)"),
+  );
 });
