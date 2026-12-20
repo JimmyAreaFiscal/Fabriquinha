@@ -1,5 +1,5 @@
 /**
- * A migração 91 sobre um banco na versão 90: as demandas que existem ficam sem problema, sem perder linha, e a tabela
+ * A migração 92 sobre um banco na versão 91: as demandas que existem ficam sem problema, sem perder linha, e a tabela
  * recusa o problema repetido, sem ticket, de origem ou passo fora do conjunto e sem descrição.
  */
 import assert from "node:assert/strict";
@@ -40,7 +40,7 @@ const inserir = (banco: DatabaseSync, trocas: Record<string, string> = {}): void
   );
 };
 
-test("a 91 cria problema_demanda vazia sem perder as demandas que existem", () => {
+test("a 92 cria problema_demanda vazia sem perder as demandas que existem", () => {
   const banco = bancoNaVersaoAnterior();
   const antes = banco.prepare("SELECT * FROM processo_demanda").all();
 

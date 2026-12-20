@@ -228,3 +228,52 @@ test("merge e abort do conflito ficam na mesma seção serializada", async () =>
     { merge: false, sujo: "" },
   ]);
 });
+
+/** Preparação que acrescenta uma linha em `contagem` a cada vez que roda e espera a barreira do teste. */
+function preparacaoQueContaAsVezes(c: Cenario) {
+  const barreira = preparacaoComBarreira(c);
+  const contagem = join(c.dir, "contagem.txt");
+  const script = join(c.dir, "conta.mjs");
+  writeFileSync(
+    script,
+    `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(contagem)}, "x\\n");\n`,
+  );
+  const projeto = {
+    ...barreira.projeto,
+    verificacoes: {
+      ...barreira.projeto.verificacoes,
+      preparacao: [comandoQueExecutaScriptEmNode(script), ...barreira.projeto.verificacoes.preparacao],
+    },
+  };
+  const vezes = async () => (await readFile(contagem, "utf8")).split("\n").filter(Boolean).length;
+  const segundaVezOuPrazo = async () => {
+    const prazo = Date.now() + 1500;
+    while (Date.now() < prazo && (await vezes()) < 2) await dormir(10);
+  };
+  return { ...barreira, projeto, vezes, segundaVezOuPrazo };
+}
+
+test("duas garantias simultâneas da mesma rodada preparam a worktree uma vez só", async () => {
+  const c = criarRepositorioDeTeste();
+  await garantirDemanda(c);
+  const preparacao = preparacaoQueContaAsVezes(c);
+  const primeira = garantirWorktreeRodada(ambiente, c.raiz, preparacao.projeto, ref, c.log);
+  await preparacao.comecou();
+  const segunda = garantirWorktreeRodada(ambiente, c.raiz, preparacao.projeto, ref, c.log);
+  await preparacao.segundaVezOuPrazo();
+  await preparacao.liberar();
+  assert.equal(await primeira, await segunda);
+  assert.equal(await preparacao.vezes(), 1);
+});
+
+test("duas garantias simultâneas da mesma demanda preparam a worktree uma vez só", async () => {
+  const c = criarRepositorioDeTeste();
+  const preparacao = preparacaoQueContaAsVezes(c);
+  const primeira = garantirDemanda(c, preparacao.projeto);
+  await preparacao.comecou();
+  const segunda = garantirDemanda(c, preparacao.projeto);
+  await preparacao.segundaVezOuPrazo();
+  await preparacao.liberar();
+  assert.equal(await primeira, await segunda);
+  assert.equal(await preparacao.vezes(), 1);
+});

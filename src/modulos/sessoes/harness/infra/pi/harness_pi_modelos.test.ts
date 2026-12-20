@@ -5,7 +5,7 @@ import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { conferirModeloNaLista } from "../../../../../server/system/banco_da_fabriquinha.ts";
+import { conferirModeloNaLista } from "../../../../../server/system/api/modelo_do_pi.ts";
 import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import { HarnessPi } from "./harness_pi.ts";
 

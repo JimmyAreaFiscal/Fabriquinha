@@ -138,7 +138,7 @@ test("CA-3 e CA-4: preparação preserva a ordem informada; etapas e chaves repe
   }
 });
 
-test("a alocação exige persona válida e effort do enum, sem modelo legado nem etapa sem agente", () => {
+test("a alocação exige persona válida e effort do enum, aceita o modelo inteiro e recusa o pela metade e a etapa sem agente", () => {
   const aceitaAlocacao = (alocacao: object) =>
     Projeto.safeParse({ ...cadastro, etapas: [{ etapa: "implementar", ...alocacao }] }).success;
   assert.ok(aceitaAlocacao({ persona_id: 42 }));
@@ -147,7 +147,8 @@ test("a alocação exige persona válida e effort do enum, sem modelo legado nem
   for (const persona_id of [undefined, 0, -1, 1.5, "1"]) assert.equal(aceitaAlocacao({ persona_id }), false);
   assert.equal(aceitaAlocacao({ persona_id: 1, effort: "altissimo" }), false);
   assert.equal(aceitaAlocacao({ persona_id: 1, configuracao_agente: {} }), false);
-  assert.equal(aceitaAlocacao({ persona_id: 1, modelo: { provedor: "p", nome: "m" } }), false);
+  assert.ok(aceitaAlocacao({ persona_id: 1, modelo: { provedor: "p", nome: "m" } }));
+  assert.equal(aceitaAlocacao({ persona_id: 1, modelo: { provedor: "p" } }), false);
   for (const etapa of ["entender_e_desenhar", "encerrar_demanda"])
     assert.equal(aceitaAlocacao({ persona_id: 1, etapa }), false);
 });
@@ -172,6 +173,16 @@ test("a alocação completa as etapas ausentes e mantém persona e effort do Aud
   assert.equal(projeto.effort_auditor_automatico, "high");
   assert.equal(Projeto.safeParse({ ...cadastro, persona_auditor_automatico: 0 }).success, false);
   assert.equal(Projeto.safeParse({ ...cadastro, effort_auditor_automatico: "inválido" }).success, false);
+});
+
+test("o modelo do Auditor automático é opcional e só vale o par inteiro", () => {
+  assert.equal(Projeto.parse(cadastro).modelo_auditor_automatico, undefined);
+  const modelo = { provedor: "claude-bridge", nome: "claude-opus-5-5" };
+  assert.deepEqual(Projeto.parse({ ...cadastro, modelo_auditor_automatico: modelo }).modelo_auditor_automatico, modelo);
+  assert.equal(
+    Projeto.safeParse({ ...cadastro, modelo_auditor_automatico: { provedor: "claude-bridge" } }).success,
+    false,
+  );
 });
 
 test("CA-7: ProjetoConfigurado exige fitness e linguagens; Projeto não exige mínimos", () => {
