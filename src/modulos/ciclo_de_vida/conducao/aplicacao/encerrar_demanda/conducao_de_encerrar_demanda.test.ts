@@ -13,7 +13,7 @@ import {
   podeTentarEncerramento,
   carregarDemanda,
 } from "../../../processo/publico.ts";
-import { FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
+import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { concluirResolucaoConflito } from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
 import {
@@ -33,7 +33,11 @@ import {
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
-import { ConducaoDeEncerrarDemanda, type OpcoesDoEncerramentoDaDemanda } from "./conducao_de_encerrar_demanda.ts";
+import {
+  ConducaoDeEncerrarDemanda,
+  type OpcoesDoEncerramentoDaDemanda,
+  registrarProblemaManualDoEncerramento,
+} from "./conducao_de_encerrar_demanda.ts";
 import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
@@ -1046,4 +1050,64 @@ test("o erro que escapa do reprocessamento vai ao log do encerramento e a demand
     readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.log"), "utf8"),
     /reprocessamento da memória falhou: leitura das sessões caiu/,
   );
+});
+
+const registrarComoAuditor = (c: Awaited<ReturnType<typeof cenario>>) =>
+  registrarProblemaManualDoEncerramento(
+    modulosDoCicloDeTeste(c.banco),
+    D,
+    "o login quebrou",
+    AUDITOR,
+    relogioFixo("2026-01-01T00:00:00.000Z"),
+  );
+
+test("CA-10: o problema manual com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
+  const antes = c.ag();
+
+  await assert.rejects(registrarComoAuditor(c), /o PR final já foi integrado/);
+
+  assert.deepEqual(c.ag(), antes);
+});
+
+test("CA-6: o problema manual com o PR final aberto na plataforma é registrado e devolve a demanda à revisão", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+
+  const problema = await registrarComoAuditor(c);
+
+  assert.deepEqual([problema.origem, problema.passo, problema.descricao], ["auditor", "manual", "o login quebrou"]);
+  assert.equal(c.ag().demanda.estado, "revisar_demanda");
+});
+
+test("CA-6: o problema manual antes de existir o PR final não consulta a plataforma", async () => {
+  const c = await cenario();
+  const chamadas = hospedagem.chamadas().length;
+
+  const problema = await registrarComoAuditor(c);
+
+  assert.equal(problema.passo, "manual");
+  assert.equal(hospedagem.chamadas().length, chamadas);
+});
+
+test("CA-10: o merge da plataforma sem a ponta da branch da demanda falha a integração, sem integrar nem limpar", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const correcao = c.commitar("correcao.txt");
+
+  const ag = await integrarComoHumano(c);
+
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ag.encerramento?.integracao, undefined);
+  assert.equal(ag.encerramento?.falha?.etapa, "integracao");
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.match(c.motivo() ?? "", /sem os commits mais recentes da branch fabriquinha\/I-206/);
+  assert.equal(rodarGit(c.repo, "rev-parse", BRANCH_DEMANDA), correcao);
+  assert.equal(c.noRemoto(BRANCH_DEMANDA), BRANCH_DEMANDA);
+  assert.equal(existsSync(c.demanda), true);
 });

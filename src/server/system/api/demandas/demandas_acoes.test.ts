@@ -491,8 +491,8 @@ test("CA-36: decisão de outra origem recebe 403 e a demanda não muda", async (
 
 const POST = { metodo: "POST" };
 const prFinal = {
-  numero: 9,
-  url: "https://pr/9",
+  numero: 1,
+  url: "https://pr/1",
   head: "abc",
   estado: "aberto" as const,
   atualizado_em: "2026-01-01T00:00:00.000Z",
@@ -578,8 +578,9 @@ test("CA-10: o Atualizar do encerramento responde o erro da hospedagem e a deman
   assert.equal(ag().encerramento?.aguardando_merge_humano, true);
 });
 
-const emEncerramento = (banco: Cenario["banco"], integrado = false) =>
-  comDemanda(banco, "I-206", (agregado) => ({
+const emEncerramento = (banco: Cenario["banco"], integrado = false) => {
+  hospedagem.abrirPr({ head: BRANCH_DEMANDA, base: "integracao", titulo: "final", corpo: "c", estado: "aberto" });
+  return comDemanda(banco, "I-206", (agregado) => ({
     ...agregado,
     demanda: { ...agregado.demanda, estado: "encerrar_demanda" },
     tickets: [
@@ -599,6 +600,7 @@ const emEncerramento = (banco: Cenario["banco"], integrado = false) =>
     },
     pull_requests: [prFinal],
   }));
+};
 
 test("CA-6: o Auditor registra o problema e a demanda volta à revisão com a descrição no ticket novo", async () => {
   const { pedir, banco, ag } = await cenario("demanda");
@@ -647,6 +649,17 @@ test("CA-10: registrar o problema com o PR final integrado é recusado e nada mu
   assert.equal(r.status, 409);
   assert.match(erro(r), /o PR final já foi integrado/);
   assert.deepEqual([estado(), ag().problemas], ["encerrar_demanda", []]);
+});
+
+test("CA-10: registrar o problema com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  emEncerramento(banco);
+  hospedagem.mudar(1, { estado: "mergeado" });
+  const antes = ag();
+  const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo: { descricao: "x" } });
+  assert.equal(r.status, 409);
+  assert.match(erro(r), /o PR final já foi integrado/);
+  assert.deepEqual(ag(), antes);
 });
 
 test("CA-32: cancelar leva a dependente e o histórico fica", async () => {
