@@ -1,4 +1,4 @@
-import type { TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +20,22 @@ const TABELA_DE_MODELOS = [
 test.use({ roteiroDoPi: [{ marcas: true, listaDeModelos: { tabela: TABELA_DE_MODELOS } }] });
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" });
+
+async function selectsDaGradeComTextoCortado(pagina: Page): Promise<string[]> {
+  return pagina.evaluate(() => {
+    const canvas = document.createElement("canvas").getContext("2d");
+    if (!canvas) throw new Error("canvas indisponível");
+    return [...document.querySelectorAll<HTMLSelectElement>(".modelos-grade select")].flatMap((select) => {
+      const estilo = getComputedStyle(select);
+      canvas.font = estilo.font;
+      const larguraUtil = select.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+      const textoEscolhido = select.selectedOptions[0]?.textContent ?? "";
+      return canvas.measureText(textoEscolhido).width > larguraUtil
+        ? [`${select.getAttribute("aria-label") ?? ""}: "${textoEscolhido}" em ${String(larguraUtil)}px`]
+        : [];
+    });
+  });
+}
 
 /** Clone com `origin` de cara GitHub; um `insteadOf` local desvia o acesso para um bare no disco, com `main`. */
 function clone(raiz: string): string {
@@ -254,9 +270,10 @@ test("aloca a persona, o effort e o modelo de cada etapa com agente e do Auditor
   await expect(pagina.locator("form[data-projeto] .rodape-form")).toContainText(
     "Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.",
   );
-  for (const largura of [1440, 375]) {
+  for (const largura of [1920, 1440, 1024, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
     await fotografar(pagina, info, `configuracao-etapas-${String(largura)}`);
   }
   await pagina.setViewportSize({ width: 1440, height: 900 });
