@@ -26,5 +26,6 @@ export const DEFINICAO_DO_ENCERRAR_DEMANDA = {
     },
   },
   instrucao: new URL("encerrar_demanda.md", import.meta.url),
+  devolvePara: "revisar_demanda",
   papel: "integra_a_demanda",
 } as const satisfies DefinicaoDaEtapa;

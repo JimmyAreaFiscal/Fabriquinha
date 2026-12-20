@@ -104,6 +104,7 @@ export const montarAgregadoDemanda = (id: string, estado: string, resto: object 
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     pull_requests: [],
     ...resto,
   }) as unknown as AgregadoDemanda;

@@ -1,8 +1,17 @@
-// A API de Verificações (MELHORIAS §11): roda testes, e2e, fitness, Sonar e os hooks do commit na worktree e classifica
-// cada resultado em sucesso, reprovação técnica ou falha de infraestrutura (regra 10). Testes, fitness e Sonar deixam o
-// registro que vira Evidência; os hooks do commit e a conferência do PR produzem só o resultado (regra 9). A configuração
-// do projeto chega como dado (`ProjetoAVerificar`).
+/**
+ * A API de Verificações (MELHORIAS §11): roda testes, e2e, fitness, Sonar e os hooks do commit na worktree e classifica
+ * cada resultado em sucesso, reprovação técnica ou falha de infraestrutura (regra 10). Testes, fitness e Sonar deixam o
+ * registro que vira Evidência; os hooks do commit e a conferência do PR produzem só o resultado (regra 9). A configuração
+ * do projeto chega como dado (`ProjetoAVerificar`).
+ */
 export { coletarVerificacoes } from "./coleta_das_verificacoes.ts";
+export {
+  arquivoDoLogDoCheck,
+  baixarLogDoCheckFalho,
+  type CheckFalho,
+  descricaoDoCheckFalho,
+  LIMITE_DE_PALAVRAS_DA_DESCRICAO,
+} from "./descricao_do_check_falho.ts";
 export { ConferenciaDoPR } from "../../infra/verificacoes/conferencia_do_pr.ts";
 export { HooksDoCommit } from "../../infra/verificacoes/hooks_do_commit.ts";
 export { VerificacaoDeFitness } from "../../infra/verificacoes/tipos_de_verificacao/fitness.ts";

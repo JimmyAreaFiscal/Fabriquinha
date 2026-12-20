@@ -34,6 +34,7 @@ export {
   AgregadoDemanda,
   Demanda,
   prDaDemanda,
+  type ProblemaDaDemanda,
   type PullRequestDoEspaco,
   type ResumoDaDemanda,
   RodadaDemanda,
@@ -73,7 +74,11 @@ export {
   REPROVACOES_ATE_O_AUDITOR,
   rodadasComEstadoMudado,
 } from "./nucleo/transicoes/transicoes_rodada.ts";
-export { podeTentarEncerramento } from "./nucleo/transicoes/transicoes_encerramento.ts";
+export {
+  LIMITE_DE_REABERTURAS_AUTOMATICAS,
+  podeTentarEncerramento,
+  reaberturasAutomaticasSeguidas,
+} from "./nucleo/transicoes/transicoes_encerramento.ts";
 export {
   abrirTentativaDoTicket,
   aprovarPRIntegradoDaRodada,
@@ -111,6 +116,7 @@ export {
   type EntradaEvidencia,
   levarAoGateDaDemanda,
   reabrir,
+  registrarProblemaDaDemanda,
   submeterEvidenciaDaEntradaExterna,
 } from "./aplicacao/gestao_do_processo.ts";
 export { cancelarProcessosEmCascata } from "./aplicacao/transicoes/cancelamento_em_cascata.ts";

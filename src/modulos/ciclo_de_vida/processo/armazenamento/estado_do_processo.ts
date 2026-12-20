@@ -14,6 +14,7 @@ import {
   semNulos,
   type TabelaDoAgregado,
 } from "../../../../shared/armazenamento/linhas/diferenca_do_agregado.ts";
+import type { ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import type { Decisao } from "../nucleo/gate.ts";
 import type { ProgressoEncerramento } from "../nucleo/progresso_do_encerramento.ts";
 import { Tentativa } from "../nucleo/tentativa.ts";
@@ -25,6 +26,7 @@ interface EstadoDoProcesso {
   readonly tentativas: readonly Tentativa[];
   readonly decisoes: readonly Decisao[];
   readonly encerramento?: ProgressoEncerramento;
+  readonly problemas: readonly ProblemaDaDemanda[];
 }
 
 /** Um grupo de colunas opcionais que existe por inteiro ou não existe (`integracao`, `falha`, ...). */
@@ -142,6 +144,11 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
         conferencia: decisao.conferencia === undefined ? null : JSON.stringify(decisao.conferencia),
       })),
   },
+  {
+    nome: "problema_demanda",
+    chave: ["demanda_id", "numero"],
+    linhas: (estado) => estado.problemas.map((problema) => ({ ...problema })),
+  },
 ];
 
 /** Apaga o estado que sumiu entre `antes` e `depois`; vem antes de apagar os PRs e os itens de Planejamento. */
@@ -179,6 +186,7 @@ export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, dema
         falha: grupo({ etapa: encerramento.falha_etapa, motivo: encerramento.falha_motivo }),
       }),
     }),
+    problemas: linhasDaDemanda("problema_demanda"),
     tentativas: linhasDaDemanda("tentativa").map(tentativaDaLinha),
     decisoes: linhasDaDemanda("decisao_ticket").map((decisao) =>
       semNulos(
@@ -292,6 +300,7 @@ export function apagarEstadoDoProcessoDasDemandas(banco: DatabaseSync, demandaId
   const dasDemandas = "(SELECT value FROM json_each($demandas))";
   const apagar = (tabela: string, onde = `demanda_id IN ${dasDemandas}`) =>
     banco.prepare(`DELETE FROM ${tabela} WHERE ${onde}`).run({ demandas: JSON.stringify(demandaIds) });
+  apagar("problema_demanda");
   apagar("iteracao_demanda");
   apagar("proposta_demanda", `demanda_id IN ${dasDemandas} OR demanda_criada_id IN ${dasDemandas}`);
   apagar("decisao_ticket");

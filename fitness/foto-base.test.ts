@@ -112,6 +112,8 @@ const ARQUIVOS_RENOMEADOS: Readonly<Record<string, string>> = {
 const ARQUIVOS_REMOVIDOS: Readonly<Record<string, string>> = {
   "textos/src/execucao/avaliacao.md.txt": "ticket 02: a Avaliação saiu da Fabriquinha, e o prompt dela com ela",
 };
+const MOTIVO_PROBLEMA_DO_ENCERRAMENTO =
+  "I-434: o revisar_demanda aberto por um problema do encerramento orienta reprovar com plano corretivo, se for de código, ou aprovar";
 const MOTIVO_TODAS_AS_SKILLS_ENTREGUES =
   "I-341: o prompt lista todas as skills entregues à execução, cada uma com a descrição do SKILL.md, e não só as de artefato";
 const SKILLS_DE_ARTEFATO_DA_BASE: Readonly<Record<string, readonly string[]>> = {
@@ -582,6 +584,12 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     },
     { arquivo, de: antes, para: depois, motivo: MOTIVO_SKILLS_NO_MODO_INCREMENTAL },
   ]),
+  ...["prompts/revisar_demanda.txt", "textos/src/execucao/etapas/revisar_demanda.md.txt"].map((arquivo) => ({
+    arquivo,
+    de: "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",
+    para: `- Quando o prompt traz a seção "Problema registrado no encerramento", este ticket nasceu desse problema do PR final: se ele é de código, reprove com \`--plano\` corretivo; se não é (pipeline instável, por exemplo), aprove, e a Fabriquinha confere o mesmo PR final de novo.\nA Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.`,
+    motivo: MOTIVO_PROBLEMA_DO_ENCERRAMENTO,
+  })),
 ];
 
 function listarArquivos(pasta: string): string[] {

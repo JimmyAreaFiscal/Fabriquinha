@@ -1,5 +1,7 @@
-// Os ciclos da demanda e da rodada congelados: os nomes dos estados vão ao banco e ao contrato, então os ciclos derivados
-// do catálogo de Etapas têm de dar exatamente estes estados, transições, terminais e o mapa de estado para Etapa.
+/**
+ * Os ciclos da demanda e da rodada congelados: os nomes dos estados vão ao banco e ao contrato, então os ciclos derivados
+ * do catálogo de Etapas têm de dar exatamente estes estados, transições, terminais e o mapa de estado para Etapa.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { CicloDeVida } from "./ciclo_de_vida.ts";
@@ -15,7 +17,6 @@ import {
   EstadoRodada,
 } from "./ciclos.ts";
 
-// `satisfies Record<Estado…>`: o tipo derivado do catálogo tem exatamente estes estados, nem um a mais nem um a menos.
 const TRANSICOES_DA_DEMANDA = {
   entender_e_desenhar: ["gate_demanda", "cancelada"],
   gate_demanda: ["planejar", "cancelada"],
@@ -23,7 +24,7 @@ const TRANSICOES_DA_DEMANDA = {
   gate_planejamento: ["planejar", "em_execucao", "cancelada"],
   em_execucao: ["revisar_demanda", "cancelada"],
   revisar_demanda: ["em_execucao", "encerrar_demanda", "cancelada"],
-  encerrar_demanda: ["concluida", "cancelada"],
+  encerrar_demanda: ["concluida", "revisar_demanda", "cancelada"],
   concluida: ["arquivada"],
   arquivada: [],
   cancelada: [],
@@ -56,7 +57,6 @@ const ETAPA_DO_ESTADO = {
   ajustar_resultado: "ajustar_resultado",
 };
 
-// A ordem dos destinos só aparece na mensagem de recusa; o que o ciclo permite é o conjunto.
 const comDestinosOrdenados = (transicoes: Readonly<Record<string, readonly string[]>>) =>
   Object.fromEntries(Object.entries(transicoes).map(([estado, destinos]) => [estado, [...destinos].sort()]));
 
@@ -107,7 +107,6 @@ test("a primeira Etapa de cada escopo e a seguinte de cada estado vêm da ordem 
   assert.equal(etapaSeguinte("entender_e_desenhar"), "planejar");
   assert.equal(etapaSeguinte("em_execucao"), "revisar_demanda");
   assert.equal(etapaSeguinte("implementar"), "revisar_rodada");
-  // Depois de planejar vem a execução das rodadas, que não é Etapa; a última Etapa e o estado de Gate não têm seguinte.
   for (const estado of ["planejar", "encerrar_rodada", "gate_pr"] as const) {
     assert.throws(() => etapaSeguinte(estado), new RegExp(`nenhuma etapa segue o estado ${estado}`));
   }
@@ -125,6 +124,5 @@ test("o Gate do PR espera gente no estado de espera dele e na sessão de ajustes
       concluida: undefined,
     },
   );
-  // Só os Gates da rodada: o planejamento, aonde o Gate do planejamento volta ao reprovar, não espera gente aqui.
   assert.equal(gateQueEsperaGenteNaRodada("planejar"), undefined);
 });

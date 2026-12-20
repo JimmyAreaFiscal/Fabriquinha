@@ -120,6 +120,7 @@ async function cenario(estado: "gate_pr" | "concluida" = "gate_pr", semPR = fals
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     decisoes: [],
     evidencias: semPR
       ? []

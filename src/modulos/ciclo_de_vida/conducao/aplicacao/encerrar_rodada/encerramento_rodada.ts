@@ -15,14 +15,19 @@ import {
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { espacoDoTicket, type ProblemasDoPR, type ProjetoDoRepositorio } from "../../../../repositorio/publico.ts";
+import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
 import { produtividadeDaRodada } from "../../../metricas_de_qualidade/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
-import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
-import { ConferenciaDoPR, linhasDeFalha, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
+import {
+  arquivoDoLogDoCheck,
+  baixarLogDoCheckFalho,
+  ConferenciaDoPR,
+  descricaoDoCheckFalho,
+  montarVerificacoesDaEtapa,
+} from "../verificacoes/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, type SessoesDeAgente } from "../../../../sessoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
@@ -104,62 +109,6 @@ const correcao = (ref: RefRodada, n: number, titulo: string, descricao: string, 
   descricao,
   arquivos_previstos,
 });
-
-/** O mesmo teto de palavras do `Markdown` da descrição do ticket. */
-const LIMITE_DE_PALAVRAS_DA_DESCRICAO = 1000;
-/** O que o título das linhas, as cercas e o aviso das omitidas ocupam depois do que a descrição já diz. */
-const PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS = 30;
-
-type CheckFalho = ProblemasDoPR["checksFalhos"][number];
-
-/** O nome do arquivo do log do check dentro dos logs da devolução do ticket corretivo dele. */
-const arquivoDoLogDoCheck = (nome: string): string => `ci-${nome.replaceAll(/[^\w.-]+/g, "_")}.log`;
-
-/**
- * O log dos passos que falharam do check, ou `undefined` quando a hospedagem não o entrega (CLI sem autenticação, log
- * ainda indisponível, erro dela): o ticket corretivo nasce só com o link e o motivo vai ao log da operação.
- */
-async function baixarLogDoCheckFalho(
-  repositorio: ModulosDoCiclo["repositorio"],
-  projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
-  idDoPR: string,
-  check: CheckFalho,
-  log: string,
-): Promise<string | undefined> {
-  try {
-    return await repositorio.logDoCheckFalho(projeto, idDoPR, check);
-  } catch (erro) {
-    anotar(log, `não baixou o log do check ${check.nome}; o ticket corretivo vai só com o link: ${String(erro)}`);
-    return undefined;
-  }
-}
-
-/**
- * A descrição do ticket corretivo do check: o link e, com o log, as primeiras linhas das falhas dele dentro do limite
- * da descrição, com o aviso de quantas omitiu. O arquivo do log segue completo.
- */
-function descricaoDoTicketCorretivoDoCheck(
-  abertura: string,
-  check: CheckFalho,
-  logDoCheck: string | undefined,
-): string {
-  if (logDoCheck === undefined) return abertura;
-  const comArquivoDoLog = `${abertura}\n\nO log completo dos passos que falharam está em ${arquivoDoLogDoCheck(check.nome)}, entre os logs da devolução.`;
-  const linhasDasFalhas = linhasDeFalha(logDoCheck).flatMap((falha) => falha.split("\n"));
-  if (linhasDasFalhas.length === 0) return comArquivoDoLog;
-  let palavrasRestantes =
-    LIMITE_DE_PALAVRAS_DA_DESCRICAO - palavras(comArquivoDoLog) - PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS;
-  const linhasMantidas: string[] = [];
-  for (const linha of linhasDasFalhas) {
-    palavrasRestantes -= palavras(linha);
-    if (palavrasRestantes < 0) break;
-    linhasMantidas.push(linha);
-  }
-  const omitidas = linhasDasFalhas.length - linhasMantidas.length;
-  const avisoDasOmitidas =
-    omitidas > 0 ? `\n\n(${String(omitidas)} linhas de falha omitidas: veja o log completo)` : "";
-  return `${comArquivoDoLog}\n\nLinhas das falhas:\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${avisoDasOmitidas}`;
-}
 
 /** As evidências do encerramento não têm anexo: nenhuma origem é lida. */
 const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
@@ -370,7 +319,7 @@ async function publicarEConferir(
         ref,
         i + 1 + Number(problemas.conflito),
         `Corrigir o check ${check.nome} do PR da ${refRodada}`,
-        descricaoDoTicketCorretivoDoCheck(
+        descricaoDoCheckFalho(
           `O check ${check.nome} falhou no PR ${publicado.url} da ${refRodada}${[check.url]
             .filter((u): u is string => Boolean(u))
             .map((u) => ` (${u})`)

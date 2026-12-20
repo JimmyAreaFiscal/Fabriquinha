@@ -638,6 +638,7 @@ test("aprovação: materializa o plano como versão 1, com as rodadas do plano e
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
   });
   const aprovado = PlanoProposto.parse({
     demanda_id: D,

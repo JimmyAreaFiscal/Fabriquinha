@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -88,6 +88,7 @@ interface Opcoes {
   semTicket?: boolean;
   encerramento?: object;
   pullRequests?: object[];
+  problemas?: object[];
 }
 
 /** Projeto `loja` com base `develop`; demanda I-206 em encerramento, com a rodada 1 e um commit de ticket na demanda. */
@@ -97,6 +98,7 @@ async function cenario({
   semTicket = false,
   encerramento,
   pullRequests = [],
+  problemas = [],
 }: Opcoes = {}) {
   const c = criarRepositorioDeTeste([], "develop");
   const { banco } = abrirBancoTemporario(c.raiz);
@@ -157,6 +159,7 @@ async function cenario({
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas,
     decisoes: [],
     evidencias: [],
     pull_requests: pullRequests,
@@ -388,29 +391,135 @@ test("commit de agente fora do desenvolvimento não sobe: o ticket falha antes d
   assert.equal(c.ticket()?.estado, "falhou");
 });
 
-test("CA-4: check final falho falha o ticket em check_final, sem integração, limpeza nem agente", async () => {
-  const c = await cenario();
+const URL_DO_JOB_WINDOWS = "https://github.com/org/loja/actions/runs/49078478683/job/150967868900";
+const URL_DO_CHECK_SEM_LOG = "https://ci.exemplo.com/ci/lint";
+const doJob = (job: string, passo: string, ...linhas: string[]) =>
+  linhas.map((linha) => `${job}\t${passo}\t2026-12-13T10:00:00.0000000Z ${linha}`).join("\n");
+const abrirPRFinalComChecks = (checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"]) => {
   hospedagem.abrirPr({
     head: BRANCH_DEMANDA,
     base: "develop",
     titulo: "x",
     corpo: "<!-- fabriquinha I-206 -->",
     estado: "aberto",
-    checks: [{ nome: "ci", estado: "falho" }],
+    checks,
   });
+};
+const problemaAutomatico = (numero: number) => ({
+  demanda_id: D,
+  numero,
+  origem: "fabriquinha",
+  passo: "check_final",
+  descricao: "o check ci falhou",
+  registrado_em: em,
+  ticket_id: 3,
+});
+
+test("CA-1 e CA-2: check final falho devolve a demanda a revisar_demanda com o nome, o link e as linhas de falha de cada check", async () => {
+  const c = await cenario();
+  abrirPRFinalComChecks([
+    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+    { nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG },
+    { nome: "sonar", estado: "falho" },
+  ]);
+  const logWindows = doJob("windows", "Types", "src/a.ts(1,1): error TS2322: tipo errado");
+  hospedagem.responder("run view 150967868900", logWindows);
 
   const ag = await conduzir(c.banco);
 
-  assert.equal(c.ticket()?.estado, "falhou");
-  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
-  assert.match(ag.encerramento.falha.motivo, /ci/);
-  assert.equal(c.motivo(), ag.encerramento.falha.motivo);
-  assert.equal(ag.encerramento.integracao, undefined);
-  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(c.ticket()?.estado, "cancelado");
+  const revisao = ag.tickets.find((t) => t.etapa === "revisar_demanda");
+  assert.equal(revisao?.estado, "aberto");
+  assert.equal(
+    revisao.descricao,
+    [
+      `O check windows falhou no PR ${URL_PR} (${URL_DO_JOB_WINDOWS}).`,
+      "O log completo dos passos que falharam está em ci-windows.log, entre os logs da devolução.",
+      "Linhas das falhas:",
+      "```\nsrc/a.ts(1,1): error TS2322: tipo errado\n```",
+    ].join("\n\n") +
+      `\n\nO check ci/lint falhou no PR ${URL_PR} (${URL_DO_CHECK_SEM_LOG}).\n\nO check sonar falhou no PR ${URL_PR} (https://ci.exemplo.com/sonar).`,
+  );
+  assert.deepEqual(ag.problemas, [
+    {
+      demanda_id: D,
+      numero: 1,
+      origem: "fabriquinha",
+      passo: "check_final",
+      descricao: revisao.descricao,
+      registrado_em: em,
+      ticket_id: revisao.ticket_id,
+    },
+  ]);
+  const pastaDosLogs = join(c.raiz, "devolucoes", D, `T${String(revisao.ticket_id)}`);
+  assert.deepEqual(readdirSync(pastaDosLogs), ["ci-windows.log"]);
+  assert.equal(readFileSync(join(pastaDosLogs, "ci-windows.log"), "utf8"), logWindows);
+  assert.equal(ag.encerramento?.falha, undefined);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(ag.encerramento?.integracao, undefined);
+  assert.equal(prDaDemanda(ag)?.numero, 1);
   assert.deepEqual(merges(), []);
   assert.equal(existsSync(c.demanda), true);
   assert.equal(c.noRemoto(BRANCH_RODADA), BRANCH_RODADA);
   assert.deepEqual(ag.evidencias, []);
+});
+
+test("CA-2: check falho cujo log a plataforma não entrega leva só o nome e o link, sem logs da devolução", async () => {
+  const c = await cenario();
+  abrirPRFinalComChecks([{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(
+    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
+    `O check ci/lint falhou no PR ${URL_PR} (${URL_DO_CHECK_SEM_LOG}).`,
+  );
+  assert.equal(existsSync(join(c.raiz, "devolucoes")), false);
+  assert.match(
+    readFileSync(join(c.raiz, "execucoes", `encerramento-${D}.log`), "utf8"),
+    /não baixou o log do check ci\/lint; o ticket corretivo vai só com o link: .*não é de um job do GitHub Actions/,
+  );
+});
+
+test("CA-5: na 3ª falha seguida do check final o ticket falha com o limite, e a demanda continua em encerrar_demanda", async () => {
+  const c = await cenario({ problemas: [problemaAutomatico(1), problemaAutomatico(2)] });
+  abrirPRFinalComChecks([
+    { nome: "ci", estado: "falho", url: URL_DO_CHECK_SEM_LOG },
+    { nome: "sonar", estado: "falho" },
+  ]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
+  assert.match(
+    ag.encerramento.falha.motivo,
+    new RegExp(
+      `^limite de 2 reaberturas automáticas atingido: check final falho no PR ${URL_PR}: ci ${URL_DO_CHECK_SEM_LOG}, sonar https://ci.exemplo.com/sonar$`,
+    ),
+  );
+  assert.equal(c.motivo(), ag.encerramento.falha.motivo);
+  assert.equal(ag.problemas.length, 2);
+  assert.equal(
+    ag.tickets.some((t) => t.etapa === "revisar_demanda"),
+    false,
+  );
+  assert.equal(ag.encerramento.integracao, undefined);
+  assert.deepEqual(merges(), []);
+});
+
+test("CA-5: o problema do Auditor entre as reaberturas zera a conta, e o check final volta a devolver a demanda", async () => {
+  const doAuditor = { ...problemaAutomatico(2), origem: "auditor", passo: "manual" };
+  const c = await cenario({ problemas: [problemaAutomatico(1), doAuditor, problemaAutomatico(3)] });
+  abrirPRFinalComChecks([{ nome: "ci", estado: "falho", url: URL_DO_CHECK_SEM_LOG }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(ag.problemas.length, 4);
 });
 
 test("CA-4: PR que a plataforma não decide no limite falha o ticket em check_final", async () => {

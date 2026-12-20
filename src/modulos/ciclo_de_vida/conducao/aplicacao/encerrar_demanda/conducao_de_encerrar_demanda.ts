@@ -1,6 +1,7 @@
 import {
   DEFINICAO_DO_ENCERRAR_DEMANDA,
   type Endereco,
+  etapaDoPapel,
   FABRIQUINHA,
   type FalhaDaTentativa,
   falhaDoErro,
@@ -10,22 +11,35 @@ import {
   type AgregadoDemanda,
   carregarDemanda,
   concluirEncerramentoDaDemanda,
+  LIMITE_DE_REABERTURAS_AUTOMATICAS,
   prDaDemanda,
+  reaberturasAutomaticasSeguidas,
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
   registrarIntegracaoFinal,
+  registrarProblemaDaDemanda,
   registrarTentativaDoEncerramento,
   solicitarIntegracaoFinal,
   submeterEvidencia,
+  ticketAtualDaEtapa,
 } from "../../../processo/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import { espacoDaDemanda, type OpcoesVerificacao } from "../../../../repositorio/publico.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
-import { ConferenciaDoPR, montarVerificacoesDaEtapa } from "../verificacoes/publico.ts";
+import {
+  arquivoDoLogDoCheck,
+  baixarLogDoCheckFalho,
+  type CheckFalho,
+  ConferenciaDoPR,
+  descricaoDoCheckFalho,
+  LIMITE_DE_PALAVRAS_DA_DESCRICAO,
+  montarVerificacoesDaEtapa,
+} from "../verificacoes/publico.ts";
+import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
@@ -70,13 +84,20 @@ export interface OpcoesDoEncerramentoDaDemanda {
 /** As evidências do encerramento não têm anexo: nenhuma origem é lida. */
 const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
 
+const linkDoCheck = (check: CheckFalho): string =>
+  [check.url]
+    .filter((url): url is string => Boolean(url))
+    .map((url) => ` (${url})`)
+    .join("");
+
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
 
 /**
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que
  * o progresso gravado mostra pendente:
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
- *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou erro da hospedagem falha o ticket;
+ *   `resolver_conflito` e devolve o ticket a `aberto`; check falho registra o problema e devolve a demanda a
+ *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado, grava o SHA e reprocessa a memória das
  *   personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
@@ -146,12 +167,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         return "parar";
       }
       if (problemas.checksFalhos.length > 0) {
-        const falhos = problemas.checksFalhos.map((c) => [c.nome, c.url].filter(Boolean).join(" "));
-        this.falharPasso(
-          endereco,
-          "check_final",
-          falhaQueExigeOAuditor(`check final falho no PR ${publicado.url}: ${falhos.join(", ")}`),
-        );
+        await this.devolverChecksFalhosARevisao(endereco, ag, projeto, publicado, problemas.checksFalhos, log);
         return "parar";
       }
     } catch (erro) {
@@ -162,6 +178,65 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     await devolverAmbienteDoEspaco(this.deps, { demanda_id });
     solicitarIntegracaoFinal(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
     return "seguir";
+  }
+
+  /**
+   * Check final falho: registra o problema e devolve a demanda a `revisar_demanda`, com o nome, o link e as linhas de
+   * falha do log de cada check (sem o log, só o nome e o link). Na terceira vez seguida, falha o ticket.
+   */
+  private async devolverChecksFalhosARevisao(
+    endereco: Endereco,
+    ag: AgregadoDemanda,
+    projeto: ProjetoConduzido,
+    publicado: { id: string; url: string },
+    checksFalhos: readonly CheckFalho[],
+    log: string,
+  ): Promise<void> {
+    const { banco, relogio, repositorio } = this.deps;
+    const { demanda_id } = endereco;
+    if (reaberturasAutomaticasSeguidas(ag) >= LIMITE_DE_REABERTURAS_AUTOMATICAS) {
+      const falhos = checksFalhos.map((c) => [c.nome, c.url].filter(Boolean).join(" "));
+      this.falharPasso(
+        endereco,
+        "check_final",
+        falhaQueExigeOAuditor(
+          `limite de ${String(LIMITE_DE_REABERTURAS_AUTOMATICAS)} reaberturas automáticas atingido: check final falho no PR ${publicado.url}: ${falhos.join(", ")}`,
+        ),
+      );
+      return;
+    }
+    const logsDosChecks: (string | undefined)[] = [];
+    for (const check of checksFalhos) {
+      logsDosChecks.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
+    }
+    const limiteDePalavrasPorCheck = Math.floor(LIMITE_DE_PALAVRAS_DA_DESCRICAO / checksFalhos.length);
+    const descricao = checksFalhos
+      .map((check, i) =>
+        descricaoDoCheckFalho(
+          `O check ${check.nome} falhou no PR ${publicado.url}${linkDoCheck(check)}.`,
+          check,
+          logsDosChecks[i],
+          limiteDePalavrasPorCheck,
+        ),
+      )
+      .join("\n\n");
+    const devolvida = registrarProblemaDaDemanda(
+      banco,
+      demanda_id,
+      { passo: "check_final", descricao },
+      FABRIQUINHA,
+      relogio,
+    );
+    const revisao = existe(
+      ticketAtualDaEtapa(devolvida, etapaDoPapel("revisa_a_demanda")),
+      `a demanda ${demanda_id} não abriu o ticket de revisão`,
+      "confira o banco",
+    );
+    const arquivosDosLogs = checksFalhos.flatMap((check, i) => {
+      const texto = logsDosChecks[i];
+      return texto === undefined ? [] : [{ nome: arquivoDoLogDoCheck(check.nome), texto }];
+    });
+    if (arquivosDosLogs.length > 0) gravarLogsDaDevolucao(raizDo(banco), revisao, arquivosDosLogs);
   }
 
   private async aguardarMergeHumano(endereco: Endereco): Promise<ResultadoDoPasso> {
