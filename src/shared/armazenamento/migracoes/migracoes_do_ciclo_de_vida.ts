@@ -205,10 +205,10 @@ function semearSkillsDaEquipe(banco: DatabaseSync): void {
 }
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DO_PROBLEMA_DA_DEMANDA = 91;
+export const VERSAO_DO_PROBLEMA_DA_DEMANDA = 92;
 
 /**
- * A migração 91, do Ciclo de Vida: `problema_demanda` guarda cada problema registrado no encerramento da demanda, com a
+ * A migração 92, do Ciclo de Vida: `problema_demanda` guarda cada problema registrado no encerramento da demanda, com a
  * origem, o passo do encerramento, a descrição e o ticket `revisar_demanda` que ele abriu. As demandas que existem ficam
  * sem problema.
  */
