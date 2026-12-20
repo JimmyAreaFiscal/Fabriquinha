@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as esperar } from "node:timers/promises";
 import { type Relogio, instanteAntes, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { entrarNaFilaOuRenovar, type OcupanteDaVez, sairDaFila } from "../armazenamento/fila_do_e2e.ts";
+import { entrarNaFilaOuRenovar, lerFila, type OcupanteDaVez, sairDaFila } from "../armazenamento/fila_do_e2e.ts";
 
 /** A vez sem renovação há mais que isso é de uma execução que morreu e passa ao próximo da fila. */
 const VALIDADE_DA_VEZ_MS = 2 * 60 * 1000;
@@ -35,6 +35,17 @@ export class VezDoE2E {
     const agora = this.#relogio.agora();
     const ocupante = entrarNaFilaOuRenovar(this.#banco, projeto, quem, agora, instanteAntes(agora, VALIDADE_DA_VEZ_MS));
     return { temAVez: ocupante.ocupante === quem.ocupante && ocupante.origem === quem.origem, ocupante };
+  }
+
+  /** Para cada ticket que espera a vez do projeto, o ticket que a ocupa; só lê, sem entrar na fila. */
+  quemOcupaAVezDeQuemEspera(projeto: string): Map<string, string> {
+    const agora = this.#relogio.agora();
+    const fila = lerFila(this.#banco, projeto, instanteAntes(agora, VALIDADE_DA_VEZ_MS));
+    const [aFrente] = fila;
+    if (aFrente === undefined) return new Map();
+    return new Map(
+      fila.filter(({ ocupante }) => ocupante !== aFrente.ocupante).map(({ ocupante }) => [ocupante, aFrente.ocupante]),
+    );
   }
 
   liberar(projeto: string, quem: OcupanteDaVez): void {

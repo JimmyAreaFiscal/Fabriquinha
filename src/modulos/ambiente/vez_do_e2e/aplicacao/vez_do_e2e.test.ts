@@ -60,6 +60,26 @@ test("quem espera e continua perguntando não expira, e quem renova mantém a ve
   assert.equal(vez.pedir("loja", verificacao).temAVez, true);
 });
 
+test("quemOcupaAVezDeQuemEspera diz, de cada um que espera, quem ocupa a vez, sem entrar na fila", () => {
+  const { vez, relogio } = vezComRelogio();
+  assert.deepEqual(vez.quemOcupaAVezDeQuemEspera("loja"), new Map());
+  vez.pedir("loja", verificacao);
+  vez.pedir("loja", agente);
+  vez.pedir("outra", { ocupante: "I-3.T1", origem: "verificacao" });
+  assert.deepEqual(vez.quemOcupaAVezDeQuemEspera("loja"), new Map([[agente.ocupante, verificacao.ocupante]]));
+  assert.deepEqual(vez.quemOcupaAVezDeQuemEspera("vazio"), new Map());
+  relogio.milissegundos += DOIS_MINUTOS_MS + 1;
+  assert.deepEqual(vez.quemOcupaAVezDeQuemEspera("loja"), new Map());
+  assert.equal(vez.pedir("loja", agente).temAVez, true);
+});
+
+test("quemOcupaAVezDeQuemEspera ignora o mesmo ticket que espera por outra origem", () => {
+  const { vez } = vezComRelogio();
+  vez.pedir("loja", verificacao);
+  vez.pedir("loja", { ...verificacao, origem: "agente" });
+  assert.deepEqual(vez.quemOcupaAVezDeQuemEspera("loja"), new Map());
+});
+
 test("comAVezDoE2E devolve o resultado e libera a vez", async () => {
   const { vez } = vezComRelogio();
   const resultado = await comAVezDoE2E(vez, "loja", verificacao, () => Promise.resolve("feito"), TEMPOS_CURTOS);

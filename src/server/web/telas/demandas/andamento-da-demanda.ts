@@ -210,6 +210,7 @@ function ticket(ticketDaDemanda: Ticket, paginaDaDemanda: Pagina, contexto: Cont
   return `<li class="dm-ticket" id="${escapar(ticketDaDemanda.ref)}"><div class="dm-no">
     <div class="dm-no-cabeca"><span class="id">${escapar(ticketDaDemanda.ref)}</span> <strong>${rotuloDaEtapa(ticketDaDemanda.etapa)}</strong>${ticketDaDemanda.titulo === undefined ? "" : ` <span class="dm-no-titulo">${escapar(ticketDaDemanda.titulo)}</span>`} ${selosDasPersonas([personaDoTicket(ticketDaDemanda.ref, paginaDaDemanda)])}<span class="dm-no-estado">${tempo === "" ? "" : `<span class="dm-no-tempo">${tempo}</span>`}${estado}${chat}</span></div>
     ${ticketDaDemanda.instrucao === undefined ? "" : `<p class="dm-texto"><strong>Instrução:</strong> ${escapar(ticketDaDemanda.instrucao)}</p>`}
+    ${ticketDaDemanda.aguardando_e2e === undefined ? "" : `<p class="dm-texto dm-aguardando-e2e">aguardando e2e de ${escapar(ticketDaDemanda.aguardando_e2e)}</p>`}
     ${ticketDaDemanda.motivo === undefined ? "" : `<p class="dm-texto dm-falha"><strong>Motivo da falha:</strong> ${escapar(ticketDaDemanda.motivo)}</p>`}
     ${minhas.length > 0 ? `<ul class="dm-decisoes">${minhas.map((decisaoDoTicket) => decisao(decisaoDoTicket, contexto)).join("")}</ul>` : ""}
     ${commitsDoTicket(ticketDaDemanda.ref, paginaDaDemanda, contexto)}

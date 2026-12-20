@@ -34,6 +34,14 @@ export function entrarNaFilaOuRenovar(
   });
 }
 
+/** A fila do projeto na ordem de chegada, sem quem não renova desde `renovadaAntesDe`; só lê. */
+export function lerFila(banco: DatabaseSync, projeto: string, renovadaAntesDe: Instante): OcupanteDaVez[] {
+  return banco
+    .prepare("SELECT ocupante, origem FROM vez_do_e2e WHERE projeto = ? AND renovada_em >= ? ORDER BY id")
+    .all(projeto, renovadaAntesDe)
+    .map((linha) => ({ ...linha }) as unknown as OcupanteDaVez);
+}
+
 export function sairDaFila(banco: DatabaseSync, projeto: string, quem: OcupanteDaVez): void {
   banco
     .prepare("DELETE FROM vez_do_e2e WHERE projeto = ? AND ocupante = ? AND origem = ?")

@@ -10,6 +10,7 @@ import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { VezDoE2E } from "../../../../../modulos/ambiente/publico.ts";
 import { Endereco, type PrevisaoDosGates } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { PaginaDaDemanda } from "../../contrato/demanda.ts";
@@ -343,6 +344,35 @@ test("CA-8: a página traz os reprocessamentos da demanda, com a persona e o mot
     pagina("I-2").reprocessamentos.map((r) => [r.resultado, r.motivo]),
     [["sucesso", undefined]],
   );
+});
+
+test("CA-3: o ticket que espera a vez do e2e do projeto traz o ticket que a ocupa, e só ele", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "revisar_demanda"));
+  const consultar = () =>
+    consultarDemanda(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      "I-1",
+      relogio,
+      semSessaoViva,
+    );
+  assert.deepEqual(
+    consultar().tickets.filter((t) => "aguardando_e2e" in t),
+    [],
+  );
+  const vez = new VezDoE2E(banco, relogio);
+  const { projeto } = consultar().demanda;
+  vez.pedir(projeto, { ocupante: "I-9.T1", origem: "verificacao" });
+  vez.pedir(projeto, { ocupante: "I-1.T2", origem: "verificacao" });
+  const pagina = consultar();
+  assert.deepEqual(
+    pagina.tickets.filter((t) => "aguardando_e2e" in t).map((t) => [t.ref, t.aguardando_e2e]),
+    [["I-1.T2", "I-9.T1"]],
+  );
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
 
 test("CA-13: a página traz o tempo de tickets, rodada e etapas tirado das Tentativas, com criado_em e concluido_em nulos", () => {

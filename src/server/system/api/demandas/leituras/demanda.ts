@@ -2,6 +2,7 @@
  * A consulta da página de uma demanda, montada no contrato da API (contrato/) a partir de um snapshot só, com as leituras
  * em lote, sem uma consulta por ticket ou por dependente. O board é de board_de_demandas.ts.
  */
+import { VezDoE2E } from "../../../../../modulos/ambiente/publico.ts";
 import { montarRepositorio } from "../../../../../modulos/repositorio/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
@@ -116,6 +117,7 @@ export function consultarDemanda(
     const { origem: achado, dependentesPendentes } = gestaoDeDemandas.pedido(id);
     const sessoes = new Map(sessaoDeCadaTicketDasDemandas(banco, [id]).get(id));
     const comPiAtivo = ticketsComPiAtivo(banco);
+    const esperandoOE2E = new VezDoE2E(banco, relogio).quemOcupaAVezDeQuemEspera(demanda.projeto);
     const sessoesDeAgente = montarSessoesDeAgente({ banco });
     const personas = new Map(listarPersonas(banco).map((persona) => [persona.id, persona]));
     const personaDoTrabalho = (persona_id: number | null | undefined) => {
@@ -184,6 +186,7 @@ export function consultarDemanda(
           elegivel: andamento.prontosParaExecutarAgora.has(t.ticket_id),
           ...(sessoes.has(t.ticket_id) && { sessao: sessoes.get(t.ticket_id) }),
           ...(comPiAtivo.has(ticket(t.ticket_id)) && { pi_ativo: true as const }),
+          ...(esperandoOE2E.has(ticket(t.ticket_id)) && { aguardando_e2e: esperandoOE2E.get(ticket(t.ticket_id)) }),
           ...(t.rodada_id !== undefined && { rodada: rodada(t.rodada_id) }),
           ...(t.titulo !== undefined && { titulo: t.titulo }),
           ...(t.instrucao !== undefined && { instrucao: t.instrucao }),
