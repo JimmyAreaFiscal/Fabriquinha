@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { buscarPersona, type Effort, type LancamentoDoTicket } from "../../../sessoes/publico.ts";
+import { buscarPersona, type Effort, type LancamentoDoTicket, type Modelo } from "../../../sessoes/publico.ts";
 import { ErroDeRegra, encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { ConfiguracaoAgente, EtapaTicket } from "../../etapas/publico.ts";
 import type { ProjetoAVerificar } from "./verificacoes/publico.ts";
@@ -15,9 +15,10 @@ export interface ProjetoConduzido extends ProjetoAVerificar, ProjetoDoRepositori
   }[];
   readonly arquivos_de_dependencias?: readonly string[];
   readonly harness?: LancamentoDoTicket["harness"];
-  /** A persona alocada ao Auditor automático, e o effort do projeto para ela; sem effort vale o da persona. */
+  /** A persona alocada ao Auditor automático, e o effort e o modelo do projeto para ela; sem eles valem os da persona. */
   readonly persona_auditor_automatico: number;
   readonly effort_auditor_automatico?: Effort;
+  readonly modelo_auditor_automatico?: Modelo;
   readonly verificacoes: ProjetoAVerificar["verificacoes"] & ProjetoDoRepositorio["verificacoes"];
 }
 
@@ -26,6 +27,7 @@ interface EtapaDoProjetoCadastrado {
   readonly etapa: EtapaTicket;
   readonly persona_id: number;
   readonly effort?: Effort;
+  readonly modelo?: Modelo;
 }
 
 export interface ProjetoLidoDoCadastro extends Omit<ProjetoConduzido, "etapas"> {
@@ -60,7 +62,7 @@ export const projetosCadastrados = () => ({
     const projeto = leituraDosProjetos().projetoExistente(banco, nome, orientacao);
     return {
       ...projeto,
-      etapas: projeto.etapas.map(({ etapa, persona_id, effort }) => {
+      etapas: projeto.etapas.map(({ etapa, persona_id, effort, modelo }) => {
         const persona = encontrado(
           buscarPersona(banco, persona_id),
           `a persona ${String(persona_id)} não existe`,
@@ -69,7 +71,7 @@ export const projetosCadastrados = () => ({
         return {
           etapa,
           persona_id,
-          configuracao_agente: { modelo: persona.modelo, effort: effort ?? persona.effort },
+          configuracao_agente: { modelo: modelo ?? persona.modelo, effort: effort ?? persona.effort },
         };
       }),
     };

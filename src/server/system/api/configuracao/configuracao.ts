@@ -1,5 +1,8 @@
-// Rotas da Configuração (F7 §4.2): a configuração do F4 §3 com o estado do agendador, os projetos com o cadastro
-// (C19), o modelo e o effort de cada etapa, e os modelos do pi para os seletores.
+/**
+ * Rotas da Configuração (F7 §4.2): a configuração do F4 §3 com o estado do agendador, os projetos com o cadastro
+ * (C19), o modelo e o effort de cada etapa, e os modelos do pi para os seletores.
+ */
+import type { z } from "zod";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 import {
@@ -20,7 +23,20 @@ import {
   ProjetoRemovido,
 } from "../contrato/configuracao.ts";
 import { removerProjetoComOQueDependeDele } from "./remocao_do_projeto.ts";
-import { SemCorpoEmJson, type Rota } from "../rotas.ts";
+import { recusarModeloForaDoPi } from "../modelo_do_pi.ts";
+import { SemCorpoEmJson, type Pedido, type Rota } from "../rotas.ts";
+
+const recusarModelosDoFormularioForaDoPi = (
+  banco: Pedido["banco"],
+  {
+    configuracoes,
+    auditor_automatico,
+  }: Pick<z.infer<typeof FormularioDoProjeto>, "configuracoes" | "auditor_automatico">,
+): Promise<void> =>
+  recusarModeloForaDoPi(banco, [
+    ...Object.values(configuracoes).map((alocacao) => alocacao.modelo),
+    auditor_automatico?.modelo,
+  ]);
 
 export const ROTAS_DA_CONFIGURACAO: Rota[] = [
   {
@@ -80,17 +96,23 @@ export const ROTAS_DA_CONFIGURACAO: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/projetos",
-    tratar: async ({ demandas, corpo }) =>
-      projetoComConfiguracoesDasEtapas(await demandas.cadastrarProjeto(FormularioDoProjeto.parse(corpo))),
+    tratar: async ({ banco, demandas, corpo }) => {
+      const formulario = FormularioDoProjeto.parse(corpo);
+      await recusarModelosDoFormularioForaDoPi(banco, formulario);
+      return projetoComConfiguracoesDasEtapas(await demandas.cadastrarProjeto(formulario));
+    },
     resposta: ProjetoCadastrado,
   },
   {
     metodo: "POST",
     caminho: "/api/projetos/:nome",
-    tratar: async ({ demandas, params, corpo }) =>
-      projetoComConfiguracoesDasEtapas(
-        await demandas.editarProjeto({ ...FormularioDeEdicaoDoProjeto.parse(corpo), nome: String(params.nome) }),
-      ),
+    tratar: async ({ banco, demandas, params, corpo }) => {
+      const formulario = FormularioDeEdicaoDoProjeto.parse(corpo);
+      await recusarModelosDoFormularioForaDoPi(banco, formulario);
+      return projetoComConfiguracoesDasEtapas(
+        await demandas.editarProjeto({ ...formulario, nome: String(params.nome) }),
+      );
+    },
     resposta: ProjetoCadastrado,
   },
   {

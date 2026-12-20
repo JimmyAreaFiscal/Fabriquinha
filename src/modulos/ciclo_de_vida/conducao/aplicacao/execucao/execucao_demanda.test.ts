@@ -132,7 +132,13 @@ after(() => {
 });
 
 interface Opcoes {
-  etapas?: { etapa: string; persona_id: number; effort?: ConfiguracaoAgente["effort"] }[];
+  etapas?: {
+    etapa: string;
+    persona_id: number;
+    effort?: ConfiguracaoAgente["effort"];
+    modelo?: typeof MODELO_DA_ETAPA;
+  }[];
+  modeloDoAuditorAutomatico?: typeof MODELO_DA_ETAPA;
   /** O serviço cria a worktree da demanda (ticket global); senão ela já existe, para os tickets de rodada. */
   semWorktree?: boolean;
   /** Comando de preparação da worktree (padrão: sair com código 0). */
@@ -141,7 +147,13 @@ interface Opcoes {
 }
 
 /** Projeto `loja` configurado, demanda I-1 em execução (rodadas 1 e 2) e a worktree da demanda criada. */
-async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiComCodigo(0), harness }: Opcoes = {}) {
+async function cenario({
+  etapas = [],
+  semWorktree,
+  preparacao = comandoQueSaiComCodigo(0),
+  harness,
+  modeloDoAuditorAutomatico,
+}: Opcoes = {}) {
   const c = criarRepositorioDeTeste();
   const { banco } = abrirBancoTemporario(c.raiz);
   removerSkillsDeMetodoSemeadas(banco);
@@ -153,6 +165,7 @@ async function cenario({ etapas = [], semWorktree, preparacao = comandoQueSaiCom
     raiz_git: c.repo,
     hospedagem: "github",
     ...(harness && { harness }),
+    ...(modeloDoAuditorAutomatico && { modelo_auditor_automatico: modeloDoAuditorAutomatico }),
     etapas,
     verificacoes: {
       preparacao: [preparacao],
@@ -504,6 +517,71 @@ test(
       assert.equal(argv.includes("--model") ? valorDe(argv, "--model") : undefined, "claude-bridge/claude-sonnet-5-5");
       assert.match(String(triagem?.argv?.at(-1)), /Ticket I-1\.T2, etapa implementar/);
       assert.deepEqual(registro().find((r) => r.comando?.type === "extension_ui_response")?.comando?.value, "Sim");
+    }
+  },
+);
+
+const MODELO_OPUS = { provedor: "claude-bridge", nome: "claude-opus-5-5" };
+
+test("I-437 CA-10: o modelo escolhido para a etapa vale no lugar do da persona", async () => {
+  const { banco, sessoes, registro } = await cenario({
+    etapas: [{ etapa: "implementar", persona_id: 1, modelo: MODELO_OPUS }],
+  });
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  assert.deepEqual(sessoes(1).execucoes[0]?.configuracao_agente?.modelo, MODELO_OPUS);
+  const argv = registro()[0]?.argv ?? [];
+  assert.deepEqual([valorDe(argv, "--provider"), valorDe(argv, "--model")], ["claude-bridge", "claude-opus-5-5"]);
+});
+
+test("I-437 CA-12: a etapa sem modelo escolhido registra o modelo da persona", async () => {
+  const { banco, sessoes } = await cenario({ etapas: [{ etapa: "implementar", persona_id: 1, effort: "low" }] });
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
+  assert.deepEqual(sessoes(1).execucoes[0]?.configuracao_agente?.modelo, MODELO_DA_ETAPA);
+});
+
+test(
+  "I-437 CA-11: a triagem da pergunta usa o modelo escolhido para o Auditor automático, e sem ele o da persona",
+  { skip: PULAR_CONSULTA_DO_PI_NO_WINDOWS },
+  async (t) => {
+    const cobertura = process.env.NODE_V8_COVERAGE;
+    delete process.env.NODE_V8_COVERAGE;
+    t.after(() => {
+      if (cobertura !== undefined) process.env.NODE_V8_COVERAGE = cobertura;
+    });
+    for (const [modeloDoAuditorAutomatico, esperado] of [
+      [MODELO_OPUS, "claude-bridge/claude-opus-5-5"],
+      [undefined, "claude-bridge/claude-sonnet-5-5"],
+    ] as const) {
+      const { banco, registro, piFalso } = await cenario({
+        etapas: [{ etapa: "implementar", persona_id: 1 }],
+        ...(modeloDoAuditorAutomatico && { modeloDoAuditorAutomatico }),
+      });
+      piFalso.roteirizar([
+        {
+          ...PASSO_PI,
+          termina: "nunca",
+          eventos: [
+            {
+              type: "tool_execution_start",
+              toolCallId: "p1",
+              toolName: "perguntar",
+              args: { question: "Corrijo o Sonar?", options: [{ label: "Sim" }, { label: "Não" }] },
+            },
+            {
+              type: "extension_ui_request",
+              id: "d1",
+              method: "select",
+              title: "Corrijo o Sonar?",
+              options: ["Sim", "Não"],
+            },
+          ],
+        },
+        { chamadaUnica: { saida: { decisao: "responder", resposta: "Sim", justificativa: "Sonar se corrige" } } },
+      ]);
+      await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(2), { montarPrompt: promptDaEtapa, limiteMin: 1 })
+        .fim;
+      const triagem = registro().find((r) => r.evento === "chamada_unica");
+      assert.equal(valorDe(triagem?.argv ?? [], "--model"), esperado);
     }
   },
 );

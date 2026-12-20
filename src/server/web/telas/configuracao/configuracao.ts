@@ -4,7 +4,7 @@
  */
 import type { Projeto } from "../../../../modulos/demandas/publico.ts";
 import type { Hospedagem } from "../../../../modulos/repositorio/publico.ts";
-import type { Effort, Persona } from "../../../../modulos/sessoes/publico.ts";
+import type { Effort, Modelo, Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { ListaDePastas } from "../../../system/api/contrato/pastas.ts";
 import type {
@@ -14,6 +14,7 @@ import type {
 } from "../../../system/api/contrato/configuracao.ts";
 import { escapar, hora } from "../../apresentacao/render.ts";
 import { etapasDoSdlc } from "../../apresentacao/etapas.ts";
+import { seletorDeModelo } from "../../apresentacao/seletor_de_modelo.ts";
 import type { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 
 /** A persona e o effort de cada etapa; a etapa ausente usa a persona padrão e o effort da persona. */
@@ -51,6 +52,7 @@ export const rascunhoDe = ({
   configuracoes,
   persona_auditor_automatico,
   effort_auditor_automatico,
+  modelo_auditor_automatico,
 }: ProjetoCadastrado): Rascunho => ({
   nome,
   raiz_git,
@@ -64,6 +66,7 @@ export const rascunhoDe = ({
   auditor_automatico: {
     persona_id: persona_auditor_automatico,
     ...(effort_auditor_automatico && { effort: effort_auditor_automatico }),
+    ...(modelo_auditor_automatico && { modelo: modelo_auditor_automatico }),
   },
 });
 
@@ -277,6 +280,8 @@ interface OpcoesDoProjeto {
   falha?: string;
   /** As personas que o seletor oferece (`GET /api/personas`). */
   personas?: readonly PersonaDaGrade[];
+  /** Os modelos do pi (`GET /api/modelos`); ausentes quando a lista não pôde ser lida. */
+  modelos?: readonly Modelo[];
 }
 
 /** Um campo de texto com rótulo, ajuda e o erro do caminho. */
@@ -331,10 +336,10 @@ function lista(
   return `<div class="campo${m.classe}" data-lista="${campo}">${rotulo} <span class="ajuda">${ajuda}</span><div class="lista">${linhas.join("")}${m.msg}<button type="button" class="link" data-adicionar="${campo}">${botaoDeAdicionar}</button></div></div>`;
 }
 
-/** Uma linha da grade: o rótulo, o seletor de persona (vazio = a persona padrão) e o de effort (vazio = o da persona). */
+/** Uma linha da grade: o rótulo, o seletor de persona (vazio = a persona padrão), o de effort (vazio = o da persona) e o de provedor e modelo (vazio = o da persona). */
 function linhaDeAlocacao(
   erros: Erros,
-  personas: readonly PersonaDaGrade[],
+  { personas, modelos }: { personas: readonly PersonaDaGrade[]; modelos: readonly Modelo[] | undefined },
   { caminho, rotulo, alocacao }: { caminho: string; rotulo: string; alocacao: Alocacao | undefined },
 ): string {
   const caminhoDaPersona = `${caminho}.persona_id`;
@@ -350,24 +355,33 @@ function linhaDeAlocacao(
     (e) => `<option value="${e}"${e === alocacao?.effort ? " selected" : ""}>${e}</option>`,
   );
   const effort = `<div class="celula celula-effort${me.classe}"><select id="${idDe(caminhoDoEffort)}" name="${caminhoDoEffort}" aria-label="Effort de ${rotulo}"${alocacao?.effort ? "" : ' class="padrao"'}${me.aria}><option value="">efetivo da persona</option>${opcoesDeEffort.join("")}</select>${me.msg}</div>`;
-  return `<label for="${idDe(caminhoDaPersona)}">${rotulo}</label>${persona}${effort}`;
+  const modelo = seletorDeModelo({
+    modelos,
+    escolhido: { provedor: alocacao?.modelo?.provedor ?? "", nome: alocacao?.modelo?.nome ?? "" },
+    emGrade: { caminho: `${caminho}.modelo`, rotulo },
+  });
+  return `<label for="${idDe(caminhoDaPersona)}">${rotulo}</label>${persona}${effort}${modelo}`;
 }
 
 /** Uma linha por etapa com agente e uma do Auditor automático; as etapas sem agente ficam de fora. */
-function alocacaoDePersonas(erros: Erros, p: Rascunho, personas: readonly PersonaDaGrade[]): string {
+function alocacaoDePersonas(
+  erros: Erros,
+  p: Rascunho,
+  escolhas: { personas: readonly PersonaDaGrade[]; modelos: readonly Modelo[] | undefined },
+): string {
   const linhasDasEtapas = etapasDoFormulario().map(([etapa, rotulo]) =>
-    linhaDeAlocacao(erros, personas, {
+    linhaDeAlocacao(erros, escolhas, {
       caminho: `configuracoes.${etapa}`,
       rotulo,
       alocacao: p.configuracoes[etapa],
     }),
   );
-  const linhaDoAuditorAutomatico = linhaDeAlocacao(erros, personas, {
+  const linhaDoAuditorAutomatico = linhaDeAlocacao(erros, escolhas, {
     caminho: "auditor_automatico",
     rotulo: "Auditor automático",
     alocacao: p.auditor_automatico,
   });
-  return `<div class="grupo"><h3>Persona e effort por etapa <span class="nota">· a persona traz o modelo e o effort; o effort da etapa, se escolhido, vale no lugar do dela; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Persona</span><span class="modelos-cab" aria-hidden="true">Effort</span>${linhasDasEtapas.join("")}${linhaDoAuditorAutomatico}</div></div>`;
+  return `<div class="grupo"><h3>Persona, effort e modelo por etapa <span class="nota">· a persona traz o modelo e o effort; o effort e o modelo da etapa, se escolhidos, valem no lugar dos dela; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Persona</span><span class="modelos-cab" aria-hidden="true">Effort</span><span class="modelos-cab" aria-hidden="true">Provedor</span><span class="modelos-cab" aria-hidden="true">Modelo</span>${linhasDasEtapas.join("")}${linhaDoAuditorAutomatico}</div></div>`;
 }
 
 const plural = (n: number, um: string, varios: string): string => `${String(n)} ${n === 1 ? um : varios}`;
@@ -378,7 +392,7 @@ const BOTAO_ESCOLHER_PASTA = '<button type="button" class="btn" data-abrir-pasta
 /** Projeto (F7 §4.4) nos três grupos, com o rodapé que diz o que é conferido ao salvar e quantos campos têm erro. */
 export function formularioDeProjeto(
   p: Rascunho,
-  { novo, erros, rodaNoHost, falha, personas = [] }: OpcoesDoProjeto,
+  { novo, erros, rodaNoHost, falha, personas = [], modelos }: OpcoesDoProjeto,
 ): string {
   const titulo = novo
     ? "Novo projeto"
@@ -408,7 +422,7 @@ export function formularioDeProjeto(
 <div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${htmlDoCampoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
 <div class="grupo"><h3>Instalação</h3><div class="grade">${lista(erros, "instalacao", "Instalação das dependências", "opcional; roda uma vez por conjunto de dependências", p.instalacao)}</div></div>
 <div class="grupo"><h3>Preparação</h3><div class="grade">${lista(erros, "preparacao", "Preparação da worktree", "opcional; roda ao criar a worktree", p.preparacao)}</div></div>
-${alocacaoDePersonas(erros, p, personas)}
+${alocacaoDePersonas(erros, p, { personas, modelos })}
 <div class="rodape-form">${rodape}<button type="button" class="btn" data-cancelar>Cancelar</button><button type="submit" class="btn btn-primario">${novo ? "Cadastrar projeto" : "Salvar projeto"}</button></div></form>`;
 }
 

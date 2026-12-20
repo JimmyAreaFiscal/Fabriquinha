@@ -1,11 +1,32 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import { ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
 import { Persona } from "../../../../modulos/sessoes/publico.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
+
+const dirDoPiFalso = mkdtempSync(join(tmpdir(), "fabriquinha-personas-"));
+after(() => {
+  rmSync(dirDoPiFalso, { recursive: true, force: true });
+});
+const piFalso = instalarPiFalso(dirDoPiFalso);
+const PI_COM_OS_MODELOS: PassoPi[] = [
+  {
+    listaDeModelos: {
+      tabela:
+        "provider       model              context  max-out  thinking  images\n" +
+        "claude-bridge  claude-opus-5-5    200K     64K      yes       yes\n" +
+        "claude-bridge  claude-sonnet-5-5  200K     64K      yes       yes\n",
+    },
+  },
+];
+piFalso.roteirizar(PI_COM_OS_MODELOS);
 
 const personaNova = {
   nome: "Testes",
@@ -95,6 +116,33 @@ test("CA-7: PATCH /api/personas/:id troca o modelo mantendo id e nome, e o GET t
     },
   );
   assert.ok(!Number.isNaN(Date.parse(String(historico[0]?.alterada_em))));
+});
+
+test("I-437 CA-7: POST e PATCH com um par fora de pi --list-models dão 400 'o modelo <provedor>/<nome> não existe no pi' e nada muda", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  const inexistente = { provedor: "claude-bridge", nome: "nao-existe" };
+  const criada = await pedir("/api/personas", { metodo: "POST", corpo: { ...personaNova, modelo: inexistente } });
+  assert.equal(criada.status, 400);
+  assert.match(criada.json<{ erro: string }>().erro, /o modelo claude-bridge\/nao-existe não existe no pi/);
+  assert.equal(ListaDePersonas.parse((await pedir("/api/personas")).json()).length, 8);
+  const alterada = await pedir("/api/personas/1", { metodo: "PATCH", corpo: { modelo: inexistente } });
+  assert.equal(alterada.status, 400);
+  assert.match(alterada.json<{ erro: string }>().erro, /o modelo claude-bridge\/nao-existe não existe no pi/);
+  assert.equal(PersonaComHistorico.parse((await pedir("/api/personas/1")).json()).modelo.nome, "claude-sonnet-5-5");
+  assert.equal((await pedir("/api/personas/1", { metodo: "PATCH", corpo: { effort: "low" } })).status, 200);
+});
+
+test("I-437: com o pi fora do ar, POST /api/personas não diz que o modelo não existe: a falha é do pi, e nada é criado", async () => {
+  const { pedir } = await servir(abrirBancoTemporario().banco);
+  piFalso.roteirizar([{ listaDeModelos: { codigo: 1, stderr: "pi fora do ar" } }]);
+  try {
+    const r = await pedir("/api/personas", { metodo: "POST", corpo: personaNova });
+    assert.equal(r.status, 409);
+    assert.doesNotMatch(r.json<{ erro: string }>().erro, /não existe no pi/);
+  } finally {
+    piFalso.roteirizar(PI_COM_OS_MODELOS);
+  }
+  assert.equal(ListaDePersonas.parse((await pedir("/api/personas")).json()).length, 8);
 });
 
 test("PATCH /api/personas/:id recusa o nome no corpo (400) e a persona inexistente (404)", async () => {

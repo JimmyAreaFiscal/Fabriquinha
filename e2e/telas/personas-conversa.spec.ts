@@ -22,7 +22,7 @@ const cadastrarArquiteta = (pagina: Page): Promise<number> =>
         papel: "Desenha a solução antes de implementar",
         autor_git: { nome: "Arquiteta", email: "arquiteta@fabriquinha.local" },
         prompt_base: "Você é a Arquiteta: desenha antes de implementar.",
-        modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" },
+        modelo: { provedor: "anthropic", nome: "claude-opus-5-5" },
         effort: "high",
       }),
     });

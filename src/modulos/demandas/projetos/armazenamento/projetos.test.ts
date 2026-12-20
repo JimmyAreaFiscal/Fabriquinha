@@ -39,11 +39,17 @@ const completa = ProjetoConfigurado.parse({
   ...minima(),
   etapas: [
     { etapa: "planejar", persona_id: 2, effort: "high" },
-    { etapa: "implementar", persona_id: 3, effort: "low" },
+    {
+      etapa: "implementar",
+      persona_id: 3,
+      effort: "low",
+      modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" },
+    },
     { etapa: "resolver_conflito", persona_id: 2 },
   ],
   persona_auditor_automatico: 2,
   effort_auditor_automatico: "max",
+  modelo_auditor_automatico: { provedor: "github-copilot", nome: "gpt-5" },
   verificacoes: {
     preparacao: ["primeiro", "segundo"],
     instalacao: ["npm ci", "npm rebuild"],
@@ -146,6 +152,7 @@ test("a gravação SDLC mantém as etapas e a preparação gravadas pelo cadastr
     assert.deepEqual(mantidas.etapas, canonica.etapas);
     assert.equal(mantidas.persona_auditor_automatico, 2);
     assert.equal(mantidas.effort_auditor_automatico, "max");
+    assert.deepEqual(mantidas.modelo_auditor_automatico, completa.modelo_auditor_automatico);
     assert.deepEqual(mantidas.verificacoes.preparacao, ["uv sync"]);
     assert.deepEqual(buscarProjeto(banco, "a")?.etapas, canonica.etapas);
   });
@@ -301,6 +308,7 @@ test("substituição SDLC remove listas opcionais e mantém etapas, preparação
       etapas: canonica.etapas,
       persona_auditor_automatico: 2,
       effort_auditor_automatico: "max",
+      modelo_auditor_automatico: completa.modelo_auditor_automatico,
       verificacoes: {
         ...nova.verificacoes,
         preparacao: canonica.verificacoes.preparacao,
