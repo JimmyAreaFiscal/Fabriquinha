@@ -98,6 +98,8 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     arquivos_de_dependencias: JSON.stringify(["requirements.txt", "package.json"]),
     persona_auditor_automatico: 1,
     effort_auditor_automatico: null,
+    modelo_provedor_auditor_automatico: null,
+    modelo_nome_auditor_automatico: null,
   });
   expect(banco.prepare("SELECT * FROM comando_preparacao_projeto").all()).toEqual([]);
   expect({ ...banco.prepare("SELECT * FROM comando_instalacao_projeto").get() }).toEqual({
@@ -107,7 +109,14 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   });
   expect({
     ...banco.prepare("SELECT * FROM configuracao_etapa_projeto WHERE etapa = 'planejar'").get(),
-  }).toEqual({ projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" });
+  }).toEqual({
+    projeto: "loja",
+    etapa: "planejar",
+    persona_id: 2,
+    effort: "high",
+    modelo_provedor: null,
+    modelo_nome: null,
+  });
   banco.close();
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
