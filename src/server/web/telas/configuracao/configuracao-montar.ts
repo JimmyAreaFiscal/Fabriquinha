@@ -2,7 +2,7 @@
  * Configuração (F7 §4.4) no DOM: lê a API, desenha com as funções puras de configuracao.ts, lê os formulários e
  * mostra os erros do 422 ao lado dos campos. Os testes de ponta a ponta (e2e/) o exercitam no navegador.
  */
-import type { Effort } from "../../../../modulos/sessoes/publico.ts";
+import type { Effort, Modelo } from "../../../../modulos/sessoes/publico.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import type { ListaDePastas } from "../../../system/api/contrato/pastas.ts";
 import type {
@@ -11,6 +11,7 @@ import type {
   ProjetoCadastrado,
 } from "../../../system/api/contrato/configuracao.ts";
 import { api, avisar, ErroDaApi, mostrarErro } from "../../dom.ts";
+import { opcoesDeModelo } from "../../apresentacao/seletor_de_modelo.ts";
 import {
   agendador,
   ambiente,
@@ -65,12 +66,18 @@ function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): 
   const lerAlocacao = (caminho: string): Rascunho["auditor_automatico"] => {
     const persona = Number(valor(form, `[name="${caminho}.persona_id"]`));
     const effort = valor(form, `[name="${caminho}.effort"]`);
-    return { ...(persona && { persona_id: persona }), ...(effort && { effort: effort as Effort }) };
+    const provedor = valor(form, `[name="${caminho}.modelo.provedor"]`);
+    const nome = valor(form, `[name="${caminho}.modelo.nome"]`);
+    return {
+      ...(persona && { persona_id: persona }),
+      ...(effort && { effort: effort as Effort }),
+      ...(provedor && nome && { modelo: { provedor, nome } }),
+    };
   };
   const configuracoes: Rascunho["configuracoes"] = {};
   for (const [etapa] of etapasDoFormulario()) {
     const alocacao = lerAlocacao(`configuracoes.${etapa}`);
-    if (alocacao.persona_id || alocacao.effort) configuracoes[etapa] = alocacao;
+    if (alocacao.persona_id || alocacao.effort || alocacao.modelo) configuracoes[etapa] = alocacao;
   }
   const arquivosDeDependencias = valor(form, '[name="arquivos_de_dependencias"]')
     .split("\n")
@@ -249,17 +256,29 @@ function montarProjeto(
   salvo: ProjetoCadastrado | undefined,
   ambienteEmContainer: boolean,
   personas: readonly PersonaDaGrade[],
+  modelos: readonly Modelo[] | undefined,
 ): void {
   const rodaNoHost = ambienteEmContainer && salvo !== undefined && !salvo.arquivos_de_dependencias?.length;
   const inicial: Rascunho = salvo ? rascunhoDe(salvo) : NOVO;
   const desenhar = (p: Rascunho, erros: Erros, falha?: string): void => {
-    main.innerHTML = pagina(menuHtml, formularioDeProjeto(p, { novo: !salvo, erros, rodaNoHost, falha, personas }));
+    main.innerHTML = pagina(
+      menuHtml,
+      formularioDeProjeto(p, { novo: !salvo, erros, rodaNoHost, falha, personas, modelos }),
+    );
     const form = main.querySelector<HTMLFormElement>("[data-projeto]");
     if (!form) return;
     if (salvo) montarRemocao(main, signal, salvo);
     montarNavegadorDePastas(main, form, signal);
     form.addEventListener("change", (evento) => {
-      if (evento.target instanceof HTMLSelectElement) evento.target.classList.toggle("padrao", !evento.target.value);
+      const alvo = evento.target;
+      if (!(alvo instanceof HTMLSelectElement)) return;
+      alvo.classList.toggle("padrao", !alvo.value);
+      if (!alvo.hasAttribute("data-provedor-do-modelo") || !modelos) return;
+      const modelo = form.querySelector<HTMLSelectElement>(`select[name="${alvo.name.replace(/provedor$/, "nome")}"]`);
+      if (!modelo) return;
+      modelo.innerHTML = opcoesDeModelo(modelos, { provedor: alvo.value, nome: "" });
+      modelo.disabled = alvo.value === "";
+      modelo.classList.add("padrao");
     });
     form.addEventListener("click", (evento) => {
       const alvo = evento.target instanceof Element ? evento.target : null;
@@ -317,9 +336,10 @@ export async function montarConfiguracao(main: HTMLElement, _params: Parametros,
     main.innerHTML = pagina(menuHtml, projetoInexistente(sel.nome));
     return;
   }
-  const [{ configuracao }, personas] = await Promise.all([
+  const [{ configuracao }, personas, modelos] = await Promise.all([
     api<EstadoDoAmbiente>("/api/ambiente", { signal }),
     api<PersonaDaGrade[]>("/api/personas", { signal }),
+    api<Modelo[]>("/api/modelos", { signal }).catch(() => undefined),
   ]);
-  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container", personas);
+  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container", personas, modelos);
 }

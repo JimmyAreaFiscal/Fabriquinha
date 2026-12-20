@@ -22,6 +22,7 @@ import { noLog } from "../../../../shared/infra/registro.ts";
 import { buscarProjeto, gravarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
+import type { ProjetoCadastrado } from "../contrato/configuracao.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-config-")));
 after(() => {
@@ -156,7 +157,7 @@ function noBanco(repo: string) {
 
 const etapasGravadas = () =>
   banco
-    .prepare("SELECT * FROM configuracao_etapa_projeto ORDER BY etapa")
+    .prepare("SELECT projeto, etapa, persona_id, effort FROM configuracao_etapa_projeto ORDER BY etapa")
     .all()
     .map((l) => ({ ...l }));
 
@@ -245,7 +246,7 @@ test("CA-13: o cadastro não aceita testes, SonarQube, fitness nem as etapas do 
   assert.deepEqual(await chamar("GET", "/api/projetos"), []);
 });
 
-test("alocação por etapa: grava persona e sobreposição de effort, sem modelo na etapa", async () => {
+test("alocação por etapa: grava persona e sobreposição de effort", async () => {
   const repo = clone();
   const configuracoes = {
     planejar: { persona_id: 2, effort: "high" },
@@ -280,6 +281,58 @@ test("alocação por etapa: grava persona e sobreposição de effort, sem modelo
   assert.equal(statusPersona, 409);
   assert.match(erroPersona, /999/);
   assert.equal(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "implementar")?.persona_id, 3);
+});
+
+test("I-437 CA-9: o modelo da etapa e o do Auditor automático são gravados, e o GET os devolve", async () => {
+  const repo = clone();
+  const modelo = { provedor: "anthropic", nome: "claude-opus-5-5" };
+  const cadastrado = (await chamar("POST", "/api/projetos", {
+    ...formulario(repo),
+    configuracoes: { implementar: { modelo } },
+    auditor_automatico: { modelo },
+  })) as ProjetoCadastrado;
+  assert.deepEqual(cadastrado.configuracoes.implementar, { persona_id: 4, modelo });
+  assert.deepEqual(cadastrado.modelo_auditor_automatico, modelo);
+  assert.deepEqual(await chamar("GET", "/api/projetos/loja"), cadastrado);
+  assert.deepEqual(
+    {
+      ...banco
+        .prepare("SELECT modelo_provedor, modelo_nome FROM configuracao_etapa_projeto WHERE etapa = 'implementar'")
+        .get(),
+    },
+    { modelo_provedor: "anthropic", modelo_nome: "claude-opus-5-5" },
+  );
+  const semModelo = (await chamar("POST", "/api/projetos/loja", formulario(repo))) as ProjetoCadastrado;
+  assert.equal(semModelo.configuracoes.implementar?.modelo, undefined);
+  assert.equal(semModelo.modelo_auditor_automatico, undefined);
+});
+
+test("I-437: o modelo fora de pi --list-models dá 400 na etapa e no Auditor automático, e nada é gravado nem alterado", async () => {
+  const repo = clone();
+  const modelo = { provedor: "anthropic", nome: "claude-opus-5-5" };
+  const inexistente = { provedor: "anthropic", nome: "nao-existe" };
+  const recusas = [
+    { configuracoes: { implementar: { modelo: inexistente } } },
+    { auditor_automatico: { modelo: inexistente } },
+  ];
+  for (const recusa of recusas) {
+    const [status, erro] = (await chamar("POST", "/api/projetos", { ...formulario(repo), ...recusa })) as [
+      number,
+      string,
+    ];
+    assert.equal(status, 400);
+    assert.match(erro, /o modelo anthropic\/nao-existe não existe no pi/);
+    assert.equal(buscarProjeto(banco, "loja"), undefined);
+  }
+  await chamar("POST", "/api/projetos", { ...formulario(repo), configuracoes: { implementar: { modelo } } });
+  for (const recusa of recusas) {
+    const [status] = (await chamar("POST", "/api/projetos/loja", { ...formulario(repo), ...recusa })) as [
+      number,
+      string,
+    ];
+    assert.equal(status, 400);
+    assert.deepEqual(buscarProjeto(banco, "loja")?.etapas.find(({ etapa }) => etapa === "implementar")?.modelo, modelo);
+  }
 });
 
 test("alocação do Auditor automático: grava persona e effort, o GET os traz, e a persona inexistente é recusada sem mudar nada", async () => {

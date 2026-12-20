@@ -17,22 +17,33 @@ const listar = (banco: DatabaseSync, sql: string, nome: string): Linha[] => banc
 const semNulos = (l: Linha): Linha => Object.fromEntries(Object.entries(l).filter(([, v]) => v !== null));
 
 const COLUNAS_DO_PROJETO =
-  "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, harness, arquivos_de_dependencias, persona_auditor_automatico, effort_auditor_automatico";
+  "nome, raiz_git, branch_base, hospedagem, chave_sonarqube, harness, arquivos_de_dependencias, persona_auditor_automatico, effort_auditor_automatico, modelo_provedor_auditor_automatico, modelo_nome_auditor_automatico";
+
+const modeloDasColunas = (provedor: unknown, nome: unknown) =>
+  provedor === undefined ? undefined : { provedor, nome };
 
 /** Monta o projeto da `linha` com as tabelas da sua configuração; quem chama garante o snapshot. */
 function montarProjeto(banco: DatabaseSync, linha: Linha): Projeto {
   const nome = String(linha.nome);
-  const { arquivos_de_dependencias, ...colunas } = semNulos(linha);
+  const { arquivos_de_dependencias, modelo_provedor_auditor_automatico, modelo_nome_auditor_automatico, ...colunas } =
+    semNulos(linha);
+  const modeloDoAuditor = modeloDasColunas(modelo_provedor_auditor_automatico, modelo_nome_auditor_automatico);
   return Projeto.parse({
     ...colunas,
+    ...(modeloDoAuditor && { modelo_auditor_automatico: modeloDoAuditor }),
     ...(typeof arquivos_de_dependencias === "string" && {
       arquivos_de_dependencias: JSON.parse(arquivos_de_dependencias) as unknown,
     }),
     etapas: listar(
       banco,
-      "SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = ? ORDER BY etapa",
+      "SELECT etapa, persona_id, effort, modelo_provedor, modelo_nome FROM configuracao_etapa_projeto WHERE projeto = ? ORDER BY etapa",
       nome,
-    ).map(semNulos),
+    )
+      .map(semNulos)
+      .map(({ modelo_provedor, modelo_nome, ...etapa }) => {
+        const modelo = modeloDasColunas(modelo_provedor, modelo_nome);
+        return { ...etapa, ...(modelo && { modelo }) };
+      }),
     verificacoes: {
       preparacao: listar(
         banco,
@@ -116,12 +127,14 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
   escrever(banco, () => {
     banco
       .prepare(
-        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO projeto (${COLUNAS_DO_PROJETO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (nome) DO UPDATE SET raiz_git = excluded.raiz_git, branch_base = excluded.branch_base,
            hospedagem = excluded.hospedagem, chave_sonarqube = excluded.chave_sonarqube, harness = excluded.harness,
            arquivos_de_dependencias = excluded.arquivos_de_dependencias,
            persona_auditor_automatico = excluded.persona_auditor_automatico,
-           effort_auditor_automatico = excluded.effort_auditor_automatico`,
+           effort_auditor_automatico = excluded.effort_auditor_automatico,
+           modelo_provedor_auditor_automatico = excluded.modelo_provedor_auditor_automatico,
+           modelo_nome_auditor_automatico = excluded.modelo_nome_auditor_automatico`,
       )
       .run(
         nome,
@@ -133,6 +146,8 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
         projeto.arquivos_de_dependencias ? JSON.stringify(projeto.arquivos_de_dependencias) : null,
         projeto.persona_auditor_automatico,
         projeto.effort_auditor_automatico ?? null,
+        projeto.modelo_auditor_automatico?.provedor ?? null,
+        projeto.modelo_auditor_automatico?.nome ?? null,
       );
     for (const tabela of [
       "glob_e2e",
@@ -144,7 +159,17 @@ export function gravarProjeto(banco: DatabaseSync, projeto: Projeto): void {
       "configuracao_etapa_projeto",
     ])
       banco.prepare(`DELETE FROM ${tabela} WHERE projeto = ?`).run(nome);
-    inserir(banco, "configuracao_etapa_projeto", nome, ["etapa", "persona_id", "effort"], projeto.etapas);
+    inserir(
+      banco,
+      "configuracao_etapa_projeto",
+      nome,
+      ["etapa", "persona_id", "effort", "modelo_provedor", "modelo_nome"],
+      projeto.etapas.map(({ modelo, ...etapa }) => ({
+        ...etapa,
+        modelo_provedor: modelo?.provedor,
+        modelo_nome: modelo?.nome,
+      })),
+    );
     inserir(
       banco,
       "comando_preparacao_projeto",

@@ -152,7 +152,7 @@ export function consultarProjeto(
         );
         return {
           etapa: etapa.etapa,
-          configuracao_agente: { modelo: persona.modelo, effort: etapa.effort ?? persona.effort },
+          configuracao_agente: { modelo: etapa.modelo ?? persona.modelo, effort: etapa.effort ?? persona.effort },
         };
       }),
       predecessoras: predecessorasDasDemandas(cicloDeVida, gestaoDeDemandas, ids),

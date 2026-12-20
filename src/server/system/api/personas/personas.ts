@@ -9,13 +9,15 @@ import {
   gerarOutroRostoDaPersona,
   lerPersona,
   listarPersonas,
+  Modelo,
   Persona,
   sementeDoRostoDaPersona,
   svgDoRostoDaPersona,
 } from "../../../../modulos/sessoes/publico.ts";
 import { ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
-import { IdDoCaminho, type Rota, SemCorpoEmJson } from "../rotas.ts";
+import { recusarModeloForaDoPi } from "../modelo_do_pi.ts";
+import { IdDoCaminho, type Pedido, type Rota, SemCorpoEmJson } from "../rotas.ts";
 
 export function responderCorpoInvalidoCom400<T>(funcaoQueValidaOCorpo: () => T): T {
   try {
@@ -25,6 +27,11 @@ export function responderCorpoInvalidoCom400<T>(funcaoQueValidaOCorpo: () => T):
     throw erro;
   }
 }
+
+const CorpoComModelo = z.object({ modelo: Modelo.optional() });
+
+const recusarModeloDoCorpoForaDoPi = (banco: Pedido["banco"], corpo: unknown): Promise<void> =>
+  recusarModeloForaDoPi(banco, [responderCorpoInvalidoCom400(() => CorpoComModelo.parse(corpo)).modelo]);
 
 /** `GET /api/personas/:id/rosto.svg`: o rosto da persona; o ETag é a semente, então a troca de rosto invalida a cópia. */
 function rostoDaPersona({ banco, params, cabecalhos, resposta }: Parameters<Rota["tratar"]>[0]): void {
@@ -48,7 +55,10 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/personas",
-    tratar: ({ banco, corpo }) => responderCorpoInvalidoCom400(() => criarPersona(banco, corpo)),
+    tratar: async ({ banco, corpo }) => {
+      await recusarModeloDoCorpoForaDoPi(banco, corpo);
+      return responderCorpoInvalidoCom400(() => criarPersona(banco, corpo));
+    },
     resposta: Persona,
   },
   {
@@ -60,8 +70,12 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "PATCH",
     caminho: "/api/personas/:id",
-    tratar: ({ banco, params, corpo, relogio }) =>
-      responderCorpoInvalidoCom400(() => alterarPersona(banco, IdDoCaminho.parse(params.id), corpo, relogio.agora())),
+    tratar: async ({ banco, params, corpo, relogio }) => {
+      await recusarModeloDoCorpoForaDoPi(banco, corpo);
+      return responderCorpoInvalidoCom400(() =>
+        alterarPersona(banco, IdDoCaminho.parse(params.id), corpo, relogio.agora()),
+      );
+    },
     resposta: Persona,
   },
   {
