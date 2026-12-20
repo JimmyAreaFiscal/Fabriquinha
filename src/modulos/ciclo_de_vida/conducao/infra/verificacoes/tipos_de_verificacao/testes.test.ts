@@ -318,7 +318,7 @@ const verificarE2EComAVez = (
 test("CA-1 e CA-2: no mesmo projeto o build da segunda espera a execução da primeira; em projetos diferentes rodam juntos", async () => {
   const vez = bancoComAVezDoE2E();
   const e2eDe = (rotulo: string) =>
-    comE2E(comandoQueRegistraEvento(`${rotulo}-build`, 0), comandoQueRegistraEvento(`${rotulo}-execucao`, 1000));
+    comE2E(comandoQueRegistraEvento(`${rotulo}-build`, 0), comandoQueRegistraEvento(`${rotulo}-execucao`, 6000));
 
   writeFileSync(registroDeEventos, "");
   const primeira = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
@@ -359,8 +359,8 @@ test("CA-4: a espera pela vez não conta no limite de tempo dos comandos nem ger
   const vez = bancoComAVezDoE2E();
   const dono = { ocupante: "I-9.T1", origem: "agente" } as const;
   vez.pedir("loja", dono);
-  const esperando = verificarE2EComAVez(vez, "loja", "I-1.T1", comE2E(SAIDA_ZERO, SAIDA_ZERO), { limiteMs: 500 });
-  await esperar(800);
+  const esperando = verificarE2EComAVez(vez, "loja", "I-1.T1", comE2E(SAIDA_ZERO, SAIDA_ZERO), { limiteMs: 2500 });
+  await esperar(3000);
   vez.liberar("loja", dono);
   const v = await esperando;
   assert.equal(v.passou, true);
