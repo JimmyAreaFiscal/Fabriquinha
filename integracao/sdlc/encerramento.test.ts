@@ -267,6 +267,39 @@ test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflit
   assert.notEqual(git(falho.repo, "branch", "--list", pontaDe(falho, idFalho)), "");
 });
 
+test("I-441 CA-1, CA-2, CA-3: PR final com review thread aberta volta a revisar_demanda; sem thread vai ao merge humano", async (t) => {
+  const comThread = criarCenario(t);
+  const idComThread = await demandaEmEncerramento(comThread);
+  const pedidos = mergesPedidos();
+  abrirPRFinal(comThread, idComThread, {
+    comentarios: [{ autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 }],
+  });
+  await ciclo(comThread, deps());
+  const devolvida = demanda(comThread, idComThread);
+  assert.equal(devolvida.demanda.estado, "revisar_demanda");
+  assert.equal(ultimo(comThread, idComThread, "encerrar_demanda")?.estado, "cancelado");
+  const revisao = ultimo(comThread, idComThread, "revisar_demanda");
+  assert.equal(revisao?.estado, "aberto");
+  assert.match(
+    revisao.descricao ?? "",
+    /^Comentários abertos no PR .*\/pull\/\d+:\n\n- ana em src\/app\.py:12 \(.+#discussion_r1\)\n {2}> troque isto$/,
+  );
+  assert.deepEqual(
+    devolvida.problemas.map((p) => [p.origem, p.passo, p.ticket_id]),
+    [["fabriquinha", "check_final", revisao.ticket_id]],
+  );
+  assert.equal(devolvida.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(mergesPedidos(), pedidos);
+
+  const limpo = criarCenario(t);
+  const idLimpo = await demandaEmEncerramento(limpo);
+  abrirPRFinal(limpo, idLimpo, { comentarios: [] });
+  await ciclo(limpo, deps());
+  await ciclo(limpo, deps());
+  assert.equal(demanda(limpo, idLimpo).encerramento?.aguardando_merge_humano, true);
+  assert.deepEqual(demanda(limpo, idLimpo).problemas, []);
+});
+
 test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, integração nem decisão", async (t) => {
   const c = criarCenario(t);
   const id = await demandaEmEncerramento(c);

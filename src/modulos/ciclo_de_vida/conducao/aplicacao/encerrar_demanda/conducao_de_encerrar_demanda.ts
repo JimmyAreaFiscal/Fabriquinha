@@ -30,16 +30,23 @@ import {
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado, ErroDeRegra, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
-import { espacoDaDemanda, exigirGit, type OpcoesVerificacao } from "../../../../repositorio/publico.ts";
+import {
+  espacoDaDemanda,
+  exigirGit,
+  type OpcoesVerificacao,
+  type ProblemasDoPR,
+} from "../../../../repositorio/publico.ts";
+import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import {
   arquivoDoLogDoCheck,
   baixarLogDoCheckFalho,
-  type CheckFalho,
   ConferenciaDoPR,
   descricaoDosChecksFalhos,
+  descricaoDosComentariosAbertos,
   montarVerificacoesDaEtapa,
+  motivoDoComentarioAberto,
 } from "../verificacoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
@@ -182,13 +189,15 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       });
       const prJaIntegrado =
         (await this.deps.repositorio.situacaoDoPR(projeto, publicado.id, relogio)).estado === "mergeado";
-      const problemas = prJaIntegrado ? { conflito: false, checksFalhos: [] } : await conferenciaDoPR.conferir();
+      const problemas = prJaIntegrado
+        ? { conflito: false, checksFalhos: [], comentariosAbertos: [] }
+        : await conferenciaDoPR.conferir();
       if (problemas.conflito) {
         registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
         return "parar";
       }
-      if (problemas.checksFalhos.length > 0) {
-        await this.devolverChecksFalhosARevisao(endereco, ag, projeto, publicado, problemas.checksFalhos, log);
+      if (problemas.checksFalhos.length > 0 || problemas.comentariosAbertos.length > 0) {
+        await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, problemas, log);
         return "parar";
       }
     } catch (erro) {
@@ -202,26 +211,31 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
   }
 
   /**
-   * Check final falho: registra o problema e devolve a demanda a `revisar_demanda`, com o nome, o link e as linhas de
-   * falha do log de cada check (sem o log, só o nome e o link). Na terceira vez seguida, falha o ticket.
+   * Check final falho ou comentário aberto: registra um só problema e devolve a demanda a `revisar_demanda`, com o
+   * nome, o link e as linhas de falha do log de cada check (sem o log, só o nome e o link) e o autor, o local, o link e
+   * o texto de cada comentário. Na terceira vez seguida, falha o ticket.
    */
-  private async devolverChecksFalhosARevisao(
+  private async devolverProblemasDoPRARevisao(
     endereco: Endereco,
     ag: AgregadoDemanda,
     projeto: ProjetoConduzido,
     publicado: { id: string; url: string },
-    checksFalhos: readonly CheckFalho[],
+    { checksFalhos, comentariosAbertos }: Pick<ProblemasDoPR, "checksFalhos" | "comentariosAbertos">,
     log: string,
   ): Promise<void> {
     const { banco, relogio, repositorio } = this.deps;
     const { demanda_id } = endereco;
     if (reaberturasAutomaticasSeguidas(ag) >= LIMITE_DE_REABERTURAS_AUTOMATICAS) {
       const falhos = checksFalhos.map((c) => [c.nome, c.url].filter(Boolean).join(" "));
+      const motivos = [
+        ...(falhos.length > 0 ? [`check final falho no PR ${publicado.url}: ${falhos.join(", ")}`] : []),
+        ...comentariosAbertos.map(motivoDoComentarioAberto),
+      ];
       this.falharPasso(
         endereco,
         "check_final",
         falhaQueExigeOAuditor(
-          `limite de ${String(LIMITE_DE_REABERTURAS_AUTOMATICAS)} reaberturas automáticas atingido: check final falho no PR ${publicado.url}: ${falhos.join(", ")}`,
+          `limite de ${String(LIMITE_DE_REABERTURAS_AUTOMATICAS)} reaberturas automáticas atingido: ${motivos.join("; ")}`,
         ),
       );
       return;
@@ -230,7 +244,13 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     for (const check of checksFalhos) {
       logsDosChecks.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
     }
-    const descricao = descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks);
+    const descricaoDosComentarios =
+      comentariosAbertos.length > 0 ? descricaoDosComentariosAbertos(publicado.url, comentariosAbertos) : "";
+    const descricaoDosChecks =
+      checksFalhos.length > 0
+        ? descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks, palavras(descricaoDosComentarios))
+        : "";
+    const descricao = [descricaoDosChecks, descricaoDosComentarios].filter((parte) => parte !== "").join("\n\n");
     const devolvida = registrarProblemaDaDemanda(
       banco,
       demanda_id,
