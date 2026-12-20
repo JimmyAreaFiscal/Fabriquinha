@@ -46,6 +46,14 @@ export const RodadaDemanda = z.object({
 });
 /** O PR do Espaço da rodada ou, sem `rodada_id`, o PR final do Espaço da demanda. */
 const PullRequestDoEspaco = PullRequest.extend({ rodada_id: Id.optional(), atualizado_em: Instante });
+/** O encerramento que a demanda concluída guardou ao ser reaberta por um problema: a base, o PR final integrado e o SHA do merge. */
+const EncerramentoAnterior = z.object({
+  demanda_id: DemandaId,
+  numero: Id,
+  base: z.string().min(1),
+  integracao: z.object({ sha: z.string().min(1) }),
+  pr: PullRequestDoEspaco.omit({ rodada_id: true }),
+});
 const DependenciaRodada = z.object({ demanda_id: DemandaId, rodada_id: Id, depende_rodada_id: Id });
 const CriterioCitadoRodada = z.object({ demanda_id: DemandaId, rodada_id: Id, criterio_id: CriterioId });
 const DependenciaTicket = z.object({ demanda_id: DemandaId, ticket_id: Id, depende_ticket_id: Id });
@@ -129,6 +137,7 @@ export const AgregadoDemanda = z
     versoes_plano: z.array(VersaoPlano).default([]),
     tentativas: z.array(Tentativa).default([]),
     encerramento: ProgressoEncerramento.optional(),
+    encerramentos_anteriores: z.array(EncerramentoAnterior).default([]),
     pull_requests: z.array(PullRequestDoEspaco).default([]),
     problemas: z.array(ProblemaDaDemanda).default([]),
   })
@@ -167,8 +176,15 @@ export const AgregadoDemanda = z
       ...ag.arquivos_previstos_demanda,
       ...ag.versoes_plano,
       ...ag.problemas,
+      ...ag.encerramentos_anteriores,
     ]) {
       if (l.demanda_id !== id) erro(`um vínculo é de outra demanda (${l.demanda_id})`);
+    }
+    const numerosDosEncerramentosAnteriores = new Set<number>();
+    for (const anterior of ag.encerramentos_anteriores) {
+      if (numerosDosEncerramentosAnteriores.has(anterior.numero))
+        erro(`o encerramento anterior ${String(anterior.numero)} se repete`);
+      numerosDosEncerramentosAnteriores.add(anterior.numero);
     }
     const numerosDosProblemas = new Set<number>();
     for (const p of ag.problemas) {
@@ -276,6 +292,7 @@ export const ResumoDaDemanda = z.object(AgregadoDemanda.shape).pick({
 });
 
 export type ProblemaDaDemanda = z.infer<typeof ProblemaDaDemanda>;
+export type EncerramentoAnterior = z.infer<typeof EncerramentoAnterior>;
 export type PullRequestDoEspaco = z.infer<typeof PullRequestDoEspaco>;
 export type RodadaDemanda = z.infer<typeof RodadaDemanda>;
 export type TicketDemanda = z.infer<typeof TicketDemanda>;

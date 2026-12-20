@@ -1,6 +1,3 @@
-// Os três ciclos de vida: o de cada Demanda, Rodada e Ticket, e o mapa de estado para Etapa. Os da demanda e da rodada
-// saem do catálogo de Etapas: a ordem do SDLC, o Gate de cada Etapa e para onde ela leva. O motor só põe os estados dele
-// (os terminais, a execução das rodadas e o cancelamento da demanda).
 import { z } from "zod";
 import { CicloDeVida } from "./ciclo_de_vida.ts";
 import {
@@ -8,6 +5,7 @@ import {
   type DeclaracoesDasEtapas,
   type DefinicaoDoCatalogo,
   type EtapaTicket,
+  etapaDoPapel,
   type NomeGate,
   ORDEM_DO_SDLC,
 } from "../../../etapas/publico.ts";
@@ -19,8 +17,6 @@ const CONCLUIDA = "concluida";
 const CANCELADA = "cancelada";
 const ARQUIVADA = "arquivada";
 
-// Os estados de cada escopo no tipo, pela mesma regra que monta as transições abaixo: os do motor que a ordem do SDLC
-// cita, e os de cada Etapa do escopo (o dela e o de espera do Gate, quando há), na ordem e fora dela (`seguePara`).
 type EstadosDaEtapa<Declaracao> = Declaracao extends {
   nome: infer NomeDaEtapa;
   gate: { nome: infer NomeDoGate; esperaEmEstadoProprio: true };
@@ -76,12 +72,12 @@ function transicoesDoEscopo(escopo: Escopo): [string, string[]][] {
 const TRANSICOES_DA_DEMANDA = transicoesDoEscopo("demanda");
 const TRANSICOES_DA_RODADA = transicoesDoEscopo("rodada");
 
-/** A demanda em andamento sempre pode ser cancelada; a concluída ainda pode ser arquivada. */
+/** A demanda em andamento sempre pode ser cancelada; a concluída ainda pode ser arquivada ou voltar à revisão por um problema. */
 const transicoesComOsTerminaisDaDemanda = (): Record<string, string[]> => ({
   ...Object.fromEntries(
     TRANSICOES_DA_DEMANDA.map(([estado, destinos]) => [estado, [...new Set([...destinos, CANCELADA])]]),
   ),
-  [CONCLUIDA]: [ARQUIVADA],
+  [CONCLUIDA]: [ARQUIVADA, etapaDoPapel("revisa_a_demanda")],
   [ARQUIVADA]: [],
   [CANCELADA]: [],
 });
@@ -97,7 +93,6 @@ const TRANSICOES_DA_RODADA_COM_A_CONCLUSAO = Object.fromEntries([...TRANSICOES_D
   EstadoRodada[]
 >;
 
-// Os casts valem porque `ciclos.test.ts` confere os estados derivados, um a um, com o tipo derivado acima.
 export const EstadoDemanda = z.enum(
   Object.keys(TRANSICOES_DA_DEMANDA_COM_OS_TERMINAIS) as [EstadoDemanda, ...EstadoDemanda[]],
 );
@@ -105,7 +100,6 @@ export const EstadoRodada = z.enum(
   Object.keys(TRANSICOES_DA_RODADA_COM_A_CONCLUSAO) as [EstadoRodada, ...EstadoRodada[]],
 );
 
-// Os estados do ticket são do motor; os da demanda e da rodada saem do catálogo de Etapas.
 export const EstadoTicket = z.enum(["aberto", "em_execucao", "concluido", "falhou", "cancelado"]);
 export type EstadoTicket = z.infer<typeof EstadoTicket>;
 
@@ -123,7 +117,6 @@ export const CICLO_DA_RODADA = new CicloDeVida<EstadoRodada>({
   emAndamento: estadosDe(TRANSICOES_DA_RODADA) as EstadoRodada[],
 });
 
-// `aberto` volta a `aberto` quando a Fabriquinha repete o registro do conflito ou da integração do encerramento.
 export const CICLO_DO_TICKET = new CicloDeVida<EstadoTicket>({
   transicoes: {
     aberto: ["aberto", "em_execucao", "concluido", "falhou", "cancelado"],

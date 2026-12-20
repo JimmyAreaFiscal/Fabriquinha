@@ -64,6 +64,20 @@ const pr = (rodada_id: number | undefined, estado: "aberto" | "integrado") => ({
   atualizado_em: em,
 });
 
+const encerramentoAnterior = (numero: number) => ({
+  demanda_id: "I-1",
+  numero,
+  base: "main",
+  integracao: { sha: `i${String(numero)}` },
+  pr: {
+    numero: 100 + numero,
+    url: `https://x/pr/${String(100 + numero)}`,
+    head: "abc123",
+    estado: "integrado" as const,
+    atualizado_em: em,
+  },
+});
+
 const completo = (): AgregadoDemanda => ({
   demanda: {
     id: "I-1",
@@ -154,6 +168,7 @@ const completo = (): AgregadoDemanda => ({
       ticket_id: 1,
     },
   ],
+  encerramentos_anteriores: [1, 2].map((numero) => encerramentoAnterior(numero)),
   decisoes: [
     decisao({
       resultado: "reprovado",
@@ -581,6 +596,34 @@ test("problema_demanda: os problemas voltam iguais, o novo entra por INSERT e o 
   recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 0, 'auditor', 'manual', 'd', 't', 1)");
 });
 
+test("encerramento_anterior_demanda: voltam iguais, o novo entra por INSERT, saem quando somem e o banco recusa repetido e valor inválido", () => {
+  const b = comBase();
+  assert.deepEqual(carregarDemanda(b, "I-1").encerramentos_anteriores, [1, 2].map(encerramentoAnterior));
+  comDemanda(b, "I-1", (ag) => ({
+    ...ag,
+    encerramentos_anteriores: [...ag.encerramentos_anteriores, encerramentoAnterior(3)],
+  }));
+  assert.deepEqual(carregarDemanda(b, "I-1").encerramentos_anteriores.at(-1), encerramentoAnterior(3));
+  assert.equal(linhas(b, "encerramento_anterior_demanda").length, 3);
+  const antes = carregarDemanda(b, "I-1");
+  const recusaGravar = (esperado: RegExp, sql: string) => {
+    assert.throws(() => {
+      b.exec(sql);
+    }, esperado);
+    assert.deepEqual(carregarDemanda(b, "I-1"), antes);
+  };
+  const valores = (numero: string, base = "'main'", prNumero = "1", prEstado = "'integrado'") =>
+    `('I-1', ${numero}, ${base}, 'i', ${prNumero}, 'u', 'h', ${prEstado}, 't')`;
+  recusaGravar(/constraint/i, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("1")}`);
+  recusaGravar(/constraint/i, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("0")}`);
+  recusaGravar(/constraint/i, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("9", "''")}`);
+  recusaGravar(/constraint/i, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("9", "'main'", "0")}`);
+  recusaGravar(/constraint/i, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("9", "'main'", "1", "'x'")}`);
+  recusaGravar(/FOREIGN KEY/, `INSERT INTO encerramento_anterior_demanda VALUES ${valores("9").replace("I-1", "I-9")}`);
+  comDemanda(b, "I-1", (ag) => ({ ...ag, encerramentos_anteriores: [] }));
+  assert.equal(linhas(b, "encerramento_anterior_demanda").length, 0);
+});
+
 test("pull_request: o PR de cada rodada e o final voltam iguais, mudam por UPDATE e saem com a rodada", () => {
   const b = comBase();
   const antes = carregarDemanda(b, "I-1");
@@ -702,6 +745,7 @@ test("listarResumosDasDemandas: os resumos em ordem de criação, sem arquivada 
       arquivos_previstos_demanda: ag.arquivos_previstos_demanda.map(t),
       versoes_plano: ag.versoes_plano.map(t),
       problemas: ag.problemas.map(t),
+      encerramentos_anteriores: ag.encerramentos_anteriores.map(t),
       decisoes: ag.decisoes.map(t),
       evidencias: ag.evidencias.map(t),
     } as AgregadoDemanda);

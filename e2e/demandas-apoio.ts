@@ -66,6 +66,7 @@ const demanda = (id: string, estado: string, resto: object = {}): AgregadoDemand
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     tentativas: [],
     ...resto,
   }) as unknown as AgregadoDemanda;
@@ -512,6 +513,7 @@ export function semearPlanejamentoComPi(raiz: string, descricao: string): void {
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     tentativas: [],
   } as unknown as AgregadoDemanda);
   banco.close();

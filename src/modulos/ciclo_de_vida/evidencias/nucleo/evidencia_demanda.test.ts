@@ -43,6 +43,7 @@ const base = (enviada = false): AgregadoDemanda => ({
   versoes_plano: [],
   pull_requests: [],
   problemas: [],
+  encerramentos_anteriores: [],
 });
 test("catálogo: obrigatórias e opcionais da demanda", () => {
   assert.equal(TIPOS_DA_DEMANDA.length, 6);
