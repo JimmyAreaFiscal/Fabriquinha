@@ -67,6 +67,11 @@ test("rascunhoDe mantém os campos editáveis e solta apenas a preparação e a 
     persona_id: 1,
     effort: "high",
   });
+  assert.deepEqual(
+    rascunhoDe({ ...LOJA, modelo_auditor_automatico: { provedor: "claude-bridge", nome: "claude-opus-5-5" } })
+      .auditor_automatico,
+    { persona_id: 1, modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } },
+  );
   assert.equal("arquivos_de_dependencias" in rascunhoDe({ ...LOJA, arquivos_de_dependencias: undefined }), false);
 });
 
@@ -196,7 +201,13 @@ const PERSONAS = [
   { id: 3, nome: "Encerramento" },
 ];
 
-test("persona e effort por etapa: uma linha por etapa com agente e uma do Auditor automático, sem modelo (CA-10)", () => {
+const MODELOS = [
+  { provedor: "claude-bridge", nome: "claude-opus-5-5" },
+  { provedor: "claude-bridge", nome: "claude-sonnet-5-5" },
+  { provedor: "github-copilot", nome: "gpt-5" },
+];
+
+test("persona e effort por etapa: uma linha por etapa com agente e uma do Auditor automático", () => {
   const html = formularioDeProjeto(
     {
       ...rascunhoDe(LOJA),
@@ -207,7 +218,7 @@ test("persona e effort por etapa: uma linha por etapa com agente e uma do Audito
   );
   assert.match(
     html,
-    /<h3>Persona e effort por etapa <span class="nota">[^<]*<\/span><\/h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa<\/span><span class="modelos-cab" aria-hidden="true">Persona<\/span><span class="modelos-cab" aria-hidden="true">Effort<\/span><label for="campo-configuracoes.planejar.persona_id">Planejar<\/label>/,
+    /<h3>Persona, effort e modelo por etapa <span class="nota">[^<]*<\/span><\/h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa<\/span><span class="modelos-cab" aria-hidden="true">Persona<\/span><span class="modelos-cab" aria-hidden="true">Effort<\/span><span class="modelos-cab" aria-hidden="true">Provedor<\/span><span class="modelos-cab" aria-hidden="true">Modelo<\/span><label for="campo-configuracoes.planejar.persona_id">Planejar<\/label>/,
   );
   assert.deepEqual(
     [...html.matchAll(/<label for="campo-[a-z_.]+\.persona_id">([^<]+)<\/label>/g)].map((m) => m[1]),
@@ -222,7 +233,7 @@ test("persona e effort por etapa: uma linha por etapa com agente e uma do Audito
       "Auditor automático",
     ],
   );
-  assert.doesNotMatch(html, /entender_e_desenhar|encerrar_demanda|\.modelo"/);
+  assert.doesNotMatch(html, /entender_e_desenhar|encerrar_demanda/);
   assert.match(
     html,
     /<select id="campo-configuracoes.planejar.persona_id" name="configuracoes.planejar.persona_id" aria-label="Persona de Planejar"><option value="">persona padrão<\/option><option value="1" selected>Desenvolvimento<\/option><option value="2">Revisão<\/option><option value="3">Encerramento<\/option><\/select>/,
@@ -265,6 +276,44 @@ test("persona e effort por etapa: uma linha por etapa com agente e uma do Audito
     /<div class="celula erro"><select id="campo-auditor_automatico.persona_id" [^>]*aria-invalid="true"[^>]*>.*?<\/select><span class="msg-erro" id="campo-auditor_automatico.persona_id-erro">não existe<\/span>/,
   );
   assert.match(erro, /2 campos com erro/);
+});
+
+test('cada linha da grade tem os drop downs de provedor e de modelo, começando em "modelo da persona" (CA-8, CA-9)', () => {
+  const html = formularioDeProjeto(
+    {
+      ...rascunhoDe(LOJA),
+      configuracoes: { implementar: { modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } } },
+      auditor_automatico: { persona_id: 1, modelo: { provedor: "github-copilot", nome: "gpt-5" } },
+    },
+    { novo: false, erros: new Map(), personas: PERSONAS, modelos: MODELOS },
+  );
+  assert.equal(html.match(/data-provedor-do-modelo/g)?.length, 8);
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.planejar.modelo.provedor" name="configuracoes.planejar.modelo.provedor" data-provedor-do-modelo aria-label="Provedor de Planejar" class="padrao"><option value="" selected>modelo da persona<\/option><option value="claude-bridge">claude-bridge<\/option><option value="github-copilot">github-copilot<\/option><\/select>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.planejar.modelo.nome" name="configuracoes.planejar.modelo.nome" aria-label="Modelo de Planejar" class="padrao" disabled>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.implementar.modelo.provedor"[^>]*><option value="">modelo da persona<\/option><option value="claude-bridge" selected>claude-bridge<\/option>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-configuracoes.implementar.modelo.nome" name="configuracoes.implementar.modelo.nome" aria-label="Modelo de Implementar"><option value="">Escolha o modelo<\/option><option value="claude-opus-5-5" selected>claude-opus-5-5<\/option><option value="claude-sonnet-5-5">claude-sonnet-5-5<\/option><\/select>/,
+  );
+  assert.match(
+    html,
+    /<select id="campo-auditor_automatico.modelo.nome"[^>]*><option value="">Escolha o modelo<\/option><option value="gpt-5" selected>gpt-5<\/option><\/select>/,
+  );
+});
+
+test("com a lista de modelos em falha, a grade desabilita os modelos e mostra a mensagem", () => {
+  const html = formularioDeProjeto(rascunhoDe(LOJA), { novo: false, erros: new Map(), personas: PERSONAS });
+  assert.match(html, /name="configuracoes.planejar.modelo.provedor"[^>]*disabled>/);
+  assert.match(html, /id="campo-configuracoes.planejar.modelo.nome-erro">não foi possível listar os modelos do pi</);
 });
 
 test("o formulário do projeto não tem o link do produto nem os usuários simulados, que eram da Simulação (ticket 02)", () => {

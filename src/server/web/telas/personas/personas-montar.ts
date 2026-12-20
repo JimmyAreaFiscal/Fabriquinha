@@ -3,7 +3,7 @@
  * período; desenha com as funções puras de personas.ts e mostra o erro da API ao lado do campo. Os testes de ponta a
  * ponta (e2e/) o exercitam no navegador.
  */
-import type { Persona } from "../../../../modulos/sessoes/publico.ts";
+import type { Modelo, Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
@@ -17,6 +17,11 @@ import type {
 } from "../../../system/api/contrato/personas.ts";
 import { caminhoDaSessao } from "../../apresentacao/render.ts";
 import { usarVersaoDosRostos } from "../../apresentacao/rosto_da_persona.ts";
+import {
+  MENSAGEM_DE_MODELO_INDISPONIVEL,
+  modeloDisponivel,
+  opcoesDeModelo,
+} from "../../apresentacao/seletor_de_modelo.ts";
 import { agoraNoNavegador } from "../../compartilhado/agora_no_navegador.ts";
 import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { api, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
@@ -105,6 +110,7 @@ const ehAbaDaPersona = (aba: string | undefined): aba is AbaDaPersona => ABAS_DA
  */
 async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | undefined, signal: AbortSignal) {
   const listarPersonas = () => api<Persona[]>("/api/personas", { signal });
+  const listarModelos = () => api<Modelo[]>("/api/modelos", { signal }).catch(() => undefined);
   let [personas, dadosDaPersona] = await Promise.all([
     listarPersonas(),
     idDoCaminho === undefined ? undefined : carregarDadosDaPersona(idDoCaminho, signal),
@@ -114,6 +120,7 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     dadosDaPersona = await carregarDadosDaPersona(String(primeira.id), signal);
   let aba: AbaDaPersona = "memoria";
   let formulario: FormularioDePersonas | undefined = dadosDaPersona ? undefined : formularioVazio();
+  let modelos: Modelo[] | undefined = formulario && (await listarModelos());
 
   const edicaoAtual = (): EdicaoDaMemoria => dadosDaPersona?.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO;
   const alterarEdicao = (parcial: Partial<EdicaoDaMemoria>): void => {
@@ -269,7 +276,7 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
   function desenhar(): void {
     const detalhe: PainelDePersonas | undefined = dadosDaPersona && { modo: "detalhe", dados: dadosDaPersona, aba };
     const painelExibido = formulario ?? detalhe ?? formularioVazio();
-    const pagina = paginaDePersonas(personas, painelExibido);
+    const pagina = paginaDePersonas(personas, painelExibido, modelos);
     main.innerHTML = pagina;
   }
 
@@ -289,7 +296,8 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
     irPara(caminhoDaSessao(sessao_id));
   }
 
-  function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): void {
+  async function abrirFormulario(novoFormulario: FormularioDePersonas, campoComFoco: string): Promise<void> {
+    modelos = await listarModelos();
     formulario = novoFormulario;
     desenhar();
     main.querySelector<HTMLElement>(`[name="${campoComFoco}"]`)?.focus();
@@ -298,6 +306,12 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
   async function salvar(form: HTMLFormElement, editando: Persona | undefined): Promise<void> {
     const digitado = rascunhoDoFormulario(new FormData(form));
     const { nome, ...semNome } = corpoDaPersona(digitado);
+    if (!modelos || !modeloDisponivel(modelos, semNome.modelo)) {
+      const erros: Erros = new Map([["modelo", [MENSAGEM_DE_MODELO_INDISPONIVEL]]]);
+      formulario = { modo: "formulario", rascunho: digitado, erros, editando };
+      desenhar();
+      return;
+    }
     let salva: Persona;
     try {
       salva = await api<Persona>(editando ? `/api/personas/${String(editando.id)}` : "/api/personas", {
@@ -345,17 +359,28 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
         aba = abaEscolhida;
         desenhar();
         main.querySelector<HTMLElement>(`[data-aba="${abaEscolhida}"]`)?.focus();
-      } else if (alvo?.closest("[data-nova-persona]")) abrirFormulario(formularioVazio(), "nome");
+      } else if (alvo?.closest("[data-nova-persona]")) abrirFormulario(formularioVazio(), "nome").catch(mostrarErro);
       else if (alvo?.closest("[data-editar]") && dadosDaPersona) {
         const { persona } = dadosDaPersona;
         abrirFormulario(
           { modo: "formulario", rascunho: rascunhoDaPersona(persona), erros: new Map(), editando: persona },
           "papel",
-        );
+        ).catch(mostrarErro);
       } else if (alvo?.closest("[data-cancelar]")) {
         formulario = dadosDaPersona ? undefined : formularioVazio();
         desenhar();
       }
+    },
+    { signal },
+  );
+  main.addEventListener(
+    "change",
+    ({ target }) => {
+      if (!(target instanceof HTMLSelectElement) || !target.hasAttribute("data-provedor-do-modelo")) return;
+      const modelo = target.form?.querySelector<HTMLSelectElement>("select[name=modelo_nome]");
+      if (!modelo || !modelos) return;
+      modelo.innerHTML = opcoesDeModelo(modelos, { provedor: target.value, nome: "" });
+      modelo.disabled = target.value === "";
     },
     { signal },
   );

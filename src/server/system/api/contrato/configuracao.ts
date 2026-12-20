@@ -41,8 +41,12 @@ export const EstadoDoAmbiente = z.strictObject({
 });
 export type EstadoDoAmbiente = z.infer<typeof EstadoDoAmbiente>;
 
-/** A persona alocada e a sobreposição do effort dela; o campo ausente vale a persona padrão e o effort da persona. */
-const AlocacaoDaPersona = z.strictObject({ persona_id: Id.optional(), effort: ConfiguracaoAgente.shape.effort });
+/** A persona alocada e a sobreposição do effort e do modelo dela; o campo ausente vale a persona padrão, o effort e o modelo da persona. */
+const AlocacaoDaPersona = z.strictObject({
+  persona_id: Id.optional(),
+  effort: ConfiguracaoAgente.shape.effort,
+  modelo: Modelo.optional(),
+});
 
 /** A alocação de cada etapa; a etapa ausente usa a persona padrão. */
 const ConfiguracoesPorEtapa = z.partialRecord(EtapaTicket, AlocacaoDaPersona);

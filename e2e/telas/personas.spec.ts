@@ -16,6 +16,7 @@ import {
 import { Projeto } from "../../src/modulos/demandas/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
+import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { expect, fotografar, projeto, test, type Fabriquinha } from "../apoio.ts";
 
 const DESENVOLVIMENTO = 1;
@@ -28,14 +29,45 @@ const abrirPersonasPeloMenu = async (pagina: Page): Promise<void> => {
   await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Personas");
 };
 
-const preencherArquiteta = async (pagina: Page, email: string): Promise<void> => {
+const roteiroComModelos = (modelos: string[]): PassoPi[] => [
+  {
+    marcas: true,
+    listaDeModelos: {
+      tabela: [
+        "provider  model  context  max-out  thinking  images",
+        ...modelos.map((m) => `${m}  200K  64K  yes  yes`),
+      ]
+        .join("\n")
+        .concat("\n"),
+    },
+  },
+];
+
+test.use({
+  roteiroDoPi: roteiroComModelos([
+    "claude-bridge  claude-opus-5-5",
+    "claude-bridge  claude-sonnet-5-5",
+    "github-copilot  gpt-5",
+  ]),
+});
+
+const preencherArquitetaSemModelo = async (pagina: Page, email: string): Promise<void> => {
   await pagina.getByLabel("Nome", { exact: true }).fill("Arquiteta");
   await pagina.getByLabel("Papel").fill("Desenha a solução antes de implementar");
   await pagina.getByLabel("Autor Git · nome").fill("Arquiteta");
   await pagina.getByLabel("Autor Git · e-mail").fill(email);
-  await pagina.getByLabel("Modelo (provedor/nome)").fill("claude-bridge/claude-opus-5-5");
   await pagina.getByLabel("Effort").selectOption("high");
   await pagina.getByLabel("Prompt base").fill("Você é a Arquiteta: desenha antes de implementar.");
+};
+
+const escolherModelo = async (pagina: Page, provedor: string, modelo: string): Promise<void> => {
+  await pagina.getByLabel("Provedor").selectOption(provedor);
+  await pagina.getByLabel("Modelo", { exact: true }).selectOption(modelo);
+};
+
+const preencherArquiteta = async (pagina: Page, email: string): Promise<void> => {
+  await preencherArquitetaSemModelo(pagina, email);
+  await escolherModelo(pagina, "claude-bridge", "claude-opus-5-5");
 };
 
 const semearDemandaDasPersonas = (fabriquinha: Fabriquinha): void => {
@@ -474,4 +506,74 @@ test("as quatro telas que mostram rostos só pedem coisas ao servidor da Fabriqu
   expect(enderecos.filter((endereco) => /^https?:/.test(endereco) && !endereco.startsWith(fabriquinha.base))).toEqual(
     [],
   );
+});
+
+const campoDoModelo = (pagina: Page) => pagina.locator(".campo", { has: pagina.getByLabel("Modelo", { exact: true }) });
+
+test("o modelo se escolhe pelo provedor e depois por um modelo dele, e a troca de provedor limpa o modelo (CA-1, CA-2, CA-3, CA-4)", async ({
+  pagina,
+}) => {
+  await abrirPersonasPeloMenu(pagina);
+  await pagina.getByRole("button", { name: "Nova persona" }).click();
+  const provedor = pagina.getByLabel("Provedor");
+  const modelo = pagina.getByLabel("Modelo", { exact: true });
+  await expect(provedor.locator("option")).toHaveText(["Escolha o provedor", "claude-bridge", "github-copilot"]);
+  await expect(modelo).toBeDisabled();
+
+  await provedor.selectOption("claude-bridge");
+  await expect(modelo).toBeEnabled();
+  await expect(modelo.locator("option")).toHaveText(["Escolha o modelo", "claude-opus-5-5", "claude-sonnet-5-5"]);
+  await modelo.selectOption("claude-opus-5-5");
+
+  await provedor.selectOption("github-copilot");
+  await expect(modelo).toHaveValue("");
+  await expect(modelo.locator("option")).toHaveText(["Escolha o modelo", "gpt-5"]);
+
+  await preencherArquitetaSemModelo(pagina, "arquiteta@fabriquinha.local");
+  await escolherModelo(pagina, "claude-bridge", "claude-opus-5-5");
+  await pagina.getByRole("button", { name: "Cadastrar persona" }).click();
+  await expect(pagina).toHaveURL(/\/personas\/9$/);
+  await expect(listaDePersonas(pagina).nth(8)).toContainText("Arquiteta");
+  await expect(painelDaPersona(pagina, "Arquiteta").getByText("claude-opus-5-5")).toHaveAttribute(
+    "title",
+    "claude-bridge/claude-opus-5-5",
+  );
+});
+
+test.describe("com a Desenvolvimento gravada com um modelo que o pi não lista mais", () => {
+  test.use({ roteiroDoPi: roteiroComModelos(["claude-bridge  claude-opus-5-5", "github-copilot  gpt-5"]) });
+
+  test("o par aparece como indisponível e salvar sem trocar mostra o erro e mantém o par antigo (CA-5, CA-6)", async ({
+    pagina,
+  }) => {
+    await abrirPersonasPeloMenu(pagina);
+    const desenvolvimento = painelDaPersona(pagina, "Desenvolvimento");
+    await desenvolvimento.getByRole("button", { name: "Editar" }).click();
+    const modelo = pagina.getByLabel("Modelo", { exact: true });
+    await expect(pagina.getByLabel("Provedor")).toHaveValue("claude-bridge");
+    await expect(modelo.locator("option:checked")).toHaveText("claude-sonnet-5-5 (indisponível)");
+
+    await pagina.getByRole("button", { name: "Salvar persona" }).click();
+    await expect(campoDoModelo(pagina).locator(".msg-erro")).toHaveText("escolha um modelo disponível");
+    await expect(modelo).toHaveAttribute("aria-invalid", "true");
+
+    await pagina.reload();
+    await expect(painelDaPersona(pagina, "Desenvolvimento").getByText("claude-sonnet-5-5")).toHaveAttribute(
+      "title",
+      "claude-bridge/claude-sonnet-5-5",
+    );
+  });
+});
+
+test.describe("com o pi fora do ar", () => {
+  test.use({
+    roteiroDoPi: [{ marcas: true, listaDeModelos: { stderr: "pi fora do ar", codigo: 1 } }],
+  });
+
+  test("o formulário avisa que não listou os modelos e não deixa salvar (CA-13)", async ({ pagina }) => {
+    await abrirPersonasPeloMenu(pagina);
+    await pagina.getByRole("button", { name: "Nova persona" }).click();
+    await expect(campoDoModelo(pagina).locator(".msg-erro")).toHaveText("não foi possível listar os modelos do pi");
+    await expect(pagina.getByRole("button", { name: "Cadastrar persona" })).toBeDisabled();
+  });
 });

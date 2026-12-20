@@ -237,9 +237,12 @@
   color: var(--perigo);
   border-color: var(--perigo-suave);
 }
+.grupo:has(> .modelos-grade) {
+  container: modelos / inline-size;
+}
 .modelos-grade {
   display: grid;
-  grid-template-columns: 150px minmax(0, 360px) minmax(0, 176px);
+  grid-template-columns: 150px minmax(11rem, 1.4fr) 11rem minmax(11rem, 1fr) minmax(11rem, 1.4fr);
   gap: var(--s-1) var(--s-3);
   align-items: center;
   font-size: var(--fs-sm);
@@ -254,9 +257,9 @@
 .modelos-grade select.padrao {
   color: var(--mudo);
 }
-@container pagina (max-width: 652px) {
+@container modelos (width < calc(198px + 44rem)) {
   .modelos-grade {
-    grid-template-columns: minmax(0, 1fr) 176px;
+    grid-template-columns: minmax(0, 1fr) 11rem;
     grid-auto-flow: row dense;
   }
   .modelos-grade > .celula {
@@ -267,7 +270,11 @@
     grid-column: 2;
     margin-bottom: 0;
   }
-  .modelos-cab:nth-child(2) {
+  .modelos-grade > .celula-modelo {
+    margin-bottom: var(--s-3);
+  }
+  .modelos-cab:nth-child(2),
+  .modelos-cab:nth-child(n + 4) {
     display: none;
   }
 }

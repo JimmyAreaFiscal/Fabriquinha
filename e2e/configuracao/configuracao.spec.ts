@@ -1,4 +1,4 @@
-import type { TestInfo } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -8,7 +8,48 @@ import { salvarConfiguracaoDoAmbiente } from "../../src/shared/armazenamento/con
 import { ConfiguracaoDoAmbiente } from "../../src/shared/nucleo/configuracao_do_ambiente.ts";
 import { expect, fotografar, projeto, test } from "../apoio.ts";
 
+const TABELA_DE_MODELOS = [
+  "provider  model  context  max-out  thinking  images",
+  "claude-bridge  claude-opus-5-5  200K  64K  yes  yes",
+  "claude-bridge  claude-sonnet-5-5  200K  64K  yes  yes",
+  "github-copilot  gpt-5  200K  64K  yes  yes",
+]
+  .join("\n")
+  .concat("\n");
+
+test.use({ roteiroDoPi: [{ marcas: true, listaDeModelos: { tabela: TABELA_DE_MODELOS } }] });
+
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, stdio: "pipe" });
+
+async function selectsDaGradeComTextoCortado(pagina: Page): Promise<string[]> {
+  return pagina.evaluate(() => {
+    const canvas = document.createElement("canvas").getContext("2d");
+    if (!canvas) throw new Error("canvas indisponível");
+    return [...document.querySelectorAll<HTMLSelectElement>(".modelos-grade select")].flatMap((select) => {
+      const estilo = getComputedStyle(select);
+      canvas.font = estilo.font;
+      const larguraUtil = select.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+      const textoEscolhido = select.selectedOptions[0]?.textContent ?? "";
+      return canvas.measureText(textoEscolhido).width > larguraUtil
+        ? [`${select.getAttribute("aria-label") ?? ""}: "${textoEscolhido}" em ${String(larguraUtil)}px`]
+        : [];
+    });
+  });
+}
+
+async function gradeDeAlocacaoEstourada(pagina: Page): Promise<boolean> {
+  return pagina.evaluate(() => {
+    const grade = document.querySelector<HTMLElement>(".modelos-grade");
+    const cartao = grade?.closest<HTMLElement>(".grupo");
+    if (!grade || !cartao) throw new Error("grade de alocação fora de um cartão");
+    const limiteDoCartao = cartao.getBoundingClientRect().right;
+    const estourouGrade = grade.scrollWidth > grade.clientWidth;
+    const selectFora = [...grade.querySelectorAll("select")].some(
+      (select) => select.getBoundingClientRect().right > limiteDoCartao,
+    );
+    return estourouGrade || selectFora;
+  });
+}
 
 /** Clone com `origin` de cara GitHub; um `insteadOf` local desvia o acesso para um bare no disco, com `main`. */
 function clone(raiz: string): string {
@@ -47,7 +88,7 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     "Ambiente",
     "Instalação",
     "Preparação",
-    /^Persona e effort por etapa/,
+    /^Persona, effort e modelo por etapa/,
   ]);
   await expect(formulario).not.toContainText(/Testes|SonarQube|Fitness/);
   await pagina.getByLabel("Nome", { exact: true }).fill("Loja X");
@@ -98,6 +139,8 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
     arquivos_de_dependencias: JSON.stringify(["requirements.txt", "package.json"]),
     persona_auditor_automatico: 1,
     effort_auditor_automatico: null,
+    modelo_provedor_auditor_automatico: null,
+    modelo_nome_auditor_automatico: null,
   });
   expect(banco.prepare("SELECT * FROM comando_preparacao_projeto").all()).toEqual([]);
   expect({ ...banco.prepare("SELECT * FROM comando_instalacao_projeto").get() }).toEqual({
@@ -107,7 +150,14 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   });
   expect({
     ...banco.prepare("SELECT * FROM configuracao_etapa_projeto WHERE etapa = 'planejar'").get(),
-  }).toEqual({ projeto: "loja", etapa: "planejar", persona_id: 2, effort: "high" });
+  }).toEqual({
+    projeto: "loja",
+    etapa: "planejar",
+    persona_id: 2,
+    effort: "high",
+    modelo_provedor: null,
+    modelo_nome: null,
+  });
   banco.close();
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
@@ -170,7 +220,7 @@ const PERSONAS_PADRAO = [
   "Fátima",
 ];
 
-test("aloca a persona e o effort de cada etapa com agente e do Auditor automático, salva e vê o mesmo, sem modelo (CA-9, CA-10)", async ({
+test("aloca a persona, o effort e o modelo de cada etapa com agente e do Auditor automático, salva e vê o mesmo (CA-8, CA-9)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -183,10 +233,23 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   git(repo, "config", `url.${join(fabriquinha.raiz, "origin.git")}.insteadOf`, "https://github.com/dono/loja.git");
 
   await pagina.goto(`${fabriquinha.base}/config?projeto=loja`);
-  const grupo = pagina.locator(".grupo", { has: pagina.getByRole("heading", { name: /^Persona e effort por etapa/ }) });
+  const grupo = pagina.locator(".grupo", {
+    has: pagina.getByRole("heading", { name: /^Persona, effort e modelo por etapa/ }),
+  });
   await expect(grupo.locator("label")).toHaveText(ETAPAS_COM_AGENTE);
   await expect(grupo.locator("label", { hasText: /Entender e desenhar|Encerrar demanda/ })).toHaveCount(0);
-  await expect(grupo.getByLabel(/^Modelo de /)).toHaveCount(0);
+  await expect(grupo.getByLabel(/^Provedor de /)).toHaveCount(ETAPAS_COM_AGENTE.length);
+  await expect(grupo.getByLabel(/^Modelo de /)).toHaveCount(ETAPAS_COM_AGENTE.length);
+  const provedorImplementar = pagina.getByLabel("Provedor de Implementar");
+  const modeloImplementar = pagina.getByLabel("Modelo de Implementar");
+  await expect(provedorImplementar.locator("option")).toHaveText([
+    "modelo da persona",
+    "claude-bridge",
+    "github-copilot",
+  ]);
+  await expect(provedorImplementar).toHaveValue("");
+  await expect(modeloImplementar).toBeDisabled();
+  await expect(pagina.getByLabel("Provedor de Auditor automático")).toHaveValue("");
   const personaImplementar = pagina.getByLabel("Persona de Implementar");
   await expect(personaImplementar.locator("option")).toHaveText(PERSONAS_PADRAO);
   await expect(personaImplementar).toHaveValue("4");
@@ -209,16 +272,36 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   ]);
   await personaImplementar.selectOption({ label: "Revisão" });
   await effortImplementar.selectOption("low");
+  await provedorImplementar.selectOption("claude-bridge");
+  await expect(modeloImplementar.locator("option")).toHaveText([
+    "Escolha o modelo",
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+  ]);
+  await modeloImplementar.selectOption("claude-opus-5-5");
   await expect(effortImplementar).not.toHaveClass("padrao");
   await pagina.getByLabel("Persona de Auditor automático").selectOption({ label: "Encerramento" });
   await expect(pagina.locator("form[data-projeto] .rodape-form")).toContainText(
     "Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.",
   );
-  for (const largura of [1440, 375]) {
+  for (const largura of [1920, 1440, 1024, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
+    expect(await gradeDeAlocacaoEstourada(pagina)).toBe(false);
     await fotografar(pagina, info, `configuracao-etapas-${String(largura)}`);
   }
+  await pagina.evaluate(() => {
+    document.documentElement.style.fontSize = "18px";
+  });
+  for (const largura of [1920, 1440, 1024, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
+    expect(await gradeDeAlocacaoEstourada(pagina)).toBe(false);
+  }
+  await pagina.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
   await Promise.all([
@@ -228,6 +311,9 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   await pagina.reload();
   await expect(pagina.getByLabel("Persona de Implementar")).toHaveValue("2");
   await expect(pagina.getByLabel("Effort de Implementar")).toHaveValue("low");
+  await expect(pagina.getByLabel("Provedor de Implementar")).toHaveValue("claude-bridge");
+  await expect(pagina.getByLabel("Modelo de Implementar")).toHaveValue("claude-opus-5-5");
+  await expect(pagina.getByLabel("Provedor de Planejar")).toHaveValue("");
   await expect(pagina.getByLabel("Persona de Planejar")).toHaveValue("5");
   await expect(pagina.getByLabel("Effort de Revisar rodada")).toHaveValue("high");
   await expect(pagina.getByLabel("Effort de Planejar")).toHaveClass("padrao");
@@ -235,17 +321,25 @@ test("aloca a persona e o effort de cada etapa com agente e do Auditor automáti
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   expect(
     banco
-      .prepare("SELECT etapa, persona_id, effort FROM configuracao_etapa_projeto WHERE projeto = 'loja' ORDER BY etapa")
+      .prepare(
+        "SELECT etapa, persona_id, effort, modelo_provedor, modelo_nome FROM configuracao_etapa_projeto WHERE projeto = 'loja' ORDER BY etapa",
+      )
       .all()
       .map((l) => ({ ...l })),
   ).toEqual([
-    { etapa: "ajustar_resultado", persona_id: 4, effort: null },
-    { etapa: "encerrar_rodada", persona_id: 8, effort: null },
-    { etapa: "implementar", persona_id: 2, effort: "low" },
-    { etapa: "planejar", persona_id: 5, effort: null },
-    { etapa: "resolver_conflito", persona_id: 4, effort: null },
-    { etapa: "revisar_demanda", persona_id: 7, effort: null },
-    { etapa: "revisar_rodada", persona_id: 6, effort: "high" },
+    { etapa: "ajustar_resultado", persona_id: 4, effort: null, modelo_provedor: null, modelo_nome: null },
+    { etapa: "encerrar_rodada", persona_id: 8, effort: null, modelo_provedor: null, modelo_nome: null },
+    {
+      etapa: "implementar",
+      persona_id: 2,
+      effort: "low",
+      modelo_provedor: "claude-bridge",
+      modelo_nome: "claude-opus-5-5",
+    },
+    { etapa: "planejar", persona_id: 5, effort: null, modelo_provedor: null, modelo_nome: null },
+    { etapa: "resolver_conflito", persona_id: 4, effort: null, modelo_provedor: null, modelo_nome: null },
+    { etapa: "revisar_demanda", persona_id: 7, effort: null, modelo_provedor: null, modelo_nome: null },
+    { etapa: "revisar_rodada", persona_id: 6, effort: "high", modelo_provedor: null, modelo_nome: null },
   ]);
   expect({
     ...banco

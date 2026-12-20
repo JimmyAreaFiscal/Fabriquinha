@@ -245,7 +245,7 @@ async function prepararOAgente(
       triarPergunta(
         c.sessoes,
         {
-          modelo: personaDoAuditor.modelo,
+          modelo: projeto.modelo_auditor_automatico ?? personaDoAuditor.modelo,
           effort: projeto.effort_auditor_automatico ?? personaDoAuditor.effort,
           prompt_base: personaDoAuditor.prompt_base,
           memoria: listarMemoriaDaPersona(c.banco, personaDoAuditor.id),
