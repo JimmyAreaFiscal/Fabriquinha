@@ -337,6 +337,24 @@ test("CA-1 e CA-2: no mesmo projeto o build da segunda espera a execução da pr
   assert.ok(projetosDiferentes.indexOf("B-build:inicio") < projetosDiferentes.indexOf("A-execucao:fim"));
 });
 
+test("CA-1: os comandos registrados mostram o fim da execução da primeira antes do início do build da segunda", async () => {
+  const vez = bancoComAVezDoE2E();
+  const e2eDe = (rotulo: string) =>
+    comE2E(comandoQueRegistraEvento(`${rotulo}-build`, 0), comandoQueRegistraEvento(`${rotulo}-execucao`, 500));
+  const comandosDe = (v: Awaited<ReturnType<typeof verificarE2EComAVez>>) =>
+    (v.dados as { comandos: Record<string, unknown>[] }).comandos.map((c) => ComandoRodado.parse(c));
+
+  writeFileSync(registroDeEventos, "");
+  const primeira = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
+  await esperarEvento("A-execucao:inicio");
+  const segunda = verificarE2EComAVez(vez, "loja", "I-2.T1", e2eDe("B"));
+  const [verificacaoDaPrimeira, verificacaoDaSegunda] = await Promise.all([primeira, segunda]);
+  const fimDaExecucaoDaPrimeira = comandosDe(verificacaoDaPrimeira).at(-1)?.fim ?? "";
+  const inicioDoBuildDaSegunda = comandosDe(verificacaoDaSegunda)[1]?.inicio ?? "";
+  assert.ok(fimDaExecucaoDaPrimeira);
+  assert.ok(fimDaExecucaoDaPrimeira <= inicioDoBuildDaSegunda);
+});
+
 test("CA-4: a espera pela vez não conta no limite de tempo dos comandos nem gera falha", async () => {
   const vez = bancoComAVezDoE2E();
   const dono = { ocupante: "I-9.T1", origem: "agente" } as const;

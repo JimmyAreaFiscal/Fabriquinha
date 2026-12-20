@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
 import {
   CATALOGO_DE_ETAPAS,
   type CausaDeInfraestrutura,
@@ -49,6 +50,9 @@ interface Resultado {
   codigo: number | null;
   estourou: boolean;
   duracaoMs: number;
+  /** Instantes ISO em que o comando começou e terminou. */
+  inicio?: string;
+  fim?: string;
   /** Stdout e stderr intercalados, com no máximo `ULTIMOS_BYTES_DO_LOG` bytes (os do fim). */
   log: string;
 }
@@ -157,6 +161,7 @@ export async function comAmbienteSemCredenciais<T>(
   try {
     const env = ambienteSemCredenciais(process.env, vazio);
     return await corpo(async (comando, cwd) => {
+      const inicio = relogioDoSistema.agora();
       const r = await ambiente.executar({
         programa: comando,
         argumentos: [],
@@ -166,7 +171,8 @@ export async function comAmbienteSemCredenciais<T>(
         ultimosBytes: ULTIMOS_BYTES_DO_LOG,
         noShell: true,
       });
-      return { codigo: r.codigo, estourou: r.limiteEstourado, duracaoMs: r.duracaoMs, log: r.saida };
+      const fim = relogioDoSistema.agora();
+      return { codigo: r.codigo, estourou: r.limiteEstourado, duracaoMs: r.duracaoMs, inicio, fim, log: r.saida };
     });
   } finally {
     rmSync(vazio, { recursive: true, force: true });
@@ -179,5 +185,7 @@ export const linhaDoComando = (comando: string, r: Resultado, log: string) => ({
   codigoSaida: r.codigo,
   estourou: r.estourou,
   duracaoMs: r.duracaoMs,
+  inicio: r.inicio,
+  fim: r.fim,
   log,
 });
