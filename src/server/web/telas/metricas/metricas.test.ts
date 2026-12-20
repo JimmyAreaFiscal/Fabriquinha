@@ -145,6 +145,13 @@ function mes(
     demandas: { registradas: n + 1, concluidas: n },
     tickets: { criados: n + 2, concluidos: n },
     prs: { abertos: n + 1, mergeados: n },
+    problemas_pos_encerramento: {
+      problemas: 0,
+      demandas: 0,
+      demandasEncerradas: 0,
+      taxa: null,
+      causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+    },
     ...outros,
   };
 }

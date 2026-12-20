@@ -116,6 +116,13 @@ export const MetricasDoMes = z.object({
   demandas: z.object({ registradas: Contagem, concluidas: Contagem }),
   tickets: z.object({ criados: Contagem, concluidos: Contagem }),
   prs: z.object({ abertos: Contagem, mergeados: Contagem }),
+  problemas_pos_encerramento: z.object({
+    problemas: Contagem,
+    demandas: Contagem,
+    demandasEncerradas: Contagem,
+    taxa: Numero.min(0).max(100).nullable(),
+    causas: z.object({ check_final: Contagem, integracao: Contagem, limpeza: Contagem, manual: Contagem }),
+  }),
 });
 
 export type MetricasDoMes = z.infer<typeof MetricasDoMes>;

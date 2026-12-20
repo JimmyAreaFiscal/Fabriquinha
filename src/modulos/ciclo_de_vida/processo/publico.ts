@@ -131,6 +131,7 @@ export {
   resumosDasDemandas,
   situacaoDasDemandas,
 } from "./armazenamento/agregado_da_demanda.ts";
+export { problemasEmLote } from "./armazenamento/problemas_da_demanda.ts";
 export {
   ligarLeituraDosPedidosRecebidos,
   type PedidoRecebido,

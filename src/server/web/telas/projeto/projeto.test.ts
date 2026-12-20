@@ -51,6 +51,13 @@ const MES: MetricasDoMes = {
   demandas: { registradas: 2, concluidas: 1 },
   tickets: { criados: 4, concluidos: 3 },
   prs: { abertos: 14, mergeados: 13 },
+  problemas_pos_encerramento: {
+    problemas: 0,
+    demandas: 0,
+    demandasEncerradas: 0,
+    taxa: null,
+    causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+  },
   etapas: [],
 };
 
