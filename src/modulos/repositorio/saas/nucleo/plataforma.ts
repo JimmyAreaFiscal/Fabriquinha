@@ -9,9 +9,19 @@ export interface PRNaPlataforma {
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
 
+export interface ComentarioAberto {
+  id: string;
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+  url: string;
+}
+
 export interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
+  comentariosAbertos: ComentarioAberto[];
 }
 
 interface LeituraNaPlataforma {

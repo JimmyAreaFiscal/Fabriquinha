@@ -402,7 +402,10 @@ const URL_DO_JOB_WINDOWS = "https://github.com/org/loja/actions/runs/49078478683
 const URL_DO_CHECK_SEM_LOG = "https://ci.exemplo.com/ci/lint";
 const doJob = (job: string, passo: string, ...linhas: string[]) =>
   linhas.map((linha) => `${job}\t${passo}\t2026-12-13T10:00:00.0000000Z ${linha}`).join("\n");
-const abrirPRFinalComChecks = (checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"]) => {
+const abrirPRFinalComChecks = (
+  checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"],
+  comentarios?: Parameters<typeof hospedagem.abrirPr>[0]["comentarios"],
+) => {
   hospedagem.abrirPr({
     head: BRANCH_DEMANDA,
     base: "develop",
@@ -410,6 +413,7 @@ const abrirPRFinalComChecks = (checks: Parameters<typeof hospedagem.abrirPr>[0][
     corpo: "<!-- fabriquinha I-206 -->",
     estado: "aberto",
     checks,
+    comentarios,
   });
 };
 const problemaAutomatico = (numero: number) => ({
@@ -603,6 +607,117 @@ test("CA-5: o problema do Auditor entre as reaberturas zera a conta, e o check f
   assert.equal(ag.demanda.estado, "revisar_demanda");
   assert.equal(ag.problemas.length, 4);
 });
+
+const COMENTARIO_ABERTO = { autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 };
+
+test("CA-1: no Azure DevOps, a thread ativa devolve a demanda a revisar_demanda com o autor, o texto, o local e o link", async () => {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
+  abrirPRFinalComChecks(undefined, [{ ...COMENTARIO_ABERTO, autor: "SonarCloud" }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  const revisao = ag.tickets.find((t) => t.etapa === "revisar_demanda");
+  assert.equal(
+    revisao?.descricao,
+    `Comentários abertos no PR ${URL_PR_AZURE}:\n\n- SonarCloud em src/app.py:12 (${URL_PR_AZURE}?discussionId=1)\n  > troque isto`,
+  );
+  assert.deepEqual(
+    ag.problemas.map((p) => [p.passo, p.descricao]),
+    [["check_final", revisao.descricao]],
+  );
+  assert.equal(ag.encerramento?.falha, undefined);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
+  assert.deepEqual(merges(), []);
+});
+
+test("CA-2: no GitHub, a review thread não resolvida devolve a demanda a revisar_demanda com o autor, o texto, o local e o link", async () => {
+  const c = await cenario();
+  abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(
+    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
+    `Comentários abertos no PR ${URL_PR}:\n\n- ana em src/app.py:12 (${URL_PR}#discussion_r1)\n  > troque isto`,
+  );
+  assert.equal(ag.problemas.length, 1);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
+});
+
+test("CA-5: check falho e comentário aberto juntos abrem um único problema com os dois, dentro de 1000 palavras", async () => {
+  const c = await cenario();
+  const textoLongo = Array.from({ length: 3000 }, (_, i) => `palavra${String(i)}`).join(" ");
+  abrirPRFinalComChecks(
+    [{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }],
+    [COMENTARIO_ABERTO, { ...COMENTARIO_ABERTO, autor: "bia", texto: textoLongo }],
+  );
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(ag.problemas.length, 1);
+  const descricao = String(ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao);
+  assert.ok(descricao.startsWith(`Checks que falharam no PR ${URL_PR}:`));
+  assert.ok(descricao.includes(`- ci/lint (${URL_DO_CHECK_SEM_LOG})`));
+  assert.ok(descricao.includes(`Comentários abertos no PR ${URL_PR}:`));
+  assert.ok(descricao.includes("- ana em src/app.py:12"));
+  assert.ok(descricao.includes("- bia em src/app.py:12"));
+  assert.ok(palavras(descricao) <= 1000);
+});
+
+test("CA-6: na 3ª devolução seguida por comentário aberto o ticket falha com o limite e o comentário, sem voltar à revisão", async () => {
+  const c = await cenario({ problemas: [problemaAutomatico(1), problemaAutomatico(2)] });
+  abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
+  assert.equal(
+    ag.encerramento.falha.motivo,
+    `limite de 2 reaberturas automáticas atingido: comentário aberto de ana em src/app.py:12: troque isto (${URL_PR}#discussion_r1)`,
+  );
+  assert.equal(ag.problemas.length, 2);
+  assert.equal(
+    ag.tickets.some((t) => t.etapa === "revisar_demanda"),
+    false,
+  );
+});
+
+test("CA-6: o limite com check falho e comentário aberto cita os dois no motivo", async () => {
+  const c = await cenario({ problemas: [problemaAutomatico(1), problemaAutomatico(2)] });
+  abrirPRFinalComChecks([{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }], [COMENTARIO_ABERTO]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(
+    ag.encerramento?.falha?.motivo,
+    `limite de 2 reaberturas automáticas atingido: check final falho no PR ${URL_PR}: ci/lint ${URL_DO_CHECK_SEM_LOG}; comentário aberto de ana em src/app.py:12: troque isto (${URL_PR}#discussion_r1)`,
+  );
+});
+
+for (const [hospedagemDoProjeto, comando] of [
+  ["github", "api graphql"],
+  ["azure-devops", "devops invoke pullRequestThreads"],
+] as const) {
+  test(`CA-7: ${hospedagemDoProjeto} que recusa a leitura das threads falha o ticket com o erro dela, sem merge humano`, async () => {
+    const c = await cenario({ hospedagemDoProjeto });
+    abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
+    hospedagem.falhar(comando, "Please run 'az login'");
+
+    const ag = await conduzir(c.banco);
+
+    assert.equal(c.ticket()?.estado, "falhou");
+    assert.equal(ag.demanda.estado, "encerrar_demanda");
+    assert.equal(ag.encerramento?.falha?.etapa, "check_final");
+    assert.match(ag.encerramento.falha.motivo, /Please run 'az login'/);
+    assert.equal(ag.encerramento.aguardando_merge_humano, undefined);
+    assert.equal(ag.problemas.length, 0);
+  });
+}
 
 test("CA-4: PR que a plataforma não decide no limite falha o ticket em check_final", async () => {
   const c = await cenario();

@@ -25,6 +25,17 @@ interface PRNaPlataforma {
 export interface ProblemasDoPR {
   conflito: boolean;
   checksFalhos: ChecksFalhos;
+  comentariosAbertos: readonly ComentarioAberto[];
+}
+
+/** Um comentário que o revisor deixou aberto no PR, com o arquivo e a linha quando é de uma linha do código. */
+interface ComentarioAberto {
+  id: string;
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+  url: string;
 }
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
@@ -33,6 +44,7 @@ type ChecksFalhos = readonly { nome: string; url?: string }[];
 interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
+  comentariosAbertos: ComentarioAberto[];
 }
 
 /** O estado do PR lido na plataforma (F5 §5.2). */
@@ -228,8 +240,8 @@ export async function verificarPR(
 ): Promise<ProblemasDoPR> {
   const inicio = Date.now();
   for (;;) {
-    const { conflito, checks } = await plataforma.situacao(projeto.raiz_git, id);
-    if (conflito === "sim") return { conflito: true, checksFalhos: [] };
+    const { conflito, checks, comentariosAbertos } = await plataforma.situacao(projeto.raiz_git, id);
+    if (conflito === "sim") return { conflito: true, checksFalhos: [], comentariosAbertos: [] };
     const andamento = checks.filter((c) => c.estado === "andamento").map((c) => c.nome);
     const decidido =
       conflito === "nao" && andamento.length === 0 && (checks.length > 0 || Date.now() - inicio >= carenciaMs);
@@ -237,7 +249,7 @@ export async function verificarPR(
       const checksFalhos = checks
         .filter((c) => c.estado === "falho")
         .map(({ nome, url }) => ({ nome, ...comUrl(url) }));
-      return { conflito: false, checksFalhos };
+      return { conflito: false, checksFalhos, comentariosAbertos };
     }
     const espera =
       andamento.length > 0 && conflito === "nao"

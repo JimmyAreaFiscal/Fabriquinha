@@ -53,6 +53,7 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
       "pr view",
       "pr merge",
       "pr view",
+      "api graphql",
       "run view",
     ],
   );
