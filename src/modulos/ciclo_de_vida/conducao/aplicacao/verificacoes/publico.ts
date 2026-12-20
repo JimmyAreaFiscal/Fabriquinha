@@ -10,7 +10,7 @@ export {
   baixarLogDoCheckFalho,
   type CheckFalho,
   descricaoDoCheckFalho,
-  LIMITE_DE_PALAVRAS_DA_DESCRICAO,
+  descricaoDosChecksFalhos,
 } from "./descricao_do_check_falho.ts";
 export { ConferenciaDoPR } from "../../infra/verificacoes/conferencia_do_pr.ts";
 export { HooksDoCommit } from "../../infra/verificacoes/hooks_do_commit.ts";

@@ -44,6 +44,7 @@ import {
 import { base, type Cenario, ciclo, criarCenario, demanda, git } from "../apoio.ts";
 import type { PRFalso } from "../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { ghFalso } from "../falsos.ts";
+import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 const gh = ghFalso(base);
@@ -250,7 +251,7 @@ test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflit
   assert.equal(ultimo(falho, idFalho, "encerrar_demanda")?.estado, "cancelado");
   const revisao = ultimo(falho, idFalho, "revisar_demanda");
   assert.equal(revisao?.estado, "aberto");
-  assert.match(revisao.descricao ?? "", /^O check ci falhou no PR .*\/pull\/\d+ \(.+\)\.$/);
+  assert.match(revisao.descricao ?? "", /^Checks que falharam no PR .*\/pull\/\d+:\n\n- ci \(.+\)$/);
   assert.deepEqual(
     bloqueada.problemas.map((p) => [p.origem, p.passo, p.ticket_id]),
     [["fabriquinha", "check_final", revisao.ticket_id]],
@@ -302,6 +303,39 @@ test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, i
   assert.equal(mergesNaBase(c).length, 1);
   assert.equal(mergesPedidos(), pedidos, "a hospedagem não recebeu outro pedido de merge");
   assert.equal(tickets(c, id, "encerrar_demanda").length, 1);
+});
+
+test("I-434 CA-10: o PR final integrado depois do registro do problema e antes do encerramento seguinte não conclui nem apaga a correção", async (t) => {
+  const c = criarCenario(t);
+  const id = await demandaEmEncerramento(c);
+  await ciclo(c, deps());
+  const prFinal = gh.prs().length;
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+
+  await cicloDeVidaDeTeste(c.banco).registrarProblema(id, "o login quebrou", AUDITOR);
+  assert.equal(demanda(c, id).demanda.estado, "revisar_demanda");
+  await integrarComoHumano(c, prFinal);
+
+  await revisaoIntegral(c, id, { motivo: "o login quebrou" });
+  pi.roteirizar([{ agente }]);
+  await ciclo(c, deps());
+  await revisar(c, id, { resultado: "aprovado" }, 2);
+  await encerrar(c, id, 2);
+  await aprovarRodada(c, id, 2);
+  await revisaoIntegral(c, id, "aprovada");
+  assert.equal(demanda(c, id).demanda.estado, "encerrar_demanda");
+  const correcao = git(c.repo, "rev-parse", pontaDe(c, id));
+
+  await ciclo(c, deps());
+  await ciclo(c, deps());
+  const ag = demanda(c, id);
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "falhou");
+  assert.equal(ag.encerramento?.integracao, undefined);
+  assert.equal(git(c.bare, "rev-parse", pontaDe(c, id)), correcao, "a referência da correção fica no remoto");
+  assert.equal(git(c.repo, "rev-parse", pontaDe(c, id)), correcao, "e no clone");
+  assert.equal(git(c.bare, "branch", "--list", "main", "--contains", correcao), "", "a base não tem a correção");
+  assert.ok(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, id)));
 });
 
 test("CA-SDLC-17: limpeza que falha mantém a demanda não concluída e a reabertura repete só a limpeza", async (t) => {

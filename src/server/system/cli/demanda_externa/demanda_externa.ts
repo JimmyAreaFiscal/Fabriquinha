@@ -207,8 +207,8 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
       const arquivo = entrada.opcoes.descricao as string | undefined;
       if (arquivo === undefined) throw new ErroDeUso("falta --descricao");
       const descricao = await ler(arquivo, deps.stdin);
-      return deps.comBanco((_banco, gestaoDeDemandas, cicloDeVida) => {
-        const problema = cicloDeVida.registrarProblema(id, descricao, autor);
+      return deps.comBanco(async (_banco, gestaoDeDemandas, cicloDeVida) => {
+        const problema = await cicloDeVida.registrarProblema(id, descricao, autor);
         return { ...visao(cicloDeVida, gestaoDeDemandas, id), problema };
       });
     },

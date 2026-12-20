@@ -9,6 +9,7 @@ import {
   arquivoDoLogDoCheck,
   baixarLogDoCheckFalho,
   descricaoDoCheckFalho,
+  descricaoDosChecksFalhos,
   LIMITE_DE_PALAVRAS_DA_DESCRICAO,
 } from "./descricao_do_check_falho.ts";
 
@@ -37,17 +38,11 @@ test("CA-1: com o log, a descrição traz o link e as linhas de falha dentro de 
 
 test("as falhas além do limite ficam de fora, com o aviso de quantas", () => {
   const erros = Array.from({ length: 500 }, (_, i) => erroDoTsc(i));
-  const padrao = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"));
-  assert.ok(palavras(padrao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
-  const menor = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"), 150);
-  assert.ok(palavras(menor) <= 150);
-  const omitidas = Number(/\((\d+) linhas de falha omitidas: veja o log completo\)/.exec(menor)?.[1]);
-  const mantidas = menor.split("\n").filter((linha) => linha.startsWith("src/m")).length;
+  const descricao = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"));
+  assert.ok(palavras(descricao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
+  const omitidas = Number(/\((\d+) linhas de falha omitidas: veja o log completo\)/.exec(descricao)?.[1]);
+  const mantidas = descricao.split("\n").filter((linha) => linha.startsWith("src/m")).length;
   assert.ok(mantidas > 0 && mantidas + omitidas === 500);
-  assert.ok(
-    menor.split("\n").filter((linha) => linha.startsWith("src/m")).length <
-      padrao.split("\n").filter((linha) => linha.startsWith("src/m")).length,
-  );
 });
 
 test("o nome do arquivo do log troca o que não é palavra, ponto ou hífen", () => {
@@ -70,4 +65,50 @@ test("baixa o log do check e, quando a plataforma falha, anota o motivo e segue 
     readFileSync(log, "utf8"),
     /não baixou o log do check Test \/ windows; o ticket corretivo vai só com o link: Error: gh auth login/,
   );
+});
+
+const checksDaMatriz = (quantidade: number) =>
+  Array.from({ length: quantidade }, (_, i) => ({
+    nome: `matriz (ubuntu-latest, node-${String(i)})`,
+    url: `https://ci/job/${String(i)}`,
+  }));
+const logDaMatriz = (i: number) => Array.from({ length: 60 }, (_, linha) => erroDoTsc(i * 100 + linha)).join("\n");
+
+for (const quantidade of [1, 24, 40, 120]) {
+  test(`${String(quantidade)} checks de matriz com log: todos com nome e link, dentro do limite, com linhas de falha`, () => {
+    const checks = checksDaMatriz(quantidade);
+    const descricao = descricaoDosChecksFalhos(
+      "https://h/pr/7",
+      checks,
+      checks.map((_, i) => logDaMatriz(i)),
+    );
+    assert.ok(palavras(descricao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
+    for (const check of checks) assert.ok(descricao.includes(`- ${check.nome} (${check.url})`));
+    assert.ok(descricao.includes("```\nsrc/m0.ts(1,1): error TS2322"));
+    assert.ok(descricao.includes("Linhas das falhas de matriz (ubuntu-latest, node-0):"));
+  });
+
+  test(`${String(quantidade)} checks de matriz sem log: só o nome e o link de cada um`, () => {
+    const checks = checksDaMatriz(quantidade);
+    const descricao = descricaoDosChecksFalhos("https://h/pr/7", checks, []);
+    assert.ok(palavras(descricao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
+    assert.equal(
+      descricao,
+      `Checks que falharam no PR https://h/pr/7:\n\n${checks.map((c) => `- ${c.nome} (${c.url})`).join("\n")}`,
+    );
+  });
+}
+
+test("o espaço que um log curto deixa vai para os logs seguintes; check sem link e log sem formato conhecido entram sem trecho", () => {
+  const checks = [{ nome: "sem-link" }, { nome: "curto", url: "https://ci/1" }, { nome: "longo", url: "https://ci/2" }];
+  const descricao = descricaoDosChecksFalhos("https://h/pr/7", checks, [
+    "tudo certo por aqui",
+    erroDoTsc(0),
+    logDaMatriz(1) + "\n" + logDaMatriz(2) + "\n" + logDaMatriz(3) + "\n" + logDaMatriz(4),
+  ]);
+  assert.ok(descricao.includes("- sem-link\n"));
+  assert.ok(!descricao.includes("Linhas das falhas de sem-link"));
+  assert.ok(descricao.includes(`Linhas das falhas de curto:\n\n\`\`\`\n${erroDoTsc(0)}\n\`\`\``));
+  assert.ok(palavras(descricao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
+  assert.match(descricao, /\(\d+ linhas de falha omitidas: veja o log completo\)/);
 });

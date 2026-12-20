@@ -11,7 +11,10 @@ import { lerArquivo, lerLinhas } from "../../../../../apoio-testes/banco/acesso_
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
 import { Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { carregarDemanda } from "../../../../modulos/ciclo_de_vida/processo/publico.ts";
 import { comDemanda } from "../../../../modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
+import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
+import { montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { executarFabriquinha } from "../../executar_fabriquinha.ts";
 import { ErroDeUso } from "../comando.ts";
 import { COMANDOS_DEMANDA_EXTERNA } from "./demanda_externa.ts";
@@ -21,6 +24,8 @@ const base = mkdtempSync(join(tmpdir(), "fabriquinha-demanda-externa-"));
 const pasta = mkdtempSync(join(base, "pasta-"));
 const cwd = process.cwd();
 process.chdir(pasta);
+process.env.GH_TOKEN = "token-do-servico";
+const hospedagem = hospedagemFalsa(base);
 after(() => {
   process.chdir(cwd);
   rmSync(base, { recursive: true, force: true });
@@ -44,7 +49,7 @@ const bancoDaRaiz = new Map<string | undefined, DatabaseSync>();
 const novaRaiz = (): NodeJS.ProcessEnv => {
   const { raiz, banco: b } = novoBancoTemporario();
   b.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
-    VALUES ('fabriquinha', '/repo/f', 'main', 'github', 'k')`);
+    VALUES ('fabriquinha', '${pasta}', 'main', 'github', 'k')`);
   bancoDaRaiz.set(raiz, b);
   return { FABRIQUINHA_ROOT: raiz, FABRIQUINHA_FERRAMENTA: "claude", FABRIQUINHA_SESSAO: "S1" };
 };
@@ -470,8 +475,28 @@ test("CA-15: outra sessão não envia", async () => {
 
 async function registradaEmEncerramento(env: NodeJS.ProcessEnv, integrada = false): Promise<string> {
   const id = await registrar(env);
+  hospedagem.zerar();
+  hospedagem.abrirPr({ head: `fabriquinha/${id}`, base: "main", titulo: "final", corpo: "c", estado: "aberto" });
   const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
   assert.ok(banco);
+  montarDemandasDoBanco(banco).configurarSdlc({
+    nome: "fabriquinha",
+    harness: "pi",
+    branch_base: "main",
+    chave_sonarqube: "k",
+    persona_auditor_automatico: 1,
+    raiz_git: pasta,
+    hospedagem: "github",
+    etapas: [],
+    verificacoes: {
+      preparacao: [],
+      instalacao: [],
+      fitness: [],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: "true" }],
+      e2e: [],
+      globs: [],
+    },
+  });
   comDemanda(banco, id, (ag) => ({
     ...ag,
     demanda: { ...ag.demanda, estado: "encerrar_demanda", enviada: true },
@@ -494,7 +519,13 @@ async function registradaEmEncerramento(env: NodeJS.ProcessEnv, integrada = fals
       integracao: integrada ? { sha: "def" } : undefined,
     },
     pull_requests: [
-      { numero: 9, url: "https://pr/9", head: "abc", estado: "aberto", atualizado_em: ag.demanda.estado_alterado_em },
+      {
+        numero: 1,
+        url: "https://pr/1",
+        head: "abc",
+        estado: "aberto",
+        atualizado_em: ag.demanda.estado_alterado_em,
+      },
     ],
   }));
   return id;
@@ -533,6 +564,17 @@ test("CA-9 e CA-10: o problema fora do encerramento ou com o PR final integrado 
   const integrada = await registradaEmEncerramento(env, true);
   falha(await cli(env, ["demanda", "problema", integrada, "--descricao", "-"], "x"), 1, /o PR final já foi integrado/);
   assert.equal(json(await cli(env, ["demanda", "ver", integrada])).estado, "encerrar_demanda");
+});
+
+test("CA-10: o problema com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env);
+  hospedagem.mudar(1, { estado: "mergeado" });
+  const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
+  assert.ok(banco);
+  const antes = carregarDemanda(banco, id);
+  falha(await cli(env, ["demanda", "problema", id, "--descricao", "-"], "x"), 1, /o PR final já foi integrado/);
+  assert.deepEqual(carregarDemanda(banco, id), antes);
 });
 
 test("CA-17: decidir, cancelar e arquivar não existem", async () => {

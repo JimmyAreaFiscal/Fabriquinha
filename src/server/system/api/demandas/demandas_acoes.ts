@@ -60,9 +60,9 @@ function reabertura(pedido: Pedido) {
   return { ticket: pedido.cicloDeVida.reabrir(refDoTicket(pedido), instrucao) };
 }
 
-function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
+async function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
   const { descricao } = RegistroDoProblema.parse(corpo);
-  return { problema: cicloDeVida.registrarProblema(String(params.id), descricao, AUDITOR) };
+  return { problema: await cicloDeVida.registrarProblema(String(params.id), descricao, AUDITOR) };
 }
 
 /**
