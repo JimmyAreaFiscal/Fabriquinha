@@ -89,7 +89,7 @@ export const REGRAS_DO_SERVIDOR: RegrasDoDominio = {
   subdominios: {},
   processoDoHost: {
     pastasLiberadas: [],
-    importamChildProcess: [],
+    importamChildProcess: ["server/system/cli/agente/comandos.ts"],
     chamadoresDiretos: ["server/system/executar_fabriquinha.ts"],
   },
 };

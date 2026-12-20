@@ -22,6 +22,8 @@ import {
   RespostaRevisaoDecidir,
   RespostaTicketCriar,
   RespostaTicketVer,
+  RespostaVezDoE2E,
+  RespostaVezDoE2ELiberada,
 } from "../../api/contrato/agente/agente.ts";
 
 const ESTRESSE = {
@@ -236,6 +238,22 @@ test("evidencia schema devolve o JSON Schema dos dados e a regra dos arquivos; t
   const recusado = await pedir("GET", "/api/agente/evidencias/pr_aberto/schema", { token });
   assert.equal(recusado.status, 409);
   assert.match(ErroDaApiDoAgente.parse(recusado.json).mensagem, /^pr_aberto não é evidência que o agente submete/);
+  banco.close();
+});
+
+test("e2e vez dá a vez a um ticket do projeto por vez, diz quem a ocupa e a passa ao liberar", async () => {
+  const { banco } = cenarioDaApiDoAgente();
+  const pedir = await servirApiDoAgente(banco);
+  const dono = { token: tokenDoTicket(TICKETS.estresse) };
+  const outro = { token: tokenDoTicket(TICKETS.deOutraDemanda) };
+  const pedirAVez = async (quem: { token: string }) =>
+    RespostaVezDoE2E.parse((await pedir("POST", "/api/agente/e2e/vez", quem)).json);
+
+  assert.deepEqual(await pedirAVez(dono), { tem_a_vez: true, ocupante: "I-206.T5" });
+  assert.deepEqual(await pedirAVez(outro), { tem_a_vez: false, ocupante: "I-206.T5" });
+  const liberada = await pedir("POST", "/api/agente/e2e/vez/liberar", dono);
+  assert.deepEqual(RespostaVezDoE2ELiberada.parse(liberada.json), { liberada: true });
+  assert.deepEqual(await pedirAVez(outro), { tem_a_vez: true, ocupante: "I-207.T1" });
   banco.close();
 });
 

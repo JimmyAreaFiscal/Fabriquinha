@@ -1,6 +1,6 @@
 /**
  * As rotas de /api/agente/*: uma por comando do agente (`projeto ver`, `demanda ver`, `ticket ver`, `ticket criar`,
- * `revisao decidir`, `evidencia schema`; o `evidencia add` é de evidencia.ts). Cada rota confere que o endereço pedido é do ticket do token
+ * `revisao decidir`, `evidencia schema`, `e2e rodar`, que usa duas; o `evidencia add` é de evidencia.ts). Cada rota confere que o endereço pedido é do ticket do token
  * antes de chamar o caso de uso de `aplicacao/agente`, que confere de novo; nenhuma regra mora aqui.
  */
 import type { z } from "zod";
@@ -16,6 +16,8 @@ import {
   RespostaRevisaoDecidir,
   RespostaTicketCriar,
   RespostaTicketVer,
+  RespostaVezDoE2E,
+  RespostaVezDoE2ELiberada,
 } from "../../api/contrato/agente/agente.ts";
 import { demandaParaCli } from "../../api/contrato/agente/demanda_para_cli.ts";
 
@@ -120,6 +122,24 @@ export function rotasDoAgente(): RotaDoAgente[] {
       caminho: `${PREFIXO_DA_API_DO_AGENTE}evidencias/:tipo/schema`,
       resposta: RespostaEvidenciaSchema,
       tratar: ({ agente, params, query }) => agente.schemaDaEvidencia(String(params.tipo), ticketDaQuery(query).ticket),
+    },
+    {
+      metodo: "POST",
+      caminho: `${PREFIXO_DA_API_DO_AGENTE}e2e/vez`,
+      resposta: RespostaVezDoE2E,
+      tratar: ({ agente }) => {
+        const { temAVez, ocupante } = agente.pedirVezDoE2E();
+        return { tem_a_vez: temAVez, ocupante };
+      },
+    },
+    {
+      metodo: "POST",
+      caminho: `${PREFIXO_DA_API_DO_AGENTE}e2e/vez/liberar`,
+      resposta: RespostaVezDoE2ELiberada,
+      tratar: ({ agente }) => {
+        agente.liberarVezDoE2E();
+        return { liberada: true };
+      },
     },
   ];
 }

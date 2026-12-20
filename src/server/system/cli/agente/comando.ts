@@ -1,5 +1,7 @@
-// O contrato de um comando do cliente do agente e o apoio que os comandos dividem: o erro de uso, o erro do comando e a
-// leitura do JSON de uma opção. O cliente só fala com a API; a regra é do serviço, que o comando só chama.
+/**
+ * O contrato de um comando do cliente do agente e o apoio que os comandos dividem: o erro de uso, o erro do comando e a
+ * leitura do JSON de uma opção. O cliente só fala com a API; a regra é do serviço, que o comando só chama.
+ */
 import { readFileSync } from "node:fs";
 import { text } from "node:stream/consumers";
 import type { ParseArgsConfig } from "node:util";
@@ -54,7 +56,12 @@ export interface Comando {
   readonly posicionais: readonly string[];
   readonly opcoesDeUso?: string;
   readonly argumentos: ParseArgsConfig;
-  executar(entrada: EntradaDoComando, api: ApiDoAgente, stdin: NodeJS.ReadableStream): Promise<unknown>;
+  executar(
+    entrada: EntradaDoComando,
+    api: ApiDoAgente,
+    stdin: NodeJS.ReadableStream,
+    saida: Pick<DepsDoCliente, "stdout" | "stderr">,
+  ): Promise<unknown>;
 }
 
 /**

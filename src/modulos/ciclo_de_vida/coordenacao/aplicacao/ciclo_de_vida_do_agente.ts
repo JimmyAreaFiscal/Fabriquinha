@@ -5,7 +5,8 @@
 import { z } from "zod";
 import { ErroDeEscopo } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
-import { Endereco } from "../../etapas/publico.ts";
+import { VezDoE2E } from "../../../ambiente/publico.ts";
+import { Endereco, formatarTicketRef } from "../../etapas/publico.ts";
 import { LIMITE } from "../../evidencias/publico.ts";
 import {
   adicionarEvidenciaComAnexosEnviados,
@@ -63,6 +64,9 @@ export interface CicloDeVidaDoAgente {
   aprenderNaMemoria(
     pedido: Parameters<typeof aprenderNaMemoriaDaPersona>[2],
   ): ReturnType<typeof aprenderNaMemoriaDaPersona>;
+  /** Pede a vez do e2e do projeto do ticket, ou renova a que já tem; `ocupante` é o ticket que está com a vez. */
+  pedirVezDoE2E(): { temAVez: boolean; ocupante: string };
+  liberarVezDoE2E(): void;
 }
 
 /** A rodada de outra demanda é recusada aqui; o endereço malformado segue para o caso de uso, que mostra a forma certa. */
@@ -112,6 +116,8 @@ function cicloDeVidaDaConversa(
     submeterEvidencia: recusarForaDoTicket,
     criarTicketCorretivo: recusarForaDoTicket,
     decidirRevisao: recusarForaDoTicket,
+    pedirVezDoE2E: recusarForaDoTicket,
+    liberarVezDoE2E: recusarForaDoTicket,
     ...memoriaDoAgente(modulos, escopo, relogio),
   };
 }
@@ -129,6 +135,11 @@ export function cicloDeVidaDoAgente(
 function cicloDeVidaDoTicket(modulos: ModulosDoCiclo, escopo: EscopoDoAgente, relogio: Relogio): CicloDeVidaDoAgente {
   const { banco } = modulos;
   const processo: ProcessoDoAgente = { id: escopo.ator.trabalho_id };
+  const vezDoE2E = new VezDoE2E(banco, relogio);
+  const quemUsaAVezDoE2E = {
+    ocupante: formatarTicketRef({ demanda_id: escopo.demanda_id, ticket_id: escopo.ticket_id }),
+    origem: "agente",
+  } as const;
   const exigirTicketOpcionalProprio = (ticket: string | undefined) => {
     if (ticket !== undefined) exigirTicketProprio(escopo, ticket);
   };
@@ -168,6 +179,13 @@ function cicloDeVidaDoTicket(modulos: ModulosDoCiclo, escopo: EscopoDoAgente, re
     decidirRevisao(pedido, lerJson) {
       exigirTicketProprio(escopo, pedido.ticket, true);
       return decidirRevisao(modulos, processo, pedido, lerJson);
+    },
+    pedirVezDoE2E() {
+      const { temAVez, ocupante } = vezDoE2E.pedir(escopo.projeto, quemUsaAVezDoE2E);
+      return { temAVez, ocupante: ocupante.ocupante };
+    },
+    liberarVezDoE2E() {
+      vezDoE2E.liberar(escopo.projeto, quemUsaAVezDoE2E);
     },
     ...memoriaDoAgente(modulos, escopo, relogio),
   };

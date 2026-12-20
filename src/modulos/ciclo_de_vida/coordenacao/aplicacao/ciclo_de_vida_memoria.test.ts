@@ -55,6 +55,14 @@ test("o token da conversa com a persona alcança lembrar, refletir e aprender, e
     message: "a conversa com a persona não tem ticket (use só os comandos de memoria: lembrar, refletir e aprender)",
   });
 
+  assert.throws(() => agente.pedirVezDoE2E(), { name: "ErroDeEscopo" });
+  assert.throws(
+    () => {
+      agente.liberarVezDoE2E();
+    },
+    { name: "ErroDeEscopo" },
+  );
+
   banco.prepare("UPDATE processo_do_trabalho SET fim = ? WHERE id = ?").run(INSTANTE_DO_CENARIO, trabalho_id);
   assert.equal(cicloDeVidaDeTeste(banco).doAgente("token-da-conversa"), undefined);
   assert.throws(() => agente.aprenderNaMemoria({ aprendizado: "a", justificativa: "j", texto: "# M" }), {
