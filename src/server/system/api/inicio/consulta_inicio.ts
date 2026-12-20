@@ -12,13 +12,21 @@ import {
   type CatalogoDoCicloDeVida,
   type CicloDeVida,
   Endereco,
+  etapaDoPapel,
+  motivoDaFalhaDoTicket,
   type PrevisaoDosGates,
+  problemasEmLote,
   type ResumoDaDemanda,
   type TicketDemanda,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { ModoTrabalho } from "../../../../modulos/sessoes/publico.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
-import type { CartaoDoBoard, ColunaDoBoard, DadosDoInicio } from "../contrato/inicio.ts";
+import type {
+  CartaoDoBoard,
+  ColunaDoBoard,
+  DadosDoInicio,
+  ProblemaPosEncerramentoDoInicio,
+} from "../contrato/inicio.ts";
 import { sessoesDasDemandas, ticketsComPiAtivo } from "../sessoes/historico_demanda.ts";
 import { lerPedidosDasMetricas } from "../demandas/leituras/pedidos_das_metricas.ts";
 import { metricasDosMeses } from "../metricas/metricas_do_periodo.ts";
@@ -102,6 +110,32 @@ function previsaoDoInicio(
 }
 
 /**
+ * As demandas que voltaram depois do encerramento: a que tem o `encerrar_demanda` falho está travada, com o motivo da
+ * última tentativa; a que tem problema registrado e já saiu do encerramento está reaberta, com o passo do último problema.
+ */
+function problemasPosEncerramentoDoInicio(
+  banco: DatabaseSync,
+  demandas: readonly ResumoDaDemanda[],
+): ProblemaPosEncerramentoDoInicio[] {
+  const etapaDoEncerramento = etapaDoPapel("integra_a_demanda");
+  const ultimoProblemaDa = new Map(
+    problemasEmLote(banco, { demandas: demandas.map((ag) => ag.demanda.id) }).map((p) => [p.demanda_id, p]),
+  );
+  return demandas.flatMap<ProblemaPosEncerramentoDoInicio>(({ demanda, tickets, tentativas }) => {
+    const identificacao = { demanda: demanda.id, projeto: demanda.projeto, titulo: demanda.titulo };
+    const encerramento = tickets.findLast((t) => t.etapa === etapaDoEncerramento);
+    if (encerramento?.estado === "falhou") {
+      const motivo = motivoDaFalhaDoTicket(tentativas, encerramento);
+      return [{ ...identificacao, situacao: "travada_no_encerramento", ...(motivo && { motivo }) }];
+    }
+    const problema = ultimoProblemaDa.get(demanda.id);
+    return problema && demanda.estado !== etapaDoEncerramento
+      ? [{ ...identificacao, situacao: "reaberta", passo: problema.passo }]
+      : [];
+  });
+}
+
+/**
  * O Início, lido num snapshot só; as sessões são só as das demandas em andamento, lidas em lote (calcular o estado de
  * todas as do banco custa segundos), na ordem das demandas e, em cada demanda, da que está assim há mais tempo para a
  * mais recente; o mês corrente e as Pendências saem do instante do `relogio`.
@@ -155,6 +189,7 @@ export function consultarInicio(
           const fazendo = situacaoDa(s.sessao)?.atividade ?? tituloDoTicket.get(s.ticket);
           return { ...s, ...(fazendo !== undefined && { fazendo }) };
         }),
+      problemasPosEncerramento: problemasPosEncerramentoDoInicio(banco, demandas),
       quantidadeEmAndamento: demandas.length,
       board: demandas.flatMap((ag) => {
         const bloqueios = bloqueiosDaDemanda(cicloDeVida.etapas(), predecessorasDe(predecessoras, ag.demanda.id));

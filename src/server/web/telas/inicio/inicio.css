@@ -78,6 +78,18 @@
   grid-area: seta;
   color: var(--mudo);
 }
+.inicio-problemas .secao-titulo .muted {
+  font-size: var(--fs-ui);
+}
+.rodando-linha .problema-ponto {
+  background: var(--perigo);
+  box-shadow: none;
+}
+.problema-situacao {
+  color: var(--perigo);
+  font-weight: var(--w-medio);
+  white-space: nowrap;
+}
 .inicio-agentes .secao-titulo .muted {
   font-size: var(--fs-ui);
 }

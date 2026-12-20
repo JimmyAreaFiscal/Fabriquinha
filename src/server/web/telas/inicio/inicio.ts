@@ -1,5 +1,10 @@
 import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
+import type {
+  CartaoDoBoard,
+  DadosDoInicio,
+  ProblemaPosEncerramentoDoInicio,
+  SessaoRodando,
+} from "../../../system/api/contrato/inicio.ts";
 import type { MetricasDoMes } from "../../../system/api/contrato/metricas.ts";
 import type { PendenciaDoInicio, PrevisaoAteOGate, PrevisaoDoFim } from "../../../system/api/contrato/demanda.ts";
 import type { MotivoDeRecusaEmJson, RecusaDoDespacho } from "../../../system/api/contrato/despacho.ts";
@@ -169,6 +174,36 @@ function linhaDoItemParado({ item, motivo }: RecusaDoDespacho): string {
   </a>`;
 }
 
+const ROTULO_DO_PASSO_DO_PROBLEMA = {
+  check_final: "check final",
+  integracao: "integração",
+  limpeza: "limpeza",
+  manual: "registro manual",
+} as const;
+
+/** Linha de uma demanda que voltou depois do encerramento: reaberta (com o passo do problema) ou travada (com o motivo); abre a página da demanda. */
+function linhaDoProblemaPosEncerramento(problema: ProblemaPosEncerramentoDoInicio): string {
+  const [situacao, detalhe] =
+    problema.situacao === "reaberta"
+      ? ["reaberta", `problema no passo ${ROTULO_DO_PASSO_DO_PROBLEMA[problema.passo]}`]
+      : ["travada no encerramento", problema.motivo];
+  return `<a class="rodando-linha" href="${caminhoDaDemanda(problema.demanda)}">
+    <span class="rodando-ponto problema-ponto" aria-hidden="true"></span>
+    <span class="id">${escapar(problema.demanda)}</span>
+    <span class="rodando-titulo">${escapar(problema.titulo)}${detalhe === undefined ? "" : ` <span class="muted">· ${escapar(detalhe)}</span>`}</span>
+    <span class="rodando-etapa problema-situacao">${situacao}</span>
+  </a>`;
+}
+
+/** O bloco "Problemas pós-encerramento": uma linha por demanda reaberta ou travada; sem nenhuma, o bloco não aparece. */
+function blocoDosProblemasPosEncerramento(problemas: readonly ProblemaPosEncerramentoDoInicio[]): string {
+  if (problemas.length === 0) return "";
+  return `<section class="inicio-problemas" aria-labelledby="titulo-problemas">
+    <div class="secao-titulo"><h2 id="titulo-problemas">Problemas pós-encerramento</h2><span class="muted">${plural(problemas.length, "demanda", "demandas")}</span></div>
+    <div class="problemas-lista">${problemas.map(linhaDoProblemaPosEncerramento).join("")}</div>
+  </section>`;
+}
+
 /** As marcas do cartão, em HTML (cada uma num texto só, que quebra entre as palavras) e sem repetir: em execução, aguarda você e bloqueada por I-x (que não quebra no hífen). */
 function marcasDoCartao(c: CartaoDoBoard, dados: DadosDoInicio, agora: number) {
   const marcas = new Map<string, [classe: string, pill: string]>();
@@ -323,6 +358,7 @@ export function inicio(
     ${resumoDoMes(dadosDoInicio.mes)}
   </header>
   ${pendencias}
+  ${blocoDosProblemasPosEncerramento(dadosDoInicio.problemasPosEncerramento)}
   ${agentesTrabalhando(dadosDoInicio.rodando, recusas)}
   ${blocoDaPrevisao(dadosDoInicio.previsao)}
   ${boardRecolhido(dadosDoInicio, agora, boardAberto)}

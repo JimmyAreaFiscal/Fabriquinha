@@ -38,6 +38,7 @@ const dados = (resto: Partial<DadosDoInicio> = {}): DadosDoInicio => ({
   quantidadeEmAndamento: 0,
   board: [],
   previsao: { calculada_em: "2026-01-01T00:00:00.000Z", demandas: [] },
+  problemasPosEncerramento: [],
   ...resto,
 });
 
@@ -128,6 +129,62 @@ test("sem nada em andamento: o mês numa linha, nada aguarda, nada roda e o boar
   );
   assert.equal(html.match(/coluna-vazia">vazia/g)?.length, 11);
   assert.equal(html.match(/class="coluna coluna-gate"/g)?.length, 3);
+});
+
+test("problemas pós-encerramento: a reaberta com o passo, a travada com o motivo escapado e com o link da demanda (CA-6, CA-7)", () => {
+  const identificacao = { projeto: "loja", titulo: "Busca <rápida>" };
+  const html = inicio(
+    dados({
+      problemasPosEncerramento: [
+        { ...identificacao, demanda: "I-206", situacao: "reaberta", passo: "check_final" },
+        { ...identificacao, demanda: "I-207", situacao: "travada_no_encerramento", motivo: "merge <falhou>" },
+        { ...identificacao, demanda: "I-208", situacao: "travada_no_encerramento" },
+      ],
+    }),
+    agora,
+    [],
+  );
+  const bloco = html.split('<section class="inicio-problemas"')[1]?.split("</section>")[0] ?? "";
+  assert.match(
+    bloco,
+    /<h2 id="titulo-problemas">Problemas pós-encerramento<\/h2><span class="muted">3 demandas<\/span>/,
+  );
+  const [reaberta, travada, semMotivo] = bloco.split('<a class="rodando-linha"').slice(1);
+  assert.match(
+    reaberta ?? "",
+    /href="\/demandas\/I-206"[\s\S]*Busca &#60;rápida&#62; <span class="muted">· problema no passo check final<\/span>[\s\S]*>reaberta</,
+  );
+  assert.match(
+    travada ?? "",
+    /href="\/demandas\/I-207"[\s\S]*· merge &#60;falhou&#62;<\/span>[\s\S]*>travada no encerramento</,
+  );
+  assert.doesNotMatch(semMotivo ?? "", /class="muted"/);
+  assert.match(semMotivo ?? "", />travada no encerramento</);
+});
+
+test("problemas pós-encerramento: o rótulo de cada passo do problema", () => {
+  const html = inicio(
+    dados({
+      problemasPosEncerramento: (["check_final", "integracao", "limpeza", "manual"] as const).map((passo, i) => ({
+        demanda: `I-${String(i + 1)}`,
+        projeto: "loja",
+        titulo: "t",
+        situacao: "reaberta",
+        passo,
+      })),
+    }),
+    agora,
+    [],
+  );
+  assert.deepEqual(
+    [...html.matchAll(/problema no passo ([^<]+)</g)].map((m) => m[1]),
+    ["check final", "integração", "limpeza", "registro manual"],
+  );
+});
+
+test("problemas pós-encerramento: sem demanda reaberta nem travada, o bloco não aparece (CA-8)", () => {
+  const html = inicio(dados(), agora, []);
+  assert.doesNotMatch(html, /inicio-problemas|Problemas pós-encerramento/);
 });
 
 test("o board fica aberto quando o redesenho pede, e o mês diz uma demanda concluída no singular", () => {

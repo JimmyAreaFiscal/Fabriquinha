@@ -6,6 +6,8 @@
  */
 import type { Locator, Page } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
+import { gravarAgregadoPronto, montarAgregadoDemanda } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { Endereco } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { fotografar, projeto, expect, test } from "../apoio.ts";
 import {
@@ -168,6 +170,7 @@ test("sem nada em andamento, o Início diz que nada aguarda nem roda e mostra as
   await expect(pagina.getByText("Nada aguarda você agora.")).toBeVisible();
   await expect(pagina.getByRole("region", { name: "Itens que esperam você" })).toHaveCount(0);
   await expect(pagina.getByText("Nenhuma sessão rodando.")).toBeVisible();
+  await expect(pagina.getByRole("region", { name: "Problemas pós-encerramento" })).toHaveCount(0);
   await expect(pagina.getByRole("region", { name: "Board" })).toContainText("0 demandas em andamento");
   await abrirOBoard(pagina);
   await expect(pagina.locator(".coluna-vazia")).toHaveCount(11);
@@ -414,4 +417,84 @@ test("CA-11: com todas as demandas paradas num gate ou concluídas, o Início di
   await expect(bloco).toContainText("nenhum trabalho em andamento até os gates");
   await expect(bloco.locator(".previsao-total")).toHaveCount(0);
   await expect(bloco.locator(".linha-previsao")).toHaveCount(0);
+});
+
+const instanteDoProblema = "2026-12-10T12:00:00.000Z";
+
+const ticketDoProblema = (demanda_id: string, ticket_id: number, etapa: string, status: string) => ({
+  demanda_id,
+  ticket_id,
+  etapa,
+  estado: status,
+  estado_alterado_em: instanteDoProblema,
+  criado_por: { tipo: "fabriquinha" },
+});
+
+function semearDemandasQueVoltaramDoEncerramento(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-250", "revisar_demanda", {
+      tickets: [ticketDoProblema("I-250", 1, "revisar_demanda", "aberto")],
+      problemas: [
+        {
+          demanda_id: "I-250",
+          numero: 1,
+          origem: "fabriquinha",
+          passo: "check_final",
+          descricao: "o check final falhou",
+          registrado_em: instanteDoProblema,
+          ticket_id: 1,
+        },
+      ],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-251", "encerrar_demanda", {
+      tickets: [ticketDoProblema("I-251", 1, "encerrar_demanda", "falhou")],
+      tentativas: [
+        {
+          ticket: Endereco.doTicket("I-251", 1),
+          numero: 1,
+          inicio: instanteDoProblema,
+          fim: instanteDoProblema,
+          processo_id: "x1",
+          resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: "o PR final não abriu" },
+        },
+      ],
+    }),
+  );
+  banco.close();
+}
+
+test("CA-6 e CA-7: o Início lista a demanda reaberta e a travada no encerramento, com o passo ou o motivo e o link da página", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearDemandasQueVoltaramDoEncerramento(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/home`);
+  const bloco = pagina.getByRole("region", { name: "Problemas pós-encerramento" });
+  await expect(bloco.locator(".rodando-linha")).toHaveCount(2);
+  const reaberta = bloco.locator(".rodando-linha", { hasText: "I-250" });
+  await expect(reaberta).toContainText("problema no passo check final");
+  await expect(reaberta).toContainText("reaberta");
+  await expect(reaberta).toHaveAttribute("href", "/demandas/I-250");
+  const travada = bloco.locator(".rodando-linha", { hasText: "I-251" });
+  await expect(travada).toContainText("o PR final não abriu");
+  await expect(travada).toContainText("travada no encerramento");
+  await travada.click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-251`);
+});
+
+test("CA-8: sem demanda reaberta nem travada no encerramento, o Início não mostra o bloco de problemas", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearDemandas(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("Para você");
+  await expect(pagina.getByRole("region", { name: "Problemas pós-encerramento" })).toHaveCount(0);
 });

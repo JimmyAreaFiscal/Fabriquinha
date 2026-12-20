@@ -65,6 +65,7 @@ const dadosDoInicio = (resto: Partial<DadosDoInicio> = {}, concluidasNoMes = 0):
   quantidadeEmAndamento: 0,
   board: [],
   previsao: { calculada_em: "2026-12-13T00:00:00.000Z", demandas: [] },
+  problemasPosEncerramento: [],
   ...resto,
 });
 

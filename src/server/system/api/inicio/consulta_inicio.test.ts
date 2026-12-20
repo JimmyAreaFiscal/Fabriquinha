@@ -335,6 +335,91 @@ test("board: um cartão por demanda fora da execução e um por rodada aberta ne
   });
 });
 
+const problema = (demanda_id: string, numero: number, passo: string, ticket_id: number) => ({
+  demanda_id,
+  numero,
+  origem: "fabriquinha",
+  passo,
+  descricao: "falhou",
+  registrado_em: em(numero),
+  ticket_id,
+});
+
+test("problemasPosEncerramento: a reaberta com o último passo e a travada com o motivo, sem as que não voltaram (CA-6, CA-7)", () => {
+  const { banco } = abrirBancoTemporario();
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+    VALUES ('loja', '/repos/loja', 'main', 'github', 'k')`);
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-320", "revisar_demanda", {
+      tickets: [ticket("I-320", 1, "revisar_demanda", "aberto"), ticket("I-320", 2, "revisar_demanda", "aberto")],
+      problemas: [problema("I-320", 1, "check_final", 1), problema("I-320", 2, "manual", 2)],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-321", "encerrar_demanda", {
+      tickets: [ticket("I-321", 1, "encerrar_demanda", "falhou")],
+      tentativas: [
+        {
+          ticket: Endereco.doTicket("I-321", 1),
+          numero: 1,
+          inicio: em(0),
+          fim: em(6),
+          processo_id: "x1",
+          resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: "check final falhou" },
+        },
+      ],
+    }),
+  );
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-322", "encerrar_demanda", {
+      tickets: [ticket("I-322", 1, "revisar_demanda", "cancelado"), ticket("I-322", 2, "encerrar_demanda", "aberto")],
+      problemas: [problema("I-322", 1, "integracao", 1)],
+    }),
+  );
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-323", "revisar_demanda"));
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-324", "concluida", {
+      tickets: [ticket("I-324", 1, "revisar_demanda", "concluido")],
+      problemas: [problema("I-324", 1, "limpeza", 1)],
+    }),
+  );
+  const dados = consultarInicio(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    relogioDoSistema,
+    () => undefined,
+  );
+  const identificacao = (id: string) => ({ demanda: id, projeto: "loja", titulo: `demanda ${id}` });
+  assert.deepEqual(dados.problemasPosEncerramento, [
+    { ...identificacao("I-320"), situacao: "reaberta", passo: "manual" },
+    { ...identificacao("I-321"), situacao: "travada_no_encerramento", motivo: "check final falhou" },
+  ]);
+  assert.deepEqual(DadosDoInicio.parse(dados), dados);
+});
+
+test("problemasPosEncerramento: a travada sem tentativa não traz motivo, e sem reaberta nem travada a lista vem vazia (CA-8)", () => {
+  assert.deepEqual(consultarInicioDoCenario().problemasPosEncerramento, [
+    { demanda: "I-304", projeto: "loja", titulo: "demanda I-304", situacao: "travada_no_encerramento" },
+  ]);
+  const { banco } = abrirBancoTemporario();
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+    VALUES ('loja', '/repos/loja', 'main', 'github', 'k')`);
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-325", "revisar_demanda"));
+  const { problemasPosEncerramento } = consultarInicio(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    relogioDoSistema,
+    () => undefined,
+  );
+  assert.deepEqual(problemasPosEncerramento, []);
+});
+
 test("previsao: o último cálculo do Ciclo de Vida, das demandas em andamento e sem a que parou num gate (CA-1, CA-8, CA-9)", () => {
   const banco = cenario();
   const cicloDeVida = montarCicloDeVidaDoBanco(banco);
