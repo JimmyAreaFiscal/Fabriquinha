@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import type { PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
+import type { ComentarioAberto, PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
 import {
   BAIXAR_DE_NOVO,
   comCorpoDoPrEmArquivo,
@@ -77,6 +77,53 @@ const SituacaoGh = z.object({
   ),
 });
 
+const CONSULTA_DAS_THREADS =
+  "query($owner:String!,$name:String!,$numero:Int!){repository(owner:$owner,name:$name){pullRequest(number:$numero){" +
+  "reviewThreads(first:100){nodes{id isResolved path line comments(first:1){nodes{author{login} body url}}}}}}}";
+
+const ThreadsGh = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequest: z.object({
+        reviewThreads: z.object({
+          nodes: z.array(
+            z.object({
+              id: z.string(),
+              isResolved: z.boolean(),
+              path: z.string(),
+              line: z.number().nullish(),
+              comments: z.object({
+                nodes: z.tuple([
+                  z.object({ author: z.object({ login: z.string() }).nullish(), body: z.string(), url: z.string() }),
+                ]),
+              }),
+            }),
+          ),
+        }),
+      }),
+    }),
+  }),
+});
+
+async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
+  const args = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `numero=${id}`];
+  const saida = await rodarCliDaPlataforma("gh", [...args, "-f", `query=${CONSULTA_DAS_THREADS}`], repo);
+  const { nodes } = lerJson(saida, ThreadsGh, "gh api graphql").data.repository.pullRequest.reviewThreads;
+  return nodes
+    .filter((thread) => !thread.isResolved)
+    .map(({ id: idDaThread, path, line, comments }) => {
+      const [{ author, body, url }] = comments.nodes;
+      return {
+        id: idDaThread,
+        autor: author?.login ?? "ghost",
+        texto: body,
+        arquivo: path,
+        ...(line == null ? {} : { linha: line }),
+        url,
+      };
+    });
+}
+
 export const github: PlataformaDePR = {
   async listar(repo, branch) {
     const campos = "number,url,state,body,baseRefName,isCrossRepository";
@@ -128,7 +175,8 @@ export const github: PlataformaDePR = {
       }
       return { nome: c.name, estado: estadoDoCheckRun(c.status, c.conclusion), ...comUrl(c.detailsUrl) };
     });
-    return { conflito: estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito"), checks };
+    const conflito = estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito");
+    return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id) };
   },
   async logDoCheckFalho(repo, _id, { nome, url }) {
     const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1];

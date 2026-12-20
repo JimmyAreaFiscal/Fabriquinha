@@ -13,6 +13,18 @@ type PlataformaDoPR = Parameters<typeof publicarPRDe>[0];
 type PRDaPlataforma = Awaited<ReturnType<PlataformaDoPR["listar"]>>[number];
 type LeituraDaPlataforma = Awaited<ReturnType<PlataformaDoPR["ler"]>>;
 type SituacaoDaPlataforma = Awaited<ReturnType<PlataformaDoPR["situacao"]>>;
+interface SituacaoSemComentarios extends Omit<SituacaoDaPlataforma, "comentariosAbertos"> {
+  comentariosAbertos?: SituacaoDaPlataforma["comentariosAbertos"];
+}
+
+const comentarioAberto = {
+  id: "9",
+  autor: "Revisora",
+  texto: "troque isto",
+  arquivo: "src/app.py",
+  linha: 12,
+  url: "https://plataforma.exemplo/pr/7#9",
+};
 
 const pastaDosTestes = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pr-")));
 after(() => {
@@ -507,9 +519,9 @@ test("lerLogDoCheckFalho recusa log vazio ou só espaços e propaga falha da pla
   );
 });
 
-function cenarioDeVerificacao(...situacoes: SituacaoDaPlataforma[]) {
+function cenarioDeVerificacao(...situacoes: SituacaoSemComentarios[]) {
   const falsa = criarPlataformaEmMemoria();
-  falsa.estado.situacoes.push(...situacoes);
+  falsa.estado.situacoes.push(...situacoes.map((situacao) => ({ comentariosAbertos: [], ...situacao })));
   return { ...falsa, log: join(pastaDosTestes, `verificacao-${String(++numeroDoCenario)}.log`) };
 }
 
@@ -528,6 +540,7 @@ test("verificarPR devolve conflito imediatamente, mesmo com checks falhos ou em 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
     conflito: true,
     checksFalhos: [],
+    comentariosAbertos: [],
   });
   assert.deepEqual(contexto.chamadas, [{ metodo: "situacao", argumentos: [pastaDosTestes, "7"] }]);
   assert.equal(existsSync(contexto.log), false);
@@ -538,6 +551,7 @@ test("verificarPR sem conflito e com CI aprovada não espera nem registra log", 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, {}), {
     conflito: false,
     checksFalhos: [],
+    comentariosAbertos: [],
   });
   assert.equal(contexto.chamadas.length, 1);
   assert.equal(existsSync(contexto.log), false);
@@ -555,6 +569,29 @@ test("verificarPR devolve só checks falhos, com nome e URL quando disponível",
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
     conflito: false,
     checksFalhos: [{ nome: "testes", url: "https://plataforma.exemplo/check/8" }, { nome: "lint" }],
+    comentariosAbertos: [],
+  });
+});
+
+test("verificarPR devolve os comentários abertos da situação decidida, com os checks falhos", async () => {
+  const contexto = cenarioDeVerificacao({
+    conflito: "nao",
+    checks: [{ nome: "testes", estado: "falho" }],
+    comentariosAbertos: [comentarioAberto],
+  });
+  assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
+    conflito: false,
+    checksFalhos: [{ nome: "testes" }],
+    comentariosAbertos: [comentarioAberto],
+  });
+});
+
+test("verificarPR com conflito não devolve os comentários abertos", async () => {
+  const contexto = cenarioDeVerificacao({ conflito: "sim", checks: [], comentariosAbertos: [comentarioAberto] });
+  assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
+    conflito: true,
+    checksFalhos: [],
+    comentariosAbertos: [],
   });
 });
 
@@ -573,6 +610,7 @@ test("verificarPR espera cálculo e checks em andamento, registra cada espera e 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { intervaloMs: 0 }), {
     conflito: false,
     checksFalhos: [{ nome: "testes" }],
+    comentariosAbertos: [],
   });
   assert.equal(contexto.chamadas.length, 3);
   const anotacoes = readFileSync(contexto.log, "utf8");
@@ -595,7 +633,7 @@ test("verificarPR aceita lista vazia apenas ao alcançar a carência", async (te
       carenciaMs: 300,
       limiteMs: 1000,
     }),
-    { conflito: false, checksFalhos: [] },
+    { conflito: false, checksFalhos: [], comentariosAbertos: [] },
   );
   assert.equal(contexto.chamadas.length, 3);
   assert.equal(instantes.length, 0);
@@ -615,7 +653,7 @@ test("verificarPR passado o limite recusa com ErroExterno e informa o que ainda 
       "os checks em andamento: testes, lint",
     ],
     [{ conflito: "calculando", checks: [] }, "a plataforma ainda calcula o PR"],
-  ] satisfies [SituacaoDaPlataforma, string][]) {
+  ] satisfies [SituacaoSemComentarios, string][]) {
     const contexto = cenarioDeVerificacao(situacao);
     await assert.rejects(
       verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { limiteMs: 0 }),

@@ -3,6 +3,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { instalarProgramaFalsoEmNode } from "../../src/modulos/programa_falso_para_teste.ts";
 
+/** Um comentário aberto no PR, no vocabulário da Fabriquinha; sem `arquivo`, é da conversa do PR. */
+export interface ComentarioFalso {
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+}
+
 /** Um PR guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
 export interface PRFalso {
   id: number;
@@ -19,6 +27,8 @@ export interface PRFalso {
   conflito?: boolean | "calculando";
   /** Padrão: um check `ci` aprovado. */
   checks?: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string; buildId?: number }[];
+  /** Padrão: nenhum comentário aberto. */
+  comentarios?: ComentarioFalso[];
 }
 
 interface Estado {
@@ -79,12 +89,30 @@ const az = (p) => ({
   lastMergeCommit: p.estado === "mergeado" ? { commitId: p.mergeSha ?? "abc" } : null,
   mergeStatus: { true: "conflicts", false: "succeeded", calculando: "queued" }[String(conflito(p))],
   url: "https://dev.azure.com/org/_apis/git/pullRequests/" + p.id,
-  repository: { url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja", webUrl: "https://dev.azure.com/org/loja/_git/loja", project: { name: "loja" } },
+  repository: { id: "loja-id", url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja", webUrl: "https://dev.azure.com/org/loja/_git/loja", project: { name: "loja" } },
 });
 const azNaLista = (p) => {
-  const { webUrl: _, project: __, ...repository } = az(p).repository;
+  const { webUrl: _, project: __, id: ___, ...repository } = az(p).repository;
   return { ...az(p), repository };
 };
+const comentarios = (p) => p?.comentarios ?? [];
+const threadsAz = (p) => ({
+  value: comentarios(p).map((c, i) => ({
+    id: i + 1,
+    status: "active",
+    threadContext: c.arquivo === undefined ? null : { filePath: "/" + c.arquivo, rightFileStart: { line: c.linha } },
+    comments: [{ author: { displayName: c.autor }, content: c.texto, commentType: "text", isDeleted: false }],
+  })),
+});
+const threadsGh = (p) => ({
+  data: { repository: { pullRequest: { reviewThreads: { nodes: comentarios(p).map((c, i) => ({
+    id: "T" + (i + 1),
+    isResolved: false,
+    path: c.arquivo ?? "",
+    line: c.linha ?? null,
+    comments: { nodes: [{ author: { login: c.autor }, body: c.texto, url: "https://github.com/org/loja/pull/" + p.id + "#discussion_r" + (i + 1) }] },
+  })) } } } },
+});
 const conflito = (p) => p.conflito ?? false;
 const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
 const rollup = (p) =>
@@ -169,6 +197,9 @@ switch (comando) {
       statusCheckRollup: rollup(pr(args[2])),
     });
     break;
+  case "api graphql":
+    resposta = JSON.stringify(threadsGh(pr(args.find((a) => a.startsWith("numero=")).slice("numero=".length))));
+    break;
   case "pr merge":
     integrar(pr(args[2]));
     resposta = "";
@@ -187,6 +218,9 @@ switch (comando) {
     break;
   case "repos pr show":
     resposta = JSON.stringify(az(pr(opcao("--id"))));
+    break;
+  case "devops invoke pullRequestThreads":
+    resposta = JSON.stringify(threadsAz(pr(args.find((a) => a.startsWith("pullRequestId=")).slice("pullRequestId=".length))));
     break;
   case "repos pr policy list":
     resposta = JSON.stringify(politicas(pr(opcao("--id"))));
