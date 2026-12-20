@@ -38,17 +38,11 @@ test("CA-1: com o log, a descrição traz o link e as linhas de falha dentro de 
 
 test("as falhas além do limite ficam de fora, com o aviso de quantas", () => {
   const erros = Array.from({ length: 500 }, (_, i) => erroDoTsc(i));
-  const padrao = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"));
-  assert.ok(palavras(padrao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
-  const menor = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"), 150);
-  assert.ok(palavras(menor) <= 150);
-  const omitidas = Number(/\((\d+) linhas de falha omitidas: veja o log completo\)/.exec(menor)?.[1]);
-  const mantidas = menor.split("\n").filter((linha) => linha.startsWith("src/m")).length;
+  const descricao = descricaoDoCheckFalho(ABERTURA, CHECK, erros.join("\n"));
+  assert.ok(palavras(descricao) <= LIMITE_DE_PALAVRAS_DA_DESCRICAO);
+  const omitidas = Number(/\((\d+) linhas de falha omitidas: veja o log completo\)/.exec(descricao)?.[1]);
+  const mantidas = descricao.split("\n").filter((linha) => linha.startsWith("src/m")).length;
   assert.ok(mantidas > 0 && mantidas + omitidas === 500);
-  assert.ok(
-    menor.split("\n").filter((linha) => linha.startsWith("src/m")).length <
-      padrao.split("\n").filter((linha) => linha.startsWith("src/m")).length,
-  );
 });
 
 test("o nome do arquivo do log troca o que não é palavra, ponto ou hífen", () => {

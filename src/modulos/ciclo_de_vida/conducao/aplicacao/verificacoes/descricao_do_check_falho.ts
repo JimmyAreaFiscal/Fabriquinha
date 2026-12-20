@@ -37,27 +37,21 @@ export async function baixarLogDoCheckFalho(
  * A descrição do ticket do check: o link e, com o log, as primeiras linhas das falhas dele dentro do limite de
  * palavras, com o aviso de quantas omitiu. O arquivo do log segue completo.
  */
-export function descricaoDoCheckFalho(
-  abertura: string,
-  check: CheckFalho,
-  logDoCheck: string | undefined,
-  limiteDePalavras = LIMITE_DE_PALAVRAS_DA_DESCRICAO,
-): string {
+export function descricaoDoCheckFalho(abertura: string, check: CheckFalho, logDoCheck: string | undefined): string {
   if (logDoCheck === undefined) return abertura;
   const comArquivoDoLog = `${abertura}\n\nO log completo dos passos que falharam está em ${arquivoDoLogDoCheck(check.nome)}, entre os logs da devolução.`;
   const linhasDasFalhas = linhasDeFalha(logDoCheck).flatMap((falha) => falha.split("\n"));
   if (linhasDasFalhas.length === 0) return comArquivoDoLog;
   const linhasMantidas = linhasQueCabem(
     linhasDasFalhas,
-    limiteDePalavras - palavras(comArquivoDoLog) - PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS,
+    LIMITE_DE_PALAVRAS_DA_DESCRICAO - palavras(comArquivoDoLog) - PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS,
   );
-  const omitidas = linhasDasFalhas.length - linhasMantidas.length;
-  const avisoDasOmitidas =
-    omitidas > 0 ? `\n\n(${String(omitidas)} linhas de falha omitidas: veja o log completo)` : "";
-  return `${comArquivoDoLog}\n\nLinhas das falhas:\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${avisoDasOmitidas}`;
+  return `${comArquivoDoLog}\n\n${trechoDasLinhasDeFalha("Linhas das falhas:", linhasDasFalhas, linhasMantidas)}`;
 }
 
-const MODELO_DO_AVISO_DAS_OMITIDAS = "(0 linhas de falha omitidas: veja o log completo)";
+const avisoDasLinhasOmitidas = (omitidas: number): string =>
+  `(${String(omitidas)} linhas de falha omitidas: veja o log completo)`;
+const MODELO_DO_AVISO_DAS_OMITIDAS = avisoDasLinhasOmitidas(0);
 const PALAVRAS_MINIMAS_DE_UM_TRECHO = 40;
 
 const linkDoCheck = (check: CheckFalho): string => (check.url ? ` (${check.url})` : "");
@@ -73,14 +67,17 @@ function linhasQueCabem(linhas: string[], palavrasDisponiveis: number): string[]
   return linhasMantidas;
 }
 
+function trechoDasLinhasDeFalha(titulo: string, linhasDasFalhas: string[], linhasMantidas: string[]): string {
+  const omitidas = linhasDasFalhas.length - linhasMantidas.length;
+  const aviso = omitidas > 0 ? `\n\n${avisoDasLinhasOmitidas(omitidas)}` : "";
+  return `${titulo}\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${aviso}`;
+}
+
 function trechoDasFalhasDoCheck(check: CheckFalho, linhasDasFalhas: string[], palavrasDisponiveis: number): string {
   const titulo = `Linhas das falhas de ${check.nome}:`;
   const palavrasFixas = palavras(titulo) + palavras(MODELO_DO_AVISO_DAS_OMITIDAS) + 2;
   const linhasMantidas = linhasQueCabem(linhasDasFalhas, palavrasDisponiveis - palavrasFixas);
-  if (linhasMantidas.length === 0) return "";
-  const omitidas = linhasDasFalhas.length - linhasMantidas.length;
-  const aviso = omitidas > 0 ? `\n\n(${String(omitidas)} linhas de falha omitidas: veja o log completo)` : "";
-  return `${titulo}\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${aviso}`;
+  return linhasMantidas.length === 0 ? "" : trechoDasLinhasDeFalha(titulo, linhasDasFalhas, linhasMantidas);
 }
 
 /**
