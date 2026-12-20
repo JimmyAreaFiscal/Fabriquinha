@@ -145,7 +145,7 @@ const PREFIXO_DAS_SKILLS_DE_METODO = "metodo-";
  */
 function semearSkillsDePartida(banco: DatabaseSync): void {
   const semearSkillDeConteudo = criarSemeadorDeSkillDeConteudo(banco);
-  for (const nome of readdirSync(PASTA_DAS_SKILLS_DE_PARTIDA).sort()) {
+  for (const nome of readdirSync(PASTA_DAS_SKILLS_DE_PARTIDA).sort((a, b) => a.localeCompare(b))) {
     const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DE_PARTIDA}/${nome}/SKILL.md`, "utf8");
     const etapa = nome.slice(PREFIXO_DAS_SKILLS_DE_METODO.length).replaceAll("-", "_");
     semearSkillDeConteudo(nome, conteudo, [etapa]);
@@ -204,6 +204,28 @@ function semearSkillsDaEquipe(banco: DatabaseSync): void {
   }
 }
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DO_PROBLEMA_DA_DEMANDA = 92;
+
+/**
+ * A migração 92, do Ciclo de Vida: `problema_demanda` guarda cada problema registrado no encerramento da demanda, com a
+ * origem, o passo do encerramento, a descrição e o ticket `revisar_demanda` que ele abriu. As demandas que existem ficam
+ * sem problema.
+ */
+const MIGRACAO_DO_PROBLEMA_DA_DEMANDA = `
+CREATE TABLE problema_demanda (
+    demanda_id    TEXT NOT NULL REFERENCES demanda(id),
+    numero        INTEGER NOT NULL CHECK (typeof(numero) = 'integer' AND numero >= 1),
+    origem        TEXT NOT NULL CHECK (origem IN ('fabriquinha','auditor','externo')),
+    passo         TEXT NOT NULL CHECK (passo IN ('check_final','integracao','limpeza','manual')),
+    descricao     TEXT NOT NULL CHECK (length(descricao) > 0),
+    registrado_em TEXT NOT NULL CHECK (length(registrado_em) > 0),
+    ticket_id     INTEGER NOT NULL,
+    PRIMARY KEY (demanda_id, numero),
+    FOREIGN KEY (demanda_id, ticket_id) REFERENCES ticket_demanda(demanda_id, ticket_id)
+  );
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -216,5 +238,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DA_DATA_DAS_VERSOES_DE_SKILL, migracao: MIGRACAO_DA_DATA_DAS_VERSOES_DE_SKILL },
     { versao: VERSAO_DAS_SKILLS_DE_PARTIDA, migracao: semearSkillsDePartida },
     { versao: VERSAO_DAS_SKILLS_DA_EQUIPE, migracao: semearSkillsDaEquipe },
+    { versao: VERSAO_DO_PROBLEMA_DA_DEMANDA, migracao: MIGRACAO_DO_PROBLEMA_DA_DEMANDA },
   ],
 };

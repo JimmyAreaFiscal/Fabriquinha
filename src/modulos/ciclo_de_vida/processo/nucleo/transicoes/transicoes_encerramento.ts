@@ -6,11 +6,13 @@ import {
   exigirAtor,
   FABRIQUINHA,
   falhaQueExigeOAuditor,
+  type ResultadoDaTentativa,
 } from "../../../etapas/publico.ts";
 import { branchDemanda } from "../../../../repositorio/publico.ts";
 import { DemandaId } from "../../../../../shared/nucleo/demanda/demanda_id.ts";
 import {
   AgregadoDemanda,
+  ProblemaDaDemanda,
   type ResumoDaDemanda,
   prDaDemanda,
   type PullRequestDoEspaco,
@@ -19,6 +21,7 @@ import {
 import { CICLO_DA_DEMANDA, CICLO_DO_TICKET, estadoDaDemandaNaEtapa } from "../ciclos/ciclos.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { criarTicket, ticketAtualDaEtapa } from "../item_de_trabalho.ts";
+import type { ProgressoEncerramento } from "../progresso_do_encerramento.ts";
 import { Motivo } from "../../../../../shared/nucleo/primitivos.ts";
 import { type ContextoDemanda, exigirDemandaDaEntrada, mudarTicket } from "./transicoes_demanda.ts";
 
@@ -51,6 +54,11 @@ const EntradaIntegracao = z.strictObject({
   confirmada: z.boolean(),
   sha: Texto,
   limpeza_pendente: z.array(Texto),
+});
+const EntradaProblema = z.strictObject({
+  demanda_id: DemandaId,
+  passo: ProblemaDaDemanda.shape.passo,
+  descricao: ProblemaDaDemanda.shape.descricao,
 });
 const EntradaSolicitacao = z.strictObject({ demanda_id: DemandaId });
 const EntradaBaseAtualizada = z.strictObject({ demanda_id: DemandaId, sha: Texto });
@@ -299,6 +307,87 @@ export function registrarFalhaEncerramento(
         : { tipo: "falha_infraestrutura", causa: e.causa, motivo: e.motivo },
     ),
     encerramento: { ...enc, falha, ...(e.etapa === "limpeza" && { limpeza_pendente: e.limpeza_pendente }) },
+  });
+}
+
+const semEsperaConflitoNemFalha = ({
+  aguardando_merge_humano: _,
+  conflito_pendente: __,
+  falha: ___,
+  ...mantido
+}: ProgressoEncerramento): ProgressoEncerramento => mantido;
+
+export const LIMITE_DE_REABERTURAS_AUTOMATICAS = 2;
+
+/** As reaberturas automáticas mais recentes, uma atrás da outra: o problema do Auditor ou da ferramenta externa interrompe a conta. */
+export const reaberturasAutomaticasSeguidas = (ag: Pick<AgregadoDemanda, "problemas">): number =>
+  ag.problemas.length - (ag.problemas.findLastIndex((p) => p.origem !== "fabriquinha") + 1);
+
+/**
+ * CA-1, CA-6 a CA-10: um problema registrado com a demanda em `encerrar_demanda` e o PR final ainda sem integrar cancela
+ * o `encerrar_demanda` atual (e o `resolver_conflito` que restar), tira a espera do merge e a falha, mantém a base, a
+ * branch e o PR final e devolve a demanda a `revisar_demanda` com um ticket novo, que traz a descrição do problema.
+ */
+export function registrarProblemaNoEncerramento(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "registrar um problema no encerramento", "fabriquinha", "auditor", "externo");
+  const e = EntradaProblema.parse(entrada);
+  exigirDemandaDaEntrada(ag, e.demanda_id);
+  if (ag.demanda.estado !== etapaDoPapel("integra_a_demanda")) {
+    throw new ErroDeRegra(
+      "o problema só se registra com a demanda em encerramento",
+      `a demanda ${ag.demanda.id} está em ${ag.demanda.estado}`,
+    );
+  }
+  if (ag.encerramento?.integracao !== undefined) {
+    throw new ErroDeRegra("o PR final já foi integrado", "reabrir uma demanda integrada é outra demanda");
+  }
+  const encerrar = exigirEncerramento(ag);
+  const interrompida: ResultadoDaTentativa = {
+    tipo: "interrompida",
+    por: FABRIQUINHA,
+    motivo: "problema registrado no encerramento",
+  };
+  const semEncerrar = mudarTicket(
+    ag,
+    encerrar,
+    "cancelado",
+    ctx.agora,
+    {},
+    encerrar.estado === "em_execucao" ? interrompida : undefined,
+  );
+  const resolver = resolverPendente(ag);
+  const semResolver =
+    resolver === undefined || CICLO_DO_TICKET.ehTerminal(resolver.estado)
+      ? semEncerrar
+      : mudarTicket(semEncerrar, resolver, "cancelado", ctx.agora);
+  const etapaDaRevisao = etapaDoPapel("revisa_a_demanda");
+  const revisao = {
+    ...criarTicket(semResolver, { etapa: etapaDaRevisao, criado_por: FABRIQUINHA, agora: ctx.agora }),
+    titulo: "Revisar o problema do encerramento",
+    descricao: e.descricao,
+  };
+  return AgregadoDemanda.parse({
+    ...semResolver,
+    demanda: CICLO_DA_DEMANDA.mudar(ag.demanda, estadoDaDemandaNaEtapa(etapaDaRevisao), ctx.agora),
+    tickets: [...semResolver.tickets, revisao],
+    encerramento: ag.encerramento && semEsperaConflitoNemFalha(ag.encerramento),
+    problemas: [
+      ...ag.problemas,
+      {
+        demanda_id: ag.demanda.id,
+        numero: ag.problemas.length + 1,
+        origem: ProblemaDaDemanda.shape.origem.parse(ator.tipo),
+        passo: e.passo,
+        descricao: e.descricao,
+        registrado_em: ctx.agora,
+        ticket_id: revisao.ticket_id,
+      },
+    ],
   });
 }
 

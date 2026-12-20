@@ -327,6 +327,7 @@ const TABELAS = [
   "evidencia_demanda",
   "iteracao_demanda",
   "proposta_demanda",
+  "problema_demanda",
   "decisao_ticket",
   "processo_do_trabalho",
   "trabalho_agentico",
@@ -661,6 +662,7 @@ const TABELAS_DEMANDA = [
   "trabalho_agentico",
   "trabalho_nao_gerenciado",
   "uso_declarado",
+  "problema_demanda",
   "decisao_ticket",
   "arquivo_evidencia",
   "evidencia_historico",
@@ -713,6 +715,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO arquivo_evidencia VALUES ('${d}e', 1, 'a', '${sha3}', 'text/plain', 1);
     INSERT INTO encerramento_demanda (demanda_id, branch, base) VALUES ('${d}', 'b', 'main');
     INSERT INTO limpeza_pendente_encerramento VALUES ('${d}', 'x');
+    INSERT INTO problema_demanda VALUES ('${d}', 1, 'auditor', 'manual', 'd', 't', 1);
     INSERT INTO trabalho_agentico VALUES ('${d}s', '${d}', 1, 'autonomo', 'c');
     INSERT INTO uso_declarado VALUES ('pi', '${d}x', '${d}', '[]');
     INSERT INTO trabalho_nao_gerenciado VALUES ('pi', '${d}x', '${d}');

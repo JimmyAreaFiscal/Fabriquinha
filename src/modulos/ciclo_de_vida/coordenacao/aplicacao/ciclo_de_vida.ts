@@ -36,6 +36,7 @@ import {
   levarAoGateDaDemanda,
   ligarLeituraDosPedidosRecebidos,
   type PedidoRecebido,
+  type ProblemaDaDemanda,
   reabrir,
   submeterEvidenciaDaEntradaExterna,
   type TicketDemanda,
@@ -57,6 +58,7 @@ import {
   type ProjetoLidoDoCadastro,
   recuperacaoDosTicketsNaSubida,
   type RefRodada,
+  registrarProblemaManualDoEncerramento,
   resolverEscopoDoToken,
   responderDialogoDemanda,
 } from "../../conducao/publico.ts";
@@ -194,6 +196,8 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   ): { demanda: AgregadoDemanda; avisos: string[] };
   /** O Uso declarado das sessões da ferramenta externa (D10), até a demanda terminar. */
   declararUso(demanda: string, dados: unknown, autor: Ator): { avisos: string[] };
+  /** CA-6 a CA-10: o Auditor ou a ferramenta externa registra à mão o problema do encerramento, recusado se a plataforma já mergeou o PR final; devolve o problema registrado. */
+  registrarProblema(demanda: string, descricao: string, autor: Ator): Promise<ProblemaDaDemanda>;
   /**
    * A remoção do projeto `projeto`: recusa já se um ticket das `demandas` está em execução ou tem execução de sessão
    * aberta; devolve a remoção do desenvolvimento delas (com os anexos que ficaram sem Evidência), que quem chama roda
@@ -364,6 +368,8 @@ function cicloDeVidaMontado(
     submeterEvidenciaExterna: (demanda, entrada, autor, origens) =>
       submeterEvidenciaDaEntradaExterna(banco, demanda, entrada, autor, origens),
     declararUso: (demanda, dados, autor) => declararUso(banco, demanda, dados, autor),
+    registrarProblema: (demanda, descricao, autor) =>
+      registrarProblemaManualDoEncerramento(modulos, demanda, descricao, autor, relogio),
     doAgente(token) {
       const escopo = resolverEscopoDoToken(banco, token);
       return escopo === undefined ? undefined : cicloDeVidaDoAgente(modulos, escopo, relogio);

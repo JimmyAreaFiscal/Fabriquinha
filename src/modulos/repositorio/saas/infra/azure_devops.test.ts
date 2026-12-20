@@ -38,6 +38,11 @@ function prDoAzure(alteracoes: object = {}) {
   };
 }
 
+const repositorioDoAzure = {
+  url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja",
+  webUrl: "https://dev.azure.com/org/loja/_git/loja",
+};
+
 function politica(status: string, tipo = "Build", settings?: object | null, context?: object | null) {
   return { status, configuration: { type: { displayName: tipo }, settings }, context };
 }
@@ -229,6 +234,7 @@ test("situacao: estados de conflito e políticas de CI, nomes e exclusões", asy
       politica("running", "Status", {}),
       politica("rejected", "Build", null),
       politica("broken", "Status", { displayName: null }),
+      politica("rejected", "Build", { displayName: "build" }, { buildId: 77 }),
     ]),
   );
   for (const [mergeStatus, conflito] of [
@@ -237,7 +243,7 @@ test("situacao: estados de conflito e políticas de CI, nomes e exclusões", asy
     ["queued", "calculando"],
     ["notSet", "calculando"],
   ]) {
-    hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus }));
+    hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus, repository: repositorioDoAzure }));
     assert.deepEqual(await azureDevops.situacao(repositorio, "1"), {
       conflito,
       checks: [
@@ -246,6 +252,7 @@ test("situacao: estados de conflito e políticas de CI, nomes e exclusões", asy
         { nome: "Status", estado: "andamento" },
         { nome: "Build", estado: "falho" },
         { nome: "Status", estado: "falho" },
+        { nome: "build", estado: "falho", url: "https://dev.azure.com/org/loja/_build/results?buildId=77" },
       ],
     });
   }
@@ -265,17 +272,34 @@ test("situacao: estados de conflito e políticas de CI, nomes e exclusões", asy
     "o az devolveu um estado de política que a Fabriquinha não conhece: pausado (confira a versão do az; os estados conhecidos são approved, queued, running, rejected, broken)",
   );
   hospedagem.responder("repos pr policy list", "[]");
-  hospedagem.responder("repos pr show", '{"mergeStatus":"failure"}');
+  hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus: "failure", repository: repositorioDoAzure }));
   await recusar(
     azureDevops.situacao(repositorio, "1"),
     "o az devolveu um estado de conflito que a Fabriquinha não conhece: failure (confira a versão do az; os estados conhecidos são conflicts, succeeded, queued, notSet)",
   );
-  hospedagem.responder("repos pr show", '{"mergeStatus":"succeeded"}');
+  hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus: "succeeded", repository: repositorioDoAzure }));
   hospedagem.falhar("repos pr policy list", "Please run 'az login'");
   await recusar(
     azureDevops.situacao(repositorio, "1"),
     "az repos pr policy list saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
   );
+});
+
+test("situacao: sem webUrl, o link do build sai da URL da API do repositório", async () => {
+  hospedagem.responder(
+    "repos pr show",
+    JSON.stringify({
+      mergeStatus: "succeeded",
+      repository: { url: "https://dev.azure.com/org/projeto-id/_apis/git/repositories/loja" },
+    }),
+  );
+  hospedagem.responder(
+    "repos pr policy list",
+    JSON.stringify([politica("rejected", "Build", { displayName: "build" }, { buildId: 77 })]),
+  );
+  assert.deepEqual((await azureDevops.situacao(repositorio, "1")).checks, [
+    { nome: "build", estado: "falho", url: "https://dev.azure.com/org/projeto-id/_build/results?buildId=77" },
+  ]);
 });
 
 function prepararLog() {

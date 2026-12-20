@@ -114,6 +114,7 @@ export async function cenarioDeAjustes(shell = "") {
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     decisoes: [],
     evidencias: [
       {

@@ -6,14 +6,18 @@ import { ErroDeEscopo, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts
 import {
   concluirEncerramento,
   concluirResolucaoConflito,
+  LIMITE_DE_REABERTURAS_AUTOMATICAS,
   podeTentarEncerramento,
+  reaberturasAutomaticasSeguidas,
   registrarBaseAtualizada,
   registrarConflitoEncerramento,
   registrarFalhaEncerramento,
   registrarIntegracao,
+  registrarProblemaNoEncerramento,
   registrarTentativaEncerramento,
   solicitarIntegracao,
 } from "./transicoes_encerramento.ts";
+import { comTentativaAberta } from "../tentativa.ts";
 import { reabrirTicket } from "./transicoes_demanda.ts";
 
 const t0 = "2026-01-01T00:00:00Z";
@@ -493,4 +497,157 @@ test("ponta a ponta: tentativa, conflito, resolução, falha, reabertura, integr
   assert.equal(ag.demanda.estado, "concluida");
   assert.deepEqual(ag.encerramento?.integracao, { sha: "i1" });
   assert.equal(ag.encerramento.falha, undefined);
+});
+
+const problema = (m: Record<string, unknown> = {}) => ({
+  demanda_id: D,
+  passo: "manual",
+  descricao: "o deploy do PR quebra",
+  ...m,
+});
+
+test("CA-1: problema da Fabriquinha cancela o encerrar_demanda em execução e abre o revisar_demanda com a descrição", () => {
+  const ag = comProgresso(
+    { aguardando_merge_humano: true, falha: { etapa: "check_final", motivo: "x" } },
+    "em_execucao",
+  );
+  const novo = registrarProblemaNoEncerramento(
+    ag,
+    problema({ passo: "check_final", descricao: "o check lint falhou" }),
+    FABRIQUINHA,
+    c,
+  );
+  assert.equal(novo.demanda.estado, "revisar_demanda");
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 2)?.estado, "cancelado");
+  assert.deepEqual(novo.tickets.at(-1), {
+    demanda_id: D,
+    ticket_id: 3,
+    etapa: "revisar_demanda",
+    estado: "aberto",
+    estado_alterado_em: t1,
+    criado_por: FABRIQUINHA,
+    titulo: "Revisar o problema do encerramento",
+    descricao: "o check lint falhou",
+  });
+  assert.deepEqual(novo.problemas, [
+    {
+      demanda_id: D,
+      numero: 1,
+      origem: "fabriquinha",
+      passo: "check_final",
+      descricao: "o check lint falhou",
+      registrado_em: t1,
+      ticket_id: 3,
+    },
+  ]);
+  assert.deepEqual(novo.encerramento, prog());
+  assert.deepEqual(prDaDemanda(novo), prDoEspaco);
+  assert.equal(novo.tentativas.at(-1)?.resultado?.tipo, "interrompida");
+});
+
+test("CA-8: a tentativa interrompida pelo problema externo grava um Ator que se relê sem perda", () => {
+  const externo = { tipo: "externo" as const, ferramenta: "claude", sessao: "s1" };
+  const emExecucao = comProgresso({}, "em_execucao");
+  const encerrar = emExecucao.tickets.find((t) => t.ticket_id === 2);
+  assert.ok(encerrar);
+  const aberta = { ...emExecucao, tentativas: comTentativaAberta([], encerrar, "exec-1", t0) };
+  const novo = registrarProblemaNoEncerramento(aberta, problema(), externo, c);
+  assert.deepEqual(novo.tentativas.at(-1)?.resultado, {
+    tipo: "interrompida",
+    por: FABRIQUINHA,
+    motivo: "problema registrado no encerramento",
+  });
+  assert.equal(novo.problemas[0]?.origem, "externo");
+});
+
+test("CA-6 e CA-8: o Auditor e a ferramenta externa registram com o ticket falho, aberto ou esperando o merge", () => {
+  const externo = { tipo: "externo" as const, ferramenta: "claude", sessao: "s1" };
+  const falho = comProgresso({ falha: { etapa: "integracao", motivo: "PR fechado" } }, "falhou");
+  const doAuditor = registrarProblemaNoEncerramento(falho, problema(), AUDITOR, c);
+  assert.equal(doAuditor.problemas[0]?.origem, "auditor");
+  assert.equal(doAuditor.problemas[0].passo, "manual");
+  assert.equal(doAuditor.tickets.find((t) => t.ticket_id === 2)?.estado, "cancelado");
+  assert.equal(doAuditor.tentativas.length, 0);
+  const esperando = comProgresso({ aguardando_merge_humano: true });
+  const doExterno = registrarProblemaNoEncerramento(esperando, problema(), externo, c);
+  assert.equal(doExterno.problemas[0]?.origem, "externo");
+  assert.equal(doExterno.encerramento?.aguardando_merge_humano, undefined);
+  const semProgresso = registrarProblemaNoEncerramento(montar(), problema(), AUDITOR, c);
+  assert.equal(semProgresso.encerramento, undefined);
+  assert.equal(semProgresso.demanda.estado, "revisar_demanda");
+});
+
+test("problema com conflito pendente cancela o resolver_conflito que não terminou e limpa o conflito", () => {
+  const novo = registrarProblemaNoEncerramento(emConflito(), problema(), AUDITOR, c);
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 3)?.estado, "cancelado");
+  assert.equal(novo.encerramento?.conflito_pendente, undefined);
+  const resolvido = registrarProblemaNoEncerramento(emConflito("concluido"), problema(), AUDITOR, c);
+  assert.equal(resolvido.tickets.find((t) => t.ticket_id === 3)?.estado, "concluido");
+  assert.equal(resolvido.encerramento?.conflito_pendente, undefined);
+});
+
+test("CA-3: depois do problema, o encerramento seguinte reaproveita o mesmo PR final", () => {
+  const devolvida = registrarProblemaNoEncerramento(comProgresso(), problema(), AUDITOR, c);
+  const revisao = devolvida.tickets.find((t) => t.etapa === "revisar_demanda");
+  const aprovada = AgregadoDemanda.parse({
+    ...devolvida,
+    demanda: { ...devolvida.demanda, estado: "encerrar_demanda" },
+    tickets: [
+      ...devolvida.tickets.map((t) => (t === revisao ? { ...t, estado: "concluido" } : t)),
+      tk(4, "encerrar_demanda", "aberto"),
+    ],
+  });
+  assert.equal(podeTentarEncerramento(aprovada), true);
+  const novo = registrarTentativaEncerramento(aprovada, tentativa({ sha: "s2" }), FABRIQUINHA, c);
+  assert.equal(prDaDemanda(novo)?.numero, pr.numero);
+  assert.equal(novo.encerramento?.base, "develop");
+});
+
+test("CA-7, CA-9 e CA-10: recusa sem descrição, fora do encerramento, com o PR integrado, outro ator e outra demanda", () => {
+  const antes = structuredClone(comProgresso());
+  assert.throws(
+    () => registrarProblemaNoEncerramento(comProgresso(), problema({ descricao: "  " }), AUDITOR, c),
+    /descreva o problema/,
+  );
+  assert.throws(
+    () => registrarProblemaNoEncerramento(comProgresso(), problema({ descricao: undefined }), AUDITOR, c),
+    /descricao/,
+  );
+  assert.throws(
+    () => registrarProblemaNoEncerramento(montar({}, "aberto", "em_execucao"), problema(), AUDITOR, c),
+    (e: unknown) =>
+      e instanceof ErroDeRegra && e.message.includes("o problema só se registra com a demanda em encerramento"),
+  );
+  assert.throws(
+    () => registrarProblemaNoEncerramento(integrada(), problema(), AUDITOR, c),
+    (e: unknown) => e instanceof ErroDeRegra && e.message.includes("o PR final já foi integrado"),
+  );
+  assert.throws(
+    () => registrarProblemaNoEncerramento(comProgresso(), problema(), { tipo: "agente", trabalho_id: "e" }, c),
+    ErroDeEscopo,
+  );
+  regra(() => registrarProblemaNoEncerramento(comProgresso(), problema({ demanda_id: "I-2" }), AUDITOR, c));
+  assert.deepEqual(comProgresso(), antes);
+});
+
+test("CA-5: as reaberturas automáticas seguidas contam só as da Fabriquinha depois da última à mão", () => {
+  const deOrigem = (...origens: string[]) =>
+    montar({
+      problemas: origens.map((origem, i) => ({
+        demanda_id: D,
+        numero: i + 1,
+        origem,
+        passo: origem === "fabriquinha" ? "check_final" : "manual",
+        descricao: "d",
+        registrado_em: t0,
+        ticket_id: 1,
+      })),
+    });
+  assert.equal(reaberturasAutomaticasSeguidas(deOrigem()), 0);
+  assert.equal(
+    reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "fabriquinha")),
+    LIMITE_DE_REABERTURAS_AUTOMATICAS,
+  );
+  assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "auditor", "fabriquinha")), 1);
+  assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "externo")), 0);
 });

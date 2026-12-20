@@ -48,6 +48,7 @@ interface Cenario {
   evidenciasDaAnterior?: object[];
   arquivosAnteriores?: object[];
   anexos?: Partial<AnexoNoDisco>[];
+  problemas?: object[];
 }
 
 function contexto({
@@ -56,6 +57,7 @@ function contexto({
   evidenciasDaAnterior = [evidenciaDoAgente(3, "analise_seguranca", { achados: [{ severidade: "baixa" }] })],
   arquivosAnteriores = [arquivo("src/a.ts"), arquivo("src/b.ts"), arquivo("src/c.ts"), arquivo("src/d.ts")],
   anexos = [],
+  problemas = [],
 }: Cenario = {}): ContextoDoPrompt {
   const atual = anterior ? 6 : 3;
   const evidencias = [
@@ -71,6 +73,7 @@ function contexto({
     ],
     decisoes: anterior ? [reprovada(3)] : [],
     evidencias,
+    problemas,
   } as unknown as AgregadoDemanda;
   return {
     ag,
@@ -86,6 +89,52 @@ test("CA-1: sem revisão anterior a seção informa o modo completo e o commit r
   assert.match(texto, new RegExp(`Commit revisado agora: \`${COMMIT_B}\``));
   assert.match(texto, /Não há revisão integral anterior/);
   assert.doesNotMatch(texto, /D-1/);
+});
+
+const problema = (m: object = {}) => ({
+  demanda_id: "I-1",
+  numero: 1,
+  origem: "fabriquinha",
+  passo: "check_final",
+  descricao: "O check windows falhou no PR https://h/pr/7.",
+  registrado_em: "2026-01-01T00:00:00.000Z",
+  ticket_id: 3,
+  ...m,
+});
+
+test("o problema do encerramento que abriu este ticket aparece antes das revisões, com a origem, o passo e a descrição", () => {
+  const texto = secaoRevisoesIntegraisAnteriores(
+    contexto({ anterior: false, diff: [arquivo("src/a.ts")], problemas: [problema()] }),
+  );
+  assert.match(
+    texto,
+    /^## Problema registrado no encerramento\n\nOrigem: Fabriquinha\. Passo do encerramento: check final\./,
+  );
+  assert.match(texto, /Registrado em 2026-01-01T00:00:00\.000Z\.\n\nO check windows falhou no PR https:\/\/h\/pr\/7\./);
+  assert.match(
+    texto,
+    /reprove com um plano corretivo \(`--plano`\); se não é \(pipeline instável, por exemplo\), aprove/,
+  );
+  assert.ok(texto.indexOf("## Problema registrado") < texto.indexOf("## Revisões integrais anteriores"));
+});
+
+test("origem e passo de cada problema saem com o nome que o Auditor lê, e o problema de outro ticket não entra", () => {
+  const doAuditor = secaoRevisoesIntegraisAnteriores(
+    contexto({ anterior: false, problemas: [problema({ origem: "auditor", passo: "manual" })] }),
+  );
+  assert.match(doAuditor, /Origem: Auditor\. Passo do encerramento: registrado à mão\./);
+  const externo = secaoRevisoesIntegraisAnteriores(
+    contexto({ anterior: false, problemas: [problema({ origem: "externo", passo: "integracao" })] }),
+  );
+  assert.match(externo, /Origem: ferramenta externa\. Passo do encerramento: integração\./);
+  const limpeza = secaoRevisoesIntegraisAnteriores(
+    contexto({ anterior: false, problemas: [problema({ passo: "limpeza" })] }),
+  );
+  assert.match(limpeza, /Passo do encerramento: limpeza\./);
+  const deOutroTicket = secaoRevisoesIntegraisAnteriores(
+    contexto({ anterior: false, problemas: [problema({ ticket_id: 9 })] }),
+  );
+  assert.doesNotMatch(deOutroTicket, /Problema registrado no encerramento/);
 });
 
 test("CA-2: a seção incremental traz defeitos, commit A, diff de A a B e evidências aceitas com os anexos", () => {

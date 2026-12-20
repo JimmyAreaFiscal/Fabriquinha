@@ -1,7 +1,9 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-14 a 17 (o encerramento): revisão integral reprovada, encerramento
-// final com o merge humano, queda entre o efeito externo e a gravação e limpeza que falha. O cenário é montado pelos serviços e
-// pelo agendador, com banco e git reais numa raiz temporária, o pi e o `gh` falsos; só o agente da revisão integral é o
-// teste, que age pelo domínio enquanto o pi falso espera.
+/**
+ * Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-14 a 17 (o encerramento): revisão integral reprovada, encerramento
+ * final com o merge humano, queda entre o efeito externo e a gravação e limpeza que falha. O cenário é montado pelos serviços e
+ * pelo agendador, com banco e git reais numa raiz temporária, o pi e o `gh` falsos; só o agente da revisão integral é o
+ * teste, que age pelo domínio enquanto o pi falso espera.
+ */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
@@ -42,6 +44,7 @@ import {
 import { base, type Cenario, ciclo, criarCenario, demanda, git } from "../apoio.ts";
 import type { PRFalso } from "../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { ghFalso } from "../falsos.ts";
+import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 const gh = ghFalso(base);
@@ -90,7 +93,6 @@ test("CA-SDLC-14: revisão integral reprovada abre rodada corretiva que percorre
   await encerrar(c, id);
   await aprovarRodada(c, id, 1);
 
-  // Reprovada: as exigências ficam na decisão, a rodada concluída continua concluída e nasce a rodada corretiva.
   const primeira = await revisaoIntegral(c, id, { motivo: "falta tratar a integração entre as partes" });
   let ag = demanda(c, id);
   assert.equal(ag.demanda.estado, "em_execucao");
@@ -109,7 +111,6 @@ test("CA-SDLC-14: revisão integral reprovada abre rodada corretiva que percorre
     ],
   );
 
-  // A rodada corretiva percorre o ciclo completo: implementação, revisão, PR e aprovação do Auditor.
   pi.roteirizar([{ agente }]);
   await ciclo(c, deps());
   assert.equal(rodadaDe(c, id, 2)?.estado, "revisar_rodada");
@@ -129,7 +130,6 @@ test("CA-SDLC-14: revisão integral reprovada abre rodada corretiva que percorre
     ],
   );
 
-  // A revisão integral se repete, num revisor novo, na worktree da demanda com o resultado das duas rodadas.
   const segunda = await revisaoIntegral(c, id, "aprovada");
   assert.ok(segunda > primeira);
   assert.equal(pi.prompts().at(-1)?.cwd, caminhoDaWorktreeDemanda(c.raiz, c.projeto, id));
@@ -166,7 +166,6 @@ test("I-322 CA-3, CA-4: fitness que quebra só no branch da demanda recusa a apr
   await aprovarRodada(c, id, 1);
   const prsDasRodadas = gh.prs().length;
 
-  // A fitness passou nas rodadas e quebra no branch da demanda: a Fabriquinha a roda de verdade na revisão integral.
   gravarProjeto(c.banco, fitnessComComando("exit 1"));
   const { revisor, recusa } = await revisaoIntegralComFitnessQuebrada(c, id);
   assert.match(recusa, /fitness que falhou: integracao/);
@@ -187,7 +186,6 @@ test("I-322 CA-3, CA-4: fitness que quebra só no branch da demanda recusa a apr
     [["integracao", 1]],
   );
 
-  // A rodada corretiva percorre o ciclo; o revisar_demanda seguinte roda a matriz outra vez, na worktree da demanda.
   gravarProjeto(c.banco, fitnessComComando("true"));
   pi.roteirizar([{ agente }]);
   await ciclo(c, deps());
@@ -206,7 +204,6 @@ test("I-322 CA-3, CA-4: fitness que quebra só no branch da demanda recusa a apr
 });
 
 test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflito abre agente e check falho bloqueia sem integrar nem limpar", async (t) => {
-  // Conflito: o ciclo abre o resolver_conflito, o agente resolve na worktree da demanda e o encerramento conclui.
   const c = criarCenario(t);
   const id = await demandaEmEncerramento(c);
   const pr = abrirPRFinal(c, id, { conflito: true });
@@ -244,18 +241,24 @@ test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflit
   assert.equal(gh.prs().length, 2, "o PR da rodada e o final");
   assert.equal(mergesNaBase(c).length, 1);
 
-  // Check falho: o ticket falha em check_final; nada é integrado nem limpo.
   const falho = criarCenario(t);
   const idFalho = await demandaEmEncerramento(falho);
   const pedidos = mergesPedidos();
   abrirPRFinal(falho, idFalho, { checks: [{ nome: "ci", estado: "falho" }] });
   await ciclo(falho, deps());
   const bloqueada = demanda(falho, idFalho);
-  assert.equal(bloqueada.demanda.estado, "encerrar_demanda");
-  assert.equal(ultimo(falho, idFalho, "encerrar_demanda")?.estado, "falhou");
-  assert.equal(bloqueada.encerramento?.falha?.etapa, "check_final");
-  assert.equal(bloqueada.encerramento.integracao, undefined);
-  assert.deepEqual(bloqueada.encerramento.limpeza_pendente, []);
+  assert.equal(bloqueada.demanda.estado, "revisar_demanda");
+  assert.equal(ultimo(falho, idFalho, "encerrar_demanda")?.estado, "cancelado");
+  const revisao = ultimo(falho, idFalho, "revisar_demanda");
+  assert.equal(revisao?.estado, "aberto");
+  assert.match(revisao.descricao ?? "", /^Checks que falharam no PR .*\/pull\/\d+:\n\n- ci \(.+\)$/);
+  assert.deepEqual(
+    bloqueada.problemas.map((p) => [p.origem, p.passo, p.ticket_id]),
+    [["fabriquinha", "check_final", revisao.ticket_id]],
+  );
+  assert.equal(bloqueada.encerramento?.falha, undefined);
+  assert.equal(bloqueada.encerramento?.integracao, undefined);
+  assert.deepEqual(bloqueada.encerramento?.limpeza_pendente, []);
   assert.equal(gh.prs().at(-1)?.estado, "aberto");
   assert.equal(mergesNaBase(falho).length, 0);
   assert.equal(mergesPedidos(), pedidos, "nenhum pedido de merge do PR final");
@@ -268,7 +271,6 @@ test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, i
   const c = criarCenario(t);
   const id = await demandaEmEncerramento(c);
 
-  // O processo caído já publicou o PR, gravou a tentativa e a hospedagem já fez o merge; o banco não tem a integração.
   const branch = pontaDe(c, id);
   git(c.repo, "push", "origin", `refs/heads/${branch}:refs/heads/${branch}`);
   const pr = abrirPRFinal(c, id, {});
@@ -291,7 +293,6 @@ test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, i
   assert.equal(mergesNaBase(c).length, 1);
   const pedidos = mergesPedidos();
 
-  // O agendador roda duas vezes: reconhece o merge, grava a integração uma vez e conclui; a segunda não tem o que fazer.
   await ciclo(c, deps());
   await ciclo(c, deps());
   const ag = demanda(c, id);
@@ -302,6 +303,39 @@ test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, i
   assert.equal(mergesNaBase(c).length, 1);
   assert.equal(mergesPedidos(), pedidos, "a hospedagem não recebeu outro pedido de merge");
   assert.equal(tickets(c, id, "encerrar_demanda").length, 1);
+});
+
+test("I-434 CA-10: o PR final integrado depois do registro do problema e antes do encerramento seguinte não conclui nem apaga a correção", async (t) => {
+  const c = criarCenario(t);
+  const id = await demandaEmEncerramento(c);
+  await ciclo(c, deps());
+  const prFinal = gh.prs().length;
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+
+  await cicloDeVidaDeTeste(c.banco).registrarProblema(id, "o login quebrou", AUDITOR);
+  assert.equal(demanda(c, id).demanda.estado, "revisar_demanda");
+  await integrarComoHumano(c, prFinal);
+
+  await revisaoIntegral(c, id, { motivo: "o login quebrou" });
+  pi.roteirizar([{ agente }]);
+  await ciclo(c, deps());
+  await revisar(c, id, { resultado: "aprovado" }, 2);
+  await encerrar(c, id, 2);
+  await aprovarRodada(c, id, 2);
+  await revisaoIntegral(c, id, "aprovada");
+  assert.equal(demanda(c, id).demanda.estado, "encerrar_demanda");
+  const correcao = git(c.repo, "rev-parse", pontaDe(c, id));
+
+  await ciclo(c, deps());
+  await ciclo(c, deps());
+  const ag = demanda(c, id);
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "falhou");
+  assert.equal(ag.encerramento?.integracao, undefined);
+  assert.equal(git(c.bare, "rev-parse", pontaDe(c, id)), correcao, "a referência da correção fica no remoto");
+  assert.equal(git(c.repo, "rev-parse", pontaDe(c, id)), correcao, "e no clone");
+  assert.equal(git(c.bare, "branch", "--list", "main", "--contains", correcao), "", "a base não tem a correção");
+  assert.ok(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, id)));
 });
 
 test("CA-SDLC-17: limpeza que falha mantém a demanda não concluída e a reabertura repete só a limpeza", async (t) => {
@@ -323,7 +357,6 @@ test("CA-SDLC-17: limpeza que falha mantém a demanda não concluída e a reaber
   assert.equal(mergesNaBase(c).length, 1);
   const pedidos = mergesPedidos();
 
-  // O Auditor destrava e reabre o ticket: o ciclo seguinte só limpa.
   git(c.repo, "worktree", "unlock", rodada);
   const ticket_id = ultimo(c, id, "encerrar_demanda")?.ticket_id;
   comDemanda(c.banco, id, (ag) =>
@@ -348,7 +381,6 @@ test("falha de infraestrutura no passo integracao é retomada sozinha e a nova T
   const esperando = demanda(c, id);
   assert.equal(esperando.encerramento?.aguardando_merge_humano, true);
 
-  // O passo integracao falha por infraestrutura (a leitura do PR estourou o tempo), com tudo antes dele já feito.
   const ticket = ultimo(c, id, "encerrar_demanda");
   assert.ok(ticket);
   comDemanda(c.banco, id, (ag) =>
@@ -361,7 +393,6 @@ test("falha de infraestrutura no passo integracao é retomada sozinha e a nova T
   );
   assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "falhou");
 
-  // Sem ação do Auditor: depois da espera da falha transitória, a retomada automática reabre o encerramento.
   const passadaAEspera = relogioFixo(new Date(Date.now() + 3 * 60_000).toISOString());
   assert.deepEqual(
     retomarFalhasDeInfraestrutura(c.banco, () => true, passadaAEspera),
@@ -370,7 +401,6 @@ test("falha de infraestrutura no passo integracao é retomada sozinha e a nova T
   assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "aberto");
   assert.deepEqual(demanda(c, id).pull_requests, esperando.pull_requests);
 
-  // A nova Tentativa continua na integracao: não publica outro PR nem refaz a tentativa; o merge humano conclui.
   await integrarComoHumano(c, pr);
   await ciclo(c, deps());
   const ag = demanda(c, id);

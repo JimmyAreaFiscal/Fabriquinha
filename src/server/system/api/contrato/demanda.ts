@@ -11,6 +11,7 @@ import {
   type FasePendencia,
   type TipoPendencia,
   Demanda,
+  ProblemaDaDemanda,
   TipoDemanda,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { Effort } from "../../../../modulos/sessoes/publico.ts";
@@ -246,6 +247,16 @@ export const PaginaDaDemanda = z.object({
       em: Instante,
     }),
   ),
+  /** Os problemas registrados no encerramento, do mais antigo ao mais novo, com a origem, o passo e a descrição. */
+  problemas: z.array(
+    z.object({
+      numero: z.number(),
+      origem: ProblemaDaDemanda.shape.origem,
+      passo: ProblemaDaDemanda.shape.passo,
+      descricao: z.string(),
+      em: Instante,
+    }),
+  ),
   evidencias: z.array(
     z.object({
       tipo: z.string(),
@@ -280,6 +291,14 @@ export const ReaberturaDoTicket = z.object({
 
 /** A resposta de `POST /api/demandas/tickets/:ref/reabrir`. */
 export const TicketReaberto = z.object({ ticket: TicketDemanda });
+
+/** O corpo de `POST /api/demandas/:id/problemas`: a descrição do problema do encerramento. */
+export const RegistroDoProblema = z.object({
+  descricao: z.string({ error: "descreva o problema" }).trim().min(1, "descreva o problema"),
+});
+
+/** A resposta de `POST /api/demandas/:id/problemas`. */
+export const ProblemaRegistrado = z.object({ problema: ProblemaDaDemanda });
 
 /**
  * A demanda como as ações a devolvem: o agregado em JSON. O contrato cobre o que as telas e o CLI leem; o resto (as

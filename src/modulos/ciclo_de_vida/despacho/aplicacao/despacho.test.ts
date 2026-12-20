@@ -184,6 +184,7 @@ function demanda(
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     decisoes: [],
     evidencias: [],
   } as unknown as AgregadoDemanda);
