@@ -34,7 +34,7 @@ export {
   AgregadoDemanda,
   Demanda,
   prDaDemanda,
-  type ProblemaDaDemanda,
+  ProblemaDaDemanda,
   type PullRequestDoEspaco,
   type ResumoDaDemanda,
   RodadaDemanda,

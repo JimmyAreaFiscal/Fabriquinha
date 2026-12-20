@@ -39,6 +39,7 @@ export {
   EstadoRodada,
   EstadoTicket,
   type Pendencia,
+  ProblemaDaDemanda,
   type ResumoDaDemanda,
   RodadaDemanda,
   TicketDemanda,

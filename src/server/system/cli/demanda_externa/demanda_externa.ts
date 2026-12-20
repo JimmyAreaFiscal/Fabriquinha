@@ -197,6 +197,23 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
     },
   },
   {
+    nome: "demanda problema",
+    posicionais: ["I-<n>"],
+    opcoesDeUso: `--descricao <arquivo|-> ${USO_IDENTIDADE}`,
+    argumentos: { options: { ...IDENTIDADE, descricao: { type: "string" } } },
+    async executar(entrada, deps) {
+      const id = idDe(String(entrada.posicionais[0]));
+      const autor = autorDe(entrada, deps);
+      const arquivo = entrada.opcoes.descricao as string | undefined;
+      if (arquivo === undefined) throw new ErroDeUso("falta --descricao");
+      const descricao = await ler(arquivo, deps.stdin);
+      return deps.comBanco((_banco, gestaoDeDemandas, cicloDeVida) => {
+        const problema = cicloDeVida.registrarProblema(id, descricao, autor);
+        return { ...visao(cicloDeVida, gestaoDeDemandas, id), problema };
+      });
+    },
+  },
+  {
     nome: "demanda ver",
     posicionais: ["I-<n>"],
     opcoesDeUso: USO_IDENTIDADE,

@@ -9,7 +9,7 @@ Você é uma ferramenta de fora (Claude Code, Codex, pi). Registre a demanda, su
 
 ## Identidade
 
-Todo comando que escreve (`registrar`, `editar`, `evidencia`, `enviar`) exige a ferramenta e a sessão de origem. Defina uma vez e use a mesma em todo o fluxo: só quem registrou edita, submete e envia antes do envio.
+Todo comando que escreve (`registrar`, `editar`, `evidencia`, `enviar`, `problema`) exige a ferramenta e a sessão de origem. Defina uma vez e use a mesma em todo o fluxo: só quem registrou edita, submete e envia antes do envio.
 
 ```
 export FABRIQUINHA_FERRAMENTA=claude FABRIQUINHA_SESSAO=<id da sessão no seu harness>
@@ -70,3 +70,9 @@ fabriquinha demanda ver I-30
 ```
 
 Depois do envio só `fabriquinha demanda uso` aceita nova submissão; o resto está congelado.
+
+Com a demanda em `encerrar_demanda` e o PR final ainda sem integrar, registre o problema do encerramento (`--descricao` é obrigatória e lê um arquivo ou `-`); a demanda volta a `revisar_demanda`:
+
+```
+fabriquinha demanda problema I-30 --descricao problema.md
+```

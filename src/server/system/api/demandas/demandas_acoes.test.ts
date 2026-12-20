@@ -1,4 +1,3 @@
-// Ações do Auditor sobre as demandas (CA-13 a CA-27 e CA-36) contra o servidor web de verdade, com git real e pi falso.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,6 +31,7 @@ import {
   DemandaArquivada,
   DemandaComCanceladas,
   DemandaEmJson,
+  ProblemaRegistrado,
   TicketReaberto,
 } from "../contrato/demanda.ts";
 import { MotivoDeRecusaEmJson } from "../contrato/despacho.ts";
@@ -287,7 +287,6 @@ test("CA-17: aprovar o planejamento avança de estado e cria a worktree de cada 
   assert.equal(estado(), "em_execucao");
   await esperarPreparacoesDaAprovacao();
   assert.ok(existsSync(join(c.raiz, "worktrees", "loja", DEMANDA, "rodadas", "1")));
-  // D04: a R2 depende da R1 e nasce quando começar, da ponta da demanda.
   assert.equal(existsSync(join(c.raiz, "worktrees", "loja", DEMANDA, "rodadas", "2")), false);
 });
 
@@ -370,7 +369,6 @@ async function comSessao() {
   const { id: sessao } = c.banco.prepare("SELECT id FROM trabalho_agentico WHERE ticket_id = 9").get() as {
     id: string;
   };
-  // A conversa é a do chat da sessão do ticket; o pi de pé e ocioso espera o Auditor.
   await ate(async () => (await chat(c, sessao)).sessao.pendencia?.tipo === "dialogo_do_agente");
   return { ...c, execucao: r.json<{ sessao: string }>().sessao, sessao };
 }
@@ -426,14 +424,12 @@ test("CA-25: a sessão de ajustes conversa pelo chat da sessão, com o pi vivo e
   assert.equal(abertura?.fabriquinha, true);
   assert.match(String(abertura.message?.content), /Motivo: cobertura abaixo do combinado/);
 
-  // Com o pi vivo e ocioso, a mensagem vai a ele.
   assert.equal(
     (await c.pedir(mensagens, { metodo: "POST", corpo: { texto: "com o pi vivo", modo: "prompt" } })).status,
     204,
   );
   await ate(async () => (await conversa(c, c.sessao)).includes("com o pi vivo"));
 
-  // Com o pi parado, a mensagem retoma a mesma sessão, e a sessão segue aberta depois que essa execução termina.
   motorDoBanco(c.banco).encerrar(c.execucao);
   await ate(() => Promise.resolve(execucoesAbertas(c) === 0));
   assert.equal(
@@ -580,6 +576,77 @@ test("CA-10: o Atualizar do encerramento responde o erro da hospedagem e a deman
   assert.equal(r.status, 500);
   assert.match(erro(r), /hospedagem fora do ar/);
   assert.equal(ag().encerramento?.aguardando_merge_humano, true);
+});
+
+const emEncerramento = (banco: Cenario["banco"], integrado = false) =>
+  comDemanda(banco, "I-206", (agregado) => ({
+    ...agregado,
+    demanda: { ...agregado.demanda, estado: "encerrar_demanda" },
+    tickets: [
+      {
+        demanda_id: "I-206",
+        ticket_id: 9,
+        etapa: "encerrar_demanda",
+        criado_por: { tipo: "fabriquinha" },
+        estado: "aberto",
+        estado_alterado_em: em,
+      },
+    ],
+    encerramento: {
+      ...encerramentoIntegrado("I-206"),
+      integracao: integrado ? { sha: "def" } : undefined,
+      aguardando_merge_humano: true as const,
+    },
+    pull_requests: [prFinal],
+  }));
+
+test("CA-6: o Auditor registra o problema e a demanda volta à revisão com a descrição no ticket novo", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  emEncerramento(banco);
+  const r = await pedir("/api/demandas/I-206/problemas", {
+    ...POST,
+    corpo: { descricao: "  o merge quebrou o login  " },
+  });
+  assert.equal(r.status, 200);
+  const { problema } = ProblemaRegistrado.parse(r.json());
+  assert.deepEqual(
+    [problema.origem, problema.passo, problema.descricao],
+    ["auditor", "manual", "o merge quebrou o login"],
+  );
+  const revisao = ag().tickets.find((t) => t.ticket_id === problema.ticket_id);
+  assert.deepEqual(
+    [ag().demanda.estado, revisao?.etapa, revisao?.descricao],
+    ["revisar_demanda", "revisar_demanda", "o merge quebrou o login"],
+  );
+});
+
+test("CA-7: registrar o problema sem descrição pede a descrição e a demanda não muda", async () => {
+  const { pedir, banco, estado } = await cenario("demanda");
+  emEncerramento(banco);
+  for (const corpo of [{}, { descricao: " " }]) {
+    const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo });
+    assert.equal(r.status, 422);
+    assert.match(erro(r), /descreva o problema/);
+  }
+  assert.equal(estado(), "encerrar_demanda");
+});
+
+test("CA-9: registrar o problema com a demanda em execução é recusado e nada muda", async () => {
+  const { pedir, banco, estado, ag } = await cenario("demanda");
+  banco.exec("UPDATE processo_demanda SET estado = 'em_execucao' WHERE demanda_id = 'I-206'");
+  const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo: { descricao: "x" } });
+  assert.equal(r.status, 409);
+  assert.match(erro(r), /o problema só se registra com a demanda em encerramento/);
+  assert.deepEqual([estado(), ag().problemas], ["em_execucao", []]);
+});
+
+test("CA-10: registrar o problema com o PR final integrado é recusado e nada muda", async () => {
+  const { pedir, banco, estado, ag } = await cenario("demanda");
+  emEncerramento(banco, true);
+  const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo: { descricao: "x" } });
+  assert.equal(r.status, 409);
+  assert.match(erro(r), /o PR final já foi integrado/);
+  assert.deepEqual([estado(), ag().problemas], ["encerrar_demanda", []]);
 });
 
 test("CA-32: cancelar leva a dependente e o histórico fica", async () => {
