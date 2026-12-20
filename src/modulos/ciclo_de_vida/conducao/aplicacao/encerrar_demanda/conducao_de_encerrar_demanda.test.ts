@@ -33,6 +33,7 @@ import {
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
+import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import {
   ConducaoDeEncerrarDemanda,
   type OpcoesDoEncerramentoDaDemanda,
@@ -438,12 +439,16 @@ test("CA-1 e CA-2: check final falho devolve a demanda a revisar_demanda com o n
   assert.equal(
     revisao.descricao,
     [
-      `O check windows falhou no PR ${URL_PR} (${URL_DO_JOB_WINDOWS}).`,
-      "O log completo dos passos que falharam está em ci-windows.log, entre os logs da devolução.",
-      "Linhas das falhas:",
+      `Checks que falharam no PR ${URL_PR}:`,
+      [
+        `- windows (${URL_DO_JOB_WINDOWS})`,
+        `- ci/lint (${URL_DO_CHECK_SEM_LOG})`,
+        "- sonar (https://ci.exemplo.com/sonar)",
+      ].join("\n"),
+      "Os logs completos dos passos que falharam estão entre os logs da devolução, em ci-<nome do check>.log.",
+      "Linhas das falhas de windows:",
       "```\nsrc/a.ts(1,1): error TS2322: tipo errado\n```",
-    ].join("\n\n") +
-      `\n\nO check ci/lint falhou no PR ${URL_PR} (${URL_DO_CHECK_SEM_LOG}).\n\nO check sonar falhou no PR ${URL_PR} (https://ci.exemplo.com/sonar).`,
+    ].join("\n\n"),
   );
   assert.deepEqual(ag.problemas, [
     {
@@ -478,13 +483,42 @@ test("CA-2: check falho cujo log a plataforma não entrega leva só o nome e o l
   assert.equal(ag.demanda.estado, "revisar_demanda");
   assert.equal(
     ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
-    `O check ci/lint falhou no PR ${URL_PR} (${URL_DO_CHECK_SEM_LOG}).`,
+    `Checks que falharam no PR ${URL_PR}:\n\n- ci/lint (${URL_DO_CHECK_SEM_LOG})`,
   );
   assert.equal(existsSync(join(c.raiz, "devolucoes")), false);
   assert.match(
     readFileSync(join(c.raiz, "execucoes", `encerramento-${D}.log`), "utf8"),
     /não baixou o log do check ci\/lint; o ticket corretivo vai só com o link: .*não é de um job do GitHub Actions/,
   );
+});
+
+test("CA-1: 24 checks de matriz com log abrem revisar_demanda com a descrição dentro de 1000 palavras, com cada nome e link", async () => {
+  const c = await cenario();
+  const checks = Array.from({ length: 24 }, (_, i) => ({
+    nome: `matriz (ubuntu-latest, node-${String(i)})`,
+    estado: "falho" as const,
+    url: `https://github.com/org/loja/actions/runs/1/job/${String(1000 + i)}`,
+  }));
+  abrirPRFinalComChecks(checks);
+  checks.forEach((check, i) => {
+    const erros = Array.from(
+      { length: 80 },
+      (_, linha) => `src/m${String(linha)}.ts(1,1): error TS2322: erro ${String(i)}`,
+    );
+    hospedagem.responder(`run view ${String(1000 + i)}`, doJob(check.nome, "Types", ...erros));
+  });
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  const revisao = ag.tickets.find((t) => t.etapa === "revisar_demanda");
+  assert.equal(revisao?.estado, "aberto");
+  const descricao = String(revisao.descricao);
+  assert.ok(palavras(descricao) <= 1000);
+  for (const check of checks) assert.ok(descricao.includes(`- ${check.nome} (${check.url})`));
+  assert.match(descricao, /Linhas das falhas de matriz \(ubuntu-latest, node-0\):/);
+  assert.equal(ag.problemas.length, 1);
+  assert.equal(readdirSync(join(c.raiz, "devolucoes", D, `T${String(revisao.ticket_id)}`)).length, 24);
 });
 
 test("CA-5: na 3ª falha seguida do check final o ticket falha com o limite, e a demanda continua em encerrar_demanda", async () => {

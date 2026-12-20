@@ -6,7 +6,7 @@ import { linhasDeFalha } from "../../nucleo/verificacoes/linhas_de_falha.ts";
 
 export type CheckFalho = ProblemasDoPR["checksFalhos"][number];
 
-/** O mesmo teto de palavras do `Markdown` da descrição do ticket. */
+/** O mesmo teto de palavras do `Markdown` da descrição do ticket. @testes limite que os testes conferem */
 export const LIMITE_DE_PALAVRAS_DA_DESCRICAO = 1000;
 /** O que o título das linhas, as cercas e o aviso das omitidas ocupam depois do que a descrição já diz. */
 const PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS = 30;
@@ -47,15 +47,72 @@ export function descricaoDoCheckFalho(
   const comArquivoDoLog = `${abertura}\n\nO log completo dos passos que falharam está em ${arquivoDoLogDoCheck(check.nome)}, entre os logs da devolução.`;
   const linhasDasFalhas = linhasDeFalha(logDoCheck).flatMap((falha) => falha.split("\n"));
   if (linhasDasFalhas.length === 0) return comArquivoDoLog;
-  let palavrasRestantes = limiteDePalavras - palavras(comArquivoDoLog) - PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS;
-  const linhasMantidas: string[] = [];
-  for (const linha of linhasDasFalhas) {
-    palavrasRestantes -= palavras(linha);
-    if (palavrasRestantes < 0) break;
-    linhasMantidas.push(linha);
-  }
+  const linhasMantidas = linhasQueCabem(
+    linhasDasFalhas,
+    limiteDePalavras - palavras(comArquivoDoLog) - PALAVRAS_RESERVADAS_AO_AVISO_DAS_OMITIDAS,
+  );
   const omitidas = linhasDasFalhas.length - linhasMantidas.length;
   const avisoDasOmitidas =
     omitidas > 0 ? `\n\n(${String(omitidas)} linhas de falha omitidas: veja o log completo)` : "";
   return `${comArquivoDoLog}\n\nLinhas das falhas:\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${avisoDasOmitidas}`;
+}
+
+const MODELO_DO_AVISO_DAS_OMITIDAS = "(0 linhas de falha omitidas: veja o log completo)";
+const PALAVRAS_MINIMAS_DE_UM_TRECHO = 40;
+
+const linkDoCheck = (check: CheckFalho): string => (check.url ? ` (${check.url})` : "");
+
+function linhasQueCabem(linhas: string[], palavrasDisponiveis: number): string[] {
+  const linhasMantidas: string[] = [];
+  let palavrasRestantes = palavrasDisponiveis;
+  for (const linha of linhas) {
+    palavrasRestantes -= palavras(linha);
+    if (palavrasRestantes < 0) break;
+    linhasMantidas.push(linha);
+  }
+  return linhasMantidas;
+}
+
+function trechoDasFalhasDoCheck(check: CheckFalho, linhasDasFalhas: string[], palavrasDisponiveis: number): string {
+  const titulo = `Linhas das falhas de ${check.nome}:`;
+  const palavrasFixas = palavras(titulo) + palavras(MODELO_DO_AVISO_DAS_OMITIDAS) + 2;
+  const linhasMantidas = linhasQueCabem(linhasDasFalhas, palavrasDisponiveis - palavrasFixas);
+  if (linhasMantidas.length === 0) return "";
+  const omitidas = linhasDasFalhas.length - linhasMantidas.length;
+  const aviso = omitidas > 0 ? `\n\n(${String(omitidas)} linhas de falha omitidas: veja o log completo)` : "";
+  return `${titulo}\n\n\`\`\`\n${linhasMantidas.join("\n")}\n\`\`\`${aviso}`;
+}
+
+/**
+ * A descrição única do ticket de revisão com todos os checks falhos do PR: o nome e o link de cada um sempre entram;
+ * o espaço que sobra do limite de palavras da descrição inteira vai, em ordem e dividido entre os checks que ainda
+ * esperam, para as linhas de falha dos logs. Os logs completos seguem nos arquivos da devolução.
+ */
+export function descricaoDosChecksFalhos(
+  urlDoPR: string,
+  checks: readonly CheckFalho[],
+  logsDosChecks: readonly (string | undefined)[],
+): string {
+  const listaDosChecks = checks.map((check) => `- ${check.nome}${linkDoCheck(check)}`).join("\n");
+  const avisoDosArquivos = logsDosChecks.some((log) => log !== undefined)
+    ? "\n\nOs logs completos dos passos que falharam estão entre os logs da devolução, em ci-<nome do check>.log."
+    : "";
+  const semTrechos = `Checks que falharam no PR ${urlDoPR}:\n\n${listaDosChecks}${avisoDosArquivos}`;
+  const checksComFalhas = checks.flatMap((check, i) => {
+    const log = logsDosChecks[i];
+    const linhasDasFalhas = log === undefined ? [] : linhasDeFalha(log).flatMap((falha) => falha.split("\n"));
+    return linhasDasFalhas.length === 0 ? [] : [{ check, linhasDasFalhas }];
+  });
+  let palavrasDisponiveis = LIMITE_DE_PALAVRAS_DA_DESCRICAO - palavras(semTrechos);
+  const trechos: string[] = [];
+  for (const [i, { check, linhasDasFalhas }] of checksComFalhas.entries()) {
+    const parteDoCheck = Math.max(
+      Math.floor(palavrasDisponiveis / (checksComFalhas.length - i)),
+      PALAVRAS_MINIMAS_DE_UM_TRECHO,
+    );
+    const trecho = trechoDasFalhasDoCheck(check, linhasDasFalhas, Math.min(parteDoCheck, palavrasDisponiveis));
+    palavrasDisponiveis -= palavras(trecho);
+    if (trecho !== "") trechos.push(trecho);
+  }
+  return [semTrechos, ...trechos].join("\n\n");
 }

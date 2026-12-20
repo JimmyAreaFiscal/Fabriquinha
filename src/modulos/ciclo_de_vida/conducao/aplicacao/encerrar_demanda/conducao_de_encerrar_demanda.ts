@@ -38,8 +38,7 @@ import {
   baixarLogDoCheckFalho,
   type CheckFalho,
   ConferenciaDoPR,
-  descricaoDoCheckFalho,
-  LIMITE_DE_PALAVRAS_DA_DESCRICAO,
+  descricaoDosChecksFalhos,
   montarVerificacoesDaEtapa,
 } from "../verificacoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
@@ -111,12 +110,6 @@ export interface OpcoesDoEncerramentoDaDemanda {
 
 /** As evidências do encerramento não têm anexo: nenhuma origem é lida. */
 const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
-
-const linkDoCheck = (check: CheckFalho): string =>
-  [check.url]
-    .filter((url): url is string => Boolean(url))
-    .map((url) => ` (${url})`)
-    .join("");
 
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
 
@@ -237,17 +230,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     for (const check of checksFalhos) {
       logsDosChecks.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
     }
-    const limiteDePalavrasPorCheck = Math.floor(LIMITE_DE_PALAVRAS_DA_DESCRICAO / checksFalhos.length);
-    const descricao = checksFalhos
-      .map((check, i) =>
-        descricaoDoCheckFalho(
-          `O check ${check.nome} falhou no PR ${publicado.url}${linkDoCheck(check)}.`,
-          check,
-          logsDosChecks[i],
-          limiteDePalavrasPorCheck,
-        ),
-      )
-      .join("\n\n");
+    const descricao = descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks);
     const devolvida = registrarProblemaDaDemanda(
       banco,
       demanda_id,

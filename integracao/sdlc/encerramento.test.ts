@@ -251,7 +251,7 @@ test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflit
   assert.equal(ultimo(falho, idFalho, "encerrar_demanda")?.estado, "cancelado");
   const revisao = ultimo(falho, idFalho, "revisar_demanda");
   assert.equal(revisao?.estado, "aberto");
-  assert.match(revisao.descricao ?? "", /^O check ci falhou no PR .*\/pull\/\d+ \(.+\)\.$/);
+  assert.match(revisao.descricao ?? "", /^Checks que falharam no PR .*\/pull\/\d+:\n\n- ci \(.+\)$/);
   assert.deepEqual(
     bloqueada.problemas.map((p) => [p.origem, p.passo, p.ticket_id]),
     [["fabriquinha", "check_final", revisao.ticket_id]],
