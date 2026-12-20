@@ -84,6 +84,7 @@ export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto
       etapas,
       persona_auditor_automatico,
       effort_auditor_automatico,
+      modelo_auditor_automatico,
       verificacoes,
       arquivos_de_dependencias,
     } = projetoExistente(banco, configurado.nome, "cadastre o projeto antes");
@@ -93,6 +94,7 @@ export function gravarConfiguracaoSdlc(banco: DatabaseSync, configurado: Projeto
       etapas,
       persona_auditor_automatico,
       ...(effort_auditor_automatico && { effort_auditor_automatico }),
+      ...(modelo_auditor_automatico && { modelo_auditor_automatico }),
       ...(arquivos_de_dependencias && { arquivos_de_dependencias }),
       verificacoes: {
         ...configurado.verificacoes,

@@ -15,8 +15,7 @@ import { MIGRACOES_DA_INTERACAO } from "../../shared/armazenamento/migracoes/mig
 import { MIGRACOES_DE_DEMANDAS } from "../../shared/armazenamento/migracoes/migracoes_de_demandas.ts";
 import { MIGRACOES_DE_SESSOES } from "../../shared/armazenamento/migracoes/migracoes_de_sessoes.ts";
 import { MIGRACOES_DO_CICLO_DE_VIDA } from "../../shared/armazenamento/migracoes/migracoes_do_ciclo_de_vida.ts";
-import { ErroDeRegra } from "../../shared/nucleo/erros.ts";
-import { buscarPersona, type Modelo } from "../../modulos/sessoes/publico.ts";
+import { buscarPersona } from "../../modulos/sessoes/publico.ts";
 import {
   type CicloDeVida,
   type DemandasDoCicloDeVida,
@@ -25,19 +24,6 @@ import {
 } from "../../modulos/ciclo_de_vida/publico.ts";
 import { type GestaoDeDemandas, montarGestaoDeDemandas } from "../../modulos/demandas/publico.ts";
 import { montarRepositorio } from "../../modulos/repositorio/publico.ts";
-
-/**
- * Recusa o par provedor/modelo que não está entre os `modelos` que o harness das Sessões conhece.
- * @testes os testes conferem com o harness do teste
- */
-export async function conferirModeloNaLista(modelos: Promise<Modelo[]>, { provedor, nome }: Modelo): Promise<void> {
-  if (!(await modelos).some((m) => m.provedor === provedor && m.nome === nome)) {
-    throw new ErroDeRegra(
-      `o modelo ${provedor}/${nome} não existe no pi`,
-      "escolha um par listado por pi --list-models",
-    );
-  }
-}
 
 /**
  * A gestão de Demandas sobre o `banco`, com a conferência da persona alocada pelo cadastro de personas de Sessões.

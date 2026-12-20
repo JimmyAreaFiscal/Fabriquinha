@@ -22,6 +22,7 @@ const CaminhoRelativo = z
   .refine((c) => !c.split(/[/\\]/).includes(".."), "travessia com .. não é permitida");
 
 const Effort = ConfiguracaoAgente.shape.effort.unwrap();
+const ModeloDoAgente = ConfiguracaoAgente.shape.modelo.unwrap();
 
 /** As Etapas que lançam agente, em ordem alfabética: `encerrar_demanda` e `entender_e_desenhar` não rodam agente. */
 export const ETAPAS_COM_AGENTE = [
@@ -57,8 +58,13 @@ export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
   revisar_rodada: PERSONA_AMANDA_QA,
 };
 
-/** A persona alocada à Etapa, com a sobreposição do effort dela; sem `effort`, vale o da persona. */
-const AlocacaoDaEtapa = z.strictObject({ etapa: EtapaComAgente, persona_id: Id, effort: Effort.optional() });
+/** A persona alocada à Etapa, com a sobreposição do effort e do modelo dela; sem `effort` ou `modelo`, vale o da persona. */
+const AlocacaoDaEtapa = z.strictObject({
+  etapa: EtapaComAgente,
+  persona_id: Id,
+  effort: Effort.optional(),
+  modelo: ModeloDoAgente.optional(),
+});
 type AlocacaoDaEtapa = z.infer<typeof AlocacaoDaEtapa>;
 
 const FitnessFunctionProjeto = z.strictObject({
@@ -144,6 +150,7 @@ const CAMPOS_DO_PROJETO = {
   etapas: Etapas,
   persona_auditor_automatico: Id.default(PERSONA_DESENVOLVIMENTO),
   effort_auditor_automatico: Effort.optional(),
+  modelo_auditor_automatico: ModeloDoAgente.optional(),
   arquivos_de_dependencias: z.array(CaminhoRelativo).min(1).optional(),
 };
 

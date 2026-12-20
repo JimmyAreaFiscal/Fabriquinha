@@ -131,6 +131,17 @@ ALTER TABLE demanda ADD COLUMN objetivo TEXT;
 `;
 
 /**
+ * A migração 91, de Demandas: a etapa do projeto e o Auditor automático ganham o modelo opcional (provedor e nome, os dois
+ * ou nenhum); nulo nas linhas existentes, que seguem com o modelo da persona.
+ */
+const MIGRACAO_91_MODELO_DA_ETAPA = `
+ALTER TABLE configuracao_etapa_projeto ADD COLUMN modelo_provedor TEXT CHECK (modelo_provedor IS NULL OR length(modelo_provedor) > 0);
+ALTER TABLE configuracao_etapa_projeto ADD COLUMN modelo_nome TEXT CHECK (modelo_nome IS NULL OR length(modelo_nome) > 0);
+ALTER TABLE projeto ADD COLUMN modelo_provedor_auditor_automatico TEXT CHECK (modelo_provedor_auditor_automatico IS NULL OR length(modelo_provedor_auditor_automatico) > 0);
+ALTER TABLE projeto ADD COLUMN modelo_nome_auditor_automatico TEXT CHECK (modelo_nome_auditor_automatico IS NULL OR length(modelo_nome_auditor_automatico) > 0);
+`;
+
+/**
  * As migrações de Demandas, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. Moram
  * no histórico do esquema, e não na fachada de Demandas, que só expõe a GestaoDeDemandas.
  */
@@ -144,5 +155,6 @@ export const MIGRACOES_DE_DEMANDAS = {
     { versao: VERSAO_DA_ALOCACAO_DE_PERSONAS, migracao: MIGRACAO_DA_ALOCACAO_DE_PERSONAS },
     { versao: 88, migracao: MIGRACAO_88_HARNESS_DO_PROJETO },
     { versao: 89, migracao: MIGRACAO_89_OBJETIVO_DA_DEMANDA },
+    { versao: 91, migracao: MIGRACAO_91_MODELO_DA_ETAPA },
   ],
 };
