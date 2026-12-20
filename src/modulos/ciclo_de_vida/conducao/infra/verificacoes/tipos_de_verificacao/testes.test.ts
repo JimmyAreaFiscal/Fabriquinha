@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
+import { setTimeout as esperar } from "node:timers/promises";
 import { ComandoRodado } from "../../../../evidencias/publico.ts";
 import { Projeto } from "../../../../../demandas/publico.ts";
 import { plataformaDoSistema } from "../../../../../../shared/infra/plataforma/plataforma.ts";
@@ -15,6 +17,8 @@ import {
   comandoQueDormeSegundos,
   comandoQueSaiComCodigo,
 } from "../../../../../comandos_de_shell_para_teste.ts";
+import { comAVezDoE2E, VezDoE2E } from "../../../../../ambiente/publico.ts";
+import { migrarBancoDaFabriquinha } from "../../../../../../server/system/banco_da_fabriquinha.ts";
 import { classificarSaidaDeComando } from "../../../nucleo/verificacoes/verificacao.ts";
 import { type EntradaDeTestes, VerificacaoDeTestes } from "./testes.ts";
 
@@ -53,7 +57,13 @@ const projeto = (parcial: Record<string, unknown> = {}) =>
 const entrada = (
   parcial: Record<string, unknown> = {},
   resto: Partial<EntradaDeTestes & { limiteMs: number }> = {},
-) => ({ projeto: projeto(parcial), e2e: false, arquivos: [], ...resto });
+) => ({
+  projeto: projeto(parcial),
+  e2e: false,
+  arquivos: [],
+  ocuparVezDoE2E: <T>(trabalho: () => Promise<T>) => trabalho(),
+  ...resto,
+});
 /** Roda a verificação de testes na worktree de teste e devolve o registro completo. */
 const verificarTestes = ({ limiteMs, ...resto }: ReturnType<typeof entrada>) =>
   new VerificacaoDeTestes(resto).coletar({ ambiente, worktree, limiteMs });
@@ -235,6 +245,7 @@ test("executar reduz o registro a uma das três classes: passou, reprovacao ou f
       projeto: projeto({ linguagens: [{ caminho: "back", linguagem: "ts", comando_teste: comando }] }),
       e2e: false,
       arquivos: [],
+      ocuparVezDoE2E: (trabalho) => trabalho(),
     }).executar({ ambiente, worktree, limiteMs });
 
   const passou = await executar(comandoQueEscreveTextoNaSaida("ok"));
@@ -260,4 +271,107 @@ test("executar reduz o registro a uma das três classes: passou, reprovacao ou f
 
 test("o tipo da verificação é testes", () => {
   assert.equal(new VerificacaoDeTestes(entrada()).tipo, "testes");
+});
+
+const TEMPOS_DA_VEZ = { esperaMs: 10, renovacaoMs: 1000 };
+const registroDeEventos = join(worktree, "eventos-e2e.log");
+let scriptsDeEvento = 0;
+
+function comandoQueRegistraEvento(rotulo: string, duracaoMs: number, codigoDeSaida = 0): string {
+  const script = join(worktree, `evento-${String(++scriptsDeEvento)}.cjs`);
+  const registrar = (fase: string) => `appendFileSync(${JSON.stringify(registroDeEventos)}, "${rotulo}:${fase}\\n");`;
+  writeFileSync(
+    script,
+    `const { appendFileSync } = require("node:fs");\n${registrar("inicio")}\nsetTimeout(() => {\n${registrar("fim")}\nprocess.exit(${String(codigoDeSaida)});\n}, ${String(duracaoMs)});`,
+  );
+  return comandoQueExecutaScriptEmNode(script);
+}
+
+const eventosRegistrados = () => readFileSync(registroDeEventos, "utf8").split("\n").filter(Boolean);
+
+async function esperarEvento(evento: string): Promise<void> {
+  while (!eventosRegistrados().includes(evento)) await esperar(10);
+}
+
+function bancoComAVezDoE2E(): VezDoE2E {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco);
+  return new VezDoE2E(banco);
+}
+
+const esperandoAVez =
+  (vez: VezDoE2E, nomeDoProjeto: string, ocupante: string) =>
+  <T>(trabalho: () => Promise<T>) =>
+    comAVezDoE2E(vez, nomeDoProjeto, { ocupante, origem: "verificacao" }, trabalho, TEMPOS_DA_VEZ);
+
+const verificarE2EComAVez = (
+  vez: VezDoE2E,
+  nomeDoProjeto: string,
+  ocupante: string,
+  config: ReturnType<typeof comE2E>,
+  resto: Partial<EntradaDeTestes & { limiteMs: number }> = {},
+) =>
+  verificarTestes(
+    entrada(config, { ...rodada, ocuparVezDoE2E: esperandoAVez(vez, nomeDoProjeto, ocupante), ...resto }),
+  );
+
+test("CA-1 e CA-2: no mesmo projeto o build da segunda espera a execução da primeira; em projetos diferentes rodam juntos", async () => {
+  const vez = bancoComAVezDoE2E();
+  const e2eDe = (rotulo: string) =>
+    comE2E(comandoQueRegistraEvento(`${rotulo}-build`, 0), comandoQueRegistraEvento(`${rotulo}-execucao`, 1000));
+
+  writeFileSync(registroDeEventos, "");
+  const primeira = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
+  await esperarEvento("A-execucao:inicio");
+  const segunda = verificarE2EComAVez(vez, "loja", "I-2.T1", e2eDe("B"));
+  await Promise.all([primeira, segunda]);
+  const mesmoProjeto = eventosRegistrados();
+  assert.ok(mesmoProjeto.indexOf("A-execucao:fim") < mesmoProjeto.indexOf("B-build:inicio"));
+
+  writeFileSync(registroDeEventos, "");
+  const naLoja = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
+  await esperarEvento("A-execucao:inicio");
+  const noutroProjeto = verificarE2EComAVez(vez, "outra", "I-2.T1", e2eDe("B"));
+  await Promise.all([naLoja, noutroProjeto]);
+  const projetosDiferentes = eventosRegistrados();
+  assert.ok(projetosDiferentes.indexOf("B-build:inicio") < projetosDiferentes.indexOf("A-execucao:fim"));
+});
+
+test("CA-4: a espera pela vez não conta no limite de tempo dos comandos nem gera falha", async () => {
+  const vez = bancoComAVezDoE2E();
+  const dono = { ocupante: "I-9.T1", origem: "agente" } as const;
+  vez.pedir("loja", dono);
+  const esperando = verificarE2EComAVez(vez, "loja", "I-1.T1", comE2E(SAIDA_ZERO, SAIDA_ZERO), { limiteMs: 500 });
+  await esperar(800);
+  vez.liberar("loja", dono);
+  const v = await esperando;
+  assert.equal(v.passou, true);
+  assert.deepEqual(v.falhas, []);
+  assert.equal((v.dados as { comandos: unknown[] }).comandos.length, 3);
+});
+
+test("CA-7: o e2e que falha ou estoura o tempo libera a vez para quem esperava", async () => {
+  const vez = bancoComAVezDoE2E();
+  const esperaOutraDemanda = async (e2eDaPrimeira: ReturnType<typeof comE2E>, limiteMs?: number) => {
+    writeFileSync(registroDeEventos, "");
+    const primeira = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDaPrimeira, { limiteMs });
+    await esperarEvento("A-build:inicio");
+    const segunda = verificarE2EComAVez(vez, "loja", "I-2.T1", comE2E(SAIDA_ZERO, SAIDA_ZERO));
+    return Promise.all([primeira, segunda]);
+  };
+
+  const [reprovada, esperouAReprovada] = await esperaOutraDemanda(
+    comE2E(comandoQueRegistraEvento("A-build", 300), comandoQueSaiComCodigo(7)),
+  );
+  assert.equal(reprovada.passou, false);
+  assert.equal(esperouAReprovada.passou, true);
+
+  const [estourada, esperouAEstourada] = await esperaOutraDemanda(
+    comE2E(comandoQueRegistraEvento("A-build", 300), comandoQueDormeSegundos(5)),
+    1500,
+  );
+  assert.equal(estourada.passou, undefined);
+  assert.equal(esperouAEstourada.passou, true);
+
+  assert.equal(vez.pedir("loja", { ocupante: "I-3.T1", origem: "agente" }).temAVez, true);
 });

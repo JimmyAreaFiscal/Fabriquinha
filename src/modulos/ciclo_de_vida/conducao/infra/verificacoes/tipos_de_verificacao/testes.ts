@@ -19,6 +19,8 @@ export interface EntradaDeTestes {
   e2e: boolean;
   /** Arquivos alterados da worktree, relativos à raiz; decidem se o E2E roda. */
   arquivos: readonly string[];
+  /** Espera a vez do e2e do projeto, roda o trabalho e libera a vez; a espera não conta no limite de cada comando. */
+  ocuparVezDoE2E: <T>(trabalho: () => Promise<T>) => Promise<T>;
   /** Chamada depois dos testes das linguagens e antes do E2E: o lcov que o Sonar já lê está gravado. */
   aoTerminarAsLinguagens?: () => void;
 }
@@ -33,7 +35,7 @@ export class VerificacaoDeTestes extends VerificacaoComRegistro {
   }
 
   coletar({ ambiente, worktree, limiteMs }: ContextoDaVerificacao): Promise<RegistroDaVerificacao> {
-    const { projeto, e2e, arquivos, aoTerminarAsLinguagens } = this.#entrada;
+    const { projeto, e2e, arquivos, ocuparVezDoE2E, aoTerminarAsLinguagens } = this.#entrada;
     return comAmbienteSemCredenciais(ambiente, limiteMs, async (rodar) => {
       const comandos: Record<string, unknown>[] = [];
       const logs = [];
@@ -50,7 +52,7 @@ export class VerificacaoDeTestes extends VerificacaoComRegistro {
       for (const config of e2e ? projeto.verificacoes.e2e : []) {
         const globs = projeto.verificacoes.globs.filter((g) => g.caminho_linguagem === config.caminho_linguagem);
         if (!arquivos.some((a) => globs.some((g) => matchesGlob(a, g.glob)))) continue;
-        const doE2E = await new VerificacaoE2E(config).rodarComandos(rodar, worktree);
+        const doE2E = await ocuparVezDoE2E(() => new VerificacaoE2E(config).rodarComandos(rodar, worktree));
         comandos.push(...doE2E.comandos);
         logs.push(...doE2E.logs);
         falhas.push(...doE2E.falhas);

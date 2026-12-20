@@ -19,9 +19,10 @@ import {
 } from "../../../../comandos_de_shell_para_teste.ts";
 
 /** A coleta com o git da worktree no Ambiente, como a condução o entrega. */
-const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGitDoEspaco">) =>
+const coletar = (entrada: Omit<Parameters<typeof coletarVerificacoes>[0], "lerGitDoEspaco" | "ocuparVezDoE2E">) =>
   coletarVerificacoes({
     ...entrada,
+    ocuparVezDoE2E: (trabalho) => trabalho(),
     lerGitDoEspaco: (...argumentos) => exigirGitNoAmbiente(entrada.ambiente, entrada.worktree, ...argumentos),
   });
 

@@ -18,6 +18,8 @@ interface EntradaVerificacoes {
   projeto: ProjetoAVerificar;
   /** A rodada está marcada com e2e. */
   e2e: boolean;
+  /** Espera a vez do e2e do projeto, roda o trabalho e libera a vez. */
+  ocuparVezDoE2E: <T>(trabalho: () => Promise<T>) => Promise<T>;
   worktree: string;
   /** O git na worktree, no Ambiente do Espaço: dele saem os arquivos alterados. */
   lerGitDoEspaco: (...argumentos: string[]) => Promise<string>;
@@ -30,7 +32,7 @@ interface EntradaVerificacoes {
  * falhar, espera a outra terminar antes de subir o erro, para não deixar comando rodando na worktree.
  */
 export async function coletarVerificacoes(entrada: EntradaVerificacoes): Promise<RegistroDaVerificacao[]> {
-  const { etapa, ambiente, projeto, e2e, worktree, opcoes } = entrada;
+  const { etapa, ambiente, projeto, e2e, ocuparVezDoE2E, worktree, opcoes } = entrada;
   const arquivos = await arquivosAlterados(entrada.lerGitDoEspaco);
   const contexto = { ambiente, worktree, limiteMs: opcoes?.limiteMs };
   let sonarEmAndamento: Promise<RegistroDaVerificacao> | undefined;
@@ -41,6 +43,7 @@ export async function coletarVerificacoes(entrada: EntradaVerificacoes): Promise
         projeto,
         e2e,
         arquivos,
+        ocuparVezDoE2E,
         aoTerminarAsLinguagens: () => {
           void Promise.allSettled([iniciarSonar()]);
         },
