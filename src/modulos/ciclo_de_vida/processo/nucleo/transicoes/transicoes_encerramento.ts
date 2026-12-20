@@ -349,7 +349,7 @@ export function registrarProblemaNoEncerramento(
   const encerrar = exigirEncerramento(ag);
   const interrompida: ResultadoDaTentativa = {
     tipo: "interrompida",
-    por: ator,
+    por: FABRIQUINHA,
     motivo: "problema registrado no encerramento",
   };
   const semEncerrar = mudarTicket(

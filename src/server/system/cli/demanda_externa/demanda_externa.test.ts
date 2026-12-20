@@ -545,6 +545,26 @@ test("CA-8: o problema da ferramenta externa imprime o problema registrado e a d
   assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "revisar_demanda");
 });
 
+test("CA-8: o problema da ferramenta externa com o encerramento em execução imprime o JSON e a demanda continua legível", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env);
+  const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
+  assert.ok(banco);
+  comDemanda(banco, id, (ag) => ({
+    ...ag,
+    tickets: ag.tickets.map((t) => (t.ticket_id === 9 ? { ...t, estado: "em_execucao" as const } : t)),
+    tentativas: [
+      { ticket: Endereco.doTicket(id, 9), numero: 1, processo_id: "exec-1", inicio: ag.demanda.estado_alterado_em },
+    ],
+  }));
+  arquivo("problema.md", "o deploy quebrou o login");
+  const r = ler(await cli(env, ["demanda", "problema", id, "--descricao", "problema.md"])) as Visao & {
+    problema: { origem: string };
+  };
+  assert.deepEqual([r.estado, r.problema.origem], ["revisar_demanda", "externo"]);
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "revisar_demanda");
+});
+
 test("CA-7: o problema sem --descricao é uso inválido e com descrição em branco é recusado", async () => {
   const env = novaRaiz();
   const id = await registradaEmEncerramento(env);

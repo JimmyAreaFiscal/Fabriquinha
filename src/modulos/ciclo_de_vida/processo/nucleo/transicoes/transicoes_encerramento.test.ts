@@ -17,6 +17,7 @@ import {
   registrarTentativaEncerramento,
   solicitarIntegracao,
 } from "./transicoes_encerramento.ts";
+import { comTentativaAberta } from "../tentativa.ts";
 import { reabrirTicket } from "./transicoes_demanda.ts";
 
 const t0 = "2026-01-01T00:00:00Z";
@@ -542,6 +543,21 @@ test("CA-1: problema da Fabriquinha cancela o encerrar_demanda em execução e a
   assert.deepEqual(novo.encerramento, prog());
   assert.deepEqual(prDaDemanda(novo), prDoEspaco);
   assert.equal(novo.tentativas.at(-1)?.resultado?.tipo, "interrompida");
+});
+
+test("CA-8: a tentativa interrompida pelo problema externo grava um Ator que se relê sem perda", () => {
+  const externo = { tipo: "externo" as const, ferramenta: "claude", sessao: "s1" };
+  const emExecucao = comProgresso({}, "em_execucao");
+  const encerrar = emExecucao.tickets.find((t) => t.ticket_id === 2);
+  assert.ok(encerrar);
+  const aberta = { ...emExecucao, tentativas: comTentativaAberta([], encerrar, "exec-1", t0) };
+  const novo = registrarProblemaNoEncerramento(aberta, problema(), externo, c);
+  assert.deepEqual(novo.tentativas.at(-1)?.resultado, {
+    tipo: "interrompida",
+    por: FABRIQUINHA,
+    motivo: "problema registrado no encerramento",
+  });
+  assert.equal(novo.problemas[0]?.origem, "externo");
 });
 
 test("CA-6 e CA-8: o Auditor e a ferramenta externa registram com o ticket falho, aberto ou esperando o merge", () => {
