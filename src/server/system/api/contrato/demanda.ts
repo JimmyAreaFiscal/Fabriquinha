@@ -274,7 +274,10 @@ export const PaginaDaDemanda = z.object({
     limpeza_pendente: z.array(z.string()),
     falha: z.object({ etapa: z.enum(["check_final", "integracao", "limpeza"]), motivo: z.string() }).optional(),
     aguardando_merge: z.object({ url: z.string(), ticket: z.string() }).optional(),
+    pr: z.object({ numero: z.number(), url: z.string() }).optional(),
   }),
+  /** Os PRs finais integrados antes de um problema reabrir a demanda, do mais antigo ao mais novo, com o SHA do merge. */
+  encerramentos_anteriores: z.array(z.object({ pr: z.number(), url: z.string(), sha: z.string() })),
   dependencias: z.array(Predecessora),
   /** As que o cancelamento leva junto (diretas e indiretas, ainda não terminadas). */
   dependentes: z.array(z.object({ demanda_id: z.string(), titulo: z.string(), estado: EstadoDemanda })),

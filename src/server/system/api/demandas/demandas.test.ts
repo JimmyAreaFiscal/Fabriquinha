@@ -585,6 +585,7 @@ test("CA-10: o progresso do encerramento com os passos feitos e o pendente", asy
     ],
     limpeza_pendente: [],
     falha: { etapa: "integracao", motivo: "conflito" },
+    pr: { numero: 9, url: "https://pr/9" },
   });
 });
 

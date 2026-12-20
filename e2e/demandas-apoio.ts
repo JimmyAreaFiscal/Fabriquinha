@@ -427,6 +427,73 @@ export function semearDemandaAguardandoMerge(raiz: string, aguardando = true): v
   banco.close();
 }
 
+const encerramentoIntegrado = (id: string, sha: string) => ({
+  demanda_id: id,
+  branch: `fabriquinha/${id}`,
+  base: "main",
+  sha_verificado: "abc123",
+  limpeza_pendente: [],
+  integracao: { sha },
+});
+
+const prIntegrado = {
+  numero: 12,
+  url: "https://exemplo.com/pr/12",
+  head: "abc123",
+  estado: "integrado",
+  atualizado_em: em,
+};
+
+/** A I-219 concluída pelo PR final 12 integrado, com o pedido concluído: o Auditor registra um problema e ela reabre. */
+export function semearDemandaConcluidaComPrFinal(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-219", "concluida", {
+      encerramento: encerramentoIntegrado("I-219", "def456"),
+      pull_requests: [prIntegrado],
+    }),
+  );
+  banco.exec("UPDATE demanda SET situacao = 'concluido' WHERE id = 'I-219'");
+  banco.close();
+}
+
+/** A I-220 reaberta e encerrada de novo: o PR final 12 já integrado (SHA def456) e o PR final 13 aberto. */
+export function semearDemandaReencerrada(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    demanda("I-220", "encerrar_demanda", {
+      rodadas: [rodada("I-220", 1, "concluida")],
+      tickets: [
+        ticket("I-220", 1, "implementar", 1, "concluido"),
+        { ...ticket("I-220", 2, "encerrar_demanda", 1, "aberto"), rodada_id: undefined },
+      ],
+      encerramento: {
+        demanda_id: "I-220",
+        branch: "fabriquinha/I-220",
+        base: "main",
+        sha_verificado: "abc123",
+        aguardando_merge_humano: true as const,
+        limpeza_pendente: [],
+      },
+      encerramentos_anteriores: [
+        {
+          demanda_id: "I-220",
+          numero: 1,
+          base: "main",
+          integracao: { sha: "def456" },
+          pr: { numero: 12, url: "https://exemplo.com/pr/12", head: "abc123", estado: "integrado", atualizado_em: em },
+        },
+      ],
+      pull_requests: [
+        { numero: 13, url: "https://exemplo.com/pr/13", head: "fed789", estado: "aberto", atualizado_em: em },
+      ],
+    }),
+  );
+  banco.close();
+}
+
 /** Registra uma correção na sessão de ajustes da rodada, como o agente do ticket da sessão. */
 export function registrarCorrecaoDaSessao(raiz: string, demanda_id: string, rodada_id: number): void {
   const banco = abrirBancoDaFabriquinha(raiz);
