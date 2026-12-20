@@ -57,10 +57,14 @@ const PrAz = z.object({
 });
 type PrAz = z.infer<typeof PrAz>;
 /** O `url` do az é o da API; o da página do PR sai do repositório, cuja página a API também nomeia. */
+const paginaDoRepositorio = (repository: PrAz["repository"]) =>
+  repository.webUrl ?? repository.url.replace("/_apis/git/repositories/", "/_git/");
 const doAz = (p: PrAz) => ({
   id: String(p.pullRequestId),
-  url: `${p.repository.webUrl ?? p.repository.url.replace("/_apis/git/repositories/", "/_git/")}/pullrequest/${String(p.pullRequestId)}`,
+  url: `${paginaDoRepositorio(p.repository)}/pullrequest/${String(p.pullRequestId)}`,
 });
+const paginaDoBuild = (repository: PrAz["repository"], buildId: number) =>
+  `${paginaDoRepositorio(repository).replace(/\/_git\/.*$/, "")}/_build/results?buildId=${String(buildId)}`;
 
 const PrAzComProjeto = z.object({ repository: z.object({ project: z.object({ name: z.string() }) }) });
 const LinhaDoTempoAz = z.object({
@@ -145,7 +149,11 @@ export const azureDevops: PlataformaDePR = {
   },
   async situacao(repo, id) {
     const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
-    const { mergeStatus } = lerJson(pr, z.object({ mergeStatus: z.string() }), "az repos pr show");
+    const { mergeStatus, repository } = lerJson(
+      pr,
+      z.object({ mergeStatus: z.string(), repository: PrAz.shape.repository }),
+      "az repos pr show",
+    );
     const args = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
     const politicas = lerJson(await rodarCliDaPlataforma("az", args, repo), PoliticasAz, "az repos pr policy list");
     const checks = politicas
@@ -153,6 +161,7 @@ export const azureDevops: PlataformaDePR = {
       .map((p) => ({
         nome: nomeDaPolitica(p),
         estado: estadoDe("az", CHECK_AZ, p.status, "estado de política"),
+        ...(p.context?.buildId == null ? {} : { url: paginaDoBuild(repository, p.context.buildId) }),
       }));
     return { conflito: estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito"), checks };
   },

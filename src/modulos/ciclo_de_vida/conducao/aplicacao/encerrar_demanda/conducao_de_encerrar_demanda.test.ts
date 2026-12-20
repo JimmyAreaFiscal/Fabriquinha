@@ -94,6 +94,7 @@ interface Opcoes {
   encerramento?: object;
   pullRequests?: object[];
   problemas?: object[];
+  hospedagemDoProjeto?: "github" | "azure-devops";
 }
 
 /** Projeto `loja` com base `develop`; demanda I-206 em encerramento, com a rodada 1 e um commit de ticket na demanda. */
@@ -104,6 +105,7 @@ async function cenario({
   encerramento,
   pullRequests = [],
   problemas = [],
+  hospedagemDoProjeto = "github",
 }: Opcoes = {}) {
   const c = criarRepositorioDeTeste([], "develop");
   const { banco } = abrirBancoTemporario(c.raiz);
@@ -113,7 +115,7 @@ async function cenario({
     branch_base: "develop",
     chave_sonarqube: "k",
     raiz_git: c.repo,
-    hospedagem: "github",
+    hospedagem: hospedagemDoProjeto,
     etapas: [],
     verificacoes: {
       fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
@@ -490,6 +492,48 @@ test("CA-2: check falho cujo log a plataforma não entrega leva só o nome e o l
     readFileSync(join(c.raiz, "execucoes", `encerramento-${D}.log`), "utf8"),
     /não baixou o log do check ci\/lint; o ticket corretivo vai só com o link: .*não é de um job do GitHub Actions/,
   );
+});
+
+const URL_PR_AZURE = "https://dev.azure.com/org/loja/_git/loja/pullrequest/1";
+const URL_DO_BUILD_77 = "https://dev.azure.com/org/loja/_build/results?buildId=77";
+const URL_DO_BUILD_78 = "https://dev.azure.com/org/loja/_build/results?buildId=78";
+const checksDeBuildDoAzure = [
+  { nome: "build-api", estado: "falho" as const, buildId: 77 },
+  { nome: "build-web", estado: "falho" as const, buildId: 78 },
+];
+
+test("CA-1: no Azure DevOps, cada check falho leva o link do próprio build e as linhas de falha do log", async () => {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
+  abrirPRFinalComChecks(checksDeBuildDoAzure);
+  hospedagem.responder(
+    "devops invoke timeline",
+    '{"records":[{"name":"Types","type":"Task","result":"failed","log":{"id":5}}]}',
+  );
+  hospedagem.responder("devops invoke logs", "src/a.ts(1,1): error TS2322: tipo errado\n");
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  const descricao = String(ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao);
+  assert.ok(descricao.startsWith(`Checks que falharam no PR ${URL_PR_AZURE}:`));
+  assert.ok(descricao.includes(`- build-api (${URL_DO_BUILD_77})\n- build-web (${URL_DO_BUILD_78})`));
+  assert.match(descricao, /Linhas das falhas de build-api:\n\n```\nsrc\/a.ts\(1,1\): error TS2322: tipo errado\n```/);
+  assert.match(descricao, /Linhas das falhas de build-web:/);
+});
+
+test("CA-2: no Azure DevOps, o build cujo log não baixa leva só o nome e o link dele", async () => {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
+  abrirPRFinalComChecks(checksDeBuildDoAzure);
+  hospedagem.falhar("devops invoke timeline", "TF401444: faça login");
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(
+    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
+    `Checks que falharam no PR ${URL_PR_AZURE}:\n\n- build-api (${URL_DO_BUILD_77})\n- build-web (${URL_DO_BUILD_78})`,
+  );
+  assert.equal(existsSync(join(c.raiz, "devolucoes")), false);
 });
 
 test("CA-1: 24 checks de matriz com log abrem revisar_demanda com a descrição dentro de 1000 palavras, com cada nome e link", async () => {
