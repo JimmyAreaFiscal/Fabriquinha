@@ -80,6 +80,17 @@ export function pedidoComConteudoEditado(pedido: Pedido, entrada: unknown, autor
   };
 }
 
+/** O pedido concluído volta a `enviado`: só o concluído se reabre. */
+export function pedidoReaberto(pedido: Pedido): Pedido {
+  if (pedido.situacao !== "concluido") {
+    throw new ErroDeRegra(
+      `a demanda ${pedido.id} está na situação ${pedido.situacao} e não pode ser reaberta`,
+      "só a demanda concluída se reabre",
+    );
+  }
+  return { ...pedido, situacao: "enviado" };
+}
+
 /** A situação nova, se o pedido chega a ela da situação em que está. */
 export function pedidoNaSituacao(pedido: Pedido, situacao: SituacaoDoPedido): Pedido {
   if (pedido.situacao === situacao) return pedido;

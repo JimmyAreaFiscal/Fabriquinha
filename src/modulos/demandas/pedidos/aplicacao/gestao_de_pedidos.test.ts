@@ -16,6 +16,7 @@ import {
   registrarCancelamentoDosPedidos,
   registrarConclusaoDoPedido,
   registrarPedido,
+  registrarReaberturaDoPedido,
 } from "./gestao_de_pedidos.ts";
 
 /** Os Pedidos sozinhos, sem o processo que o fluxo do servidor grava junto. */
@@ -82,6 +83,28 @@ test("a situação vai de rascunho a enviado e a concluído; pedir a mesma situa
   assert.throws(() => {
     registrarCancelamentoDosPedidos(banco, [id]);
   }, /não pode passar a cancelado/);
+});
+
+test("CA-3: o pedido concluído volta a enviado junto do problema, que devolve o que gravou; sem concluir, nada muda", () => {
+  const banco = bancoComProjeto();
+  const id = pedidoEnviadoDeTeste(banco);
+  registrarConclusaoDoPedido(banco, id, semProcesso);
+  assert.throws(() => {
+    registrarReaberturaDoPedido(banco, id, () => {
+      throw new Error("o problema não gravou");
+    });
+  }, /o problema não gravou/);
+  assert.equal(situacaoGravada(banco, id), "concluido");
+  assert.equal(
+    registrarReaberturaDoPedido(banco, id, () => "problema"),
+    "problema",
+  );
+  assert.equal(situacaoGravada(banco, id), "enviado");
+  const rascunho = registrarPedidoDeTeste(banco);
+  assert.throws(() => {
+    registrarReaberturaDoPedido(banco, rascunho, semProcesso);
+  }, /rascunho e não pode ser reaberta/);
+  assert.equal(situacaoGravada(banco, rascunho), "rascunho");
 });
 
 test("o rascunho e o enviado se cancelam juntos; o cancelado não volta a ser enviado", () => {

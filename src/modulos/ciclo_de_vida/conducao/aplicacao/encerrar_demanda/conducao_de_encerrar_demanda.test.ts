@@ -1196,6 +1196,36 @@ const registrarComoAuditor = (c: Awaited<ReturnType<typeof cenario>>) =>
     relogioFixo("2026-01-01T00:00:00.000Z"),
   );
 
+test("CA-1 e CA-3: o problema manual da demanda concluída a reabre e devolve o pedido a enviado; o inválido nada muda", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
+  await conduzir(c.banco);
+  const concluida = c.ag();
+  assert.equal(concluida.demanda.estado, "concluida");
+  const registrar = (descricao: string) =>
+    registrarProblemaManualDoEncerramento(
+      modulosDoCicloDeTeste(c.banco),
+      D,
+      descricao,
+      AUDITOR,
+      relogioFixo("2026-01-01T00:00:00.000Z"),
+    );
+
+  await assert.rejects(registrar(" "), /descricao/);
+  assert.deepEqual(c.ag(), concluida);
+  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "concluido");
+
+  const problema = await registrar("o login quebrou depois do merge");
+
+  assert.equal(problema.descricao, "o login quebrou depois do merge");
+  assert.equal(c.ag().demanda.estado, "revisar_demanda");
+  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "enviado");
+});
+
 test("CA-10: o problema manual com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
   const c = await cenario();
   await conduzir(c.banco);
