@@ -11,6 +11,7 @@ import { lerArquivo, lerLinhas } from "../../../../../apoio-testes/banco/acesso_
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
 import { Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { comDemanda } from "../../../../modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { executarFabriquinha } from "../../executar_fabriquinha.ts";
 import { ErroDeUso } from "../comando.ts";
 import { COMANDOS_DEMANDA_EXTERNA } from "./demanda_externa.ts";
@@ -467,6 +468,73 @@ test("CA-15: outra sessão não envia", async () => {
   assert.equal(json(await cli(env, ["demanda", "ver", id])).enviada, false);
 });
 
+async function registradaEmEncerramento(env: NodeJS.ProcessEnv, integrada = false): Promise<string> {
+  const id = await registrar(env);
+  const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
+  assert.ok(banco);
+  comDemanda(banco, id, (ag) => ({
+    ...ag,
+    demanda: { ...ag.demanda, estado: "encerrar_demanda", enviada: true },
+    tickets: [
+      {
+        demanda_id: id,
+        ticket_id: 9,
+        etapa: "encerrar_demanda",
+        criado_por: { tipo: "fabriquinha" },
+        estado: "aberto",
+        estado_alterado_em: ag.demanda.estado_alterado_em,
+      },
+    ],
+    encerramento: {
+      demanda_id: id,
+      branch: `fabriquinha/${id}`,
+      base: "main",
+      sha_verificado: "abc",
+      limpeza_pendente: [],
+      integracao: integrada ? { sha: "def" } : undefined,
+    },
+    pull_requests: [
+      { numero: 9, url: "https://pr/9", head: "abc", estado: "aberto", atualizado_em: ag.demanda.estado_alterado_em },
+    ],
+  }));
+  return id;
+}
+
+test("CA-8: o problema da ferramenta externa imprime o problema registrado e a demanda volta à revisão", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env);
+  arquivo("problema.md", "o deploy quebrou o login");
+  const r = ler(await cli(env, ["demanda", "problema", id, "--descricao", "problema.md"])) as Visao & {
+    problema: { origem: string; passo: string; descricao: string };
+  };
+  assert.deepEqual(
+    [r.estado, r.problema.origem, r.problema.passo, r.problema.descricao],
+    ["revisar_demanda", "externo", "manual", "o deploy quebrou o login"],
+  );
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "revisar_demanda");
+});
+
+test("CA-7: o problema sem --descricao é uso inválido e com descrição em branco é recusado", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env);
+  falha(await cli(env, ["demanda", "problema", id]), 2, /^falta --descricao/);
+  falha(await cli(env, ["demanda", "problema", id, "--descricao", "-"], "  "), 1, /descreva o problema/);
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "encerrar_demanda");
+});
+
+test("CA-9 e CA-10: o problema fora do encerramento ou com o PR final integrado é recusado e nada muda", async () => {
+  const env = novaRaiz();
+  const emExecucao = await registrar(env);
+  falha(
+    await cli(env, ["demanda", "problema", emExecucao, "--descricao", "-"], "x"),
+    1,
+    /o problema só se registra com a demanda em encerramento/,
+  );
+  const integrada = await registradaEmEncerramento(env, true);
+  falha(await cli(env, ["demanda", "problema", integrada, "--descricao", "-"], "x"), 1, /o PR final já foi integrado/);
+  assert.equal(json(await cli(env, ["demanda", "ver", integrada])).estado, "encerrar_demanda");
+});
+
 test("CA-17: decidir, cancelar e arquivar não existem", async () => {
   const env = novaRaiz();
   const id = await registrar(env);
@@ -491,7 +559,16 @@ test("CA-19: a skill traz um exemplo de cada comando e cada comando citado exist
   const skill = readFileSync(join(cwd, "pacote-pi", "skills", "demanda-externa", "SKILL.md"), "utf8");
   const citados = [...skill.matchAll(/^fabriquinha demanda (\S+)/gm)].map((m) => m[1]);
   const existentes = COMANDOS_DEMANDA_EXTERNA.map((c) => c.nome.split(" ")[1]);
-  assert.deepEqual(existentes.sort(), ["editar", "enviar", "evidencia", "registrar", "schema", "uso", "ver"]);
+  assert.deepEqual(existentes.sort(), [
+    "editar",
+    "enviar",
+    "evidencia",
+    "problema",
+    "registrar",
+    "schema",
+    "uso",
+    "ver",
+  ]);
   for (const c of citados) assert.ok(existentes.includes(c), c);
   for (const c of existentes) assert.ok(citados.includes(c), c);
   assert.ok(skill.trimEnd().split("\n").length <= 100);

@@ -55,6 +55,7 @@ export const DONO_DE_CADA_TABELA: Record<string, string> = {
   proposta_demanda: "ciclo_de_vida/processo",
   encerramento_demanda: "ciclo_de_vida/processo",
   limpeza_pendente_encerramento: "ciclo_de_vida/processo",
+  problema_demanda: "ciclo_de_vida/processo",
   faxina_demanda: "ciclo_de_vida/despacho",
   skill: "sessoes/skills",
   versao_skill_conteudo: "sessoes/skills",

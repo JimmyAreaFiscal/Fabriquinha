@@ -1,14 +1,15 @@
-// Ações do Auditor sobre as demandas (comparacao-sdlc §9.1): os gates (demanda, planejamento, PR da rodada) e a sessão
-// de ajustes. Cada rota valida o corpo, chama o serviço da aplicação como AUDITOR e devolve o erro dele como está.
 import { Endereco, type RefRodada } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
 import { cancelarDemandaEmCascata, decidirGateDaDemanda } from "./cancelamento_em_cascata.ts";
 import {
   DecisaoDoPR,
   DemandaArquivada,
   DemandaComCanceladas,
   DemandaEmJson,
+  ProblemaRegistrado,
   ReaberturaDoTicket,
+  RegistroDoProblema,
   TicketReaberto,
 } from "../contrato/demanda.ts";
 import { MotivoDeRecusaEmJson } from "../contrato/despacho.ts";
@@ -59,6 +60,11 @@ function reabertura(pedido: Pedido) {
   return { ticket: pedido.cicloDeVida.reabrir(refDoTicket(pedido), instrucao) };
 }
 
+function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
+  const { descricao } = RegistroDoProblema.parse(corpo);
+  return { problema: cicloDeVida.registrarProblema(String(params.id), descricao, AUDITOR) };
+}
+
 /**
  * Aceito, responde 204; recusado pelo Despacho, responde o `MotivoDeRecusa`. No ticket do encerramento à espera do merge
  * ("Atualizar"), responde depois da conferência do PR final e, se a hospedagem falhar, com o erro dela.
@@ -89,6 +95,7 @@ export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
   },
   { metodo: "POST", caminho: "/api/demandas/tickets/:ref/reabrir", tratar: reabertura, resposta: TicketReaberto },
   { metodo: "POST", caminho: "/api/demandas/tickets/:ref/executar", tratar: executar, resposta: MotivoDeRecusaEmJson },
+  { metodo: "POST", caminho: "/api/demandas/:id/problemas", tratar: registroDoProblema, resposta: ProblemaRegistrado },
   { metodo: "POST", caminho: "/api/demandas/:id/cancelar", tratar: cancelamento, resposta: DemandaComCanceladas },
   { metodo: "POST", caminho: "/api/demandas/:id/arquivar", tratar: arquivamento, resposta: DemandaArquivada },
 ];

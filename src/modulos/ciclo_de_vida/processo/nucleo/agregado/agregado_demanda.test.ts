@@ -293,15 +293,10 @@ test("encerramento: ausente continua válido e cada invariante recusa", () => {
   assert.ok(AgregadoDemanda.safeParse({ ...emEncerramento(enc()), demanda: demanda({ estado: "concluida" }) }).success);
   for (const estado of ["cancelada", "arquivada"])
     assert.ok(AgregadoDemanda.safeParse({ ...emEncerramento(enc()), demanda: demanda({ estado }) }).success);
-  for (const estado of [
-    "entender_e_desenhar",
-    "gate_demanda",
-    "planejar",
-    "gate_planejamento",
-    "em_execucao",
-    "revisar_demanda",
-  ])
+  for (const estado of ["entender_e_desenhar", "gate_demanda", "planejar", "gate_planejamento"])
     recusa({ ...emEncerramento(enc()), demanda: demanda({ estado }) }, "só existe nos estados");
+  for (const estado of ["em_execucao", "revisar_demanda"])
+    assert.ok(AgregadoDemanda.safeParse({ ...emEncerramento(enc()), demanda: demanda({ estado }) }).success);
   recusa(agregado({ encerramento: enc() }), "só existe nos estados");
   recusa(emEncerramento(enc({ demanda_id: "I-2", branch: "fabriquinha/I-2" })), "outra demanda");
   recusa(emEncerramento(enc({ branch: "main" })), "branch do encerramento");
@@ -314,6 +309,26 @@ test("encerramento: ausente continua válido e cada invariante recusa", () => {
     AgregadoDemanda.safeParse(emEncerramento(enc({ conflito_pendente: { ticket_id: 2 } }), [ticket(), resolver]))
       .success,
   );
+});
+
+test("problemas: ausentes continuam válidos e cada invariante recusa", () => {
+  const problema = (m: Record<string, unknown> = {}) => ({
+    demanda_id: "I-1",
+    numero: 1,
+    origem: "auditor",
+    passo: "manual",
+    descricao: "o deploy quebra",
+    registrado_em: em,
+    ticket_id: 1,
+    ...m,
+  });
+  assert.deepEqual(AgregadoDemanda.parse(agregado()).problemas, []);
+  assert.ok(AgregadoDemanda.safeParse(agregado({ problemas: [problema(), problema({ numero: 2 })] })).success);
+  recusa(agregado({ problemas: [problema({ demanda_id: "I-2" })] }), "outra demanda");
+  recusa(agregado({ problemas: [problema(), problema()] }), "o problema 1 se repete");
+  recusa(agregado({ problemas: [problema({ ticket_id: 9 })] }), "o problema 1 cita o ticket 9, que não existe");
+  recusa(agregado({ problemas: [problema({ origem: "agente" })] }), "");
+  recusa(agregado({ problemas: [problema({ descricao: " " })] }), "descreva o problema");
 });
 
 test("pull_requests: um PR por Espaço, de rodada que existe; o final é o sem rodada e a integração o exige", () => {

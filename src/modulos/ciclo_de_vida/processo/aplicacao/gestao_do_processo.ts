@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type Ator, AUDITOR, Endereco, TIPOS_DA_DEMANDA } from "../../etapas/publico.ts";
-import type { AgregadoDemanda, TicketDemanda } from "../nucleo/agregado/agregado_demanda.ts";
+import type { AgregadoDemanda, ProblemaDaDemanda, TicketDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import { arquivarDemanda } from "../nucleo/transicoes/cancelamento_demanda.ts";
 import { CICLO_DA_DEMANDA } from "../nucleo/ciclos/ciclos.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -14,6 +14,7 @@ import {
   reabrirTicket,
   registrarDemanda,
 } from "../nucleo/transicoes/transicoes_demanda.ts";
+import { registrarProblemaNoEncerramento } from "../nucleo/transicoes/transicoes_encerramento.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import {
   carregarDemanda,
@@ -116,6 +117,23 @@ export const reabrir = (
     "confira o endereço",
   );
 };
+
+/**
+ * CA-1 e CA-6 a CA-10: registra o problema do encerramento e devolve a demanda à revisão; o problema registrado é o
+ * último do agregado devolvido. A descrição vazia recusa como regra, e nada é gravado.
+ */
+export const registrarProblemaDaDemanda = (
+  banco: DatabaseSync,
+  demandaId: string,
+  entrada: { passo: ProblemaDaDemanda["passo"]; descricao: string },
+  ator: Ator,
+  relogio: Relogio,
+): AgregadoDemanda =>
+  comCampoInvalidoComoErroDeRegra(() =>
+    comDemanda(banco, demandaId, (ag) =>
+      registrarProblemaNoEncerramento(ag, { demanda_id: demandaId, ...entrada }, ator, { agora: relogio.agora() }),
+    ),
+  );
 
 /**
  * CA-8 a CA-12 e CA-15: a submissão segue o caminho único de evidência (Avaliador, guarda dos anexos e gravação);

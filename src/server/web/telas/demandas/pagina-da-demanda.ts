@@ -20,7 +20,16 @@ import {
   ROTULO_DO_TIPO_DE_PENDENCIA,
   textoDaPrevisao,
 } from "../inicio/inicio.ts";
-import { blocoDeAcao, encerramento, pilula, quemFez, rodadasDaDemanda, tempoPorEtapa } from "./andamento-da-demanda.ts";
+import {
+  blocoDeAcao,
+  encerramento,
+  pilula,
+  problemasDoEncerramento,
+  quemFez,
+  registroDoProblema,
+  rodadasDaDemanda,
+  tempoPorEtapa,
+} from "./andamento-da-demanda.ts";
 import {
   type CriterioDeAceite,
   criteriosDaDemanda,
@@ -305,7 +314,7 @@ export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDe
   ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>${paragrafoDoFimPrevisto(paginaDaDemanda.previsao)}` : ""}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
-    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}</div>
+    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${problemasDoEncerramento(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}${registroDoProblema(paginaDaDemanda)}</div>
     <aside class="dm-lateral" aria-label="Detalhes da demanda">${lateral.join("")}</aside>
   </div>`;
 }

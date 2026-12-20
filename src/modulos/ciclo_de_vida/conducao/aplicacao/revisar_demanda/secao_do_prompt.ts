@@ -1,9 +1,32 @@
 import { arquivosAlteradosDoRevisor, caminhoDoAnexoNoPrompt, secao } from "../prompt/secoes_do_prompt.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
+import type { ProblemaDaDemanda } from "../../../processo/publico.ts";
 import { decidirModoDaRevisao, type ModoDaRevisao, reprovacaoDaRevisaoIntegralAnterior } from "./modo_da_revisao.ts";
 
 const entreCrases = (texto: string): string => `\`${texto}\``;
 const NAO_REGISTRADO = "(não registrado)";
+
+const ORIGENS_DO_PROBLEMA: Record<ProblemaDaDemanda["origem"], string> = {
+  fabriquinha: "Fabriquinha",
+  auditor: "Auditor",
+  externo: "ferramenta externa",
+};
+const PASSOS_DO_PROBLEMA: Record<ProblemaDaDemanda["passo"], string> = {
+  check_final: "check final",
+  integracao: "integração",
+  limpeza: "limpeza",
+  manual: "registrado à mão",
+};
+
+const secaoDoProblemaDoEncerramento = (problema: ProblemaDaDemanda): string =>
+  secao(
+    "Problema registrado no encerramento",
+    [
+      `Origem: ${ORIGENS_DO_PROBLEMA[problema.origem]}. Passo do encerramento: ${PASSOS_DO_PROBLEMA[problema.passo]}. Registrado em ${problema.registrado_em}.`,
+      problema.descricao,
+      "Esta revisão existe por causa desse problema. Se ele é de código, reprove com um plano corretivo (`--plano`); se não é (pipeline instável, por exemplo), aprove: a demanda volta a `encerrar_demanda` e a Fabriquinha confere o mesmo PR final de novo.",
+    ].join("\n\n"),
+  );
 
 function instrucoesDoModo(modo: ModoDaRevisao, ticketAnterior: string, commitRevisadoAnterior: string): string {
   if (modo.tipo === "completo") {
@@ -28,7 +51,7 @@ function instrucoesDoModo(modo: ModoDaRevisao, ticketAnterior: string, commitRev
  * revisou, as evidências que ela aceitou e a ordem de rodar ou reaproveitar o estresse. O modo sai do
  * `arquivos_alterados` dos tickets `revisar_demanda`: a união deles é o conjunto de arquivos da demanda.
  */
-export function secaoRevisoesIntegraisAnteriores({ ag, ticket, anexos }: ContextoDoPrompt): string {
+function secaoDasRevisoesIntegraisAnteriores({ ag, ticket, anexos }: ContextoDoPrompt): string {
   const endereco = (id: number) => `${ag.demanda.id}.T${String(id)}`;
   const alterados = arquivosAlteradosDoRevisor(ag, ticket.ticket_id);
   const reprovacao = reprovacaoDaRevisaoIntegralAnterior(ag, ticket.ticket_id);
@@ -104,4 +127,12 @@ export function secaoRevisoesIntegraisAnteriores({ ag, ticket, anexos }: Context
       evidenciasAceitas.join("\n") || "(nenhuma)",
     ].join("\n"),
   );
+}
+
+/** As revisões integrais anteriores e, quando o ticket nasceu de um problema do encerramento, o problema antes delas. */
+export function secaoRevisoesIntegraisAnteriores(contexto: ContextoDoPrompt): string {
+  const { ag, ticket } = contexto;
+  const problema = ag.problemas.find((p) => p.ticket_id === ticket.ticket_id);
+  const revisoes = secaoDasRevisoesIntegraisAnteriores(contexto);
+  return problema === undefined ? revisoes : `${secaoDoProblemaDoEncerramento(problema)}\n${revisoes}`;
 }

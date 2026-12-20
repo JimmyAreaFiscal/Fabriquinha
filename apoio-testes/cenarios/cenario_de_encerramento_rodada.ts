@@ -1,4 +1,4 @@
-// Cenário do encerramento da rodada: banco real, git real, pi falso e hospedagem falsa (CA-2 a CA-12 da I-227).
+/** Cenário do encerramento da rodada: banco real, git real, pi falso e hospedagem falsa (CA-2 a CA-12 da I-227). */
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +25,6 @@ const em = "2026-01-01T00:00:00.000Z";
 const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-")));
 process.env.PI_CODING_AGENT_DIR = join(temporario, "pi-agent");
 delete process.env.FABRIQUINHA_PORTA;
-// A credencial do serviço, que os comandos de PR precisam ver.
 process.env.GH_TOKEN = "token-do-servico";
 
 export const hospedagem = hospedagemFalsa(temporario);
@@ -172,6 +171,7 @@ export async function cenario({
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     decisoes: [],
     evidencias: [
       ...(semTicketEncerrar

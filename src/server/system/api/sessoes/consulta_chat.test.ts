@@ -110,6 +110,7 @@ const demanda = (id: string, estado: string, descricao: string, tickets: object[
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
   }) as unknown as AgregadoDemanda;
 
 const mensagem = (role: string, texto: string, extra: object = {}) => ({

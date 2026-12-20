@@ -1,5 +1,7 @@
-// O cenário das conduções do `implementar` e do `resolver_conflito`: git real temporário, banco real, pi falso que escreve
-// na pasta de trabalho e a demanda I-1 com a rodada 1 em `implementar` (ou, com `conflito`, em `encerrar_demanda`).
+/**
+ * O cenário das conduções do `implementar` e do `resolver_conflito`: git real temporário, banco real, pi falso que escreve
+ * na pasta de trabalho e a demanda I-1 com a rodada 1 em `implementar` (ou, com `conflito`, em `encerrar_demanda`).
+ */
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import {
@@ -132,6 +134,7 @@ export async function cenarioDeImplementacao({
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     decisoes: [],
     evidencias: [],
     ...(conflito && {
@@ -150,7 +153,6 @@ export async function cenarioDeImplementacao({
   const worktree = conflito
     ? join(c.raiz, "worktrees", "loja", DEMANDA, "demanda")
     : await garantirWorktreeRodada(ambiente, c.raiz, c.projeto, { demanda_id: DEMANDA, rodada_id: 1 }, c.log);
-  // O agente do cenário escreve um arquivo de duas linhas na pasta de trabalho do ticket.
   const piFalso = instalarPiFalso(c.dir);
   piFalso.roteirizar([{ escreve: { "novo.txt": "x\ny\n" } }]);
   const evidencias = (n: number) =>

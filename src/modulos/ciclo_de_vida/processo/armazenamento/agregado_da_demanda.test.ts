@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import type { AgregadoDemanda } from "../nucleo/agregado/agregado_demanda.ts";
+import type { AgregadoDemanda, ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import type { Decisao } from "../nucleo/gate.ts";
 import type { EvidenciaDemanda } from "../../evidencias/publico.ts";
 import { Ator, Endereco, type ResultadoDaTentativa } from "../../etapas/publico.ts";
@@ -132,6 +132,26 @@ const completo = (): AgregadoDemanda => ({
       autor: { tipo: "externo", ferramenta: "pi", sessao: "s1" },
       criada_em: em,
       dados: {},
+    },
+  ],
+  problemas: [
+    {
+      demanda_id: "I-1",
+      numero: 1,
+      origem: "fabriquinha",
+      passo: "check_final",
+      descricao: "o check lint falhou",
+      registrado_em: em,
+      ticket_id: 2,
+    },
+    {
+      demanda_id: "I-1",
+      numero: 2,
+      origem: "externo",
+      passo: "manual",
+      descricao: "a pipeline está instável",
+      registrado_em: em,
+      ticket_id: 1,
     },
   ],
   decisoes: [
@@ -538,6 +558,29 @@ test("encerramento: o banco recusa progresso duplicado, de demanda inexistente, 
   assert.deepEqual(carregarDemanda(b, "I-1"), antes);
 });
 
+test("problema_demanda: os problemas voltam iguais, o novo entra por INSERT e o banco recusa repetido, sem ticket e origem fora do conjunto", () => {
+  const b = comBase();
+  const [primeiro] = carregarDemanda(b, "I-1").problemas;
+  const novo = { ...primeiro, numero: 3, origem: "auditor", ticket_id: 3 } as ProblemaDaDemanda;
+  comDemanda(b, "I-1", (ag) => ({ ...ag, problemas: [...ag.problemas, novo] }));
+  assert.deepEqual(carregarDemanda(b, "I-1").problemas.at(-1), novo);
+  assert.equal(linhas(b, "problema_demanda").length, 3);
+  const antes = carregarDemanda(b, "I-1");
+  const recusaGravar = (esperado: RegExp, sql: string) => {
+    assert.throws(() => {
+      b.exec(sql);
+    }, esperado);
+    assert.deepEqual(carregarDemanda(b, "I-1"), antes);
+  };
+  const valores = (m: string) => `('I-1', ${m}, 'auditor', 'manual', 'd', 't', 1)`;
+  recusaGravar(/constraint/i, `INSERT INTO problema_demanda VALUES ${valores("1")}`);
+  recusaGravar(/FOREIGN KEY/, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'manual', 'd', 't', 99)");
+  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'agente', 'manual', 'd', 't', 1)");
+  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'outro', 'd', 't', 1)");
+  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'manual', '', 't', 1)");
+  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 0, 'auditor', 'manual', 'd', 't', 1)");
+});
+
 test("pull_request: o PR de cada rodada e o final voltam iguais, mudam por UPDATE e saem com a rodada", () => {
   const b = comBase();
   const antes = carregarDemanda(b, "I-1");
@@ -658,6 +701,7 @@ test("listarResumosDasDemandas: os resumos em ordem de criação, sem arquivada 
       arquivos_previstos_rodada: ag.arquivos_previstos_rodada.map(t),
       arquivos_previstos_demanda: ag.arquivos_previstos_demanda.map(t),
       versoes_plano: ag.versoes_plano.map(t),
+      problemas: ag.problemas.map(t),
       decisoes: ag.decisoes.map(t),
       evidencias: ag.evidencias.map(t),
     } as AgregadoDemanda);

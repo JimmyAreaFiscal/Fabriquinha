@@ -126,6 +126,7 @@ function semearDemanda(raiz: string, banco: ReturnType<typeof abrirBancoDaFabriq
         arquivos_previstos_rodada: [],
         arquivos_previstos_demanda: [],
         versoes_plano: [],
+        problemas: [],
         pull_requests: [],
         tentativas: [],
       }) as unknown as AgregadoDemanda,

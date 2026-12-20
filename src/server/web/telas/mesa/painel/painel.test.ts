@@ -67,6 +67,7 @@ const paginaLida = (resto: Partial<PaginaDaDemanda> = {}): LeituraDaDemanda => (
     commits: [],
     respostas_automaticas: [],
     reprocessamentos: [],
+    problemas: [],
     evidencias: [],
     encerramento: { passos: [], limpeza_pendente: [] },
     dependencias: [],

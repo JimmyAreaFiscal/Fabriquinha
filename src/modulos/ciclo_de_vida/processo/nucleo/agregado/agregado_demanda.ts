@@ -64,6 +64,17 @@ const VersaoPlano = z.object({
   dados: z.record(z.string(), z.json()),
 });
 
+/** Um problema registrado no encerramento: de quem veio, em que passo, o que é e o ticket `revisar_demanda` que abriu. */
+export const ProblemaDaDemanda = z.object({
+  demanda_id: DemandaId,
+  numero: Id,
+  origem: z.enum(["fabriquinha", "auditor", "externo"]),
+  passo: z.enum(["check_final", "integracao", "limpeza", "manual"]),
+  descricao: Markdown.refine((t) => t.trim() !== "", "descreva o problema"),
+  registrado_em: Instante,
+  ticket_id: Id,
+});
+
 export const TipoDemanda = z.enum(["funcionalidade", "problema"]);
 
 /** De onde a branch da demanda partiu quando foi a ponta da branch de uma predecessora, e não `origin/<branch_base>`. */
@@ -119,6 +130,7 @@ export const AgregadoDemanda = z
     tentativas: z.array(Tentativa).default([]),
     encerramento: ProgressoEncerramento.optional(),
     pull_requests: z.array(PullRequestDoEspaco).default([]),
+    problemas: z.array(ProblemaDaDemanda).default([]),
   })
   .superRefine((ag, ctx) => {
     const erro = (message: string) => {
@@ -154,8 +166,16 @@ export const AgregadoDemanda = z
       ...ag.arquivos_previstos_rodada,
       ...ag.arquivos_previstos_demanda,
       ...ag.versoes_plano,
+      ...ag.problemas,
     ]) {
       if (l.demanda_id !== id) erro(`um vínculo é de outra demanda (${l.demanda_id})`);
+    }
+    const numerosDosProblemas = new Set<number>();
+    for (const p of ag.problemas) {
+      if (numerosDosProblemas.has(p.numero)) erro(`o problema ${String(p.numero)} se repete`);
+      numerosDosProblemas.add(p.numero);
+      if (!tickets.has(p.ticket_id))
+        erro(`o problema ${String(p.numero)} cita o ticket ${String(p.ticket_id)}, que não existe`);
     }
     for (const d of ag.dependencias_rodada) {
       if (d.rodada_id === d.depende_rodada_id) erro(`a rodada ${String(d.rodada_id)} não pode depender de si mesma`);
@@ -200,9 +220,15 @@ export const AgregadoDemanda = z
     const enc = ag.encerramento;
     if (enc !== undefined) {
       if (enc.integracao !== undefined && prDaDemanda(ag) === undefined) erro("a integração exige o PR final");
-      const integradora = etapaDoPapel("integra_a_demanda");
-      if (ag.demanda.estado !== integradora && !CICLO_DA_DEMANDA.ehTerminal(ag.demanda.estado))
-        erro(`o progresso do encerramento só existe nos estados ${integradora}, concluida, cancelada e arquivada`);
+      const estadosComEncerramento = [
+        "em_execucao",
+        etapaDoPapel("revisa_a_demanda"),
+        etapaDoPapel("integra_a_demanda"),
+      ];
+      if (!estadosComEncerramento.includes(ag.demanda.estado) && !CICLO_DA_DEMANDA.ehTerminal(ag.demanda.estado))
+        erro(
+          `o progresso do encerramento só existe nos estados ${estadosComEncerramento.join(", ")}, concluida, cancelada e arquivada`,
+        );
       if (enc.demanda_id !== id) erro(`o progresso do encerramento é de outra demanda (${enc.demanda_id})`);
       const conflito = enc.conflito_pendente?.ticket_id;
       const resolucaoDoConflito = etapaDoPapel("resolve_o_conflito_da_integracao");
@@ -249,6 +275,7 @@ export const ResumoDaDemanda = z.object(AgregadoDemanda.shape).pick({
   pull_requests: true,
 });
 
+export type ProblemaDaDemanda = z.infer<typeof ProblemaDaDemanda>;
 export type PullRequestDoEspaco = z.infer<typeof PullRequestDoEspaco>;
 export type RodadaDemanda = z.infer<typeof RodadaDemanda>;
 export type TicketDemanda = z.infer<typeof TicketDemanda>;

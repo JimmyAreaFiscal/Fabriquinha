@@ -1,5 +1,7 @@
-// O cenário do planejamento: banco real, git real em repositório temporário e pi falso mínimo, com a demanda I-1 (ticket
-// `planejar` e, se pedido, o plano submetido) e uma predecessora I-2.
+/**
+ * O cenário do planejamento: banco real, git real em repositório temporário e pi falso mínimo, com a demanda I-1 (ticket
+ * `planejar` e, se pedido, o plano submetido) e uma predecessora I-2.
+ */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -126,6 +128,7 @@ export function cenarioDePlanejamento({
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
   };
   gravarAgregadoPronto(banco, {
     demanda: demanda("I-2", predecessora),
@@ -170,7 +173,7 @@ export function cenarioDePlanejamento({
     ],
     ...base,
   } as unknown as AgregadoDemanda);
-  registrarDependencia(banco, "I-1", "I-2"); // só antes do envio
+  registrarDependencia(banco, "I-1", "I-2");
   banco.exec("UPDATE demanda SET enviada = 1 WHERE id = 'I-1'");
   const piFalso = instalarPiFalso(c.dir);
   return {

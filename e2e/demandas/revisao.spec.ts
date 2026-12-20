@@ -1,5 +1,7 @@
-// Revisão da rodada e da demanda (I-248, CA-2 a CA-4) com o pi falso: o revisor que decide conclui o ticket; o que
-// sai sem decidir deixa o ticket Falhou, com o motivo, e Reabrir com instrução o põe de volta na fila.
+/**
+ * Revisão da rodada e da demanda (I-248, CA-2 a CA-4) com o pi falso: o revisor que decide conclui o ticket; o que
+ * sai sem decidir deixa o ticket Falhou, com o motivo, e Reabrir com instrução o põe de volta na fila.
+ */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -96,6 +98,7 @@ function semear(raiz: string, descricao: string, integral = false): void {
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    problemas: [],
     tentativas: [],
   } as unknown as AgregadoDemanda);
   banco.close();
@@ -136,7 +139,6 @@ test("CA-2: o revisor que decide aprovar conclui o ticket e a rodada segue para 
 }) => {
   projeto(fabriquinha.raiz);
   semear(fabriquinha.raiz, "revise");
-  // Concluído e decidido, o ticket mostra a decisão no lugar do status; o banco confirma o concluído.
   await executar(pagina, fabriquinha.base, "Aprovado");
   const e = estado(fabriquinha.raiz);
   expect([e.estado, e.decisoes, e.rodada]).toEqual(["concluido", 1, "encerrar_rodada"]);

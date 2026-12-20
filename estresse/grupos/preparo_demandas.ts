@@ -1,8 +1,10 @@
-// Preparo do estresse das rotas POST e DELETE: cada função cria, no banco da raiz temporária do ambiente, um registro só
-// para uma chamada, já no estado que a rota exige (CA-2). Roda antes de medir, então o custo fica fora do tempo medido; o
-// grupo prepara as chamadas de uma ação de uma vez e só então dispara. O pi é o falso do ambiente ($FABRIQUINHA_PI)
-// e o `gh` é o de `integracao/falsos.ts`, com o estado de cada PR no arquivo dele.
-// Não usa `integracao/apoio.ts`: ele registra hooks do node:test e mexe no process.env ao ser importado.
+/**
+ * Preparo do estresse das rotas POST e DELETE: cada função cria, no banco da raiz temporária do ambiente, um registro só
+ * para uma chamada, já no estado que a rota exige (CA-2). Roda antes de medir, então o custo fica fora do tempo medido; o
+ * grupo prepara as chamadas de uma ação de uma vez e só então dispara. O pi é o falso do ambiente ($FABRIQUINHA_PI)
+ * e o `gh` é o de `integracao/falsos.ts`, com o estado de cada PR no arquivo dele.
+ * Não usa `integracao/apoio.ts`: ele registra hooks do node:test e mexe no process.env ao ser importado.
+ */
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AgregadoDemanda } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -72,8 +74,6 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
   const git = (dir: string, ...args: string[]) =>
     exigirGit(dir, "-c", "user.name=Estresse", "-c", "user.email=estresse@exemplo.com", ...args);
 
-  // O serviço achou o `gh` da raiz (o do ambiente, que não responde nada) na frente do PATH: troca-o por um que escolhe
-  // o estado pelo número do PR (`gh pr view|merge <n>`), para as aprovações simultâneas não disputarem um JSON só.
   const hospedagem = join(amb.raiz, "hospedagem");
   ghFalso(hospedagem);
   const wrapper = join(amb.raiz, "bin", "gh.novo");
@@ -182,6 +182,7 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
       arquivos_previstos_rodada: [],
       arquivos_previstos_demanda: [],
       versoes_plano: [],
+      problemas: [],
       tentativas: [],
       ...resto,
     } as unknown as AgregadoDemanda);
@@ -270,7 +271,6 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
     async rodadaComPR() {
       const id = novoId();
       const dir = await worktrees(id);
-      // O commit da rodada vai ao origin junto com a branch da demanda: o merge do PR é entre as duas.
       await git(dir, "commit", "-q", "--allow-empty", "-m", "rodada 1");
       const head = (await git(dir, "rev-parse", "HEAD")).trim();
       await git(principal.raiz_git, "push", "-q", "origin", `fabriquinha/${id}`, `fabriquinha/${id}-1`);
@@ -308,7 +308,6 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
         ticket("", 3, "ajustar_resultado", "em_execucao", { rodada_id: 1 }),
       ]);
       abrirSessao(id, 3, false);
-      // O marco que a reprovação do PR grava: as duas pontas que a conclusão restaura.
       const marco = {
         rodada: { branch: `fabriquinha/${id}-1`, sha: (await git(dir, "rev-parse", "HEAD")).trim() },
         demanda: { branch: `fabriquinha/${id}`, sha: (await git(dir, "rev-parse", `fabriquinha/${id}`)).trim() },

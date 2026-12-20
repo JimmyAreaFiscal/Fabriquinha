@@ -112,6 +112,10 @@ const ARQUIVOS_RENOMEADOS: Readonly<Record<string, string>> = {
 const ARQUIVOS_REMOVIDOS: Readonly<Record<string, string>> = {
   "textos/src/execucao/avaliacao.md.txt": "ticket 02: a Avaliação saiu da Fabriquinha, e o prompt dela com ela",
 };
+const MOTIVO_PROBLEMA_DO_ENCERRAMENTO =
+  "I-434: o revisar_demanda aberto por um problema do encerramento orienta reprovar com plano corretivo, se for de código, ou aprovar";
+const MOTIVO_PROBLEMA_PELO_CLI_EXTERNO =
+  "I-434: a ferramenta externa registra o problema do encerramento pelo comando `fabriquinha demanda problema`";
 const MOTIVO_TODAS_AS_SKILLS_ENTREGUES =
   "I-341: o prompt lista todas as skills entregues à execução, cada uma com a descrição do SKILL.md, e não só as de artefato";
 const SKILLS_DE_ARTEFATO_DA_BASE: Readonly<Record<string, readonly string[]>> = {
@@ -582,6 +586,26 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     },
     { arquivo, de: antes, para: depois, motivo: MOTIVO_SKILLS_NO_MODO_INCREMENTAL },
   ]),
+  ...(
+    [
+      ["(`registrar`, `editar`, `evidencia`, `enviar`)", "(`registrar`, `editar`, `evidencia`, `enviar`, `problema`)"],
+      [
+        "o resto está congelado.\n",
+        "o resto está congelado.\n\nCom a demanda em `encerrar_demanda` e o PR final ainda sem integrar, registre o problema do encerramento (`--descricao` é obrigatória e lê um arquivo ou `-`); a demanda volta a `revisar_demanda`:\n\n```\nfabriquinha demanda problema I-30 --descricao problema.md\n```\n",
+      ],
+    ] as const
+  ).map(([de, para]) => ({
+    arquivo: "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+    de,
+    para,
+    motivo: MOTIVO_PROBLEMA_PELO_CLI_EXTERNO,
+  })),
+  ...["prompts/revisar_demanda.txt", "textos/src/execucao/etapas/revisar_demanda.md.txt"].map((arquivo) => ({
+    arquivo,
+    de: "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",
+    para: `- Quando o prompt traz a seção "Problema registrado no encerramento", este ticket nasceu desse problema do PR final: se ele é de código, reprove com \`--plano\` corretivo; se não é (pipeline instável, por exemplo), aprove, e a Fabriquinha confere o mesmo PR final de novo.\nA Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.`,
+    motivo: MOTIVO_PROBLEMA_DO_ENCERRAMENTO,
+  })),
 ];
 
 function listarArquivos(pasta: string): string[] {

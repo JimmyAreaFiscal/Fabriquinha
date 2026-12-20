@@ -241,6 +241,13 @@ export function consultarDemanda(
             })),
         )
         .sort((a, b) => a.id - b.id),
+      problemas: ag.problemas.map(({ numero, origem, passo, descricao, registrado_em }) => ({
+        numero,
+        origem,
+        passo,
+        descricao,
+        em: registrado_em,
+      })),
       evidencias: andamento.evidencias.map(({ evidencia: e, anexos }) => ({
         tipo: e.tipo,
         ...(e.rodada_id !== undefined && { rodada: rodada(e.rodada_id) }),
