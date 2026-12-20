@@ -239,7 +239,7 @@
 }
 .modelos-grade {
   display: grid;
-  grid-template-columns: 150px minmax(0, 360px) minmax(0, 176px);
+  grid-template-columns: 150px minmax(0, 1.5fr) 176px minmax(0, 1fr) minmax(0, 1.5fr);
   gap: var(--s-1) var(--s-3);
   align-items: center;
   font-size: var(--fs-sm);
@@ -267,7 +267,16 @@
     grid-column: 2;
     margin-bottom: 0;
   }
-  .modelos-cab:nth-child(2) {
+  .modelos-grade > .celula-provedor {
+    grid-column: 1;
+    margin-bottom: var(--s-3);
+  }
+  .modelos-grade > .celula-modelo {
+    grid-column: 2;
+    margin-bottom: var(--s-3);
+  }
+  .modelos-cab:nth-child(2),
+  .modelos-cab:nth-child(n + 4) {
     display: none;
   }
 }

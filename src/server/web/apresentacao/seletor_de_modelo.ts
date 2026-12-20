@@ -25,11 +25,11 @@ function opcao(valor: string, rotulo: string, selecionada: boolean): string {
   return `<option value="${escapar(valor)}"${selecionada ? " selected" : ""}>${escapar(rotulo)}</option>`;
 }
 
-function opcoesDeProvedor(modelos: readonly Modelo[], escolhido: ModeloEscolhido): string {
+function opcoesDeProvedor(modelos: readonly Modelo[], escolhido: ModeloEscolhido, opcaoVazia: string): string {
   const provedores = new Set(modelos.map(({ provedor }) => provedor));
   if (escolhido.provedor !== "") provedores.add(escolhido.provedor);
   return [
-    opcao("", "Escolha o provedor", escolhido.provedor === ""),
+    opcao("", opcaoVazia, escolhido.provedor === ""),
     ...[...provedores].map((provedor) => opcao(provedor, provedor, provedor === escolhido.provedor)),
   ].join("");
 }
@@ -51,15 +51,30 @@ interface OpcoesDoSeletorDeModelo {
   escolhido: ModeloEscolhido;
   /** O erro do campo; a lista com falha mostra a própria mensagem no lugar dele. */
   mensagem?: string;
+  /** Numa linha de grade, os dois drop downs viram células com `<caminho>.provedor` e `<caminho>.nome`, sem rótulo visível, e o provedor vazio vale "modelo da persona". */
+  emGrade?: { caminho: string; rotulo: string };
 }
 
 /** Os dois campos, provedor e modelo (`modelo_provedor` e `modelo_nome`); sem provedor, ou sem a lista, o modelo fica desabilitado. */
-export function seletorDeModelo({ modelos, escolhido, mensagem }: OpcoesDoSeletorDeModelo): string {
+export function seletorDeModelo({ modelos, escolhido, mensagem, emGrade }: OpcoesDoSeletorDeModelo): string {
+  const caminho = emGrade?.caminho;
+  const idDoProvedor = caminho ? `campo-${caminho}.provedor` : ID_DO_PROVEDOR;
+  const idDoModelo = caminho ? `campo-${caminho}.nome` : ID_DO_MODELO;
+  const idDoErro = caminho ? `${idDoModelo}-erro` : ID_DO_ERRO;
   const aviso = modelos === undefined ? MENSAGEM_DE_LISTA_COM_FALHA : mensagem;
-  const marcaDoAviso = aviso === undefined ? "" : ` aria-invalid="true" aria-describedby="${ID_DO_ERRO}"`;
-  const textoDoAviso = aviso === undefined ? "" : `<span class="msg-erro" id="${ID_DO_ERRO}">${escapar(aviso)}</span>`;
+  const marcaDoAviso = aviso === undefined ? "" : ` aria-invalid="true" aria-describedby="${idDoErro}"`;
+  const textoDoAviso = aviso === undefined ? "" : `<span class="msg-erro" id="${idDoErro}">${escapar(aviso)}</span>`;
   const lista = modelos ?? [];
   const modeloDesabilitado = modelos === undefined || escolhido.provedor === "";
-  return `<div class="campo"><label for="${ID_DO_PROVEDOR}">Provedor</label><select id="${ID_DO_PROVEDOR}" name="modelo_provedor" data-provedor-do-modelo${modelos === undefined ? " disabled" : ""}>${opcoesDeProvedor(lista, escolhido)}</select></div>
-        <div class="campo${aviso === undefined ? "" : " erro"}"><label for="${ID_DO_MODELO}">Modelo</label><select id="${ID_DO_MODELO}" name="modelo_nome"${modeloDesabilitado ? " disabled" : ""}${marcaDoAviso}>${opcoesDeModelo(lista, escolhido)}</select>${textoDoAviso}</div>`;
+  const rotuloDoProvedor = emGrade ? ` aria-label="Provedor de ${emGrade.rotulo}"` : "";
+  const rotuloDoModelo = emGrade ? ` aria-label="Modelo de ${emGrade.rotulo}"` : "";
+  const classeDoProvedor = emGrade && escolhido.provedor === "" ? ' class="padrao"' : "";
+  const classeDoModelo = emGrade && escolhido.nome === "" ? ' class="padrao"' : "";
+  const provedor = `<select id="${idDoProvedor}" name="${caminho ? `${caminho}.provedor` : "modelo_provedor"}" data-provedor-do-modelo${rotuloDoProvedor}${classeDoProvedor}${modelos === undefined ? " disabled" : ""}>${opcoesDeProvedor(lista, escolhido, emGrade ? "modelo da persona" : "Escolha o provedor")}</select>`;
+  const modelo = `<select id="${idDoModelo}" name="${caminho ? `${caminho}.nome` : "modelo_nome"}"${rotuloDoModelo}${classeDoModelo}${modeloDesabilitado ? " disabled" : ""}${marcaDoAviso}>${opcoesDeModelo(lista, escolhido)}</select>${textoDoAviso}`;
+  const classeDeErro = aviso === undefined ? "" : " erro";
+  if (emGrade)
+    return `<div class="celula celula-provedor">${provedor}</div><div class="celula celula-modelo${classeDeErro}">${modelo}</div>`;
+  return `<div class="campo"><label for="${idDoProvedor}">Provedor</label>${provedor}</div>
+        <div class="campo${classeDeErro}"><label for="${idDoModelo}">Modelo</label>${modelo}</div>`;
 }
