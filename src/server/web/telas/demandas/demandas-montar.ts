@@ -318,6 +318,11 @@ async function decidir(
   if (!signal.aborted) await carregar(main, params, signal);
 }
 
+const TEXTO_EXIGIDO_DA_ACAO: Record<string, { campoDoCorpo: string; aviso: string } | undefined> = {
+  reabrir: { campoDoCorpo: "instrucao", aviso: "A instrução é obrigatória para reabrir." },
+  problema: { campoDoCorpo: "descricao", aviso: "descreva o problema" },
+};
+
 /**
  * Reabrir (com instrução) ou executar agora um ticket, ou concluir a sessão de ajustes. Instrução vazia não vai ao
  * servidor; com ou sem erro dele, a página se redesenha com o status atual. O motivo da recusa do Despacho fica no aviso.
@@ -328,13 +333,15 @@ async function agirNoTicket(
   params: Parametros,
   signal: AbortSignal,
 ): Promise<void> {
-  const reabrir = botao.dataset.acao === "reabrir";
-  const campo = reabrir ? main.querySelector<HTMLTextAreaElement>(`#${CSS.escape(botao.dataset.campo ?? "")}`) : null;
-  const instrucao = campo?.value.trim() ?? "";
-  if (reabrir && instrucao === "") {
+  const textoExigido = TEXTO_EXIGIDO_DA_ACAO[botao.dataset.acao ?? ""];
+  const campo = textoExigido
+    ? main.querySelector<HTMLTextAreaElement>(`#${CSS.escape(botao.dataset.campo ?? "")}`)
+    : null;
+  const texto = campo?.value.trim() ?? "";
+  if (textoExigido && texto === "") {
     const erro = campo?.nextElementSibling as HTMLElement | null;
     if (erro) {
-      erro.textContent = "A instrução é obrigatória para reabrir.";
+      erro.textContent = textoExigido.aviso;
       erro.hidden = false;
     }
     return;
@@ -346,7 +353,7 @@ async function agirNoTicket(
     recusa = await api<MotivoDeRecusaEmJson | undefined>(botao.dataset.caminho ?? "", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(reabrir ? { instrucao } : {}),
+      body: JSON.stringify(textoExigido ? { [textoExigido.campoDoCorpo]: texto } : {}),
       signal,
     });
   } catch (falha) {
@@ -354,7 +361,7 @@ async function agirNoTicket(
   }
   if (signal.aborted) return;
   await carregar(main, params, signal);
-  if (recusa) avisar(textoDoMotivoDeRecusa(recusa));
+  if (recusa && "tipo" in recusa) avisar(textoDoMotivoDeRecusa(recusa));
 }
 
 /**

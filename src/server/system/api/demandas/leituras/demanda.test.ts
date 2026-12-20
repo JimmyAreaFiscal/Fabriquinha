@@ -11,7 +11,11 @@ import {
   montarAgregadoDemanda,
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { VezDoE2E } from "../../../../../modulos/ambiente/publico.ts";
-import { Endereco, type PrevisaoDosGates } from "../../../../../modulos/ciclo_de_vida/publico.ts";
+import {
+  Endereco,
+  type PrevisaoDosGates,
+  type ProblemaDaDemanda,
+} from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { PaginaDaDemanda } from "../../contrato/demanda.ts";
 import { consultarDemanda } from "./demanda.ts";
@@ -344,6 +348,58 @@ test("CA-8: a página traz os reprocessamentos da demanda, com a persona e o mot
     pagina("I-2").reprocessamentos.map((r) => [r.resultado, r.motivo]),
     [["sucesso", undefined]],
   );
+});
+
+test("CA-11: a página traz os problemas registrados no encerramento, com a origem, o passo, a descrição e a data", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  const agregado = agregadoNoEstado("I-1", "revisar_demanda");
+  const problema = (
+    numero: number,
+    origem: ProblemaDaDemanda["origem"],
+    passo: ProblemaDaDemanda["passo"],
+    descricao: string,
+  ): ProblemaDaDemanda => ({
+    demanda_id: "I-1",
+    numero,
+    origem,
+    passo,
+    descricao,
+    registrado_em: `2026-01-01T00:0${String(numero)}:00.000Z`,
+    ticket_id: 4,
+  });
+  gravarAgregadoPronto(banco, {
+    ...agregado,
+    problemas: [
+      problema(1, "fabriquinha", "check_final", "o check lint falhou"),
+      problema(2, "auditor", "manual", "o merge quebrou o login"),
+    ],
+  });
+  const pagina = consultarDemanda(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    "I-1",
+    relogio,
+    semSessaoViva,
+  );
+  assert.deepEqual(pagina.problemas, [
+    {
+      numero: 1,
+      origem: "fabriquinha",
+      passo: "check_final",
+      descricao: "o check lint falhou",
+      em: "2026-01-01T00:01:00.000Z",
+    },
+    {
+      numero: 2,
+      origem: "auditor",
+      passo: "manual",
+      descricao: "o merge quebrou o login",
+      em: "2026-01-01T00:02:00.000Z",
+    },
+  ]);
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
 
 test("CA-3: o ticket que espera a vez do e2e do projeto traz o ticket que a ocupa, e só ele", () => {

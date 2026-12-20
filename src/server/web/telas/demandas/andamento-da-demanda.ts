@@ -6,6 +6,7 @@ import type { EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { aparenciaDoEstado, etapaDoPapel, rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 import {
   caminhoDaSessao,
+  diaMes,
   duracao,
   escapar,
   hora,
@@ -384,6 +385,43 @@ const RESULTADO_DO_REPROCESSAMENTO = {
 
 const reprocessamentoDoEncerramento = ({ persona, resultado, motivo }: Pagina["reprocessamentos"][number]): string =>
   `<li class="dm-passo"><strong>${escapar(persona.nome)}</strong> ${pilula(RESULTADO_DO_REPROCESSAMENTO[resultado])}${motivo === undefined ? "" : ` <span class="dm-texto dm-falha">${escapar(motivo)}</span>`}</li>`;
+
+const ORIGEM_DO_PROBLEMA: Record<Pagina["problemas"][number]["origem"], string> = {
+  fabriquinha: "Fabriquinha",
+  auditor: "Auditor",
+  externo: "Ferramenta externa",
+};
+
+const PASSO_DO_PROBLEMA: Record<Pagina["problemas"][number]["passo"], string> = {
+  check_final: "check final",
+  integracao: "integração",
+  limpeza: "limpeza",
+  manual: "manual",
+};
+
+/** Os problemas registrados no encerramento (CA-11): data, origem, passo e descrição de cada um; sem nenhum, nada. */
+export function problemasDoEncerramento({ problemas }: Pick<Pagina, "problemas">): string {
+  if (problemas.length === 0) return "";
+  const itens = problemas.map(
+    ({ origem, passo, descricao, em }) =>
+      `<li class="dm-passo"><span class="dm-passo-nome">${diaMes(em)} ${hora(em)}</span>${pilula([ORIGEM_DO_PROBLEMA[origem], "pill-neutro"])}<span class="dm-texto">${PASSO_DO_PROBLEMA[passo]}: ${escapar(descricao)}</span></li>`,
+  );
+  return `<section class="dm-problemas" aria-labelledby="titulo-problemas"><h2 id="titulo-problemas">Problemas do encerramento</h2><ul class="dm-passos">${itens.join("")}</ul></section>`;
+}
+
+/** O "Registrar problema" (CA-6): só com a demanda em encerramento e o PR final ainda não integrado. */
+export function registroDoProblema({
+  demanda,
+  encerramento: { passos },
+}: Pick<Pagina, "demanda" | "encerramento">): string {
+  const integrado = passos.some((passoDoPr) => passoDoPr.passo === "integracao" && passoDoPr.feito);
+  if (demanda.estado !== etapaDoPapel("integra_a_demanda") || integrado) return "";
+  const campo = "descricao-do-problema";
+  return `<details class="dm-registro-do-problema"><summary class="btn">Registrar problema</summary>${blocoDeAcao(
+    "Problema do encerramento",
+    `<label for="${campo}">Descrição (obrigatória)</label><textarea id="${campo}" rows="3" aria-describedby="${campo}-erro"></textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="dm-botoes"><button type="button" class="btn btn-primario" data-acao="problema" data-caminho="/api/demandas/${encodeURIComponent(demanda.id)}/problemas" data-campo="${campo}">Enviar</button></div>`,
+  )}</details>`;
+}
 
 /** O encerramento final (CA-12): só com progresso; integração feita e limpeza falha nunca viram "nada integrado". */
 export function encerramento(

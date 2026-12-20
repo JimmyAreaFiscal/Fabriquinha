@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import type { PaginaDaDemanda, PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
-import { escapar, hora } from "../../apresentacao/render.ts";
+import { diaMes, escapar, hora } from "../../apresentacao/render.ts";
 import { type ArtefatoMedido, enderecoDoVisualizador } from "../visualizador/visualizador.ts";
 import { pagina } from "./demandas.ts";
 import { ancoraDoArtefato, leituraDaEvidencia, tamanhoDoArquivo } from "./artefatos-da-demanda.ts";
@@ -67,6 +67,7 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   commits: [],
   respostas_automaticas: [],
   reprocessamentos: [],
+  problemas: [],
   evidencias: [],
   encerramento: { passos: [], limpeza_pendente: [] },
   dependencias: [],
@@ -357,6 +358,53 @@ test("o encerramento lista cada reprocessamento com a persona e o resultado, e a
     /Revisão<\/strong> <span class="pill pill-falha">Falhou<\/span> <span class="dm-texto dm-falha">modelo &#60;fora&#62;/,
   );
   assert.doesNotMatch(pagina(dadosDaPagina()), /Reprocessamentos da memória/);
+});
+
+test("CA-11: o andamento lista cada problema com a data, a origem, o passo e a descrição", () => {
+  const html = pagina(
+    dadosDaPagina({
+      problemas: [
+        { numero: 1, origem: "fabriquinha", passo: "check_final", descricao: "check <lint> falhou", em: EM },
+        { numero: 2, origem: "auditor", passo: "manual", descricao: "login quebrou", em: EM },
+        { numero: 3, origem: "externo", passo: "integracao", descricao: "PR fechado", em: EM },
+      ],
+    }),
+  );
+  const secao = trecho(html, '<section class="dm-problemas"');
+  assert.match(secao, /<h2 id="titulo-problemas">Problemas do encerramento<\/h2>/);
+  for (const [origem, passo, descricao] of [
+    ["Fabriquinha", "check final", "check &#60;lint&#62; falhou"],
+    ["Auditor", "manual", "login quebrou"],
+    ["Ferramenta externa", "integração", "PR fechado"],
+  ] as const)
+    assert.match(
+      secao,
+      new RegExp(
+        `${diaMes(EM)} ${hora(EM)}</span><span class="pill pill-neutro">${origem}</span><span class="dm-texto">${passo}: ${descricao}</span>`,
+      ),
+    );
+  assert.doesNotMatch(pagina(dadosDaPagina()), /dm-problemas/);
+});
+
+const demandaEmEncerramento = (integrada: boolean) =>
+  dadosDaPagina({
+    demanda: demandaNoEstado("encerrar_demanda"),
+    encerramento: { passos: passos(true, true, integrada), limpeza_pendente: [] },
+  });
+
+test("CA-6, CA-7: o encerramento tem o botão Registrar problema, com a descrição obrigatória que vai à rota", () => {
+  const html = pagina(demandaEmEncerramento(false));
+  assert.match(html, /<details class="dm-registro-do-problema"><summary class="btn">Registrar problema<\/summary>/);
+  assert.match(html, /<textarea id="descricao-do-problema" rows="3" aria-describedby="descricao-do-problema-erro">/);
+  assert.match(
+    html,
+    /<button type="button" class="btn btn-primario" data-acao="problema" data-caminho="\/api\/demandas\/I-206\/problemas" data-campo="descricao-do-problema">Enviar<\/button>/,
+  );
+});
+
+test("CA-9, CA-10: sem encerramento ou com o PR final integrado, não há Registrar problema", () => {
+  assert.doesNotMatch(pagina(dadosDaPagina()), /Registrar problema/);
+  assert.doesNotMatch(pagina(demandaEmEncerramento(true)), /Registrar problema/);
 });
 
 test("o encerramento só aparece com progresso, passo a passo", () => {

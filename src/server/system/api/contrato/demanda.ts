@@ -247,6 +247,16 @@ export const PaginaDaDemanda = z.object({
       em: Instante,
     }),
   ),
+  /** Os problemas registrados no encerramento, do mais antigo ao mais novo, com a origem, o passo e a descrição. */
+  problemas: z.array(
+    z.object({
+      numero: z.number(),
+      origem: ProblemaDaDemanda.shape.origem,
+      passo: ProblemaDaDemanda.shape.passo,
+      descricao: z.string(),
+      em: Instante,
+    }),
+  ),
   evidencias: z.array(
     z.object({
       tipo: z.string(),
