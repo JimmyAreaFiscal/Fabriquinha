@@ -50,11 +50,13 @@ export interface DepsDoCliente {
 /**
  * Um comando do agente: `nome` são as palavras que o chamam (`demanda ver`), `posicionais` os nomes dos argumentos de
  * posição (para o "falta" e o uso), `opcoesDeUso` o trecho de opções do uso e `argumentos` o que o `parseArgs` lê.
+ * Com `ultimoPosicionalEmVariasPalavras`, o último posicional junta, com espaço, todas as palavras que sobram.
  */
 export interface Comando {
   readonly nome: string;
   readonly posicionais: readonly string[];
   readonly opcoesDeUso?: string;
+  readonly ultimoPosicionalEmVariasPalavras?: true;
   readonly argumentos: ParseArgsConfig;
   executar(
     entrada: EntradaDoComando,

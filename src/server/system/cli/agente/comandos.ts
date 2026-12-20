@@ -259,7 +259,8 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
   },
   {
     nome: "e2e rodar",
-    posicionais: ["<comando>"],
+    posicionais: ["-- <comando>"],
+    ultimoPosicionalEmVariasPalavras: true,
     argumentos: {},
     executar: ({ posicionais }, api, _, saida) => rodarComAVezDoE2E(String(posicionais[0]), api, saida),
   },

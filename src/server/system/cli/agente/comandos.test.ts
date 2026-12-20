@@ -29,11 +29,11 @@ interface Opcoes {
   chamadasQueFalham?: number;
 }
 
-function rodarE2e(comando: string, { respostasDaVez, chamadasQueFalham = Infinity }: Opcoes) {
+function rodarE2e(comando: string | string[], { respostasDaVez, chamadasQueFalham = Infinity }: Opcoes) {
   const eventos: string[] = [];
   const respostas = [...respostasDaVez];
   let chamadas = 0;
-  const execucao = principal(["e2e", "rodar", "--", comando], {
+  const execucao = principal(["e2e", "rodar", "--", ...[comando].flat()], {
     env: { FABRIQUINHA_API: "127.0.0.1:1", FABRIQUINHA_TOKEN: "t" },
     stdin: Readable.from([""]),
     stdout: { write: (texto: string) => eventos.push(`saida:${texto}`) },
@@ -140,5 +140,14 @@ test("e2e rodar não aceita rodar sem o comando", async () => {
     fetch,
   });
   assert.equal(codigo, 2);
-  assert.match(saida.join(""), /falta <comando>/);
+  assert.match(saida.join(""), /falta -- <comando>/);
+});
+
+test("e2e rodar junta com espaço o comando em várias palavras depois do --", async () => {
+  const arquivo = join(pasta, "palavras.cjs");
+  writeFileSync(arquivo, "console.log(process.argv.length);");
+  const { eventos, execucao } = rodarE2e([process.execPath, arquivo], { respostasDaVez: [LIVRE] });
+  assert.equal(await execucao, 0);
+  assert.ok(eventos.includes("saida:2\n"));
+  assert.equal(quantas(eventos, "vez/liberar"), 1);
 });

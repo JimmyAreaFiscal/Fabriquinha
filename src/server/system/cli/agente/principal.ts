@@ -45,9 +45,15 @@ function entradaDe(comando: Comando, resto: readonly string[]): EntradaDoComando
   } catch (error_) {
     throw new ErroDeUso(mensagem(error_));
   }
-  const { positionals: posicionais, values: opcoes } = lidos;
-  const faltando = comando.posicionais[posicionais.length];
+  const { positionals, values: opcoes } = lidos;
+  const faltando = comando.posicionais[positionals.length];
   if (faltando !== undefined) throw new ErroDeUso(`falta ${faltando}`);
+  const posicionais = comando.ultimoPosicionalEmVariasPalavras
+    ? [
+        ...positionals.slice(0, comando.posicionais.length - 1),
+        positionals.slice(comando.posicionais.length - 1).join(" "),
+      ]
+    : positionals;
   if (posicionais.length > comando.posicionais.length) {
     throw new ErroDeUso(`argumento a mais: ${String(posicionais.at(-1))}`);
   }
