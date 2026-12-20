@@ -237,6 +237,9 @@
   color: var(--perigo);
   border-color: var(--perigo-suave);
 }
+.grupo:has(> .modelos-grade) {
+  container: modelos / inline-size;
+}
 .modelos-grade {
   display: grid;
   grid-template-columns: 150px minmax(11rem, 1.4fr) 11rem minmax(11rem, 1fr) minmax(11rem, 1.4fr);
@@ -254,7 +257,7 @@
 .modelos-grade select.padrao {
   color: var(--mudo);
 }
-@container pagina (max-width: 940px) {
+@container modelos (width < calc(198px + 44rem)) {
   .modelos-grade {
     grid-template-columns: minmax(0, 1fr) 11rem;
     grid-auto-flow: row dense;

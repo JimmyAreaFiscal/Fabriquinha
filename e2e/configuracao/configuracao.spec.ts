@@ -37,6 +37,20 @@ async function selectsDaGradeComTextoCortado(pagina: Page): Promise<string[]> {
   });
 }
 
+async function gradeDeAlocacaoEstourada(pagina: Page): Promise<boolean> {
+  return pagina.evaluate(() => {
+    const grade = document.querySelector<HTMLElement>(".modelos-grade");
+    const cartao = grade?.closest<HTMLElement>(".grupo");
+    if (!grade || !cartao) throw new Error("grade de alocação fora de um cartão");
+    const limiteDoCartao = cartao.getBoundingClientRect().right;
+    const estourouGrade = grade.scrollWidth > grade.clientWidth;
+    const selectFora = [...grade.querySelectorAll("select")].some(
+      (select) => select.getBoundingClientRect().right > limiteDoCartao,
+    );
+    return estourouGrade || selectFora;
+  });
+}
+
 /** Clone com `origin` de cara GitHub; um `insteadOf` local desvia o acesso para um bare no disco, com `main`. */
 function clone(raiz: string): string {
   const bare = join(raiz, "origin.git");
@@ -274,8 +288,20 @@ test("aloca a persona, o effort e o modelo de cada etapa com agente e do Auditor
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
+    expect(await gradeDeAlocacaoEstourada(pagina)).toBe(false);
     await fotografar(pagina, info, `configuracao-etapas-${String(largura)}`);
   }
+  await pagina.evaluate(() => {
+    document.documentElement.style.fontSize = "18px";
+  });
+  for (const largura of [1920, 1440, 1024, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
+    expect(await gradeDeAlocacaoEstourada(pagina)).toBe(false);
+  }
+  await pagina.evaluate(() => {
+    document.documentElement.style.fontSize = "";
+  });
   await pagina.setViewportSize({ width: 1440, height: 900 });
 
   await Promise.all([
