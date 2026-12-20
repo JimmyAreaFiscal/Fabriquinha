@@ -92,6 +92,7 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
         FROM configuracao_etapa_projeto configuracao
         JOIN persona ON persona.id = configuracao.persona_id;
       DROP TABLE configuracao_etapa_projeto;
+      DROP TABLE vez_do_e2e;
       ALTER TABLE configuracao_etapa_projeto_antiga RENAME TO configuracao_etapa_projeto;
       ALTER TABLE projeto DROP COLUMN persona_auditor_automatico;
       ALTER TABLE projeto DROP COLUMN effort_auditor_automatico;

@@ -91,6 +91,17 @@ const SECAO_LEITURA_E_EDICAO =
   "## Leitura e edição\n\nTudo o que entra na conversa é reenviado a cada turno: leia só o que vai usar.\n\n- Localize com `grep -n` antes de abrir um arquivo e abra só a faixa que interessa, com `read` e `offset`/`limit`.\n- Não despeje arquivos inteiros, nem vários de uma vez, com `cat`, `sed -n` ou `head`.\n- Altere arquivos com `edit` e crie com `write`; não use heredoc, `python` ou `sed -i` para editar código.\n- Para explorar várias partes do código, delegue ao subagente `Explore` e traga só a conclusão.\n\n";
 const EVIDENCIAS_DA_FABRIQUINHA_NO_COMMIT =
   "A Fabriquinha produz:\n\n- `execucao_testes`\n- `matriz_fitness`\n- `relatorio_sonar`\n";
+const MOTIVO_E2E_PELO_COMANDO_DO_CLI =
+  "I-431: o e2e roda só por `e2e rodar`, que espera a vez do projeto, e as instruções da etapa dizem isso";
+const INSTRUCAO_DO_E2E =
+  "rode o build e a execução do e2e do projeto só por `fabriquinha e2e rodar -- <comando>`, que espera a vez do projeto e mostra quem a ocupa, nunca por outro caminho; ";
+const ETAPAS_COM_INSTRUCAO_DO_E2E = [
+  "implementar",
+  "revisar_rodada",
+  "revisar_demanda",
+  "sessao_em_aberto",
+  "resolver_conflito",
+];
 const MOTIVO_ETAPA_RENOMEADA = "I-267.R1: a etapa sessao_em_aberto passa a se chamar ajustar_resultado";
 /** O arquivo da foto da base que passa a ter outro nome na foto atual. */
 const ARQUIVOS_RENOMEADOS: Readonly<Record<string, string>> = {
@@ -145,6 +156,14 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     },
     { arquivo, de: SECAO_LEITURA_E_EDICAO, para: "", motivo: MOTIVO_INSTRUCOES_NO_PROMPT_DE_SISTEMA },
   ]),
+  ...ETAPAS_COM_INSTRUCAO_DO_E2E.flatMap((etapa) =>
+    [`prompts/${etapa}.txt`, `textos/src/execucao/etapas/${etapa}.md.txt`].map((arquivo) => ({
+      arquivo,
+      de: "**O que não fazer:** ",
+      para: `**O que não fazer:** ${INSTRUCAO_DO_E2E}`,
+      motivo: MOTIVO_E2E_PELO_COMANDO_DO_CLI,
+    })),
+  ),
   ...["implementar", "resolver_conflito"].map((etapa) => ({
     arquivo: `prompts/${etapa}.txt`,
     de: `\n## Evidências\n\nEsta etapa não tem evidência do agente.\n\n${EVIDENCIAS_DA_FABRIQUINHA_NO_COMMIT}`,

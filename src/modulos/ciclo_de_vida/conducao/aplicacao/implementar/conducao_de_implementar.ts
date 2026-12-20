@@ -9,6 +9,7 @@ import {
   Endereco,
   FABRIQUINHA,
   falhaPorServicoReiniciado,
+  formatarTicketRef,
   rotuloDaCausa,
 } from "../../../etapas/publico.ts";
 import {
@@ -31,7 +32,7 @@ import {
   type OpcoesSonar,
   type RegistroDaVerificacao,
 } from "../verificacoes/publico.ts";
-import type { Ambiente } from "../../../../ambiente/publico.ts";
+import { type Ambiente, comAVezDoE2E, VezDoE2E } from "../../../../ambiente/publico.ts";
 import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { buscarPersona } from "../../../../sessoes/publico.ts";
 import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
@@ -205,6 +206,13 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
       ambiente,
       projeto,
       e2e,
+      ocuparVezDoE2E: (trabalho) =>
+        comAVezDoE2E(
+          new VezDoE2E(banco),
+          ag.demanda.projeto,
+          { ocupante: formatarTicketRef(ticket), origem: "verificacao" },
+          trabalho,
+        ),
       worktree,
       lerGitDoEspaco: (...argumentos) => repositorio.gitNoEspaco(projeto, espaco, ...argumentos),
       opcoes: this.opcoes.opcoesSonar,

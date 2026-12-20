@@ -277,6 +277,8 @@ export const ComandoRodado = z.object({
   codigoSaida: z.number().int().nullable().meta({ description: "null quando estourou o tempo" }),
   estourou: z.boolean(),
   duracaoMs: z.number().int().nonnegative(),
+  inicio: z.iso.datetime().optional(),
+  fim: z.iso.datetime().optional(),
   log: z.string(),
 });
 export const LOGS = Arquivos({ classes: ["texto"], min: 1 });

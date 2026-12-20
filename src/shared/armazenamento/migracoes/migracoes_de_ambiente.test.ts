@@ -10,6 +10,7 @@ import {
   VERSAO_DA_INSTALACAO_DO_HARNESS,
   VERSAO_DA_INSTANCIA,
   VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
+  VERSAO_DA_VEZ_DO_E2E,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
 
@@ -134,6 +135,30 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
       { id: "d4", estado: "eliminado", slot: 3, alocado_para: null },
     ],
   );
+  banco.close();
+});
+
+test("a migração da vez do e2e cria a fila, única por projeto, ocupante e origem", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_VEZ_DO_E2E - 1);
+  assert.throws(() => {
+    banco.exec("SELECT * FROM vez_do_e2e");
+  }, /no such table/);
+
+  migrarBancoDaFabriquinha(banco);
+  const entrar = (origem: string) => {
+    banco.exec(
+      `INSERT INTO vez_do_e2e (projeto, ocupante, origem, renovada_em) VALUES ('loja', 'I-1.T1', '${origem}', '2026-01-01T00:00:00.000Z')`,
+    );
+  };
+  entrar("verificacao");
+  entrar("agente");
+  assert.throws(() => {
+    entrar("verificacao");
+  }, /UNIQUE/);
+  assert.throws(() => {
+    entrar("outra");
+  }, /CHECK/);
   banco.close();
 });
 

@@ -62,6 +62,24 @@ CREATE INDEX ix_ambiente_imagem_estado ON ambiente(imagem, estado);
 CREATE UNIQUE INDEX ux_ambiente_slot ON ambiente(slot) WHERE estado <> 'eliminado';
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_VEZ_DO_E2E = 90;
+
+/**
+ * A migração da vez do e2e: a fila do e2e de cada projeto, em que quem chegou antes (menor `id`) tem a vez. A linha que não
+ * renova `renovada_em` há mais de 2 minutos é descartada por quem pede a vez.
+ */
+const MIGRACAO_DA_VEZ_DO_E2E = `
+CREATE TABLE vez_do_e2e (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    projeto     TEXT NOT NULL,
+    ocupante    TEXT NOT NULL,
+    origem      TEXT NOT NULL CHECK (origem IN ('verificacao', 'agente')),
+    renovada_em TEXT NOT NULL,
+    UNIQUE (projeto, ocupante, origem)
+  );
+`;
+
 /** As migrações de Ambiente, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_AMBIENTE = {
   dominio: "ambiente",
@@ -70,5 +88,6 @@ export const MIGRACOES_DE_AMBIENTE = {
     { versao: VERSAO_DA_INSTANCIA, migracao: MIGRACAO_DA_INSTANCIA },
     { versao: VERSAO_DA_INSTALACAO_DO_HARNESS, migracao: MIGRACAO_DA_INSTALACAO_DO_HARNESS },
     { versao: VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE, migracao: MIGRACAO_DA_REMOCAO_DO_ESTADO_LIVRE },
+    { versao: VERSAO_DA_VEZ_DO_E2E, migracao: MIGRACAO_DA_VEZ_DO_E2E },
   ],
 };

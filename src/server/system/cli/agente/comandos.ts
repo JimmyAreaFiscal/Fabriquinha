@@ -1,7 +1,8 @@
 /**
- * Os dez comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
+ * Os onze comandos do agente, cada um mapeado para um endpoint de /api/agente/*. O comando lê os argumentos, os arquivos
  * e o stdin (que só o cliente alcança) e manda o pedido; a regra e a conferência do escopo são do serviço.
  */
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -13,8 +14,22 @@ import type {
   PedidoRevisaoDecidir,
   PedidoTicketCriar,
   RespostaAnexoEnviado,
+  RespostaVezDoE2E,
 } from "../../api/contrato/agente/agente.ts";
-import { type Comando, ErroDeUso, ErroDoComando, frase, lerJsonDoArquivo, mensagem } from "./comando.ts";
+import {
+  type ApiDoAgente,
+  type Comando,
+  type DepsDoCliente,
+  ErroDeUso,
+  ErroDoComando,
+  frase,
+  lerJsonDoArquivo,
+  mensagem,
+} from "./comando.ts";
+
+const ESPERA_PELA_VEZ_DO_E2E_MS = 2000;
+const RENOVACAO_DA_VEZ_DO_E2E_MS = 30_000;
+const SINAIS_QUE_ENCERRAM_O_E2E = ["SIGINT", "SIGTERM"] as const;
 
 const caminhoDaApi = (...partes: string[]): string => `/api/agente/${partes.map(encodeURIComponent).join("/")}`;
 
@@ -36,6 +51,93 @@ function opcaoObrigatoria(
 ): string {
   if (opcoes[nome] === undefined) throw new ErroDeUso(`falta --${nome} <${descricao}>`);
   return String(opcoes[nome]);
+}
+
+const ignorarFalhaDaVezDoE2E = (): undefined => undefined;
+
+function esperarAteOuInterromper(milissegundos: number, interrupcao: AbortSignal): Promise<void> {
+  return new Promise((resolver) => {
+    const pararDeEsperar = () => {
+      clearTimeout(temporizador);
+      resolver();
+    };
+    const temporizador = setTimeout(() => {
+      interrupcao.removeEventListener("abort", pararDeEsperar);
+      resolver();
+    }, milissegundos);
+    interrupcao.addEventListener("abort", pararDeEsperar, { once: true });
+  });
+}
+
+/**
+ * Roda o comando pelo shell, repassa a saída dele e devolve o código de saída (`null` se um sinal o matou); `interrupcao`
+ * encerra o shell e volta sem esperar o que ele lançou, que pode segurar a saída aberta.
+ */
+function rodarComandoNoAmbiente(
+  comando: string,
+  saida: Pick<DepsDoCliente, "stdout" | "stderr">,
+  interrupcao: AbortSignal,
+): Promise<number | null> {
+  return new Promise((resolver, rejeitar) => {
+    const filho = spawn(comando, { shell: true, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    filho.stdout.setEncoding("utf8").on("data", (texto: string) => saida.stdout.write(texto));
+    filho.stderr.setEncoding("utf8").on("data", (texto: string) => saida.stderr.write(texto));
+    const matarOComando = () => {
+      filho.once("exit", () => {
+        resolver(null);
+      });
+      filho.kill("SIGTERM");
+    };
+    interrupcao.addEventListener("abort", matarOComando, { once: true });
+    filho.once("error", rejeitar);
+    filho.once("close", (codigo) => {
+      interrupcao.removeEventListener("abort", matarOComando);
+      resolver(codigo);
+    });
+  });
+}
+
+/**
+ * Espera a vez do e2e do projeto (dizendo quem a ocupa), roda o comando no Ambiente do agente renovando a vez e a libera
+ * ao sair, inclusive quando um sinal encerra o comando.
+ */
+async function rodarComAVezDoE2E(
+  comando: string,
+  api: ApiDoAgente,
+  saida: Pick<DepsDoCliente, "stdout" | "stderr">,
+): Promise<unknown> {
+  const interrupcao = new AbortController();
+  const interromper = () => {
+    interrupcao.abort(
+      new ErroDoComando(frase("e2e rodar foi interrompido por sinal", "rode de novo para pedir a vez")),
+    );
+  };
+  for (const sinal of SINAIS_QUE_ENCERRAM_O_E2E) process.on(sinal, interromper);
+  const pedirOuRenovarAVez = async () => (await api.post(caminhoDaApi("e2e", "vez"), {})) as RespostaVezDoE2E;
+  let renovador: NodeJS.Timeout | undefined;
+  try {
+    let ocupanteAnunciado: string | undefined;
+    for (let vez = await pedirOuRenovarAVez(); !vez.tem_a_vez; vez = await pedirOuRenovarAVez()) {
+      if (vez.ocupante !== ocupanteAnunciado) saida.stdout.write(`aguardando e2e de ${vez.ocupante}\n`);
+      ocupanteAnunciado = vez.ocupante;
+      await esperarAteOuInterromper(ESPERA_PELA_VEZ_DO_E2E_MS, interrupcao.signal);
+      interrupcao.signal.throwIfAborted();
+    }
+    interrupcao.signal.throwIfAborted();
+    renovador = setInterval(() => {
+      pedirOuRenovarAVez().catch(ignorarFalhaDaVezDoE2E);
+    }, RENOVACAO_DA_VEZ_DO_E2E_MS);
+    const codigo = await rodarComandoNoAmbiente(comando, saida, interrupcao.signal);
+    interrupcao.signal.throwIfAborted();
+    if (codigo !== 0) {
+      throw new ErroDoComando(frase(`o comando terminou com código ${String(codigo)}`, "veja a saída acima"));
+    }
+    return { codigo_de_saida: codigo };
+  } finally {
+    clearInterval(renovador);
+    await api.post(caminhoDaApi("e2e", "vez", "liberar"), {}).catch(ignorarFalhaDaVezDoE2E);
+    for (const sinal of SINAIS_QUE_ENCERRAM_O_E2E) process.off(sinal, interromper);
+  }
 }
 
 function lerTextoDoArquivo(caminho: string): string {
@@ -154,6 +256,13 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
       };
       return api.post(caminhoDaApi("memoria", "aprender"), pedido);
     },
+  },
+  {
+    nome: "e2e rodar",
+    posicionais: ["-- <comando>"],
+    ultimoPosicionalEmVariasPalavras: true,
+    argumentos: {},
+    executar: ({ posicionais }, api, _, saida) => rodarComAVezDoE2E(String(posicionais[0]), api, saida),
   },
   {
     nome: "evidencia schema",

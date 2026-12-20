@@ -181,6 +181,8 @@ export const PaginaDaDemanda = z.object({
       elegivel: z.boolean(),
       sessao: z.string().optional(),
       pi_ativo: PiAtivo.optional(),
+      /** O ticket que ocupa a vez do e2e do projeto enquanto este ticket espera por ela. */
+      aguardando_e2e: z.string().optional(),
       rodada: z.string().optional(),
       titulo: z.string().optional(),
       instrucao: z.string().optional(),

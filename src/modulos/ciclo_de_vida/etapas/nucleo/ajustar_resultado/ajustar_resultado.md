@@ -6,4 +6,4 @@
 
 **Quando parar:** só depois que os tickets corretivos estiverem registrados e o Auditor concluir a sessão.
 
-**O que não fazer:** não implemente os ajustes por conta própria, não integre, não crie nem altere PR, não faça commit nem push e não mexa em nada fora do ticket {ticket}. Refira-se a tickets e rodadas só pelos endereços públicos.
+**O que não fazer:** rode o build e a execução do e2e do projeto só por `fabriquinha e2e rodar -- <comando>`, que espera a vez do projeto e mostra quem a ocupa, nunca por outro caminho; não implemente os ajustes por conta própria, não integre, não crie nem altere PR, não faça commit nem push e não mexa em nada fora do ticket {ticket}. Refira-se a tickets e rodadas só pelos endereços públicos.
