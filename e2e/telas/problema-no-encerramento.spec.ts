@@ -1,4 +1,4 @@
-import { expect, projeto, test } from "../apoio.ts";
+import { expect, prNoGitHub, projeto, test } from "../apoio.ts";
 import { semearDemandaAguardandoMerge } from "../demandas-apoio.ts";
 
 test("CA-6, CA-7, CA-11: o Auditor registra o problema no encerramento e a demanda volta à revisão", async ({
@@ -7,6 +7,7 @@ test("CA-6, CA-7, CA-11: o Auditor registra o problema no encerramento e a deman
 }) => {
   projeto(fabriquinha.raiz);
   semearDemandaAguardandoMerge(fabriquinha.raiz);
+  prNoGitHub(fabriquinha.raiz, "OPEN", "https://exemplo.com/pr/12");
   await pagina.goto(`${fabriquinha.base}/demandas/I-218`);
 
   await pagina.getByText("Registrar problema", { exact: true }).click();

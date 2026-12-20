@@ -1163,6 +1163,29 @@ test("CA-6: o problema manual com o PR final aberto na plataforma é registrado 
   assert.equal(c.ag().demanda.estado, "revisar_demanda");
 });
 
+test("CA-6: o problema manual de projeto sem configuração do SDLC, com o PR final aberto, é registrado", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  c.banco.exec("DELETE FROM linguagem_projeto");
+
+  const problema = await registrarComoAuditor(c);
+
+  assert.equal(problema.descricao, "o login quebrou");
+  assert.equal(c.ag().demanda.estado, "revisar_demanda");
+});
+
+test("CA-6: o problema manual de projeto sem configuração do SDLC, com o PR final mergeado, é recusado", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
+  c.banco.exec("DELETE FROM linguagem_projeto");
+
+  await assert.rejects(registrarComoAuditor(c), /o PR final já foi integrado/);
+});
+
 test("CA-6: o problema manual antes de existir o PR final não consulta a plataforma", async () => {
   const c = await cenario();
   const chamadas = hospedagem.chamadas().length;
