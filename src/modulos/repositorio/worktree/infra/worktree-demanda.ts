@@ -19,6 +19,7 @@ import {
   exigirGit,
   exigirGitNoAmbiente,
   gitNoAmbiente,
+  naFilaDaPasta,
   naFilaDoProjeto,
   type ProjetoDoRepositorio,
 } from "../../git/publico.ts";
@@ -229,10 +230,7 @@ export async function garantirWorktreeDemandaDizendoSeBuscouBase(
     ).trim();
     return { buscouBase: !existe, marca, commitDePartida };
   });
-  if (!existsSync(marca)) {
-    await preparar(ambiente, caminho, projeto.verificacoes, log);
-    writeFileSync(marca, "");
-  }
+  await prepararSeAindaNaoPreparada(ambiente, caminho, projeto, log, marca);
   return { caminho, buscouBase, ...(commitDePartida !== undefined && { commitDePartida }) };
 }
 
@@ -278,15 +276,23 @@ async function marcaPreparacao(ambiente: Ambiente, caminho: string): Promise<str
   ).trim();
 }
 
-async function prepararRodada(
+/**
+ * Prepara a worktree se a marca ainda não existe. Chamadas simultâneas para a mesma pasta (a aprovação do plano e o
+ * despacho do primeiro ticket) entram numa fila só dela e a segunda acha a marca da primeira, sem rodar a instalação
+ * duas vezes na mesma pasta. A fila é da pasta da worktree, não do projeto: a preparação longa não segura o git.
+ */
+async function prepararSeAindaNaoPreparada(
   ambiente: Ambiente,
   caminho: string,
   projeto: ProjetoWorktree,
   log: string,
   marca: string,
 ): Promise<void> {
-  await preparar(ambiente, caminho, projeto.verificacoes, log);
-  writeFileSync(marca, "");
+  await naFilaDaPasta(resolve(caminho), async () => {
+    if (existsSync(marca)) return;
+    await preparar(ambiente, caminho, projeto.verificacoes, log);
+    writeFileSync(marca, "");
+  });
 }
 
 async function validarDemanda(
@@ -325,7 +331,7 @@ export async function garantirWorktreeRodada(
       }
       return marcaPreparacao(ambiente, caminho);
     });
-    if (!existsSync(marca)) await prepararRodada(ambiente, caminho, projeto, log, marca);
+    await prepararSeAindaNaoPreparada(ambiente, caminho, projeto, log, marca);
     return caminho;
   });
 }
@@ -434,7 +440,7 @@ export async function atualizarWorktreeRodada(
       return { status: mudouHead ? "atualizada" : "sem_alteracao" };
     });
     if (resultado.status === "atualizada") {
-      await prepararRodada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));
+      await prepararSeAindaNaoPreparada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));
     }
     return resultado;
   });
@@ -479,7 +485,7 @@ export async function atualizarWorktreeDemandaComBase(
       return { status: "atualizada", commitDoMerge };
     });
     if (resultado.status === "atualizada") {
-      await prepararRodada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));
+      await prepararSeAindaNaoPreparada(ambiente, caminho, projeto, log, await marcaPreparacao(ambiente, caminho));
     }
     return resultado;
   });
