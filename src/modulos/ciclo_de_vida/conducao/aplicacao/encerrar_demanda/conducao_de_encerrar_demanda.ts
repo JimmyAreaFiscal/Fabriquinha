@@ -93,7 +93,7 @@ export async function registrarProblemaManualDoEncerramento(
   const ag = carregarDemanda(banco, demandaId);
   const prFinal = ag.demanda.estado === etapaDoPapel("integra_a_demanda") ? prDaDemanda(ag) : undefined;
   if (prFinal !== undefined && ag.encerramento?.integracao === undefined) {
-    const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
+    const projeto = projetosCadastrados().projetoExistente(banco, ag.demanda.projeto);
     const leitura = await repositorio.situacaoDoPR(projeto, String(prFinal.numero), relogio);
     if (leitura.estado === "mergeado") {
       throw new ErroDeRegra("o PR final já foi integrado", "reabrir uma demanda integrada é outra demanda");
