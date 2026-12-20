@@ -1,6 +1,8 @@
-// Cliente fino do agente (`fabriquinha` empacotado em pacote-pi/bin): converte os argumentos, manda o pedido à API e
-// traduz a resposta em uma linha de JSON e o erro em uma linha de texto. Depende só do contrato e do `fetch`; sem banco,
-// sem o fonte do core.
+/**
+ * Cliente fino do agente (`fabriquinha` empacotado em pacote-pi/bin): converte os argumentos, manda o pedido à API e
+ * traduz a resposta em uma linha de JSON e o erro em uma linha de texto. Depende só do contrato e do `fetch`; sem banco,
+ * sem o fonte do core.
+ */
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -43,9 +45,15 @@ function entradaDe(comando: Comando, resto: readonly string[]): EntradaDoComando
   } catch (error_) {
     throw new ErroDeUso(mensagem(error_));
   }
-  const { positionals: posicionais, values: opcoes } = lidos;
-  const faltando = comando.posicionais[posicionais.length];
+  const { positionals, values: opcoes } = lidos;
+  const faltando = comando.posicionais[positionals.length];
   if (faltando !== undefined) throw new ErroDeUso(`falta ${faltando}`);
+  const posicionais = comando.ultimoPosicionalEmVariasPalavras
+    ? [
+        ...positionals.slice(0, comando.posicionais.length - 1),
+        positionals.slice(comando.posicionais.length - 1).join(" "),
+      ]
+    : positionals;
   if (posicionais.length > comando.posicionais.length) {
     throw new ErroDeUso(`argumento a mais: ${String(posicionais.at(-1))}`);
   }
@@ -64,7 +72,7 @@ export async function principal(args: readonly string[], deps: DepsDoCliente): P
     if (!comando)
       throw new ErroDeUso(args.length === 0 ? "falta o comando" : `comando desconhecido: ${args.join(" ")}`);
     const entrada = entradaDe(comando, args.slice(palavrasDe(comando).length));
-    const resultado = await comando.executar(entrada, criarApiDoAgente(deps.env, deps.fetch), deps.stdin);
+    const resultado = await comando.executar(entrada, criarApiDoAgente(deps.env, deps.fetch), deps.stdin, deps);
     deps.stdout.write(`${JSON.stringify(resultado)}\n`);
     return 0;
   } catch (error_) {
@@ -77,7 +85,6 @@ export async function principal(args: readonly string[], deps: DepsDoCliente): P
   }
 }
 
-// O arquivo empacotado roda `principal` ao ser executado; importado por um teste, não faz nada.
 /* node:coverage ignore next 9 */
 if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = await principal(process.argv.slice(2), {

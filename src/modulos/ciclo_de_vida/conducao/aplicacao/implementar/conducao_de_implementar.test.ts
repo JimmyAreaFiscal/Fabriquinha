@@ -23,6 +23,7 @@ import {
   verif,
 } from "../../../../../../apoio-testes/cenarios/cenario_de_implementacao.ts";
 import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import type { coletarVerificacoes } from "../verificacoes/publico.ts";
 import { commitarTicketDemanda } from "./commit_do_ticket.ts";
 import { ConducaoDeImplementar, type OpcoesDaImplementacao } from "./conducao_de_implementar.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
@@ -54,6 +55,24 @@ test("CA-1 a CA-5: aprovado conclui, commita uma vez, grava as evidências com a
   );
   assert.equal(ag.rodadas[0]?.estado, "revisar_rodada");
   assert.equal(ag.tickets.filter((t) => t.etapa === "revisar_rodada").length, 1);
+});
+
+test("CA-1: a verificação ocupa a vez do e2e do projeto com o ticket enquanto roda o e2e e a libera ao fim", async () => {
+  const c = await cenarioDeImplementacao();
+  const vezDuranteOE2E: unknown[] = [];
+  const colhendoAVez = {
+    coletarVerificacoes: async ({ ocuparVezDoE2E }: Parameters<typeof coletarVerificacoes>[0]) => {
+      await ocuparVezDoE2E(() => {
+        const linhas = c.banco.prepare("SELECT projeto, ocupante, origem FROM vez_do_e2e").all();
+        vezDuranteOE2E.push(...linhas.map((linha) => ({ ...linha })));
+        return Promise.resolve();
+      });
+      return todas(true);
+    },
+  };
+  await conduzir(c, 1, colhendoAVez);
+  assert.deepEqual(vezDuranteOE2E, [{ projeto: "loja", ocupante: "I-1.T1", origem: "verificacao" }]);
+  assert.deepEqual(c.banco.prepare("SELECT * FROM vez_do_e2e").all(), []);
 });
 
 test("CA-4: o Sonar no formato real (logs vazios) grava o relatório como anexo", async () => {

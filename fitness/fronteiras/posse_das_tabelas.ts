@@ -6,6 +6,7 @@
 export const DONO_DE_CADA_TABELA: Record<string, string> = {
   ambiente: "ambiente/sandboxes",
   instancia_da_fabriquinha: "ambiente/sandboxes",
+  vez_do_e2e: "ambiente/vez_do_e2e",
   configuracao_ambiente: "shared",
 
   trabalho_agentico: "sessoes/execucao",

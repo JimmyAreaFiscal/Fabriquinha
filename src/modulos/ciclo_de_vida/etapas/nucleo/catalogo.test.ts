@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -71,6 +71,24 @@ test("toda etapa conduzida tem o modo de trabalhar num .md que existe na pasta d
     const caminho = fileURLToPath(definicao.instrucao);
     assert.equal(dirname(caminho), join(import.meta.dirname, definicao.nome));
     assert.ok(existsSync(caminho), `${caminho} não existe`);
+  }
+});
+
+test("CA-9: as instruções das etapas que rodam código mandam rodar o e2e só pelo `e2e rodar`", () => {
+  const etapasDoE2E = [
+    "implementar",
+    "revisar_rodada",
+    "revisar_demanda",
+    "ajustar_resultado",
+    "resolver_conflito",
+  ] as const;
+  for (const etapa of etapasDoE2E) {
+    const { instrucao } = CATALOGO_DE_ETAPAS[etapa];
+    assert.ok(instrucao);
+    assert.match(
+      readFileSync(fileURLToPath(instrucao), "utf8"),
+      /rode o build e a execução do e2e do projeto só por `fabriquinha e2e rodar -- <comando>`/,
+    );
   }
 });
 

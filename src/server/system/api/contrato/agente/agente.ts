@@ -167,6 +167,17 @@ export const RespostaEvidenciaAdd = z.object({
 export type RespostaEvidenciaAdd = z.infer<typeof RespostaEvidenciaAdd>;
 
 /**
+ * `POST /api/agente/e2e/vez`: pede a vez do e2e do projeto do agente, ou renova a que ele já tem; sem corpo. `ocupante` é o
+ * endereço do ticket que está com a vez (o do próprio agente quando `tem_a_vez`).
+ */
+export const RespostaVezDoE2E = z.object({ tem_a_vez: z.boolean(), ocupante: EnderecoDoTicket });
+export type RespostaVezDoE2E = z.infer<typeof RespostaVezDoE2E>;
+
+/** `POST /api/agente/e2e/vez/liberar`: o agente devolve a vez do e2e; sem corpo. */
+export const RespostaVezDoE2ELiberada = z.object({ liberada: z.literal(true) });
+export type RespostaVezDoE2ELiberada = z.infer<typeof RespostaVezDoE2ELiberada>;
+
+/**
  * O erro de qualquer endpoint: a `mensagem` é o que o CLI imprime no stderr (já com a orientação entre parênteses),
  * `orientacao` é essa orientação à parte e `codigo_de_saida` o código do CLI (1 erro, 2 uso inválido).
  */

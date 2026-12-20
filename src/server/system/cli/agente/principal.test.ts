@@ -302,10 +302,10 @@ test("uso inválido (comando, argumento ou opção) dá código 2 e a ajuda do g
   assert.match(semComando.err, /^falta o comando\n\nUso:\n\nAgente de uma execução/);
 });
 
-test("--help e -h mostram os dez comandos do agente (ou só os do grupo) e saem com 0", async () => {
+test("--help e -h mostram os onze comandos do agente (ou só os do grupo) e saem com 0", async () => {
   const todos = await rodar(["--help"]);
   assert.equal(todos.codigo, 0);
-  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 10);
+  assert.equal(todos.out.match(/^ {2}fabriquinha /gm)?.length, 11);
   assert.equal((await rodar(["ticket", "-h"])).out.match(/^ {2}fabriquinha /gm)?.length, 2);
 });
 

@@ -1432,3 +1432,12 @@ test("Tempo por etapa lista as etapas com a soma, na ordem recebida, e some sem 
   assert.doesNotMatch(secao, /dm-papel/);
   assert.doesNotMatch(pagina(dadosDaPagina()), /Tempo por etapa/);
 });
+
+test("CA-3: o ticket que espera a vez do e2e mostra quem a ocupa, e o que não espera não mostra nada", () => {
+  const html = comTickets([
+    ticketDe("I-206.T1", "implementar", { rodada: "I-206.R1", aguardando_e2e: "I-300.T2" }),
+    ticketDe("I-206.T2", "implementar", { rodada: "I-206.R1" }),
+  ]);
+  assert.match(doTicket(html, "I-206.T1"), /<p class="dm-texto dm-aguardando-e2e">aguardando e2e de I-300\.T2<\/p>/);
+  assert.doesNotMatch(doTicket(html, "I-206.T2"), /aguardando e2e/);
+});
