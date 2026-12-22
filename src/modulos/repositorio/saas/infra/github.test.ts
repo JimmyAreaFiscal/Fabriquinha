@@ -285,8 +285,51 @@ function threadDoGithub(alteracoes: object = {}, comentario: object = {}) {
 }
 
 function respostaDasThreads(...nodes: object[]) {
-  return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
+  const pageInfo = { hasNextPage: false, endCursor: null };
+  return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo, nodes } } } } });
 }
+
+function abrirPrComThreadAbertaNaSegundaPagina() {
+  const resolvido = { autor: "bia", texto: "feito", arquivo: "src/a.ts", linha: 1, resolvido: true };
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [
+      ...Array.from({ length: 100 }, () => resolvido),
+      { autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 },
+    ],
+  });
+}
+
+test("comentariosAbertos: percorre todas as páginas de review threads", async () => {
+  abrirPrComThreadAbertaNaSegundaPagina();
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
+    {
+      id: "T101",
+      autor: "ana",
+      texto: "revise",
+      arquivo: "src/a.ts",
+      linha: 4,
+      url: "https://github.com/org/loja/pull/1#discussion_r101",
+    },
+  ]);
+  assert.deepEqual(
+    hospedagem.chamadas().map(({ args }) => args.filter((arg) => arg.startsWith("cursor="))),
+    [[], ["cursor=100"]],
+  );
+});
+
+test("comentariosAbertos: uma página recusada falha a leitura inteira", async () => {
+  abrirPrComThreadAbertaNaSegundaPagina();
+  hospedagem.falhar("api graphql 100", "HTTP 502");
+  await recusar(
+    github.comentariosAbertos(repositorio, "1"),
+    "gh api graphql saiu com código 1: HTTP 502 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+});
 
 test("comentariosAbertos: são as review threads não resolvidas", async () => {
   hospedagem.responder(

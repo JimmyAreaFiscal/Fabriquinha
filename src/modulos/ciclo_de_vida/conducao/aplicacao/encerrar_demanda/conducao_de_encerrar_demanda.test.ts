@@ -648,6 +648,23 @@ test("CA-2: no GitHub, a review thread não resolvida devolve a demanda a revisa
   assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
 });
 
+test("github: thread aberta na segunda página devolve a demanda a revisar_demanda", async () => {
+  const c = await cenario();
+  abrirPRFinalComChecks(undefined, [
+    ...Array.from({ length: 100 }, () => ({ ...COMENTARIO_ABERTO, autor: "bia", resolvido: true })),
+    COMENTARIO_ABERTO,
+  ]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(
+    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
+    `Comentários abertos no PR ${URL_PR}:\n\n- ana em src/app.py:12 (${URL_PR}#discussion_r101)\n  > troque isto`,
+  );
+  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
+});
+
 test("CA-5: check falho e comentário aberto juntos abrem um único problema com os dois, dentro de 1000 palavras", async () => {
   const c = await cenario();
   const textoLongo = Array.from({ length: 3000 }, (_, i) => `palavra${String(i)}`).join(" ");

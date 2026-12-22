@@ -9,6 +9,7 @@ export interface ComentarioFalso {
   texto: string;
   arquivo?: string;
   linha?: number;
+  resolvido?: boolean;
 }
 
 /** Um PR guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
@@ -34,7 +35,7 @@ export interface PRFalso {
 interface Estado {
   prs: PRFalso[];
   chamadas: { cli: string; args: string[]; cwd: string; token: string | null }[];
-  /** Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`) → stderr com que ele falha. */
+  /** Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`, `api graphql <cursor>` da segunda página em diante) → stderr com que ele falha. */
   falha: Record<string, string>;
   /** Comando → stdout que ele imprime no lugar do de verdade (no arquivo de `--out-file`, quando o comando o recebe). */
   saida: Record<string, string>;
@@ -57,18 +58,20 @@ const salvar = () => {
 estado.chamadas.push({ cli, args, cwd: process.cwd(), token: process.env.GH_TOKEN ?? null });
 salvar();
 const opcao = (nome) => args[args.indexOf(nome) + 1];
+const campo = (nome) => args.find((a) => a.startsWith(nome + "="))?.slice(nome.length + 1);
 const descricao = () => readFileSync(opcao("--description").slice(1), "utf8");
 const comando =
   args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ") +
   (args.includes("--job") ? " " + opcao("--job") : "") +
   (args.includes("--resource") ? " " + opcao("--resource") : "");
-if (estado.falha[comando] !== undefined) {
-  process.stderr.write(estado.falha[comando]);
+const comandoDaPagina = campo("cursor") === undefined ? comando : comando + " " + campo("cursor");
+if (estado.falha[comandoDaPagina] !== undefined) {
+  process.stderr.write(estado.falha[comandoDaPagina]);
   process.exit(1);
 }
-if (estado.saida[comando] !== undefined) {
-  if (args.includes("--out-file")) writeFileSync(opcao("--out-file"), estado.saida[comando]);
-  else process.stdout.write(estado.saida[comando]);
+if (estado.saida[comandoDaPagina] !== undefined) {
+  if (args.includes("--out-file")) writeFileSync(opcao("--out-file"), estado.saida[comandoDaPagina]);
+  else process.stdout.write(estado.saida[comandoDaPagina]);
   process.exit(0);
 }
 const gh = (p) => ({
@@ -99,20 +102,25 @@ const comentarios = (p) => p?.comentarios ?? [];
 const threadsAz = (p) => ({
   value: comentarios(p).map((c, i) => ({
     id: i + 1,
-    status: "active",
+    status: c.resolvido ? "fixed" : "active",
     threadContext: c.arquivo === undefined ? null : { filePath: "/" + c.arquivo, rightFileStart: { line: c.linha } },
     comments: [{ author: { displayName: c.autor }, content: c.texto, commentType: "text", isDeleted: false }],
   })),
 });
-const threadsGh = (p) => ({
-  data: { repository: { pullRequest: { reviewThreads: { nodes: comentarios(p).map((c, i) => ({
-    id: "T" + (i + 1),
-    isResolved: false,
-    path: c.arquivo ?? "",
-    line: c.linha ?? null,
-    comments: { nodes: [{ author: { login: c.autor }, body: c.texto, url: "https://github.com/org/loja/pull/" + p.id + "#discussion_r" + (i + 1) }] },
-  })) } } } },
+const threadGh = (p) => (c, i) => ({
+  id: "T" + (i + 1),
+  isResolved: c.resolvido === true,
+  path: c.arquivo ?? "",
+  line: c.linha ?? null,
+  comments: { nodes: [{ author: { login: c.autor }, body: c.texto, url: "https://github.com/org/loja/pull/" + p.id + "#discussion_r" + (i + 1) }] },
 });
+const threadsGh = (p, consulta, cursor) => {
+  const todas = comentarios(p).map(threadGh(p));
+  const inicio = Number(cursor ?? 0);
+  const fim = inicio + Number(/reviewThreads\\(first:(\\d+)/.exec(consulta)[1]);
+  const pageInfo = { hasNextPage: fim < todas.length, endCursor: String(fim) };
+  return { data: { repository: { pullRequest: { reviewThreads: { pageInfo, nodes: todas.slice(inicio, fim) } } } } };
+};
 const conflito = (p) => p.conflito ?? false;
 const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
 const rollup = (p) =>
@@ -198,7 +206,7 @@ switch (comando) {
     });
     break;
   case "api graphql":
-    resposta = JSON.stringify(threadsGh(pr(args.find((a) => a.startsWith("numero=")).slice("numero=".length))));
+    resposta = JSON.stringify(threadsGh(pr(campo("numero")), campo("query"), campo("cursor")));
     break;
   case "pr merge":
     integrar(pr(args[2]));
@@ -220,7 +228,7 @@ switch (comando) {
     resposta = JSON.stringify(az(pr(opcao("--id"))));
     break;
   case "devops invoke pullRequestThreads":
-    resposta = JSON.stringify(threadsAz(pr(args.find((a) => a.startsWith("pullRequestId=")).slice("pullRequestId=".length))));
+    resposta = JSON.stringify(threadsAz(pr(campo("pullRequestId"))));
     break;
   case "repos pr policy list":
     resposta = JSON.stringify(politicas(pr(opcao("--id"))));
