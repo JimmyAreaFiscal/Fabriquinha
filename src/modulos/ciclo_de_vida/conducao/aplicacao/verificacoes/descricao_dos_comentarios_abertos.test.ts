@@ -55,6 +55,16 @@ test("o texto que passa da parte do comentário é cortado, com a descrição de
   assert.ok(descricao.includes("autor2 em src/app.py:12"));
 });
 
+test("a marca de citação de cada linha conta no limite, e o texto de muitas linhas vai numa só", () => {
+  const linhas = Array.from({ length: 440 }, (_, i) => `p${String(i)}`);
+
+  const descricao = descricaoDosComentariosAbertos(URL_DO_PR, [comentario(1, { texto: linhas.join("\n") })]);
+
+  assert.ok(palavras(descricao) <= 500);
+  assert.ok(descricao.includes("- autor1 em src/app.py:12 (https://h/pr/7#c1)"));
+  assert.ok(descricao.endsWith(`  > ${linhas.join(" ")}`));
+});
+
 test("além de 30 comentários os demais ficam de fora, com o aviso de quantos", () => {
   const comentarios = Array.from({ length: 45 }, (_, i) => comentario(i + 1));
 
