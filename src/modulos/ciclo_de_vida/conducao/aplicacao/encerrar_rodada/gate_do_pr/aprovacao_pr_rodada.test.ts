@@ -184,6 +184,29 @@ test("CA-1 a CA-4: aprova com nota 4, integra, avança a demanda e conclui a rod
   );
 });
 
+test("o merge confirmado só nas releituras conclui a rodada com uma única aprovação e um único pedido", async () => {
+  const { banco, ag, estado, demandaLocal, demandaRemota } = await cenario();
+  const prAindaAberto = JSON.stringify({
+    state: "OPEN",
+    url: "https://github.com/org/loja/pull/1",
+    mergedAt: null,
+    mergeCommit: null,
+  });
+  hospedagem.responderNasPrimeirasChamadas("pr view", prAindaAberto, prAindaAberto);
+
+  await aprovarPRRodada(banco, REF, 4, AUDITOR);
+
+  assert.equal(estado(), "concluida");
+  assert.equal(demandaLocal(), demandaRemota());
+  assert.deepEqual(
+    ag().decisoes.map((d) => [d.resultado, d.nota]),
+    [["aprovado", 4]],
+  );
+  const comandos = hospedagem.chamadas().map((x) => x.args[1]);
+  assert.equal(comandos.filter((comando) => comando === "merge").length, 1);
+  assert.equal(comandos.filter((comando) => comando === "view").length, 3);
+});
+
 test("CA-5 e CA-6: nota fora de 1 a 5 ou ausente é reprovada sem integrar", async () => {
   const { banco, estado, demandaLocal } = await cenario();
   const antes = demandaLocal();
