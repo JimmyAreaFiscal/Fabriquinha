@@ -224,3 +224,41 @@ export const gravarDecisaoEm = (
       "INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, nota, motivo, por_tipo, em) VALUES (?, ?, ?, ?, ?, ?, NULL, 'auditor', ?)",
     )
     .run(demanda, ticket, id, gate, resultado, nota, instante);
+
+/**
+ * Dezembro de 2026: 10 demandas, I-1 a I-7 do aira-backend e I-8 a I-10 da fabriquinha, cada uma com o ticket 1
+ * `revisar_demanda` e o 2 `encerrar_demanda`, criado em dezembro. Problemas: check final em I-1 e I-2, registro manual
+ * em I-8. O `encerrar_demanda` de I-11, de novembro, e o problema dela, de novembro, ficam de fora do período.
+ */
+export function bancoDeProblemasPosEncerramento(): DatabaseSync {
+  const b = bancoMigrado();
+  for (const nome of ["aira-backend", "fabriquinha"])
+    b.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('${nome}', '/repo/${nome}', 'main', 'github', '${nome}')`);
+  const demanda = (n: number, projeto: string, mes: string) => {
+    const id = `I-${String(n)}`;
+    b.exec(
+      `INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch) VALUES ('${id}', '${projeto}', 'Título ${id}', 'problema', 'd', 'concluida', '${em(mes)}', 'f', 's', 1, 'b-${id}');
+      INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE id = '${id}'`,
+    );
+    for (const [ticket, etapa] of [
+      [1, "revisar_demanda"],
+      [2, "encerrar_demanda"],
+    ] as const)
+      b.exec(`INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+        VALUES ('${id}', ${String(ticket)}, '${etapa}', 'concluido', '${em(mes)}')`);
+  };
+  for (let n = 1; n <= 10; n++) demanda(n, n <= 7 ? "aira-backend" : "fabriquinha", "2026-12");
+  demanda(11, "aira-backend", "2026-11");
+  const problema = (n: number, passo: string, mes: string) =>
+    b
+      .prepare(
+        "INSERT INTO problema_demanda (demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id) VALUES (?, 1, ?, ?, 'falhou', ?, 1)",
+      )
+      .run(`I-${String(n)}`, passo === "manual" ? "auditor" : "fabriquinha", passo, em(mes));
+  problema(1, "check_final", "2026-12");
+  problema(2, "check_final", "2026-12");
+  problema(8, "manual", "2026-12");
+  problema(11, "integracao", "2026-11");
+  return b;
+}

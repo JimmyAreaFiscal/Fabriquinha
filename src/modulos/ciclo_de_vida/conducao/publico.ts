@@ -40,6 +40,7 @@ export {
 } from "./aplicacao/conducoes.ts";
 export {
   ligarConclusaoDoDesenvolvimento,
+  ligarReaberturaDoDesenvolvimento,
   registrarProblemaManualDoEncerramento,
 } from "./aplicacao/encerrar_demanda/conducao_de_encerrar_demanda.ts";
 export { marcaDoPRFinal } from "./aplicacao/encerrar_demanda/encerramento_demanda.ts";

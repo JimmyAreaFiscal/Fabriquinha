@@ -45,6 +45,7 @@ const ag = {
   arquivos_previstos_rodada: [],
   versoes_plano: [],
   problemas: [],
+  encerramentos_anteriores: [],
   criterios_citados: [{ demanda_id: "I-206", rodada_id: 2, criterio_id: "CA-2" }],
   dependencias_ticket: [{ demanda_id: "I-206", ticket_id: 3, depende_ticket_id: 1 }],
   caminhos_ticket: [{ demanda_id: "I-206", ticket_id: 3, caminho: "src/a.ts" }],
@@ -380,6 +381,7 @@ test("sem critérios, citações, título, descrição, dependências nem caminh
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
   };
   const p = promptDaEtapa({
     ...base,

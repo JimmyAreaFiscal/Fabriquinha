@@ -145,6 +145,13 @@ function mes(
     demandas: { registradas: n + 1, concluidas: n },
     tickets: { criados: n + 2, concluidos: n },
     prs: { abertos: n + 1, mergeados: n },
+    problemas_pos_encerramento: {
+      problemas: 0,
+      demandas: 0,
+      demandasEncerradas: 0,
+      taxa: null,
+      causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+    },
     ...outros,
   };
 }
@@ -297,6 +304,68 @@ test("cards: os quatro do topo e os outros indicadores, com valor, média dos an
   const doMes = { ...ESTADO, de: "2026-10" };
   assert.match(topo(milhares, doMes), /24\.929 de 24\.930 registradas .* 24\.929 de 24\.930 abertos/);
   assert.match(outros(milhares, doMes), /24\.929 de 24\.931 criados .* 24\.929 de 289\.424 adicionadas/);
+});
+
+const problemasPosEncerramentoNoPeriodo = (dados: Partial<MetricasDoMes["problemas_pos_encerramento"]>) => ({
+  ...mes("2026-12", 0).problemas_pos_encerramento,
+  ...dados,
+});
+
+const blocoDeProblemasPosEncerramento = (meses: readonly MetricasDoMes[]): string =>
+  texto(
+    /<section class="problemas-pos-encerramento"[\s\S]*?<\/section>/.exec(
+      paginaDeMetricas({ ...DADOS, meses }, { ...ESTADO, de: "2026-11", ate: "2026-12", foco: "2026-12" }),
+    )?.[0] ?? "",
+  );
+
+test("problemas pós-encerramento: a quantidade, as demandas, a taxa e a quebra por causa somadas no período (CA-1, CA-2, CA-4)", () => {
+  const novembro = mes("2026-11", 0, 0, null, {
+    problemas_pos_encerramento: problemasPosEncerramentoNoPeriodo({
+      problemas: 1,
+      demandas: 1,
+      demandasEncerradas: 4,
+      taxa: 25,
+      causas: { check_final: 0, integracao: 1, limpeza: 0, manual: 0 },
+    }),
+  });
+  const dezembro = mes("2026-12", 0, 0, null, {
+    problemas_pos_encerramento: problemasPosEncerramentoNoPeriodo({
+      problemas: 3,
+      demandas: 3,
+      demandasEncerradas: 10,
+      taxa: 30,
+      causas: { check_final: 2, integracao: 0, limpeza: 0, manual: 1 },
+    }),
+  });
+  assert.equal(
+    blocoDeProblemasPosEncerramento([dezembro]),
+    "Problemas pós-encerramento 3 problemas em 3 demandas 30% de demandas com problema Ver as causas Check final: 2 Registro manual: 1",
+  );
+  assert.equal(
+    blocoDeProblemasPosEncerramento([novembro, dezembro]),
+    "Problemas pós-encerramento 4 problemas em 4 demandas 29% de demandas com problema Ver as causas Check final: 2 Integração: 1 Registro manual: 1",
+  );
+});
+
+test("problemas pós-encerramento: um problema no singular e sem demanda encerrada no período, sem taxa", () => {
+  const semTaxa = mes("2026-12", 0, 0, null, {
+    problemas_pos_encerramento: problemasPosEncerramentoNoPeriodo({
+      problemas: 1,
+      demandas: 1,
+      causas: { check_final: 0, integracao: 0, limpeza: 1, manual: 0 },
+    }),
+  });
+  assert.equal(
+    blocoDeProblemasPosEncerramento([semTaxa]),
+    "Problemas pós-encerramento 1 problema em 1 demanda nenhuma demanda chegou ao encerramento no período Ver as causas Limpeza: 1",
+  );
+});
+
+test("problemas pós-encerramento: período sem problema mostra 0 e o texto de vazio, sem causas (CA-5)", () => {
+  assert.equal(
+    blocoDeProblemasPosEncerramento([mes("2026-12", 0)]),
+    "Problemas pós-encerramento 0 nenhum problema pós-encerramento no período",
+  );
 });
 
 test("evolução: colunas no tom de cada mês, um só eixo com a grade, a linha da média, o valor do foco e o eixo de cada métrica", () => {

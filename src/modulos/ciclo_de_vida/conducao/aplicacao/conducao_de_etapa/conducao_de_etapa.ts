@@ -226,8 +226,8 @@ export abstract class ConducaoDeterministica extends ConducaoDeEtapa {
   async conduzir(endereco: Endereco): Promise<void> {
     const ticket = this.ticketDe(endereco);
     try {
-      for (const passo of this.passos.filter((p) => p.pendente(endereco))) {
-        if ((await passo.executar(endereco)) === "parar") return;
+      for (const passo of this.passos) {
+        if (passo.pendente(endereco) && (await passo.executar(endereco)) === "parar") return;
       }
     } catch (erro) {
       if (this.ticketDe(endereco).estado === "em_execucao") await this.falhar(ticket, falhaDoErro(erro));

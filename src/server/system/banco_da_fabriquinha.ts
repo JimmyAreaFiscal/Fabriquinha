@@ -48,6 +48,7 @@ export const demandasDoCicloDeVida = (banco: DatabaseSync): DemandasDoCicloDeVid
     concluir: (id, gravarEncerramentoDoProcesso) => {
       gestaoDeDemandas.concluir(id, gravarEncerramentoDoProcesso);
     },
+    reabrir: (id, gravarProblemaDoProcesso) => gestaoDeDemandas.reabrir(id, gravarProblemaDoProcesso),
   };
 };
 

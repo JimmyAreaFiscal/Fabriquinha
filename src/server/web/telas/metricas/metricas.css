@@ -78,6 +78,36 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: 0;
 }
+.problemas-pos-encerramento {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: var(--s-6);
+  padding: var(--s-4) 18px;
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: var(--r-lg);
+}
+.problemas-pos-encerramento .rotulo {
+  font-size: var(--fs-sm);
+}
+.problemas-pos-encerramento .kpi-valor small {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--mudo);
+}
+.problemas-pos-encerramento summary {
+  width: fit-content;
+  font-size: var(--fs-sm);
+  color: var(--link);
+  cursor: pointer;
+}
+.problemas-pos-encerramento ul {
+  margin: var(--s-2) 0 0;
+  padding-left: var(--s-5);
+  font-size: var(--fs-sm);
+}
 .kpis .kpi {
   all: unset;
   box-sizing: border-box;

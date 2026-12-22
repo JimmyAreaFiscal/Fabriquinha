@@ -121,6 +121,7 @@ function demandaParada(id: string, estado: string, minuto: number, resto: object
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     tentativas: [],
     pull_requests: [],
     ...resto,

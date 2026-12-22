@@ -69,6 +69,7 @@ async function cenario(estado: string, rodadas: object[], tickets: object[]) {
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     decisoes: [],
     evidencias: [
       {

@@ -24,7 +24,7 @@ const secaoDoProblemaDoEncerramento = (problema: ProblemaDaDemanda): string =>
     [
       `Origem: ${ORIGENS_DO_PROBLEMA[problema.origem]}. Passo do encerramento: ${PASSOS_DO_PROBLEMA[problema.passo]}. Registrado em ${problema.registrado_em}.`,
       problema.descricao,
-      "Esta revisão existe por causa desse problema. Se ele é de código, reprove com um plano corretivo (`--plano`); se não é (pipeline instável, por exemplo), aprove: a demanda volta a `encerrar_demanda` e a Fabriquinha confere o mesmo PR final de novo.",
+      "Esta revisão existe por causa desse problema. Se ele é de código, reprove com um plano corretivo (`--plano`); se não é (pipeline instável, por exemplo), aprove: a demanda volta a `encerrar_demanda` e a Fabriquinha confere o mesmo PR final de novo. Se a demanda já estava concluída quando o problema foi registrado, aprovar a conclui de novo com o PR final que já foi integrado.",
     ].join("\n\n"),
   );
 

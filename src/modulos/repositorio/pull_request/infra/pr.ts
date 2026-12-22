@@ -95,7 +95,8 @@ interface AlvoDoPR {
  * F5 §5.0 e §5.1: publica o PR de `alvo.branch` para `alvo.base` com `titulo` e `corpo` (já condensado ao limite da
  * plataforma) e devolve o número, a URL, a branch e o commit publicado.
  *
- * 1. Conferência: lista os PRs da branch. É da Fabriquinha o PR que é um dos `conhecidos` (os ids das evidências
+ * 1. Conferência: lista os PRs da branch, sem os `anteriores` (os PRs finais integrados de encerramentos anteriores da
+ *    demanda, de que a branch recriada da base não descende). É da Fabriquinha o PR que é um dos `conhecidos` (os ids das evidências
  *    `pr_aberto`, em ordem) ou o adotável: traz a `marca` deste ticket, vai para a base, sai deste repositório, não de
  *    um fork, e não foi mergeado. Qualquer outro foi criado fora: aberto ou mergeado, a publicação falha antes do push;
  *    fechado sem merge, não barra, que é o que a mensagem pede ao Auditor.
@@ -114,13 +115,13 @@ export async function publicarPRDe(
   raiz: string,
   projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git">,
   alvo: AlvoDoPR,
-  pr: { titulo: string; corpo: string; conhecidos: readonly string[]; marca: string },
+  pr: { titulo: string; corpo: string; conhecidos: readonly string[]; marca: string; anteriores?: readonly string[] },
   conferirCommits: (head: string) => void | Promise<void>,
 ): Promise<{ id: string; url: string; branch: string; head: string }> {
   const repo = projeto.raiz_git;
   const { branch, base } = alvo;
 
-  const existentes = await plataforma.listar(repo, branch);
+  const existentes = (await plataforma.listar(repo, branch)).filter((p) => !pr.anteriores?.includes(p.id));
   const adotavel = (p: PRNaPlataforma) =>
     p.corpo.includes(pr.marca) && p.base === base && !p.deFork && p.estado !== "mergeado";
   const deFora = existentes.filter((p) => !pr.conhecidos.includes(p.id) && !adotavel(p));

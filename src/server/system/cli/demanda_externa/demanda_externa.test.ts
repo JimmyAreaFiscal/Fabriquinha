@@ -565,6 +565,39 @@ test("CA-8: o problema da ferramenta externa com o encerramento em execução im
   assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "revisar_demanda");
 });
 
+test("CA-2: o problema da ferramenta externa na demanda concluída imprime o problema e a demanda volta à revisão", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env, true);
+  const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
+  assert.ok(banco);
+  banco.exec(`UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = '${id}'`);
+  banco.exec(`UPDATE demanda SET situacao = 'concluido' WHERE id = '${id}'`);
+  arquivo("problema.md", "o login quebrou depois do merge");
+  const r = ler(await cli(env, ["demanda", "problema", id, "--descricao", "problema.md"])) as Visao & {
+    problema: { origem: string; descricao: string };
+  };
+  assert.deepEqual(
+    [r.estado, r.problema.origem, r.problema.descricao],
+    ["revisar_demanda", "externo", "o login quebrou depois do merge"],
+  );
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "revisar_demanda");
+});
+
+test("CA-7: o problema da demanda arquivada pela ferramenta externa é recusado e nada muda", async () => {
+  const env = novaRaiz();
+  const id = await registradaEmEncerramento(env, true);
+  const banco = bancoDaRaiz.get(env.FABRIQUINHA_ROOT);
+  assert.ok(banco);
+  banco.exec(`UPDATE processo_demanda SET estado = 'arquivada' WHERE demanda_id = '${id}'`);
+  arquivo("problema.md", "o login quebrou");
+  falha(
+    await cli(env, ["demanda", "problema", id, "--descricao", "problema.md"]),
+    1,
+    /o problema só se registra com a demanda em encerramento ou concluída/,
+  );
+  assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "arquivada");
+});
+
 test("CA-7: o problema sem --descricao é uso inválido e com descrição em branco é recusado", async () => {
   const env = novaRaiz();
   const id = await registradaEmEncerramento(env);

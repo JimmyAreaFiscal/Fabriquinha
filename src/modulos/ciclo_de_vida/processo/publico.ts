@@ -101,6 +101,7 @@ export {
   registrarPRDaRodada,
   registrarTentativaDoEncerramento,
   reservarTicketSelecionado,
+  retomarEncerramentoAnteriorDaDemanda,
   retomarFalhaDeInfraestruturaDoTicket,
   solicitarIntegracaoFinal,
 } from "./aplicacao/transicoes/transicoes_pedidas.ts";
@@ -131,6 +132,7 @@ export {
   resumosDasDemandas,
   situacaoDasDemandas,
 } from "./armazenamento/agregado_da_demanda.ts";
+export { problemasEmLote } from "./armazenamento/problemas_da_demanda.ts";
 export {
   ligarLeituraDosPedidosRecebidos,
   type PedidoRecebido,

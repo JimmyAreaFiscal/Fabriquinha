@@ -363,3 +363,63 @@ test("cards do mês: cada legenda inteira ao lado do valor e nenhum card órfão
   await abrirAbaDosDetalhesDoMes(pagina, "Outros indicadores");
   await expect(pagina.locator('[data-metrica="alteracoes"]')).toContainText("24.929 de 289.424 adicionadas");
 });
+
+const AGORA_EM_DEZEMBRO = new Date(2026, 11, 15, 12, 0);
+
+/** Dezembro de 2026: I-1 a I-7 do aira-backend e I-8 a I-10 da fabriquinha com `encerrar_demanda`; check final em I-1 e I-2, registro manual em I-8. */
+function semearProblemasPosEncerramento(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  const projeto = (nome: string) =>
+    `INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('${nome}', '/nao/existe/${nome}', 'main', 'github', '${nome}');`;
+  const demanda = (n: number) => {
+    const id = `I-${String(n)}`;
+    const nomeDoProjeto = n <= 7 ? "aira-backend" : "fabriquinha";
+    return `INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch) VALUES ('${id}', '${nomeDoProjeto}', 'Título ${id}', 'problema', 'd', 'concluida', '${em("2026-12")}', 'f', 's', 1, 'b-${id}');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE id = '${id}';
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES
+      ('${id}', 1, 'revisar_demanda', 'concluido', '${em("2026-12")}'), ('${id}', 2, 'encerrar_demanda', 'concluido', '${em("2026-12")}');`;
+  };
+  const problema = (n: number, origem: string, passo: string) =>
+    `INSERT INTO problema_demanda (demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id)
+      VALUES ('I-${String(n)}', 1, '${origem}', '${passo}', 'falhou', '${em("2026-12")}', 1);`;
+  banco.exec(`
+    ${projeto("aira-backend")}
+    ${projeto("fabriquinha")}
+    ${Array.from({ length: 10 }, (_, i) => demanda(i + 1)).join("\n")}
+    ${problema(1, "fabriquinha", "check_final")}
+    ${problema(2, "fabriquinha", "check_final")}
+    ${problema(8, "auditor", "manual")}
+  `);
+  banco.close();
+}
+
+test("problemas pós-encerramento: quantidade, taxa e causas no período, e só os do projeto filtrado (CA-1, CA-2, CA-3, CA-4)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  semearProblemasPosEncerramento(fabriquinha.raiz);
+  await pagina.clock.setFixedTime(AGORA_EM_DEZEMBRO);
+  await pagina.goto(`${fabriquinha.base}/metrics`);
+  await pagina.getByLabel("De", { exact: true }).selectOption("2026-12");
+  const cartao = pagina.getByRole("region", { name: "Problemas pós-encerramento" });
+  await expect(cartao).toContainText("3 problemas em 3 demandas");
+  await expect(cartao).toContainText("30% de demandas com problema");
+
+  await cartao.getByText("Ver as causas").click();
+  await expect(cartao.locator("li")).toHaveText(["Check final: 2", "Registro manual: 1"]);
+
+  await pagina.getByLabel("Projeto", { exact: true }).selectOption("aira-backend");
+  await expect(cartao).toContainText("2 problemas em 2 demandas");
+});
+
+test("problemas pós-encerramento: período sem problema mostra 0 e o texto de vazio (CA-5)", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  await pagina.clock.setFixedTime(AGORA_EM_DEZEMBRO);
+  await pagina.goto(`${fabriquinha.base}/metrics`);
+  const cartao = pagina.getByRole("region", { name: "Problemas pós-encerramento" });
+  await expect(cartao).toContainText("0 nenhum problema pós-encerramento no período");
+  await expect(cartao.locator("details")).toHaveCount(0);
+});

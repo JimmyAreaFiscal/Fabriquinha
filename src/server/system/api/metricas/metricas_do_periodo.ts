@@ -1,7 +1,3 @@
-// As Métricas da tela de Métricas, do Início e do Projeto: as de cada Etapa por mês e as que a tabela mostra por Demanda,
-// as do SDLC inteiro por mês, e a soma do Uso em cada nível de agrupamento. Junta as do processo (Ciclo de Vida), a de
-// Uso (Sessões) e as do Repositório pela Etapa: cada módulo lê os fatos dele uma vez para o período inteiro, e eles se
-// repartem por mês ou por demanda sem ler de novo. O Uso da demanda lê só o Uso.
 import { intervalo } from "../../../../shared/nucleo/periodo.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import { type CustoDoUso, type LinhaDeUso, Uso } from "../../../../modulos/sessoes/publico.ts";
@@ -125,6 +121,13 @@ export interface MetricasDoMes {
   demandas: { registradas: number; concluidas: number };
   tickets: { criados: number; concluidos: number };
   prs: { abertos: number; mergeados: number };
+  problemas_pos_encerramento: {
+    problemas: number;
+    demandas: number;
+    demandasEncerradas: number;
+    taxa: number | null;
+    causas: { check_final: number; integracao: number; limpeza: number; manual: number };
+  };
 }
 
 interface MetricasDaDemandaNoPeriodo extends Soma {
@@ -222,7 +225,6 @@ function resumir(execs: ExecucaoNoPeriodo[], doUso: Uso): Soma {
   };
 }
 
-// O Uso declarado é da demanda, sem execução: entra no total de cada nível sem criar grupo.
 const porNivel = (execs: ExecucaoNoPeriodo[], nivel: Nivel, uso: ReadonlyMap<string, Uso>, declarado: Uso) => {
   const grupos = [...Map.groupBy(execs, CHAVE_DO_NIVEL[nivel]).values()];
   const usoDosGrupos = grupos.map((g) => usoDe(g, uso)).reduce((total, g) => total.somar(g), declarado);
@@ -350,7 +352,6 @@ export function metricasDosMeses(origem: OrigemDasMetricas, filtro: Periodo): Me
     fim: intervalo(ate).fim,
     projeto,
   });
-  // Os fatos vêm do período do recorte, que os meses cobrem sem buraco.
   const mesDoInstante = (instante: string) =>
     encontrado(
       meses.find((m) => instante >= m.inicio && instante < m.fim),
@@ -385,6 +386,10 @@ export function metricasDosMeses(origem: OrigemDasMetricas, filtro: Periodo): Me
       demandas: valorDoSdlc(doSdlc, "demandas") as MetricasDoMes["demandas"],
       tickets: valorDoSdlc(doSdlc, "tickets") as MetricasDoMes["tickets"],
       prs: valorDoSdlc(doSdlc, "prs") as MetricasDoMes["prs"],
+      problemas_pos_encerramento: valorDoSdlc(
+        doSdlc,
+        "problemas_pos_encerramento",
+      ) as MetricasDoMes["problemas_pos_encerramento"],
     };
   });
 }
@@ -453,7 +458,6 @@ export function metricasDasDemandasDoPeriodo(origem: OrigemDasMetricas, filtro: 
   });
   const pedidos = new Map(processo.pedidos.map((pedido) => [pedido.id, pedido]));
   const fatosDeUso = lerFatosDeUso(origem.banco, processo);
-  // A demanda só com Uso declarado no período também é linha, com 0 execuções: a soma das linhas é o rodapé.
   const comFatoNoPeriodo = new Set([
     ...fatosDeUso.declarados.map((declarado) => declarado.demanda_id),
     ...fatosDeUso.execucoes.map((execucao) => execucao.demanda_id),

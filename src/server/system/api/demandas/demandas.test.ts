@@ -1,4 +1,3 @@
-// Rotas de leitura das demandas (CA-1 a CA-12 e CA-37) contra o servidor web de verdade.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Endereco, gravarAnexos } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -225,6 +224,44 @@ test("CA-4: a I-207 aparece com o bloqueio da I-206 e o estado dela; integrada, 
   assert.deepEqual((await i207())?.bloqueios, []);
 });
 
+test("CA-8: a revisão integral aprovada antes do problema não libera a dependente; ela volta a liberar quando a demanda conclui", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const reaberta = agregadoNoEstado("I-300", "revisar_demanda");
+  gravarAgregadoPronto(banco, {
+    ...reaberta,
+    tickets: [...reaberta.tickets, { ...reaberta.tickets[3], ticket_id: 6 }],
+    decisoes: [
+      {
+        demanda_id: "I-300",
+        ticket_id: 4,
+        decisao_id: 1,
+        gate: "gate_revisao_demanda",
+        resultado: "aprovado",
+        por: { tipo: "auditor" },
+        em: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    problemas: [
+      {
+        demanda_id: "I-300",
+        numero: 1,
+        origem: "auditor",
+        passo: "manual",
+        descricao: "quebrou",
+        registrado_em: "2026-01-02T00:00:00.000Z",
+        ticket_id: 6,
+      },
+    ],
+  } as typeof reaberta);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-301", "planejar"));
+  banco.exec("INSERT INTO dependencia_demanda (demanda_id, depende_demanda_id) VALUES ('I-301', 'I-300')");
+  const bloqueios = async () =>
+    (await pedir("/api/demandas")).json<Board>().demandas.find((d) => d.id === "I-301")?.bloqueios;
+  assert.deepEqual(await bloqueios(), [{ demanda_id: "I-300", estado: "revisar_demanda" }]);
+  banco.exec("UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = 'I-300'");
+  assert.deepEqual(await bloqueios(), []);
+});
+
 test("CA-5: o trabalho global ativo traz o ticket em execução com a etapa e a rodada", async () => {
   const { pedir } = await cenarioDemandas();
   assert.deepEqual((await pedir("/api/demandas")).json<Board>().trabalho, [
@@ -236,7 +273,6 @@ test("o trabalho ativo e a página marcam `pi_ativo` só quando o pi subiu, não
   const { pedir, banco } = await cenarioDemandas();
   banco.exec(`INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s', 'I-206', 3, 'autonomo', 'c');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('e', 's', '2026-01-01T00:00:00.000Z', NULL, 0)`);
-  // Execução aberta sem o grupo do pi: a preparação da worktree, que é o sistema.
   assert.deepEqual((await pedir("/api/demandas")).json<Board>().trabalho, [
     { ref: "I-206.T3", etapa: "implementar", rodada: "I-206.R2" },
   ]);
@@ -370,7 +406,6 @@ test("a página mostra o mesmo custo da linha da demanda em Métricas: uma sess�
     ],
   });
   const { uso } = (await pedir("/api/demandas/I-206")).json<Pagina>();
-  // O Uso declarado entra no mês do registro da demanda, que o cenário fixa no passado.
   const linha = metricasDasDemandasDoPeriodo(origemDe(banco), {
     de: "2000-01",
     ate: agoraIso.slice(0, 7),
@@ -411,9 +446,7 @@ test("o ticket é elegível só se a seleção o escolheria agora", async () => 
   const { pedir, banco } = await cenarioDemandas();
   const elegiveis = async (id: string) =>
     (await pedir(`/api/demandas/${id}`)).json<Pagina>().tickets.map((t) => [t.ref, t.elegivel]);
-  // Estado sem seleção: nenhum ticket da I-206 (R2 aguarda o PR).
   assert.ok((await elegiveis("I-206")).every(([, e]) => e === false));
-  // Dois abertos na mesma rodada: só o de menor id.
   comDemanda(banco, "I-206", (ag) => ({
     ...ag,
     rodadas: ag.rodadas.map((r) => (r.rodada_id === 2 ? { ...r, estado: "implementar" } : r)),
@@ -435,7 +468,6 @@ test("o ticket é elegível só se a seleção o escolheria agora", async () => 
     execucao.find(([r]) => r === "I-206.T6"),
     ["I-206.T6", false],
   );
-  // Predecessora pendente bloqueia o planejamento; concluída, libera.
   comDemanda(banco, "I-207", (ag) => ({
     ...ag,
     tickets: [
@@ -461,7 +493,6 @@ test("CA-16 e CA-17: a página traz a sessão mais recente só nos tickets que t
   );
   nova.run("s-antiga");
   nova.run("s-nova");
-  // O Aguarda você lê as sessões da demanda, e a sessão sempre tem ao menos uma execução.
   banco.exec(
     "INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('e-1', 's-antiga', '2026-01-01T00:00:00.000Z', '2026-01-01T00:01:00.000Z', 0), ('e-2', 's-nova', '2026-01-01T00:00:00.000Z', '2026-01-01T00:01:00.000Z', 0)",
   );
@@ -585,6 +616,7 @@ test("CA-10: o progresso do encerramento com os passos feitos e o pendente", asy
     ],
     limpeza_pendente: [],
     falha: { etapa: "integracao", motivo: "conflito" },
+    pr: { numero: 9, url: "https://pr/9" },
   });
 });
 
@@ -618,7 +650,6 @@ test("o PR final à espera do merge humano vem no encerramento e é Pendência d
   const { encerramento, tickets } = (await pedir("/api/demandas/I-206")).json<Pagina>();
   assert.deepEqual(encerramento.aguardando_merge, { url: "https://pr/9", ticket: "I-206.T99" });
   assert.equal(encerramento.passos[0]?.feito, true);
-  // A seleção o escolheria, mas ele pede o merge na plataforma, não a execução.
   assert.equal(tickets.find((t) => t.etapa === "encerrar_demanda")?.elegivel, false);
   const { demandas } = (await pedir("/api/demandas")).json<Board>();
   const acoesExternas = (id: string) =>
@@ -691,7 +722,6 @@ test("a classe do anexo pelo mime", async () => {
   const classes = async () =>
     (await pedir("/api/demandas/I-206")).json<Pagina>().evidencias.flatMap((e) => e.anexos.map((a) => a.classe));
   assert.deepEqual(await classes(), ["imagem", "video"]);
-  // O HTML que o F3 grava leva o charset (MIME_HTML).
   mudar("text/html; charset=utf-8");
   assert.equal((await classes())[1], "html");
   mudar("application/json");

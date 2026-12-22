@@ -14,7 +14,7 @@ import {
   semNulos,
   type TabelaDoAgregado,
 } from "../../../../shared/armazenamento/linhas/diferenca_do_agregado.ts";
-import type { ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
+import type { EncerramentoAnterior, ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import type { Decisao } from "../nucleo/gate.ts";
 import type { ProgressoEncerramento } from "../nucleo/progresso_do_encerramento.ts";
 import { Tentativa } from "../nucleo/tentativa.ts";
@@ -27,6 +27,7 @@ interface EstadoDoProcesso {
   readonly decisoes: readonly Decisao[];
   readonly encerramento?: ProgressoEncerramento;
   readonly problemas: readonly ProblemaDaDemanda[];
+  readonly encerramentos_anteriores: readonly EncerramentoAnterior[];
 }
 
 /** Um grupo de colunas opcionais que existe por inteiro ou não existe (`integracao`, `falha`, ...). */
@@ -126,6 +127,22 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
         : [],
   },
   {
+    nome: "encerramento_anterior_demanda",
+    chave: ["demanda_id", "numero"],
+    linhas: (estado) =>
+      estado.encerramentos_anteriores.map(({ demanda_id, numero, base, integracao, pr }) => ({
+        demanda_id,
+        numero,
+        base,
+        integracao_sha: integracao.sha,
+        pr_numero: pr.numero,
+        pr_url: pr.url,
+        pr_head: pr.head,
+        pr_estado: pr.estado,
+        pr_atualizado_em: pr.atualizado_em,
+      })),
+  },
+  {
     nome: "limpeza_pendente_encerramento",
     chave: ["demanda_id", "limpeza_pendente"],
     linhas: ({ encerramento: e }) =>
@@ -168,6 +185,22 @@ export const gravarEstadoNovoEMudado = (
 ): void => {
   gravarLinhasNovasEMudadas(banco, TABELAS_DO_PROCESSO, antes, depois);
 };
+
+/** Os encerramentos que a demanda guardou ao ser reaberta, como estão no banco, para o agregado validar. */
+export const carregarEncerramentosAnteriores = (linhasDaDemanda: LinhasDoAgregado) =>
+  linhasDaDemanda("encerramento_anterior_demanda").map((linha) => ({
+    demanda_id: linha.demanda_id,
+    numero: linha.numero,
+    base: linha.base,
+    integracao: { sha: linha.integracao_sha },
+    pr: {
+      numero: linha.pr_numero,
+      url: linha.pr_url,
+      head: linha.pr_head,
+      estado: linha.pr_estado,
+      atualizado_em: linha.pr_atualizado_em,
+    },
+  }));
 
 /** O estado do Processo da demanda, como está no banco, para o agregado validar. */
 export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, demandaId: string) {
@@ -253,7 +286,10 @@ export const decisoesEmLote = (
       em: linha.em as string,
     }));
 
-/** As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado. */
+/**
+ * As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado; a aprovação
+ * anterior ao último problema registrado da demanda não conta.
+ */
 export const demandasComDecisaoAprovadaDoGate = (
   banco: DatabaseSync,
   gate: NomeGate,
@@ -263,7 +299,9 @@ export const demandasComDecisaoAprovadaDoGate = (
     instrucaoPreparada(
       banco,
       `SELECT DISTINCT demanda_id FROM decisao_ticket
-         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))`,
+         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))
+           AND ticket_id >= COALESCE(
+             (SELECT MAX(p.ticket_id) FROM problema_demanda p WHERE p.demanda_id = decisao_ticket.demanda_id), 0)`,
     )
       .all({ gate, demandas: JSON.stringify(demandaIds) })
       .map((linha) => linha.demanda_id as string),
@@ -301,6 +339,7 @@ export function apagarEstadoDoProcessoDasDemandas(banco: DatabaseSync, demandaId
   const apagar = (tabela: string, onde = `demanda_id IN ${dasDemandas}`) =>
     banco.prepare(`DELETE FROM ${tabela} WHERE ${onde}`).run({ demandas: JSON.stringify(demandaIds) });
   apagar("problema_demanda");
+  apagar("encerramento_anterior_demanda");
   apagar("iteracao_demanda");
   apagar("proposta_demanda", `demanda_id IN ${dasDemandas} OR demanda_criada_id IN ${dasDemandas}`);
   apagar("decisao_ticket");

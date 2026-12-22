@@ -142,13 +142,13 @@ function cenario() {
     origin,
     noRemoto: (branch = BRANCH) =>
       executarGit(origin, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`),
-    publicar: (corpo: string, conhecidos: string[] = [], conferir = conferirCommits) =>
+    publicar: (corpo: string, conhecidos: string[] = [], conferir = conferirCommits, anteriores?: string[]) =>
       publicarPRDe(
         falsa.plataforma,
         raiz,
         projeto,
         { branch: BRANCH, base: "main", publicarBase: false },
-        { titulo: TITULO, corpo: `${MARCA}\n${corpo}`, conhecidos, marca: MARCA },
+        { titulo: TITULO, corpo: `${MARCA}\n${corpo}`, conhecidos, marca: MARCA, anteriores },
         conferir,
       ),
   };
@@ -251,6 +251,18 @@ test("PR marcado já mergeado não é adotado", async () => {
     contexto.chamadas.map(({ metodo }) => metodo),
     ["listar"],
   );
+});
+
+test("o PR mergeado de um encerramento anterior não conta como PR de fora: cria um novo e não o atualiza", async () => {
+  const contexto = cenario();
+  contexto.estado.prs.push(prExistente("1", { estado: "mergeado" }));
+  const publicado = await contexto.publicar("novo", [], undefined, ["1"]);
+  assert.notEqual(publicado.id, "1");
+  assert.deepEqual(
+    contexto.chamadas.map(({ metodo }) => metodo),
+    ["listar", "criar"],
+  );
+  await assert.rejects(contexto.publicar("novo", [], undefined, []), /PR criado fora da Fabriquinha e já mergeado/);
 });
 
 test("o último conhecido vence a ordem da listagem e um PR mais novo com a marca", async () => {

@@ -38,9 +38,13 @@ export function predecessorasDasDemandas(
   const comRevisaoIntegralAprovada = new Set(
     cicloDeVida
       .andamentos({ demandas: naoSatisfeitas })
-      .filter(({ decisoes }) =>
-        decisoes.some(({ gate, resultado }) => gate === "gate_revisao_demanda" && resultado === "aprovado"),
-      )
+      .filter(({ decisoes, problemas }) => {
+        const ultimoProblema = Math.max(0, ...problemas.map((problema) => problema.ticket_id));
+        return decisoes.some(
+          ({ gate, resultado, ticket_id }) =>
+            gate === "gate_revisao_demanda" && resultado === "aprovado" && ticket_id >= ultimoProblema,
+        );
+      })
       .map((resumo) => resumo.demanda.id),
   );
   const comEstado = (demanda_id: string): PredecessoraLida => ({
