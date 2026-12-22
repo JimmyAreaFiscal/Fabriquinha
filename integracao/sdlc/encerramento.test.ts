@@ -342,13 +342,14 @@ const situacaoDoPedido = (c: Cenario, id: string) =>
   c.banco.prepare("SELECT situacao FROM demanda WHERE id = ?").get(id)?.situacao;
 
 /** Demanda concluída pelo percurso real, com o PR final integrado pelo humano, e reaberta por um problema. */
-async function demandaReaberta(c: Cenario) {
+async function demandaReaberta(c: Cenario, antesDeReabrir?: (c: Cenario) => void) {
   const id = await demandaEmEncerramento(c);
   await ciclo(c, deps());
   await integrarComoHumano(c, gh.prs().length);
   await ciclo(c, deps());
   const concluida = demanda(c, id);
   assert.equal(concluida.demanda.estado, "concluida");
+  antesDeReabrir?.(c);
   await cicloDeVidaDeTeste(c.banco).registrarProblema(id, "o login quebrou", AUDITOR);
   assert.equal(demanda(c, id).demanda.estado, "revisar_demanda");
   assert.equal(situacaoDoPedido(c, id), "enviado");
@@ -371,6 +372,33 @@ test("I-435 D-1: a demanda reaberta aprovada sem mudança de código conclui de 
   assert.deepEqual(ag.encerramento?.integracao, concluida.encerramento?.integracao);
   assert.deepEqual(ag.pull_requests, concluida.pull_requests);
   assert.deepEqual(ag.encerramentos_anteriores, []);
+  assert.equal(git(c.repo, "branch", "--list", pontaDe(c, id)), "");
+  assert.equal(git(c.bare, "branch", "--list", pontaDe(c, id)), "");
+  assert.equal(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, id)), false);
+});
+
+const avancarBase = (c: Cenario) =>
+  git(c.bare, "update-ref", "refs/heads/main", git(c.bare, "commit-tree", "main^{tree}", "-p", "main", "-m", "outra"));
+
+const reprocessamentosDaMemoria = (c: Cenario) =>
+  c.banco.prepare("SELECT * FROM reprocessamento_memoria ORDER BY id").all();
+
+test("I-435 D-1: com a base avançada, a demanda reaberta sem mudança de código retoma o encerramento sem integrar de novo", async (t) => {
+  const c = criarCenario(t);
+  const { id, concluida } = await demandaReaberta(c, avancarBase);
+  const prs = gh.prs().length;
+  const reprocessamentos = reprocessamentosDaMemoria(c);
+  assert.notEqual(reprocessamentos.length, 0);
+
+  await revisaoIntegral(c, id, "aprovada");
+  await ciclo(c, deps());
+
+  const ag = demanda(c, id);
+  assert.equal(ag.demanda.estado, "concluida");
+  assert.equal(situacaoDoPedido(c, id), "concluido");
+  assert.equal(gh.prs().length, prs, "nenhum PR criado");
+  assert.deepEqual(ag.encerramento?.integracao, concluida.encerramento?.integracao);
+  assert.deepEqual(reprocessamentosDaMemoria(c), reprocessamentos);
   assert.equal(git(c.repo, "branch", "--list", pontaDe(c, id)), "");
   assert.equal(git(c.bare, "branch", "--list", pontaDe(c, id)), "");
   assert.equal(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, id)), false);
