@@ -149,26 +149,38 @@ export async function lerPR(
   return { ...leitura, lidoEm: relogio.agora() };
 }
 
+const PADROES_DA_CONFIRMACAO_DO_MERGE = { limiteMs: 60_000, intervaloMs: 2_000 };
+
 /**
- * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura.
- * PR já mergeado não é integrado de novo: devolve o SHA dele. Falha da plataforma, ou merge que a releitura não
- * confirma, lança ErroExterno.
+ * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura: a
+ * plataforma pode demorar a mostrar o merge ou o SHA, então relê a cada `intervaloMs` até `limiteMs`. O pedido de
+ * merge é um só, e o PR já mergeado não é integrado de novo. Falha da plataforma, ou merge não confirmado no limite,
+ * lança ErroExterno.
  */
 export async function integrarPR(
   plataforma: PlataformaDoPR,
   projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
   id: string,
+  {
+    limiteMs = PADROES_DA_CONFIRMACAO_DO_MERGE.limiteMs,
+    intervaloMs = PADROES_DA_CONFIRMACAO_DO_MERGE.intervaloMs,
+  }: Pick<OpcoesVerificacao, "limiteMs" | "intervaloMs"> = {},
 ): Promise<string> {
   let leitura = await plataforma.ler(projeto.raiz_git, id);
   if (leitura.estado !== "mergeado") {
     await plataforma.integrar(projeto.raiz_git, id);
     leitura = await plataforma.ler(projeto.raiz_git, id);
   }
-  if (leitura.estado !== "mergeado" || !leitura.mergeSha) {
-    throw new ErroExterno(
-      `a hospedagem não confirmou o merge do PR ${id}`,
-      "confira o PR na plataforma e tente de novo",
-    );
+  const inicio = Date.now();
+  while (leitura.estado !== "mergeado" || !leitura.mergeSha) {
+    if (Date.now() - inicio >= limiteMs) {
+      throw new ErroExterno(
+        `a hospedagem não confirmou o merge do PR ${id}`,
+        "confira o PR na plataforma e tente de novo",
+      );
+    }
+    await esperar(intervaloMs);
+    leitura = await plataforma.ler(projeto.raiz_git, id);
   }
   return leitura.mergeSha;
 }
