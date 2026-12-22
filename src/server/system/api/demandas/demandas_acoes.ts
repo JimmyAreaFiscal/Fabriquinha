@@ -3,7 +3,7 @@ import {
   concordarComAResposta,
   descricaoDosComentariosAbertos,
   Endereco,
-  levarComentarioAoProblema,
+  descartarRespostaReprovada,
   pedirReescritaDaResposta,
   type RefRodada,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -95,7 +95,7 @@ async function reprovacao({ banco, cicloDeVida, params, corpo }: Pedido) {
     descricaoDosComentariosAbertos(`#${String(comentario.pr)}`, [{ ...comentario, id: comentario.thread }]),
   ].join("\n\n");
   const problema = await cicloDeVida.registrarProblema(id, descricao, AUDITOR);
-  levarComentarioAoProblema(banco, comentario, problema.numero);
+  descartarRespostaReprovada(banco, comentario);
   return { problema };
 }
 

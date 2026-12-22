@@ -8,7 +8,9 @@ import { after, beforeEach, test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   type AgregadoDemanda,
+  comentarioEsperandoOAuditor,
   concordarComAResposta,
+  descartarRespostaReprovada,
   gravarComentarioDoPR,
   lerComentariosDoPR,
   prDaDemanda,
@@ -1520,11 +1522,12 @@ async function cenarioComThreadsTratadas(
   });
   const sha = c.commitar("app.py", 8);
   const prompts: string[] = [];
+  let shaCitadoPeloModelo = sha;
   const sessoes = {
     ...modulosDoCicloDeTeste(c.banco).sessoes,
     consultar: ({ prompt }: { prompt: string }) => {
       prompts.push(prompt);
-      const decisao = prompt.includes("em app.py") ? `CORRIGIDO ${sha.slice(0, 7)}` : "NAO_CORRIGIDO";
+      const decisao = prompt.includes("em app.py") ? `CORRIGIDO ${shaCitadoPeloModelo.slice(0, 7)}` : "NAO_CORRIGIDO";
       return Promise.resolve(`${decisao}\nexplicação`);
     },
   };
@@ -1534,7 +1537,10 @@ async function cenarioComThreadsTratadas(
     sha,
     prompts,
     gravados,
-    conduzirComModelo: () => conduzir(c.banco, {}, { sessoes }),
+    conduzirComModelo: (ticketId?: number) => conduzir(c.banco, {}, { sessoes }, ticketId),
+    citarNoModelo: (outroSha: string) => {
+      shaCitadoPeloModelo = outroSha;
+    },
     aceitarTodas: () => {
       for (const g of gravados()) concordarComAResposta(c.banco, D, g.thread, String(g.resposta));
     },
@@ -1618,6 +1624,55 @@ test("CA-10: com uma thread tratada e uma nova, só a nova vira problema e a tra
       ["T2", "aberto", 2, "bia"],
     ],
   );
+});
+
+async function reprovarEAprovarARevisao(c: Awaited<ReturnType<typeof cenarioComThreadsTratadas>>) {
+  await c.conduzirComModelo();
+  const reprovado = comentarioEsperandoOAuditor(c.banco, D, "T1");
+  reabrirAprovadaNaRevisao(c.banco);
+  descartarRespostaReprovada(c.banco, reprovado);
+}
+
+test("D-1: reprovada a resposta e aprovada a revisão sem código novo, o commit da correção continua valendo", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+  await reprovarEAprovarARevisao(c);
+
+  await c.conduzirComModelo(10);
+
+  assert.ok(c.prompts[1]?.includes(`commit ${c.sha.slice(0, 7)}`));
+  assert.deepEqual(
+    c.gravados().map((g) => [g.estado, g.desfecho, g.resposta]),
+    [["proposta", "corrigido", `Corrigido no commit ${c.sha.slice(0, 7)}. explicação`]],
+  );
+});
+
+test("D-1: com correção nova depois da reprovação, o commit antigo e o novo são aceitos", async () => {
+  for (const citado of ["antigo", "novo"]) {
+    const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+    await reprovarEAprovarARevisao(c);
+    const novo = c.commitar("b.py", 9);
+    const sha = citado === "antigo" ? c.sha : novo;
+    c.citarNoModelo(sha);
+
+    await c.conduzirComModelo(10);
+
+    assert.ok(c.prompts[1]?.includes(`commit ${c.sha.slice(0, 7)}`));
+    assert.ok(c.prompts[1]?.includes(`commit ${novo.slice(0, 7)}`));
+    assert.equal(c.gravados()[0]?.resposta, `Corrigido no commit ${sha.slice(0, 7)}. explicação`);
+  }
+});
+
+test("D-1: o commit anterior ao primeiro registro da thread continua recusado", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+  const anterior = rodarGit(c.demanda, "log", "--format=%H", "--", "a.txt");
+  await reprovarEAprovarARevisao(c);
+  c.citarNoModelo(anterior);
+
+  const ag = await c.conduzirComModelo(10);
+
+  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
+  assert.ok(!c.prompts[1]?.includes(`commit ${anterior.slice(0, 7)}`));
+  assert.equal(c.gravados()[0]?.estado, "aberto");
 });
 
 const threadNaPlataforma = (arquivo: string, status?: string) => ({
