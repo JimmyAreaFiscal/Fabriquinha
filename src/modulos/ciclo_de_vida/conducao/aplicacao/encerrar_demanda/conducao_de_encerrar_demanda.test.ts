@@ -241,6 +241,8 @@ test("com o fluxo da conclusão que a composição liga, o pedido fica concluíd
 });
 
 const merges = () => hospedagem.chamadas().filter((x) => x.args.slice(0, 2).join(" ") === "pr merge");
+const leiturasDasThreads = () =>
+  hospedagem.chamadas().filter(({ args }) => args.includes("graphql") || args.includes("pullRequestThreads"));
 
 /** O humano integra o PR final na plataforma; o próximo ciclo do agendador reserva o ticket e conduz o encerramento. */
 async function integrarComoHumano(c: Awaited<ReturnType<typeof cenario>>) {
@@ -716,6 +718,39 @@ for (const [hospedagemDoProjeto, comando] of [
     assert.match(ag.encerramento.falha.motivo, /Please run 'az login'/);
     assert.equal(ag.encerramento.aguardando_merge_humano, undefined);
     assert.equal(ag.problemas.length, 0);
+  });
+
+  test(`${hospedagemDoProjeto}: o PR final em conflito registra o conflito mesmo com a leitura das threads recusada`, async () => {
+    const c = await cenario({ hospedagemDoProjeto });
+    hospedagem.abrirPr({
+      head: BRANCH_DEMANDA,
+      base: "develop",
+      titulo: "x",
+      corpo: "<!-- fabriquinha I-206 -->",
+      estado: "aberto",
+      conflito: true,
+    });
+    hospedagem.falhar(comando, "Please run 'az login'");
+
+    const ag = await conduzir(c.banco);
+
+    assert.equal(ag.encerramento?.falha, undefined);
+    assert.equal(
+      ag.encerramento?.conflito_pendente?.ticket_id,
+      ag.tickets.find((t) => t.etapa === "resolver_conflito")?.ticket_id,
+    );
+    assert.equal(c.ticket()?.estado, "aberto");
+  });
+
+  test(`${hospedagemDoProjeto}: o PR final com check em andamento continua esperando, sem ler as threads`, async () => {
+    const c = await cenario({ hospedagemDoProjeto });
+    abrirPRFinalComChecks([{ nome: "build", estado: "andamento" }]);
+    hospedagem.falhar(comando, "Please run 'az login'");
+
+    const ag = await conduzir(c.banco, { verificacao: { limiteMs: 0 } });
+
+    assert.match(ag.encerramento?.falha?.motivo ?? "", /ainda espera os checks em andamento: build/);
+    assert.equal(leiturasDasThreads().length, 0);
   });
 }
 

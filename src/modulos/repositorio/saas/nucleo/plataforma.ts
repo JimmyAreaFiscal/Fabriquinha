@@ -21,7 +21,6 @@ export interface ComentarioAberto {
 export interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
-  comentariosAbertos: ComentarioAberto[];
 }
 
 interface LeituraNaPlataforma {
@@ -46,5 +45,6 @@ export interface PlataformaDePR {
   ler(repo: string, id: string): Promise<LeituraNaPlataforma>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }

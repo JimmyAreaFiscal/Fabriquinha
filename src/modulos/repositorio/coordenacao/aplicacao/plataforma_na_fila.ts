@@ -20,6 +20,7 @@ export function plataformaNaFila(
     ler: (repo, id) => naFila(() => plataforma.ler(repo, id)),
     integrar: (repo, id) => naFila(() => plataforma.integrar(repo, id)),
     situacao: (repo, id) => naFila(() => plataforma.situacao(repo, id)),
+    comentariosAbertos: (repo, id) => naFila(() => plataforma.comentariosAbertos(repo, id)),
     logDoCheckFalho: (repo, id, check) => naFila(() => plataforma.logDoCheckFalho(repo, id, check)),
   };
 }

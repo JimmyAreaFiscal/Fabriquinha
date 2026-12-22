@@ -1,4 +1,3 @@
-// Encerramento da rodada com banco real, git real, pi falso e hospedagem falsa (CA-2 a CA-12 da I-227).
 import type { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -71,7 +70,6 @@ test("CA-2, CA-7, CA-12 e CA-13: o PR vai da branch da rodada para a da demanda,
     ],
   );
   assert.deepEqual(evidencia("relatorio_produtividade")?.autor, { tipo: "fabriquinha" });
-  // Sem custo medido em nenhum ticket: incompleto, nunca somado como zero (CA-12).
   const relatorio = evidencia("relatorio_produtividade")?.dados as {
     tickets: { ticket: string; custoIncompleto: boolean }[];
     total: { custoIncompleto: boolean };
@@ -132,7 +130,7 @@ test("a base é varrida uma vez antes de publicar o PR, e a falha da varredura s
   );
 
   const sem = await cenario();
-  sem.banco.exec("DROP TABLE varredura_base"); // a varredura falha ao ler o cursor
+  sem.banco.exec("DROP TABLE varredura_base");
   await conferir(sem.banco, REF);
   assert.equal(hospedagem.prs().length, 1);
   assert.match(
@@ -189,6 +187,20 @@ test("CA-5 e CA-8: PR da queda adotado pela marca, sem PR novo, com conflito: vo
   assert.match(corretivo?.titulo ?? "", /conflito do PR da I-206\.R2/);
   assert.doesNotMatch(corretivo?.descricao ?? "", /T-\d/);
 });
+
+for (const [hospedagemDoProjeto, comando] of [
+  ["github", "api graphql"],
+  ["azure-devops", "devops invoke pullRequestThreads"],
+] as const) {
+  test(`${hospedagemDoProjeto}: o PR da rodada sem problemas chega a gate_pr sem ler as threads`, async () => {
+    const { banco, estado } = await cenario({ hospedagem: hospedagemDoProjeto });
+    hospedagem.falhar(comando, "Please run 'az login'");
+
+    await conferir(banco, REF);
+
+    assert.equal(estado(), "gate_pr");
+  });
+}
 
 test("CA-6: check de CI falho volta a desenvolvimento com uma correção por check, sem chegar ao gate", async () => {
   const { banco, ag, estado } = await cenario();

@@ -176,8 +176,9 @@ export const github: PlataformaDePR = {
       return { nome: c.name, estado: estadoDoCheckRun(c.status, c.conclusion), ...comUrl(c.detailsUrl) };
     });
     const conflito = estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito");
-    return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id) };
+    return { conflito, checks };
   },
+  comentariosAbertos: lerComentariosAbertos,
   async logDoCheckFalho(repo, _id, { nome, url }) {
     const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1];
     if (job === undefined) {

@@ -44,7 +44,6 @@ type ChecksFalhos = readonly { nome: string; url?: string }[];
 interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
-  comentariosAbertos: ComentarioAberto[];
 }
 
 /** O estado do PR lido na plataforma (F5 §5.2). */
@@ -73,6 +72,7 @@ interface PlataformaDoPR {
   ler(repo: string, id: string): Promise<Omit<LeituraDoPR, "lidoEm">>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }
 
@@ -219,6 +219,8 @@ export interface OpcoesVerificacao {
   intervaloMs?: number;
   /** Quanto esperar um primeiro check antes de aceitar que o PR não tem CI. */
   carenciaMs?: number;
+  /** Só o PR final lê os comentários abertos; sem isto a lista volta vazia. */
+  lerComentariosAbertos?: boolean;
 }
 
 /**
@@ -236,11 +238,12 @@ export async function verificarPR(
     limiteMs = PADROES_DA_ESPERA_DO_PR.limiteMs,
     intervaloMs = PADROES_DA_ESPERA_DO_PR.intervaloMs,
     carenciaMs = PADROES_DA_ESPERA_DO_PR.carenciaMs,
+    lerComentariosAbertos = false,
   }: OpcoesVerificacao = {},
 ): Promise<ProblemasDoPR> {
   const inicio = Date.now();
   for (;;) {
-    const { conflito, checks, comentariosAbertos } = await plataforma.situacao(projeto.raiz_git, id);
+    const { conflito, checks } = await plataforma.situacao(projeto.raiz_git, id);
     if (conflito === "sim") return { conflito: true, checksFalhos: [], comentariosAbertos: [] };
     const andamento = checks.filter((c) => c.estado === "andamento").map((c) => c.nome);
     const decidido =
@@ -249,6 +252,7 @@ export async function verificarPR(
       const checksFalhos = checks
         .filter((c) => c.estado === "falho")
         .map(({ nome, url }) => ({ nome, ...comUrl(url) }));
+      const comentariosAbertos = lerComentariosAbertos ? await plataforma.comentariosAbertos(projeto.raiz_git, id) : [];
       return { conflito: false, checksFalhos, comentariosAbertos };
     }
     const espera =

@@ -254,7 +254,6 @@ test("situacao: CheckRun, StatusContext, URLs e todos os estados de conflito", a
         { nome: "com link", estado: "aprovado", url: "https://ci/status" },
         { nome: "link vazio", estado: "falho" },
       ],
-      comentariosAbertos: [],
     });
   }
   assert.deepEqual(existe(hospedagem.chamadas()[0]).args, ["pr", "view", "1", "--json", "mergeable,statusCheckRollup"]);
@@ -289,8 +288,7 @@ function respostaDasThreads(...nodes: object[]) {
   return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
 }
 
-test("situacao: comentários abertos são as review threads não resolvidas", async () => {
-  hospedagem.responder("pr view", JSON.stringify({ mergeable: "MERGEABLE", statusCheckRollup: [] }));
+test("comentariosAbertos: são as review threads não resolvidas", async () => {
   hospedagem.responder(
     "api graphql",
     respostaDasThreads(
@@ -299,7 +297,7 @@ test("situacao: comentários abertos são as review threads não resolvidas", as
       threadDoGithub({ id: "T3", line: null }, { author: null, url: "https://github.com/org/loja/pull/1#r3" }),
     ),
   );
-  assert.deepEqual((await github.situacao(repositorio, "1")).comentariosAbertos, [
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
     {
       id: "T1",
       autor: "ana",
@@ -316,7 +314,7 @@ test("situacao: comentários abertos são as review threads não resolvidas", as
       url: "https://github.com/org/loja/pull/1#r3",
     },
   ]);
-  const consulta = existe(hospedagem.chamadas()[1]).args;
+  const consulta = existe(hospedagem.chamadas()[0]).args;
   assert.deepEqual(consulta.slice(0, 8), [
     "api",
     "graphql",
@@ -330,7 +328,7 @@ test("situacao: comentários abertos são as review threads não resolvidas", as
   assert.match(consulta.join(" "), /reviewThreads/);
 });
 
-test("situacao: comentários abertos da hospedagem falsa, e erros da leitura das threads", async () => {
+test("comentariosAbertos: da hospedagem falsa, e erros da leitura das threads", async () => {
   hospedagem.abrirPr({
     head: branch,
     base: "main",
@@ -339,7 +337,7 @@ test("situacao: comentários abertos da hospedagem falsa, e erros da leitura das
     estado: "aberto",
     comentarios: [{ autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 }],
   });
-  assert.deepEqual((await github.situacao(repositorio, "1")).comentariosAbertos, [
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
     {
       id: "T1",
       autor: "ana",
@@ -351,14 +349,14 @@ test("situacao: comentários abertos da hospedagem falsa, e erros da leitura das
   ]);
   hospedagem.falhar("api graphql", "HTTP 401");
   await recusar(
-    github.situacao(repositorio, "1"),
+    github.comentariosAbertos(repositorio, "1"),
     "gh api graphql saiu com código 1: HTTP 401 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
   );
   hospedagem.zerar();
   abrirPr();
   hospedagem.responder("api graphql", "não é json");
   await recusar(
-    github.situacao(repositorio, "1"),
+    github.comentariosAbertos(repositorio, "1"),
     "saída inesperada de gh api graphql: não é json (confira a versão do CLI e execute o ticket de novo)",
   );
 });
