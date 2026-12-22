@@ -16,6 +16,8 @@ import {
   podeTentarEncerramento,
   carregarDemanda,
 } from "../../../processo/publico.ts";
+import { leiturasDoCicloDeVida } from "../../../coordenacao/aplicacao/leituras_do_ciclo_de_vida.ts";
+import { Configuracao, salvarConfiguracao } from "../../../despacho/publico.ts";
 import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { concluirResolucaoConflito } from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
@@ -1454,6 +1456,87 @@ test("CA-10: com uma thread tratada e uma nova, só a nova vira problema e a tra
       ["T1", "proposta", 1, "ana"],
       ["T2", "aberto", 2, "bia"],
     ],
+  );
+});
+
+const threadNaPlataforma = (arquivo: string, status?: string) => ({
+  ...COMENTARIO_ABERTO,
+  arquivo,
+  ...(status !== undefined && { status }),
+});
+
+function pendenciasParaVoce(banco: DatabaseSync, agendadorAtivo: boolean) {
+  salvarConfiguracao(banco, Configuracao.parse({ agendadorAtivo, intervaloMin: 1 }));
+  const leituras = leiturasDoCicloDeVida(banco);
+  return leituras
+    .pendencias(leituras.andamentos({ demandas: [D] }), {
+      vivos: [],
+      agora: em,
+      predecessorasSatisfeitas: () => true,
+      porIntegrar: () => [],
+    })
+    .map((p) => [p.tipo, p.acao_esperada]);
+}
+
+test("D-4: as duas threads resolvidas à mão deixam de esperar o Auditor, nada é postado e só resta integrar o PR", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }, { arquivo: "a.txt" }]);
+  await c.conduzirComModelo();
+  hospedagem.mudar(1, {
+    comentarios: [threadNaPlataforma("app.py", "resolvida"), threadNaPlataforma("a.txt", "resolvida")],
+  });
+
+  const ag = await c.conduzirComModelo();
+
+  assert.equal(ag.encerramento?.aguardando_merge_humano, true);
+  assert.deepEqual(
+    c.gravados().map((g) => [g.estado, g.resposta, g.desfecho]),
+    [
+      ["aberto", undefined, undefined],
+      ["aberto", undefined, undefined],
+    ],
+  );
+  assert.deepEqual(c.naPlataforma(), [
+    { resposta: undefined, status: "resolvida" },
+    { resposta: undefined, status: "resolvida" },
+  ]);
+  for (const agendadorAtivo of [true, false]) {
+    assert.deepEqual(pendenciasParaVoce(c.banco, agendadorAtivo), [["acao_externa", "integrar_na_plataforma"]]);
+  }
+});
+
+test("D-4: a thread resolvida à mão e reaberta na plataforma ganha proposta nova", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }, { arquivo: "a.txt" }]);
+  await c.conduzirComModelo();
+  hospedagem.mudar(1, { comentarios: [threadNaPlataforma("app.py", "resolvida"), threadNaPlataforma("a.txt")] });
+  await c.conduzirComModelo();
+  assert.deepEqual(
+    c.gravados().map((g) => g.estado),
+    ["aberto", "proposta"],
+  );
+
+  hospedagem.mudar(1, { comentarios: [threadNaPlataforma("app.py"), threadNaPlataforma("a.txt")] });
+  const ag = await c.conduzirComModelo();
+
+  assert.deepEqual(
+    c.gravados().map((g) => g.estado),
+    ["proposta", "proposta"],
+  );
+  assert.equal(c.prompts.length, 3);
+  assert.equal(ag.problemas.length, 1);
+});
+
+test("D-4: a thread já respondida e resolvida à mão fica postada", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+  const [gravado] = c.gravados();
+  assert.ok(gravado);
+  gravarComentarioDoPR(c.banco, { ...gravado, resposta: "r", desfecho: "corrigido", estado: "respondida" });
+  hospedagem.mudar(1, { comentarios: [threadNaPlataforma("app.py", "resolvida")] });
+
+  await c.conduzirComModelo();
+
+  assert.deepEqual(
+    c.gravados().map((g) => [g.estado, g.resposta]),
+    [["postada", "r"]],
   );
 });
 

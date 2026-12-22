@@ -11,6 +11,7 @@ import {
 import {
   type AgregadoDemanda,
   carregarDemanda,
+  type ComentarioDoPR,
   concluirEncerramentoDaDemanda,
   gravarComentarioDoPR,
   lerComentariosDoPR,
@@ -124,6 +125,22 @@ const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
 
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
 
+/** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
+function encerrarRespostasDasThreadsResolvidas(
+  banco: DatabaseSync,
+  gravados: readonly ComentarioDoPR[],
+  abertas: ProblemasDoPR["comentariosAbertos"],
+): void {
+  for (const comentario of gravados) {
+    if (comentario.estado === "postada" || abertas.some(({ id }) => id === comentario.thread)) continue;
+    const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
+    gravarComentarioDoPR(
+      banco,
+      comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
+    );
+  }
+}
+
 /**
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que
  * o progresso gravado mostra pendente:
@@ -203,6 +220,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         return "parar";
       }
       const gravados = lerComentariosDoPR(banco, demanda_id, Number(publicado.id));
+      encerrarRespostasDasThreadsResolvidas(banco, gravados, problemas.comentariosAbertos);
       const tratados = problemas.comentariosAbertos.flatMap(
         ({ id }) => gravados.find((g) => g.thread === id && g.estado !== "postada") ?? [],
       );
