@@ -21,6 +21,13 @@ const MES: MetricasDoMes = {
   demandas: { registradas: 0, concluidas: 0 },
   tickets: { criados: 0, concluidos: 0 },
   prs: { abertos: 0, mergeados: 0 },
+  problemas_pos_encerramento: {
+    problemas: 0,
+    demandas: 0,
+    demandasEncerradas: 0,
+    taxa: null,
+    causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+  },
 };
 
 const arquivo = (nome: string, commits: string[]): Heatmap["raiz"] => ({ nome, alteracoes: commits.length, commits });

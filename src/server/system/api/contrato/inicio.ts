@@ -4,7 +4,13 @@
  * a consulta da tela (as leituras junto das rotas em system/api/).
  */
 import { z } from "zod";
-import { EstadoTicket, EstadoDemanda, EstadoRodada, EtapaTicket } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import {
+  EstadoTicket,
+  EstadoDemanda,
+  EstadoRodada,
+  EtapaTicket,
+  ProblemaDaDemanda,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { ModoTrabalho } from "../../../../modulos/sessoes/publico.ts";
 import { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { PendenciaDoInicio, PiAtivo, PrevisaoAteOGate } from "./demanda.ts";
@@ -57,6 +63,18 @@ const PrevisaoDoInicio = z.object({
   ),
 });
 
+const DemandaComProblemaPosEncerramento = z.object({ demanda: z.string(), projeto: z.string(), titulo: z.string() });
+
+/** Uma demanda que voltou depois do encerramento: reaberta por um problema (com o passo dele) ou travada no `encerrar_demanda` (com o motivo da falha, quando há). */
+const ProblemaPosEncerramentoDoInicio = z.discriminatedUnion("situacao", [
+  DemandaComProblemaPosEncerramento.extend({ situacao: z.literal("reaberta"), passo: ProblemaDaDemanda.shape.passo }),
+  DemandaComProblemaPosEncerramento.extend({
+    situacao: z.literal("travada_no_encerramento"),
+    motivo: z.string().optional(),
+  }),
+]);
+export type ProblemaPosEncerramentoDoInicio = z.infer<typeof ProblemaPosEncerramentoDoInicio>;
+
 /** `GET /api/inicio`. */
 export const DadosDoInicio = z.object({
   mes: MetricasDoMes,
@@ -66,6 +84,7 @@ export const DadosDoInicio = z.object({
   quantidadeEmAndamento: z.number().int().nonnegative(),
   board: z.array(CartaoDoBoard),
   previsao: PrevisaoDoInicio,
+  problemasPosEncerramento: z.array(ProblemaPosEncerramentoDoInicio),
 });
 export type DadosDoInicio = z.infer<typeof DadosDoInicio>;
 
