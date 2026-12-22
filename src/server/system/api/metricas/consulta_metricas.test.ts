@@ -1,9 +1,9 @@
-// As consultas de Métricas: o período padrão vem do relógio, o período inválido é recusado e a leitura não deixa transação aberta.
-process.env.TZ = "America/Sao_Paulo"; // o mês do relógio é o do fuso do serviço
+process.env.TZ = "America/Sao_Paulo";
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
+import { bancoDeProblemasPosEncerramento } from "../../../../../apoio-testes/banco/banco_de_metricas.ts";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { consultarMetricasDasDemandas, consultarMetricasDosMeses } from "./consulta_metricas.ts";
@@ -39,6 +39,44 @@ test("só `ate` leva `de` 11 meses antes; `de` e `ate` dados valem como estão",
   assert.deepEqual(meses({ ate: "2026-01" }).slice(0, 2), ["2025-02", "2025-03"]);
   assert.deepEqual(meses({ de: "2026-01", ate: "2026-02" }), ["2026-01", "2026-02"]);
   assert.deepEqual(meses({ de: "2026-02" }), ["2026-02", "2026-03"]);
+});
+
+test("os problemas pós-encerramento do mês, de todos os projetos e do projeto filtrado, e o mês sem problema", () => {
+  const banco = bancoDeProblemasPosEncerramento();
+  const problemasDe = (filtro: Parameters<typeof consultarMetricasDosMeses>[3]) =>
+    consultarMetricasDosMeses(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      filtro,
+      relogio,
+    ).map((mes) => mes.problemas_pos_encerramento);
+  assert.deepEqual(problemasDe({ de: "2026-12", ate: "2026-12" }), [
+    {
+      problemas: 3,
+      demandas: 3,
+      demandasEncerradas: 10,
+      taxa: 30,
+      causas: { check_final: 2, integracao: 0, limpeza: 0, manual: 1 },
+    },
+  ]);
+  assert.deepEqual(problemasDe({ de: "2026-12", ate: "2026-12", projeto: "aira-backend" })[0]?.problemas, 2);
+  assert.deepEqual(problemasDe({ de: "2026-10", ate: "2026-11" }), [
+    {
+      problemas: 0,
+      demandas: 0,
+      demandasEncerradas: 0,
+      taxa: null,
+      causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+    },
+    {
+      problemas: 1,
+      demandas: 1,
+      demandasEncerradas: 1,
+      taxa: 100,
+      causas: { check_final: 0, integracao: 1, limpeza: 0, manual: 0 },
+    },
+  ]);
 });
 
 test("`de` depois de `ate` ou mais de 24 meses é recusado, nas duas visões", () => {
