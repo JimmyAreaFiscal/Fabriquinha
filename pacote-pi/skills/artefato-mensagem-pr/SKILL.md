@@ -18,7 +18,7 @@ A mensagem é um **guia de revisão**: cada campo responde a uma pergunta que o 
 2. Leia o diff da branch da rodada contra a branch da demanda (`fabriquinha/I-<n>`), arquivo por arquivo.
 3. Numa nova volta, leia o motivo da última reprovação do PR da rodada nas decisões de `fabriquinha demanda ver I-<n>`; a mensagem nova responde a ele, porque o corpo anterior é trocado inteiro.
 4. Preencha cada campo como a Estrutura descreve, em Markdown, sem títulos e sem HTML: a Fabriquinha rebaixa os títulos em dois níveis e escapa `<`.
-5. Escreva curto: no Azure DevOps o corpo inteiro cabe em 4.000 caracteres, e o que passar do limite é cortado do fim.
+5. Escreva curto, para o revisor do PR: no Azure DevOps o corpo inteiro cabe em 4.000 caracteres, e o que passar do limite é cortado do fim.
 
 ## Estrutura
 
@@ -30,7 +30,7 @@ Cada campo, a seção do PR em que entra e o que ele responde:
 | `oQueMudou` | 2, O que mudou | O que mudou, por que desta forma e com que limitações? |
 | `decisoesNaoObvias` | 3, Decisões não óbvias | Onde o revisor estranharia a escolha? |
 | `naoFeito` | 4, Fora do escopo | O que ficou de fora? |
-| `naoPrevistos` | fora do corpo; o Auditor lê na página da demanda | Por que este arquivo mudou sem estar nos `caminhos` do plano? |
+| `naoPrevistos` | fora do corpo; o Auditor lê na página da demanda | Por que este arquivo mudou sem estar nos `arquivos_previstos` do plano? |
 | `comoRevisar` | 6, Como revisar | Em que ordem eu leio? |
 | `naoVerificado` | 7, Não verificado | O que ninguém conferiu? |
 | `reversao` | 8, Reversão | Como desfaço se der errado? |
@@ -43,7 +43,7 @@ Cada campo, a seção do PR em que entra e o que ele responde:
 
 `naoFeito`: o que um revisor esperaria encontrar e não está no PR, com o porquê; a seção Fora do escopo mostra só esta lista, e lista vazia vira "Nada declarado.".
 
-`naoPrevistos`: um item por arquivo que a última revisão da rodada marcou como não previsto (fora dos `caminhos` dos tickets do plano), com o mesmo `caminho`; a seção "Arquivos não previstos" do seu prompt lista exatamente esses arquivos; o `motivo` diz que necessidade, descoberta durante o desenvolvimento, levou à mudança.
+`naoPrevistos`: um item por arquivo que a última revisão da rodada marcou como não previsto (fora dos `arquivos_previstos` dos tickets do plano), com o mesmo `caminho`; a seção "Arquivos não previstos" do seu prompt lista exatamente esses arquivos; o `motivo` diz que necessidade, descoberta durante o desenvolvimento, levou à mudança.
 
 `comoRevisar`: passos numerados pela Fabriquinha, um por item, do arquivo que dá o contexto ao detalhe: "Comece por `src/x.ts`, a regra nova; depois `src/x.test.ts`, um teste por critério."
 

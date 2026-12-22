@@ -227,10 +227,10 @@ CREATE TABLE problema_demanda (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DO_ENCERRAMENTO_ANTERIOR = 93;
+export const VERSAO_DO_ENCERRAMENTO_ANTERIOR = 94;
 
 /**
- * A migração 93, do Ciclo de Vida: `encerramento_anterior_demanda` guarda cada encerramento que a demanda concluída deixou
+ * A migração 94, do Ciclo de Vida: `encerramento_anterior_demanda` guarda cada encerramento que a demanda concluída deixou
  * ao ser reaberta por um problema: a base, o SHA do merge e o PR final integrado, que o encerramento seguinte não
  * confunde com o atual. As demandas que existem ficam sem encerramento anterior.
  */

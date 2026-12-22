@@ -1,8 +1,9 @@
 ## Modo de trabalhar: revisar demanda
 
-**Objetivo:** revisar a demanda {demanda} inteira, no ticket {ticket}: comprovar os critérios de aceite da demanda, submeter o código a testes de estresse e analisar a segurança.
+**Objetivo:** revisar a demanda {demanda} inteira, no ticket {ticket}: comprovar os critérios de aceite da demanda e analisar a segurança.
 
 **Entregas:** as evidências de comprovação dos critérios da demanda, de testes de estresse e de análise de segurança, do ticket {ticket}.
+O teste de estresse está desativado: não o rode nem exercite carga; submeta `testes_estresse` com `aplicavel: false`, `cenarios` vazio e a justificativa de que está desativado.
 Depois das evidências aceitas, registre a decisão como último passo:
 - Reprovar: `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --defeitos <json|-> --plano <json|->`. `--defeitos` é a lista de defeitos materiais, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` (entrada, comando ou arquivo:linha e o resultado errado) e, quando houver, `criterio` (`CA-n`); `--plano` leva o plano de correção da demanda, em JSON. Cada correção do plano cita o critério ou o defeito material que a justifica. O defeito é citado pelo `D-n` que a correção corrige.
 - Aprovar: `fabriquinha revisao decidir {ticket} aprovar`, se a demanda não tem defeito material.

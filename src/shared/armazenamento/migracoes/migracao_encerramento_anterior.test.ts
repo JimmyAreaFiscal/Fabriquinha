@@ -1,5 +1,5 @@
 /**
- * A migração 93 sobre um banco na versão 92: as demandas que existem ficam sem encerramento anterior, sem perder linha, e
+ * A migração 94 sobre um banco na versão 93: as demandas que existem ficam sem encerramento anterior, sem perder linha, e
  * a tabela recusa o encerramento repetido, sem demanda, com número, PR, estado ou SHA inválidos.
  */
 import assert from "node:assert/strict";
@@ -41,7 +41,7 @@ const inserir = (banco: DatabaseSync, trocas: Record<string, string> = {}): void
   );
 };
 
-test("a 93 cria encerramento_anterior_demanda vazia sem perder as demandas que existem", () => {
+test("a 94 cria encerramento_anterior_demanda vazia sem perder as demandas que existem", () => {
   const banco = bancoNaVersaoAnterior();
   const antes = banco.prepare("SELECT * FROM processo_demanda").all();
 

@@ -12,13 +12,14 @@ Você desenha e roda os cenários cabíveis à demanda; um cenário que quebra r
 
 ## Como produzir
 
+Se o modo da etapa diz que o estresse está desativado, não rode nada: submeta `aplicavel: false`, com `cenarios` vazio e a `justificativa` de que está desativado.
+Senão:
+
 1. Leia o diff inteiro da demanda e ache os pontos sensíveis: laços sobre dados do usuário, filas, arquivos grandes, concorrência, chamadas externas.
 2. Desenhe um cenário por ponto: o que você exagera (volume, concorrência, tamanho, falha), e o que esperaria que continue valendo.
 3. Rode cada cenário de verdade, com um comando que o revisor repete, e registre o que viu.
 4. Marque `quebrou` se o limite esperado falhou (erro, travamento, estouro de tempo ou memória, dado corrompido); senão, `passou`.
 5. Se nada na demanda comporta estresse, use `aplicavel: false` com `justificativa` e `cenarios` vazio. Sem justificativa o schema recusa.
-
-**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental" e manda reaproveitar o estresse, não rode nada: submeta `aplicavel: true` com os cenários da evidência `testes_estresse` da revisão anterior, cada `observado` iniciando com "Reaproveitado de <ticket> no commit <commit>: " seguido do que foi observado lá. Se a evidência anterior era `aplicavel: false`, repita-a com a `justificativa` citando o ticket e o commit. Quando a seção manda rodar o estresse, siga os passos acima sobre o diff da correção e registre os cenários novos normalmente.
 
 ## Estrutura
 
@@ -58,5 +59,4 @@ Quando não se aplica:
 - [ ] O `comando` é repetível por quem não viu a sessão.
 - [ ] Todo ponto sensível do diff tem cenário, ou a ausência está justificada.
 - [ ] Um cenário que quebrou está marcado `quebrou`, sem ser reescrito até passar.
-- [ ] Num estresse reaproveitado, cada cenário cita o ticket e o commit em que valeu, e nada foi rodado de novo.
 - [ ] Se `aplicavel` é false, há justificativa concreta e `cenarios` está vazio.
