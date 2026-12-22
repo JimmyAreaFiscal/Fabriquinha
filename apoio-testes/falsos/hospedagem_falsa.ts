@@ -28,6 +28,8 @@ interface Estado {
   falha: Record<string, string>;
   /** Comando → stdout que ele imprime no lugar do de verdade (no arquivo de `--out-file`, quando o comando o recebe). */
   saida: Record<string, string>;
+  /** Comando → stdouts impressos um por chamada, antes de voltar à resposta de verdade. */
+  saidasEmFila: Record<string, string[]>;
 }
 
 /** O PR guardado como cada CLI o mostra; `az repos pr update` recusa PR fechado e a API REST do gh, não, como o PR real. */
@@ -56,9 +58,11 @@ if (estado.falha[comando] !== undefined) {
   process.stderr.write(estado.falha[comando]);
   process.exit(1);
 }
-if (estado.saida[comando] !== undefined) {
-  if (args.includes("--out-file")) writeFileSync(opcao("--out-file"), estado.saida[comando]);
-  else process.stdout.write(estado.saida[comando]);
+const saida = estado.saidasEmFila[comando]?.shift() ?? estado.saida[comando];
+if (saida !== undefined) {
+  salvar();
+  if (args.includes("--out-file")) writeFileSync(opcao("--out-file"), saida);
+  else process.stdout.write(saida);
   process.exit(0);
 }
 const gh = (p) => ({
@@ -220,7 +224,7 @@ export function hospedagemFalsa(dir: string) {
     /** Esvazia a hospedagem e passa a usá-la: o arquivo de estado vem pelo ambiente, que o CLI herda. */
     zerar() {
       process.env.FALSO_HOSPEDAGEM = arquivo;
-      gravar({ prs: [], chamadas: [], falha: {}, saida: {} });
+      gravar({ prs: [], chamadas: [], falha: {}, saida: {}, saidasEmFila: {} });
     },
     prs: () => ler().prs,
     chamadas: () => ler().chamadas,
@@ -249,6 +253,11 @@ export function hospedagemFalsa(dir: string) {
     responder(comando: string, stdout: string) {
       const estado = ler();
       estado.saida[comando] = stdout;
+      gravar(estado);
+    },
+    responderNasPrimeirasChamadas(comando: string, ...stdouts: string[]) {
+      const estado = ler();
+      estado.saidasEmFila[comando] = stdouts;
       gravar(estado);
     },
   };

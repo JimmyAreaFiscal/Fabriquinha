@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 import { after, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { naFilaDoProjeto } from "../../git/publico.ts";
@@ -425,6 +427,7 @@ const leituraMergeada: LeituraDaPlataforma = {
   mergeadoEm: "2026-01-02T03:04:05.000Z",
   mergeSha: "sha-da-releitura",
 };
+const leituraMergeadaSemSha: LeituraDaPlataforma = { estado: "mergeado", url: `${URL_DO_PR}7` };
 
 test("lerPR repassa os estados e metadados da plataforma com lidoEm do relógio fixo", async () => {
   const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
@@ -481,14 +484,50 @@ test("integrarPR propaga recusa da plataforma como ErroExterno, sem releitura", 
 });
 
 test("integrarPR exige estado mergeado e SHA na confirmação", async () => {
-  for (const leitura of [leituraAberta, { estado: "mergeado", url: `${URL_DO_PR}7` }] as LeituraDaPlataforma[]) {
-    const { plataforma, estado } = criarPlataformaEmMemoria();
+  for (const leitura of [leituraAberta, leituraMergeadaSemSha]) {
+    const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
     estado.leituras.push(leituraAberta, leitura);
     await assert.rejects(
-      integrarPR(plataforma, projetoDeLeitura, "7"),
+      integrarPR(plataforma, projetoDeLeitura, "7", { limiteMs: 20, intervaloMs: 1 }),
       new ErroExterno("a hospedagem não confirmou o merge do PR 7", "confira o PR na plataforma e tente de novo"),
     );
+    assert.equal(chamadas.filter(({ metodo }) => metodo === "integrar").length, 1);
   }
+});
+
+test("integrarPR relê até a plataforma confirmar o merge, com um único pedido de integração", async () => {
+  const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
+  estado.leituras.push(leituraAberta, leituraAberta, leituraMergeadaSemSha, leituraMergeada);
+  assert.equal(await integrarPR(plataforma, projetoDeLeitura, "7", { intervaloMs: 1 }), "sha-da-releitura");
+  assert.deepEqual(
+    chamadas.map(({ metodo }) => metodo),
+    ["ler", "integrar", "ler", "ler", "ler"],
+  );
+});
+
+test("integrarPR relê a cada 2 segundos e desiste passado 1 minuto", async (teste) => {
+  teste.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  syncBuiltinESMExports();
+  teste.after(() => {
+    teste.mock.timers.reset();
+    syncBuiltinESMExports();
+  });
+  const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
+  estado.leituras.push(leituraAberta);
+  let falha: unknown;
+  const integracao = integrarPR(plataforma, projetoDeLeitura, "7").catch((erro: unknown) => {
+    falha = erro;
+  });
+  const leituras = () => chamadas.filter(({ metodo }) => metodo === "ler").length;
+  for (let intervalos = 0; intervalos < 30; intervalos++) {
+    await setImmediate();
+    assert.equal(leituras(), 2 + intervalos);
+    assert.equal(falha, undefined);
+    teste.mock.timers.tick(2_000);
+  }
+  await integracao;
+  assert.ok(falha instanceof ErroExterno);
+  assert.equal(leituras(), 32);
 });
 
 test("lerLogDoCheckFalho repassa o check completo e devolve o log sem transformá-lo", async () => {
