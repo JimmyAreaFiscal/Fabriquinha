@@ -14,6 +14,7 @@ import {
   registrarFalhaEncerramento,
   registrarIntegracao,
   registrarProblemaNoEncerramento,
+  aguardarAvalDoAuditor,
   registrarTentativaEncerramento,
   solicitarIntegracao,
 } from "./transicoes_encerramento.ts";
@@ -628,6 +629,27 @@ test("CA-7, CA-9 e CA-10: recusa sem descrição, fora do encerramento, com o PR
   );
   regra(() => registrarProblemaNoEncerramento(comProgresso(), problema({ demanda_id: "I-2" }), AUDITOR, c));
   assert.deepEqual(comProgresso(), antes);
+});
+
+test("CA-3: a espera do aval devolve o ticket sem problema, sem reabertura e sem ir ao merge humano", () => {
+  const ag = comProgresso({}, "em_execucao");
+  const esperar = (alvo: AgregadoDemanda) => aguardarAvalDoAuditor(alvo, { demanda_id: D }, FABRIQUINHA, c);
+  const esperando = esperar(ag);
+
+  assert.equal(esperando.tickets.find((t) => t.ticket_id === 2)?.estado, "aberto");
+  assert.equal(esperando.tickets.length, ag.tickets.length);
+  assert.deepEqual(esperando.problemas, ag.problemas);
+  assert.equal(esperando.demanda.estado, "encerrar_demanda");
+  assert.equal(esperando.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(reaberturasAutomaticasSeguidas(esperando), 0);
+  assert.deepEqual(esperar(esperando), esperando);
+  regra(() => esperar(integrada()));
+  regra(() => esperar(comProgresso({}, "falhou")));
+  regra(() => aguardarAvalDoAuditor(ag, { demanda_id: "I-2" }, FABRIQUINHA, c));
+  assert.throws(() => aguardarAvalDoAuditor(ag, { demanda_id: D }, AUDITOR, c), ErroDeEscopo);
+
+  const reprovada = registrarProblemaNoEncerramento(esperando, problema(), AUDITOR, c);
+  assert.deepEqual([reprovada.demanda.estado, reprovada.problemas.at(-1)?.origem], ["revisar_demanda", "auditor"]);
 });
 
 test("CA-5: as reaberturas automáticas seguidas contam só as da Fabriquinha depois da última à mão", () => {

@@ -67,6 +67,7 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   commits: [],
   respostas_automaticas: [],
   reprocessamentos: [],
+  comentarios_do_pr: [],
   problemas: [],
   evidencias: [],
   encerramento: { passos: [], limpeza_pendente: [] },

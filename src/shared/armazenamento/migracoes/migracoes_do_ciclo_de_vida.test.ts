@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { cadastrarProjetoLoja } from "../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
 import { EstadoDemanda } from "../../../modulos/ciclo_de_vida/publico.ts";
-import { MIGRACOES_DO_CICLO_DE_VIDA } from "./migracoes_do_ciclo_de_vida.ts";
+import { MIGRACOES_DO_CICLO_DE_VIDA, VERSAO_DOS_COMENTARIOS_DO_PR } from "./migracoes_do_ciclo_de_vida.ts";
 
 const linhas = (banco: DatabaseSync, tabela: string): unknown[] =>
   banco
@@ -43,8 +43,27 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79, 84, 92],
+    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94],
   );
+  banco.close();
+});
+
+test("a 94 cria comentario_do_pr num banco com demandas, sem mudá-las", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DO_PR - 1);
+  cadastrarProjetoLoja(banco);
+  banco.exec(
+    `INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+       criada_por_sessao, enviada, branch, situacao)
+       VALUES ('I-1', 'loja', 't', 'problema', 'd', 'planejar', '2026-01-01T00:00:00.000Z', 'f', 's', 1, 'b', 'enviado')`,
+  );
+  const demandasAntes = linhas(banco, "demanda");
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DO_PR);
+
+  assert.deepEqual(linhas(banco, "comentario_do_pr"), []);
+  assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   banco.close();
 });
 

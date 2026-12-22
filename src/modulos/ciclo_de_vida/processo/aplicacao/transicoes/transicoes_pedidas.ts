@@ -38,6 +38,7 @@ import {
   registrarIntegracao,
   registrarTentativaEncerramento,
   solicitarIntegracao,
+  aguardarAvalDoAuditor,
 } from "../../nucleo/transicoes/transicoes_encerramento.ts";
 
 /** O ticket pelo qual a transição é pedida. */
@@ -187,6 +188,8 @@ export const registrarBaseAtualizadaDoEncerramento = pedidoDa(registrarBaseAtual
 export const registrarConflitoDoEncerramento = pedidoDa(registrarConflitoEncerramento);
 export const concluirResolucaoDoConflito = pedidoDa(concluirResolucaoConflito);
 export const solicitarIntegracaoFinal = pedidoDa(solicitarIntegracao);
+/** @testes o teste das rotas põe a demanda à espera do aval, como a condução do `check_final` vai fazer */
+export const registrarEsperaDoAvalDoAuditor = pedidoDa(aguardarAvalDoAuditor);
 export const registrarIntegracaoFinal = pedidoDa(registrarIntegracao);
 export const registrarFalhaDoEncerramento = pedidoDa(registrarFalhaEncerramento);
 export const concluirEncerramentoDaDemanda = pedidoDa(concluirEncerramento);

@@ -19,6 +19,7 @@ export {
 export { concluirSessaoAjustes } from "./aplicacao/ajustar_resultado/sessao_ajustes.ts";
 export { abortarDemanda, responderDialogoDemanda } from "./aplicacao/chat_do_auditor/acoes_do_auditor_no_chat.ts";
 export { marcadorDaConversa } from "./aplicacao/chat_do_auditor/marcas_da_conversa.ts";
+export { descricaoDosComentariosAbertos } from "./aplicacao/verificacoes/publico.ts";
 export {
   type EstadoDaSessao,
   estadoEDesdeDaSessao,

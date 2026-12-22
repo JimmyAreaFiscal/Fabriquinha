@@ -13,6 +13,7 @@ import {
   Demanda,
   ProblemaDaDemanda,
   TipoDemanda,
+  ComentarioDoPR,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { Effort } from "../../../../modulos/sessoes/publico.ts";
 import { Id, Instante } from "../../../../shared/nucleo/primitivos.ts";
@@ -257,6 +258,8 @@ export const PaginaDaDemanda = z.object({
       em: Instante,
     }),
   ),
+  /** Os comentários do PR final levados a um problema, com a resposta proposta a cada um. */
+  comentarios_do_pr: z.array(ComentarioDoPR.omit({ demanda_id: true, pr: true, problema: true })),
   evidencias: z.array(
     z.object({
       tipo: z.string(),
@@ -296,6 +299,21 @@ export const TicketReaberto = z.object({ ticket: TicketDemanda });
 export const RegistroDoProblema = z.object({
   descricao: z.string({ error: "descreva o problema" }).trim().min(1, "descreva o problema"),
 });
+
+/** O corpo de `POST .../comentarios/:thread/concordar`: a resposta que o Auditor viu ao concordar. */
+export const ConcordanciaComAResposta = z.object({ resposta: z.string() });
+
+const IndicacaoDoAuditor = z
+  .string({ error: "a indicação é obrigatória" })
+  .trim()
+  .min(1, "a indicação é obrigatória")
+  .max(2000, "a indicação passa de 2.000 caracteres");
+
+/** O corpo de `POST .../comentarios/:thread/reescrever`: o que o agente deve mudar no texto. */
+export const ReescritaDaResposta = z.object({ indicacao: IndicacaoDoAuditor });
+
+/** O corpo de `POST .../comentarios/:thread/reprovar`: a indicação que vira problema da demanda. */
+export const ReprovacaoDaResposta = z.object({ motivo: IndicacaoDoAuditor });
 
 /** A resposta de `POST /api/demandas/:id/problemas`. */
 export const ProblemaRegistrado = z.object({ problema: ProblemaDaDemanda });

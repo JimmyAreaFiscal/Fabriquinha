@@ -17,6 +17,7 @@ import {
   type ProblemaDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
+import { gravarComentarioDoPR } from "../../../../../modulos/ciclo_de_vida/processo/armazenamento/comentarios_do_pr.ts";
 import { PaginaDaDemanda } from "../../contrato/demanda.ts";
 import { consultarDemanda } from "./demanda.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../../banco_da_fabriquinha.ts";
@@ -348,6 +349,58 @@ test("CA-8: a página traz os reprocessamentos da demanda, com a persona e o mot
     pagina("I-2").reprocessamentos.map((r) => [r.resultado, r.motivo]),
     [["sucesso", undefined]],
   );
+});
+
+test("CA-1 e CA-2: a página traz os comentários do PR final da demanda com a resposta proposta", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, {
+    ...agregadoNoEstado("I-1", "revisar_demanda"),
+    problemas: [
+      {
+        demanda_id: "I-1",
+        numero: 1,
+        origem: "fabriquinha",
+        passo: "check_final",
+        descricao: "comentário aberto",
+        registrado_em: "2026-01-01T00:00:00.000Z",
+        ticket_id: 4,
+      },
+    ],
+    pull_requests: [
+      {
+        numero: 7,
+        url: "https://h/pr/7",
+        head: "abc",
+        estado: "aberto",
+        atualizado_em: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+  });
+  const comentario = {
+    thread: "t1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    arquivo: "src/app.py",
+    linha: 12,
+    url: "https://h/pr/7#t1",
+    resposta: "Não corrigido: o caso não existe",
+    desfecho: "nao_corrigido" as const,
+    estado: "proposta" as const,
+  };
+  gravarComentarioDoPR(banco, { demanda_id: "I-1", pr: 7, problema: 1, ...comentario });
+
+  const pagina = consultarDemanda(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    "I-1",
+    relogio,
+    semSessaoViva,
+  );
+
+  assert.deepEqual(pagina.comentarios_do_pr, [comentario]);
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
 
 test("CA-11: a página traz os problemas registrados no encerramento, com a origem, o passo, a descrição e a data", () => {
