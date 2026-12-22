@@ -105,6 +105,7 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
     memoria_maxima_mb: 1024,
     cpus: 1,
     capacidade_do_conjunto: null,
+    destinos_de_rede: [],
   });
   const montadas: GestaoDeAmbientes[] = [];
   const containersDoCenario = new Set<string>();

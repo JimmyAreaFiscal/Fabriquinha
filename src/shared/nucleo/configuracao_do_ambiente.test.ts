@@ -8,11 +8,9 @@ test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e lim
     memoria_maxima_mb: 2048,
     cpus: 2,
     capacidade_do_conjunto: null,
+    destinos_de_rede: ["api.anthropic.com:443"],
   });
-  assert.equal(
-    ConfiguracaoDoAmbiente.safeParse({ tipo: "container", memoria_maxima_mb: 512, cpus: 0.5 }).success,
-    true,
-  );
+  assert.equal(ConfiguracaoDoAmbiente.safeParse({ tipo: "container", memoria_maxima_mb: 512, cpus: 1 }).success, true);
   for (const errada of [
     { tipo: "vm" },
     { memoria_maxima_mb: 511 },
@@ -21,6 +19,33 @@ test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e lim
     { capacidade_do_conjunto: 1.5 },
   ])
     assert.equal(ConfiguracaoDoAmbiente.safeParse(errada).success, false, JSON.stringify(errada));
+});
+
+test("ConfiguracaoDoAmbiente: o número de CPUs é inteiro no container e pode ser decimal no host_local", () => {
+  const erro = ConfiguracaoDoAmbiente.safeParse({ tipo: "container", cpus: 1.5 }).error;
+  assert.deepEqual(
+    erro?.issues.map(({ path, message }) => [path, message]),
+    [[["cpus"], "no tipo container o número de CPUs é inteiro"]],
+  );
+  assert.equal(ConfiguracaoDoAmbiente.parse({ tipo: "host_local", cpus: 1.5 }).cpus, 1.5);
+});
+
+test("ConfiguracaoDoAmbiente: cada destino de rede é host:porta", () => {
+  const destinos = ["pypi.org:443", "localhost:1", "10.0.0.1:65535"];
+  assert.deepEqual(ConfiguracaoDoAmbiente.parse({ destinos_de_rede: destinos }).destinos_de_rede, destinos);
+  assert.deepEqual(ConfiguracaoDoAmbiente.parse({ destinos_de_rede: [] }).destinos_de_rede, []);
+  for (const errado of [
+    "pypi.org",
+    "pypi.org:",
+    ":443",
+    "pypi.org:0",
+    "pypi.org:65536",
+    "https://pypi.org:443",
+    "pypi.org:443 x",
+  ]) {
+    const erro = ConfiguracaoDoAmbiente.safeParse({ destinos_de_rede: [errado] }).error;
+    assert.equal(erro?.issues[0]?.message, `"${errado}" não é host:porta, como pypi.org:443`, errado);
+  }
 });
 
 test("ConfiguracaoDoAmbiente: recusa o campo que saiu, citando o nome dele", () => {

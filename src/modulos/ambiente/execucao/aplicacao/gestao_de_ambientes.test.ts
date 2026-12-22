@@ -67,7 +67,7 @@ const SERVICO = {
   instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
   dir_do_harness_do_auditor: dirDoPiDoAuditorDoTeste,
 };
-const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 1.5 };
+const LIMITES = { tipo: "container", memoria_maxima_mb: 768, cpus: 3 };
 
 /** O container alocado que a gestão devolve, com o id do docker. */
 function comoContainer(ambiente: unknown): AmbienteContainer {
@@ -143,7 +143,7 @@ test("alocar sem ambiente cria o container com os limites da configuração e gr
   const [container] = docker.containers();
   assert.equal(container?.id, ambiente.container_id);
   assert.equal(container.memoria, 768 * 1048576);
-  assert.equal(container.cpus, 1.5);
+  assert.equal(container.cpus, 3);
   assert.equal(container.rotulos["fabriquinha.ambiente"], ambiente.id);
 });
 

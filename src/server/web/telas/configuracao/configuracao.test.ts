@@ -414,6 +414,7 @@ const AMBIENTE: EstadoDoAmbiente = {
     memoria_maxima_mb: 1024,
     cpus: 1.5,
     capacidade_do_conjunto: 4,
+    destinos_de_rede: ["api.anthropic.com:443", "pypi.org:443"],
   },
   conjunto: [
     {
@@ -460,6 +461,10 @@ test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória 
   assert.match(html, /<option value="host_local">Host local<\/option><option value="container" selected>Container</);
   assert.match(html, /name="memoria_maxima_mb" value="1024" min="512" step="1"> MB/);
   assert.match(html, /name="cpus" value="1.5" min="0.1" step="any"> CPUs/);
+  assert.match(
+    html,
+    /<label for="campo-destinos_de_rede">Destinos de rede<\/label><textarea id="campo-destinos_de_rede" name="destinos_de_rede" rows="3" placeholder="pypi.org:443">api.anthropic.com:443\npypi.org:443<\/textarea>/,
+  );
   assert.doesNotMatch(
     html,
     /name="conjunto"|minimo_do_conjunto|ociosidade_para_eliminar_min|Manter ao menos|Eliminar container livre|Fixo|Variável/,
@@ -509,6 +514,23 @@ test("ambiente: conjunto vazio e o erro de um limite ao lado do campo", () => {
     /aria-invalid="true" aria-describedby="campo-memoria_maxima_mb-erro"> MB<\/span><span class="msg-erro"/,
   );
   assert.match(html, /<select id="campo-tipo" name="tipo" aria-invalid="true" aria-describedby="campo-tipo-erro">/);
+});
+
+test("ambiente: o erro de uma linha dos destinos de rede e o das CPUs saem ao lado do campo", () => {
+  const html = ambiente(
+    AMBIENTE,
+    errosDoZod(
+      "✖ não é host:porta\n  → at destinos_de_rede[1]\n✖ no tipo container o número de CPUs é inteiro\n  → at cpus",
+    ),
+  );
+  assert.match(
+    html,
+    /aria-invalid="true" aria-describedby="campo-destinos_de_rede-erro">[^<]*<\/textarea><span class="msg-erro" id="campo-destinos_de_rede-erro">não é host:porta<\/span>/,
+  );
+  assert.match(
+    html,
+    /<span class="msg-erro" id="campo-cpus-erro">no tipo container o número de CPUs é inteiro<\/span>/,
+  );
 });
 
 test("confirmação de eliminar: o id escapado e o botão que confirma", () => {

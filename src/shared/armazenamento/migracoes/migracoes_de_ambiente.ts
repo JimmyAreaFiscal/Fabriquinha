@@ -80,6 +80,18 @@ CREATE TABLE vez_do_e2e (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_DESTINOS_DE_REDE = 95;
+
+/**
+ * A migração dos destinos de rede: a Configuração do Ambiente ganha a lista `host:porta`, e as CPUs decimais gravadas no
+ * tipo container, que a configuração passou a recusar, sobem para o inteiro seguinte para o serviço continuar subindo.
+ */
+const MIGRACAO_DOS_DESTINOS_DE_REDE = `
+ALTER TABLE configuracao_ambiente ADD COLUMN destinos_de_rede TEXT NOT NULL DEFAULT '["api.anthropic.com:443"]';
+UPDATE configuracao_ambiente SET cpus = CAST(cpus AS INTEGER) + (cpus > CAST(cpus AS INTEGER)) WHERE tipo = 'container';
+`;
+
 /** As migrações de Ambiente, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_AMBIENTE = {
   dominio: "ambiente",
@@ -89,5 +101,6 @@ export const MIGRACOES_DE_AMBIENTE = {
     { versao: VERSAO_DA_INSTALACAO_DO_HARNESS, migracao: MIGRACAO_DA_INSTALACAO_DO_HARNESS },
     { versao: VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE, migracao: MIGRACAO_DA_REMOCAO_DO_ESTADO_LIVRE },
     { versao: VERSAO_DA_VEZ_DO_E2E, migracao: MIGRACAO_DA_VEZ_DO_E2E },
+    { versao: VERSAO_DOS_DESTINOS_DE_REDE, migracao: MIGRACAO_DOS_DESTINOS_DE_REDE },
   ],
 };

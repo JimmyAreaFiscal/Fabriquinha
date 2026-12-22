@@ -23,6 +23,7 @@ const AMBIENTE_PADRAO: ConfiguracaoDoAmbiente = {
   memoria_maxima_mb: 2048,
   cpus: 2,
   capacidade_do_conjunto: null,
+  destinos_de_rede: ["api.anthropic.com:443"],
 };
 const versaoDo = (banco: DatabaseSync) => banco.prepare("PRAGMA user_version").get()?.user_version;
 
@@ -33,8 +34,9 @@ test("configuração do Ambiente: host_local por padrão, gravada à parte da Co
   const nova: ConfiguracaoDoAmbiente = {
     tipo: "container",
     memoria_maxima_mb: 512,
-    cpus: 0.5,
+    cpus: 1,
     capacidade_do_conjunto: 4,
+    destinos_de_rede: ["api.anthropic.com:443", "pypi.org:443"],
   };
   salvarConfiguracaoDoAmbiente(banco, nova);
   assert.deepEqual(configuracaoDoAmbiente(banco), nova);

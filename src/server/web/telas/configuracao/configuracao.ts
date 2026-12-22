@@ -264,7 +264,7 @@ export function ambiente({ configuracao, conjunto }: EstadoDoAmbiente, erros: Er
     linhas.length > 0
       ? `<div class="rola"><table class="tabela"><thead><tr><th>Id</th><th>Container</th><th>Imagem</th><th>Estado</th><th>Alocado para</th><th>Desde</th><th class="num">CPU</th><th class="num">Memória</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div>`
       : '<p class="muted">Nenhum container no conjunto.</p>';
-  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o docker nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DO_CONTAINER)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de containers <span class="nota">· só os que a Fabriquinha criou; o Eliminar vale para o sujo</span></h3>${tabela}</div>`;
+  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o docker nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DO_CONTAINER)}</div><div class="destinos-de-rede">${campoDosDestinosDeRede(erros, configuracao.destinos_de_rede)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de containers <span class="nota">· só os que a Fabriquinha criou; o Eliminar vale para o sujo</span></h3>${tabela}</div>`;
 }
 
 /** A confirmação de eliminar um container do conjunto. */
@@ -301,16 +301,48 @@ function texto(
 
 const remover = '<button type="button" class="x" data-remover title="Remover" aria-label="Remover">×</button>';
 
-/** Os caminhos dos arquivos de dependências, um por linha; o erro do campo e o de cada linha (`arquivos_de_dependencias[0]`) saem juntos. */
-function htmlDoCampoDosArquivosDeDependencias(erros: Erros, caminhos: readonly string[] = []): string {
-  const campo = "arquivos_de_dependencias";
+/** Uma lista digitada um item por linha; o erro do campo e o de cada linha (`campo[0]`) saem juntos. */
+function campoDeUmPorLinha(
+  erros: Erros,
+  {
+    campo,
+    rotulo,
+    linhas,
+    altura,
+    exemplo,
+    ajuda,
+  }: { campo: string; rotulo: string; linhas: readonly string[]; altura: number; exemplo: string; ajuda: string },
+): string {
   const errosDoCampoEDasLinhas = new Map(
     [...erros].map(
       ([campoComErro, mensagens]) => [campoComErro.startsWith(`${campo}[`) ? campo : campoComErro, mensagens] as const,
     ),
   );
   const marcacaoDoErro = marca(errosDoCampoEDasLinhas, campo);
-  return `<div class="campo largo${marcacaoDoErro.classe}"><label for="${idDe(campo)}">Arquivos de dependências</label><textarea id="${idDe(campo)}" name="${campo}" rows="2" placeholder="requirements.txt"${marcacaoDoErro.aria}>${escapar(caminhos.join("\n"))}</textarea>${marcacaoDoErro.msg}<span class="ajuda">um caminho por linha, relativo ao repositório (<code>requirements.txt</code>, <code>package.json</code>); sem arquivo, o projeto roda no host</span></div>`;
+  return `<div class="campo largo${marcacaoDoErro.classe}"><label for="${idDe(campo)}">${rotulo}</label><textarea id="${idDe(campo)}" name="${campo}" rows="${String(altura)}" placeholder="${exemplo}"${marcacaoDoErro.aria}>${escapar(linhas.join("\n"))}</textarea>${marcacaoDoErro.msg}<span class="ajuda">${ajuda}</span></div>`;
+}
+
+function campoDosArquivosDeDependencias(erros: Erros, caminhos: readonly string[] = []): string {
+  return campoDeUmPorLinha(erros, {
+    campo: "arquivos_de_dependencias",
+    rotulo: "Arquivos de dependências",
+    linhas: caminhos,
+    altura: 2,
+    exemplo: "requirements.txt",
+    ajuda:
+      "um caminho por linha, relativo ao repositório (<code>requirements.txt</code>, <code>package.json</code>); sem arquivo, o projeto roda no host",
+  });
+}
+
+function campoDosDestinosDeRede(erros: Erros, destinos: readonly string[]): string {
+  return campoDeUmPorLinha(erros, {
+    campo: "destinos_de_rede",
+    rotulo: "Destinos de rede",
+    linhas: destinos,
+    altura: 3,
+    exemplo: "pypi.org:443",
+    ajuda: "um <code>host:porta</code> por linha: os destinos que o container pode alcançar",
+  });
 }
 
 /** O exemplo de cada lista de comandos e o botão que a aumenta, com o nome dela: as duas ficam lado a lado no formulário. */
@@ -419,7 +451,7 @@ export function formularioDeProjeto(
     : `<p class="link-sdlc"><a class="link" href="/projects/${encodeURIComponent(p.nome)}/sdlc">Configuração SDLC do projeto</a></p>`;
   return `<h2>${titulo}</h2>${sdlc}<form class="form" data-projeto novalidate>
 <div class="grupo"><h3>Repositório</h3><div class="grade">${nome}${texto(erros, "branch_base", "Branch base", p.branch_base, { mono: true })}${texto(erros, "raiz_git", "Caminho do repositório", p.raiz_git, { classe: " largo", mono: true, extra: ' placeholder="/home/…/meu-projeto"', botaoAoLado: BOTAO_ESCOLHER_PASTA, ajuda: "caminho absoluto; o repositório precisa ter o remoto <code>origin</code>" })}<div class="campo"><label for="campo-hospedagem">Hospedagem</label><input id="campo-hospedagem" value="${hospedagem}" readonly></div>${seletorDoAmbiente(erros, "harness", "Harness", HARNESSES, p.harness)}</div></div>
-<div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${htmlDoCampoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
+<div class="grupo"><h3>Ambiente</h3>${avisoDoHost}<div class="grade">${campoDosArquivosDeDependencias(erros, p.arquivos_de_dependencias)}</div></div>
 <div class="grupo"><h3>Instalação</h3><div class="grade">${lista(erros, "instalacao", "Instalação das dependências", "opcional; roda uma vez por conjunto de dependências", p.instalacao)}</div></div>
 <div class="grupo"><h3>Preparação</h3><div class="grade">${lista(erros, "preparacao", "Preparação da worktree", "opcional; roda ao criar a worktree", p.preparacao)}</div></div>
 ${alocacaoDePersonas(erros, p, { personas, modelos })}
