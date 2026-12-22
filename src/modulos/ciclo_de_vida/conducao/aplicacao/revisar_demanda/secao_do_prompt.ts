@@ -32,23 +32,19 @@ function instrucoesDoModo(modo: ModoDaRevisao, ticketAnterior: string, commitRev
   if (modo.tipo === "completo") {
     return "Faça a revisão completa do modo da etapa e, além dela, confira cada defeito da revisão anterior, se houve.";
   }
-  const estresse = modo.rodarEstresseDeNovo
-    ? "O diff toca caminhos que disparam o estresse no modo da etapa: rode o estresse e submeta a evidência `testes_estresse` com o resultado."
-    : `O diff não toca os caminhos que disparam o estresse no modo da etapa: não rode o estresse. Reaproveite a evidência \`testes_estresse\` de ${ticketAnterior}: submeta \`testes_estresse\` com os cenários dela e uma justificativa que cite o ticket ${ticketAnterior} e o commit ${entreCrases(commitRevisadoAnterior)}, em que ela valeu.`;
   return [
     "Revisão incremental. Faça só isto:",
     "1. Confira cada defeito da revisão anterior, um a um, contra o caso concreto.",
     "2. Revise a fundo o diff do commit revisado anterior ao desta revisão, incluindo quem chama o que mudou.",
     `3. Prove de novo só os critérios que o diff afeta. Para os outros, reaproveite a prova da revisão anterior, citando em \`comoVerificado\` o ticket ${ticketAnterior} e o commit ${entreCrases(commitRevisadoAnterior)}.`,
     "4. Analise a segurança só desse diff.",
-    `5. ${estresse}`,
   ].join("\n");
 }
 
 /**
  * Revisar demanda: o modo da revisão integral que a Fabriquinha decidiu antes do pi (completo ou incremental, com o
  * motivo), o commit revisado, os defeitos da reprovação anterior com o caso concreto, o diff desde o commit que ela
- * revisou, as evidências que ela aceitou e a ordem de rodar ou reaproveitar o estresse. O modo sai do
+ * revisou e as evidências que ela aceitou. O modo sai do
  * `arquivos_alterados` dos tickets `revisar_demanda`: a união deles é o conjunto de arquivos da demanda.
  */
 function secaoDasRevisoesIntegraisAnteriores({ ag, ticket, anexos }: ContextoDoPrompt): string {

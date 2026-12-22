@@ -13,5 +13,5 @@ description: Use ao implementar um ticket: o método para implementar e validar 
    Antes de entregar, rode as fitness functions do projeto que rodam sem a suíte de testes (na Fabriquinha, `npm run fitness`) e corrija o que falhar.
    A Fabriquinha roda tudo depois de você. Se ela reprovar, corrija e rode de novo só o que falhou.
    Docker, containers e deploy de teste estão liberados para isso; não peça permissão.
-   Não rode o estresse do projeto nem exercite carga: o estresse está desativado por enquanto (na Fabriquinha, não rode `npm run estresse`).
+   Não rode o estresse do projeto nem exercite carga: o estresse está desativado (na Fabriquinha, não rode `npm run estresse`).
    Se a falha vier de outro ticket ou do ambiente (contêiner órfão, porta ocupada, fixture que não limpa o que criou), corrija a causa mesmo fora dos arquivos previstos do ticket, só o necessário para passar, e diga na resposta o que corrigiu e por quê.

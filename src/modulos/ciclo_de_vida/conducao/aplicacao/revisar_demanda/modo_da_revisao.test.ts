@@ -28,7 +28,7 @@ test("CA-2: correção de no máximo metade dos arquivos da demanda, sem achado 
     arquivosDaDemanda: ARQUIVOS_DA_DEMANDA,
     arquivosDaCorrecao: ["src/a.ts", "src/b.ts"],
   });
-  assert.deepEqual(modo, { tipo: "incremental", rodarEstresseDeNovo: false });
+  assert.deepEqual(modo, { tipo: "incremental" });
 });
 
 test("CA-3: correção que toca mais da metade dos arquivos da demanda deixa a revisão completa", () => {
@@ -63,28 +63,6 @@ for (const severidade of ["alta", "critica"]) {
       arquivosDaCorrecao: ["src/a.ts"],
     });
     assert.deepEqual(modo, { tipo: "completo", motivo: "achado de segurança alto ou crítico na revisão anterior" });
-  });
-}
-
-for (const [arquivo, rodaDeNovo] of [
-  ["estresse/grupos/etapas.ts", true],
-  ["src/server/system/montagem.ts", true],
-  ["src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts", true],
-  ["src/modulos/repositorio/worktree/infra/worktree-demanda.ts", true],
-  ["src/modulos/ciclo_de_vida/despacho/aplicacao/agendador.ts", true],
-  ["src/modulos/ciclo_de_vida/conducao/aplicacao/execucao/execucao_demanda.ts", true],
-  ["src/modulos/ciclo_de_vida/conducao/aplicacao/chat_do_auditor/acoes.ts", true],
-  ["src/modulos/sessoes/execucao/aplicacao/motor_das_sessoes.ts", true],
-  ["src/modulos/ciclo_de_vida/conducao/aplicacao/revisar_demanda/secao_do_prompt.ts", false],
-  ["README.md", false],
-] as const) {
-  test(`CA-8: correção que toca ${arquivo} ${rodaDeNovo ? "manda" : "não manda"} rodar o estresse de novo`, () => {
-    const modo = decidirModoDaRevisao({
-      revisaoAnterior: SEM_ACHADO_GRAVE,
-      arquivosDaDemanda: [...ARQUIVOS_DA_DEMANDA, arquivo],
-      arquivosDaCorrecao: [arquivo],
-    });
-    assert.deepEqual(modo, { tipo: "incremental", rodarEstresseDeNovo: rodaDeNovo });
   });
 }
 

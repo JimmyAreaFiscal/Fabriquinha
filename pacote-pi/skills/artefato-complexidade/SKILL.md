@@ -20,7 +20,7 @@ Os `dados` guardam o total de cada fluxo em Big-O, que a Fabriquinha confere; o 
 4. Some as etapas no total do fluxo, mantendo só os termos dominantes.
 5. Fluxo `alterado`: calcule também o total de antes, sobre o código atual; fluxo `novo` tem só o de depois.
 6. Declare cada símbolo usado: uma letra minúscula ou nome curto, com o que ele conta.
-7. Escreva o HTML e salve em `$FABRIQUINHA_SAIDA`; escreva os `dados` com os mesmos totais, e confira o formato com o schema do tipo antes de submeter.
+7. Escreva o HTML e salve na pasta onde você roda o `fabriquinha`, que é a única origem aceita para os anexos; escreva os `dados` com os mesmos totais, e confira o formato com o schema do tipo antes de submeter.
 
 ## Estrutura
 

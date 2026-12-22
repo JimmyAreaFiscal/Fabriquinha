@@ -26,8 +26,9 @@ Reprove quando há defeito de critério ou de qualidade.
 8. Depois das evidências aceitas, registre a decisão como último passo.
 
 ## Como decidir
-- Aprovar: `fabriquinha revisao decidir {ticket} aprovar`.
-- Reprovar: `fabriquinha revisao decidir {ticket} reprovar --motivo <texto> --defeitos <json|-> --correcoes <json|->`.
+- Aprovar: `fabriquinha revisao decidir <ticket> aprovar`.
+- Reprovar: `fabriquinha revisao decidir <ticket> reprovar --motivo <texto> --defeitos <json|-> --correcoes <json|->`.
+- Quando a seção "Revisões anteriores da rodada" lista defeitos a conferir, aprovar e reprovar levam também `--conferencia <json|->`, com cada um deles; sem isso a Fabriquinha recusa a decisão.
 - `--defeitos` é a lista de defeitos, cada um com `id` (`D-1`, `D-2`…), `descricao`, `caso_concreto` e, quando descumpre um critério, `criterio` (`CA-n`).
   Defeito de qualidade vai sem `criterio`.
 - `--correcoes` leva uma correção por ticket corretivo, cada uma pedindo mudança em arquivos da worktree, como `[{"titulo": "...", "descricao": "...", "arquivos_previstos": ["src/a.ts"]}]`.
@@ -63,5 +64,5 @@ Na dúvida entre defeito e observação, é observação.
 ## Fora da revisão
 - O quality gate do Sonar, o PR, o deploy e a cópia do banco não são motivo de pergunta nem de reprovação.
 - A verificação que a Fabriquinha já rodou neste commit não se roda de novo.
-- Se o ambiente impede uma verificação, pergunte ao Auditor com `perguntar` em vez de reprovar.
+- Se o ambiente impede comprovar um critério, ele é "não atendido" e reprova: o defeito diz o que impediu, e a correção pede a mudança na worktree que torna o critério comprovável (dado de teste ou simulação do serviço, por exemplo).
 - Para esperar um processo, espere num único comando, até a condição ou um tempo limite; nunca com `sleep` fixo.
