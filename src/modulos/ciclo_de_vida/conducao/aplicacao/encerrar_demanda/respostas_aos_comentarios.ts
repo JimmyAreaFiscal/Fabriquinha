@@ -97,7 +97,9 @@ async function proporResposta(
     `Parecer da revisão:\n${parecer}`,
     ...(shas.length === 0
       ? []
-      : [`Commits feitos depois do comentário:\n${await mudancasDosCommits(projeto, shas, comentario.arquivo)}`]),
+      : [
+          `Commits feitos depois do comentário:\n${await mudancasDosCommits(projeto, shas.toReversed(), comentario.arquivo)}`,
+        ]),
     ...(indicacao === undefined
       ? []
       : [

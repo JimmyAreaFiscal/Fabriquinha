@@ -155,7 +155,7 @@ function cenario({ motivoDaRevisao, falaDaRevisao, saida }: Opcoes = {}) {
     estado: "aberto",
   };
   const projeto = { nome: "loja", raiz_git: c.repo, branch_base: "develop", hospedagem: "github" } as never;
-  return { banco, deps, ag, projeto, comentario, sha, corrigidoEm, prompts, execucoesCobradas, postadas };
+  return { repo: c.repo, banco, deps, ag, projeto, comentario, sha, corrigidoEm, prompts, execucoesCobradas, postadas };
 }
 
 test("CA-1: o comentário corrigido recebe a resposta com o commit, sem o commit que não é da demanda", async () => {
@@ -230,6 +230,23 @@ test("D-1: a correção feita em outro arquivo conta, e o começo que o modelo j
 
   assert.equal(proposto?.resposta, jaComPrefixo);
   assert.equal(proposto.desfecho, "corrigido");
+});
+
+test("D-1: a correção mais nova chega ao modelo mesmo quando a antiga sozinha estoura o corte", async () => {
+  const c = cenario();
+  const primeiraCorrecao = Array.from({ length: 300 }, (_, i) => `linha da primeira correção ${String(i)}\n`).join("");
+  const antiga = commitarArquivo(c.repo, "app.py", primeiraCorrecao);
+  const nova = commitarArquivo(c.repo, "app.py", `${primeiraCorrecao}lista vazia tratada\n`);
+  c.deps.repositorio.commitsDaDemanda = () =>
+    [antiga, nova].map((sha) => ({ sha, ticket_id: 5, em, persona_id: null }));
+  c.deps.sessoes.consultar = ({ prompt }) => {
+    c.prompts.push(prompt);
+    return Promise.resolve(`CORRIGIDO ${nova.slice(0, 7)}\ntratei a lista vazia`);
+  };
+
+  await proporRespostas(c.deps, c.ag, c.projeto, [c.comentario]);
+
+  assert.match(c.prompts[0] ?? "", /\+lista vazia tratada/);
 });
 
 test("D-1: a reescrita pedida pelo Auditor troca o desfecho", async () => {
