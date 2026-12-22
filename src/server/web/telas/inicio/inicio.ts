@@ -191,14 +191,14 @@ function linhaDoProblemaPosEncerramento(problema: ProblemaPosEncerramentoDoInici
     <span class="rodando-ponto problema-ponto" aria-hidden="true"></span>
     <span class="id">${escapar(problema.demanda)}</span>
     <span class="problema-texto">
-      <span class="rodando-titulo">${escapar(problema.titulo)}</span>${
+      <span class="problema-titulo">${escapar(problema.titulo)}</span>${
         detalhe === undefined
           ? ""
           : `
       <span class="problema-detalhe muted">${escapar(detalhe)}</span>`
       }
     </span>
-    <span class="rodando-etapa problema-situacao">${situacao}</span>
+    <span class="problema-situacao">${situacao}</span>
   </a>`;
 }
 

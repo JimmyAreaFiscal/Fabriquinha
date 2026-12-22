@@ -111,7 +111,7 @@ function previsaoDoInicio(
 
 /**
  * As demandas que voltaram depois do encerramento: a que tem o `encerrar_demanda` falho está travada, com o motivo da
- * última tentativa; a que tem problema registrado e já saiu do encerramento está reaberta, com o passo do último problema.
+ * última tentativa; qualquer outra em andamento com problema registrado está reaberta, com o passo do último problema.
  */
 function problemasPosEncerramentoDoInicio(
   banco: DatabaseSync,
@@ -129,9 +129,7 @@ function problemasPosEncerramentoDoInicio(
       return [{ ...identificacao, situacao: "travada_no_encerramento", ...(motivo && { motivo }) }];
     }
     const problema = ultimoProblemaDa.get(demanda.id);
-    return problema && demanda.estado !== etapaDoEncerramento
-      ? [{ ...identificacao, situacao: "reaberta", passo: problema.passo }]
-      : [];
+    return problema ? [{ ...identificacao, situacao: "reaberta", passo: problema.passo }] : [];
   });
 }
 

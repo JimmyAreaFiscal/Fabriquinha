@@ -433,6 +433,8 @@ const ticketDoProblema = (demanda_id: string, ticket_id: number, etapa: string, 
 const motivoLongoDoEncerramento =
   "o PR final não abriu porque a plataforma recusou a publicação da branch da rodada depois de três tentativas seguidas com erro de permissão no repositório remoto do projeto";
 
+const tituloLongoDaTravada = "Publicar a branch da rodada no repositório remoto antes de abrir o PR final da demanda";
+
 function semearDemandasQueVoltaramDoEncerramento(raiz: string, motivoDaTravada = "o PR final não abriu"): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   gravarAgregadoPronto(
@@ -452,22 +454,20 @@ function semearDemandasQueVoltaramDoEncerramento(raiz: string, motivoDaTravada =
       ],
     }),
   );
-  gravarAgregadoPronto(
-    banco,
-    montarAgregadoDemanda("I-251", "encerrar_demanda", {
-      tickets: [ticketDoProblema("I-251", 1, "encerrar_demanda", "falhou")],
-      tentativas: [
-        {
-          ticket: Endereco.doTicket("I-251", 1),
-          numero: 1,
-          inicio: instanteDoProblema,
-          fim: instanteDoProblema,
-          processo_id: "x1",
-          resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: motivoDaTravada },
-        },
-      ],
-    }),
-  );
+  const travada = montarAgregadoDemanda("I-251", "encerrar_demanda", {
+    tickets: [ticketDoProblema("I-251", 1, "encerrar_demanda", "falhou")],
+    tentativas: [
+      {
+        ticket: Endereco.doTicket("I-251", 1),
+        numero: 1,
+        inicio: instanteDoProblema,
+        fim: instanteDoProblema,
+        processo_id: "x1",
+        resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: motivoDaTravada },
+      },
+    ],
+  });
+  gravarAgregadoPronto(banco, { ...travada, demanda: { ...travada.demanda, titulo: tituloLongoDaTravada } });
   banco.close();
 }
 
@@ -514,11 +514,35 @@ for (const largura of [1440, 375]) {
       linhasForaDoBloco: [...secao.querySelectorAll(".problema-linha")]
         .filter((linha) => linha.getBoundingClientRect().right > secao.getBoundingClientRect().right)
         .map((linha) => linha.textContent),
+      titulosCortados: [...secao.querySelectorAll(".problema-titulo")]
+        .filter((e) => getComputedStyle(e).textOverflow === "ellipsis" || getComputedStyle(e).whiteSpace === "nowrap")
+        .map((e) => e.textContent),
+      sobraDoTextoNaLinha: [...secao.querySelectorAll(".problema-linha")].map((linha) =>
+        Math.round(
+          linha.getBoundingClientRect().width -
+            (linha.querySelector(".problema-texto")?.getBoundingClientRect().width ?? 0),
+        ),
+      ),
+      situacoesSemCorDePerigo: [...secao.querySelectorAll(".problema-linha")]
+        .filter((linha) => {
+          const situacao = linha.querySelector(".problema-situacao");
+          const pontoDePerigo = linha.querySelector(".problema-ponto");
+          return (
+            !situacao ||
+            !pontoDePerigo ||
+            getComputedStyle(situacao).color !== getComputedStyle(pontoDePerigo).backgroundColor
+          );
+        })
+        .map((linha) => linha.textContent),
     }));
     expect(medidas.blocoEstoura, "o bloco estoura a largura").toBe(false);
     expect(medidas.paginaRola, "a página rola na horizontal").toBe(false);
     expect(medidas.detalhesCortados, "passo ou motivo cortado").toEqual([]);
     expect(medidas.linhasForaDoBloco, "linha fora do bloco").toEqual([]);
+    expect(medidas.titulosCortados, "título cortado").toEqual([]);
+    expect(medidas.situacoesSemCorDePerigo, "situação sem a cor de perigo").toEqual([]);
+    await expect(bloco.locator(".problema-titulo")).toHaveText(["demanda I-250", tituloLongoDaTravada]);
+    if (largura === 375) expect(medidas.sobraDoTextoNaLinha, "o texto não ocupa a largura da linha").toEqual([0, 0]);
   });
 }
 

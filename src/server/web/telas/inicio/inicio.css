@@ -78,43 +78,6 @@
   grid-area: seta;
   color: var(--mudo);
 }
-.inicio-problemas .secao-titulo .muted {
-  font-size: var(--fs-ui);
-}
-.rodando-linha .problema-ponto {
-  background: var(--perigo);
-  box-shadow: none;
-}
-.problema-linha {
-  display: grid;
-  grid-template-columns: 6px 64px minmax(0, 1fr) auto;
-  grid-template-areas: "ponto id texto situacao";
-  align-items: start;
-}
-.problema-linha .rodando-ponto {
-  grid-area: ponto;
-  margin-top: 0.6em;
-}
-.problema-linha .id {
-  grid-area: id;
-}
-.problema-texto {
-  grid-area: texto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.problema-detalhe {
-  font-size: var(--fs-ui);
-  overflow-wrap: break-word;
-}
-.problema-situacao {
-  grid-area: situacao;
-  color: var(--perigo);
-  font-weight: var(--w-medio);
-  white-space: nowrap;
-}
 .inicio-agentes .secao-titulo .muted {
   font-size: var(--fs-ui);
 }
@@ -166,6 +129,44 @@
   flex: none;
   font-size: var(--fs-sm);
   color: var(--mudo);
+}
+.inicio-problemas .secao-titulo .muted {
+  font-size: var(--fs-ui);
+}
+.rodando-linha .problema-ponto {
+  background: var(--perigo);
+  box-shadow: none;
+}
+.problema-linha {
+  display: grid;
+  grid-template-columns: 6px 64px minmax(0, 1fr) auto;
+  grid-template-areas: "ponto id texto situacao";
+  align-items: start;
+}
+.problema-linha .rodando-ponto {
+  grid-area: ponto;
+  margin-top: 0.6em;
+}
+.problema-linha .id {
+  grid-area: id;
+}
+.problema-texto {
+  grid-area: texto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.problema-detalhe {
+  font-size: var(--fs-ui);
+}
+.problema-situacao {
+  grid-area: situacao;
+  font-size: var(--fs-sm);
+  color: var(--perigo);
+  font-weight: var(--w-medio);
+  white-space: nowrap;
 }
 .inicio-board summary {
   display: flex;

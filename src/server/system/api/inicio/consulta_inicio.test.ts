@@ -398,6 +398,7 @@ test("problemasPosEncerramento: a reaberta com o último passo e a travada com o
   assert.deepEqual(dados.problemasPosEncerramento, [
     { ...identificacao("I-320"), situacao: "reaberta", passo: "manual" },
     { ...identificacao("I-321"), situacao: "travada_no_encerramento", motivo: "check final falhou" },
+    { ...identificacao("I-322"), situacao: "reaberta", passo: "integracao" },
   ]);
   assert.deepEqual(DadosDoInicio.parse(dados), dados);
 });
