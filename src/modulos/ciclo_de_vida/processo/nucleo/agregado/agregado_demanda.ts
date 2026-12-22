@@ -283,6 +283,7 @@ export const ResumoDaDemanda = z.object(AgregadoDemanda.shape).pick({
   demanda: true,
   tickets: true,
   decisoes: true,
+  problemas: true,
   rodadas: true,
   dependencias_rodada: true,
   dependencias_ticket: true,

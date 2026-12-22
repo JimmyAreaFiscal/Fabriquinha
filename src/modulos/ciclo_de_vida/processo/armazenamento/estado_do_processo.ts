@@ -286,7 +286,10 @@ export const decisoesEmLote = (
       em: linha.em as string,
     }));
 
-/** As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado. */
+/**
+ * As demandas de `demandaIds` com uma Decisão aprovada do `gate`, lidas em lote sem carregar o agregado; a aprovação
+ * anterior ao último problema registrado da demanda não conta.
+ */
 export const demandasComDecisaoAprovadaDoGate = (
   banco: DatabaseSync,
   gate: NomeGate,
@@ -296,7 +299,9 @@ export const demandasComDecisaoAprovadaDoGate = (
     instrucaoPreparada(
       banco,
       `SELECT DISTINCT demanda_id FROM decisao_ticket
-         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))`,
+         WHERE gate = $gate AND resultado = 'aprovado' AND demanda_id IN (SELECT value FROM json_each($demandas))
+           AND ticket_id >= COALESCE(
+             (SELECT MAX(p.ticket_id) FROM problema_demanda p WHERE p.demanda_id = decisao_ticket.demanda_id), 0)`,
     )
       .all({ gate, demandas: JSON.stringify(demandaIds) })
       .map((linha) => linha.demanda_id as string),

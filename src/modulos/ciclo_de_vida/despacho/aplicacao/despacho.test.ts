@@ -389,6 +389,29 @@ test("CA-1 e CA-3: a revisão integral aprovada da única predecessora não conc
   await Promise.all(fins);
 });
 
+test("CA-8: a revisão integral aprovada antes do problema registrado não libera a dependente; a nova aprovação libera", async () => {
+  const { banco } = await cenario(3);
+  demanda(banco, 1, {
+    estado: "revisar_demanda",
+    rodadas: ["concluida"],
+    tickets: [
+      { etapa: "revisar_demanda", estado: "concluido" },
+      { etapa: "revisar_demanda", estado: "em_execucao" },
+    ],
+  });
+  aprovarARevisaoIntegral(banco, 1);
+  banco.exec(`INSERT INTO problema_demanda (demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id)
+    VALUES ('I-1', 1, 'auditor', 'manual', 'quebrou', '${em}', 2)`);
+  demanda(banco, 2, { estado: "planejar", tickets: [{ etapa: "planejar" }] });
+  dependeDe(banco, 2, 1);
+  const dependente = () =>
+    demandasParaDespacho(banco, liberacaoDasDemandas(banco)).find((d) => d.agregado.demanda.id === "I-2");
+  assert.deepEqual([dependente()?.predecessoras_pendentes, dependente()?.partida], [["I-1"], undefined]);
+  banco.exec(`INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, em)
+    VALUES ('I-1', 2, 1, 'gate_revisao_demanda', 'aprovado', 'auditor', '${em}')`);
+  assert.deepEqual([dependente()?.predecessoras_pendentes, dependente()?.partida], [[], "I-1"]);
+});
+
 test("CA-2: sem a revisão integral aprovada da predecessora, o planejar segue aberto com o motivo das predecessoras", async () => {
   const { banco, config } = await cenario(3);
   demanda(banco, 1, {

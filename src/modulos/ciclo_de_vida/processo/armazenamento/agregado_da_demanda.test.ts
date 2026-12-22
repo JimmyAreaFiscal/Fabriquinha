@@ -715,6 +715,7 @@ const resumoDoAgregado = (ag: AgregadoDemanda) => ({
   demanda: ag.demanda,
   tickets: ag.tickets,
   decisoes: ag.decisoes,
+  problemas: ag.problemas,
   rodadas: ag.rodadas,
   dependencias_rodada: ag.dependencias_rodada,
   dependencias_ticket: ag.dependencias_ticket,

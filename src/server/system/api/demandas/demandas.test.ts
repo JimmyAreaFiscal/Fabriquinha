@@ -225,6 +225,44 @@ test("CA-4: a I-207 aparece com o bloqueio da I-206 e o estado dela; integrada, 
   assert.deepEqual((await i207())?.bloqueios, []);
 });
 
+test("CA-8: a revisão integral aprovada antes do problema não libera a dependente; ela volta a liberar quando a demanda conclui", async () => {
+  const { pedir, banco } = await cenarioDemandas();
+  const reaberta = agregadoNoEstado("I-300", "revisar_demanda");
+  gravarAgregadoPronto(banco, {
+    ...reaberta,
+    tickets: [...reaberta.tickets, { ...reaberta.tickets[3], ticket_id: 6 }],
+    decisoes: [
+      {
+        demanda_id: "I-300",
+        ticket_id: 4,
+        decisao_id: 1,
+        gate: "gate_revisao_demanda",
+        resultado: "aprovado",
+        por: { tipo: "auditor" },
+        em: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    problemas: [
+      {
+        demanda_id: "I-300",
+        numero: 1,
+        origem: "auditor",
+        passo: "manual",
+        descricao: "quebrou",
+        registrado_em: "2026-01-02T00:00:00.000Z",
+        ticket_id: 6,
+      },
+    ],
+  } as typeof reaberta);
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-301", "planejar"));
+  banco.exec("INSERT INTO dependencia_demanda (demanda_id, depende_demanda_id) VALUES ('I-301', 'I-300')");
+  const bloqueios = async () =>
+    (await pedir("/api/demandas")).json<Board>().demandas.find((d) => d.id === "I-301")?.bloqueios;
+  assert.deepEqual(await bloqueios(), [{ demanda_id: "I-300", estado: "revisar_demanda" }]);
+  banco.exec("UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = 'I-300'");
+  assert.deepEqual(await bloqueios(), []);
+});
+
 test("CA-5: o trabalho global ativo traz o ticket em execução com a etapa e a rodada", async () => {
   const { pedir } = await cenarioDemandas();
   assert.deepEqual((await pedir("/api/demandas")).json<Board>().trabalho, [
