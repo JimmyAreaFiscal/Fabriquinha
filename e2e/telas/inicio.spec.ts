@@ -430,7 +430,10 @@ const ticketDoProblema = (demanda_id: string, ticket_id: number, etapa: string, 
   criado_por: { tipo: "fabriquinha" },
 });
 
-function semearDemandasQueVoltaramDoEncerramento(raiz: string): void {
+const motivoLongoDoEncerramento =
+  "o PR final não abriu porque a plataforma recusou a publicação da branch da rodada depois de três tentativas seguidas com erro de permissão no repositório remoto do projeto";
+
+function semearDemandasQueVoltaramDoEncerramento(raiz: string, motivoDaTravada = "o PR final não abriu"): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   gravarAgregadoPronto(
     banco,
@@ -460,7 +463,7 @@ function semearDemandasQueVoltaramDoEncerramento(raiz: string): void {
           inicio: instanteDoProblema,
           fim: instanteDoProblema,
           processo_id: "x1",
-          resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: "o PR final não abriu" },
+          resultado: { tipo: "interrompida", por: { tipo: "fabriquinha" }, motivo: motivoDaTravada },
         },
       ],
     }),
@@ -487,6 +490,37 @@ test("CA-6 e CA-7: o Início lista a demanda reaberta e a travada no encerrament
   await travada.click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/demandas/I-251`);
 });
+
+for (const largura of [1440, 375]) {
+  test(`CA-6 e CA-7: a ${String(largura)} px o passo e o motivo longo aparecem inteiros no bloco de problemas, sem corte nem estouro`, async ({
+    pagina,
+    fabriquinha,
+  }) => {
+    projeto(fabriquinha.raiz);
+    semearDemandasQueVoltaramDoEncerramento(fabriquinha.raiz, motivoLongoDoEncerramento);
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    await pagina.goto(`${fabriquinha.base}/home`);
+    const bloco = pagina.getByRole("region", { name: "Problemas pós-encerramento" });
+    await expect(bloco.locator(".problema-detalhe")).toHaveText([
+      "problema no passo check final",
+      motivoLongoDoEncerramento,
+    ]);
+    const medidas = await bloco.evaluate((secao) => ({
+      blocoEstoura: secao.scrollWidth > secao.clientWidth,
+      paginaRola: document.documentElement.scrollWidth > innerWidth,
+      detalhesCortados: [...secao.querySelectorAll(".problema-detalhe")]
+        .filter((e) => e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight)
+        .map((e) => e.textContent),
+      linhasForaDoBloco: [...secao.querySelectorAll(".problema-linha")]
+        .filter((linha) => linha.getBoundingClientRect().right > secao.getBoundingClientRect().right)
+        .map((linha) => linha.textContent),
+    }));
+    expect(medidas.blocoEstoura, "o bloco estoura a largura").toBe(false);
+    expect(medidas.paginaRola, "a página rola na horizontal").toBe(false);
+    expect(medidas.detalhesCortados, "passo ou motivo cortado").toEqual([]);
+    expect(medidas.linhasForaDoBloco, "linha fora do bloco").toEqual([]);
+  });
+}
 
 test("CA-8: sem demanda reaberta nem travada no encerramento, o Início não mostra o bloco de problemas", async ({
   pagina,

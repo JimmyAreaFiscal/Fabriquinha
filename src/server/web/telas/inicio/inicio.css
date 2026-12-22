@@ -85,7 +85,32 @@
   background: var(--perigo);
   box-shadow: none;
 }
+.problema-linha {
+  display: grid;
+  grid-template-columns: 6px 64px minmax(0, 1fr) auto;
+  grid-template-areas: "ponto id texto situacao";
+  align-items: start;
+}
+.problema-linha .rodando-ponto {
+  grid-area: ponto;
+  margin-top: 0.6em;
+}
+.problema-linha .id {
+  grid-area: id;
+}
+.problema-texto {
+  grid-area: texto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.problema-detalhe {
+  font-size: var(--fs-ui);
+  overflow-wrap: break-word;
+}
 .problema-situacao {
+  grid-area: situacao;
   color: var(--perigo);
   font-weight: var(--w-medio);
   white-space: nowrap;
@@ -177,6 +202,13 @@
   }
 }
 @container pagina (max-width: 600px) {
+  .problema-linha {
+    grid-template-columns: 6px 64px minmax(0, 1fr);
+    grid-template-areas:
+      "ponto id situacao"
+      "texto texto texto";
+    row-gap: var(--s-1);
+  }
   .pendencia {
     grid-template-columns: 8px minmax(0, 1fr) auto 16px;
     grid-template-areas:

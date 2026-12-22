@@ -149,16 +149,16 @@ test("problemas pós-encerramento: a reaberta com o passo, a travada com o motiv
     bloco,
     /<h2 id="titulo-problemas">Problemas pós-encerramento<\/h2><span class="muted">3 demandas<\/span>/,
   );
-  const [reaberta, travada, semMotivo] = bloco.split('<a class="rodando-linha"').slice(1);
+  const [reaberta, travada, semMotivo] = bloco.split('<a class="rodando-linha problema-linha"').slice(1);
   assert.match(
     reaberta ?? "",
-    /href="\/demandas\/I-206"[\s\S]*Busca &#60;rápida&#62; <span class="muted">· problema no passo check final<\/span>[\s\S]*>reaberta</,
+    /href="\/demandas\/I-206"[\s\S]*Busca &#60;rápida&#62;<\/span>\s*<span class="problema-detalhe muted">problema no passo check final<\/span>[\s\S]*>reaberta</,
   );
   assert.match(
     travada ?? "",
-    /href="\/demandas\/I-207"[\s\S]*· merge &#60;falhou&#62;<\/span>[\s\S]*>travada no encerramento</,
+    /href="\/demandas\/I-207"[\s\S]*<span class="problema-detalhe muted">merge &#60;falhou&#62;<\/span>[\s\S]*>travada no encerramento</,
   );
-  assert.doesNotMatch(semMotivo ?? "", /class="muted"/);
+  assert.doesNotMatch(semMotivo ?? "", /problema-detalhe/);
   assert.match(semMotivo ?? "", />travada no encerramento</);
 });
 

@@ -187,10 +187,17 @@ function linhaDoProblemaPosEncerramento(problema: ProblemaPosEncerramentoDoInici
     problema.situacao === "reaberta"
       ? ["reaberta", `problema no passo ${ROTULO_DO_PASSO_DO_PROBLEMA[problema.passo]}`]
       : ["travada no encerramento", problema.motivo];
-  return `<a class="rodando-linha" href="${caminhoDaDemanda(problema.demanda)}">
+  return `<a class="rodando-linha problema-linha" href="${caminhoDaDemanda(problema.demanda)}">
     <span class="rodando-ponto problema-ponto" aria-hidden="true"></span>
     <span class="id">${escapar(problema.demanda)}</span>
-    <span class="rodando-titulo">${escapar(problema.titulo)}${detalhe === undefined ? "" : ` <span class="muted">· ${escapar(detalhe)}</span>`}</span>
+    <span class="problema-texto">
+      <span class="rodando-titulo">${escapar(problema.titulo)}</span>${
+        detalhe === undefined
+          ? ""
+          : `
+      <span class="problema-detalhe muted">${escapar(detalhe)}</span>`
+      }
+    </span>
     <span class="rodando-etapa problema-situacao">${situacao}</span>
   </a>`;
 }
