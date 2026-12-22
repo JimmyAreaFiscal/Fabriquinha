@@ -4,7 +4,7 @@
  */
 import { etapaDoPapel } from "../../../etapas/publico.ts";
 import { type AgregadoDemanda, type ComentarioDoPR, gravarComentarioDoPR } from "../../../processo/publico.ts";
-import { existe } from "../../../../../shared/nucleo/erros.ts";
+import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { passosDaConversa } from "../../../../sessoes/publico.ts";
 import { exigirGit } from "../../../../repositorio/publico.ts";
 import { localDoComentarioAberto } from "../../nucleo/verificacoes/comentario_aberto.ts";
@@ -37,22 +37,38 @@ function revisaoDoProblema({ sessoes }: DepsDasRespostas, ag: AgregadoDemanda, t
   };
 }
 
-/** Os commits de ticket feitos depois do problema que mudaram o arquivo comentado (todos, se o comentário é geral). */
-async function commitsDaCorrecao(
-  { repositorio }: DepsDasRespostas,
-  ag: AgregadoDemanda,
+/** O que os commits mudaram, com o patch do arquivo comentado antes do resto para sobreviver ao corte. */
+async function mudancasDosCommits(
   projeto: ProjetoConduzido,
-  ticketDoProblema: number,
+  shas: readonly string[],
   arquivo: string | undefined,
-): Promise<string[]> {
-  const shas = repositorio
-    .commitsDaDemanda(ag.demanda.id)
-    .filter((c) => c.ticket_id > ticketDoProblema)
-    .map((c) => c.sha);
-  if (shas.length === 0 || arquivo === undefined) return shas;
-  // ponytail: corrigido é o arquivo mudado, não a linha; com várias threads no mesmo arquivo, o Auditor confere cada uma
-  const tocaram = await exigirGit(projeto.raiz_git, "log", "--no-walk=unsorted", "--format=%H", ...shas, "--", arquivo);
-  return tocaram.split("\n").filter(Boolean);
+): Promise<string> {
+  const mostrar = (formato: string, ...recorte: string[]) =>
+    exigirGit(projeto.raiz_git, "show", `--format=commit %h${formato}`, ...recorte);
+  const partes = [
+    await mostrar("%n%B", "--stat", ...shas),
+    ...(arquivo === undefined ? [] : [await mostrar("", "--patch", ...shas, "--", arquivo)]),
+    await mostrar("", "--patch", ...shas),
+  ];
+  return partes.join("\n\n").slice(0, LIMITE_DE_CARACTERES_DOS_COMMITS);
+}
+
+/** A primeira linha da saída do modelo diz se o comentário foi corrigido e em qual commit; o resto é a resposta. */
+function lerDecisaoDoModelo(saida: string | undefined, shas: readonly string[], comentario: ComentarioDoPR) {
+  const [primeiraLinha = "", ...resto] = (saida ?? "").trim().split("\n");
+  const decisao = /^(?:NAO_CORRIGIDO|CORRIGIDO ([0-9a-f]{7,40}))$/.exec(primeiraLinha.trim());
+  const hashCitado = decisao?.[1];
+  const commit = hashCitado === undefined ? undefined : shas.find((sha) => sha.startsWith(hashCitado));
+  const texto = resto.join("\n").trim();
+  const commitDesconhecido = hashCitado !== undefined && commit === undefined;
+  const recusaDizendoQueCorrigiu = commit === undefined && texto.startsWith("Corrigido no commit");
+  if (decisao === null || commitDesconhecido || recusaDizendoQueCorrigiu || texto === "") {
+    throw new ErroDeRegra(
+      `o modelo não decidiu e respondeu o comentário de ${comentario.autor} (${comentario.url})`,
+      "reabra o ticket para pedir de novo",
+    );
+  }
+  return { commit, texto };
 }
 
 async function proporResposta(
@@ -66,42 +82,43 @@ async function proporResposta(
     `a demanda ${ag.demanda.id} não tem o problema ${String(comentario.problema)}`,
     "confira o banco",
   );
-  const commits = await commitsDaCorrecao(deps, ag, projeto, problema.ticket_id, comentario.arquivo);
-  const ultimoCommit = commits.at(-1);
-  const prefixo = ultimoCommit === undefined ? "" : `Corrigido no commit ${ultimoCommit.slice(0, 7)}`;
+  const shas = deps.repositorio
+    .commitsDaDemanda(ag.demanda.id)
+    .filter((c) => c.ticket_id > problema.ticket_id)
+    .map((c) => c.sha);
   const { execucao, parecer } = revisaoDoProblema(deps, ag, problema.ticket_id);
-  const mudancas =
-    ultimoCommit === undefined
-      ? undefined
-      : await exigirGit(projeto.raiz_git, "show", "--stat", "--patch", "--format=commit %h%n%B", ...commits);
   const { indicacao, resposta: anterior, ...semIndicacao } = comentario;
   const local = localDoComentarioAberto({ ...comentario, id: comentario.thread });
   const prompt = [
-    "Escreva, em português, a resposta a um comentário de revisão de um pull request. Responda só com o texto da resposta, em até 100 palavras, sem títulos.",
-    prefixo === ""
-      ? "Nenhum commit corrigiu o comentário: justifique, pelo parecer da revisão, por que ele não foi corrigido."
-      : `O comentário foi corrigido e a resposta já começa com "${prefixo}.": escreva só o que vem depois.`,
+    "Escreva, em português, a resposta a um comentário de revisão de um pull request. Decida se este comentário, e só ele, foi corrigido, pelo parecer da revisão e pelo que os commits mudaram: mudar o arquivo comentado não basta, e a correção pode estar em outro arquivo.",
+    'A primeira linha da sua saída é "CORRIGIDO <hash do commit que corrigiu>" ou "NAO_CORRIGIDO"; da segunda em diante, só o texto da resposta, em até 100 palavras, sem títulos.',
+    'Se foi corrigido, a resposta já começa com "Corrigido no commit <hash>.": escreva só o que vem depois. Se não foi, justifique, pelo parecer da revisão, por que não foi corrigido.',
     `Comentário de ${comentario.autor}${local === "" ? "" : ` em ${local}`}:\n${comentario.texto}`,
     `Parecer da revisão:\n${parecer}`,
-    ...(mudancas === undefined ? [] : [`Commits da correção:\n${mudancas.slice(0, LIMITE_DE_CARACTERES_DOS_COMMITS)}`]),
+    ...(shas.length === 0
+      ? []
+      : [`Commits feitos depois do comentário:\n${await mudancasDosCommits(projeto, shas, comentario.arquivo)}`]),
     ...(indicacao === undefined
       ? []
-      : [`Resposta anterior:\n${String(anterior)}`, `O Auditor pediu para reescrevê-la: ${indicacao}`]),
+      : [
+          `Resposta anterior:\n${String(anterior)}`,
+          `O Auditor pediu para reescrevê-la: ${indicacao}\nA indicação pode mudar a decisão.`,
+        ]),
   ].join("\n\n");
   const saida = await deps.sessoes.consultar({
     prompt,
     limiteMs: LIMITE_DA_RESPOSTA_MS,
     ...(execucao && { execucao: execucao.id }),
   });
-  const texto = existe(
-    saida?.trim() || undefined,
-    `o modelo não escreveu a resposta ao comentário de ${comentario.autor} (${comentario.url})`,
-    "reabra o ticket para pedir de novo",
-  );
+  const { commit, texto } = lerDecisaoDoModelo(saida, shas, comentario);
+  if (commit === undefined) {
+    return { ...semIndicacao, resposta: texto, desfecho: "nao_corrigido", estado: "proposta" };
+  }
+  const prefixo = `Corrigido no commit ${commit.slice(0, 7)}`;
   return {
     ...semIndicacao,
-    resposta: prefixo === "" || texto.startsWith(prefixo) ? texto : `${prefixo}. ${texto}`,
-    desfecho: prefixo === "" ? "nao_corrigido" : "corrigido",
+    resposta: texto.startsWith(prefixo) ? texto : `${prefixo}. ${texto}`,
+    desfecho: "corrigido",
     estado: "proposta",
   };
 }
@@ -126,18 +143,22 @@ export async function proporRespostas(
   return comProposta;
 }
 
-/** Posta e resolve cada thread aceita, marcando uma a uma: a falha no meio não reposta as que já foram. */
+/** Posta e resolve cada thread aceita, gravando depois de cada passo: a nova tentativa não reposta a resposta. */
 export async function postarRespostas(
   { banco, repositorio }: DepsDasRespostas,
   projeto: ProjetoConduzido,
   aceitos: readonly ComentarioDoPR[],
 ): Promise<void> {
   for (const comentario of aceitos) {
-    await repositorio.responderEResolverThread(
+    const pr = String(comentario.pr);
+    if (comentario.estado === "aceita") {
+      await repositorio.responderThreadDoPR(projeto, pr, comentario.thread, String(comentario.resposta));
+      gravarComentarioDoPR(banco, { ...comentario, estado: "respondida" });
+    }
+    await repositorio.resolverThreadDoPR(
       projeto,
-      String(comentario.pr),
+      pr,
       comentario.thread,
-      String(comentario.resposta),
       existe(comentario.desfecho, `o comentário ${comentario.thread} não tem desfecho`, "confira o banco"),
     );
     gravarComentarioDoPR(banco, { ...comentario, estado: "postada" });

@@ -182,7 +182,7 @@ export const github: PlataformaDePR = {
     const conflito = estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito");
     return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id) };
   },
-  async responderEResolver(repo, _id, thread, texto) {
+  async responderThread(repo, _id, thread, texto) {
     await comCorpoDoPrEmArquivo(texto, (arquivo) =>
       rodarCliDaPlataforma(
         "gh",
@@ -190,6 +190,8 @@ export const github: PlataformaDePR = {
         repo,
       ),
     );
+  },
+  async resolverThread(repo, _id, thread) {
     await rodarCliDaPlataforma(
       "gh",
       ["api", "graphql", "-f", `query=${RESOLVER_THREAD}`, "-f", `thread=${thread}`],

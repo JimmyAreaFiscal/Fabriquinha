@@ -43,14 +43,15 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
     plataforma.integrar(repo, "1"),
     plataforma.situacao(repo, "1"),
     plataforma.logDoCheckFalho(repo, "1", check),
-    plataforma.responderEResolver(repo, "1", "T1", "Corrigido no commit abc1234", "corrigido"),
+    plataforma.responderThread(repo, "1", "T1", "Corrigido no commit abc1234"),
+    plataforma.resolverThread(repo, "1", "T1", "corrigido"),
   ]);
   await esperarOsComandosQueEscaparem();
   assert.deepEqual(hospedagem.chamadas(), []);
 
   await liberar();
   const resultados = await chamadas;
-  assert.equal(resultados.length, 9);
+  assert.equal(resultados.length, 10);
   assert.deepEqual(
     hospedagem.chamadas().map(({ args }) => args.slice(0, 2).join(" ")),
     [

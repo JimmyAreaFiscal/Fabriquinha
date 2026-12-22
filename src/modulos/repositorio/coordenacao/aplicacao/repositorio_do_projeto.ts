@@ -194,15 +194,18 @@ export interface RepositorioDoProjeto {
     numero: string,
     check: ProblemasDoPR["checksFalhos"][number],
   ): Promise<string>;
-  /**
-   * Posta `texto` na thread `thread` do PR `numero` e a resolve com o `desfecho`. ErroExterno quando o CLI não está
-   * autenticado ou a hospedagem recusa.
-   */
-  responderEResolverThread(
+  /** Posta `texto` na thread `thread` do PR `numero`. ErroExterno quando o CLI não está autenticado ou a hospedagem recusa. */
+  responderThreadDoPR(
     projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
     numero: string,
     thread: string,
     texto: string,
+  ): Promise<void>;
+  /** Resolve a thread com o `desfecho`, com os mesmos erros de `responderThreadDoPR`. */
+  resolverThreadDoPR(
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
+    numero: string,
+    thread: string,
     desfecho: DesfechoDaThread,
   ): Promise<void>;
   /** Integra o PR da rodada na hospedagem e avança a branch local da demanda; o PR final, só o humano integra. */
@@ -400,8 +403,10 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
           )) as RepositorioDoProjeto["situacaoDoPR"],
     logDoCheckFalho: (projeto, numero, check) =>
       lerLogDoCheckFalho(plataformaNaFila(raiz, projeto), projeto, numero, check),
-    responderEResolverThread: (projeto, numero, thread, texto, desfecho) =>
-      plataformaNaFila(raiz, projeto).responderEResolver(projeto.raiz_git, numero, thread, texto, desfecho),
+    responderThreadDoPR: (projeto, numero, thread, texto) =>
+      plataformaNaFila(raiz, projeto).responderThread(projeto.raiz_git, numero, thread, texto),
+    resolverThreadDoPR: (projeto, numero, thread, desfecho) =>
+      plataformaNaFila(raiz, projeto).resolverThread(projeto.raiz_git, numero, thread, desfecho),
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) => pendenciasDeLimpeza(raiz, projeto, demanda),
     async limparEspaco(projeto, espaco, log, pendentes) {

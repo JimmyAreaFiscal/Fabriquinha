@@ -396,9 +396,10 @@ function abrirPrComUmaThread() {
   });
 }
 
-test("responderEResolver: responde a review thread e a resolve", async () => {
+test("responderThread e resolverThread: responde a review thread e a resolve", async () => {
   abrirPrComUmaThread();
-  await github.responderEResolver(repositorio, "1", "T1", "Corrigido no commit abc1234\nlinha 2", "corrigido");
+  await github.responderThread(repositorio, "1", "T1", "Corrigido no commit abc1234\nlinha 2");
+  await github.resolverThread(repositorio, "1", "T1", "corrigido");
   const comentario = existe(existe(hospedagem.prs()[0]).comentarios?.[0]);
   assert.deepEqual([comentario.resposta, comentario.status], ["Corrigido no commit abc1234\nlinha 2", "resolvida"]);
   assert.deepEqual((await github.situacao(repositorio, "1")).comentariosAbertos, []);
@@ -412,11 +413,11 @@ test("responderEResolver: responde a review thread e a resolve", async () => {
   assert.deepEqual(existe(resolucao).slice(4), ["-f", "thread=T1"]);
 });
 
-test("responderEResolver: recusa do CLI não resolve a thread", async () => {
+test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
   abrirPrComUmaThread();
   hospedagem.falhar("api graphql", "HTTP 401");
   await recusar(
-    github.responderEResolver(repositorio, "1", "T1", "texto", "nao_corrigido"),
+    github.responderThread(repositorio, "1", "T1", "texto"),
     "gh api graphql saiu com código 1: HTTP 401 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
   );
   assert.equal(existe(hospedagem.prs()[0]).comentarios?.[0]?.status, undefined);

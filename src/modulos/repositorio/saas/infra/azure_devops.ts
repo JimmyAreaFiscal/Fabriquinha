@@ -163,6 +163,40 @@ async function lerComentariosAbertos(
   });
 }
 
+async function enviarNaThread(
+  repo: string,
+  id: string,
+  thread: string,
+  recurso: "pullRequestThreadComments" | "pullRequestThreads",
+  metodo: "POST" | "PATCH",
+  corpo: object,
+): Promise<void> {
+  const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+  const { repository } = lerJson(pr, PrAzParaSituacao, "az repos pr show");
+  const rota = [
+    `project=${repository.project.name}`,
+    `repositoryId=${repository.id}`,
+    `pullRequestId=${id}`,
+    `threadId=${thread}`,
+  ];
+  await comCorpoDoPrEmArquivo(JSON.stringify(corpo), (arquivo) =>
+    rodarCliDaPlataforma(
+      "az",
+      ["devops", "invoke", "--area", "git", "--resource", recurso, "--api-version", "7.1", "--detect", "true"].concat([
+        "--http-method",
+        metodo,
+        "--in-file",
+        arquivo,
+        "--route-parameters",
+        ...rota,
+        "--output",
+        "json",
+      ]),
+      repo,
+    ),
+  );
+}
+
 export const azureDevops: PlataformaDePR = {
   async listar(repo, branch) {
     const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
@@ -232,37 +266,14 @@ export const azureDevops: PlataformaDePR = {
     const conflito = estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito");
     return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id, repository) };
   },
-  async responderEResolver(repo, id, thread, texto, desfecho) {
-    const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
-    const { repository } = lerJson(pr, PrAzParaSituacao, "az repos pr show");
-    const rota = [
-      `project=${repository.project.name}`,
-      `repositoryId=${repository.id}`,
-      `pullRequestId=${id}`,
-      `threadId=${thread}`,
-    ];
-    const enviar = (recurso: string, metodo: "POST" | "PATCH", corpo: object) =>
-      comCorpoDoPrEmArquivo(JSON.stringify(corpo), (arquivo) =>
-        rodarCliDaPlataforma(
-          "az",
-          [
-            "devops",
-            "invoke",
-            "--area",
-            "git",
-            "--resource",
-            recurso,
-            "--api-version",
-            "7.1",
-            "--detect",
-            "true",
-          ].concat(["--http-method", metodo, "--in-file", arquivo, "--route-parameters", ...rota, "--output", "json"]),
-          repo,
-        ),
-      );
-    await enviar("pullRequestThreadComments", "POST", { content: texto, parentCommentId: 1, commentType: "text" });
-    await enviar("pullRequestThreads", "PATCH", { status: STATUS_DA_THREAD_AZ[desfecho] });
-  },
+  responderThread: (repo, id, thread, texto) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreadComments", "POST", {
+      content: texto,
+      parentCommentId: 1,
+      commentType: "text",
+    }),
+  resolverThread: (repo, id, thread, desfecho) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreads", "PATCH", { status: STATUS_DA_THREAD_AZ[desfecho] }),
   async logDoCheckFalho(repo, id, { nome }) {
     const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
     const { repository } = lerJson(

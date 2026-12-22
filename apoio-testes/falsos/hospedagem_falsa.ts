@@ -38,7 +38,10 @@ export interface PRFalso {
 interface Estado {
   prs: PRFalso[];
   chamadas: { cli: string; args: string[]; cwd: string; token: string | null }[];
-  /** Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`) → stderr com que ele falha. */
+  /**
+   * Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`, com o método HTTP ou a
+   * mutação `resolveReviewThread` quando só essa chamada falha) → stderr com que ele falha.
+   */
   falha: Record<string, string>;
   /** Comando → stdout que ele imprime no lugar do de verdade (no arquivo de `--out-file`, quando o comando o recebe). */
   saida: Record<string, string>;
@@ -66,8 +69,12 @@ const comando =
   args.slice(0, cli === "gh" ? 2 : args.findIndex((a) => a.startsWith("--"))).join(" ") +
   (args.includes("--job") ? " " + opcao("--job") : "") +
   (args.includes("--resource") ? " " + opcao("--resource") : "");
-if (estado.falha[comando] !== undefined) {
-  process.stderr.write(estado.falha[comando]);
+const detalhe = args.includes("--http-method")
+  ? opcao("--http-method")
+  : args.some((a) => a.includes("resolveReviewThread")) ? "resolveReviewThread" : "";
+const recusa = estado.falha[comando] ?? estado.falha[comando + " " + detalhe];
+if (recusa !== undefined) {
+  process.stderr.write(recusa);
   process.exit(1);
 }
 if (estado.saida[comando] !== undefined) {
@@ -300,6 +307,9 @@ export function hospedagemFalsa(dir: string) {
       const estado = ler();
       estado.falha[comando] = stderr;
       gravar(estado);
+    },
+    voltarAAceitarTudo() {
+      gravar({ ...ler(), falha: {} });
     },
     responder(comando: string, stdout: string) {
       const estado = ler();

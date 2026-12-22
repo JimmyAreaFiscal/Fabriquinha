@@ -18,7 +18,7 @@ export const ComentarioDoPR = z.strictObject({
   resposta: z.string().optional(),
   desfecho: z.enum(["corrigido", "nao_corrigido"]).optional(),
   indicacao: z.string().optional(),
-  estado: z.enum(["aberto", "proposta", "aceita", "postada"]),
+  estado: z.enum(["aberto", "proposta", "aceita", "respondida", "postada"]),
 });
 export type ComentarioDoPR = z.infer<typeof ComentarioDoPR>;
 

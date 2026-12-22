@@ -75,7 +75,7 @@ test("gravar de novo a mesma thread substitui o comentário sem mudar a ordem", 
 test("recusa proposta sem resposta ou desfecho e comentário de um problema que não existe", () => {
   const banco = bancoComProblema();
 
-  for (const estado of ["proposta", "aceita", "postada"] as const) {
+  for (const estado of ["proposta", "aceita", "respondida", "postada"] as const) {
     assert.throws(() => {
       gravarComentarioDoPR(banco, comentario({ estado }));
     }, /CHECK/);

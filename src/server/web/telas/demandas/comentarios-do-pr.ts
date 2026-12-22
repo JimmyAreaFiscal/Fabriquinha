@@ -14,6 +14,7 @@ const SITUACAO_DA_RESPOSTA = {
   aberto: ["Sem resposta ainda", "pill-neutro"],
   proposta: ["Aguardando você", "pill-aguarda"],
   aceita: ["Aceita", "pill-neutro"],
+  respondida: ["Respondida, falta resolver", "pill-neutro"],
   postada: ["Respondida", "pill-ok"],
 } as const;
 

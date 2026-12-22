@@ -1361,7 +1361,8 @@ async function cenarioComThreadsTratadas(
     ...modulosDoCicloDeTeste(c.banco).sessoes,
     consultar: ({ prompt }: { prompt: string }) => {
       prompts.push(prompt);
-      return Promise.resolve("explicação");
+      const decisao = prompt.includes("em app.py") ? `CORRIGIDO ${sha.slice(0, 7)}` : "NAO_CORRIGIDO";
+      return Promise.resolve(`${decisao}\nexplicação`);
     },
   };
   const gravados = () => lerComentariosDoPR(c.banco, D, 1);

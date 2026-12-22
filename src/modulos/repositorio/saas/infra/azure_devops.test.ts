@@ -587,10 +587,12 @@ function abrirPrComDuasThreads() {
   });
 }
 
-test("responderEResolver: comenta a thread e muda o status para fixed ou wontFix", async () => {
+test("responderThread e resolverThread: comenta a thread e muda o status para fixed ou wontFix", async () => {
   abrirPrComDuasThreads();
-  await azureDevops.responderEResolver(repositorio, "1", "1", "Corrigido no commit abc1234", "corrigido");
-  await azureDevops.responderEResolver(repositorio, "1", "2", "O caso não ocorre", "nao_corrigido");
+  await azureDevops.responderThread(repositorio, "1", "1", "Corrigido no commit abc1234");
+  await azureDevops.resolverThread(repositorio, "1", "1", "corrigido");
+  await azureDevops.responderThread(repositorio, "1", "2", "O caso não ocorre");
+  await azureDevops.resolverThread(repositorio, "1", "2", "nao_corrigido");
   const [corrigida, justificada] = existe(hospedagem.prs()[0]).comentarios ?? [];
   assert.deepEqual(
     [corrigida?.resposta, corrigida?.status, justificada?.resposta, justificada?.status],
@@ -624,11 +626,11 @@ test("responderEResolver: comenta a thread e muda o status para fixed ou wontFix
   assert.equal(existsSync(existe(comentario.args[13])), false);
 });
 
-test("responderEResolver: recusa do CLI não resolve a thread", async () => {
+test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
   abrirPrComDuasThreads();
   hospedagem.falhar("devops invoke pullRequestThreadComments", "Please run 'az login'");
   await recusar(
-    azureDevops.responderEResolver(repositorio, "1", "1", "texto", "corrigido"),
+    azureDevops.responderThread(repositorio, "1", "1", "texto"),
     "az devops invoke saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
   );
   assert.equal(existe(hospedagem.prs()[0]).comentarios?.[0]?.status, undefined);

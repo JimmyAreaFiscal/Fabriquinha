@@ -46,7 +46,7 @@ import {
 import { base, type Cenario, ciclo, criarCenario, demanda, git } from "../apoio.ts";
 import type { PRFalso } from "../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { ghFalso } from "../falsos.ts";
-import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { cicloDeVidaDeTeste, modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 const gh = ghFalso(base);
@@ -322,7 +322,11 @@ test("I-442 CA-1, CA-2, CA-3, CA-5: a thread tratada pela revisão ganha propost
   await aprovarRodada(c, id, 2);
   await revisaoIntegral(c, id, "aprovada");
 
-  pi.roteirizar([{ chamadaUnica: { saida: "explicação" } }]);
+  const commitDaCorrecao = modulosDoCicloDeTeste(c.banco).repositorio.commitsDaDemanda(id).at(-1)?.sha.slice(0, 7);
+  pi.roteirizar([
+    { chamadaUnica: { saida: `CORRIGIDO ${String(commitDaCorrecao)}\nexplicação` } },
+    { chamadaUnica: { saida: "NAO_CORRIGIDO\nexplicação" } },
+  ]);
   await ciclo(c, deps());
   await ciclo(c, deps());
   const [corrigida, justificada] = gravados();
@@ -354,6 +358,56 @@ test("I-442 CA-1, CA-2, CA-3, CA-5: a thread tratada pela revisão ganha propost
   await ciclo(c, deps());
   assert.equal(demanda(c, id).demanda.estado, "concluida");
 });
+
+for (const { hospedagem, resolucaoRecusada, respostaNaThread, status } of [
+  {
+    hospedagem: "github",
+    resolucaoRecusada: "api graphql resolveReviewThread",
+    respostaNaThread: "addPullRequestReviewThreadReply",
+    status: "resolvida",
+  },
+  {
+    hospedagem: "azure-devops",
+    resolucaoRecusada: "devops invoke pullRequestThreads PATCH",
+    respostaNaThread: "pullRequestThreadComments",
+    status: "wontFix",
+  },
+] as const) {
+  test(`I-442 D-2: no ${hospedagem}, com a resolução recusada, o ticket reaberto só resolve e a thread fica com uma única resposta`, async (t) => {
+    const c = criarCenario(t);
+    const id = await demandaEmEncerramento(c);
+    const projeto = buscarProjeto(c.banco, c.projeto);
+    assert.ok(projeto);
+    gravarProjeto(c.banco, { ...projeto, hospedagem });
+    const pr = abrirPRFinal(c, id, { comentarios: [{ autor: "ana", texto: "renomeie" }] });
+    const thread = () => gh.prs()[pr - 1]?.comentarios?.[0];
+    const gravado = () => lerComentariosDoPR(c.banco, id, pr)[0];
+    const respostasPostadas = () =>
+      gh.chamadas().filter((x) => x.args.some((a) => a.includes(respostaNaThread))).length;
+    await ciclo(c, deps());
+    await revisaoIntegral(c, id, "aprovada");
+    pi.roteirizar([{ chamadaUnica: { saida: "NAO_CORRIGIDO\nfica como está" } }]);
+    await ciclo(c, deps());
+    concordarComAResposta(c.banco, id, gravado()?.thread ?? "", "fica como está");
+
+    gh.falhar(resolucaoRecusada, "HTTP 500");
+    await ciclo(c, deps());
+    assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "falhou");
+    assert.equal(gravado()?.estado, "respondida");
+
+    gh.voltarAAceitarTudo();
+    const ticket_id = ultimo(c, id, "encerrar_demanda")?.ticket_id;
+    comDemanda(c.banco, id, (ag) =>
+      reabrirTicket(ag, { ticket_id, instrucao: "a plataforma voltou" }, AUDITOR, { agora: agora() }),
+    );
+    await ciclo(c, deps());
+
+    assert.equal(respostasPostadas(), 1);
+    assert.deepEqual([thread()?.resposta, thread()?.status], ["fica como está", status]);
+    assert.equal(gravado()?.estado, "postada");
+    assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+  });
+}
 
 test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, integração nem decisão", async (t) => {
   const c = criarCenario(t);

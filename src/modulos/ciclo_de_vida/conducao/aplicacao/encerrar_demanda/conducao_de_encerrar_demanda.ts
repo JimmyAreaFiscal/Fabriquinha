@@ -213,7 +213,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, aDevolver, log);
         return "parar";
       }
-      if (respostas.some((r) => r.estado !== "aceita")) {
+      if (respostas.some((r) => r.estado !== "aceita" && r.estado !== "respondida")) {
         await devolverAmbienteDoEspaco(this.deps, { demanda_id });
         registrarEsperaDoAvalDoAuditor(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
         return "parar";

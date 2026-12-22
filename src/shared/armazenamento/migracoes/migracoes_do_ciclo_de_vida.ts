@@ -247,7 +247,7 @@ CREATE TABLE comentario_do_pr (
     resposta   TEXT,
     desfecho   TEXT CHECK (desfecho IN ('corrigido','nao_corrigido')),
     indicacao  TEXT,
-    estado     TEXT NOT NULL CHECK (estado IN ('aberto','proposta','aceita','postada')),
+    estado     TEXT NOT NULL CHECK (estado IN ('aberto','proposta','aceita','respondida','postada')),
     PRIMARY KEY (demanda_id, pr, thread),
     FOREIGN KEY (demanda_id, problema) REFERENCES problema_demanda(demanda_id, numero),
     CHECK (estado = 'aberto' OR (resposta IS NOT NULL AND desfecho IS NOT NULL))

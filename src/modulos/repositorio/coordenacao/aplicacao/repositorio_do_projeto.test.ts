@@ -182,7 +182,7 @@ test("conferir, publicar e ler o PR esperam a fila git do projeto: sem chamada d
   assert.ok(hospedagem.chamadas().length > 0);
 });
 
-test("responderEResolverThread posta a resposta e resolve a thread na hospedagem do projeto", async (t) => {
+test("responderThreadDoPR posta a resposta e resolverThreadDoPR resolve a thread na hospedagem do projeto", async (t) => {
   const raizGit = mkdtempSync(join(tmpdir(), "fabriquinha-responder-"));
   const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-"));
   t.after(() => {
@@ -201,13 +201,10 @@ test("responderEResolverThread posta a resposta e resolve a thread na hospedagem
   });
   const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:") });
 
-  await repositorio.responderEResolverThread(
-    { nome: "loja", raiz_git: raizGit, hospedagem: "github" },
-    "1",
-    "T1",
-    "Corrigido no commit abc1234",
-    "corrigido",
-  );
+  const projeto = { nome: "loja", raiz_git: raizGit, hospedagem: "github" } as const;
+
+  await repositorio.responderThreadDoPR(projeto, "1", "T1", "Corrigido no commit abc1234");
+  await repositorio.resolverThreadDoPR(projeto, "1", "T1", "corrigido");
 
   assert.deepEqual(
     hospedagem.prs()[0]?.comentarios?.map(({ resposta, status }) => ({ resposta, status })),
