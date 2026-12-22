@@ -190,6 +190,8 @@ function alvoDaPendencia(
   switch (tipo) {
     case "acao_externa":
       return "titulo-encerramento";
+    case "resposta_a_comentario":
+      return "titulo-comentarios-do-pr";
     case "dialogo_do_agente":
       return itemDaPendencia.includes(".R") ? `ajustes-${itemDaPendencia}` : itemDaPendencia;
     case "item_bloqueado":

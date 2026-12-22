@@ -27,6 +27,7 @@ import {
   EstadoDemanda,
   etapaDoEstado,
   gateQueEsperaGenteNaRodada,
+  lerComentariosDoPR,
   listarResumosDasDemandas,
   motivoDaFalhaDoTicket,
   type Pendencia,
@@ -202,6 +203,13 @@ export interface LeiturasDoCicloDeVida {
   metricasPorPersona(origem: OrigemDosFatos, recorte: Recorte): MetricasDaPersona[];
 }
 
+const temRespostaProposta = (banco: DatabaseSync, demanda: ResumoDaDemanda): boolean => {
+  const pr = prDaDemanda(demanda);
+  return (
+    pr !== undefined && lerComentariosDoPR(banco, demanda.demanda.id, pr.numero).some((c) => c.estado === "proposta")
+  );
+};
+
 /** As leituras do Ciclo de Vida sobre o `banco`. */
 export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVida {
   return {
@@ -258,6 +266,7 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
           agora,
           predecessorasSatisfeitas: predecessorasSatisfeitas(demanda.demanda.id),
           porIntegrar: porIntegrar(demanda.demanda.id),
+          haRespostaProposta: temRespostaProposta(banco, demanda),
         }),
       );
     },

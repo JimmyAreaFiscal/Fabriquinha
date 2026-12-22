@@ -30,6 +30,7 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
   dialogo_do_agente: "responder",
   revisao_parada: "reabrir_com_instrucao",
   acao_externa: "integrar_na_plataforma",
+  resposta_a_comentario: "responder",
   despacho_parado: "executar",
 };
 
@@ -263,10 +264,12 @@ test("Aguarda você mostra as Pendências fora dos painéis e liga cada uma ao l
         pendencia("dialogo_do_agente", "I-206.T4", "O agente pergunta: seguir?"),
         pendencia("revisao_parada", "I-206", "A revisão integral não começou"),
         pendencia("acao_externa", "I-206", "Integrar o PR final #9 na plataforma"),
+        pendencia("resposta_a_comentario", "I-206"),
       ],
     }),
   );
   const aguarda = trecho(html, "dm-aguarda");
+  assert.match(aguarda, /href="#titulo-comentarios-do-pr">Decidir a resposta I-206: motivo ↓/);
   assert.doesNotMatch(aguarda, /aguarda decisão/);
   assert.match(aguarda, /href="#ajustes-I-206\.R2">Responder I-206\.R2: A sessão de ajustes/);
   assert.match(aguarda, /href="#I-206\.T1">Reabrir o ticket I-206\.T1: Tentativas esgotadas: &#60;x&#62; ↓/);

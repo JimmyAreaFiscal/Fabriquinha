@@ -24,6 +24,7 @@ const TIPOS_DE_PENDENCIA = [
   "dialogo_do_agente",
   "revisao_parada",
   "acao_externa",
+  "resposta_a_comentario",
   "despacho_parado",
 ] as const satisfies readonly TipoPendencia[];
 const ACOES_ESPERADAS = [
