@@ -1,3 +1,9 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { basename } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { fileURLToPath } from "node:url";
+
 /**
  * As migrações de Sessões (MELHORIAS §5.1, §9 e §13, item 2). O catálogo de preços nasce vazio, e o Uso das execuções
  * ganha a referência do preço com que o custo foi estimado; é aditiva: o Uso já gravado fica sem referência, sem
@@ -383,6 +389,60 @@ CREATE TABLE conversa_com_persona (
 CREATE INDEX ix_conversa_com_persona_persona ON conversa_com_persona (persona_id);
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DAS_INSTRUCOES_REVISADAS = 93;
+
+const PASTA_DAS_SKILLS_DE_SESSOES = fileURLToPath(new URL("../../../modulos/sessoes/skills", import.meta.url));
+
+/**
+ * O SHA-256 do texto semeado que a revisão das instruções substituiu, por caminho da skill em `sessoes/skills`.
+ * @testes o teste da migração devolve cada skill ao texto antigo por ele
+ */
+export const SHA256_DO_TEXTO_SUBSTITUIDO = {
+  "equipe/revisar-demanda": "15a6c8f03f9a453a448d7dc153f75b98bd50124a9562c5748337e125da4119ff",
+  "equipe/revisar-rodada": "b96ca824512a06ffdc4a52d2dd44e2378af19b0e8d75fe7a41f634ac3da8f3bf",
+  "partida/metodo-implementar": "bb2140f87b955a62ecc843e500690570b05a469593d8353f2f70fcdaa2be1c74",
+  "partida/metodo-planejar": "9153149b995618f136d8118de28b8df525aa1a46d00bf0ef033c8831e21292c9",
+  "partida/metodo-revisar-demanda": "77fe39564adc18324ae5ded3a941cb7de7619eec6d57e92723a6dfb594216986",
+  "partida/metodo-revisar-rodada": "4e5d51a551f8a18ec1133d536146887d85196d9cdd14a4d77b5b675817162488",
+};
+
+const FRASES_REVISADAS_DAS_PERSONAS = [
+  {
+    nome: "Ruth Tech Lead",
+    fraseAntiga: "Torne verificável todo critério vago.",
+    fraseNova: "Os critérios chegam congelados: quando um for vago, escreva no ticket como comprová-lo.",
+  },
+  {
+    nome: "Montesquieu Revisor",
+    fraseAntiga: "leia o PR como se não conhecesse quem o fez.",
+    fraseNova: "leia o diff da demanda como se não conhecesse quem o fez.",
+  },
+];
+
+/**
+ * A migração 93, de Sessões: leva ao banco as instruções revisadas em 22/12/2026. Cada skill cujo conteúdo vigente
+ * ainda é o semeado ganha uma versão nova com o texto atual do `SKILL.md`; a que o operador editou fica como está. Nas
+ * personas da equipe, só a frase revista muda, e o resto do prompt fica como o operador deixou.
+ */
+function publicarInstrucoesRevisadas(banco: DatabaseSync): void {
+  const publicarSobreOTextoSubstituido = banco.prepare(
+    `INSERT INTO versao_skill_conteudo (skill_nome, versao, conteudo, sha256, salva_em)
+       SELECT skill_nome, versao + 1, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now') FROM versao_skill_conteudo AS vigente
+       WHERE skill_nome = ? AND sha256 = ?
+         AND versao = (SELECT max(versao) FROM versao_skill_conteudo WHERE skill_nome = vigente.skill_nome)`,
+  );
+  for (const [caminho, sha256Substituido] of Object.entries(SHA256_DO_TEXTO_SUBSTITUIDO)) {
+    const conteudo = readFileSync(`${PASTA_DAS_SKILLS_DE_SESSOES}/${caminho}/SKILL.md`, "utf8");
+    const sha256 = createHash("sha256").update(conteudo).digest("hex");
+    publicarSobreOTextoSubstituido.run(conteudo, sha256, basename(caminho), sha256Substituido);
+  }
+  const trocarFrase = banco.prepare("UPDATE persona SET prompt_base = replace(prompt_base, ?, ?) WHERE nome = ?");
+  for (const { nome, fraseAntiga, fraseNova } of FRASES_REVISADAS_DAS_PERSONAS) {
+    trocarFrase.run(fraseAntiga, fraseNova, nome);
+  }
+}
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -401,5 +461,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DO_APRENDIZADO_NA_MEMORIA, migracao: MIGRACAO_DO_APRENDIZADO_NA_MEMORIA },
     { versao: VERSAO_DA_EQUIPE_PADRAO, migracao: MIGRACAO_DA_EQUIPE_PADRAO },
     { versao: VERSAO_DA_CONVERSA_COM_PERSONA, migracao: MIGRACAO_DA_CONVERSA_COM_PERSONA },
+    { versao: VERSAO_DAS_INSTRUCOES_REVISADAS, migracao: publicarInstrucoesRevisadas },
   ],
 };

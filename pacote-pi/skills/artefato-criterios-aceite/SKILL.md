@@ -8,7 +8,7 @@ description: Use ao produzir a evidência `criterios_aceite` da Fabriquinha.
 ## Para que serve
 
 O Auditor lê os critérios para aprovar a demanda: eles dizem o que "pronto" significa para ela.
-Depois, os agentes da Fabriquinha recebem só a descrição e os critérios, sem a conversa do registro: o planejamento distribui os critérios entre as rodadas, a revisão de cada rodada comprova os dela e a revisão da demanda comprova todos.
+Depois, os agentes da Fabriquinha recebem a demanda, os critérios e o desenho aprovado, sem a conversa do registro: o planejamento distribui os critérios entre as rodadas, a revisão de cada rodada comprova os dela e a revisão da demanda comprova todos.
 
 Um critério é um **contrato verificável**: quem nunca viu a conversa executa o critério e chega a "atendido" ou "não atendido", sem interpretar.
 

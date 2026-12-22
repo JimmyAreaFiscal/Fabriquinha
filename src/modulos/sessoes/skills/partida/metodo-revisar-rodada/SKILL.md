@@ -23,7 +23,7 @@ O quality gate do SonarQube (a Fabriquinha o confere nos tickets e o Auditor, no
 
 ## Ambiente fora do ar
 
-Se o ambiente impedir outra verificação (serviço da rodada fora do ar, contêiner, dúvida de escopo), não reprove por isso: o ticket corretivo não conserta o ambiente e a rodada volta à revisão em laço.
-Pergunte ao Auditor com a ferramenta `perguntar`, dizendo o que falta e o que você já tentou, e siga com a resposta dele.
+Se o ambiente impede comprovar um critério (serviço da rodada fora do ar, contêiner), ele é "não atendido" e reprova.
+O defeito diz o que impediu, e a correção pede a mudança na worktree que torna o critério comprovável (dado de teste ou simulação do serviço, por exemplo).
 
 Para esperar um processo (teste ao vivo, container, fila), espere num único comando até a condição ou um tempo limite, com a saída filtrada; não relance a espera turno após turno, nunca com `sleep` fixo nem esperando o check ou o e2e que a Fabriquinha já rodou.

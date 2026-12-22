@@ -27,6 +27,10 @@ const MOTIVO_DECISOES_DO_PLANO =
   "I-354.R1: o plano ganha o campo obrigatório `decisoes`, e o agente decide sozinho e registra o motivo e as alternativas descartadas";
 const MOTIVO_PLANO_E_DESENHO_NO_PROMPT =
   "I-375: o implementar, as revisões e o encerrar_rodada recebem o plano e o desenho no prompt, e o passo de leitura aponta as seções";
+const MOTIVO_FATOS_DAS_SKILLS =
+  "auditoria de 2026-12-22: as skills descrevem o que o código faz hoje (evidências obrigatórias, origem dos anexos externos, campos do plano e contexto das etapas)";
+const MOTIVO_ESTRESSE_DESATIVADO =
+  "decisão do Auditor em 2026-12-22: o teste de estresse está desativado, e só o modo da etapa diz isso";
 const MOTIVO_NOME_NOVO = "o fluxo de issues foi desligado (cutover de 2026-10-28), e o texto passa a falar de demanda";
 const MOTIVO_REVISOES_ANTERIORES =
   "I-294: a revisar_rodada recebe as revisões anteriores da rodada e confere primeiro os motivos, sem reabrir o decidido";
@@ -49,16 +53,8 @@ const MOTIVO_SECAO_DAS_REVISOES_INTEGRAIS =
 const SECAO_PRIMEIRA_REVISAO_INTEGRAL =
   "## Revisões integrais anteriores\n\nModo desta revisão: **completo** (primeira revisão integral da demanda). A Fabriquinha decidiu o modo antes desta execução; você não o muda.\nCommit revisado agora: `(não registrado)`.\nNão há revisão integral anterior: revise a demanda inteira, como o modo da etapa descreve.\n\n";
 const MOTIVO_SKILLS_NO_MODO_INCREMENTAL =
-  "I-371: as skills de estresse, comprovação e segurança dizem o que fazer na revisão integral incremental";
+  "I-371: as skills de comprovação e segurança dizem o que fazer na revisão integral incremental";
 const SKILLS_NO_MODO_INCREMENTAL = [
-  {
-    arquivo: "textos/pacote-pi/skills/artefato-testes-estresse/SKILL.md.txt",
-    paragrafo:
-      '**Revisão incremental.** Quando a seção "Revisões integrais anteriores" do prompt diz "incremental" e manda reaproveitar o estresse, não rode nada: submeta `aplicavel: true` com os cenários da evidência `testes_estresse` da revisão anterior, cada `observado` iniciando com "Reaproveitado de <ticket> no commit <commit>: " seguido do que foi observado lá. Se a evidência anterior era `aplicavel: false`, repita-a com a `justificativa` citando o ticket e o commit. Quando a seção manda rodar o estresse, siga os passos acima sobre o diff da correção e registre os cenários novos normalmente.',
-    antes: "- [ ] Se `aplicavel` é false,",
-    depois:
-      "- [ ] Num estresse reaproveitado, cada cenário cita o ticket e o commit em que valeu, e nada foi rodado de novo.\n- [ ] Se `aplicavel` é false,",
-  },
   {
     arquivo: "textos/pacote-pi/skills/artefato-comprovacao-criterios/SKILL.md.txt",
     paragrafo:
@@ -605,6 +601,101 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     de: "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",
     para: `- Quando o prompt traz a seção "Problema registrado no encerramento", este ticket nasceu desse problema do PR final: se ele é de código, reprove com \`--plano\` corretivo; se não é (pipeline instável, por exemplo), aprove, e a Fabriquinha confere o mesmo PR final de novo.\nA Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.`,
     motivo: MOTIVO_PROBLEMA_DO_ENCERRAMENTO,
+  })),
+  ...(
+    [
+      ["demanda-externa", "submeta as três evidências obrigatórias", "submeta as duas evidências obrigatórias"],
+      [
+        "artefato-criterios-aceite",
+        "recebem só a descrição e os critérios, sem a conversa do registro:",
+        "recebem a demanda, os critérios e o desenho aprovado, sem a conversa do registro:",
+      ],
+      [
+        "artefato-plano",
+        "fora de escopo do desenho, a descrição da demanda, os critérios",
+        "fora de escopo do desenho, o objetivo da demanda (nas revisões, a descrição completa), os critérios",
+      ],
+      [
+        "artefato-plano",
+        "ficam vazios: na I-259, o T7 não passava sem `tests/` e refez o trabalho do T8 e do T9.",
+        "ficam vazios.",
+      ],
+      ["artefato-plano", " que só testes importam (exemplo: I-366.T3).", " que só testes importam."],
+      ["artefato-mensagem-pr", "sem estar nos `caminhos` do plano", "sem estar nos `arquivos_previstos` do plano"],
+      [
+        "artefato-mensagem-pr",
+        "(fora dos `caminhos` dos tickets do plano)",
+        "(fora dos `arquivos_previstos` dos tickets do plano)",
+      ],
+      [
+        "artefato-complexidade",
+        "salve em `$FABRIQUINHA_SAIDA`;",
+        "salve na pasta onde você roda o `fabriquinha`, que é a única origem aceita para os anexos;",
+      ],
+      [
+        "artefato-impactos-arquitetura",
+        "salve em `$FABRIQUINHA_SAIDA`;",
+        "salve na pasta onde você roda o `fabriquinha`, que é a única origem aceita para os anexos;",
+      ],
+      ["artefato-prototipo", "código provisório na worktree, ou um HTML", "código provisório, ou um HTML"],
+      [
+        "artefato-prototipo",
+        "Toda alteração na worktree é descartada ao fim desta execução; o código",
+        "Ninguém descarta o código provisório por você: ele não vai para o repositório, e o código",
+      ],
+      [
+        "artefato-prototipo",
+        "Rode o projeto e grave em `$FABRIQUINHA_SAIDA`:",
+        "Rode o projeto e grave na pasta onde você roda o `fabriquinha`, que é a única origem aceita para os anexos:",
+      ],
+      [
+        "artefato-prototipo",
+        "Arquivos, todos em `$FABRIQUINHA_SAIDA`:",
+        "Arquivos, todos na pasta onde você roda o `fabriquinha`:",
+      ],
+      ["artefato-prototipo", "ele roda fora da worktree descartada", "ele roda sem o código provisório"],
+      [
+        "artefato-prototipo",
+        "Os arquivos estão em `$FABRIQUINHA_SAIDA`, fora do repositório.",
+        "Os arquivos estão na pasta onde você roda o `fabriquinha` e não entram em nenhum commit.",
+      ],
+      [
+        "artefato-testes-estresse",
+        "## Como produzir\n\n1. Leia o diff",
+        "## Como produzir\n\nSe o modo da etapa diz que o estresse está desativado, não rode nada: submeta `aplicavel: false`, com `cenarios` vazio e a `justificativa` de que está desativado.\nSenão:\n\n1. Leia o diff",
+      ],
+      [
+        "artefato-aula-codigo",
+        "Escreva para quem conhece o projeto, mas não viu a conversa nem o diff.",
+        "Escreva para o desenvolvedor novo no projeto, que não viu a conversa nem o diff: explique cada termo do domínio na primeira vez em que aparece.",
+      ],
+      ["artefato-mensagem-pr", "5. Escreva curto: no Azure", "5. Escreva curto, para o revisor do PR: no Azure"],
+      ["demanda-externa", "FABRIQUINHA_FERRAMENTA=claude ", "FABRIQUINHA_FERRAMENTA=claude-code "],
+      ["demanda-externa", '"ferramenta": "claude",', '"ferramenta": "claude-code",'],
+    ] as const
+  ).map(([skill, de, para]) => ({
+    arquivo: `textos/pacote-pi/skills/${skill}/SKILL.md.txt`,
+    de,
+    para,
+    motivo: MOTIVO_FATOS_DAS_SKILLS,
+  })),
+  ...["prompts/revisar_demanda.txt", "textos/src/execucao/etapas/revisar_demanda.md.txt"].map((arquivo) => ({
+    arquivo,
+    de: "aceite da demanda, submeter o código a testes de estresse e analisar",
+    para: "aceite da demanda e analisar",
+    motivo: MOTIVO_ESTRESSE_DESATIVADO,
+  })),
+  ...["prompts/revisar_demanda.txt", "textos/src/execucao/etapas/revisar_demanda.md.txt"].map((arquivo) => ({
+    arquivo,
+    de: "\nDepois das evidências aceitas, registre a decisão",
+    para: "\nO teste de estresse está desativado: não o rode nem exercite carga; submeta `testes_estresse` com `aplicavel: false`, `cenarios` vazio e a justificativa de que está desativado.\nDepois das evidências aceitas, registre a decisão",
+    motivo: MOTIVO_ESTRESSE_DESATIVADO,
+  })),
+  ...["prompts/implementar.txt", "textos/src/execucao/etapas/implementar.md.txt"].map((arquivo) => ({
+    arquivo,
+    de: "arquivos previstos de outros tickets e não mude",
+    para: "arquivos previstos de outros tickets, salvo para corrigir a causa de uma falha que impede os testes de passar, e não mude",
+    motivo: MOTIVO_FATOS_DAS_SKILLS,
   })),
 ];
 
