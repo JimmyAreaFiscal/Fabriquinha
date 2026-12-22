@@ -15,7 +15,6 @@ const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-confere
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
-// A credencial do serviço, que os comandos de PR precisam ver (F5 §5.0).
 process.env.GH_TOKEN = "token-do-servico";
 
 const hospedagem = hospedagemFalsa(base);
@@ -50,6 +49,20 @@ for (const tipo of ["github", "azure-devops"] as const) {
     const reprovada = await conferencia(tipo, { checks: [{ nome: "build", estado: "falho" }] }).executar();
     assert.equal(reprovada.tipo, "reprovacao");
     assert.match((reprovada as { motivo: string }).motivo, /^check build( \S+)? falhou$/);
+  });
+
+  test(`${tipo}: o comentário aberto reprova, com o autor, o local, o texto e o link dele`, async () => {
+    const comentarios = [
+      { autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 },
+      { autor: "bia", texto: "e a conversa?" },
+    ];
+    const resultado = await conferencia(tipo, { comentarios }, { ...RAPIDO, lerComentariosAbertos: true }).executar();
+
+    assert.equal(resultado.tipo, "reprovacao");
+    assert.match(
+      (resultado as { motivo: string }).motivo,
+      /^comentário aberto de ana em src\/app.py:12: troque isto \(https:\/\/\S+\); comentário aberto de bia: e a conversa\? \(https:\/\/\S+\)$/,
+    );
   });
 
   test(`${tipo}: o limite de 0 com check em andamento é falha de infraestrutura`, async () => {

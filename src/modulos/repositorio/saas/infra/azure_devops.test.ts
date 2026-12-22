@@ -39,6 +39,8 @@ function prDoAzure(alteracoes: object = {}) {
 }
 
 const repositorioDoAzure = {
+  id: "loja-id",
+  project: { name: "loja" },
   url: "https://dev.azure.com/org/loja/_apis/git/repositories/loja",
   webUrl: "https://dev.azure.com/org/loja/_git/loja",
 };
@@ -290,7 +292,11 @@ test("situacao: sem webUrl, o link do build sai da URL da API do repositório", 
     "repos pr show",
     JSON.stringify({
       mergeStatus: "succeeded",
-      repository: { url: "https://dev.azure.com/org/projeto-id/_apis/git/repositories/loja" },
+      repository: {
+        id: "loja-id",
+        project: { name: "loja" },
+        url: "https://dev.azure.com/org/projeto-id/_apis/git/repositories/loja",
+      },
     }),
   );
   hospedagem.responder(
@@ -300,6 +306,129 @@ test("situacao: sem webUrl, o link do build sai da URL da API do repositório", 
   assert.deepEqual((await azureDevops.situacao(repositorio, "1")).checks, [
     { nome: "build", estado: "falho", url: "https://dev.azure.com/org/projeto-id/_build/results?buildId=77" },
   ]);
+});
+
+function thread(status: string | undefined, comments: object[], threadContext?: object | null, id = 1) {
+  return { id, status, comments, threadContext };
+}
+
+function comentarioDoAzure(alteracoes: object = {}) {
+  return {
+    author: { displayName: "SonarCloud" },
+    content: "Reduza a complexidade",
+    commentType: "text",
+    isDeleted: false,
+    ...alteracoes,
+  };
+}
+
+test("comentariosAbertos: são as threads active e pending com comentário de pessoa ou ferramenta", async () => {
+  hospedagem.responder("repos pr show", JSON.stringify({ repository: repositorioDoAzure }));
+  hospedagem.responder(
+    "devops invoke pullRequestThreads",
+    JSON.stringify({
+      count: 12,
+      value: [
+        thread("active", [comentarioDoAzure()], { filePath: "/src/app.py", rightFileStart: { line: 12 } }, 1),
+        thread("pending", [{ author: { displayName: "Ana" } }], null, 2),
+        thread("active", [comentarioDoAzure()], { filePath: "/README.md" }, 3),
+        thread("active", [comentarioDoAzure()], { filePath: null, rightFileStart: { line: 3 } }, 4),
+        thread(
+          "active",
+          [comentarioDoAzure({ commentType: "system" }), comentarioDoAzure({ author: { displayName: "Bia" } })],
+          undefined,
+          5,
+        ),
+        thread(undefined, [comentarioDoAzure()], undefined, 6),
+        thread("fixed", [comentarioDoAzure()], undefined, 7),
+        thread("wontFix", [comentarioDoAzure()], undefined, 8),
+        thread("closed", [comentarioDoAzure()], undefined, 9),
+        thread("active", [comentarioDoAzure({ commentType: "system" })], undefined, 10),
+        thread(
+          "active",
+          [comentarioDoAzure({ isDeleted: true }), comentarioDoAzure({ isDeleted: true })],
+          undefined,
+          11,
+        ),
+        thread("active", [], undefined, 12),
+      ],
+    }),
+  );
+  const pagina = "https://dev.azure.com/org/loja/_git/loja/pullrequest/1";
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), [
+    {
+      id: "1",
+      autor: "SonarCloud",
+      texto: "Reduza a complexidade",
+      arquivo: "src/app.py",
+      linha: 12,
+      url: `${pagina}?discussionId=1`,
+    },
+    { id: "2", autor: "Ana", texto: "", url: `${pagina}?discussionId=2` },
+    {
+      id: "3",
+      autor: "SonarCloud",
+      texto: "Reduza a complexidade",
+      arquivo: "README.md",
+      url: `${pagina}?discussionId=3`,
+    },
+    {
+      id: "4",
+      autor: "SonarCloud",
+      texto: "Reduza a complexidade",
+      linha: 3,
+      url: `${pagina}?discussionId=4`,
+    },
+    { id: "5", autor: "Bia", texto: "Reduza a complexidade", url: `${pagina}?discussionId=5` },
+  ]);
+  assert.deepEqual(existe(hospedagem.chamadas()[1]).args, [
+    "devops",
+    "invoke",
+    "--area",
+    "git",
+    "--resource",
+    "pullRequestThreads",
+    "--api-version",
+    "7.1",
+    "--detect",
+    "true",
+    "--route-parameters",
+    "project=loja",
+    "repositoryId=loja-id",
+    "pullRequestId=1",
+    "--output",
+    "json",
+  ]);
+});
+
+test("comentariosAbertos: da hospedagem falsa e erros da leitura das threads", async () => {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [
+      { autor: "Ana", texto: "revise", arquivo: "src/a.ts", linha: 4 },
+      { autor: "Bia", texto: "geral" },
+    ],
+  });
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), [
+    { id: "1", autor: "Ana", texto: "revise", arquivo: "src/a.ts", linha: 4, url: `${url}?discussionId=1` },
+    { id: "2", autor: "Bia", texto: "geral", url: `${url}?discussionId=2` },
+  ]);
+  hospedagem.falhar("devops invoke pullRequestThreads", "Please run 'az login'");
+  await recusar(
+    azureDevops.comentariosAbertos(repositorio, "1"),
+    "az devops invoke saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+  hospedagem.zerar();
+  abrirPr();
+  hospedagem.responder("devops invoke pullRequestThreads", "não é json");
+  await recusar(
+    azureDevops.comentariosAbertos(repositorio, "1"),
+    "saída inesperada de az devops invoke pullRequestThreads: não é json (confira a versão do CLI e execute o ticket de novo)",
+  );
 });
 
 function prepararLog() {
