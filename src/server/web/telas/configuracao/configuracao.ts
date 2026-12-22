@@ -313,12 +313,10 @@ function campoDeUmPorLinha(
     ajuda,
   }: { campo: string; rotulo: string; linhas: readonly string[]; altura: number; exemplo: string; ajuda: string },
 ): string {
-  const errosDoCampoEDasLinhas = new Map(
-    [...erros].map(
-      ([campoComErro, mensagens]) => [campoComErro.startsWith(`${campo}[`) ? campo : campoComErro, mensagens] as const,
-    ),
+  const mensagensDoCampoEDasLinhas = [...erros].flatMap(([campoComErro, mensagens]) =>
+    campoComErro === campo || campoComErro.startsWith(`${campo}[`) ? mensagens : [],
   );
-  const marcacaoDoErro = marca(errosDoCampoEDasLinhas, campo);
+  const marcacaoDoErro = marca(new Map([[campo, mensagensDoCampoEDasLinhas]]), campo);
   return `<div class="campo largo${marcacaoDoErro.classe}"><label for="${idDe(campo)}">${rotulo}</label><textarea id="${idDe(campo)}" name="${campo}" rows="${String(altura)}" placeholder="${exemplo}"${marcacaoDoErro.aria}>${escapar(linhas.join("\n"))}</textarea>${marcacaoDoErro.msg}<span class="ajuda">${ajuda}</span></div>`;
 }
 

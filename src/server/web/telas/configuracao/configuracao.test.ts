@@ -533,6 +533,30 @@ test("ambiente: o erro de uma linha dos destinos de rede e o das CPUs saem ao la
   );
 });
 
+test("ambiente: duas linhas inválidas dos destinos de rede saem as duas no erro do campo", () => {
+  const html = ambiente(
+    AMBIENTE,
+    errosDoZod("✖ não é host:porta\n  → at destinos_de_rede[0]\n✖ porta fora do intervalo\n  → at destinos_de_rede[2]"),
+  );
+  assert.match(
+    html,
+    /<span class="msg-erro" id="campo-destinos_de_rede-erro">não é host:porta; porta fora do intervalo<\/span>/,
+  );
+});
+
+test("projeto: o erro da lista e os das linhas dos arquivos de dependências saem juntos", () => {
+  const html = formularioDeProjeto(NOVO, {
+    novo: true,
+    erros: errosDoZod(
+      "✖ lista repetida\n  → at arquivos_de_dependencias\n✖ use caminho relativo à raiz git\n  → at arquivos_de_dependencias[0]\n✖ arquivo não existe\n  → at arquivos_de_dependencias[1]",
+    ),
+  });
+  assert.match(
+    html,
+    /<span class="msg-erro" id="campo-arquivos_de_dependencias-erro">lista repetida; use caminho relativo à raiz git; arquivo não existe<\/span>/,
+  );
+});
+
 test("confirmação de eliminar: o id escapado e o botão que confirma", () => {
   const html = confirmacaoDeEliminar("a<b");
   assert.match(html, /<h2 id="titulo-eliminar">Eliminar o container a&#60;b<\/h2>/);
