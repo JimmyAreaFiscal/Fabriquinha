@@ -13,9 +13,6 @@ type PlataformaDoPR = Parameters<typeof publicarPRDe>[0];
 type PRDaPlataforma = Awaited<ReturnType<PlataformaDoPR["listar"]>>[number];
 type LeituraDaPlataforma = Awaited<ReturnType<PlataformaDoPR["ler"]>>;
 type SituacaoDaPlataforma = Awaited<ReturnType<PlataformaDoPR["situacao"]>>;
-interface SituacaoSemComentarios extends Omit<SituacaoDaPlataforma, "comentariosAbertos"> {
-  comentariosAbertos?: SituacaoDaPlataforma["comentariosAbertos"];
-}
 
 const comentarioAberto = {
   id: "9",
@@ -50,6 +47,7 @@ function criarPlataformaEmMemoria() {
     prs: [] as PRDaPlataforma[],
     leituras: [] as LeituraDaPlataforma[],
     situacoes: [] as SituacaoDaPlataforma[],
+    comentarios: [] as Awaited<ReturnType<PlataformaDoPR["comentariosAbertos"]>>,
     logDoCheck: "passo dos testes: falhou\n",
     falhas: {} as Partial<Record<keyof PlataformaDoPR, Error>>,
   };
@@ -99,6 +97,10 @@ function criarPlataformaEmMemoria() {
       const situacao = estado.situacoes.length > 1 ? estado.situacoes.shift() : estado.situacoes[0];
       assert.ok(situacao, "programe a situação da plataforma");
       return Promise.resolve(situacao);
+    },
+    comentariosAbertos(...argumentos) {
+      registrar("comentariosAbertos", argumentos);
+      return Promise.resolve(estado.comentarios);
     },
     logDoCheckFalho(...argumentos) {
       registrar("logDoCheckFalho", argumentos);
@@ -519,9 +521,9 @@ test("lerLogDoCheckFalho recusa log vazio ou só espaços e propaga falha da pla
   );
 });
 
-function cenarioDeVerificacao(...situacoes: SituacaoSemComentarios[]) {
+function cenarioDeVerificacao(...situacoes: SituacaoDaPlataforma[]) {
   const falsa = criarPlataformaEmMemoria();
-  falsa.estado.situacoes.push(...situacoes.map((situacao) => ({ comentariosAbertos: [], ...situacao })));
+  falsa.estado.situacoes.push(...situacoes);
   return { ...falsa, log: join(pastaDosTestes, `verificacao-${String(++numeroDoCenario)}.log`) };
 }
 
@@ -573,26 +575,45 @@ test("verificarPR devolve só checks falhos, com nome e URL quando disponível",
   });
 });
 
-test("verificarPR devolve os comentários abertos da situação decidida, com os checks falhos", async () => {
-  const contexto = cenarioDeVerificacao({
-    conflito: "nao",
-    checks: [{ nome: "testes", estado: "falho" }],
-    comentariosAbertos: [comentarioAberto],
-  });
-  assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
-    conflito: false,
-    checksFalhos: [{ nome: "testes" }],
-    comentariosAbertos: [comentarioAberto],
-  });
+test("verificarPR lê os comentários abertos uma vez, só depois de decidir o conflito e os checks", async () => {
+  const contexto = cenarioDeVerificacao(
+    { conflito: "calculando", checks: [] },
+    { conflito: "nao", checks: [{ nome: "testes", estado: "andamento" }] },
+    { conflito: "nao", checks: [{ nome: "testes", estado: "falho" }] },
+  );
+  contexto.estado.comentarios = [comentarioAberto];
+  assert.deepEqual(
+    await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, {
+      intervaloMs: 0,
+      lerComentariosAbertos: true,
+    }),
+    { conflito: false, checksFalhos: [{ nome: "testes" }], comentariosAbertos: [comentarioAberto] },
+  );
+  assert.deepEqual(
+    contexto.chamadas.map(({ metodo }) => metodo),
+    ["situacao", "situacao", "situacao", "comentariosAbertos"],
+  );
+  assert.deepEqual(contexto.chamadas.at(-1)?.argumentos, [pastaDosTestes, "7"]);
 });
 
-test("verificarPR com conflito não devolve os comentários abertos", async () => {
-  const contexto = cenarioDeVerificacao({ conflito: "sim", checks: [], comentariosAbertos: [comentarioAberto] });
-  assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
-    conflito: true,
-    checksFalhos: [],
-    comentariosAbertos: [],
-  });
+test("verificarPR com conflito não lê os comentários abertos", async () => {
+  const contexto = cenarioDeVerificacao({ conflito: "sim", checks: [] });
+  contexto.estado.falhas.comentariosAbertos = new ErroExterno("leitura recusada", "tente de novo");
+  assert.deepEqual(
+    await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { lerComentariosAbertos: true }),
+    { conflito: true, checksFalhos: [], comentariosAbertos: [] },
+  );
+  assert.equal(contexto.chamadas.length, 1);
+});
+
+test("verificarPR propaga a leitura recusada dos comentários no PR já decidido", async () => {
+  const contexto = cenarioDeVerificacao({ conflito: "nao", checks: [{ nome: "testes", estado: "aprovado" }] });
+  const falha = new ErroExterno("leitura recusada", "tente de novo");
+  contexto.estado.falhas.comentariosAbertos = falha;
+  await assert.rejects(
+    verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { lerComentariosAbertos: true }),
+    (erro: unknown) => erro === falha,
+  );
 });
 
 test("verificarPR espera cálculo e checks em andamento, registra cada espera e depois decide", async () => {
@@ -653,7 +674,7 @@ test("verificarPR passado o limite recusa com ErroExterno e informa o que ainda 
       "os checks em andamento: testes, lint",
     ],
     [{ conflito: "calculando", checks: [] }, "a plataforma ainda calcula o PR"],
-  ] satisfies [SituacaoSemComentarios, string][]) {
+  ] satisfies [SituacaoDaPlataforma, string][]) {
     const contexto = cenarioDeVerificacao(situacao);
     await assert.rejects(
       verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { limiteMs: 0 }),

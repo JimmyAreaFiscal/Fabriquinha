@@ -56,7 +56,7 @@ for (const tipo of ["github", "azure-devops"] as const) {
       { autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 },
       { autor: "bia", texto: "e a conversa?" },
     ];
-    const resultado = await conferencia(tipo, { comentarios }).executar();
+    const resultado = await conferencia(tipo, { comentarios }, { ...RAPIDO, lerComentariosAbertos: true }).executar();
 
     assert.equal(resultado.tipo, "reprovacao");
     assert.match(

@@ -185,7 +185,10 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     try {
       const { conferencia_do_pr: conferenciaDoPR } = montarVerificacoesDaEtapa("encerrar_demanda", {
         conferencia_do_pr: () =>
-          new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, this.opcoes.verificacao),
+          new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, {
+            ...this.opcoes.verificacao,
+            lerComentariosAbertos: true,
+          }),
       });
       const prJaIntegrado =
         (await this.deps.repositorio.situacaoDoPR(projeto, publicado.id, relogio)).estado === "mergeado";
