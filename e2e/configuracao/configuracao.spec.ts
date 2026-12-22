@@ -517,6 +517,40 @@ test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Con
   expect(fabriquinha.dockerFalso.registro()).toEqual([]);
 });
 
+test("Ambiente: no container, CPUs decimais não são salvas e a tela diz que o número é inteiro; os destinos de rede são gravados (CA-14)", async ({
+  pagina,
+  fabriquinha,
+}, info: TestInfo) => {
+  await pagina.goto(`${fabriquinha.base}/config?ambiente`);
+  const tipo = pagina.getByLabel("Tipo de Ambiente");
+  const cpus = pagina.getByRole("spinbutton", { name: "CPUs por container" });
+  const destinos = pagina.getByRole("textbox", { name: "Destinos de rede" });
+  await expect(destinos).toHaveValue("api.anthropic.com:443");
+
+  await tipo.selectOption("container");
+  await cpus.fill("1.5");
+  await pagina.getByRole("button", { name: "Salvar" }).click();
+  await expect(pagina.getByText("no tipo container o número de CPUs é inteiro")).toBeVisible();
+  await fotografar(pagina, info, "configuracao-ambiente-cpus-decimais");
+  await pagina.reload();
+  await expect(tipo).toHaveValue("host_local");
+  await expect(cpus).toHaveValue("2");
+
+  await tipo.selectOption("container");
+  await destinos.fill("api.anthropic.com:443\npypi.org:443\n");
+  await pagina.getByRole("button", { name: "Salvar" }).click();
+  await expect(pagina.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  await expect(pagina.locator(".msg-erro")).toHaveCount(0);
+  await pagina.reload();
+  await expect(tipo).toHaveValue("container");
+  await expect(destinos).toHaveValue("api.anthropic.com:443\npypi.org:443");
+  for (const largura of [1440, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await fotografar(pagina, info, `configuracao-ambiente-destinos-${String(largura)}`);
+  }
+});
+
 test("Ambiente: o conjunto não tem limite por padrão e só a capacidade é gravada", async ({
   pagina,
   fabriquinha,

@@ -531,6 +531,7 @@ const AMBIENTE_PADRAO = {
   memoria_maxima_mb: 2048,
   cpus: 2,
   capacidade_do_conjunto: null,
+  destinos_de_rede: ["api.anthropic.com:443"],
 };
 
 test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um valor inválido dá 422 sem mudar nada", async () => {
@@ -538,10 +539,20 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
   const salvo = {
     tipo: "container",
     memoria_maxima_mb: 1024,
-    cpus: 1.5,
+    cpus: 2,
     capacidade_do_conjunto: 3,
+    destinos_de_rede: ["api.anthropic.com:443", "pypi.org:443"],
   };
   assert.deepEqual(await chamar("POST", "/api/ambiente", salvo), { configuracao: salvo, conjunto: [] });
+
+  for (const [errado, campo] of [
+    [{ cpus: 1.5 }, /no tipo container o número de CPUs é inteiro\n {2}→ at cpus/],
+    [{ destinos_de_rede: ["pypi.org"] }, /→ at destinos_de_rede\[0\]/],
+  ] as const) {
+    const [status, erro] = (await chamar("POST", "/api/ambiente", { ...salvo, ...errado })) as [number, string];
+    assert.equal(status, 422);
+    assert.match(erro, campo);
+  }
 
   const [status, erro] = (await chamar("POST", "/api/ambiente", { ...salvo, memoria_maxima_mb: 100 })) as [
     number,

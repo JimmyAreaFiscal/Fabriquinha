@@ -1,7 +1,9 @@
-// I-314, CA-1 a CA-4, no Docker de verdade: só o host renova a credencial do Claude, do pi e do Codex, e cada container
-// recebe uma cópia enxuta (o token de acesso, sem o de renovação) antes de cada comando. O container nunca grava nada que o
-// host leia: o que ele escreve na cópia dele fica nele, e nenhuma pasta de credencial é montada.
-// Pulado sem `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e baixa a imagem na primeira vez.
+/**
+ * I-314, CA-1 a CA-4, no Docker de verdade: só o host renova a credencial do Claude, do pi e do Codex, e cada container
+ * recebe uma cópia enxuta (o token de acesso, sem o de renovação) antes de cada comando. O container nunca grava nada que o
+ * host leia: o que ele escreve na cópia dele fica nele, e nenhuma pasta de credencial é montada.
+ * Pulado sem `FABRIQUINHA_TESTE_DOCKER`, porque exige o Docker rodando e baixa a imagem na primeira vez.
+ */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -85,7 +87,6 @@ async function prepararGestaoComCredenciais(t: TestContext) {
   const configuracao = { atual: ConfiguracaoDoAmbiente.parse({}) };
   const gestao = await montarGestaoDeAmbientes({
     banco,
-    // Montada no host_local, a gestão não confere o conjunto com o docker da máquina, que pode ter os do serviço.
     configuracao: () => configuracao.atual,
     servico: {
       raiz,
@@ -97,7 +98,7 @@ async function prepararGestaoComCredenciais(t: TestContext) {
     },
     registrarErro: noLog,
   });
-  configuracao.atual = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 256, cpus: 0.5 });
+  configuracao.atual = ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 256, cpus: 1 });
   const containersCriados: string[] = [];
   t.after(async () => {
     await gestao.parar();

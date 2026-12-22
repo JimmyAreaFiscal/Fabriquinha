@@ -11,6 +11,7 @@ import {
   VERSAO_DA_INSTANCIA,
   VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
   VERSAO_DA_VEZ_DO_E2E,
+  VERSAO_DOS_DESTINOS_DE_REDE,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
 
@@ -121,7 +122,16 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
       .prepare("SELECT * FROM configuracao_ambiente")
       .all()
       .map((linha) => ({ ...linha })),
-    [{ id: 1, tipo: "container", memoria_maxima_mb: 2048, cpus: 2, capacidade_do_conjunto: 4 }],
+    [
+      {
+        id: 1,
+        tipo: "container",
+        memoria_maxima_mb: 2048,
+        cpus: 2,
+        capacidade_do_conjunto: 4,
+        destinos_de_rede: '["api.anthropic.com:443"]',
+      },
+    ],
   );
   assert.deepEqual(
     banco
@@ -136,6 +146,28 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
     ],
   );
   banco.close();
+});
+
+test("a migração dos destinos de rede dá o padrão e arredonda para cima as CPUs decimais só do container", () => {
+  for (const [tipo, cpus, esperado] of [
+    ["container", 0.5, 1],
+    ["container", 1.5, 2],
+    ["container", 4, 4],
+    ["host_local", 1.5, 1.5],
+  ] as const) {
+    const banco = new DatabaseSync(":memory:");
+    migrarBancoDaFabriquinha(banco, VERSAO_DOS_DESTINOS_DE_REDE - 1);
+    banco.exec(`UPDATE configuracao_ambiente SET tipo = '${tipo}', cpus = ${String(cpus)}`);
+
+    migrarBancoDaFabriquinha(banco, VERSAO_DOS_DESTINOS_DE_REDE);
+
+    assert.deepEqual(
+      { ...banco.prepare("SELECT tipo, cpus, destinos_de_rede FROM configuracao_ambiente").get() },
+      { tipo, cpus: esperado, destinos_de_rede: '["api.anthropic.com:443"]' },
+      `${tipo} ${String(cpus)}`,
+    );
+    banco.close();
+  }
 });
 
 test("a migração da vez do e2e cria a fila, única por projeto, ocupante e origem", () => {

@@ -10,20 +10,21 @@ const COLUNAS = [
   "memoria_maxima_mb",
   "cpus",
   "capacidade_do_conjunto",
+  "destinos_de_rede",
 ] as const satisfies readonly (keyof ConfiguracaoDoAmbiente)[];
 
 /** O Ambiente em que o trabalho roda, os limites de cada container e os do conjunto. Fora de `Configuracao`, que a web grava inteira. */
 export function configuracaoDoAmbiente(banco: DatabaseSync): ConfiguracaoDoAmbiente {
-  return ConfiguracaoDoAmbiente.parse({
-    ...banco.prepare(`SELECT ${COLUNAS.join(", ")} FROM configuracao_ambiente`).get(),
-  });
+  const linha = { ...banco.prepare(`SELECT ${COLUNAS.join(", ")} FROM configuracao_ambiente`).get() };
+  const destinos: unknown = JSON.parse(String(linha.destinos_de_rede));
+  return ConfiguracaoDoAmbiente.parse({ ...linha, destinos_de_rede: destinos });
 }
 
 /** Grava a configuração do Ambiente inteira, já validada por quem a recebeu. */
 export function salvarConfiguracaoDoAmbiente(banco: DatabaseSync, a: ConfiguracaoDoAmbiente): void {
   banco
     .prepare(`UPDATE configuracao_ambiente SET ${COLUNAS.map((coluna) => `${coluna} = ?`).join(", ")}`)
-    .run(...COLUNAS.map((coluna) => a[coluna]));
+    .run(...COLUNAS.map((coluna) => (coluna === "destinos_de_rede" ? JSON.stringify(a[coluna]) : a[coluna])));
 }
 
 /**
