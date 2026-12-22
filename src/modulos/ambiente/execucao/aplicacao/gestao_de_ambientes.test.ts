@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
-import { setTimeout } from "node:timers/promises";
+import { setImmediate, setTimeout } from "node:timers/promises";
 import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
 import {
   inserirAmbienteAlocado,
@@ -20,6 +20,7 @@ import { Projeto } from "../../../demandas/publico.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { pastasDoAmbiente } from "../../sandboxes/infra/pastas_do_ambiente.ts";
+import { CredenciaisDosContainers } from "../../sandboxes/publico.ts";
 import { AmbienteContainer } from "../infra/container/ambiente_container.ts";
 import { AmbienteHostLocal } from "../infra/host_local/ambiente_host_local.ts";
 import { montarGestaoDeAmbientes } from "./gestao_de_ambientes.ts";
@@ -81,6 +82,25 @@ async function esperarAManutencaoDoConjunto(manutencaoConcluida: () => boolean):
   assert.ok(manutencaoConcluida());
 }
 
+/**
+ * Avança um minuto do relógio falso e espera terminar a manutenção que ele disparou na gestão dona de `registrarErro`: a
+ * gestão descarta a batida que chega com a anterior em andamento. Manter as credenciais é o último passo da manutenção, e
+ * o `setImmediate` deixa a gestão dá-la por encerrada.
+ */
+async function avancarUmMinutoAteOFimDaManutencao(
+  t: TestContext,
+  registrarErro: (erro: unknown) => void,
+): Promise<void> {
+  const espiaoDasCredenciais = t.mock.method(CredenciaisDosContainers.prototype, "manter");
+  const chamadaDestaGestao = () =>
+    espiaoDasCredenciais.mock.calls.find(({ arguments: [, registrador] }) => registrador === registrarErro);
+  t.mock.timers.tick(60_000);
+  while (!chamadaDestaGestao()) await setTimeout(5);
+  await chamadaDestaGestao()?.result;
+  await setImmediate();
+  espiaoDasCredenciais.mock.restore();
+}
+
 let cenarios = 0;
 async function cenario({
   relogio = relogioFixo("2026-11-13T10:00:00.000Z"),
@@ -93,12 +113,15 @@ async function cenario({
   migrarBancoDaFabriquinha(banco);
   const configuracao = { atual: ConfiguracaoDoAmbiente.parse({ ...LIMITES, tipo }) };
   const erros: unknown[] = [];
+  const registrarErro = (erro: unknown) => {
+    erros.push(erro);
+  };
   const gestao = await montarGestaoDeAmbientes({
     banco,
     configuracao: () => configuracao.atual,
     servico,
     relogio,
-    registrarErro: (erro) => erros.push(erro),
+    registrarErro,
   });
   after(() => gestao.parar());
   const chamadasDaMontagem = docker.registro().length;
@@ -107,7 +130,19 @@ async function cenario({
     docker.registro().filter(([comando, opcao]) => (comando === "run" && opcao !== "--rm") || comando === "create");
   const alocar = async (ocupante = espacoA, doProjeto = projeto) =>
     comoContainer(await gestao.alocar(ocupante, doProjeto));
-  return { docker, banco, gestao, configuracao, erros, criacoes, alocar, pastaDoDocker, chamadasDepoisDaMontagem };
+  const avancarUmMinuto = (t: TestContext) => avancarUmMinutoAteOFimDaManutencao(t, registrarErro);
+  return {
+    docker,
+    banco,
+    gestao,
+    configuracao,
+    erros,
+    criacoes,
+    alocar,
+    pastaDoDocker,
+    chamadasDepoisDaMontagem,
+    avancarUmMinuto,
+  };
 }
 
 /** Uma segunda montagem sobre o mesmo banco e o mesmo docker: o serviço que sobe de novo. */
@@ -345,7 +380,7 @@ function relogioQueAvanca() {
 
 test("a cada minuto a gestão tenta eliminar os sujos novamente e preserva o alocado", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { docker, banco, gestao, alocar, pastaDoDocker } = await cenario();
+  const { docker, banco, gestao, alocar, pastaDoDocker, avancarUmMinuto } = await cenario();
   const outroSujo = await alocar();
   const sujo = await alocar(espacoB);
   const ocupado = await alocar(noConjunto(espacoDaDemanda(projeto, "I-3", base)));
@@ -355,16 +390,13 @@ test("a cada minuto a gestão tenta eliminar os sujos novamente e preserva o alo
   const tentativas = () => docker.registro().filter(([comando]) => comando === "rm").length;
 
   for (const total of [3, 5]) {
-    t.mock.timers.tick(60_000);
-    await esperarAManutencaoDoConjunto(() => tentativas() === total);
-    await setTimeout(50);
+    await avancarUmMinuto(t);
+    assert.equal(tentativas(), total);
     assert.equal(listarAmbientes(banco).find(({ id }) => id === sujo.id)?.estado, "sujo");
   }
 
   rmSync(join(pastaDoDocker, "falhas", "rm"));
-  t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => listarAmbientes(banco).length === 1);
-  await gestao.parar();
+  await avancarUmMinuto(t);
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(sujo.id)?.estado, "eliminado");
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(outroSujo.id)?.estado, "eliminado");
   assert.deepEqual(
@@ -448,16 +480,15 @@ test("na capacidade, liberar acorda o primeiro da fila, que recebe um container 
 
 test("na capacidade, a manutenção elimina o sujo e acorda o primeiro da fila para criar um container novo", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval"] });
-  const { docker, banco, gestao, alocar, configuracao, pastaDoDocker } = await cenario();
+  const { docker, banco, gestao, alocar, configuracao, pastaDoDocker, avancarUmMinuto } = await cenario();
   configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
   const antigo = await alocar();
   docker.falharComando("rm", "docker travado");
   await gestao.limpar(antigo.id);
   const espera = gestao.alocar(espacoB, projeto);
   while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
-  t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => docker.registro().filter(([comando]) => comando === "rm").length === 2);
-  await setTimeout(50);
+  await avancarUmMinuto(t);
+  assert.equal(docker.registro().filter(([comando]) => comando === "rm").length, 2);
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), [espacoB.dono]);
   assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
 
@@ -802,13 +833,13 @@ test("de minuto em minuto, a credencial renovada no host chega ao container aloc
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { servico, gravar } = homeComCredencialDoClaude("home-que-renova");
   gravar("acesso-1", "2026-11-13T18:00:00.000Z");
-  const { docker, alocar } = await cenario({ servico });
+  const { docker, alocar, avancarUmMinuto } = await cenario({ servico });
   const ambiente = await alocar();
   const credencialNoContainer = () =>
     readFileSync(join(docker.homeDoContainer(ambiente.container_id), ".claude", ".credentials.json"), "utf8");
   gravar("acesso-2", "2026-11-13T19:00:00.000Z");
-  t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => credencialNoContainer().includes("acesso-2"));
+  await avancarUmMinuto(t);
+  assert.match(credencialNoContainer(), /acesso-2/);
   gravar("acesso-3", "2026-11-13T20:00:00.000Z");
   await ambiente.executar({ programa: "true", argumentos: [], cwd: base, env: {}, noShell: true });
   assert.match(credencialNoContainer(), /acesso-3/);
