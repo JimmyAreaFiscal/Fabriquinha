@@ -256,7 +256,6 @@ test("situacao: estados de conflito e políticas de CI, nomes e exclusões", asy
         { nome: "Status", estado: "falho" },
         { nome: "build", estado: "falho", url: "https://dev.azure.com/org/loja/_build/results?buildId=77" },
       ],
-      comentariosAbertos: [],
     });
   }
   assert.deepEqual(
@@ -323,9 +322,8 @@ function comentarioDoAzure(alteracoes: object = {}) {
   };
 }
 
-test("situacao: comentarios abertos são as threads active e pending com comentário de pessoa ou ferramenta", async () => {
-  hospedagem.responder("repos pr show", JSON.stringify({ mergeStatus: "succeeded", repository: repositorioDoAzure }));
-  hospedagem.responder("repos pr policy list", "[]");
+test("comentariosAbertos: são as threads active e pending com comentário de pessoa ou ferramenta", async () => {
+  hospedagem.responder("repos pr show", JSON.stringify({ repository: repositorioDoAzure }));
   hospedagem.responder(
     "devops invoke pullRequestThreads",
     JSON.stringify({
@@ -357,7 +355,7 @@ test("situacao: comentarios abertos são as threads active e pending com coment�
     }),
   );
   const pagina = "https://dev.azure.com/org/loja/_git/loja/pullrequest/1";
-  assert.deepEqual((await azureDevops.situacao(repositorio, "1")).comentariosAbertos, [
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), [
     {
       id: "1",
       autor: "SonarCloud",
@@ -383,7 +381,7 @@ test("situacao: comentarios abertos são as threads active e pending com coment�
     },
     { id: "5", autor: "Bia", texto: "Reduza a complexidade", url: `${pagina}?discussionId=5` },
   ]);
-  assert.deepEqual(existe(hospedagem.chamadas()[2]).args, [
+  assert.deepEqual(existe(hospedagem.chamadas()[1]).args, [
     "devops",
     "invoke",
     "--area",
@@ -403,7 +401,7 @@ test("situacao: comentarios abertos são as threads active e pending com coment�
   ]);
 });
 
-test("situacao: comentarios abertos da hospedagem falsa e erros da leitura das threads", async () => {
+test("comentariosAbertos: da hospedagem falsa e erros da leitura das threads", async () => {
   hospedagem.abrirPr({
     head: branch,
     base: "main",
@@ -415,20 +413,20 @@ test("situacao: comentarios abertos da hospedagem falsa e erros da leitura das t
       { autor: "Bia", texto: "geral" },
     ],
   });
-  assert.deepEqual((await azureDevops.situacao(repositorio, "1")).comentariosAbertos, [
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), [
     { id: "1", autor: "Ana", texto: "revise", arquivo: "src/a.ts", linha: 4, url: `${url}?discussionId=1` },
     { id: "2", autor: "Bia", texto: "geral", url: `${url}?discussionId=2` },
   ]);
   hospedagem.falhar("devops invoke pullRequestThreads", "Please run 'az login'");
   await recusar(
-    azureDevops.situacao(repositorio, "1"),
+    azureDevops.comentariosAbertos(repositorio, "1"),
     "az devops invoke saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
   );
   hospedagem.zerar();
   abrirPr();
   hospedagem.responder("devops invoke pullRequestThreads", "não é json");
   await recusar(
-    azureDevops.situacao(repositorio, "1"),
+    azureDevops.comentariosAbertos(repositorio, "1"),
     "saída inesperada de az devops invoke pullRequestThreads: não é json (confira a versão do CLI e execute o ticket de novo)",
   );
 });
@@ -598,7 +596,7 @@ test("responderThread e resolverThread: comenta a thread e muda o status para fi
     [corrigida?.resposta, corrigida?.status, justificada?.resposta, justificada?.status],
     ["Corrigido no commit abc1234", "fixed", "O caso não ocorre", "wontFix"],
   );
-  assert.deepEqual((await azureDevops.situacao(repositorio, "1")).comentariosAbertos, []);
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), []);
   const comentario = existe(hospedagem.chamadas().find(({ args }) => args.includes("pullRequestThreadComments")));
   assert.deepEqual(comentario.args.slice(0, 12), [
     "devops",

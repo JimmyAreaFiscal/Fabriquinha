@@ -227,10 +227,33 @@ CREATE TABLE problema_demanda (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DOS_COMENTARIOS_DO_PR = 94;
+export const VERSAO_DO_ENCERRAMENTO_ANTERIOR = 94;
 
 /**
- * A migração 94, do Ciclo de Vida: `comentario_do_pr` guarda cada comentário do PR final levado a um problema da demanda,
+ * A migração 94, do Ciclo de Vida: `encerramento_anterior_demanda` guarda cada encerramento que a demanda concluída deixou
+ * ao ser reaberta por um problema: a base, o SHA do merge e o PR final integrado, que o encerramento seguinte não
+ * confunde com o atual. As demandas que existem ficam sem encerramento anterior.
+ */
+const MIGRACAO_DO_ENCERRAMENTO_ANTERIOR = `
+CREATE TABLE encerramento_anterior_demanda (
+    demanda_id       TEXT NOT NULL REFERENCES demanda(id),
+    numero           INTEGER NOT NULL CHECK (typeof(numero) = 'integer' AND numero >= 1),
+    base             TEXT NOT NULL CHECK (length(base) > 0),
+    integracao_sha   TEXT NOT NULL CHECK (length(integracao_sha) > 0),
+    pr_numero        INTEGER NOT NULL CHECK (typeof(pr_numero) = 'integer' AND pr_numero > 0),
+    pr_url           TEXT NOT NULL CHECK (length(pr_url) > 0),
+    pr_head          TEXT NOT NULL CHECK (length(pr_head) > 0),
+    pr_estado        TEXT NOT NULL CHECK (pr_estado IN ('aberto','integrado','fechado')),
+    pr_atualizado_em TEXT NOT NULL CHECK (length(pr_atualizado_em) > 0),
+    PRIMARY KEY (demanda_id, numero)
+  );
+`;
+
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_COMENTARIOS_DO_PR = 95;
+
+/**
+ * A migração 95, do Ciclo de Vida: `comentario_do_pr` guarda cada comentário do PR final levado a um problema da demanda,
  * com a resposta proposta, o desfecho e o que o Auditor já fez dela.
  */
 const MIGRACAO_DOS_COMENTARIOS_DO_PR = `
@@ -267,6 +290,7 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DAS_SKILLS_DE_PARTIDA, migracao: semearSkillsDePartida },
     { versao: VERSAO_DAS_SKILLS_DA_EQUIPE, migracao: semearSkillsDaEquipe },
     { versao: VERSAO_DO_PROBLEMA_DA_DEMANDA, migracao: MIGRACAO_DO_PROBLEMA_DA_DEMANDA },
+    { versao: VERSAO_DO_ENCERRAMENTO_ANTERIOR, migracao: MIGRACAO_DO_ENCERRAMENTO_ANTERIOR },
     { versao: VERSAO_DOS_COMENTARIOS_DO_PR, migracao: MIGRACAO_DOS_COMENTARIOS_DO_PR },
   ],
 };

@@ -21,7 +21,6 @@ export interface ComentarioAberto {
 export interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
-  comentariosAbertos: ComentarioAberto[];
 }
 
 /** Como a thread foi tratada: a plataforma a marca como corrigida ou como não corrigida. */
@@ -49,6 +48,7 @@ export interface PlataformaDePR {
   ler(repo: string, id: string): Promise<LeituraNaPlataforma>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
   /** Posta `texto` na thread `thread` do PR `id`. */
   responderThread(repo: string, id: string, thread: string, texto: string): Promise<void>;

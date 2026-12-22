@@ -19,7 +19,7 @@ import {
   type TicketDemanda,
 } from "../agregado/agregado_demanda.ts";
 import { CICLO_DA_DEMANDA, CICLO_DO_TICKET, estadoDaDemandaNaEtapa } from "../ciclos/ciclos.ts";
-import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { criarTicket, ticketAtualDaEtapa } from "../item_de_trabalho.ts";
 import type { ProgressoEncerramento } from "../progresso_do_encerramento.ts";
 import { Motivo } from "../../../../../shared/nucleo/primitivos.ts";
@@ -62,6 +62,7 @@ const EntradaProblema = z.strictObject({
 });
 const EntradaSolicitacao = z.strictObject({ demanda_id: DemandaId });
 const EntradaBaseAtualizada = z.strictObject({ demanda_id: DemandaId, sha: Texto });
+const EntradaRetomada = z.strictObject({ demanda_id: DemandaId, limpeza_pendente: z.array(Texto) });
 const EntradaConclusao = z.strictObject({ demanda_id: DemandaId, limpeza_pendente: z.array(Texto) });
 
 /** O PR final é o PR do Espaço da demanda: troca o anterior e mantém os das rodadas. */
@@ -323,10 +324,77 @@ export const LIMITE_DE_REABERTURAS_AUTOMATICAS = 2;
 export const reaberturasAutomaticasSeguidas = (ag: Pick<AgregadoDemanda, "problemas">): number =>
   ag.problemas.length - (ag.problemas.findLastIndex((p) => p.origem !== "fabriquinha") + 1);
 
+type EntradaDoProblema = z.infer<typeof EntradaProblema>;
+
+/** Devolve a demanda a `revisar_demanda` com um ticket novo, que traz a descrição do problema, e grava o problema. */
+function abrirRevisaoDoProblema(
+  ag: AgregadoDemanda,
+  e: EntradaDoProblema,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  const etapaDaRevisao = etapaDoPapel("revisa_a_demanda");
+  const revisao = {
+    ...criarTicket(ag, { etapa: etapaDaRevisao, criado_por: FABRIQUINHA, agora: ctx.agora }),
+    titulo: "Revisar o problema do encerramento",
+    descricao: e.descricao,
+  };
+  return AgregadoDemanda.parse({
+    ...ag,
+    demanda: CICLO_DA_DEMANDA.mudar(ag.demanda, estadoDaDemandaNaEtapa(etapaDaRevisao), ctx.agora),
+    tickets: [...ag.tickets, revisao],
+    problemas: [
+      ...ag.problemas,
+      {
+        demanda_id: ag.demanda.id,
+        numero: ag.problemas.length + 1,
+        origem: ProblemaDaDemanda.shape.origem.parse(ator.tipo),
+        passo: e.passo,
+        descricao: e.descricao,
+        registrado_em: ctx.agora,
+        ticket_id: revisao.ticket_id,
+      },
+    ],
+  });
+}
+
 /**
- * CA-1, CA-6 a CA-10: um problema registrado com a demanda em `encerrar_demanda` e o PR final ainda sem integrar cancela
- * o `encerrar_demanda` atual (e o `resolver_conflito` que restar), tira a espera do merge e a falha, mantém a base, a
- * branch e o PR final e devolve a demanda a `revisar_demanda` com um ticket novo, que traz a descrição do problema.
+ * A demanda concluída guarda o encerramento integrado (base, PR final e SHA do merge) em `encerramentos_anteriores`,
+ * zera o encerramento e o PR final atual e esquece a partida: a branch nova parte da base, que já tem o merge.
+ */
+function guardarEncerramentoConcluido(ag: AgregadoDemanda): AgregadoDemanda {
+  const { encerramento } = ag;
+  if (encerramento?.integracao === undefined) {
+    throw new ErroDeRegra(
+      `a demanda ${ag.demanda.id} concluída não guarda o encerramento integrado`,
+      "só a demanda concluída pelo encerramento reabre",
+    );
+  }
+  const prFinal = existe(prDaDemanda(ag), `a demanda ${ag.demanda.id} não tem PR final`, "confira o encerramento");
+  const { partida: _, ...demandaSemPartida } = ag.demanda;
+  return {
+    ...ag,
+    demanda: demandaSemPartida,
+    encerramento: undefined,
+    pull_requests: ag.pull_requests.filter((p) => p.rodada_id !== undefined),
+    encerramentos_anteriores: [
+      ...ag.encerramentos_anteriores,
+      {
+        demanda_id: ag.demanda.id,
+        numero: ag.encerramentos_anteriores.length + 1,
+        base: encerramento.base,
+        integracao: encerramento.integracao,
+        pr: prFinal,
+      },
+    ],
+  };
+}
+
+/**
+ * Um problema registrado com a demanda em `encerrar_demanda` e o PR final ainda sem integrar cancela o `encerrar_demanda`
+ * atual (e o `resolver_conflito` que restar), tira a espera do merge e a falha, mantém a base, a branch e o PR final e
+ * devolve a demanda a `revisar_demanda`. Com a demanda `concluída`, só o Auditor e a ferramenta externa o registram, e o
+ * encerramento integrado vira um encerramento anterior. Em `arquivada` e `cancelada` recusa.
  */
 export function registrarProblemaNoEncerramento(
   ag: AgregadoDemanda,
@@ -337,9 +405,13 @@ export function registrarProblemaNoEncerramento(
   exigirAtor(ator, "registrar um problema no encerramento", "fabriquinha", "auditor", "externo");
   const e = EntradaProblema.parse(entrada);
   exigirDemandaDaEntrada(ag, e.demanda_id);
+  if (ag.demanda.estado === "concluida") {
+    exigirAtor(ator, "registrar um problema na demanda concluída", "auditor", "externo");
+    return abrirRevisaoDoProblema(guardarEncerramentoConcluido(ag), e, ator, ctx);
+  }
   if (ag.demanda.estado !== etapaDoPapel("integra_a_demanda")) {
     throw new ErroDeRegra(
-      "o problema só se registra com a demanda em encerramento",
+      "o problema só se registra com a demanda em encerramento ou concluída",
       `a demanda ${ag.demanda.id} está em ${ag.demanda.estado}`,
     );
   }
@@ -365,30 +437,12 @@ export function registrarProblemaNoEncerramento(
     resolver === undefined || CICLO_DO_TICKET.ehTerminal(resolver.estado)
       ? semEncerrar
       : mudarTicket(semEncerrar, resolver, "cancelado", ctx.agora);
-  const etapaDaRevisao = etapaDoPapel("revisa_a_demanda");
-  const revisao = {
-    ...criarTicket(semResolver, { etapa: etapaDaRevisao, criado_por: FABRIQUINHA, agora: ctx.agora }),
-    titulo: "Revisar o problema do encerramento",
-    descricao: e.descricao,
-  };
-  return AgregadoDemanda.parse({
-    ...semResolver,
-    demanda: CICLO_DA_DEMANDA.mudar(ag.demanda, estadoDaDemandaNaEtapa(etapaDaRevisao), ctx.agora),
-    tickets: [...semResolver.tickets, revisao],
-    encerramento: ag.encerramento && semEsperaConflitoNemFalha(ag.encerramento),
-    problemas: [
-      ...ag.problemas,
-      {
-        demanda_id: ag.demanda.id,
-        numero: ag.problemas.length + 1,
-        origem: ProblemaDaDemanda.shape.origem.parse(ator.tipo),
-        passo: e.passo,
-        descricao: e.descricao,
-        registrado_em: ctx.agora,
-        ticket_id: revisao.ticket_id,
-      },
-    ],
-  });
+  return abrirRevisaoDoProblema(
+    { ...semResolver, encerramento: ag.encerramento && semEsperaConflitoNemFalha(ag.encerramento) },
+    e,
+    ator,
+    ctx,
+  );
 }
 
 /**
@@ -485,6 +539,36 @@ export function registrarIntegracao(
       ...(falha !== undefined && falha.etapa !== "integracao" && { falha }),
     },
     pull_requests: comPrDaDemanda(ag, { ...prFinal, estado: "integrado", atualizado_em: ctx.agora }),
+  });
+}
+
+/**
+ * I-435: a demanda reaberta que não mudou código não tem o que publicar. O último encerramento anterior volta a ser o
+ * atual, já integrado, e só falta a limpeza.
+ */
+export function retomarEncerramentoAnterior(ag: AgregadoDemanda, entrada: unknown, ator: Ator): AgregadoDemanda {
+  exigirAtor(ator, "retomar o encerramento anterior", "fabriquinha");
+  const e = EntradaRetomada.parse(entrada);
+  exigirDemandaDaEntrada(ag, e.demanda_id);
+  const atual = exigirEncerramento(ag);
+  const anterior = ag.encerramentos_anteriores.at(-1);
+  if (!CICLO_DO_TICKET.estaEmAndamento(atual.estado) || ag.encerramento !== undefined || anterior === undefined) {
+    throw new ErroDeRegra(
+      `a demanda ${ag.demanda.id} não tem encerramento anterior a retomar`,
+      "só a demanda reaberta que ainda não publicou outro PR final o retoma",
+    );
+  }
+  return AgregadoDemanda.parse({
+    ...ag,
+    encerramento: {
+      demanda_id: ag.demanda.id,
+      branch: branchDemanda(ag.demanda.id),
+      base: anterior.base,
+      integracao: anterior.integracao,
+      limpeza_pendente: e.limpeza_pendente,
+    },
+    pull_requests: comPrDaDemanda(ag, anterior.pr),
+    encerramentos_anteriores: ag.encerramentos_anteriores.slice(0, -1),
   });
 }
 

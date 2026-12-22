@@ -50,7 +50,7 @@ export {
   MOTIVO_APROVACAO_AUTOMATICA_PR,
 } from "./processo/publico.ts";
 export type { PrevisaoDosGates } from "./previsao/publico.ts";
-export { ticketsDasDemandas, type ResumoDoTicket } from "./processo/publico.ts";
+export { motivoDaFalhaDoTicket, problemasEmLote, ticketsDasDemandas, type ResumoDoTicket } from "./processo/publico.ts";
 export { anexosCitadosPorEvidencia, anexosDeTexto, evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
 export { descricaoDosComentariosAbertos } from "./conducao/publico.ts";

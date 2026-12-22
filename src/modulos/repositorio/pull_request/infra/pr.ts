@@ -44,7 +44,6 @@ type ChecksFalhos = readonly { nome: string; url?: string }[];
 interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
-  comentariosAbertos: ComentarioAberto[];
 }
 
 /** O estado do PR lido na plataforma (F5 §5.2). */
@@ -73,6 +72,7 @@ interface PlataformaDoPR {
   ler(repo: string, id: string): Promise<Omit<LeituraDoPR, "lidoEm">>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }
 
@@ -95,7 +95,8 @@ interface AlvoDoPR {
  * F5 §5.0 e §5.1: publica o PR de `alvo.branch` para `alvo.base` com `titulo` e `corpo` (já condensado ao limite da
  * plataforma) e devolve o número, a URL, a branch e o commit publicado.
  *
- * 1. Conferência: lista os PRs da branch. É da Fabriquinha o PR que é um dos `conhecidos` (os ids das evidências
+ * 1. Conferência: lista os PRs da branch, sem os `anteriores` (os PRs finais integrados de encerramentos anteriores da
+ *    demanda, de que a branch recriada da base não descende). É da Fabriquinha o PR que é um dos `conhecidos` (os ids das evidências
  *    `pr_aberto`, em ordem) ou o adotável: traz a `marca` deste ticket, vai para a base, sai deste repositório, não de
  *    um fork, e não foi mergeado. Qualquer outro foi criado fora: aberto ou mergeado, a publicação falha antes do push;
  *    fechado sem merge, não barra, que é o que a mensagem pede ao Auditor.
@@ -114,13 +115,13 @@ export async function publicarPRDe(
   raiz: string,
   projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git">,
   alvo: AlvoDoPR,
-  pr: { titulo: string; corpo: string; conhecidos: readonly string[]; marca: string },
+  pr: { titulo: string; corpo: string; conhecidos: readonly string[]; marca: string; anteriores?: readonly string[] },
   conferirCommits: (head: string) => void | Promise<void>,
 ): Promise<{ id: string; url: string; branch: string; head: string }> {
   const repo = projeto.raiz_git;
   const { branch, base } = alvo;
 
-  const existentes = await plataforma.listar(repo, branch);
+  const existentes = (await plataforma.listar(repo, branch)).filter((p) => !pr.anteriores?.includes(p.id));
   const adotavel = (p: PRNaPlataforma) =>
     p.corpo.includes(pr.marca) && p.base === base && !p.deFork && p.estado !== "mergeado";
   const deFora = existentes.filter((p) => !pr.conhecidos.includes(p.id) && !adotavel(p));
@@ -160,26 +161,38 @@ export async function lerPR(
   return { ...leitura, lidoEm: relogio.agora() };
 }
 
+const PADROES_DA_CONFIRMACAO_DO_MERGE = { limiteMs: 60_000, intervaloMs: 2_000 };
+
 /**
- * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura.
- * PR já mergeado não é integrado de novo: devolve o SHA dele. Falha da plataforma, ou merge que a releitura não
- * confirma, lança ErroExterno.
+ * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura: a
+ * plataforma pode demorar a mostrar o merge ou o SHA, então relê a cada `intervaloMs` até `limiteMs`. O pedido de
+ * merge é um só, e o PR já mergeado não é integrado de novo. Falha da plataforma, ou merge não confirmado no limite,
+ * lança ErroExterno.
  */
 export async function integrarPR(
   plataforma: PlataformaDoPR,
   projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
   id: string,
+  {
+    limiteMs = PADROES_DA_CONFIRMACAO_DO_MERGE.limiteMs,
+    intervaloMs = PADROES_DA_CONFIRMACAO_DO_MERGE.intervaloMs,
+  }: Pick<OpcoesVerificacao, "limiteMs" | "intervaloMs"> = {},
 ): Promise<string> {
   let leitura = await plataforma.ler(projeto.raiz_git, id);
   if (leitura.estado !== "mergeado") {
     await plataforma.integrar(projeto.raiz_git, id);
     leitura = await plataforma.ler(projeto.raiz_git, id);
   }
-  if (leitura.estado !== "mergeado" || !leitura.mergeSha) {
-    throw new ErroExterno(
-      `a hospedagem não confirmou o merge do PR ${id}`,
-      "confira o PR na plataforma e tente de novo",
-    );
+  const inicio = Date.now();
+  while (leitura.estado !== "mergeado" || !leitura.mergeSha) {
+    if (Date.now() - inicio >= limiteMs) {
+      throw new ErroExterno(
+        `a hospedagem não confirmou o merge do PR ${id}`,
+        "confira o PR na plataforma e tente de novo",
+      );
+    }
+    await esperar(intervaloMs);
+    leitura = await plataforma.ler(projeto.raiz_git, id);
   }
   return leitura.mergeSha;
 }
@@ -219,6 +232,8 @@ export interface OpcoesVerificacao {
   intervaloMs?: number;
   /** Quanto esperar um primeiro check antes de aceitar que o PR não tem CI. */
   carenciaMs?: number;
+  /** Só o PR final lê os comentários abertos; sem isto a lista volta vazia. */
+  lerComentariosAbertos?: boolean;
 }
 
 /**
@@ -236,11 +251,12 @@ export async function verificarPR(
     limiteMs = PADROES_DA_ESPERA_DO_PR.limiteMs,
     intervaloMs = PADROES_DA_ESPERA_DO_PR.intervaloMs,
     carenciaMs = PADROES_DA_ESPERA_DO_PR.carenciaMs,
+    lerComentariosAbertos = false,
   }: OpcoesVerificacao = {},
 ): Promise<ProblemasDoPR> {
   const inicio = Date.now();
   for (;;) {
-    const { conflito, checks, comentariosAbertos } = await plataforma.situacao(projeto.raiz_git, id);
+    const { conflito, checks } = await plataforma.situacao(projeto.raiz_git, id);
     if (conflito === "sim") return { conflito: true, checksFalhos: [], comentariosAbertos: [] };
     const andamento = checks.filter((c) => c.estado === "andamento").map((c) => c.nome);
     const decidido =
@@ -249,6 +265,7 @@ export async function verificarPR(
       const checksFalhos = checks
         .filter((c) => c.estado === "falho")
         .map(({ nome, url }) => ({ nome, ...comUrl(url) }));
+      const comentariosAbertos = lerComentariosAbertos ? await plataforma.comentariosAbertos(projeto.raiz_git, id) : [];
       return { conflito: false, checksFalhos, comentariosAbertos };
     }
     const espera =

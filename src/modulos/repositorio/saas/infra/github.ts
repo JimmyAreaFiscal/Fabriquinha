@@ -78,8 +78,9 @@ const SituacaoGh = z.object({
 });
 
 const CONSULTA_DAS_THREADS =
-  "query($owner:String!,$name:String!,$numero:Int!){repository(owner:$owner,name:$name){pullRequest(number:$numero){" +
-  "reviewThreads(first:100){nodes{id isResolved path line comments(first:1){nodes{author{login} body url}}}}}}}";
+  "query($owner:String!,$name:String!,$numero:Int!,$cursor:String){repository(owner:$owner,name:$name){" +
+  "pullRequest(number:$numero){reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} " +
+  "nodes{id isResolved path line comments(first:1){nodes{author{login} body url}}}}}}}";
 
 const RESPONDER_NA_THREAD =
   "mutation($thread:ID!,$texto:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$texto}){comment{id}}}";
@@ -90,6 +91,10 @@ const ThreadsGh = z.object({
     repository: z.object({
       pullRequest: z.object({
         reviewThreads: z.object({
+          pageInfo: z.discriminatedUnion("hasNextPage", [
+            z.object({ hasNextPage: z.literal(true), endCursor: z.string() }),
+            z.object({ hasNextPage: z.literal(false) }),
+          ]),
           nodes: z.array(
             z.object({
               id: z.string(),
@@ -109,11 +114,21 @@ const ThreadsGh = z.object({
   }),
 });
 
-async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
+type ThreadsDoPR = z.infer<typeof ThreadsGh>["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"];
+
+async function lerThreadsDesdeOCursor(repo: string, id: string, cursor?: string): Promise<ThreadsDoPR> {
   const args = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `numero=${id}`];
-  const saida = await rodarCliDaPlataforma("gh", [...args, "-f", `query=${CONSULTA_DAS_THREADS}`], repo);
-  const { nodes } = lerJson(saida, ThreadsGh, "gh api graphql").data.repository.pullRequest.reviewThreads;
-  return nodes
+  const argsDoCursor = cursor === undefined ? [] : ["-f", `cursor=${cursor}`];
+  const argsDaConsulta = [...args, ...argsDoCursor, "-f", `query=${CONSULTA_DAS_THREADS}`];
+  const saida = await rodarCliDaPlataforma("gh", argsDaConsulta, repo);
+  const { nodes, pageInfo } = lerJson(saida, ThreadsGh, "gh api graphql").data.repository.pullRequest.reviewThreads;
+  if (!pageInfo.hasNextPage) return nodes;
+  return [...nodes, ...(await lerThreadsDesdeOCursor(repo, id, pageInfo.endCursor))];
+}
+
+async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
+  const threads = await lerThreadsDesdeOCursor(repo, id);
+  return threads
     .filter((thread) => !thread.isResolved)
     .map(({ id: idDaThread, path, line, comments }) => {
       const [{ author, body, url }] = comments.nodes;
@@ -180,8 +195,9 @@ export const github: PlataformaDePR = {
       return { nome: c.name, estado: estadoDoCheckRun(c.status, c.conclusion), ...comUrl(c.detailsUrl) };
     });
     const conflito = estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito");
-    return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id) };
+    return { conflito, checks };
   },
+  comentariosAbertos: lerComentariosAbertos,
   async responderThread(repo, _id, thread, texto) {
     await comCorpoDoPrEmArquivo(texto, (arquivo) =>
       rodarCliDaPlataforma(

@@ -409,13 +409,36 @@ export function problemasDoEncerramento({ problemas }: Pick<Pagina, "problemas">
   return `<section class="dm-problemas" aria-labelledby="titulo-problemas"><h2 id="titulo-problemas">Problemas do encerramento</h2><ul class="dm-passos">${itens.join("")}</ul></section>`;
 }
 
-/** O "Registrar problema" (CA-6): só com a demanda em encerramento e o PR final ainda não integrado. */
+/** Os PRs finais da demanda reaberta por um problema (CA-6): os anteriores, integrados e com o SHA do merge, e o atual; sem anterior, nada. */
+export function prsFinais({
+  encerramentos_anteriores: anteriores,
+  encerramento: { pr, passos },
+}: Pick<Pagina, "encerramentos_anteriores" | "encerramento">): string {
+  if (anteriores.length === 0) return "";
+  const item = (numero: number, estado: readonly [string, string], detalhe: string[]) =>
+    `<li class="dm-passo"><span class="dm-passo-nome">PR #${String(numero)}</span>${pilula(estado)}<span class="dm-texto">${detalhe.join(" · ")}</span></li>`;
+  const itens = anteriores.map(({ pr: numero, url, sha }) =>
+    item(numero, ["Integrado", "pill-ok"], [linkExterno(url, "abrir o PR"), `merge ${escapar(sha)}`]),
+  );
+  if (pr) {
+    const integrado = passos.some((passoDoPr) => passoDoPr.passo === "integracao" && passoDoPr.feito);
+    itens.push(
+      item(pr.numero, integrado ? ["Integrado", "pill-ok"] : ["Em andamento", "pill-neutro"], [
+        linkExterno(pr.url, "abrir o PR"),
+      ]),
+    );
+  }
+  return `<section class="dm-prs-finais" aria-labelledby="titulo-prs-finais"><h2 id="titulo-prs-finais">PRs finais</h2><ul class="dm-passos">${itens.join("")}</ul></section>`;
+}
+
+/** O "Registrar problema" (CA-6): com a demanda concluída, ou em encerramento e o PR final ainda não integrado. */
 export function registroDoProblema({
   demanda,
   encerramento: { passos },
 }: Pick<Pagina, "demanda" | "encerramento">): string {
   const integrado = passos.some((passoDoPr) => passoDoPr.passo === "integracao" && passoDoPr.feito);
-  if (demanda.estado !== etapaDoPapel("integra_a_demanda") || integrado) return "";
+  const emEncerramentoSemIntegrar = demanda.estado === etapaDoPapel("integra_a_demanda") && !integrado;
+  if (demanda.estado !== "concluida" && !emEncerramentoSemIntegrar) return "";
   const campo = "descricao-do-problema";
   return `<details class="dm-registro-do-problema"><summary class="btn">Registrar problema</summary>${blocoDeAcao(
     "Problema do encerramento",

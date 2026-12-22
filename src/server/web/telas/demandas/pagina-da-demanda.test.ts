@@ -70,6 +70,7 @@ const dadosDaPagina = (resto: Partial<PaginaDaDemanda> = {}): PaginaDaDemanda =>
   reprocessamentos: [],
   comentarios_do_pr: [],
   problemas: [],
+  encerramentos_anteriores: [],
   evidencias: [],
   encerramento: { passos: [], limpeza_pendente: [] },
   dependencias: [],
@@ -500,6 +501,52 @@ test("CA-6, CA-7: o encerramento tem o botão Registrar problema, com a descriç
 test("CA-9, CA-10: sem encerramento ou com o PR final integrado, não há Registrar problema", () => {
   assert.doesNotMatch(pagina(dadosDaPagina()), /Registrar problema/);
   assert.doesNotMatch(pagina(demandaEmEncerramento(true)), /Registrar problema/);
+  assert.doesNotMatch(pagina(dadosDaPagina({ demanda: demandaNoEstado("arquivada") })), /Registrar problema/);
+});
+
+test("CA-1: a demanda concluída tem o botão Registrar problema, que vai à rota", () => {
+  const html = pagina(
+    dadosDaPagina({
+      demanda: demandaNoEstado("concluida"),
+      encerramento: { passos: passos(true, true, true), limpeza_pendente: [] },
+    }),
+  );
+  assert.match(html, /<details class="dm-registro-do-problema"><summary class="btn">Registrar problema<\/summary>/);
+  assert.match(html, /data-caminho="\/api\/demandas\/I-206\/problemas"/);
+});
+
+test("CA-6: a demanda reaberta e encerrada de novo mostra os dois PRs finais, o anterior integrado, com o SHA do merge", () => {
+  const html = pagina(
+    dadosDaPagina({
+      demanda: demandaNoEstado("encerrar_demanda"),
+      encerramento: { passos: passos(true, true, false), limpeza_pendente: [], pr: { numero: 2, url: "https://pr/2" } },
+      encerramentos_anteriores: [{ pr: 1, url: "https://pr/1", sha: "abc1234" }],
+    }),
+  );
+  assert.match(
+    html,
+    /PR #1<\/span><span class="pill pill-ok">Integrado<\/span><span class="dm-texto"><a class="link" href="https:\/\/pr\/1"[^>]*>abrir o PR ↗<\/a> · merge abc1234<\/span>/,
+  );
+  assert.match(
+    html,
+    /PR #2<\/span><span class="pill pill-neutro">Em andamento<\/span><span class="dm-texto"><a class="link" href="https:\/\/pr\/2"/,
+  );
+});
+
+test("CA-6: o segundo PR final integrado aparece como integrado, e sem PR atual só o anterior aparece", () => {
+  const anteriores = [{ pr: 1, url: "https://pr/1", sha: "abc1234" }];
+  const integrado = pagina(
+    dadosDaPagina({
+      demanda: demandaNoEstado("concluida"),
+      encerramento: { passos: passos(true, true, true), limpeza_pendente: [], pr: { numero: 2, url: "https://pr/2" } },
+      encerramentos_anteriores: anteriores,
+    }),
+  );
+  assert.match(integrado, /PR #2<\/span><span class="pill pill-ok">Integrado/);
+  const semAtual = pagina(dadosDaPagina({ encerramentos_anteriores: anteriores }));
+  assert.match(semAtual, /PR #1/);
+  assert.doesNotMatch(semAtual, /PR #2/);
+  assert.doesNotMatch(pagina(dadosDaPagina()), /dm-prs-finais/);
 });
 
 test("o encerramento só aparece com progresso, passo a passo", () => {

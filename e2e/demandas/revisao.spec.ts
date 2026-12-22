@@ -99,6 +99,7 @@ function semear(raiz: string, descricao: string, integral = false): void {
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     tentativas: [],
   } as unknown as AgregadoDemanda);
   banco.close();

@@ -70,6 +70,8 @@ interface PedidoDePR {
   corpo: string;
   /** Os ids dos PRs que a Fabriquinha já registrou para o Espaço, em ordem. */
   conhecidos: readonly string[];
+  /** Os ids dos PRs finais integrados de encerramentos anteriores da demanda: a plataforma os lista na mesma branch. */
+  anteriores?: readonly string[];
   marca: string;
   /** Os tickets cujos commits registrados sobem no PR: só eles. */
   tickets: readonly number[];
@@ -388,7 +390,13 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
         raiz,
         projeto,
         { branch: espaco.branch, base: espaco.base, publicarBase: daRodada },
-        { titulo: pedido.titulo, corpo: pedido.corpo, conhecidos: pedido.conhecidos, marca: pedido.marca },
+        {
+          titulo: pedido.titulo,
+          corpo: pedido.corpo,
+          conhecidos: pedido.conhecidos,
+          anteriores: pedido.anteriores,
+          marca: pedido.marca,
+        },
         conferirCommits,
       );
     },

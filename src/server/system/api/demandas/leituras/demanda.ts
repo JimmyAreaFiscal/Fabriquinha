@@ -71,6 +71,7 @@ const passosDoEncerramento = ({ agregado, pr }: Andamento): PaginaDaDemanda["enc
     ],
     limpeza_pendente: e?.limpeza_pendente ?? [],
     ...(e?.falha && { falha: e.falha }),
+    ...(pr && { pr: { numero: pr.numero, url: pr.url } }),
     ...(e?.aguardando_merge_humano &&
       pr &&
       ticketDoEncerramento && {
@@ -276,6 +277,11 @@ export function consultarDemanda(
         }),
       })),
       encerramento: passosDoEncerramento(andamento),
+      encerramentos_anteriores: ag.encerramentos_anteriores.map(({ pr, integracao }) => ({
+        pr: pr.numero,
+        url: pr.url,
+        sha: integracao.sha,
+      })),
       dependencias: predecessoras.map(({ demanda_id, estado }) => ({ demanda_id, estado })),
       dependentes: cicloDeVida.andamentos({ demandas: dependentesPendentes }).map(({ demanda: d }) => ({
         demanda_id: d.id,

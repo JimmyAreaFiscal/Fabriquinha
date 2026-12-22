@@ -132,11 +132,9 @@ const PoliticasAz = z.array(
 const nomeDaPolitica = (p: z.infer<typeof PoliticasAz>[number]) =>
   p.configuration.settings?.displayName ?? p.configuration.type.displayName;
 
-async function lerComentariosAbertos(
-  repo: string,
-  id: string,
-  repository: z.infer<typeof PrAzParaSituacao>["repository"],
-): Promise<ComentarioAberto[]> {
+async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
+  const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+  const { repository } = lerJson(pr, PrAzParaSituacao.pick({ repository: true }), "az repos pr show");
   const rota = [`project=${repository.project.name}`, `repositoryId=${repository.id}`, `pullRequestId=${id}`];
   const args = ["devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--api-version", "7.1"];
   const saida = await rodarCliDaPlataforma(
@@ -264,8 +262,9 @@ export const azureDevops: PlataformaDePR = {
         ...(p.context?.buildId == null ? {} : { url: paginaDoBuild(repository, p.context.buildId) }),
       }));
     const conflito = estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito");
-    return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id, repository) };
+    return { conflito, checks };
   },
+  comentariosAbertos: lerComentariosAbertos,
   responderThread: (repo, id, thread, texto) =>
     enviarNaThread(repo, id, thread, "pullRequestThreadComments", "POST", {
       content: texto,

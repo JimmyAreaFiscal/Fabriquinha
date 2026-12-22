@@ -38,6 +38,7 @@ import {
   DemandaArquivada,
   DemandaComCanceladas,
   DemandaEmJson,
+  PaginaDaDemanda,
   ProblemaRegistrado,
   TicketReaberto,
 } from "../contrato/demanda.ts";
@@ -777,6 +778,49 @@ test("CA-8: reescrever ou reprovar sem indicação pede a indicação e a respos
   const longa = await pedir(acao("reprovar"), { ...POST, corpo: { motivo: "x".repeat(2001) } });
   assert.equal(longa.status, 422);
   assert.deepEqual([ag(), comentario()], antes);
+});
+
+const emConcluida = (banco: Cenario["banco"]) => {
+  banco.exec("UPDATE demanda SET situacao = 'concluido' WHERE id = 'I-206'");
+  return comDemanda(banco, "I-206", (agregado) => ({
+    ...agregado,
+    demanda: { ...agregado.demanda, estado: "concluida" },
+    tickets: [],
+    encerramento: encerramentoIntegrado("I-206"),
+    pull_requests: [{ ...prFinal, estado: "integrado" as const }],
+  }));
+};
+
+test("CA-1: o Auditor registra o problema da demanda concluída e ela volta à revisão com o PR final guardado", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  emConcluida(banco);
+  const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo: { descricao: "o login quebrou" } });
+  assert.equal(r.status, 200);
+  const { problema } = ProblemaRegistrado.parse(r.json());
+  const revisao = ag().tickets.find((t) => t.ticket_id === problema.ticket_id);
+  assert.deepEqual(
+    [ag().demanda.estado, revisao?.etapa, revisao?.descricao],
+    ["revisar_demanda", "revisar_demanda", "o login quebrou"],
+  );
+  assert.deepEqual(
+    ag().encerramentos_anteriores.map(({ pr, integracao }) => [pr.numero, integracao.sha]),
+    [[1, "def"]],
+  );
+  assert.equal(montarDemandasDoBanco(banco).pedido("I-206").situacao, "enviado");
+  const { encerramentos_anteriores } = PaginaDaDemanda.parse((await pedir("/api/demandas/I-206")).json());
+  assert.deepEqual(encerramentos_anteriores, [{ pr: 1, url: "https://pr/1", sha: "def" }]);
+});
+
+test("CA-7: registrar o problema da demanda arquivada ou cancelada é recusado e nada muda", async () => {
+  for (const estadoFinal of ["arquivada", "cancelada"]) {
+    const { pedir, banco, ag } = await cenario("demanda");
+    banco.exec(`UPDATE processo_demanda SET estado = '${estadoFinal}' WHERE demanda_id = 'I-206'`);
+    const antes = ag();
+    const r = await pedir("/api/demandas/I-206/problemas", { ...POST, corpo: { descricao: "x" } });
+    assert.equal(r.status, 409);
+    assert.match(erro(r), /o problema só se registra com a demanda em encerramento ou concluída/);
+    assert.deepEqual(ag(), antes);
+  }
 });
 
 test("CA-32: cancelar leva a dependente e o histórico fica", async () => {

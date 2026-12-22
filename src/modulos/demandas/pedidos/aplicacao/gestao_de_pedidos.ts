@@ -1,13 +1,21 @@
-// Os casos de uso dos Pedidos (MELHORIAS §12): registrar, editar, enviar e registrar o cancelamento e a conclusão. Cada
-// um abre a sua unidade de trabalho; o registro, o envio e a conclusão recebem do fluxo do servidor o que o Ciclo de Vida
-// grava junto (o processo), e o rodam dentro dela: o erro de qualquer lado desfaz os dois.
+/**
+ * Os casos de uso dos Pedidos (MELHORIAS §12): registrar, editar, enviar e registrar o cancelamento e a conclusão. Cada
+ * um abre a sua unidade de trabalho; o registro, o envio e a conclusão recebem do fluxo do servidor o que o Ciclo de Vida
+ * grava junto (o processo), e o rodam dentro dela: o erro de qualquer lado desfaz os dois.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Ator } from "../../../../shared/nucleo/demanda/ator.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { projetoExistente } from "../../projetos/publico.ts";
-import { type Pedido, pedidoComConteudoEditado, pedidoNaSituacao, pedidoRegistrado } from "../nucleo/pedido.ts";
+import {
+  type Pedido,
+  pedidoComConteudoEditado,
+  pedidoNaSituacao,
+  pedidoReaberto,
+  pedidoRegistrado,
+} from "../nucleo/pedido.ts";
 import {
   alocarIdDoPedido,
   gravarConteudoDoPedido,
@@ -89,3 +97,18 @@ export const registrarConclusaoDoPedido = (
     gravarSituacaoDoPedido(banco, pedidoNaSituacao(lerPedido(banco, id), "concluido"));
   });
 };
+
+/**
+ * O pedido `id` volta de `concluido` a `enviado` junto do registro do problema, que `gravarProblemaDoProcesso` grava na
+ * mesma unidade de trabalho e cujo resultado devolve; as sucessoras ainda não liberadas voltam a esperar por ele.
+ */
+export const registrarReaberturaDoPedido = <Problema>(
+  banco: DatabaseSync,
+  id: string,
+  gravarProblemaDoProcesso: () => Problema,
+): Problema =>
+  escrever(banco, () => {
+    const problema = gravarProblemaDoProcesso();
+    gravarSituacaoDoPedido(banco, pedidoReaberto(lerPedido(banco, id)));
+    return problema;
+  });

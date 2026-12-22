@@ -81,6 +81,7 @@ function cenario({ motivoDaRevisao, falaDaRevisao, saida }: Opcoes = {}) {
     arquivos_previstos_rodada: [],
     arquivos_previstos_demanda: [],
     versoes_plano: [],
+    encerramentos_anteriores: [],
     problemas: [
       {
         demanda_id: D,

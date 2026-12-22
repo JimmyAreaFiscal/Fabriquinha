@@ -25,7 +25,7 @@ const TRANSICOES_DA_DEMANDA = {
   em_execucao: ["revisar_demanda", "cancelada"],
   revisar_demanda: ["em_execucao", "encerrar_demanda", "cancelada"],
   encerrar_demanda: ["concluida", "revisar_demanda", "cancelada"],
-  concluida: ["arquivada"],
+  concluida: ["arquivada", "revisar_demanda"],
   arquivada: [],
   cancelada: [],
 } satisfies Record<EstadoDemanda, readonly EstadoDemanda[]>;

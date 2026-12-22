@@ -32,7 +32,13 @@ import {
   type PedidoComHistorico,
 } from "../armazenamento/pedidos.ts";
 import { cancelarComDependentes, registrarDependencia, relacoesGravadasDosPedidos } from "./gestao_de_dependencias.ts";
-import { editarPedido, enviarPedido, registrarConclusaoDoPedido, registrarPedido } from "./gestao_de_pedidos.ts";
+import {
+  editarPedido,
+  enviarPedido,
+  registrarConclusaoDoPedido,
+  registrarPedido,
+  registrarReaberturaDoPedido,
+} from "./gestao_de_pedidos.ts";
 
 /** O que a gestão de Demandas recebe de quem a monta. */
 interface MontagemDaGestaoDeDemandas {
@@ -96,6 +102,8 @@ export interface GestaoDeDemandas {
   ): Cancelamento;
   /** O pedido fica `concluido` junto do encerramento do processo; concluir de novo não muda nada. */
   concluir(id: string, gravarEncerramentoDoProcesso: () => void): void;
+  /** O pedido concluído volta a `enviado` junto do problema que `gravarProblemaDoProcesso` registra; devolve o que ele devolve. */
+  reabrir<Problema>(id: string, gravarProblemaDoProcesso: () => Problema): Problema;
 }
 
 /** Monta a gestão de Demandas sobre o `banco`. */
@@ -147,5 +155,6 @@ export function montarGestaoDeDemandas({
     concluir: (id, gravarEncerramentoDoProcesso) => {
       registrarConclusaoDoPedido(banco, id, gravarEncerramentoDoProcesso);
     },
+    reabrir: (id, gravarProblemaDoProcesso) => registrarReaberturaDoPedido(banco, id, gravarProblemaDoProcesso),
   };
 }

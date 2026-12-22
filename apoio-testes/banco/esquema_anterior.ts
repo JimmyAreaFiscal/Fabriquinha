@@ -113,7 +113,7 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
     );
     banco.exec("ALTER TABLE uso_modelo_execucao DROP COLUMN preco_id; DROP TABLE preco_do_modelo;");
     banco.exec(
-      "DROP TABLE conversa_com_persona; DROP TABLE imagem_da_conversa; DROP TABLE faxina_demanda; DROP TABLE comentario_do_pr; DROP TABLE problema_demanda; DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;",
+      "DROP TABLE conversa_com_persona; DROP TABLE imagem_da_conversa; DROP TABLE faxina_demanda; DROP TABLE comentario_do_pr; DROP TABLE encerramento_anterior_demanda; DROP TABLE problema_demanda; DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;",
     );
     banco.exec(
       "DROP TABLE skill_execucao; DROP TABLE skill_ajuste_projeto; DROP TABLE skill_padrao_etapa; DROP TABLE versao_skill_conteudo; DROP TABLE skill;",
