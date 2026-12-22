@@ -101,6 +101,7 @@ export {
   registrarPRDaRodada,
   registrarTentativaDoEncerramento,
   reservarTicketSelecionado,
+  retomarEncerramentoAnteriorDaDemanda,
   retomarFalhaDeInfraestruturaDoTicket,
   solicitarIntegracaoFinal,
 } from "./aplicacao/transicoes/transicoes_pedidas.ts";

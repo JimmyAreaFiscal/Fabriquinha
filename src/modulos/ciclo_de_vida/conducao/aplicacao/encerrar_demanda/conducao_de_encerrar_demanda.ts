@@ -23,6 +23,7 @@ import {
   registrarIntegracaoFinal,
   registrarProblemaDaDemanda,
   registrarTentativaDoEncerramento,
+  retomarEncerramentoAnteriorDaDemanda,
   solicitarIntegracaoFinal,
   submeterEvidencia,
   ticketAtualDaEtapa,
@@ -143,7 +144,8 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  * o progresso gravado mostra pendente:
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
  *   `resolver_conflito` e devolve o ticket a `aberto`; check falho registra o problema e devolve a demanda a
- *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket;
+ *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket. A demanda reaberta
+ *   que não mudou código não publica PR: retoma o encerramento anterior, já integrado, e vai à limpeza;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado sem a ponta da branch da demanda falha o ticket, sem
  *   integrar nem limpar; mergeado com ela, grava o SHA e reprocessa a memória das personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
@@ -185,6 +187,9 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     const { demanda_id } = endereco;
     const ag = this.agregadoDe(endereco);
     const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
+    if (await this.reabertaSemMudancaDeCodigo(ag, projeto)) {
+      return this.retomarEncerramentoJaIntegrado(endereco, ag, projeto);
+    }
     const log = this.logDoEncerramento(demanda_id);
     const publicado = await publicarPRFinal(this.deps, ag, projeto, log);
     registrarTentativaDoEncerramento(
@@ -308,7 +313,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       `a hospedagem não informou o merge do PR ${pr.url}`,
       "confira o PR na plataforma",
     );
-    if (!(await this.mergeContemABranchDaDemanda(projeto, ag, sha))) {
+    if (!(await this.commitContemABranchDaDemanda(projeto, ag, sha))) {
       this.falharPasso(
         endereco,
         "integracao",
@@ -330,17 +335,38 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     return "seguir";
   }
 
-  private async mergeContemABranchDaDemanda(
+  private async reabertaSemMudancaDeCodigo(ag: AgregadoDemanda, projeto: ProjetoConduzido): Promise<boolean> {
+    return (
+      ag.encerramentos_anteriores.length > 0 &&
+      prDaDemanda(ag) === undefined &&
+      (await this.commitContemABranchDaDemanda(projeto, ag, `refs/remotes/origin/${projeto.branch_base}`))
+    );
+  }
+
+  private async retomarEncerramentoJaIntegrado(
+    endereco: Endereco,
+    ag: AgregadoDemanda,
+    projeto: ProjetoConduzido,
+  ): Promise<ResultadoDoPasso> {
+    const { banco, relogio, repositorio } = this.deps;
+    const { demanda_id } = endereco;
+    await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+    const limpeza_pendente = await repositorio.pendenciasDeLimpeza(projeto, ag);
+    retomarEncerramentoAnteriorDaDemanda(banco, demanda_id, { demanda_id, limpeza_pendente }, FABRIQUINHA, relogio);
+    return "seguir";
+  }
+
+  private async commitContemABranchDaDemanda(
     projeto: ProjetoConduzido,
     ag: AgregadoDemanda,
-    mergeSha: string,
+    commit: string,
   ): Promise<boolean> {
     const { raiz_git, branch_base } = projeto;
     await exigirGit(raiz_git, "fetch", "origin", `+refs/heads/${branch_base}:refs/remotes/origin/${branch_base}`);
     const pontaDaBranch = (
       await exigirGit(raiz_git, "rev-parse", "--verify", `refs/heads/${ag.demanda.branch}^{commit}`)
     ).trim();
-    return (await exigirGit(raiz_git, "merge-base", pontaDaBranch, mergeSha)).trim() === pontaDaBranch;
+    return (await exigirGit(raiz_git, "merge-base", pontaDaBranch, commit)).trim() === pontaDaBranch;
   }
 
   private async trazerBaseParaABranchDaDemanda(

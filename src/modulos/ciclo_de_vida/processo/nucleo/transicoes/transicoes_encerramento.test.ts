@@ -15,6 +15,7 @@ import {
   registrarIntegracao,
   registrarProblemaNoEncerramento,
   registrarTentativaEncerramento,
+  retomarEncerramentoAnterior,
   solicitarIntegracao,
 } from "./transicoes_encerramento.ts";
 import { comTentativaAberta } from "../tentativa.ts";
@@ -751,6 +752,35 @@ test("CA-5: a demanda reaberta encerra de novo com um PR final novo e o anterior
     ],
   );
   assert.equal(reaberta.problemas.length, 2);
+});
+
+test("I-435 D-1: a demanda reaberta sem PR novo retoma o encerramento anterior, já integrado, para limpar", () => {
+  const devolvida = registrarProblemaNoEncerramento(concluida(), problema(), AUDITOR, c);
+  const aprovada = AgregadoDemanda.parse({
+    ...devolvida,
+    demanda: { ...devolvida.demanda, estado: "encerrar_demanda" },
+    tickets: [
+      ...devolvida.tickets.map((t) => (t.etapa === "revisar_demanda" ? { ...t, estado: "concluido" } : t)),
+      tk(4, "encerrar_demanda", "em_execucao"),
+    ],
+  });
+  const entrada = { demanda_id: D, limpeza_pendente: ["branch_local:fabriquinha/I-1"] };
+  const retomada = retomarEncerramentoAnterior(aprovada, entrada, FABRIQUINHA);
+  assert.deepEqual(retomada.encerramento, {
+    demanda_id: D,
+    branch: "fabriquinha/I-1",
+    base: "develop",
+    integracao: { sha: "i1" },
+    limpeza_pendente: ["branch_local:fabriquinha/I-1"],
+  });
+  assert.deepEqual(retomada.pull_requests, [prIntegrado]);
+  assert.deepEqual(retomada.encerramentos_anteriores, []);
+
+  regra(() => retomarEncerramentoAnterior(retomada, entrada, FABRIQUINHA));
+  regra(() => retomarEncerramentoAnterior({ ...aprovada, encerramentos_anteriores: [] }, entrada, FABRIQUINHA));
+  const semReserva = { ...aprovada, tickets: aprovada.tickets.map((t) => ({ ...t, estado: "concluido" as const })) };
+  regra(() => retomarEncerramentoAnterior(semReserva, entrada, FABRIQUINHA));
+  assert.throws(() => retomarEncerramentoAnterior(aprovada, entrada, AUDITOR), ErroDeEscopo);
 });
 
 test("CA-7: arquivada e cancelada recusam o problema com a mensagem nova e nada muda", () => {

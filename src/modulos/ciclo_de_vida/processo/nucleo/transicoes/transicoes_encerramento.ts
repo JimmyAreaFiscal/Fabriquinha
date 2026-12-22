@@ -62,6 +62,7 @@ const EntradaProblema = z.strictObject({
 });
 const EntradaSolicitacao = z.strictObject({ demanda_id: DemandaId });
 const EntradaBaseAtualizada = z.strictObject({ demanda_id: DemandaId, sha: Texto });
+const EntradaRetomada = z.strictObject({ demanda_id: DemandaId, limpeza_pendente: z.array(Texto) });
 const EntradaConclusao = z.strictObject({ demanda_id: DemandaId, limpeza_pendente: z.array(Texto) });
 
 /** O PR final é o PR do Espaço da demanda: troca o anterior e mantém os das rodadas. */
@@ -519,6 +520,36 @@ export function registrarIntegracao(
       ...(falha !== undefined && falha.etapa !== "integracao" && { falha }),
     },
     pull_requests: comPrDaDemanda(ag, { ...prFinal, estado: "integrado", atualizado_em: ctx.agora }),
+  });
+}
+
+/**
+ * I-435: a demanda reaberta que não mudou código não tem o que publicar. O último encerramento anterior volta a ser o
+ * atual, já integrado, e só falta a limpeza.
+ */
+export function retomarEncerramentoAnterior(ag: AgregadoDemanda, entrada: unknown, ator: Ator): AgregadoDemanda {
+  exigirAtor(ator, "retomar o encerramento anterior", "fabriquinha");
+  const e = EntradaRetomada.parse(entrada);
+  exigirDemandaDaEntrada(ag, e.demanda_id);
+  const atual = exigirEncerramento(ag);
+  const anterior = ag.encerramentos_anteriores.at(-1);
+  if (!CICLO_DO_TICKET.estaEmAndamento(atual.estado) || ag.encerramento !== undefined || anterior === undefined) {
+    throw new ErroDeRegra(
+      `a demanda ${ag.demanda.id} não tem encerramento anterior a retomar`,
+      "só a demanda reaberta que ainda não publicou outro PR final o retoma",
+    );
+  }
+  return AgregadoDemanda.parse({
+    ...ag,
+    encerramento: {
+      demanda_id: ag.demanda.id,
+      branch: branchDemanda(ag.demanda.id),
+      base: anterior.base,
+      integracao: anterior.integracao,
+      limpeza_pendente: e.limpeza_pendente,
+    },
+    pull_requests: comPrDaDemanda(ag, anterior.pr),
+    encerramentos_anteriores: ag.encerramentos_anteriores.slice(0, -1),
   });
 }
 

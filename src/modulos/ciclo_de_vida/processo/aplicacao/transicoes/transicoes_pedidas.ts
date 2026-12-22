@@ -37,6 +37,7 @@ import {
   registrarFalhaEncerramento,
   registrarIntegracao,
   registrarTentativaEncerramento,
+  retomarEncerramentoAnterior,
   solicitarIntegracao,
 } from "../../nucleo/transicoes/transicoes_encerramento.ts";
 
@@ -190,6 +191,7 @@ export const solicitarIntegracaoFinal = pedidoDa(solicitarIntegracao);
 export const registrarIntegracaoFinal = pedidoDa(registrarIntegracao);
 export const registrarFalhaDoEncerramento = pedidoDa(registrarFalhaEncerramento);
 export const concluirEncerramentoDaDemanda = pedidoDa(concluirEncerramento);
+export const retomarEncerramentoAnteriorDaDemanda = pedidoDa(retomarEncerramentoAnterior);
 
 /** O que quem pede a decisão confere no ticket âncora, na mesma unidade de trabalho: antes e depois de a regra decidir. */
 interface ConferenciasDaDecisao {
