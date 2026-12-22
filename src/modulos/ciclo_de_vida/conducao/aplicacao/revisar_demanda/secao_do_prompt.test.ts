@@ -169,17 +169,10 @@ test("CA-2: a seção incremental traz defeitos, commit A, diff de A a B e evid�
   assert.match(texto, /Revise a fundo o diff .* incluindo quem chama o que mudou/);
 });
 
-test("CA-8: o diff que não toca os caminhos do estresse manda reaproveitar a evidência, citando ticket e commit A", () => {
+test("a seção incremental manda reaproveitar a prova dos critérios fora do diff, citando ticket e commit A, e não fala de rodar o estresse", () => {
   const texto = secaoRevisoesIntegraisAnteriores(contexto());
-  assert.match(texto, /não rode o estresse\. Reaproveite a evidência `testes_estresse` de I-1\.T3/);
-  assert.match(texto, new RegExp(`cite o ticket I-1\\.T3 e o commit \`${COMMIT_A}\``));
   assert.match(texto, new RegExp(`citando em \`comoVerificado\` o ticket I-1\\.T3 e o commit \`${COMMIT_A}\``));
-});
-
-test("CA-8: o diff que toca os caminhos do estresse manda rodar o estresse", () => {
-  const texto = secaoRevisoesIntegraisAnteriores(contexto({ diff: [arquivo("src/server/system/montagem.ts")] }));
-  assert.match(texto, /toca caminhos que disparam o estresse no modo da etapa: rode o estresse/);
-  assert.doesNotMatch(texto, /Reaproveite a evidência `testes_estresse`/);
+  assert.doesNotMatch(texto, /rode o estresse/);
 });
 
 test("CA-3: correção que toca mais da metade dos arquivos da demanda traz o modo completo e os defeitos", () => {

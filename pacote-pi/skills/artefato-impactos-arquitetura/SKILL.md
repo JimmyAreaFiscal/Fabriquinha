@@ -20,7 +20,7 @@ Com impacto `medio` ou `alto`, a mensagem do PR passa a exigir um plano de rever
    Chamada nova entre módulos que já se conhecem não conta.
 4. Liste os **riscos**: o que pode quebrar ou ficar difícil de desfazer, cada um com a mitigação que o desenho já prevê.
 5. Classifique o impacto pela tabela da Estrutura, pelo item mais grave.
-6. Escreva o HTML e salve em `$FABRIQUINHA_SAIDA`; escreva os `dados` com as mesmas listas, e confira o formato com o schema do tipo antes de submeter.
+6. Escreva o HTML e salve na pasta onde você roda o `fabriquinha`, que é a única origem aceita para os anexos; escreva os `dados` com as mesmas listas, e confira o formato com o schema do tipo antes de submeter.
 
 ## Estrutura
 

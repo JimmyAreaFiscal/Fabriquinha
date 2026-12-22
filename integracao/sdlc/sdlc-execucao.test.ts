@@ -1,7 +1,3 @@
-// Seção 12 de comparacao-sdlc-implementacao.md, CA-SDLC-07 a 10 (a execução): rodadas paralelas e dependentes, corrida
-// entre agendador e "executar agora", implementação sem submissão e falha, timeout e reinício. O cenário é montado pelos
-// serviços e pelo agendador, com banco e git reais numa raiz temporária e o pi falso; nada passa pela web. As verificações
-// (testes, fitness e Sonar) são o único ponto injetado: o Sonar não existe aqui.
 import {
   cicloDoDespacho,
   configuracao,
@@ -74,7 +70,6 @@ test("CA-SDLC-07: rodadas independentes executam em paralelo, a dependente aguar
   pi.roteirizar([{ agente }]);
   const deps = despacho();
 
-  // D04: o limite global vale para todas as rodadas; com 1 vaga só a primeira (R1) executa e o "executar agora" é negado.
   gravarLimiteParalelismo(c.banco, 1);
   const primeiro = cicloDoDespacho(
     modulosDoCicloDeTeste(c.banco),
@@ -98,7 +93,6 @@ test("CA-SDLC-07: rodadas independentes executam em paralelo, a dependente aguar
   await Promise.all(primeiro);
   assert.equal(statusDe(c, r1t1), "concluido");
 
-  // Com vagas: R1.T2 e R2 executam juntas; R3 (depende de R1, ainda não concluída) aguarda, e R1 não tem dois ativos.
   fecharPortao();
   gravarLimiteParalelismo(c.banco, 4);
   const juntas = cicloDoDespacho(
@@ -131,7 +125,6 @@ test("CA-SDLC-07: rodadas independentes executam em paralelo, a dependente aguar
   abrirPortao();
   await Promise.all(juntas);
 
-  // Implementações concluídas levam R1 e R2 à revisão; R3 segue aberta até a conclusão de R1 (a revisão ainda não rodou).
   assert.deepEqual(
     [rodadaDe(c, id, 1)?.estado, rodadaDe(c, id, 2)?.estado, rodadaDe(c, id, 3)?.estado],
     ["revisar_rodada", "revisar_rodada", "implementar"],
@@ -150,13 +143,11 @@ test("CA-SDLC-08: agendador e executar agora disputam o mesmo ticket e só uma r
   const deps = despacho();
   gravarLimiteParalelismo(c.banco, 4);
 
-  // "Executar agora" da demanda d primeiro, o agendador logo depois: o ciclo reserva só o que sobra (a), não d de novo.
   const manual = executarAgora(modulosDoCicloDeTeste(c.banco), td, c.config, deps, liberacaoDasDemandas(c.banco));
   const ciclo = cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, deps, liberacaoDasDemandas(c.banco));
   assert.equal(ciclo.length, 1);
   assert.deepEqual([statusDe(c, ta), statusDe(c, td)], ["em_execucao", "em_execucao"]);
 
-  // Agora o inverso em a (reservada pelo agendador): "executar agora" encontra o ticket em execução; idem em d.
   assert.throws(
     () => executarAgora(modulosDoCicloDeTeste(c.banco), ta, c.config, deps, liberacaoDasDemandas(c.banco)),
     /está em_execucao/,
@@ -188,7 +179,6 @@ test("CA-SDLC-09: o agente termina sem submeter; a aplicação verifica, coleta 
   let verificacoesPassam = false;
   const deps = despacho(() => verificacoesPassam);
 
-  // O pi termina bem, mas as verificações reprovam: devolvido com a instrução, sem commit nem conclusão.
   await executarAgora(modulosDoCicloDeTeste(c.banco), ref, c.config, deps, liberacaoDasDemandas(c.banco));
   const devolvido = demanda(c, id).tickets.find((x) => x.ticket_id === ref.ticket_id);
   assert.ok(devolvido);
@@ -207,7 +197,6 @@ test("CA-SDLC-09: o agente termina sem submeter; a aplicação verifica, coleta 
     "",
   );
 
-  // Reexecutado (mesma sessão) e aprovado: a aplicação grava as evidências, commita e conclui; o agente não submeteu nada.
   verificacoesPassam = true;
   await executarAgora(modulosDoCicloDeTeste(c.banco), ref, c.config, deps, liberacaoDasDemandas(c.banco));
   const ag = demanda(c, id);
@@ -242,7 +231,6 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
   const deps = despacho();
   const estado = () => rodadaDe(c, id, 1)?.estado;
 
-  // Falha: o pi sai com erro; o ticket falha, a segunda tarefa da rodada não avança e o estado não muda.
   pi.roteirizar([{ sai: { codigo: 1, stderr: "falha do pi falso" } }]);
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, deps, liberacaoDasDemandas(c.banco)));
   assert.equal(statusDe(c, t1), "falhou");
@@ -262,7 +250,6 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
     por: Endereco.doTicket(id, t1.ticket_id),
   });
 
-  // Reabrir exige instrução e não executa na hora: o ticket só fica aberto, sem nova execução nem prompt.
   assert.throws(() => reabrir(c, t1), /instrução|instrucao/);
   assert.throws(() => reabrir(c, t1, "  "), /instrução|instrucao/);
   assert.equal(statusDe(c, t1), "falhou");
@@ -272,9 +259,8 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
   assert.equal(execucoesDe(c, t1).length, 1);
   assert.equal(pisAteAgora(), antes);
 
-  // Timeout: o pi trava e o limite (fracionário, só no teste) estoura; histórico das duas execuções e a mesma sessão.
   pi.roteirizar([{ termina: "trava" }]);
-  const curto = { ...c.config, timeoutMin: 0.01 };
+  const curto = { ...c.config, timeoutMin: 0.1 };
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(c.banco), curto, deps, liberacaoDasDemandas(c.banco)));
   assert.match(pi.prompts().at(-1)?.prompt ?? "", /Reabertura[\s\S]*tente de novo, com atenção ao cache/);
   assert.equal(statusDe(c, t1), "falhou");
@@ -286,7 +272,6 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
   assert.equal(carregarSessoesDoContexto(c.banco, t1).sessoes.length, 1);
   bloqueado();
 
-  // Reinício do serviço: execução aberta de uma instância anterior falha, sem avançar; as anteriores seguem no histórico.
   reabrir(c, t1, "mais uma vez");
   const sessao = carregarSessoesDoContexto(c.banco, t1).sessoes[0];
   assert.ok(sessao);
@@ -313,7 +298,6 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
   assert.equal(motivoDaExecucao(c, id, final.at(-1)?.id), "serviço reiniciado");
   assert.deepEqual(final.slice(0, 2), historico);
   assert.equal(existsSync(join(c.raiz, "execucoes")), true);
-  // O reinício não é culpa do ticket: o ciclo seguinte o devolve a aberto sozinho, sem instrução do Auditor nem executar.
   assert.deepEqual(
     retomarFalhasDeInfraestrutura(c.banco, () => true),
     [`${id}.T${String(t1.ticket_id)}`],

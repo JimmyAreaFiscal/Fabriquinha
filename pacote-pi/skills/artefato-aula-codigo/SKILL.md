@@ -33,7 +33,7 @@ A Fabriquinha confere que cada trecho é código alterado pela rodada, lê as li
 - `decisaoDoDesenho`: a decisão que o trecho cumpre, com as palavras de onde ela foi tomada: a descrição da demanda, o plano ou o ticket;
 - `alternativaDescartada`: opcional; outra forma que existia e por que não foi a escolhida.
 
-Escreva para quem conhece o projeto, mas não viu a conversa nem o diff.
+Escreva para o desenvolvedor novo no projeto, que não viu a conversa nem o diff: explique cada termo do domínio na primeira vez em que aparece.
 
 - Bom `porQue`: "A validação vem antes do lock porque a maioria das entradas é recusada; assim o lock só é pego quando vai haver escrita."
 - Fraco `porQue`: "Valida a entrada e grava no banco."

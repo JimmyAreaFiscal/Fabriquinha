@@ -3,7 +3,7 @@ import { FERRAMENTAS_DO_AGENTE_COM_SUBAGENTES } from "../../../../sessoes/public
 
 export const DEFINICAO_DO_REVISAR_DEMANDA = {
   nome: "revisar_demanda",
-  objetivo: "Conferir se a demanda inteira atende os critérios, com estresse e segurança analisados.",
+  objetivo: "Conferir se a demanda inteira atende os critérios, com a segurança analisada.",
   escopo: "demanda",
   fase: "encerramento",
   executor: "agente_autonomo",
