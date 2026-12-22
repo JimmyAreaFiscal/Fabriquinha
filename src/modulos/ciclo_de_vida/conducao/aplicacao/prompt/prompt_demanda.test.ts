@@ -170,7 +170,7 @@ test("implementar e resolver_conflito não fazem commit nem PR (CA-2)", () => {
     assert.match(montar(etapa), /não faz commit nem PR por conta própria/);
 });
 
-test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e a revisão escala em vez de reprovar", () => {
+test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e a revisão reprova o critério que o ambiente impede de comprovar", () => {
   assert.match(metodoDa("implementar"), /Docker, containers e deploy de teste estão liberados/);
   assert.match(
     metodoDa("implementar"),
@@ -178,9 +178,8 @@ test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e
   );
   assert.match(
     metodoDa("revisar_rodada"),
-    /Se o ambiente impedir outra verificação \(serviço da rodada fora do ar, contêiner, dúvida de escopo\), não reprove por isso/,
+    /Se o ambiente impede comprovar um critério \(serviço da rodada fora do ar, contêiner\), ele é "não atendido" e reprova/,
   );
-  assert.match(metodoDa("revisar_rodada"), /Pergunte ao Auditor com a ferramenta `perguntar`/);
   for (const etapa of ["revisar_rodada", "revisar_demanda"]) {
     const prompt = metodoDa(etapa);
     assert.match(
@@ -200,7 +199,7 @@ test("a falha de outro ticket ou do ambiente não trava: o implementar corrige e
 test("CA-1: planejar manda deixar fora da rodada o critério provado só no PR final, no deploy ou nos critérios gerais", () => {
   assert.match(
     metodoDa("planejar"),
-    /Critério cujo ponto de prova é o PR final da demanda, o deploy ou critérios gerais do projeto \(ex\.: "PR pronto", CG-1 a CG-9\) não é citado em rodada: fica só para a revisão da demanda/,
+    /Critério cujo ponto de prova é o PR final da demanda, o deploy ou critérios gerais do projeto \(ex\.: "PR pronto"\) não é citado em rodada: fica só para a revisão da demanda/,
   );
 });
 

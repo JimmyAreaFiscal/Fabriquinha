@@ -75,9 +75,18 @@ function comoContainer(ambiente: unknown): AmbienteContainer {
   return ambiente;
 }
 
-/** Espera a manutenção que o relógio do conjunto disparou, que roda o docker (falso) de verdade e que o teste não tem como aguardar. */
-async function esperarAManutencaoDoConjunto(manutencaoConcluida: () => boolean): Promise<void> {
-  for (let tentativa = 0; !manutencaoConcluida() && tentativa < 200; tentativa++) await setTimeout(25);
+/**
+ * Espera a manutenção que o relógio do conjunto disparou, que roda o docker (falso) de verdade e que o teste não tem como
+ * aguardar. `avancarORelogio` repete o tique a cada volta: a gestão ignora o que chega com uma manutenção em andamento.
+ */
+async function esperarAManutencaoDoConjunto(
+  manutencaoConcluida: () => boolean,
+  avancarORelogio?: () => void,
+): Promise<void> {
+  for (let tentativa = 0; !manutencaoConcluida() && tentativa < 1200; tentativa++) {
+    avancarORelogio?.();
+    await setTimeout(25);
+  }
   assert.ok(manutencaoConcluida());
 }
 
@@ -354,16 +363,17 @@ test("a cada minuto a gestão tenta eliminar os sujos novamente e preserva o alo
   await gestao.limpar(sujo.id);
   const tentativas = () => docker.registro().filter(([comando]) => comando === "rm").length;
 
-  for (const total of [3, 5]) {
+  const continuaSujo = () => listarAmbientes(banco).find(({ id }) => id === sujo.id)?.estado === "sujo";
+  const passarUmMinuto = () => {
     t.mock.timers.tick(60_000);
-    await esperarAManutencaoDoConjunto(() => tentativas() === total);
-    await setTimeout(50);
-    assert.equal(listarAmbientes(banco).find(({ id }) => id === sujo.id)?.estado, "sujo");
+  };
+
+  for (const total of [3, 5]) {
+    await esperarAManutencaoDoConjunto(() => tentativas() === total && continuaSujo(), passarUmMinuto);
   }
 
   rmSync(join(pastaDoDocker, "falhas", "rm"));
-  t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => listarAmbientes(banco).length === 1);
+  await esperarAManutencaoDoConjunto(() => listarAmbientes(banco).length === 1, passarUmMinuto);
   await gestao.parar();
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(sujo.id)?.estado, "eliminado");
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(outroSujo.id)?.estado, "eliminado");
@@ -455,14 +465,18 @@ test("na capacidade, a manutenção elimina o sujo e acorda o primeiro da fila p
   await gestao.limpar(antigo.id);
   const espera = gestao.alocar(espacoB, projeto);
   while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
-  t.mock.timers.tick(60_000);
-  await esperarAManutencaoDoConjunto(() => docker.registro().filter(([comando]) => comando === "rm").length === 2);
-  await setTimeout(50);
+  const tentativas = () => docker.registro().filter(([comando]) => comando === "rm").length;
+  const passarUmMinuto = () => {
+    t.mock.timers.tick(60_000);
+  };
+  await esperarAManutencaoDoConjunto(
+    () => tentativas() === 2 && listarAmbientes(banco)[0]?.estado === "sujo",
+    passarUmMinuto,
+  );
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), [espacoB.dono]);
-  assert.equal(listarAmbientes(banco)[0]?.estado, "sujo");
 
   rmSync(join(pastaDoDocker, "falhas", "rm"));
-  t.mock.timers.tick(60_000);
+  await esperarAManutencaoDoConjunto(() => gestao.ocupantesNaFilaDeEspera().length === 0, passarUmMinuto);
   const recebido = comoContainer(await espera);
   assert.notEqual(recebido.container_id, antigo.container_id);
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(antigo.id)?.estado, "eliminado");
