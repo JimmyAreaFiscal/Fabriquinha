@@ -13,6 +13,13 @@ test("as Métricas do SDLC inteiro valem para o recorte de período, de Projeto 
     demandas: { registradas: 0, concluidas: 0 },
     tickets: { criados: 2, concluidos: 2 },
     prs: { abertos: 1, mergeados: 1 },
+    problemas_pos_encerramento: {
+      problemas: 0,
+      demandas: 0,
+      demandasEncerradas: 0,
+      taxa: null,
+      causas: { check_final: 0, integracao: 0, limpeza: 0, manual: 0 },
+    },
   });
   assert.deepEqual(valoresDoSdlc({ demandaId: "I-1" }).demandas, { registradas: 1, concluidas: 0 });
   assert.ok(metricasDoSdlc(origemDe(b), {}).every((m) => m.definicao.rotulo !== "" && m.definicao.fonte !== ""));

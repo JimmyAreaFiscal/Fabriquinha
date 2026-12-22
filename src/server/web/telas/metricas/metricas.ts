@@ -221,6 +221,38 @@ const METRICAS_DO_TOPO: readonly Metrica[] = ["custo", "demandas", "prs", "nota"
 /** Os cards que ficam na aba Outros indicadores, atrás do clique nos detalhes. */
 const OUTROS_INDICADORES: readonly Metrica[] = ["tokens", "tickets", "alteracoes"];
 
+const ROTULO_DAS_CAUSAS_DE_PROBLEMA = {
+  check_final: "Check final",
+  integracao: "Integração",
+  limpeza: "Limpeza",
+  manual: "Registro manual",
+} as const;
+
+/** O cartão dos problemas depois do encerramento, somados de `de` a `ate`: a quantidade, a taxa e a quebra por causa. */
+function problemasPosEncerramento(meses: readonly MetricasMes[]): string {
+  const problemasDosMeses = meses.map((m) => m.problemas_pos_encerramento);
+  const somar = (parcela: (problemas: MetricasMes["problemas_pos_encerramento"]) => number) =>
+    problemasDosMeses.reduce((total, problemas) => total + parcela(problemas), 0);
+  const problemas = somar((p) => p.problemas);
+  const demandasEncerradas = somar((p) => p.demandasEncerradas);
+  const demandasComProblema = somar((p) => p.demandas);
+  const cartao = (conteudo: string) =>
+    `<section class="problemas-pos-encerramento" aria-label="Problemas pós-encerramento"><span class="rotulo">Problemas pós-encerramento</span>${conteudo}</section>`;
+  if (problemas === 0)
+    return cartao(`<span class="kpi-valor">0 <small>nenhum problema pós-encerramento no período</small></span>`);
+  const taxa =
+    demandasEncerradas === 0
+      ? "nenhuma demanda chegou ao encerramento no período"
+      : `${qtd(Math.round((100 * demandasComProblema) / demandasEncerradas))}% de demandas com problema`;
+  const causas = (Object.keys(ROTULO_DAS_CAUSAS_DE_PROBLEMA) as (keyof typeof ROTULO_DAS_CAUSAS_DE_PROBLEMA)[])
+    .map((causa) => ({ causa, quantidade: somar((p) => p.causas[causa]) }))
+    .filter(({ quantidade }) => quantidade > 0)
+    .map(({ causa, quantidade }) => `<li>${ROTULO_DAS_CAUSAS_DE_PROBLEMA[causa]}: ${qtd(quantidade)}</li>`);
+  return cartao(`<span class="kpi-valor">${plural(problemas, "problema", "problemas")} <small>em ${plural(demandasComProblema, "demanda", "demandas")}</small></span>
+    <span class="kpi-media">${taxa}</span>
+    <details><summary>Ver as causas</summary><ul>${causas.join("")}</ul></details>`);
+}
+
 /** O mês do período; fora dele é defeito de quem chama. */
 function doPeriodo(meses: readonly MetricasMes[], mes: string): MetricasMes {
   const achado = meses.find((m) => m.mes === mes);
@@ -831,6 +863,7 @@ export function paginaDeMetricas(dados: DadosDasMetricas, e: EstadoDasMetricas):
   return `<header class="cabeca-das-metricas"><div class="titulo-das-metricas"><h1>Métricas</h1><span class="resumo">${resumo(e)}</span></div>
   ${filtrosDoPeriodo(dados, e)}</header>
   ${cards(meses, e, METRICAS_DO_TOPO, "kpis")}
+  ${problemasPosEncerramento(meses)}
   ${blocoDaEvolucao(meses, e)}
   ${detalhesDoMes(dados, e)}
   <div class="dica-do-grafico" data-dica hidden></div>`;
