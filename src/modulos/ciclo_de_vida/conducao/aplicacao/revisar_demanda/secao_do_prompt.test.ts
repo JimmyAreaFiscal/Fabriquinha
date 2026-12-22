@@ -115,6 +115,7 @@ test("o problema do encerramento que abriu este ticket aparece antes das revisõ
     texto,
     /reprove com um plano corretivo \(`--plano`\); se não é \(pipeline instável, por exemplo\), aprove/,
   );
+  assert.match(texto, /já estava concluída .*, aprovar a conclui de novo com o PR final que já foi integrado\./);
   assert.ok(texto.indexOf("## Problema registrado") < texto.indexOf("## Revisões integrais anteriores"));
 });
 

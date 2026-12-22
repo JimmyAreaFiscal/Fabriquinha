@@ -320,15 +320,8 @@ test("CA-1, CA-9, CA-11, CA-13, CA-14 e CA-15: PR final para a base configurada,
   assert.equal(arvore.custos.externos.total.valor, 0);
 });
 
-test("CA-4 e CA-5: a demanda concluída e reaberta por um problema abre um PR final novo, de outro número, a partir da base com o merge anterior", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-  const ag1 = await integrarComoHumano(c);
-  assert.equal(ag1.demanda.estado, "concluida");
-  const [primeiroPr] = hospedagem.prs();
-  assert.ok(primeiroPr?.mergeSha);
-
-  comDemanda(c.banco, D, (ag) => {
+function reabrirAprovadaNaRevisao(banco: DatabaseSync) {
+  comDemanda(banco, D, (ag) => {
     const reaberta = registrarProblemaNoEncerramento(
       ag,
       { demanda_id: D, passo: "manual", descricao: "quebra em produção" },
@@ -351,6 +344,35 @@ test("CA-4 e CA-5: a demanda concluída e reaberta por um problema abre um PR fi
       ],
     };
   });
+}
+
+test("I-435 D-1: a demanda reaberta sem commit novo conclui sem publicar PR, com o PR final e o SHA anteriores", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const primeira = await integrarComoHumano(c);
+  reabrirAprovadaNaRevisao(c.banco);
+  await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, D, c.log);
+
+  const ag = await conduzir(c.banco, {}, {}, 10);
+
+  assert.equal(ag.demanda.estado, "concluida");
+  assert.equal(hospedagem.prs().length, 1);
+  assert.deepEqual(ag.pull_requests, primeira.pull_requests);
+  assert.deepEqual(ag.encerramento?.integracao, primeira.encerramento?.integracao);
+  assert.deepEqual(ag.encerramentos_anteriores, []);
+  assert.equal(rodarGit(c.repo, "branch", "--list", BRANCH_DEMANDA), "");
+  assert.equal(existsSync(c.demanda), false);
+});
+
+test("CA-4 e CA-5: a demanda concluída e reaberta por um problema abre um PR final novo, de outro número, a partir da base com o merge anterior", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const ag1 = await integrarComoHumano(c);
+  assert.equal(ag1.demanda.estado, "concluida");
+  const [primeiroPr] = hospedagem.prs();
+  assert.ok(primeiroPr?.mergeSha);
+
+  reabrirAprovadaNaRevisao(c.banco);
   const novaDemanda = await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, D, c.log);
   rodarGit(novaDemanda, "merge-base", "--is-ancestor", primeiroPr.mergeSha, "HEAD");
   assert.equal(novaDemanda, c.demanda);
