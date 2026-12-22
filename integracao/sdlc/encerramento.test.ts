@@ -9,8 +9,10 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import {
   AUDITOR,
+  concordarComAResposta,
   FABRIQUINHA,
   formatarTicketRef,
+  lerComentariosDoPR,
   marcaDoPRFinal,
   reabrirTicket,
   retomarFalhasDeInfraestrutura,
@@ -298,6 +300,59 @@ test("I-441 CA-1, CA-2, CA-3: PR final com review thread aberta volta a revisar_
   await ciclo(limpo, deps());
   assert.equal(demanda(limpo, idLimpo).encerramento?.aguardando_merge_humano, true);
   assert.deepEqual(demanda(limpo, idLimpo).problemas, []);
+});
+
+test("I-442 CA-1, CA-2, CA-3, CA-5: a thread tratada pela revisão ganha proposta e só com o aval é postada, resolvida e vai ao merge humano", async (t) => {
+  const c = criarCenario(t);
+  const id = await demandaEmEncerramento(c);
+  const pr = abrirPRFinal(c, id, {
+    comentarios: [
+      { autor: "ana", texto: "troque isto", arquivo: "feature.txt", linha: 1 },
+      { autor: "bia", texto: "renomeie", arquivo: "src/app.py", linha: 12 },
+    ],
+  });
+  const threads = () => gh.prs()[pr - 1]?.comentarios?.map(({ resposta, status }) => ({ resposta, status }));
+  const gravados = () => lerComentariosDoPR(c.banco, id, pr);
+  await ciclo(c, deps());
+  await revisaoIntegral(c, id, { motivo: "corrigir o que ana apontou" });
+  pi.roteirizar([{ agente }]);
+  await ciclo(c, deps());
+  await revisar(c, id, { resultado: "aprovado" }, 2);
+  await encerrar(c, id, 2);
+  await aprovarRodada(c, id, 2);
+  await revisaoIntegral(c, id, "aprovada");
+
+  pi.roteirizar([{ chamadaUnica: { saida: "explicação" } }]);
+  await ciclo(c, deps());
+  await ciclo(c, deps());
+  const [corrigida, justificada] = gravados();
+  assert.match(corrigida?.resposta ?? "", /^Corrigido no commit [0-9a-f]{7}\. explicação$/);
+  assert.deepEqual(
+    gravados().map((g) => [g.estado, g.desfecho]),
+    [
+      ["proposta", "corrigido"],
+      ["proposta", "nao_corrigido"],
+    ],
+  );
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, undefined);
+  assert.deepEqual(threads(), [
+    { resposta: undefined, status: undefined },
+    { resposta: undefined, status: undefined },
+  ]);
+
+  concordarComAResposta(c.banco, id, "T1", String(corrigida?.resposta));
+  concordarComAResposta(c.banco, id, "T2", String(justificada?.resposta));
+  await ciclo(c, deps());
+  assert.deepEqual(threads(), [
+    { resposta: corrigida?.resposta, status: "resolvida" },
+    { resposta: "explicação", status: "resolvida" },
+  ]);
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+  assert.equal(demanda(c, id).problemas.length, 1);
+
+  await integrarComoHumano(c, pr);
+  await ciclo(c, deps());
+  assert.equal(demanda(c, id).demanda.estado, "concluida");
 });
 
 test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, integração nem decisão", async (t) => {

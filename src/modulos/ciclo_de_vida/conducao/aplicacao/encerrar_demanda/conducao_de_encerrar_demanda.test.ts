@@ -8,6 +8,9 @@ import { after, beforeEach, test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   type AgregadoDemanda,
+  concordarComAResposta,
+  gravarComentarioDoPR,
+  lerComentariosDoPR,
   prDaDemanda,
   motivoDaFalhaDoTicket,
   podeTentarEncerramento,
@@ -1326,4 +1329,144 @@ test("CA-10: o merge da plataforma sem a ponta da branch da demanda falha a inte
   assert.equal(rodarGit(c.repo, "rev-parse", BRANCH_DEMANDA), correcao);
   assert.equal(c.noRemoto(BRANCH_DEMANDA), BRANCH_DEMANDA);
   assert.equal(existsSync(c.demanda), true);
+});
+
+/** Threads já levadas ao problema 1, com um commit posterior em `app.py`, e o modelo falso que conta as consultas. */
+async function cenarioComThreadsTratadas(
+  comentarios: { arquivo: string }[],
+  hospedagemDoProjeto: "github" | "azure-devops" = "github",
+) {
+  const c = await cenario({ hospedagemDoProjeto, problemas: [problemaAutomatico(1)] });
+  abrirPRFinalComChecks(
+    undefined,
+    comentarios.map((comentario) => ({ ...COMENTARIO_ABERTO, ...comentario })),
+  );
+  comentarios.forEach(({ arquivo }, i) => {
+    gravarComentarioDoPR(c.banco, {
+      demanda_id: D,
+      pr: 1,
+      thread: hospedagemDoProjeto === "github" ? `T${String(i + 1)}` : String(i + 1),
+      autor: "ana",
+      texto: "troque isto",
+      arquivo,
+      linha: 12,
+      url: URL_PR,
+      problema: 1,
+      estado: "aberto",
+    });
+  });
+  const sha = c.commitar("app.py", 8);
+  const prompts: string[] = [];
+  const sessoes = {
+    ...modulosDoCicloDeTeste(c.banco).sessoes,
+    consultar: ({ prompt }: { prompt: string }) => {
+      prompts.push(prompt);
+      return Promise.resolve("explicação");
+    },
+  };
+  const gravados = () => lerComentariosDoPR(c.banco, D, 1);
+  return {
+    ...c,
+    sha,
+    prompts,
+    gravados,
+    conduzirComModelo: () => conduzir(c.banco, {}, { sessoes }),
+    aceitarTodas: () => {
+      for (const g of gravados()) concordarComAResposta(c.banco, D, g.thread, String(g.resposta));
+    },
+    naPlataforma: () => hospedagem.prs()[0]?.comentarios?.map(({ resposta, status }) => ({ resposta, status })),
+  };
+}
+
+test("CA-1 e CA-3: a thread tratada ganha a proposta e espera o Auditor, sem postar, sem problema novo e sem merge humano", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+
+  await c.conduzirComModelo();
+  const ag = await c.conduzirComModelo();
+
+  assert.equal(c.gravados()[0]?.resposta, `Corrigido no commit ${c.sha.slice(0, 7)}. explicação`);
+  assert.equal(c.gravados()[0]?.estado, "proposta");
+  assert.equal(c.prompts.length, 1);
+  assert.equal(c.ticket()?.estado, "aberto");
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(ag.problemas.length, 1);
+  assert.deepEqual(c.naPlataforma(), [{ resposta: undefined, status: undefined }]);
+});
+
+test("CA-4: aceitas no Azure DevOps, a corrigida fica fixed, a outra wontFix e a demanda espera o merge humano", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }, { arquivo: "a.txt" }], "azure-devops");
+  await c.conduzirComModelo();
+  const [corrigida, justificada] = c.gravados();
+  concordarComAResposta(c.banco, D, "1", String(corrigida?.resposta));
+  await c.conduzirComModelo();
+  assert.deepEqual(
+    c.naPlataforma()?.map((t) => t.resposta),
+    [undefined, undefined],
+  );
+
+  concordarComAResposta(c.banco, D, "2", String(justificada?.resposta));
+  const ag = await c.conduzirComModelo();
+
+  assert.deepEqual(c.naPlataforma(), [
+    { resposta: corrigida?.resposta, status: "fixed" },
+    { resposta: "explicação", status: "wontFix" },
+  ]);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, true);
+  assert.deepEqual(
+    c.gravados().map((g) => g.estado),
+    ["postada", "postada"],
+  );
+  assert.equal(ag.problemas.length, 1);
+});
+
+test("CA-9: a plataforma recusa a postagem, o ticket falha com o erro dela e a resposta aceita continua gravada", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }], "azure-devops");
+  await c.conduzirComModelo();
+  c.aceitarTodas();
+  hospedagem.falhar("devops invoke pullRequestThreadComments", "TF401444: faça login");
+
+  const ag = await c.conduzirComModelo();
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.match(c.motivo() ?? "", /TF401444/);
+  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
+  assert.equal(ag.encerramento.aguardando_merge_humano, undefined);
+  assert.equal(c.gravados()[0]?.estado, "aceita");
+});
+
+test("CA-10: com uma thread tratada e uma nova, só a nova vira problema e a tratada segue com a proposta", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+  hospedagem.mudar(1, {
+    comentarios: [COMENTARIO_ABERTO, { autor: "bia", texto: "falta o teste" }],
+  });
+
+  const ag = await c.conduzirComModelo();
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  const descricao = String(ag.problemas.at(-1)?.descricao);
+  assert.match(descricao, /falta o teste/);
+  assert.doesNotMatch(descricao, /troque isto/);
+  assert.deepEqual(
+    c.gravados().map((g) => [g.thread, g.estado, g.problema, g.autor]),
+    [
+      ["T1", "proposta", 1, "ana"],
+      ["T2", "aberto", 2, "bia"],
+    ],
+  );
+});
+
+test("a thread postada que volta a aparecer aberta é um comentário novo", async () => {
+  const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }]);
+  const [gravado] = c.gravados();
+  assert.ok(gravado);
+  gravarComentarioDoPR(c.banco, { ...gravado, resposta: "r", desfecho: "corrigido", estado: "postada" });
+
+  const ag = await c.conduzirComModelo();
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.deepEqual(
+    c.gravados().map((g) => [g.estado, g.problema, g.resposta]),
+    [["aberto", 2, undefined]],
+  );
 });
