@@ -226,6 +226,34 @@ CREATE TABLE problema_demanda (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_COMENTARIOS_DO_PR = 94;
+
+/**
+ * A migração 94, do Ciclo de Vida: `comentario_do_pr` guarda cada comentário do PR final levado a um problema da demanda,
+ * com a resposta proposta, o desfecho e o que o Auditor já fez dela.
+ */
+const MIGRACAO_DOS_COMENTARIOS_DO_PR = `
+CREATE TABLE comentario_do_pr (
+    demanda_id TEXT NOT NULL,
+    pr         INTEGER NOT NULL,
+    thread     TEXT NOT NULL CHECK (length(thread) > 0),
+    autor      TEXT NOT NULL,
+    texto      TEXT NOT NULL,
+    arquivo    TEXT,
+    linha      INTEGER,
+    url        TEXT NOT NULL,
+    problema   INTEGER NOT NULL,
+    resposta   TEXT,
+    desfecho   TEXT CHECK (desfecho IN ('corrigido','nao_corrigido')),
+    indicacao  TEXT,
+    estado     TEXT NOT NULL CHECK (estado IN ('aberto','proposta','aceita','respondida','postada')),
+    PRIMARY KEY (demanda_id, pr, thread),
+    FOREIGN KEY (demanda_id, problema) REFERENCES problema_demanda(demanda_id, numero),
+    CHECK (estado = 'aberto' OR (resposta IS NOT NULL AND desfecho IS NOT NULL))
+  );
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -239,5 +267,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DAS_SKILLS_DE_PARTIDA, migracao: semearSkillsDePartida },
     { versao: VERSAO_DAS_SKILLS_DA_EQUIPE, migracao: semearSkillsDaEquipe },
     { versao: VERSAO_DO_PROBLEMA_DA_DEMANDA, migracao: MIGRACAO_DO_PROBLEMA_DA_DEMANDA },
+    { versao: VERSAO_DOS_COMENTARIOS_DO_PR, migracao: MIGRACAO_DOS_COMENTARIOS_DO_PR },
   ],
 };

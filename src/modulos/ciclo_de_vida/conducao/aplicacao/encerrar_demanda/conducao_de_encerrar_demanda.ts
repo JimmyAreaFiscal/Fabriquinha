@@ -11,13 +11,17 @@ import {
 import {
   type AgregadoDemanda,
   carregarDemanda,
+  type ComentarioDoPR,
   concluirEncerramentoDaDemanda,
+  gravarComentarioDoPR,
+  lerComentariosDoPR,
   LIMITE_DE_REABERTURAS_AUTOMATICAS,
   prDaDemanda,
   type ProblemaDaDemanda,
   reaberturasAutomaticasSeguidas,
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
+  registrarEsperaDoAvalDoAuditor,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
   registrarIntegracaoFinal,
@@ -28,6 +32,7 @@ import {
   ticketAtualDaEtapa,
 } from "../../../processo/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
+import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { encontrado, ErroDeRegra, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import {
@@ -37,7 +42,6 @@ import {
   type ProblemasDoPR,
 } from "../../../../repositorio/publico.ts";
 import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import {
   arquivoDoLogDoCheck,
@@ -51,6 +55,7 @@ import {
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
+import { postarRespostas, proporRespostas } from "./respostas_aos_comentarios.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
 import { devolverAmbienteDoEspaco } from "../devolucao_do_ambiente.ts";
 import {
@@ -120,12 +125,30 @@ const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
 
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
 
+/** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
+function encerrarRespostasDasThreadsResolvidas(
+  banco: DatabaseSync,
+  gravados: readonly ComentarioDoPR[],
+  abertas: ProblemasDoPR["comentariosAbertos"],
+): void {
+  for (const comentario of gravados) {
+    if (comentario.estado === "postada" || abertas.some(({ id }) => id === comentario.thread)) continue;
+    const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
+    gravarComentarioDoPR(
+      banco,
+      comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
+    );
+  }
+}
+
 /**
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que
  * o progresso gravado mostra pendente:
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
- *   `resolver_conflito` e devolve o ticket a `aberto`; check falho registra o problema e devolve a demanda a
- *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket;
+ *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou thread nova registra o problema e devolve a demanda
+ *   a `revisar_demanda` (na terceira vez seguida, falha o ticket); thread já tratada ganha resposta proposta e, até o
+ *   Auditor aceitar todas, o ticket volta a `aberto`; aceitas, são postadas e resolvidas e o PR é conferido de novo; erro
+ *   da hospedagem falha o ticket;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado sem a ponta da branch da demanda falha o ticket, sem
  *   integrar nem limpar; mergeado com ela, grava o SHA e reprocessa a memória das personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
@@ -196,9 +219,26 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
         return "parar";
       }
-      if (problemas.checksFalhos.length > 0 || problemas.comentariosAbertos.length > 0) {
-        await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, problemas, log);
+      const gravados = lerComentariosDoPR(banco, demanda_id, Number(publicado.id));
+      encerrarRespostasDasThreadsResolvidas(banco, gravados, problemas.comentariosAbertos);
+      const tratados = problemas.comentariosAbertos.flatMap(
+        ({ id }) => gravados.find((g) => g.thread === id && g.estado !== "postada") ?? [],
+      );
+      const comentariosNovos = problemas.comentariosAbertos.filter(({ id }) => tratados.every((t) => t.thread !== id));
+      const respostas = await proporRespostas(this.deps, ag, projeto, tratados);
+      if (problemas.checksFalhos.length > 0 || comentariosNovos.length > 0) {
+        const aDevolver = { checksFalhos: problemas.checksFalhos, comentariosAbertos: comentariosNovos };
+        await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, aDevolver, log);
         return "parar";
+      }
+      if (respostas.some((r) => r.estado !== "aceita" && r.estado !== "respondida")) {
+        await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+        registrarEsperaDoAvalDoAuditor(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
+        return "parar";
+      }
+      if (respostas.length > 0) {
+        await postarRespostas(this.deps, projeto, respostas);
+        return await this.conferirPRFinal(endereco);
       }
     } catch (erro) {
       this.falharPasso(endereco, "check_final", falhaDoErro(erro));
@@ -213,7 +253,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
   /**
    * Check final falho ou comentário aberto: registra um só problema e devolve a demanda a `revisar_demanda`, com o
    * nome, o link e as linhas de falha do log de cada check (sem o log, só o nome e o link) e o autor, o local, o link e
-   * o texto de cada comentário. Na terceira vez seguida, falha o ticket.
+   * o texto de cada comentário, que fica gravado na demanda. Na terceira vez seguida, falha o ticket.
    */
   private async devolverProblemasDoPRARevisao(
     endereco: Endereco,
@@ -251,13 +291,32 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         ? descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks, palavras(descricaoDosComentarios))
         : "";
     const descricao = [descricaoDosChecks, descricaoDosComentarios].filter((parte) => parte !== "").join("\n\n");
-    const devolvida = registrarProblemaDaDemanda(
-      banco,
-      demanda_id,
-      { passo: "check_final", descricao },
-      FABRIQUINHA,
-      relogio,
-    );
+    const devolvida = escrever(banco, () => {
+      const comProblema = registrarProblemaDaDemanda(
+        banco,
+        demanda_id,
+        { passo: "check_final", descricao },
+        FABRIQUINHA,
+        relogio,
+      );
+      const problema = existe(
+        comProblema.problemas.at(-1),
+        `a demanda ${demanda_id} não gravou o problema`,
+        "confira o banco",
+      );
+      for (const { id: thread, ...comentario } of comentariosAbertos) {
+        const pr = Number(publicado.id);
+        gravarComentarioDoPR(banco, {
+          ...comentario,
+          demanda_id,
+          pr,
+          thread,
+          problema: problema.numero,
+          estado: "aberto",
+        });
+      }
+      return comProblema;
+    });
     const revisao = existe(
       ticketAtualDaEtapa(devolvida, etapaDoPapel("revisa_a_demanda")),
       `a demanda ${demanda_id} não abriu o ticket de revisão`,

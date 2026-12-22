@@ -1,8 +1,17 @@
-import { Endereco, type RefRodada } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import {
+  comentarioEsperandoOAuditor,
+  concordarComAResposta,
+  descricaoDosComentariosAbertos,
+  Endereco,
+  levarComentarioAoProblema,
+  pedirReescritaDaResposta,
+  type RefRodada,
+} from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
 import { cancelarDemandaEmCascata, decidirGateDaDemanda } from "./cancelamento_em_cascata.ts";
 import {
+  ConcordanciaComAResposta,
   DecisaoDoPR,
   DemandaArquivada,
   DemandaComCanceladas,
@@ -10,10 +19,12 @@ import {
   ProblemaRegistrado,
   ReaberturaDoTicket,
   RegistroDoProblema,
+  ReescritaDaResposta,
+  ReprovacaoDaResposta,
   TicketReaberto,
 } from "../contrato/demanda.ts";
 import { MotivoDeRecusaEmJson } from "../contrato/despacho.ts";
-import type { Pedido, Rota } from "../rotas.ts";
+import { type Pedido, type Rota, SemCorpoEmJson } from "../rotas.ts";
 import { recusaEmJson } from "../inicio/inicio.ts";
 
 /** O `:ref` do caminho como rodada (`I-206.R2`). */
@@ -65,6 +76,29 @@ async function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
   return { problema: await cicloDeVida.registrarProblema(String(params.id), descricao, AUDITOR) };
 }
 
+function concordancia({ banco, params, corpo }: Pedido) {
+  const { resposta } = ConcordanciaComAResposta.parse(corpo);
+  concordarComAResposta(banco, String(params.id), String(params.thread), resposta);
+}
+
+function reescrita({ banco, params, corpo }: Pedido) {
+  const { indicacao } = ReescritaDaResposta.parse(corpo);
+  pedirReescritaDaResposta(banco, String(params.id), String(params.thread), indicacao);
+}
+
+async function reprovacao({ banco, cicloDeVida, params, corpo }: Pedido) {
+  const { motivo } = ReprovacaoDaResposta.parse(corpo);
+  const id = String(params.id);
+  const comentario = comentarioEsperandoOAuditor(banco, id, String(params.thread));
+  const descricao = [
+    `O Auditor reprovou a resposta proposta a um comentário do PR: ${motivo}`,
+    descricaoDosComentariosAbertos(`#${String(comentario.pr)}`, [{ ...comentario, id: comentario.thread }]),
+  ].join("\n\n");
+  const problema = await cicloDeVida.registrarProblema(id, descricao, AUDITOR);
+  levarComentarioAoProblema(banco, comentario, problema.numero);
+  return { problema };
+}
+
 /**
  * Aceito, responde 204; recusado pelo Despacho, responde o `MotivoDeRecusa`. No ticket do encerramento à espera do merge
  * ("Atualizar"), responde depois da conferência do PR final e, se a hospedagem falhar, com o erro dela.
@@ -96,6 +130,24 @@ export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
   { metodo: "POST", caminho: "/api/demandas/tickets/:ref/reabrir", tratar: reabertura, resposta: TicketReaberto },
   { metodo: "POST", caminho: "/api/demandas/tickets/:ref/executar", tratar: executar, resposta: MotivoDeRecusaEmJson },
   { metodo: "POST", caminho: "/api/demandas/:id/problemas", tratar: registroDoProblema, resposta: ProblemaRegistrado },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/comentarios/:thread/concordar",
+    tratar: concordancia,
+    resposta: SemCorpoEmJson,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/comentarios/:thread/reescrever",
+    tratar: reescrita,
+    resposta: SemCorpoEmJson,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/comentarios/:thread/reprovar",
+    tratar: reprovacao,
+    resposta: ProblemaRegistrado,
+  },
   { metodo: "POST", caminho: "/api/demandas/:id/cancelar", tratar: cancelamento, resposta: DemandaComCanceladas },
   { metodo: "POST", caminho: "/api/demandas/:id/arquivar", tratar: arquivamento, resposta: DemandaArquivada },
 ];

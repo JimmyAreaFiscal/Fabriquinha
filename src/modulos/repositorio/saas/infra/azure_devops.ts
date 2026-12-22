@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import type { ComentarioAberto, PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
+import type {
+  ComentarioAberto,
+  DesfechoDaThread,
+  PlataformaDePR,
+  PRNaPlataforma,
+  SituacaoDoPR,
+} from "../nucleo/plataforma.ts";
 import {
   BAIXAR_DE_NOVO,
   comCorpoDoPrEmArquivo,
@@ -67,6 +73,10 @@ const paginaDoBuild = (repository: PrAz["repository"], buildId: number) =>
   `${paginaDoRepositorio(repository).replace(/\/_git\/.*$/, "")}/_build/results?buildId=${String(buildId)}`;
 
 const STATUS_ABERTO_AZ = new Set(["active", "pending"]);
+const STATUS_DA_THREAD_AZ: Readonly<Record<DesfechoDaThread, string>> = {
+  corrigido: "fixed",
+  nao_corrigido: "wontFix",
+};
 
 const PrAzParaSituacao = z.object({
   mergeStatus: z.string(),
@@ -153,6 +163,40 @@ async function lerComentariosAbertos(
   });
 }
 
+async function enviarNaThread(
+  repo: string,
+  id: string,
+  thread: string,
+  recurso: "pullRequestThreadComments" | "pullRequestThreads",
+  metodo: "POST" | "PATCH",
+  corpo: object,
+): Promise<void> {
+  const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+  const { repository } = lerJson(pr, PrAzParaSituacao, "az repos pr show");
+  const rota = [
+    `project=${repository.project.name}`,
+    `repositoryId=${repository.id}`,
+    `pullRequestId=${id}`,
+    `threadId=${thread}`,
+  ];
+  await comCorpoDoPrEmArquivo(JSON.stringify(corpo), (arquivo) =>
+    rodarCliDaPlataforma(
+      "az",
+      ["devops", "invoke", "--area", "git", "--resource", recurso, "--api-version", "7.1", "--detect", "true"].concat([
+        "--http-method",
+        metodo,
+        "--in-file",
+        arquivo,
+        "--route-parameters",
+        ...rota,
+        "--output",
+        "json",
+      ]),
+      repo,
+    ),
+  );
+}
+
 export const azureDevops: PlataformaDePR = {
   async listar(repo, branch) {
     const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
@@ -222,6 +266,14 @@ export const azureDevops: PlataformaDePR = {
     const conflito = estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito");
     return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id, repository) };
   },
+  responderThread: (repo, id, thread, texto) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreadComments", "POST", {
+      content: texto,
+      parentCommentId: 1,
+      commentType: "text",
+    }),
+  resolverThread: (repo, id, thread, desfecho) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreads", "PATCH", { status: STATUS_DA_THREAD_AZ[desfecho] }),
   async logDoCheckFalho(repo, id, { nome }) {
     const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
     const { repository } = lerJson(

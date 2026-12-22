@@ -1,5 +1,7 @@
-// O contrato da API do Histórico: o filtro das sessões de demanda e o corpo da resposta.
-// São só tipos e schemas: quem monta o valor é a consulta, quem o valida na saída é o teste de rota.
+/**
+ * O contrato da API do Histórico: o filtro das sessões de demanda e o corpo da resposta.
+ * São só tipos e schemas: quem monta o valor é a consulta, quem o valida na saída é o teste de rota.
+ */
 import { z } from "zod";
 import { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { Modelo, ModoTrabalho } from "../../../../../modulos/sessoes/publico.ts";
@@ -25,6 +27,7 @@ const PendenciaDaSessao = z.object({
     "dialogo_do_agente",
     "revisao_parada",
     "acao_externa",
+    "resposta_a_comentario",
     "despacho_parado",
   ]),
   item: z.string(),

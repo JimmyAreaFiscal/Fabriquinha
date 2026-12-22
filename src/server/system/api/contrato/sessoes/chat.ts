@@ -23,6 +23,7 @@ const PendenciaDoChat = z.object({
     "dialogo_do_agente",
     "revisao_parada",
     "acao_externa",
+    "resposta_a_comentario",
     "despacho_parado",
   ]),
   item: Texto,

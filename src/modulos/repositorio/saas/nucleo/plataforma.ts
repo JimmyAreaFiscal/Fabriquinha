@@ -24,6 +24,9 @@ export interface SituacaoDoPR {
   comentariosAbertos: ComentarioAberto[];
 }
 
+/** Como a thread foi tratada: a plataforma a marca como corrigida ou como não corrigida. */
+export type DesfechoDaThread = "corrigido" | "nao_corrigido";
+
 interface LeituraNaPlataforma {
   estado: PRNaPlataforma["estado"];
   url: string;
@@ -47,4 +50,8 @@ export interface PlataformaDePR {
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+  /** Posta `texto` na thread `thread` do PR `id`. */
+  responderThread(repo: string, id: string, thread: string, texto: string): Promise<void>;
+  /** Resolve a thread `thread` do PR `id` com o `desfecho`. */
+  resolverThread(repo: string, id: string, thread: string, desfecho: DesfechoDaThread): Promise<void>;
 }

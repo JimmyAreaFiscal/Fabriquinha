@@ -81,6 +81,10 @@ const CONSULTA_DAS_THREADS =
   "query($owner:String!,$name:String!,$numero:Int!){repository(owner:$owner,name:$name){pullRequest(number:$numero){" +
   "reviewThreads(first:100){nodes{id isResolved path line comments(first:1){nodes{author{login} body url}}}}}}}";
 
+const RESPONDER_NA_THREAD =
+  "mutation($thread:ID!,$texto:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$texto}){comment{id}}}";
+const RESOLVER_THREAD = "mutation($thread:ID!){resolveReviewThread(input:{threadId:$thread}){thread{isResolved}}}";
+
 const ThreadsGh = z.object({
   data: z.object({
     repository: z.object({
@@ -177,6 +181,22 @@ export const github: PlataformaDePR = {
     });
     const conflito = estadoDe("gh", CONFLITO_GH, p.mergeable, "estado de conflito");
     return { conflito, checks, comentariosAbertos: await lerComentariosAbertos(repo, id) };
+  },
+  async responderThread(repo, _id, thread, texto) {
+    await comCorpoDoPrEmArquivo(texto, (arquivo) =>
+      rodarCliDaPlataforma(
+        "gh",
+        ["api", "graphql", "-f", `query=${RESPONDER_NA_THREAD}`, "-f", `thread=${thread}`, "-F", `texto=@${arquivo}`],
+        repo,
+      ),
+    );
+  },
+  async resolverThread(repo, _id, thread) {
+    await rodarCliDaPlataforma(
+      "gh",
+      ["api", "graphql", "-f", `query=${RESOLVER_THREAD}`, "-f", `thread=${thread}`],
+      repo,
+    );
   },
   async logDoCheckFalho(repo, _id, { nome, url }) {
     const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1];
