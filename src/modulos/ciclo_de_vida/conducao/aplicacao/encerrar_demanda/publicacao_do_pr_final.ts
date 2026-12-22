@@ -1,5 +1,3 @@
-// Publicação do PR final da demanda no `encerrar_demanda`; os passos do encerramento estão em
-// `conducao_de_encerrar_demanda.ts`.
 import { type AgregadoDemanda, prDaDemanda } from "../../../processo/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
@@ -24,6 +22,7 @@ export function publicarPRFinal(
       titulo: tituloDoPRFinal(ag),
       corpo: corpoDoPRFinal(ag),
       conhecidos: prFinal ? [String(prFinal.numero)] : [],
+      anteriores: ag.encerramentos_anteriores.map(({ pr }) => String(pr.numero)),
       marca: marcaDoPRFinal(demanda.id),
       tickets: ag.tickets.map((t) => t.ticket_id),
       recusarCommitOrfao: (orfao) =>

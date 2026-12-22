@@ -599,7 +599,7 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
   ...["prompts/revisar_demanda.txt", "textos/src/execucao/etapas/revisar_demanda.md.txt"].map((arquivo) => ({
     arquivo,
     de: "A Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.",
-    para: `- Quando o prompt traz a seção "Problema registrado no encerramento", este ticket nasceu desse problema do PR final: se ele é de código, reprove com \`--plano\` corretivo; se não é (pipeline instável, por exemplo), aprove, e a Fabriquinha confere o mesmo PR final de novo.\nA Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.`,
+    para: `- Quando o prompt traz a seção "Problema registrado no encerramento", este ticket nasceu desse problema do PR final: se ele é de código, reprove com \`--plano\` corretivo; se não é (pipeline instável, por exemplo), aprove, e a Fabriquinha confere o mesmo PR final de novo. Se a demanda já estava concluída quando o problema foi registrado, aprovar a conclui de novo com o PR final que já foi integrado.\nA Fabriquinha recusa aprovar com critério não atendido ou com fitness function falhando.`,
     motivo: MOTIVO_PROBLEMA_DO_ENCERRAMENTO,
   })),
   ...(

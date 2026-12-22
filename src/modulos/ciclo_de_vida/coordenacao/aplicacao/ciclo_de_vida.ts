@@ -52,6 +52,7 @@ import {
   GATE_DA_DEMANDA,
   interromperExecucoesDasDemandas,
   ligarConclusaoDoDesenvolvimento,
+  ligarReaberturaDoDesenvolvimento,
   ligarLeituraDosLimitesDasSessoes,
   ligarLeituraDosProjetosCadastrados,
   type ModulosDoCiclo,
@@ -87,6 +88,8 @@ export interface DemandasDoCicloDeVida {
   predecessorasPendentes(ids: readonly string[]): ReadonlyMap<string, readonly string[]>;
   /** Grava o encerramento do processo junto da conclusão do pedido, na mesma unidade de trabalho. */
   concluir(id: string, gravarEncerramentoDoProcesso: () => void): void;
+  /** Registra o problema do processo junto da reabertura do pedido concluído, na mesma unidade de trabalho. */
+  reabrir<Problema>(id: string, gravarProblemaDoProcesso: () => Problema): Problema;
 }
 
 export interface MontagemDoCicloDeVida {
@@ -219,6 +222,9 @@ function ligarLeiturasDaComposicao(demandas: MontagemDoCicloDeVida["demandas"]):
   ligarConclusaoDoDesenvolvimento((banco, id, gravarEncerramentoDoProcesso) => {
     demandas(banco).concluir(id, gravarEncerramentoDoProcesso);
   });
+  ligarReaberturaDoDesenvolvimento((banco, id, gravarProblemaDoProcesso) =>
+    demandas(banco).reabrir(id, gravarProblemaDoProcesso),
+  );
   ligarLeituraDosLimitesDasSessoes({
     timeoutMin: (banco) => configuracao(banco).timeoutMin,
     ociosidadeMin: (banco) => configuracao(banco).ociosidadeMin,

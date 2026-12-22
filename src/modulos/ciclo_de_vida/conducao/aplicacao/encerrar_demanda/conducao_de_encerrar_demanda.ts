@@ -23,6 +23,7 @@ import {
   registrarIntegracaoFinal,
   registrarProblemaDaDemanda,
   registrarTentativaDoEncerramento,
+  retomarEncerramentoAnteriorDaDemanda,
   solicitarIntegracaoFinal,
   submeterEvidencia,
   ticketAtualDaEtapa,
@@ -79,6 +80,26 @@ const conclusaoDoDesenvolvimento = (): ConcluirDesenvolvimento =>
     "abra o banco por abrirBancoDaFabriquinha, que liga a conclusão do pedido em Demandas",
   );
 
+type ReabrirDesenvolvimento = <Problema>(
+  banco: DatabaseSync,
+  demandaId: string,
+  gravarProblemaDoProcesso: () => Problema,
+) => Problema;
+
+let reaberturaLigada: ReabrirDesenvolvimento | undefined;
+
+/** A composição liga o fluxo da reabertura do desenvolvimento, uma vez, par da conclusão. */
+export const ligarReaberturaDoDesenvolvimento = (reabrirDesenvolvimento: ReabrirDesenvolvimento): void => {
+  reaberturaLigada = reabrirDesenvolvimento;
+};
+
+const reaberturaDoDesenvolvimento = (): ReabrirDesenvolvimento =>
+  encontrado(
+    reaberturaLigada,
+    "a reabertura do desenvolvimento não foi ligada ao Ciclo de Vida",
+    "abra o banco por abrirBancoDaFabriquinha, que liga a reabertura do pedido em Demandas",
+  );
+
 /**
  * CA-10: registra à mão o problema do encerramento, mas recusa antes de gravar qualquer coisa se a plataforma já mergeou
  * o PR final, mesmo que o agendador ainda não tenha gravado a integração.
@@ -99,7 +120,12 @@ export async function registrarProblemaManualDoEncerramento(
       throw new ErroDeRegra("o PR final já foi integrado", "reabrir uma demanda integrada é outra demanda");
     }
   }
-  const { problemas } = registrarProblemaDaDemanda(banco, demandaId, { passo: "manual", descricao }, autor, relogio);
+  const registrarProblema = () =>
+    registrarProblemaDaDemanda(banco, demandaId, { passo: "manual", descricao }, autor, relogio);
+  const { problemas } =
+    ag.demanda.estado === "concluida"
+      ? reaberturaDoDesenvolvimento()(banco, demandaId, registrarProblema)
+      : registrarProblema();
   return existe(problemas.at(-1), `a demanda ${demandaId} não gravou o problema`, "confira o banco");
 }
 
@@ -118,7 +144,8 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  * o progresso gravado mostra pendente:
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
  *   `resolver_conflito` e devolve o ticket a `aberto`; check falho registra o problema e devolve a demanda a
- *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket;
+ *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket. A demanda reaberta
+ *   que não mudou código não publica PR: retoma o encerramento anterior, já integrado, e vai à limpeza;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado sem a ponta da branch da demanda falha o ticket, sem
  *   integrar nem limpar; mergeado com ela, grava o SHA e reprocessa a memória das personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
@@ -160,6 +187,9 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     const { demanda_id } = endereco;
     const ag = this.agregadoDe(endereco);
     const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
+    if (await this.reabertaSemMudancaDeCodigo(ag, projeto)) {
+      return this.retomarEncerramentoJaIntegrado(endereco, ag, projeto);
+    }
     const log = this.logDoEncerramento(demanda_id);
     const publicado = await publicarPRFinal(this.deps, ag, projeto, log);
     registrarTentativaDoEncerramento(
@@ -283,7 +313,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       `a hospedagem não informou o merge do PR ${pr.url}`,
       "confira o PR na plataforma",
     );
-    if (!(await this.mergeContemABranchDaDemanda(projeto, ag, sha))) {
+    if (!(await this.commitContemABranchDaDemanda(projeto, ag, sha))) {
       this.falharPasso(
         endereco,
         "integracao",
@@ -305,17 +335,38 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     return "seguir";
   }
 
-  private async mergeContemABranchDaDemanda(
+  private async reabertaSemMudancaDeCodigo(ag: AgregadoDemanda, projeto: ProjetoConduzido): Promise<boolean> {
+    return (
+      ag.encerramentos_anteriores.length > 0 &&
+      prDaDemanda(ag) === undefined &&
+      (await this.commitContemABranchDaDemanda(projeto, ag, `refs/remotes/origin/${projeto.branch_base}`))
+    );
+  }
+
+  private async retomarEncerramentoJaIntegrado(
+    endereco: Endereco,
+    ag: AgregadoDemanda,
+    projeto: ProjetoConduzido,
+  ): Promise<ResultadoDoPasso> {
+    const { banco, relogio, repositorio } = this.deps;
+    const { demanda_id } = endereco;
+    await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+    const limpeza_pendente = await repositorio.pendenciasDeLimpeza(projeto, ag);
+    retomarEncerramentoAnteriorDaDemanda(banco, demanda_id, { demanda_id, limpeza_pendente }, FABRIQUINHA, relogio);
+    return "seguir";
+  }
+
+  private async commitContemABranchDaDemanda(
     projeto: ProjetoConduzido,
     ag: AgregadoDemanda,
-    mergeSha: string,
+    commit: string,
   ): Promise<boolean> {
     const { raiz_git, branch_base } = projeto;
     await exigirGit(raiz_git, "fetch", "origin", `+refs/heads/${branch_base}:refs/remotes/origin/${branch_base}`);
     const pontaDaBranch = (
       await exigirGit(raiz_git, "rev-parse", "--verify", `refs/heads/${ag.demanda.branch}^{commit}`)
     ).trim();
-    return (await exigirGit(raiz_git, "merge-base", pontaDaBranch, mergeSha)).trim() === pontaDaBranch;
+    return (await exigirGit(raiz_git, "merge-base", pontaDaBranch, commit)).trim() === pontaDaBranch;
   }
 
   private async trazerBaseParaABranchDaDemanda(

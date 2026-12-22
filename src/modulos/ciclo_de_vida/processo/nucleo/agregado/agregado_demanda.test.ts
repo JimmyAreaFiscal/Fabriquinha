@@ -331,6 +331,24 @@ test("problemas: ausentes continuam válidos e cada invariante recusa", () => {
   recusa(agregado({ problemas: [problema({ descricao: " " })] }), "descreva o problema");
 });
 
+test("encerramentos_anteriores: ausentes continuam válidos; o PR anterior não conta como PR final e cada invariante recusa", () => {
+  const anterior = (m: Record<string, unknown> = {}) => ({
+    demanda_id: "I-1",
+    numero: 1,
+    base: "main",
+    integracao: { sha: "i1" },
+    pr: { numero: 7, url: "https://h/pr/7", head: "abc", estado: "integrado", atualizado_em: em },
+    ...m,
+  });
+  assert.deepEqual(AgregadoDemanda.parse(agregado()).encerramentos_anteriores, []);
+  const comAnteriores = agregado({ encerramentos_anteriores: [anterior(), anterior({ numero: 2 })] });
+  assert.equal(AgregadoDemanda.parse(comAnteriores).encerramentos_anteriores.length, 2);
+  assert.equal(prDaDemanda(AgregadoDemanda.parse(comAnteriores)), undefined);
+  recusa(agregado({ encerramentos_anteriores: [anterior({ demanda_id: "I-2" })] }), "outra demanda");
+  recusa(agregado({ encerramentos_anteriores: [anterior(), anterior()] }), "o encerramento anterior 1 se repete");
+  recusa(agregado({ encerramentos_anteriores: [anterior({ integracao: { sha: "" } })] }), "");
+});
+
 test("pull_requests: um PR por Espaço, de rodada que existe; o final é o sem rodada e a integração o exige", () => {
   const pr = (m: Record<string, unknown> = {}) => ({
     numero: 7,

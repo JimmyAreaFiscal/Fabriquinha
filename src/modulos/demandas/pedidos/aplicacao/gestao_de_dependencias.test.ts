@@ -7,6 +7,7 @@ import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import { registrarPedidoComProcesso } from "../../../../server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { registrarDependencia } from "./gestao_de_dependencias.ts";
+import { registrarConclusaoDoPedido, registrarReaberturaDoPedido } from "./gestao_de_pedidos.ts";
 import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
 type Banco = ReturnType<typeof bancoComProjeto>;
@@ -100,6 +101,22 @@ test("dependentesNaoConcluidosDoPedido dentro de escrever não fecha a transaç�
   } finally {
     outra.close();
   }
+});
+
+test("CA-8: a predecessora reaberta volta a ser pendente da dependente até concluir de novo", () => {
+  const banco = bancoComProjeto();
+  const predecessora = registrarPedidoDeTeste(banco);
+  const dependente = registrarPedidoDeTeste(banco, [predecessora]);
+  const semProcesso = (): void => undefined;
+  banco.prepare("UPDATE demanda SET situacao = 'enviado' WHERE id = ?").run(predecessora);
+  registrarConclusaoDoPedido(banco, predecessora, semProcesso);
+  assert.deepEqual(predecessorasPendentesDosPedidos(banco, [dependente]), [[dependente, []]]);
+
+  registrarReaberturaDoPedido(banco, predecessora, semProcesso);
+  assert.deepEqual(predecessorasPendentesDosPedidos(banco, [dependente]), [[dependente, [predecessora]]]);
+
+  registrarConclusaoDoPedido(banco, predecessora, semProcesso);
+  assert.deepEqual(predecessorasPendentesDosPedidos(banco, [dependente]), [[dependente, []]]);
 });
 
 test("predecessorasPendentesDosPedidos: o pedido liberado não tem predecessora por concluir; lê fora e dentro de escrever", () => {

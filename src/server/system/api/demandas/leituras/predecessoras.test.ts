@@ -59,15 +59,15 @@ test("a predecessora não satisfeita só conta como revisada com uma decisão ap
     ].map(([id, estado]) => [id, { estado }]),
   );
   const decisoesDe = new Map([
-    ["I-1", [{ gate: "gate_revisao_demanda", resultado: "aprovado" }]],
-    ["I-2", [{ gate: "gate_revisao_demanda", resultado: "reprovado" }]],
-    ["I-3", [{ gate: "gate_pr", resultado: "aprovado" }]],
+    ["I-1", [{ gate: "gate_revisao_demanda", resultado: "aprovado", ticket_id: 1 }]],
+    ["I-2", [{ gate: "gate_revisao_demanda", resultado: "reprovado", ticket_id: 1 }]],
+    ["I-3", [{ gate: "gate_pr", resultado: "aprovado", ticket_id: 1 }]],
   ]);
   const cicloDeVida = {
     estados: () => estados,
     etapas: () => CATALOGO_DO_CICLO_DE_VIDA,
     andamentos: ({ demandas }: { demandas: string[] }) =>
-      demandas.map((id) => ({ demanda: { id }, decisoes: decisoesDe.get(id) ?? [] })),
+      demandas.map((id) => ({ demanda: { id }, decisoes: decisoesDe.get(id) ?? [], problemas: [] })),
   } as unknown as CicloDeVida;
   const gestaoDeDemandas = {
     pedidos: () => [{ id: "I-9", predecessoras: ["I-1", "I-2", "I-3", "I-4"] }],

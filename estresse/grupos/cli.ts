@@ -128,6 +128,7 @@ function semearAgente(banco: DatabaseSync, estadoDaRodada: string, etapa: string
         arquivos_previstos_demanda: [],
         versoes_plano: [],
         problemas: [],
+        encerramentos_anteriores: [],
         pull_requests: [],
         tentativas: [],
         decisoes: [],
