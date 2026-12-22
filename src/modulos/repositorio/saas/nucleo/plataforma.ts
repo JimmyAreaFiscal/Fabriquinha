@@ -9,6 +9,15 @@ export interface PRNaPlataforma {
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
 
+export interface ComentarioAberto {
+  id: string;
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+  url: string;
+}
+
 export interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
@@ -36,5 +45,6 @@ export interface PlataformaDePR {
   ler(repo: string, id: string): Promise<LeituraNaPlataforma>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }

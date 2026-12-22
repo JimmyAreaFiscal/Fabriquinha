@@ -8,10 +8,11 @@ export { coletarVerificacoes } from "./coleta_das_verificacoes.ts";
 export {
   arquivoDoLogDoCheck,
   baixarLogDoCheckFalho,
-  type CheckFalho,
   descricaoDoCheckFalho,
   descricaoDosChecksFalhos,
 } from "./descricao_do_check_falho.ts";
+export { descricaoDosComentariosAbertos } from "./descricao_dos_comentarios_abertos.ts";
+export { motivoDoComentarioAberto } from "../../nucleo/verificacoes/comentario_aberto.ts";
 export { ConferenciaDoPR } from "../../infra/verificacoes/conferencia_do_pr.ts";
 export { HooksDoCommit } from "../../infra/verificacoes/hooks_do_commit.ts";
 export { VerificacaoDeFitness } from "../../infra/verificacoes/tipos_de_verificacao/fitness.ts";
