@@ -15,7 +15,10 @@ import {
 } from "../../../processo/publico.ts";
 import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
-import { concluirResolucaoConflito } from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
+import {
+  concluirResolucaoConflito,
+  registrarProblemaNoEncerramento,
+} from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
 import {
   gravarCommitDemanda,
   cursorDaBase,
@@ -167,6 +170,7 @@ async function cenario({
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas,
+    encerramentos_anteriores: [],
     decisoes: [],
     evidencias: [],
     pull_requests: pullRequests,
@@ -220,11 +224,12 @@ async function conduzir(
   banco: DatabaseSync,
   opcoes: OpcoesDoEncerramentoDaDemanda = {},
   deps: Partial<DepsDaConducao> = {},
+  ticketId = 8,
 ) {
   await new ConducaoDeEncerrarDemanda(
     { ...modulosDoCicloDeTeste(banco), relogio: relogioFixo("2026-01-01T00:00:00.000Z"), registro: anotar, ...deps },
     opcoes,
-  ).conduzir(reservadoPeloDespacho(banco, Endereco.doTicket(D, 8)));
+  ).conduzir(reservadoPeloDespacho(banco, Endereco.doTicket(D, ticketId)));
   return carregarDemanda(banco, D);
 }
 
@@ -313,6 +318,58 @@ test("CA-1, CA-9, CA-11, CA-13, CA-14 e CA-15: PR final para a base configurada,
   assert.equal(arvore.sha_integracao, pr.mergeSha);
   assert.equal(arvore.custos.internos.situacao, "conhecido");
   assert.equal(arvore.custos.externos.total.valor, 0);
+});
+
+test("CA-4 e CA-5: a demanda concluída e reaberta por um problema abre um PR final novo, de outro número, a partir da base com o merge anterior", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  const ag1 = await integrarComoHumano(c);
+  assert.equal(ag1.demanda.estado, "concluida");
+  const [primeiroPr] = hospedagem.prs();
+  assert.ok(primeiroPr?.mergeSha);
+
+  comDemanda(c.banco, D, (ag) => {
+    const reaberta = registrarProblemaNoEncerramento(
+      ag,
+      { demanda_id: D, passo: "manual", descricao: "quebra em produção" },
+      AUDITOR,
+      { agora: em },
+    );
+    return {
+      ...reaberta,
+      demanda: { ...reaberta.demanda, estado: "encerrar_demanda" as const },
+      tickets: [
+        ...reaberta.tickets.map((t) => (t.etapa === "revisar_demanda" ? { ...t, estado: "concluido" as const } : t)),
+        {
+          demanda_id: D,
+          ticket_id: 10,
+          etapa: "encerrar_demanda" as const,
+          estado: "aberto" as const,
+          estado_alterado_em: em,
+          criado_por: FABRIQUINHA,
+        },
+      ],
+    };
+  });
+  const novaDemanda = await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, D, c.log);
+  rodarGit(novaDemanda, "merge-base", "--is-ancestor", primeiroPr.mergeSha, "HEAD");
+  assert.equal(novaDemanda, c.demanda);
+  c.commitar("b.txt", 9);
+
+  const ag2 = await conduzir(c.banco, {}, {}, 10);
+
+  assert.equal(hospedagem.prs().length, 2);
+  assert.deepEqual([prDaDemanda(ag2)?.numero, prDaDemanda(ag2)?.estado], [2, "aberto"]);
+  assert.equal(ag2.encerramentos_anteriores.length, 1);
+  assert.deepEqual(
+    [
+      ag2.encerramentos_anteriores[0]?.pr.numero,
+      ag2.encerramentos_anteriores[0]?.pr.estado,
+      ag2.encerramentos_anteriores[0]?.integracao.sha,
+    ],
+    [1, "integrado", primeiroPr.mergeSha],
+  );
+  assert.equal(ag2.encerramento?.integracao, undefined);
 });
 
 test("CA-2: com o PR final no progresso nenhum PR novo é criado e o progresso mantém o mesmo PR", async () => {
@@ -1138,6 +1195,36 @@ const registrarComoAuditor = (c: Awaited<ReturnType<typeof cenario>>) =>
     AUDITOR,
     relogioFixo("2026-01-01T00:00:00.000Z"),
   );
+
+test("CA-1 e CA-3: o problema manual da demanda concluída a reabre e devolve o pedido a enviado; o inválido nada muda", async () => {
+  const c = await cenario();
+  await conduzir(c.banco);
+  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
+    cwd: c.repo,
+    stdio: "pipe",
+  });
+  await conduzir(c.banco);
+  const concluida = c.ag();
+  assert.equal(concluida.demanda.estado, "concluida");
+  const registrar = (descricao: string) =>
+    registrarProblemaManualDoEncerramento(
+      modulosDoCicloDeTeste(c.banco),
+      D,
+      descricao,
+      AUDITOR,
+      relogioFixo("2026-01-01T00:00:00.000Z"),
+    );
+
+  await assert.rejects(registrar(" "), /descricao/);
+  assert.deepEqual(c.ag(), concluida);
+  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "concluido");
+
+  const problema = await registrar("o login quebrou depois do merge");
+
+  assert.equal(problema.descricao, "o login quebrou depois do merge");
+  assert.equal(c.ag().demanda.estado, "revisar_demanda");
+  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "enviado");
+});
 
 test("CA-10: o problema manual com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
   const c = await cenario();

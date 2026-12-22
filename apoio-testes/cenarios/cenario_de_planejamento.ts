@@ -129,6 +129,7 @@ export function cenarioDePlanejamento({
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
   };
   gravarAgregadoPronto(banco, {
     demanda: demanda("I-2", predecessora),

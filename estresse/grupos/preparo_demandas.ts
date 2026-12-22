@@ -183,6 +183,7 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
       arquivos_previstos_demanda: [],
       versoes_plano: [],
       problemas: [],
+      encerramentos_anteriores: [],
       tentativas: [],
       ...resto,
     } as unknown as AgregadoDemanda);

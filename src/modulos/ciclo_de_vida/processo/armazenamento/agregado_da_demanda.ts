@@ -18,6 +18,7 @@ import {
 import {
   apagarEstadoDoProcessoDasDemandas,
   apagarEstadoQueSumiu,
+  carregarEncerramentosAnteriores,
   carregarEstadoDoProcesso,
   gravarEstadoNovoEMudado,
 } from "./estado_do_processo.ts";
@@ -101,6 +102,7 @@ const existente = (banco: DatabaseSync, id: string): AgregadoDemanda => {
     demanda,
     ...carregarItensDoPlanejamento(linhasDaDemanda),
     ...carregarEstadoDoProcesso(linhasDaDemanda, id),
+    encerramentos_anteriores: carregarEncerramentosAnteriores(linhasDaDemanda),
     pull_requests: lerPullRequestsDaDemanda(linhasDaDemanda),
     evidencias: lerEvidenciasDaDemanda(linhasDaDemanda),
   });

@@ -616,7 +616,8 @@ test("CA-7, CA-9 e CA-10: recusa sem descrição, fora do encerramento, com o PR
   assert.throws(
     () => registrarProblemaNoEncerramento(montar({}, "aberto", "em_execucao"), problema(), AUDITOR, c),
     (e: unknown) =>
-      e instanceof ErroDeRegra && e.message.includes("o problema só se registra com a demanda em encerramento"),
+      e instanceof ErroDeRegra &&
+      e.message.includes("o problema só se registra com a demanda em encerramento ou concluída"),
   );
   assert.throws(
     () => registrarProblemaNoEncerramento(integrada(), problema(), AUDITOR, c),
@@ -628,6 +629,153 @@ test("CA-7, CA-9 e CA-10: recusa sem descrição, fora do encerramento, com o PR
   );
   regra(() => registrarProblemaNoEncerramento(comProgresso(), problema({ demanda_id: "I-2" }), AUDITOR, c));
   assert.deepEqual(comProgresso(), antes);
+});
+
+const prIntegrado = { ...prDoEspaco, estado: "integrado" as const };
+const concluida = (m: Record<string, unknown> = {}, estado = "concluida") =>
+  montar(
+    { encerramento: prog({ integracao: { sha: "i1" } }), pull_requests: [prIntegrado], ...m },
+    "concluido",
+    estado,
+  );
+
+test("CA-1: problema na demanda concluída guarda o encerramento anterior, zera o atual e abre o revisar_demanda", () => {
+  const ag = concluida();
+  const antes = structuredClone(ag);
+  const novo = registrarProblemaNoEncerramento(ag, problema(), AUDITOR, c);
+  assert.equal(novo.demanda.estado, "revisar_demanda");
+  assert.equal(novo.demanda.estado_alterado_em, t1);
+  assert.equal(novo.encerramento, undefined);
+  assert.equal(prDaDemanda(novo), undefined);
+  assert.deepEqual(novo.encerramentos_anteriores, [
+    {
+      demanda_id: D,
+      numero: 1,
+      base: "develop",
+      integracao: { sha: "i1" },
+      pr: { numero: 7, url: "https://h/pr/7", head: "s1", estado: "integrado", atualizado_em: t1 },
+    },
+  ]);
+  assert.deepEqual(novo.tickets.at(-1), {
+    demanda_id: D,
+    ticket_id: 3,
+    etapa: "revisar_demanda",
+    estado: "aberto",
+    estado_alterado_em: t1,
+    criado_por: FABRIQUINHA,
+    titulo: "Revisar o problema do encerramento",
+    descricao: "o deploy do PR quebra",
+  });
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 2)?.estado, "concluido");
+  assert.deepEqual(novo.problemas, [
+    {
+      demanda_id: D,
+      numero: 1,
+      origem: "auditor",
+      passo: "manual",
+      descricao: "o deploy do PR quebra",
+      registrado_em: t1,
+      ticket_id: 3,
+    },
+  ]);
+  assert.deepEqual(ag, antes);
+});
+
+test("a ferramenta externa também reabre a demanda concluída e os PRs das rodadas ficam", () => {
+  const externo = { tipo: "externo" as const, ferramenta: "claude", sessao: "s1" };
+  const rodada = {
+    demanda_id: D,
+    rodada_id: 1,
+    titulo: "r",
+    estado: "concluida",
+    estado_alterado_em: t0,
+    e2e: false,
+    branch: "fabriquinha/I-1-1",
+  };
+  const prDaRodada = { ...prIntegrado, numero: 5, url: "https://h/pr/5", rodada_id: 1 };
+  const ag = concluida({ rodadas: [rodada], pull_requests: [prDaRodada, prIntegrado] });
+  const novo = registrarProblemaNoEncerramento(ag, problema(), externo, c);
+  assert.equal(novo.problemas[0]?.origem, "externo");
+  assert.deepEqual(novo.pull_requests, [prDaRodada]);
+});
+
+test("a demanda concluída reaberta parte da base: a partida da predecessora some", () => {
+  const base = concluida();
+  const partida = { branch: "fabriquinha/I-0", commit: "c1" };
+  const ag = concluida({ demanda: { ...base.demanda, partida } });
+  assert.deepEqual(ag.demanda.partida, partida);
+  assert.equal(registrarProblemaNoEncerramento(ag, problema(), AUDITOR, c).demanda.partida, undefined);
+});
+
+test("CA-5: a demanda reaberta encerra de novo com um PR final novo e o anterior fica integrado, com o SHA do merge", () => {
+  const devolvida = registrarProblemaNoEncerramento(concluida(), problema(), AUDITOR, c);
+  const revisao = devolvida.tickets.find((t) => t.etapa === "revisar_demanda");
+  const aprovada = AgregadoDemanda.parse({
+    ...devolvida,
+    demanda: { ...devolvida.demanda, estado: "encerrar_demanda" },
+    tickets: [
+      ...devolvida.tickets.map((t) => (t === revisao ? { ...t, estado: "concluido" } : t)),
+      tk(4, "encerrar_demanda", "aberto"),
+    ],
+  });
+  assert.equal(podeTentarEncerramento(aprovada), true);
+  const novoPr = { numero: 8, url: "https://h/pr/8" };
+  const segundo = registrarTentativaEncerramento(
+    aprovada,
+    tentativa({ pr: novoPr, base: "main", sha: "s9" }),
+    FABRIQUINHA,
+    c,
+  );
+  assert.equal(prDaDemanda(segundo)?.numero, 8);
+  assert.equal(prDaDemanda(segundo)?.estado, "aberto");
+  assert.equal(segundo.encerramento?.base, "main");
+  assert.equal(segundo.encerramento.integracao, undefined);
+  assert.equal(segundo.pull_requests.length, 1);
+  assert.equal(segundo.encerramentos_anteriores[0]?.pr.numero, 7);
+  assert.equal(segundo.encerramentos_anteriores[0].pr.estado, "integrado");
+  assert.equal(segundo.encerramentos_anteriores[0].integracao.sha, "i1");
+
+  const integrado = registrarIntegracao(
+    segundo,
+    { demanda_id: D, confirmada: true, sha: "i2", limpeza_pendente: [] },
+    FABRIQUINHA,
+    c,
+  );
+  const concluido = concluirEncerramento(integrado, { demanda_id: D, limpeza_pendente: [] }, FABRIQUINHA, c);
+  const reaberta = registrarProblemaNoEncerramento(concluido, problema(), AUDITOR, c);
+  assert.deepEqual(
+    reaberta.encerramentos_anteriores.map((anterior) => [anterior.numero, anterior.pr.numero, anterior.integracao.sha]),
+    [
+      [1, 7, "i1"],
+      [2, 8, "i2"],
+    ],
+  );
+  assert.equal(reaberta.problemas.length, 2);
+});
+
+test("CA-7: arquivada e cancelada recusam o problema com a mensagem nova e nada muda", () => {
+  for (const estado of ["arquivada", "cancelada"]) {
+    const ag = concluida({}, estado);
+    const antes = structuredClone(ag);
+    assert.throws(
+      () => registrarProblemaNoEncerramento(ag, problema(), AUDITOR, c),
+      (e: unknown) =>
+        e instanceof ErroDeRegra &&
+        e.message.startsWith("o problema só se registra com a demanda em encerramento ou concluída"),
+    );
+    assert.deepEqual(ag, antes);
+  }
+});
+
+test("a demanda concluída só reabre pelo Auditor ou pela ferramenta externa e só com o encerramento integrado", () => {
+  assert.throws(() => registrarProblemaNoEncerramento(concluida(), problema(), FABRIQUINHA, c), ErroDeEscopo);
+  assert.throws(
+    () => registrarProblemaNoEncerramento(concluida(), problema(), { tipo: "agente", trabalho_id: "e" }, c),
+    ErroDeEscopo,
+  );
+  regra(() => registrarProblemaNoEncerramento(concluida({ encerramento: undefined }), problema(), AUDITOR, c));
+  regra(() => registrarProblemaNoEncerramento(concluida(), problema({ demanda_id: "I-2" }), AUDITOR, c));
+  assert.throws(() => registrarProblemaNoEncerramento(concluida(), problema({ descricao: " " }), AUDITOR, c));
 });
 
 test("CA-5: as reaberturas automáticas seguidas contam só as da Fabriquinha depois da última à mão", () => {

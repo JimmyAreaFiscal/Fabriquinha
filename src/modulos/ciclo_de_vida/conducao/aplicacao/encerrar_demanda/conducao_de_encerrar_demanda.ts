@@ -79,6 +79,26 @@ const conclusaoDoDesenvolvimento = (): ConcluirDesenvolvimento =>
     "abra o banco por abrirBancoDaFabriquinha, que liga a conclusão do pedido em Demandas",
   );
 
+type ReabrirDesenvolvimento = <Problema>(
+  banco: DatabaseSync,
+  demandaId: string,
+  gravarProblemaDoProcesso: () => Problema,
+) => Problema;
+
+let reaberturaLigada: ReabrirDesenvolvimento | undefined;
+
+/** A composição liga o fluxo da reabertura do desenvolvimento, uma vez, par da conclusão. */
+export const ligarReaberturaDoDesenvolvimento = (reabrirDesenvolvimento: ReabrirDesenvolvimento): void => {
+  reaberturaLigada = reabrirDesenvolvimento;
+};
+
+const reaberturaDoDesenvolvimento = (): ReabrirDesenvolvimento =>
+  encontrado(
+    reaberturaLigada,
+    "a reabertura do desenvolvimento não foi ligada ao Ciclo de Vida",
+    "abra o banco por abrirBancoDaFabriquinha, que liga a reabertura do pedido em Demandas",
+  );
+
 /**
  * CA-10: registra à mão o problema do encerramento, mas recusa antes de gravar qualquer coisa se a plataforma já mergeou
  * o PR final, mesmo que o agendador ainda não tenha gravado a integração.
@@ -99,7 +119,12 @@ export async function registrarProblemaManualDoEncerramento(
       throw new ErroDeRegra("o PR final já foi integrado", "reabrir uma demanda integrada é outra demanda");
     }
   }
-  const { problemas } = registrarProblemaDaDemanda(banco, demandaId, { passo: "manual", descricao }, autor, relogio);
+  const registrarProblema = () =>
+    registrarProblemaDaDemanda(banco, demandaId, { passo: "manual", descricao }, autor, relogio);
+  const { problemas } =
+    ag.demanda.estado === "concluida"
+      ? reaberturaDoDesenvolvimento()(banco, demandaId, registrarProblema)
+      : registrarProblema();
   return existe(problemas.at(-1), `a demanda ${demandaId} não gravou o problema`, "confira o banco");
 }
 

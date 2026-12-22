@@ -71,6 +71,7 @@ function agregadoSemeado(id: string, resto: object): AgregadoDemanda {
     arquivos_previstos_demanda: [],
     versoes_plano: [],
     problemas: [],
+    encerramentos_anteriores: [],
     tentativas: [],
     pull_requests: [],
     ...resto,
