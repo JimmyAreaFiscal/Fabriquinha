@@ -9,6 +9,10 @@ export interface ComentarioFalso {
   texto: string;
   arquivo?: string;
   linha?: number;
+  /** A resposta postada na thread, que a hospedagem falsa guarda. */
+  resposta?: string;
+  /** Como a thread foi resolvida (`fixed`, `wontFix`, `resolvida`); sem valor, segue aberta. */
+  status?: string;
 }
 
 /** Um PR guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
@@ -99,7 +103,7 @@ const comentarios = (p) => p?.comentarios ?? [];
 const threadsAz = (p) => ({
   value: comentarios(p).map((c, i) => ({
     id: i + 1,
-    status: "active",
+    status: c.status ?? "active",
     threadContext: c.arquivo === undefined ? null : { filePath: "/" + c.arquivo, rightFileStart: { line: c.linha } },
     comments: [{ author: { displayName: c.autor }, content: c.texto, commentType: "text", isDeleted: false }],
   })),
@@ -107,12 +111,14 @@ const threadsAz = (p) => ({
 const threadsGh = (p) => ({
   data: { repository: { pullRequest: { reviewThreads: { nodes: comentarios(p).map((c, i) => ({
     id: "T" + (i + 1),
-    isResolved: false,
+    isResolved: c.status !== undefined,
     path: c.arquivo ?? "",
     line: c.linha ?? null,
     comments: { nodes: [{ author: { login: c.autor }, body: c.texto, url: "https://github.com/org/loja/pull/" + p.id + "#discussion_r" + (i + 1) }] },
   })) } } } },
 });
+const rota = (nome) => args.find((a) => a.startsWith(nome + "=")).slice(nome.length + 1);
+const threadGh = (id) => estado.prs.map(comentarios).find((lista) => lista.length >= Number(id.slice(1)))[Number(id.slice(1)) - 1];
 const conflito = (p) => p.conflito ?? false;
 const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
 const rollup = (p) =>
@@ -197,9 +203,17 @@ switch (comando) {
       statusCheckRollup: rollup(pr(args[2])),
     });
     break;
-  case "api graphql":
-    resposta = JSON.stringify(threadsGh(pr(args.find((a) => a.startsWith("numero=")).slice("numero=".length))));
+  case "api graphql": {
+    const consulta = opcao("-f");
+    if (consulta.includes("addPullRequestReviewThreadReply")) {
+      threadGh(rota("thread")).resposta = readFileSync(rota("texto").slice(1), "utf8");
+      resposta = "{}";
+    } else if (consulta.includes("resolveReviewThread")) {
+      threadGh(rota("thread")).status = "resolvida";
+      resposta = "{}";
+    } else resposta = JSON.stringify(threadsGh(pr(rota("numero"))));
     break;
+  }
   case "pr merge":
     integrar(pr(args[2]));
     resposta = "";
@@ -220,7 +234,14 @@ switch (comando) {
     resposta = JSON.stringify(az(pr(opcao("--id"))));
     break;
   case "devops invoke pullRequestThreads":
-    resposta = JSON.stringify(threadsAz(pr(args.find((a) => a.startsWith("pullRequestId=")).slice("pullRequestId=".length))));
+    if (opcao("--http-method") === "PATCH") {
+      comentarios(pr(rota("pullRequestId")))[Number(rota("threadId")) - 1].status = JSON.parse(readFileSync(opcao("--in-file"), "utf8")).status;
+      resposta = "{}";
+    } else resposta = JSON.stringify(threadsAz(pr(rota("pullRequestId"))));
+    break;
+  case "devops invoke pullRequestThreadComments":
+    comentarios(pr(rota("pullRequestId")))[Number(rota("threadId")) - 1].resposta = JSON.parse(readFileSync(opcao("--in-file"), "utf8")).content;
+    resposta = "{}";
     break;
   case "repos pr policy list":
     resposta = JSON.stringify(politicas(pr(opcao("--id"))));

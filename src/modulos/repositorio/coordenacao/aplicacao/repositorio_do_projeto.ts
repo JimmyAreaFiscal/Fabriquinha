@@ -51,7 +51,7 @@ import {
   publicarPRDe,
   verificarPR,
 } from "../../pull_request/publico.ts";
-import { conferirProjeto } from "../../saas/publico.ts";
+import { conferirProjeto, type DesfechoDaThread } from "../../saas/publico.ts";
 import { cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { plataformaNaFila } from "./plataforma_na_fila.ts";
 
@@ -194,6 +194,17 @@ export interface RepositorioDoProjeto {
     numero: string,
     check: ProblemasDoPR["checksFalhos"][number],
   ): Promise<string>;
+  /**
+   * Posta `texto` na thread `thread` do PR `numero` e a resolve com o `desfecho`. ErroExterno quando o CLI não está
+   * autenticado ou a hospedagem recusa.
+   */
+  responderEResolverThread(
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
+    numero: string,
+    thread: string,
+    texto: string,
+    desfecho: DesfechoDaThread,
+  ): Promise<void>;
   /** Integra o PR da rodada na hospedagem e avança a branch local da demanda; o PR final, só o humano integra. */
   integrarPR(projeto: ProjetoDoEspaco, espaco: EspacoDeTrabalho, log: string): Promise<void>;
   /**
@@ -389,6 +400,8 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
           )) as RepositorioDoProjeto["situacaoDoPR"],
     logDoCheckFalho: (projeto, numero, check) =>
       lerLogDoCheckFalho(plataformaNaFila(raiz, projeto), projeto, numero, check),
+    responderEResolverThread: (projeto, numero, thread, texto, desfecho) =>
+      plataformaNaFila(raiz, projeto).responderEResolver(projeto.raiz_git, numero, thread, texto, desfecho),
     integrarPR: (projeto, espaco, log) => ciclo(projeto, espaco, log).integrar(),
     pendenciasDeLimpeza: (projeto, demanda) => pendenciasDeLimpeza(raiz, projeto, demanda),
     async limparEspaco(projeto, espaco, log, pendentes) {

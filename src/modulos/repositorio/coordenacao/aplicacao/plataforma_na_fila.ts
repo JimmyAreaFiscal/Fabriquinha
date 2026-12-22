@@ -21,5 +21,7 @@ export function plataformaNaFila(
     integrar: (repo, id) => naFila(() => plataforma.integrar(repo, id)),
     situacao: (repo, id) => naFila(() => plataforma.situacao(repo, id)),
     logDoCheckFalho: (repo, id, check) => naFila(() => plataforma.logDoCheckFalho(repo, id, check)),
+    responderEResolver: (repo, id, thread, texto, desfecho) =>
+      naFila(() => plataforma.responderEResolver(repo, id, thread, texto, desfecho)),
   };
 }
