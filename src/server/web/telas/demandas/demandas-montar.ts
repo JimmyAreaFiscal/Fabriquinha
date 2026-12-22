@@ -321,11 +321,13 @@ async function decidir(
 const TEXTO_EXIGIDO_DA_ACAO: Record<string, { campoDoCorpo: string; aviso: string } | undefined> = {
   reabrir: { campoDoCorpo: "instrucao", aviso: "A instrução é obrigatória para reabrir." },
   problema: { campoDoCorpo: "descricao", aviso: "descreva o problema" },
+  reescrever: { campoDoCorpo: "indicacao", aviso: "A indicação é obrigatória." },
+  reprovar: { campoDoCorpo: "motivo", aviso: "A indicação é obrigatória." },
 };
 
 /**
- * Reabrir (com instrução) ou executar agora um ticket, ou concluir a sessão de ajustes. Instrução vazia não vai ao
- * servidor; com ou sem erro dele, a página se redesenha com o status atual. O motivo da recusa do Despacho fica no aviso.
+ * Reabrir (com instrução) ou executar agora um ticket, concluir a sessão de ajustes, registrar um problema ou decidir a
+ * resposta a um comentário do PR. Texto obrigatório vazio não vai ao servidor; com ou sem erro dele, a página se redesenha com o status atual. O motivo da recusa do Despacho fica no aviso.
  */
 async function agirNoTicket(
   botao: HTMLButtonElement,
@@ -353,7 +355,7 @@ async function agirNoTicket(
     recusa = await api<MotivoDeRecusaEmJson | undefined>(botao.dataset.caminho ?? "", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(textoExigido ? { [textoExigido.campoDoCorpo]: texto } : {}),
+      body: botao.dataset.corpo ?? JSON.stringify(textoExigido ? { [textoExigido.campoDoCorpo]: texto } : {}),
       signal,
     });
   } catch (falha) {

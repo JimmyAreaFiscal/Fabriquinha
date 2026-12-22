@@ -393,6 +393,97 @@ const demandaEmEncerramento = (integrada: boolean) =>
     encerramento: { passos: passos(true, true, integrada), limpeza_pendente: [] },
   });
 
+type ComentarioDaPagina = PaginaDaDemanda["comentarios_do_pr"][number];
+
+const comentarioDe = (resto: Partial<ComentarioDaPagina> = {}): ComentarioDaPagina => ({
+  thread: "T<1>",
+  autor: "ana <dev>",
+  texto: "trate a lista <vazia>",
+  arquivo: "src/app.py",
+  linha: 12,
+  url: "https://exemplo.com/pr/12#t1",
+  resposta: 'Corrigido no commit abc1234. "Agora" trata.\r\nVeja.',
+  desfecho: "corrigido",
+  estado: "proposta",
+  ...resto,
+});
+
+const comComentarios = (
+  comentarios: ComentarioDaPagina[],
+  estado: PaginaDaDemanda["demanda"]["estado"] = "encerrar_demanda",
+) =>
+  trecho(
+    pagina(dadosDaPagina({ demanda: demandaNoEstado(estado), comentarios_do_pr: comentarios })),
+    '<section class="dm-comentarios-do-pr"',
+  );
+
+const acoesOferecidas = (html: string): string[] =>
+  [...html.matchAll(/data-acao="([a-z]+)"/g)].map(([, acao = ""]) => acao);
+
+test("CA-1: o campo mostra o comentário com autor, local, texto e a resposta proposta com os três botões", () => {
+  const secao = comComentarios([comentarioDe()]);
+  assert.match(secao, /<h2 id="titulo-comentarios-do-pr">Comentários do PR<\/h2>/);
+  assert.match(secao, /ana &#60;dev&#62; · src\/app\.py:12/);
+  assert.match(secao, /<p>trate a lista &lt;vazia&gt;<\/p>/);
+  assert.match(secao, /href="https:\/\/exemplo\.com\/pr\/12#t1"/);
+  assert.match(secao, /<p>Corrigido no commit abc1234\./);
+  assert.match(secao, />Aguardando você</);
+  assert.match(secao, />corrigido</);
+  assert.deepEqual(acoesOferecidas(secao), ["concordar", "reescrever", "reprovar"]);
+  assert.match(secao, /data-caminho="\/api\/demandas\/I-206\/comentarios\/T%3C1%3E\/reprovar"/);
+  assert.ok(
+    secao.includes(
+      `data-corpo="${escapar(JSON.stringify({ resposta: 'Corrigido no commit abc1234. "Agora" trata.\r\nVeja.' }))}"`,
+    ),
+  );
+  assert.doesNotMatch(pagina(dadosDaPagina()), /Comentários do PR/);
+});
+
+test("CA-2: a thread não corrigida leva a marca e a justificativa; sem arquivo ou sem linha, o local encolhe", () => {
+  const secao = comComentarios([
+    comentarioDe({ desfecho: "nao_corrigido", resposta: "É intencional.", arquivo: undefined, linha: undefined }),
+    comentarioDe({ thread: "2", autor: "bia", linha: undefined }),
+  ]);
+  assert.match(secao, />não corrigido</);
+  assert.match(secao, /<p>É intencional\.<\/p>/);
+  assert.match(secao, /ana &#60;dev&#62;<\/span>/);
+  assert.match(secao, /bia · src\/app\.py<\/span>/);
+});
+
+test("CA-6, CA-8: a indicação tem campo e erro junto; a reescrita pedida aparece sem botões", () => {
+  const secao = comComentarios([comentarioDe()]);
+  assert.match(
+    secao,
+    /<textarea id="indicacao-T&#60;1&#62;" rows="2" aria-describedby="indicacao-T&#60;1&#62;-erro"><\/textarea><span class="msg-erro" id="indicacao-T&#60;1&#62;-erro" role="alert" hidden><\/span>/,
+  );
+  assert.equal(secao.match(/data-campo="indicacao-T&#60;1&#62;"/g)?.length, 2);
+
+  const pedida = comComentarios([comentarioDe({ estado: "aberto", indicacao: "cite o <teste>" })]);
+  assert.match(pedida, />Reescrita pedida</);
+  assert.match(pedida, /Indicação: cite o &#60;teste&#62;/);
+  assert.deepEqual(acoesOferecidas(pedida), []);
+});
+
+test("o campo só oferece as ações que o servidor aceita no estado do comentário e da demanda", () => {
+  const semResposta = comComentarios([comentarioDe({ estado: "aberto", resposta: undefined, desfecho: undefined })]);
+  assert.match(semResposta, />Sem resposta ainda</);
+  assert.doesNotMatch(semResposta, /Resposta proposta/);
+  assert.deepEqual(acoesOferecidas(semResposta), []);
+
+  for (const [estado, rotulo] of [
+    ["aceita", "Aceita"],
+    ["postada", "Respondida"],
+  ] as const) {
+    const secao = comComentarios([comentarioDe({ estado })]);
+    assert.match(secao, new RegExp(`>${rotulo}<`));
+    assert.match(secao, /Corrigido no commit abc1234/);
+    assert.deepEqual(acoesOferecidas(secao), []);
+  }
+
+  assert.deepEqual(acoesOferecidas(comComentarios([comentarioDe()], "revisar_demanda")), ["concordar", "reescrever"]);
+  assert.deepEqual(acoesOferecidas(comComentarios([comentarioDe()], "cancelada")), []);
+});
+
 test("CA-6, CA-7: o encerramento tem o botão Registrar problema, com a descrição obrigatória que vai à rota", () => {
   const html = pagina(demandaEmEncerramento(false));
   assert.match(html, /<details class="dm-registro-do-problema"><summary class="btn">Registrar problema<\/summary>/);

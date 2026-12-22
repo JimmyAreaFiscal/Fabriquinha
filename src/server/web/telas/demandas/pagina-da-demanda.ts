@@ -38,6 +38,7 @@ import {
   type Pagina,
   refCurta,
 } from "./artefatos-da-demanda.ts";
+import { comentariosDoPR } from "./comentarios-do-pr.ts";
 import { paineisDeDecisao } from "./decisao-da-demanda.ts";
 
 const ICONE_DA_CONVERSA =
@@ -314,7 +315,7 @@ export function pagina(paginaDaDemanda: Pagina, feedbacks: readonly FeedbackDaDe
   ${paginaDaDemanda.previsao ? `<p class="dm-previsao">Próximo gate: ${frasePrevisaoDaPagina(paginaDaDemanda.previsao)}</p>${paragrafoDoFimPrevisto(paginaDaDemanda.previsao)}` : ""}
   ${sobreADemanda(paginaDaDemanda)}
   <div class="dm-mesa">
-    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${problemasDoEncerramento(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}${registroDoProblema(paginaDaDemanda)}</div>
+    <div class="dm-principal">${aguardaVoce(paginaDaDemanda)}${paineisDeDecisao(paginaDaDemanda)}${rodadasDaDemanda(paginaDaDemanda, feedbacks)}${comentariosDoPR(paginaDaDemanda)}${problemasDoEncerramento(paginaDaDemanda)}${encerramento(paginaDaDemanda.encerramento, paginaDaDemanda.reprocessamentos)}${registroDoProblema(paginaDaDemanda)}</div>
     <aside class="dm-lateral" aria-label="Detalhes da demanda">${lateral.join("")}</aside>
   </div>`;
 }
