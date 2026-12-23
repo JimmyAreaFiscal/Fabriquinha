@@ -232,21 +232,41 @@ test("D-1: a correção feita em outro arquivo conta, e o começo que o modelo j
   assert.equal(proposto.desfecho, "corrigido");
 });
 
-test("D-1: a correção mais nova chega ao modelo mesmo quando a antiga sozinha estoura o corte", async () => {
-  const c = cenario();
-  const primeiraCorrecao = Array.from({ length: 300 }, (_, i) => `linha da primeira correção ${String(i)}\n`).join("");
-  const antiga = commitarArquivo(c.repo, "app.py", primeiraCorrecao);
-  const nova = commitarArquivo(c.repo, "app.py", `${primeiraCorrecao}lista vazia tratada\n`);
-  c.deps.repositorio.commitsDaDemanda = () =>
-    [antiga, nova].map((sha) => ({ sha, ticket_id: 5, em, persona_id: null }));
-  c.deps.sessoes.consultar = ({ prompt }) => {
-    c.prompts.push(prompt);
-    return Promise.resolve(`CORRIGIDO ${nova.slice(0, 7)}\ntratei a lista vazia`);
-  };
+const trezentasLinhas = Array.from({ length: 300 }, (_, i) => `linha da correção grande ${String(i)}\n`).join("");
 
+async function promptComCorrecoes(...correcoes: [arquivo: string, conteudo: string][]) {
+  const c = cenario({ saida: "NAO_CORRIGIDO\nfica como está" });
+  const commits = correcoes.map(([arquivo, conteudo]) => ({
+    sha: commitarArquivo(c.repo, arquivo, conteudo),
+    ticket_id: 5,
+    em,
+    persona_id: null,
+  }));
+  c.deps.repositorio.commitsDaDemanda = () => commits;
   await proporRespostas(c.deps, c.ag, c.projeto, [c.comentario]);
+  return c.prompts[0] ?? "";
+}
 
-  assert.match(c.prompts[0] ?? "", /\+lista vazia tratada/);
+test("D-1: a correção mais nova chega ao modelo mesmo quando a antiga sozinha estoura o corte", async () => {
+  const prompt = await promptComCorrecoes(
+    ["app.py", trezentasLinhas],
+    ["app.py", `${trezentasLinhas}lista vazia tratada\n`],
+  );
+
+  assert.match(prompt, /\+lista vazia tratada/);
+});
+
+test("D-2: a correção antiga grande no arquivo comentado não esconde a nova em outro arquivo", async () => {
+  const prompt = await promptComCorrecoes(["app.py", trezentasLinhas], ["validacao.py", "lista vazia tratada\n"]);
+
+  assert.match(prompt, /\+lista vazia tratada/);
+});
+
+test("D-2: um commit novo grande e alheio não esconde a correção antiga no arquivo comentado", async () => {
+  const prompt = await promptComCorrecoes(["app.py", "lista vazia tratada\n"], ["alheio.py", trezentasLinhas]);
+
+  assert.match(prompt, /\+lista vazia tratada/);
+  assert.match(prompt, /\+linha da correção grande 0\n/);
 });
 
 test("D-1: a reescrita pedida pelo Auditor troca o desfecho", async () => {

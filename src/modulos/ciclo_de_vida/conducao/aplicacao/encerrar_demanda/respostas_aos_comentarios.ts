@@ -37,7 +37,19 @@ function revisaoDoProblema({ sessoes }: DepsDasRespostas, ag: AgregadoDemanda, t
   };
 }
 
-/** O que os commits mudaram, com o patch do arquivo comentado antes do resto para sobreviver ao corte. */
+/** A maior cota com que as partes cabem no limite: as curtas vão inteiras e as longas dividem a sobra. */
+function cotaDeCaracteresPorParte(partes: readonly string[]): number {
+  let sobra = LIMITE_DE_CARACTERES_DOS_COMMITS;
+  const tamanhos = partes.map((parte) => parte.length).toSorted((a, b) => a - b);
+  for (const [posicao, tamanho] of tamanhos.entries()) {
+    const cota = Math.floor(sobra / (tamanhos.length - posicao));
+    if (tamanho > cota) return cota;
+    sobra -= tamanho;
+  }
+  return LIMITE_DE_CARACTERES_DOS_COMMITS;
+}
+
+/** O que cada commit mudou, na ordem recebida, sem que o patch de um tire do texto o de outro. */
 async function mudancasDosCommits(
   projeto: ProjetoConduzido,
   shas: readonly string[],
@@ -45,12 +57,20 @@ async function mudancasDosCommits(
 ): Promise<string> {
   const mostrar = (formato: string, ...recorte: string[]) =>
     exigirGit(projeto.raiz_git, "show", `--format=commit %h${formato}`, ...recorte);
-  const partes = [
-    await mostrar("%n%B", "--stat", ...shas),
-    ...(arquivo === undefined ? [] : [await mostrar("", "--patch", ...shas, "--", arquivo)]),
-    await mostrar("", "--patch", ...shas),
+  const recortesDoPatch =
+    arquivo === undefined
+      ? [[]]
+      : [
+          ["--", arquivo],
+          ["--", ".", `:(exclude)${arquivo}`],
+        ];
+  const partesDoCommit = async (sha: string) => [
+    await mostrar("%n%B", "--stat", sha),
+    ...(await Promise.all(recortesDoPatch.map((recorte) => mostrar("", "--patch", sha, ...recorte)))),
   ];
-  return partes.join("\n\n").slice(0, LIMITE_DE_CARACTERES_DOS_COMMITS);
+  const partes = (await Promise.all(shas.map(partesDoCommit))).flat();
+  const cota = cotaDeCaracteresPorParte(partes);
+  return partes.map((parte) => parte.slice(0, cota)).join("\n\n");
 }
 
 /** A primeira linha da saída do modelo diz se o comentário foi corrigido e em qual commit; o resto é a resposta. */
