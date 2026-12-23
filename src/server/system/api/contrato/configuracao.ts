@@ -30,7 +30,7 @@ const AmbienteDoConjunto = z.strictObject({
   alocado_para: z.string().nullable(),
   criado_em: z.string(),
   liberado_em: z.string().nullable(),
-  /** O uso de CPU (em núcleos) e de memória medido agora; ausente no host local ou quando o docker não responde. */
+  /** O uso de CPU (em núcleos) e de memória medido agora; ausente no host local ou quando o sbx não responde. */
   medido: z.strictObject({ cpus: z.number(), memoria_mb: z.number() }).optional(),
 });
 

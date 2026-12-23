@@ -12,33 +12,35 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
-import {
-  instalarDockerFalso,
-  PULAR_DOCKER_FALSO_NO_WINDOWS,
-} from "../../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { grupoEstaVivo } from "../../../../../../apoio-testes/grupo_de_processo.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
 import { AmbienteContainer } from "./ambiente_container.ts";
 import { pastasDoAmbiente } from "../../../sandboxes/infra/pastas_do_ambiente.ts";
 
 const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
-  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+  void testeDoNode(nome, { skip: PULAR_SBX_FALSO_NO_WINDOWS }, corpo);
 };
 
 const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
 const caminhoOriginal = process.env.PATH;
-const dirDoDockerFalso = join(base, "docker");
-const docker = instalarDockerFalso(dirDoDockerFalso);
+const dirDoSbxFalso = join(base, "sbx");
+const sbx = instalarSbxFalso(dirDoSbxFalso);
 const binDoPacote = join(base, "pacote-pi", "bin");
 const urlDaApi = "http://host.docker.internal:3000";
-const { id: containerId } = docker.semearContainer({});
-const ambiente = new AmbienteContainer({
-  id: "amb-1",
-  container_id: containerId,
-  bin_do_pacote: binDoPacote,
-  raiz: base,
-  url_da_api: urlDaApi,
-});
+const { nome: nomeDaVaga } = sbx.semearSandbox({ nome: "fabt-slot-1" });
+
+const ambienteDaVaga = (id: string, container_id: string, levarCredenciais?: () => Promise<void>) =>
+  new AmbienteContainer({
+    id,
+    container_id,
+    bin_do_pacote: binDoPacote,
+    raiz: base,
+    url_da_api: urlDaApi,
+    levarCredenciais,
+  });
+
+const ambiente = ambienteDaVaga("amb-1", nomeDaVaga);
 
 after(() => {
   rmSync(base, { recursive: true, force: true });
@@ -70,9 +72,9 @@ function comandoNoShell(linha: string, resto: Partial<ComandoNoAmbiente> = {}): 
   return comando(linha, [], { noShell: true, ultimosBytes: 1024, ...resto });
 }
 
-/** Os arquivos de pid que o roteiro gravou no container, pela pasta que o docker falso usa no lugar de /fabriquinha/pids. */
+/** Os arquivos de pid que o roteiro gravou na vaga, pela pasta que o sbx falso usa no lugar de /fabriquinha/pids. */
 const arquivosDePid = (): string[] => {
-  const pasta = join(dirDoDockerFalso, "pids", containerId);
+  const pasta = join(dirDoSbxFalso, "pids", nomeDaVaga);
   return existsSync(pasta) ? readdirSync(pasta) : [];
 };
 
@@ -90,7 +92,7 @@ async function grupoMorre(grupo: number): Promise<boolean> {
 }
 
 async function esperarOArquivoDePid(grupo: number): Promise<number> {
-  const arquivo = join(dirDoDockerFalso, "pids", containerId, String(grupo));
+  const arquivo = join(dirDoSbxFalso, "pids", nomeDaVaga, String(grupo));
   while (!existsSync(arquivo) || readFileSync(arquivo, "utf8").trim() === "")
     await new Promise((resolve) => setTimeout(resolve, 20));
   return Number(readFileSync(arquivo, "utf8"));
@@ -120,10 +122,10 @@ test("executar: o env do container tem só a lista permitida, nada do host", asy
       "PI_CODING_AGENT_DIR",
     ],
   );
-  const homeDoContainer = docker.homeDoContainer(containerId);
-  assert.equal(variaveis.HOME, homeDoContainer);
+  const homeDaVaga = sbx.homeDoSandbox(nomeDaVaga);
+  assert.equal(variaveis.HOME, homeDaVaga);
   assert.equal(variaveis.FABRIQUINHA_API, urlDaApi);
-  assert.equal(variaveis.PI_CODING_AGENT_DIR, join(homeDoContainer, ".pi", "agent"));
+  assert.equal(variaveis.PI_CODING_AGENT_DIR, join(homeDaVaga, ".pi", "agent"));
   assert.equal(variaveis.FABRIQUINHA_TOKEN, "token-do-ticket");
   assert.equal(variaveis.ANTHROPIC_API_KEY, "chave-do-provedor");
   assert.ok(String(variaveis.PATH).startsWith(`${binDoPacote}:`));
@@ -170,16 +172,16 @@ test("executar: as variáveis do .env do projeto entram no env, sem sobrepor as 
   assert.doesNotMatch((await ambiente.executar(comando("env", []))).saida, /DATABASE_URL|COM_ASPAS/);
 });
 
-test("executar: o docker exec leva -w, --env-file e o container, e o env-file some depois", async () => {
+test("executar: o sbx exec leva -w, --env-file e a vaga, e o env-file some depois", async () => {
   await ambiente.executar(comando("true", []));
-  const [exec] = docker
+  const [exec] = sbx
     .registro()
-    .filter(([comandoDoDocker, ...resto]) => comandoDoDocker === "exec" && String(resto.at(-1)).endsWith("exec 'true'"))
+    .filter(([comandoDoSbx, ...resto]) => comandoDoSbx === "exec" && String(resto.at(-1)).endsWith("exec 'true'"))
     .slice(-1);
   assert.ok(exec);
   const indiceDoEnvFile = exec.indexOf("--env-file");
   assert.deepEqual(exec.slice(0, 3), ["exec", "-w", base]);
-  assert.equal(exec[indiceDoEnvFile + 2], containerId);
+  assert.equal(exec[indiceDoEnvFile + 2], nomeDaVaga);
   assert.ok(!existsSync(String(exec[indiceDoEnvFile + 1])));
   assert.ok(!exec.includes("-i"));
   assert.match(
@@ -225,13 +227,13 @@ test("executar no shell: stderr e stdout juntos, sem byte nulo, e o cwd vale", a
   );
 });
 
-test("executar: no limite o grupo inteiro morre dentro do container e o código é null", async () => {
+test("executar: no limite o grupo inteiro morre dentro da vaga e o código é null", async () => {
   const antes = new Set(arquivosDePid());
   const saida = await ambiente.executar(comandoNoShell("sleep 30 & sleep 31", { limiteMs: 300 }));
   assert.deepEqual([saida.codigo, saida.limiteEstourado], [null, true]);
   const [novo] = arquivosDePid().filter((arquivo) => !antes.has(arquivo));
   assert.ok(novo);
-  const grupo = Number(readFileSync(join(dirDoDockerFalso, "pids", containerId, novo), "utf8"));
+  const grupo = Number(readFileSync(join(dirDoSbxFalso, "pids", nomeDaVaga, novo), "utf8"));
   assert.equal(await grupoMorre(grupo), true);
 });
 
@@ -247,20 +249,13 @@ test("executar: variável permitida com quebra de linha não cabe no env-file e 
   );
 });
 
-test("executar: container que não roda devolve a falha do docker exec", async () => {
-  const parado = new AmbienteContainer({
-    id: "amb-2",
-    container_id: "inexistente",
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-  });
-  const saida = await parado.executar(comando("true", []));
-  assert.equal(saida.codigo, 1);
-  assert.match(saida.erro, /No such container/);
+test("executar: vaga que não existe devolve a falha do sbx exec", async () => {
+  const saida = await ambienteDaVaga("amb-2", "inexistente").executar(comando("true", []));
+  assert.equal(saida.codigo, 125);
+  assert.match(saida.erro, /sandbox 'inexistente' not found/);
 });
 
-test("lancar: -i, stdin e stdout do docker exec são os do programa, e o identificador é do ambiente", async () => {
+test("lancar: -i, stdin e stdout do sbx exec são os do programa, e o identificador é do ambiente", async () => {
   const processo = ambiente.lancar(comando("sh", ["-c", "read linha; echo eco:$linha; echo aviso >&2"]));
   assert.equal(processo.identificador.ambiente_id, "amb-1");
   assert.ok(Number.isInteger(processo.identificador.grupo_processo));
@@ -271,7 +266,7 @@ test("lancar: -i, stdin e stdout do docker exec são os do programa, e o identif
   processo.stdin.write("oi\n");
   assert.equal(await processo.saiu, 0);
   assert.deepEqual([saida, erro], ["eco:oi\n", "aviso\n"]);
-  const exec = docker.registro().find(([comandoDoDocker, opcao]) => comandoDoDocker === "exec" && opcao === "-i");
+  const exec = sbx.registro().find(([comandoDoSbx, opcao]) => comandoDoSbx === "exec" && opcao === "-i");
   assert.ok(exec);
   assert.ok(!existsSync(String(exec[exec.indexOf("--env-file") + 1])));
 });
@@ -282,7 +277,7 @@ test("lancar: saiuOProcesso resolve quando o processo sai", async () => {
   assert.equal(await processo.saiu, 0);
 });
 
-test("lancar: falha do stdin e do docker chegam a aoFalhar", async () => {
+test("lancar: falha do stdin e do sbx chegam a aoFalhar", async () => {
   const processo = ambiente.lancar(comando("true", []));
   const falhaDoStdin = new Promise<Error>((resolve) => {
     processo.aoFalhar(resolve);
@@ -292,43 +287,41 @@ test("lancar: falha do stdin e do docker chegam a aoFalhar", async () => {
   await processo.saiu;
   process.env.PATH = "/nao-existe";
   try {
-    const semDocker = ambiente.lancar(comando("true", []));
+    const semSbx = ambiente.lancar(comando("true", []));
     const falha = await new Promise<Error>((resolve) => {
-      semDocker.aoFalhar(resolve);
+      semSbx.aoFalhar(resolve);
     });
     assert.match(falha.message, /ENOENT/);
   } finally {
-    process.env.PATH = `${join(dirDoDockerFalso, "bin")}${delimiter}${caminhoOriginal ?? ""}`;
+    process.env.PATH = `${join(dirDoSbxFalso, "bin")}${delimiter}${caminhoOriginal ?? ""}`;
   }
 });
 
-test("sinalizar: o sinal chega ao grupo inteiro do processo, dentro do container", async () => {
+test("sinalizar: o sinal chega ao grupo inteiro do processo, dentro da vaga", async () => {
   const processo = ambiente.lancar(comando("sh", ["-c", "sleep 30 & sleep 31"]));
   const grupo = await esperarOArquivoDePid(processo.identificador.grupo_processo);
   assert.equal(grupoEstaVivo(grupo), true);
   await ambiente.sinalizar(processo.identificador, "SIGKILL");
   assert.equal(await processo.saiu, 137);
   assert.equal(await grupoMorre(grupo), true);
-  const exec = docker
+  const exec = sbx
     .registro()
-    .find(([comandoDoDocker, , , , roteiro]) => comandoDoDocker === "exec" && String(roteiro).includes("kill -KILL"));
+    .find(([comandoDoSbx, , , , roteiro]) => comandoDoSbx === "exec" && String(roteiro).includes("kill -KILL"));
   assert.ok(exec);
-  assert.deepEqual(exec.slice(0, 4), ["exec", containerId, "sh", "-c"]);
+  assert.deepEqual(exec.slice(0, 4), ["exec", nomeDaVaga, "sh", "-c"]);
   assert.match(String(exec[4]), /^kill -KILL -"\$\(cat \/fabriquinha\/pids\/\d+ 2>\/dev\/null\)" 2>\/dev\/null$/);
 });
 
-test("sinalizar: o SIGTERM também alcança o grupo pelo docker exec e o programa sai por ele", async () => {
+test("sinalizar: o SIGTERM também alcança o grupo pelo sbx exec e o programa sai por ele", async () => {
   const processo = ambiente.lancar(comando("sleep", ["30"]));
   const grupo = await esperarOArquivoDePid(processo.identificador.grupo_processo);
   await ambiente.sinalizar(processo.identificador, "SIGTERM");
   assert.equal(await processo.saiu, 143);
   assert.equal(await grupoMorre(grupo), true);
   assert.ok(
-    docker
+    sbx
       .registro()
-      .some(
-        ([comandoDoDocker, , , , roteiro]) => comandoDoDocker === "exec" && String(roteiro).startsWith("kill -TERM -"),
-      ),
+      .some(([comandoDoSbx, , , , roteiro]) => comandoDoSbx === "exec" && String(roteiro).startsWith("kill -TERM -")),
   );
 });
 
@@ -343,70 +336,43 @@ test("sinalizar: processo de outro ambiente é recusado com orientação", async
   );
 });
 
-test("sandboxCaiu: só o container rodando e com o docker respondendo está de pé", async () => {
-  const { id } = docker.semearContainer({});
-  const doContainer = new AmbienteContainer({
-    id: "amb-2",
-    container_id: id,
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-  });
-  assert.equal(await doContainer.sandboxCaiu(), false);
-  docker.pararDocker();
+test("sandboxCaiu: só a vaga rodando e com o sbx respondendo está de pé, e a parada não é religada", async () => {
+  const { nome } = sbx.semearSandbox({ nome: "fabt-slot-2" });
+  const daVaga = ambienteDaVaga("amb-2", nome);
+  assert.equal(await daVaga.sandboxCaiu(), false);
+  sbx.pararSbx();
   try {
-    assert.equal(await doContainer.sandboxCaiu(), true);
+    assert.equal(await daVaga.sandboxCaiu(), true);
   } finally {
-    docker.religarDocker();
+    sbx.religarSbx();
   }
-  docker.pararContainer(id);
-  assert.equal(await doContainer.sandboxCaiu(), true);
-  const pathComDocker = process.env.PATH;
+  sbx.pararSandbox(nome);
+  assert.equal(await daVaga.sandboxCaiu(), true);
+  assert.equal(sbx.sandboxes().find((vaga) => vaga.nome === nome)?.estado, "stopped");
+  const pathComSbx = process.env.PATH;
   process.env.PATH = "/inexistente";
   try {
-    assert.equal(await doContainer.sandboxCaiu(), true);
+    assert.equal(await daVaga.sandboxCaiu(), true);
   } finally {
-    process.env.PATH = pathComDocker;
+    process.env.PATH = pathComSbx;
   }
-  assert.equal(
-    await new AmbienteContainer({
-      id: "amb-3",
-      container_id: "sumido",
-      bin_do_pacote: binDoPacote,
-      raiz: base,
-      url_da_api: urlDaApi,
-    }).sandboxCaiu(),
-    true,
-  );
+  assert.equal(await ambienteDaVaga("amb-3", "sumido").sandboxCaiu(), true);
 });
 
-test("sandboxCaiu: container rodando que não responde ao docker exec caiu em até 35 s", async () => {
-  const { id } = docker.semearContainer({});
-  const doContainer = new AmbienteContainer({
-    id: "amb-4",
-    container_id: id,
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-  });
-  docker.travarContainer(id);
+test("sandboxCaiu: vaga rodando que não responde ao sbx exec caiu em até 35 s", async () => {
+  const { nome } = sbx.semearSandbox({ nome: "fabt-slot-4" });
+  const daVaga = ambienteDaVaga("amb-4", nome);
+  sbx.travarSandbox(nome);
   const inicio = Date.now();
-  assert.equal(await doContainer.sandboxCaiu(), true);
+  assert.equal(await daVaga.sandboxCaiu(), true);
   assert.ok(Date.now() - inicio < 35_000);
 });
 
 test("executar: comando que não volta nem com o kill sai em limiteMs mais 30 s, com limiteEstourado", async () => {
-  const { id } = docker.semearContainer({});
-  const doContainer = new AmbienteContainer({
-    id: "amb-5",
-    container_id: id,
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-  });
-  docker.travarContainer(id);
+  const { nome } = sbx.semearSandbox({ nome: "fabt-slot-5" });
+  sbx.travarSandbox(nome);
   const inicio = Date.now();
-  const saida = await doContainer.executar(comandoNoShell("npm run check", { limiteMs: 300 }));
+  const saida = await ambienteDaVaga("amb-5", nome).executar(comandoNoShell("npm run check", { limiteMs: 300 }));
   assert.deepEqual([saida.codigo, saida.limiteEstourado], [null, true]);
   assert.ok(Date.now() - inicio < 300 + 35_000);
 });
@@ -435,27 +401,13 @@ test("abrigarProcesso: a pasta do processo e a da sessão vão para as pastas do
 
 test("executar leva ao container a credencial que mudou no host antes do comando, e a falha da cópia é a do comando", async () => {
   const ordem: string[] = [];
-  const comCredenciais = new AmbienteContainer({
-    id: "amb-1",
-    container_id: containerId,
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-    levarCredenciais: () => {
-      ordem.push("credenciais");
-      return Promise.resolve();
-    },
+  const comCredenciais = ambienteDaVaga("amb-1", nomeDaVaga, () => {
+    ordem.push("credenciais");
+    return Promise.resolve();
   });
   const saida = await comCredenciais.executar(comandoNoShell("echo comando"));
   ordem.push(saida.saida.trim());
   assert.deepEqual(ordem, ["credenciais", "comando"]);
-  const semDocker = new AmbienteContainer({
-    id: "amb-1",
-    container_id: containerId,
-    bin_do_pacote: binDoPacote,
-    raiz: base,
-    url_da_api: urlDaApi,
-    levarCredenciais: () => Promise.reject(new Error("docker fora do ar")),
-  });
-  await assert.rejects(semDocker.executar(comandoNoShell("echo nunca")), /docker fora do ar/);
+  const semSbx = ambienteDaVaga("amb-1", nomeDaVaga, () => Promise.reject(new Error("sbx fora do ar")));
+  await assert.rejects(semSbx.executar(comandoNoShell("echo nunca")), /sbx fora do ar/);
 });

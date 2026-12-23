@@ -226,7 +226,7 @@ const instanteLegivel = (instante: string): string => FORMATO_DO_INSTANTE.format
 const FORMATO_DAS_CPUS = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const FORMATO_DA_MEMORIA = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
 
-/** A CPU e a memória que o docker mediu no container; sem medida (host local ou docker fora do ar), um traço. */
+/** A CPU e a memória que o sbx mediu na vaga; sem medida (host local ou sbx fora do ar), um traço. */
 function usoMedido(medido: EstadoDoAmbiente["conjunto"][number]["medido"] | null): string {
   const [cpus, memoria] = medido
     ? [`${FORMATO_DAS_CPUS.format(medido.cpus)} CPUs`, `${FORMATO_DA_MEMORIA.format(medido.memoria_mb)} MB`]
@@ -234,7 +234,7 @@ function usoMedido(medido: EstadoDoAmbiente["conjunto"][number]["medido"] | null
   return `<td class="num">${cpus}</td><td class="num">${memoria}</td>`;
 }
 
-/** O nome que o operador vê do container do slot `n` (no docker, `fabriquinha-slot-<n>`); sem slot, um traço. */
+/** O nome que o operador vê do container do slot `n` (no sbx, `fabriquinha-slot-<n>`); sem slot, um traço. */
 const nomeDoSlot = (slot: number | null): string => (slot === null ? "—" : `Fabriquinha - Slot ${String(slot)}`);
 
 function linhaDoAmbiente({
@@ -264,12 +264,12 @@ export function ambiente({ configuracao, conjunto }: EstadoDoAmbiente, erros: Er
     linhas.length > 0
       ? `<div class="rola"><table class="tabela"><thead><tr><th>Id</th><th>Container</th><th>Imagem</th><th>Estado</th><th>Alocado para</th><th>Desde</th><th class="num">CPU</th><th class="num">Memória</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div>`
       : '<p class="muted">Nenhum container no conjunto.</p>';
-  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o docker nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DO_CONTAINER)}</div><div class="destinos-de-rede">${campoDosDestinosDeRede(erros, configuracao.destinos_de_rede)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de containers <span class="nota">· só os que a Fabriquinha criou; o Eliminar vale para o sujo</span></h3>${tabela}</div>`;
+  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o sbx nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DO_CONTAINER)}</div><div class="destinos-de-rede">${campoDosDestinosDeRede(erros, configuracao.destinos_de_rede)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de containers <span class="nota">· só os que a Fabriquinha criou; o Eliminar vale para o sujo</span></h3>${tabela}</div>`;
 }
 
 /** A confirmação de eliminar um container do conjunto. */
 export const confirmacaoDeEliminar = (id: string): string =>
-  `<dialog class="dialogo" data-dialogo-eliminar aria-labelledby="titulo-eliminar"><h2 id="titulo-eliminar">Eliminar o container ${escapar(id)}</h2><p>O container <strong>${escapar(id)}</strong> será removido do docker e sai do conjunto. O próximo Espaço que precisar de um Ambiente cria outro.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar container</button></form></dialog>`;
+  `<dialog class="dialogo" data-dialogo-eliminar aria-labelledby="titulo-eliminar"><h2 id="titulo-eliminar">Eliminar o container ${escapar(id)}</h2><p>O container <strong>${escapar(id)}</strong> será removido do sbx e sai do conjunto. O próximo Espaço que precisar de um Ambiente cria outro.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar container</button></form></dialog>`;
 
 interface OpcoesDoProjeto {
   novo: boolean;

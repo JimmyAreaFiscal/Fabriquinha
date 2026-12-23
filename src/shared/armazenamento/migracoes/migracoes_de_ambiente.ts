@@ -92,6 +92,38 @@ ALTER TABLE configuracao_ambiente ADD COLUMN destinos_de_rede TEXT NOT NULL DEFA
 UPDATE configuracao_ambiente SET cpus = CAST(cpus AS INTEGER) + (cpus > CAST(cpus AS INTEGER)) WHERE tipo = 'container';
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DO_NOME_DE_VAGA_REPETIDO = 96;
+
+/**
+ * A migração do nome de vaga repetido: `container_id` passou a guardar o nome do sandbox (`<instância>-slot-<n>`), que
+ * volta a servir depois de eliminado, então só é único entre os não eliminados. O SQLite não tira um `UNIQUE` de coluna,
+ * então a tabela é reconstruída.
+ */
+const MIGRACAO_DO_NOME_DE_VAGA_REPETIDO = `
+CREATE TABLE ambiente_nova (
+    id                    TEXT PRIMARY KEY CHECK (length(id) > 0),
+    container_id          TEXT NOT NULL CHECK (length(container_id) > 0),
+    imagem                TEXT NOT NULL CHECK (length(imagem) > 0),
+    estado                TEXT NOT NULL CHECK (estado IN ('alocado','sujo','eliminado')),
+    alocado_para          TEXT CHECK (alocado_para IS NULL OR length(alocado_para) > 0),
+    criado_em             TEXT NOT NULL,
+    liberado_em           TEXT,
+    slot                  INTEGER CHECK (slot IS NULL OR (typeof(slot) = 'integer' AND slot >= 1)),
+    instalacao_do_harness TEXT,
+    CHECK ((estado = 'alocado') = (alocado_para IS NOT NULL))
+  );
+INSERT INTO ambiente_nova (id, container_id, imagem, estado, alocado_para, criado_em, liberado_em, slot, instalacao_do_harness)
+  SELECT id, container_id, imagem, estado, alocado_para, criado_em, liberado_em, slot, instalacao_do_harness
+  FROM ambiente ORDER BY rowid;
+DROP TABLE ambiente;
+ALTER TABLE ambiente_nova RENAME TO ambiente;
+CREATE UNIQUE INDEX ux_ambiente_alocado_para ON ambiente(alocado_para) WHERE estado = 'alocado';
+CREATE INDEX ix_ambiente_imagem_estado ON ambiente(imagem, estado);
+CREATE UNIQUE INDEX ux_ambiente_slot ON ambiente(slot) WHERE estado <> 'eliminado';
+CREATE UNIQUE INDEX ux_ambiente_container_id ON ambiente(container_id) WHERE estado <> 'eliminado';
+`;
+
 /** As migrações de Ambiente, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_AMBIENTE = {
   dominio: "ambiente",
@@ -102,5 +134,6 @@ export const MIGRACOES_DE_AMBIENTE = {
     { versao: VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE, migracao: MIGRACAO_DA_REMOCAO_DO_ESTADO_LIVRE },
     { versao: VERSAO_DA_VEZ_DO_E2E, migracao: MIGRACAO_DA_VEZ_DO_E2E },
     { versao: VERSAO_DOS_DESTINOS_DE_REDE, migracao: MIGRACAO_DOS_DESTINOS_DE_REDE },
+    { versao: VERSAO_DO_NOME_DE_VAGA_REPETIDO, migracao: MIGRACAO_DO_NOME_DE_VAGA_REPETIDO },
   ],
 };

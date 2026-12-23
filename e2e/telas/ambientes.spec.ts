@@ -6,31 +6,30 @@ import {
   montarRodada,
   montarTicket,
 } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { lerNomeDaInstancia } from "../../src/modulos/ambiente/sandboxes/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../src/shared/nucleo/configuracao_do_ambiente.ts";
 import { expect, fotografar, projeto, test } from "../apoio.ts";
 
-/** A imagem como o serviço a nomeia: a tag é o hash inteiro do contexto, longa o bastante para esticar a página. */
-const IMAGEM_DO_SANDBOX = `fabriquinha/loja:${"6564fb5059c9ecead213e4a502ce546b".repeat(2)}`;
+/** A imagem como o serviço a nomeia: a pasta do Kit, pelo hash inteiro, longa o bastante para esticar a página. */
+const IMAGEM_DO_SANDBOX = `/dados/fabriquinha/kits/${"6564fb5059c9ecead213e4a502ce546b".repeat(2)}`;
 
 test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contra o limite, a sessão ativa e a demanda, a do sujo vem sem demanda, e a imagem sai uma vez no topo (CA-1, CA-3)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
-  const { dockerFalso, raiz } = fabriquinha;
+  const { sbxFalso, raiz } = fabriquinha;
   projeto(raiz);
-  const ocupado = dockerFalso.semearContainer({
-    imagem: IMAGEM_DO_SANDBOX,
-    rotulos: { "fabriquinha.ambiente": "amb-1" },
-    uso: { cpu: "37.50%", memoria: "300.4MiB / 2GiB" },
-  });
-  const sujo = dockerFalso.semearContainer({
-    imagem: IMAGEM_DO_SANDBOX,
-    rotulos: { "fabriquinha.ambiente": "amb-2" },
-    uso: { cpu: "0.00%", memoria: "12MiB / 2GiB" },
-  });
   const banco = abrirBancoDaFabriquinha(raiz);
+  const ocupado = sbxFalso.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-1`,
+    uso: { cpus: 0.375, memoria_mb: 300 },
+  });
+  const sujo = sbxFalso.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-2`,
+    uso: { cpus: 0, memoria_mb: 12 },
+  });
   gravarAgregadoPronto(
     banco,
     montarAgregadoDemanda("I-12", "em_execucao", {
@@ -39,8 +38,8 @@ test("pelo menu, a caixa do container ocupado traz o slot, o estado, o uso contr
     }),
   );
   for (const [id, container_id, slot, alocado_para] of [
-    ["amb-1", ocupado.id, 1, "I-12.R1"],
-    ["amb-2", sujo.id, 2, "I-7"],
+    ["amb-1", ocupado.nome, 1, "I-12.R1"],
+    ["amb-2", sujo.nome, 2, "I-7"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
@@ -113,16 +112,15 @@ test("o uso do container muda na tela em poucos segundos, sem recarregar e sem r
   pagina,
   fabriquinha,
 }) => {
-  const { dockerFalso, raiz } = fabriquinha;
-  const ocupado = dockerFalso.semearContainer({
-    imagem: IMAGEM_DO_SANDBOX,
-    rotulos: { "fabriquinha.ambiente": "amb-1" },
-    uso: { cpu: "37.50%", memoria: "300MiB / 2GiB" },
-  });
+  const { sbxFalso, raiz } = fabriquinha;
   const banco = abrirBancoDaFabriquinha(raiz);
+  const ocupado = sbxFalso.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-1`,
+    uso: { cpus: 0.375, memoria_mb: 300 },
+  });
   inserirAmbienteAlocado(banco, {
     id: "amb-1",
-    container_id: ocupado.id,
+    container_id: ocupado.nome,
     imagem: IMAGEM_DO_SANDBOX,
     slot: 1,
     alocado_para: "I-12.R1",
@@ -138,7 +136,7 @@ test("o uso do container muda na tela em poucos segundos, sem recarregar e sem r
     Object.assign(window, { marcaSemRecarregar: true });
   });
 
-  dockerFalso.mudarUso(ocupado.id, { cpu: "150.00%", memoria: "1GiB / 2GiB" });
+  sbxFalso.mudarUso(ocupado.nome, { cpus: 1.5, memoria_mb: 1024 });
 
   await expect(medidasDoOcupado).toHaveText(["1,5", "1,00"], { timeout: 15_000 });
   await expect(pagina.locator('article[data-container="amb-1"] .recurso')).toHaveText([

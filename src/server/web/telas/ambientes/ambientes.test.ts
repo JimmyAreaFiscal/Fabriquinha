@@ -11,7 +11,7 @@ type ContextoDosAmbientes = Parameters<typeof paginaDeAmbientes>[1];
 
 definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 
-const IMAGEM_COM_HASH = `fabriquinha/loja:${"6564fb50".repeat(8)}`;
+const IMAGEM_COM_HASH = `/dados/kits/${"6564fb50".repeat(8)}`;
 const AGORA = Date.parse("2026-12-13T20:15:00.000Z");
 
 const ocupadoComAgente: AmbientesEmUso["containers"][number] = {
@@ -104,7 +104,7 @@ test("ticket rodando sem sessão ativa na lista: o rodapé só traz a demanda, c
   );
 });
 
-test("a imagem aparece uma vez no topo, com a tag de hash encurtada e inteira no title; a curta sai inteira", () => {
+test("a imagem aparece uma vez no topo, com o hash do Kit encurtado e o caminho inteiro no title; a sem hash sai inteira", () => {
   const html = paginaDoConjunto(ocupadoComAgente, sujo);
   assert.equal(html.match(/class="imagem-dos-slots"/g)?.length, 1);
   assert.ok(html.includes(`<span class="imagem-dos-slots" title="${IMAGEM_COM_HASH}">imagem 6564fb50</span>`));
@@ -144,7 +144,7 @@ test("alocado entre um ticket e outro: parado, sem agente agora e a demanda no l
 test("sem medida do docker, a caixa avisa; sem slot, o id do container nomeia a caixa", () => {
   assert.match(
     paginaDoConjunto({ ...sujo, medido: null }),
-    /<div class="recursos-do-slot"><p class="muted sem-medida">O docker não respondeu a medida agora\.<\/p><\/div>/,
+    /<div class="recursos-do-slot"><p class="muted sem-medida">O sbx não respondeu a medida agora\.<\/p><\/div>/,
   );
   assert.match(
     paginaDoConjunto({ ...sujo, slot: null, id: "c<2>" }),

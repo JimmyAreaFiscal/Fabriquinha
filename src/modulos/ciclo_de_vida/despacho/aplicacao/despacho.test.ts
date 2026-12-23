@@ -8,7 +8,7 @@ import { after, type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso, INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
-import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { type AgregadoDemanda, carregarDemanda, type Tentativa } from "../../processo/publico.ts";
 import { comDemanda } from "../../processo/armazenamento/agregado_da_demanda.ts";
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
@@ -502,7 +502,7 @@ test("CA-7: repositório inexistente não deixa o ticket em execução e o motiv
 
 test(
   "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda num container novo ao liberar o sandbox, sem esperar outro ciclo",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async (t) => {
     const { c, banco, config } = await cenario(1);
     commitarArquivo(c.repo, "package.json", "{}");
@@ -512,7 +512,7 @@ test(
       .prepare("UPDATE projeto SET raiz_git = ?, arquivos_de_dependencias = '[\"package.json\"]' WHERE nome = 'loja'")
       .run(c.repo);
     await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
-    instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
+    instalarSbxFalso(join(temporario, `sbx-${randomUUID()}`));
     writeFileSync(join(c.raiz, "auth.json"), "{}");
     const servico = {
       raiz: c.raiz,
@@ -555,9 +555,9 @@ test(
 
     assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
     assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'amb-ocupado'").get()?.estado, "eliminado");
-    const criados = banco.prepare("SELECT container_id, criado_em FROM ambiente WHERE id <> 'amb-ocupado'").all();
+    const criados = banco.prepare("SELECT id, container_id, criado_em FROM ambiente WHERE id <> 'amb-ocupado'").all();
     assert.ok(criados.length > 0);
-    assert.equal(new Set(criados.map(({ container_id }) => container_id)).size, criados.length);
+    assert.equal(new Set(criados.map(({ id }) => id)).size, criados.length);
     for (const container of criados) {
       assert.notEqual(container.container_id, "c-ocupado");
       assert.ok(String(container.criado_em) > em);
@@ -571,8 +571,8 @@ test(
   },
 );
 
-/** O serviço `container` montado com o docker (falso) parado: o `docker ps` da subida falha e o conjunto fica por conferir. */
-async function servicoComODockerForaDoAr(t: TestContext) {
+/** O serviço `container` montado com o sbx (falso) parado: o `sbx ls` da subida falha e o conjunto fica por conferir. */
+async function servicoComOSbxForaDoAr(t: TestContext) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { c, banco, config } = await cenario(1);
   commitarArquivo(c.repo, "package.json", "{}");
@@ -583,8 +583,8 @@ async function servicoComODockerForaDoAr(t: TestContext) {
     .run(c.repo);
   process.env.FABRIQUINHA_PI = piFalso.lancador;
   await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, "I-2", c.log);
-  const docker = instalarDockerFalso(join(temporario, `docker-${randomUUID()}`));
-  docker.pararDocker();
+  const sbx = instalarSbxFalso(join(temporario, `sbx-${randomUUID()}`));
+  sbx.pararSbx();
   writeFileSync(join(c.raiz, "auth.json"), "{}");
   const servico = {
     raiz: c.raiz,
@@ -597,7 +597,7 @@ async function servicoComODockerForaDoAr(t: TestContext) {
   const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", capacidade_do_conjunto: 1 });
   const silencio = silenciar(t);
   const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
-  return { banco, config, docker, gestao, log: silencio };
+  return { banco, config, sbx, gestao, log: silencio };
 }
 
 const depoisDe = (minutos: number) => relogioFixo(new Date(Date.now() + minutos * 60_000).toISOString());
@@ -608,9 +608,9 @@ const retomadosNoLog = (log: { mock: { calls: { arguments: unknown[] }[] } }) =>
 
 test(
   "CA-1, CA-2: o ticket recusado pelo conjunto não conferido cai com a causa própria e volta no ciclo seguinte à conferência, com o log",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async (t) => {
-    const { banco, config, docker, gestao, log } = await servicoComODockerForaDoAr(t);
+    const { banco, config, sbx, gestao, log } = await servicoComOSbxForaDoAr(t);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
 
     await Promise.all(
@@ -622,9 +622,9 @@ test(
       [resultado?.tipo, resultado?.tipo === "falha_infraestrutura" && resultado.causa],
       ["falha_infraestrutura", "conjunto_nao_conferido"],
     );
-    assert.match(JSON.stringify(resultado), /o conjunto de sandboxes ainda não foi conferido com o docker/);
+    assert.match(JSON.stringify(resultado), /o conjunto de sandboxes ainda não foi conferido com o sbx .*sbx login/);
 
-    docker.religarDocker();
+    sbx.religarSbx();
     t.mock.timers.tick(60_000);
     for (let espera = 0; !gestao.conjuntoConferidoComODocker() && espera < 200; espera++) await setTimeout(25);
     assert.equal(gestao.conjuntoConferidoComODocker(), true);
@@ -643,10 +643,10 @@ test(
 );
 
 test(
-  "CA-3: com o docker fora do ar por 40 minutos, o ticket segue falhou, sem Tentativa nova nem log de retomada",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  "CA-3: com o sbx fora do ar por 40 minutos, o ticket segue falhou, sem Tentativa nova nem log de retomada",
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async (t) => {
-    const { banco, config, log } = await servicoComODockerForaDoAr(t);
+    const { banco, config, log } = await servicoComOSbxForaDoAr(t);
     demanda(banco, 2, { rodadas: ["implementar"], tickets: [implementar(1)] });
     await Promise.all(
       cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),

@@ -12,6 +12,7 @@ import {
   VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
   VERSAO_DA_VEZ_DO_E2E,
   VERSAO_DOS_DESTINOS_DE_REDE,
+  VERSAO_DO_NOME_DE_VAGA_REPETIDO,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
 
@@ -191,6 +192,28 @@ test("a migração da vez do e2e cria a fila, única por projeto, ocupante e ori
   assert.throws(() => {
     entrar("outra");
   }, /CHECK/);
+  banco.close();
+});
+
+test("a migração do nome de vaga repetido guarda as linhas e só exige o nome único entre os não eliminados", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_NOME_DE_VAGA_REPETIDO - 1);
+  inserirAmbiente(banco, "f1", "eliminado", 1);
+  inserirAmbiente(banco, "f2", "sujo", 2);
+  const linhasAntes = banco.prepare("SELECT * FROM ambiente ORDER BY id").all();
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(banco.prepare("SELECT * FROM ambiente ORDER BY id").all(), linhasAntes);
+  const inserirComONome = (id: string, nome: string) => {
+    banco.exec(
+      `INSERT INTO ambiente (id, container_id, imagem, estado, criado_em) VALUES ('${id}', '${nome}', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+    );
+  };
+  inserirComONome("f3", "c-f1");
+  assert.throws(() => {
+    inserirComONome("f4", "c-f2");
+  }, /UNIQUE/);
   banco.close();
 });
 
