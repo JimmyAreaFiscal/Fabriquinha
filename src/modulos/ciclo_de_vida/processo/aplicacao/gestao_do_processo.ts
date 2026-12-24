@@ -1,7 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type Ator, AUDITOR, Endereco, TIPOS_DA_DEMANDA } from "../../etapas/publico.ts";
-import type { AgregadoDemanda, ProblemaDaDemanda, TicketDemanda } from "../nucleo/agregado/agregado_demanda.ts";
+import {
+  type AgregadoDemanda,
+  prDaDemanda,
+  type ProblemaDaDemanda,
+  type TicketDemanda,
+} from "../nucleo/agregado/agregado_demanda.ts";
+import { type ComentarioDoPR, gravarComentarioDoPR, lerComentariosDoPR } from "../armazenamento/comentarios_do_pr.ts";
 import { arquivarDemanda } from "../nucleo/transicoes/cancelamento_demanda.ts";
 import { CICLO_DA_DEMANDA } from "../nucleo/ciclos/ciclos.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -134,6 +140,57 @@ export const registrarProblemaDaDemanda = (
       registrarProblemaNoEncerramento(ag, { demanda_id: demandaId, ...entrada }, ator, { agora: relogio.agora() }),
     ),
   );
+
+/** O comentário da thread do PR final cuja resposta proposta espera o Auditor; fora disso, recusa. */
+export const comentarioEsperandoOAuditor = (banco: DatabaseSync, demandaId: string, thread: string): ComentarioDoPR => {
+  const pr = prDaDemanda(carregarDemanda(banco, demandaId));
+  const comentario = pr && lerComentariosDoPR(banco, demandaId, pr.numero).find((c) => c.thread === thread);
+  if (comentario?.estado !== "proposta") {
+    throw new ErroDeRegra(
+      `o comentário ${thread} da demanda ${demandaId} não tem resposta esperando o Auditor`,
+      "recarregue a página",
+    );
+  }
+  return comentario;
+};
+
+/** O Auditor aceita a resposta que viu: a que mudou depois de a página abrir é recusada. */
+export const concordarComAResposta = (
+  banco: DatabaseSync,
+  demandaId: string,
+  thread: string,
+  respostaVista: string,
+): void => {
+  escrever(banco, () => {
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    if (comentario.resposta !== respostaVista) {
+      throw new ErroDeRegra("a resposta mudou depois que a página foi aberta", "recarregue e confira o texto novo");
+    }
+    gravarComentarioDoPR(banco, { ...comentario, estado: "aceita" });
+  });
+};
+
+/** Volta o comentário a `aberto` com a indicação, para a resposta ser reescrita; o texto anterior fica até lá. */
+export const pedirReescritaDaResposta = (
+  banco: DatabaseSync,
+  demandaId: string,
+  thread: string,
+  indicacao: string,
+): void => {
+  escrever(banco, () => {
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    gravarComentarioDoPR(banco, { ...comentario, estado: "aberto", indicacao });
+  });
+};
+
+/**
+ * O comentário fica sem resposta até a revisão do problema da reprovação terminar, e mantém o problema que o registrou
+ * pela primeira vez: os commits desde ele seguem valendo na próxima proposta.
+ */
+export const descartarRespostaReprovada = (banco: DatabaseSync, comentario: ComentarioDoPR): void => {
+  const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
+  gravarComentarioDoPR(banco, { ...semResposta, estado: "aberto" });
+};
 
 /**
  * CA-8 a CA-12 e CA-15: a submissão segue o caminho único de evidência (Avaliador, guarda dos anexos e gravação);

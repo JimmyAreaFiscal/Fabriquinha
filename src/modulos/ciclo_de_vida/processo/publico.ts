@@ -93,6 +93,7 @@ export {
   falharTicketEmExecucao,
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
+  registrarEsperaDoAvalDoAuditor,
   registrarCorrecoesDaRodada,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
@@ -112,6 +113,10 @@ export {
   arquivar,
   arquivarConcluidas,
   comCampoInvalidoComoErroDeRegra,
+  comentarioEsperandoOAuditor,
+  concordarComAResposta,
+  descartarRespostaReprovada,
+  pedirReescritaDaResposta,
   criarProcessoDoPedido,
   declararUso,
   type EntradaEvidencia,
@@ -122,6 +127,7 @@ export {
 } from "./aplicacao/gestao_do_processo.ts";
 export { cancelarProcessosEmCascata } from "./aplicacao/transicoes/cancelamento_em_cascata.ts";
 export { arquivarDemanda, cancelarDemanda } from "./nucleo/transicoes/cancelamento_demanda.ts";
+export { ComentarioDoPR, lerComentariosDoPR, gravarComentarioDoPR } from "./armazenamento/comentarios_do_pr.ts";
 export {
   andamentoDasDemandasEmLote,
   apagarDesenvolvimentoDasDemandas,

@@ -425,3 +425,41 @@ test("logDoCheckFalho: job do Actions, saída literal e erros externos", async (
     "gh run view saiu com código 1: HTTP 404: logs expired (confira o acesso do gh à hospedagem e baixe o log do check pela plataforma)",
   );
 });
+
+function abrirPrComUmaThread() {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [{ autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 }],
+  });
+}
+
+test("responderThread e resolverThread: responde a review thread e a resolve", async () => {
+  abrirPrComUmaThread();
+  await github.responderThread(repositorio, "1", "T1", "Corrigido no commit abc1234\nlinha 2");
+  await github.resolverThread(repositorio, "1", "T1", "corrigido");
+  const comentario = existe(existe(hospedagem.prs()[0]).comentarios?.[0]);
+  assert.deepEqual([comentario.resposta, comentario.status], ["Corrigido no commit abc1234\nlinha 2", "resolvida"]);
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), []);
+  const [resposta, resolucao] = hospedagem.chamadas().map(({ args }) => args);
+  assert.deepEqual(existe(resposta).slice(0, 2), ["api", "graphql"]);
+  assert.match(existe(resposta)[3] ?? "", /addPullRequestReviewThreadReply/);
+  assert.deepEqual(existe(resposta).slice(4, 6), ["-f", "thread=T1"]);
+  assert.match(existe(existe(resposta)[7]), /^texto=@.*corpo\.md$/);
+  assert.equal(existsSync(existe(existe(resposta)[7]).slice("texto=@".length)), false);
+  assert.match(existe(resolucao)[3] ?? "", /resolveReviewThread/);
+  assert.deepEqual(existe(resolucao).slice(4), ["-f", "thread=T1"]);
+});
+
+test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
+  abrirPrComUmaThread();
+  hospedagem.falhar("api graphql", "HTTP 401");
+  await recusar(
+    github.responderThread(repositorio, "1", "T1", "texto"),
+    "gh api graphql saiu com código 1: HTTP 401 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+  assert.equal(existe(hospedagem.prs()[0]).comentarios?.[0]?.status, undefined);
+});

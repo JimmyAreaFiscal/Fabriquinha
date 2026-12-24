@@ -28,6 +28,7 @@ import {
   gravarPullRequestsNovosEMudados,
   lerPullRequestsDaDemanda,
 } from "./pull_requests.ts";
+import { apagarComentariosDoPRDasDemandas } from "./comentarios_do_pr.ts";
 import {
   apagarItensDasDemandas,
   apagarItensQueSumiram,
@@ -230,6 +231,7 @@ export const comDemanda = (
 export function apagarDesenvolvimentoDasDemandas(banco: DatabaseSync, demandaIds: readonly string[]): string[] {
   const anexos = anexosDasDemandasEmLote(banco, demandaIds);
   const dasDemandas = JSON.stringify(demandaIds);
+  apagarComentariosDoPRDasDemandas(banco, demandaIds);
   apagarEstadoDoProcessoDasDemandas(banco, demandaIds);
   apagarEvidenciasDasDemandas(banco, demandaIds);
   apagarPullRequestsDasDemandas(banco, demandaIds);

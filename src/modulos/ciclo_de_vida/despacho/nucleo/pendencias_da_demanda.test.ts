@@ -317,6 +317,24 @@ test("um caso por tipo: o tipo, o item, a ação esperada e o desde exato", () =
   }
 });
 
+test("a resposta proposta substitui o despacho parado do encerramento, desde a entrada nele", () => {
+  const ag = agregado(
+    "encerrar_demanda",
+    { tickets: [ticket(1, undefined, "aberto", "encerrar_demanda")] },
+    instante(3),
+  );
+  for (const agendadorLigado of [false, true]) {
+    assert.deepEqual(resumo(pendenciasDaDemanda(ag, [], [], agendadorLigado, { haRespostaProposta: true })), [
+      ["resposta_a_comentario", "I-1", "responder", instante(3)],
+    ]);
+  }
+  const emRevisao = agregado("revisar_demanda", { tickets: [ticket(1, undefined, "aberto", "revisar_demanda")] });
+  assert.deepEqual(
+    pendenciasDaDemanda(emRevisao, [], [], false, { haRespostaProposta: true }).map((p) => p.tipo),
+    ["despacho_parado"],
+  );
+});
+
 test("o mesmo ticket com o agendador ligado não gera despacho_parado", () => {
   const ag = agregado("em_execucao", { rodadas: [rodada(1)], tickets: [ticket(1, 1)] });
   assert.equal(comAgendadorDesligado(ag).length, 1);

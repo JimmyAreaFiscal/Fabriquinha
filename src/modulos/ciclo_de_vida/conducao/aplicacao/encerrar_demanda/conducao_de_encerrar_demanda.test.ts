@@ -1,48 +1,40 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { after, beforeEach, test } from "node:test";
-import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
-import {
-  type AgregadoDemanda,
-  prDaDemanda,
-  motivoDaFalhaDoTicket,
-  podeTentarEncerramento,
-  carregarDemanda,
-} from "../../../processo/publico.ts";
-import { AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
+import { test } from "node:test";
+import { prDaDemanda, podeTentarEncerramento } from "../../../processo/publico.ts";
+import { FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
+import { concluirResolucaoConflito } from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
 import {
-  concluirResolucaoConflito,
-  registrarProblemaNoEncerramento,
-} from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
-import {
-  gravarCommitDemanda,
   cursorDaBase,
   pendenciasDeLimpeza,
   garantirWorktreeDemanda,
-  garantirWorktreeRodada,
-} from "../../../../../../apoio-testes/repositorio_de_teste.ts";
-import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
-import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { hospedagemFalsa } from "../../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
-import {
-  criarRepositorioDeTeste,
   commitarArquivo,
   rodarGit,
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
-import { anotar } from "../../../../../shared/infra/registro.ts";
-import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
-import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
+import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
 import {
-  ConducaoDeEncerrarDemanda,
-  type OpcoesDoEncerramentoDaDemanda,
-  registrarProblemaManualDoEncerramento,
-} from "./conducao_de_encerrar_demanda.ts";
-import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
+  abrirPRFinalComChecks,
+  ambiente,
+  BRANCH_DEMANDA,
+  BRANCH_RODADA,
+  cenario,
+  conduzir,
+  D,
+  em,
+  hospedagem,
+  merges,
+  type OpcoesDoCenario,
+  problemaAutomatico,
+  reabrirAprovadaNaRevisao,
+  temporario,
+  URL_DO_CHECK_SEM_LOG,
+  URL_PR,
+  URL_PR_AZURE,
+} from "../../../../../../apoio-testes/cenarios/cenario_de_encerramento_demanda.ts";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
   carregarSessoesDoContexto,
@@ -59,179 +51,14 @@ import {
   registrarEntradaDaMemoria,
   registrarFeedbackDaPersona,
 } from "../../../../sessoes/publico.ts";
-import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { reservarTicketParaAFabriquinha } from "../../../despacho/publico.ts";
+import { anotar } from "../../../../../shared/infra/registro.ts";
+import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
+import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
+import { ConducaoDeEncerrarDemanda } from "./conducao_de_encerrar_demanda.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
-import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
+import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { reservarTicketParaAFabriquinha } from "../../../despacho/publico.ts";
 import { montarDemandasDoBanco } from "../../../../../server/system/banco_da_fabriquinha.ts";
-
-import { comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
-
-const ambiente = new AmbienteHostLocal();
-
-const em = "2026-01-01T00:00:00.000Z";
-const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-encerramento-demanda-")));
-process.env.GH_TOKEN = "token-do-servico";
-
-const hospedagem = hospedagemFalsa(temporario);
-beforeEach(() => {
-  hospedagem.zerar();
-});
-
-const abertos: DatabaseSync[] = [];
-after(() => {
-  for (const b of abertos) b.close();
-  rmSync(temporario, { recursive: true, force: true });
-});
-
-const D = "I-206";
-const BRANCH_DEMANDA = "fabriquinha/I-206";
-const BRANCH_RODADA = "fabriquinha/I-206-1";
-const REF = { demanda_id: D, rodada_id: 1 };
-const URL_PR = "https://github.com/org/loja/pull/1";
-
-interface Opcoes {
-  estadoDoTicket?: "aberto" | "em_execucao";
-  estado?: "encerrar_demanda" | "em_execucao";
-  semTicket?: boolean;
-  encerramento?: object;
-  pullRequests?: object[];
-  problemas?: object[];
-  hospedagemDoProjeto?: "github" | "azure-devops";
-}
-
-/** Projeto `loja` com base `develop`; demanda I-206 em encerramento, com a rodada 1 e um commit de ticket na demanda. */
-async function cenario({
-  estadoDoTicket = "aberto",
-  estado = "encerrar_demanda",
-  semTicket = false,
-  encerramento,
-  pullRequests = [],
-  problemas = [],
-  hospedagemDoProjeto = "github",
-}: Opcoes = {}) {
-  const c = criarRepositorioDeTeste([], "develop");
-  const { banco } = abrirBancoTemporario(c.raiz);
-  abertos.push(banco);
-  registrarProjeto(banco, {
-    nome: "loja",
-    branch_base: "develop",
-    chave_sonarqube: "k",
-    raiz_git: c.repo,
-    hospedagem: hospedagemDoProjeto,
-    etapas: [],
-    verificacoes: {
-      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
-      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
-    },
-  });
-  const ticket = (ticket_id: number, etapa: string, st: string, extra: object = {}) => ({
-    demanda_id: D,
-    ticket_id,
-    etapa,
-    estado: st,
-    estado_alterado_em: em,
-    criado_por: FABRIQUINHA,
-    ...extra,
-  });
-  gravarAgregadoPronto(banco, {
-    demanda: {
-      id: D,
-      projeto: "loja",
-      titulo: "Demanda",
-      tipo: "funcionalidade",
-      descricao: "d",
-      estado,
-      estado_alterado_em: em,
-      criada_por: { tipo: "externo", ferramenta: "claude", sessao: "s1" },
-      enviada: true,
-      branch: BRANCH_DEMANDA,
-    },
-    rodadas: [
-      {
-        ...REF,
-        titulo: "r1",
-        estado: "concluida",
-        estado_alterado_em: "2026-01-01T00:00:00.000Z",
-        e2e: false,
-        branch: BRANCH_RODADA,
-      },
-    ],
-    dependencias_rodada: [],
-    criterios_citados: [],
-    tickets: [
-      ticket(3, "implementar", "concluido", { titulo: "Primeiro", rodada_id: 1 }),
-      ...(semTicket ? [] : [ticket(8, "encerrar_demanda", estadoDoTicket)]),
-    ],
-    tentativas: [],
-    dependencias_ticket: [],
-    caminhos_ticket: [],
-    arquivos_previstos_rodada: [],
-    arquivos_previstos_demanda: [],
-    versoes_plano: [],
-    problemas,
-    encerramentos_anteriores: [],
-    decisoes: [],
-    evidencias: [],
-    pull_requests: pullRequests,
-    ...(encerramento && { encerramento }),
-  } as unknown as AgregadoDemanda);
-  const demanda = await garantirWorktreeDemanda(ambiente, c.raiz, c.projeto, D, c.log);
-  const rodada = await garantirWorktreeRodada(ambiente, c.raiz, c.projeto, REF, c.log);
-  /** Commita na demanda e, com `ticket`, registra o commit como desse ticket. */
-  const commitar = (arquivo: string, ticketId?: number) => {
-    const sha = commitarArquivo(demanda, arquivo, `${arquivo}\n`);
-    if (ticketId !== undefined) {
-      gravarCommitDemanda(banco, D, ticketId, {
-        sha,
-        mensagem: `feat: ${arquivo} [I-206/T-${String(ticketId)}]`,
-        em,
-        arquivos: [],
-      });
-    }
-    return sha;
-  };
-  commitar("a.txt", 3);
-  rodarGit(c.repo, "push", "-q", "origin", BRANCH_RODADA);
-  rodarGit(c.repo, "branch", "alheia", "develop");
-  rodarGit(c.repo, "push", "-q", "origin", "alheia");
-  return {
-    ...c,
-    banco,
-    demanda,
-    rodada,
-    commitar,
-    ag: () => carregarDemanda(banco, D),
-    ticket: () => carregarDemanda(banco, D).tickets.find((t) => t.ticket_id === 8),
-    motivo: () => {
-      const ag = carregarDemanda(banco, D);
-      const ticket = ag.tickets.find((t) => t.ticket_id === 8);
-      assert.ok(ticket);
-      return motivoDaFalhaDoTicket(ag.tentativas, ticket);
-    },
-    noRemoto: (branch: string) => rodarGit(c.bare, "for-each-ref", "--format=%(refname:short)", `refs/heads/${branch}`),
-    /** O Auditor ou a retomada reabrem o `encerrar_demanda` falho; a condução o reserva. */
-    reabrir: () =>
-      comDemanda(banco, D, (a) => ({
-        ...a,
-        tickets: a.tickets.map((t) => (t.ticket_id === 8 ? { ...t, estado: "aberto" as const } : t)),
-      })),
-  };
-}
-
-/** Conduz o `encerrar_demanda` aberto, como o agendador, e devolve a demanda no fim do que deu para fazer. */
-async function conduzir(
-  banco: DatabaseSync,
-  opcoes: OpcoesDoEncerramentoDaDemanda = {},
-  deps: Partial<DepsDaConducao> = {},
-  ticketId = 8,
-) {
-  await new ConducaoDeEncerrarDemanda(
-    { ...modulosDoCicloDeTeste(banco), relogio: relogioFixo("2026-01-01T00:00:00.000Z"), registro: anotar, ...deps },
-    opcoes,
-  ).conduzir(reservadoPeloDespacho(banco, Endereco.doTicket(D, ticketId)));
-  return carregarDemanda(banco, D);
-}
 
 test("com o fluxo da conclusão que a composição liga, o pedido fica concluído junto do encerramento do processo", async () => {
   const c = await cenario();
@@ -244,10 +71,6 @@ test("com o fluxo da conclusão que a composição liga, o pedido fica concluíd
   assert.equal(ag.demanda.estado, "concluida");
   assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "concluido");
 });
-
-const merges = () => hospedagem.chamadas().filter((x) => x.args.slice(0, 2).join(" ") === "pr merge");
-const leiturasDasThreads = () =>
-  hospedagem.chamadas().filter(({ args }) => args.includes("graphql") || args.includes("pullRequestThreads"));
 
 /** O humano integra o PR final na plataforma; o próximo ciclo do agendador reserva o ticket e conduz o encerramento. */
 async function integrarComoHumano(c: Awaited<ReturnType<typeof cenario>>) {
@@ -321,32 +144,6 @@ test("CA-1, CA-9, CA-11, CA-13, CA-14 e CA-15: PR final para a base configurada,
   assert.equal(arvore.custos.internos.situacao, "conhecido");
   assert.equal(arvore.custos.externos.total.valor, 0);
 });
-
-function reabrirAprovadaNaRevisao(banco: DatabaseSync) {
-  comDemanda(banco, D, (ag) => {
-    const reaberta = registrarProblemaNoEncerramento(
-      ag,
-      { demanda_id: D, passo: "manual", descricao: "quebra em produção" },
-      AUDITOR,
-      { agora: em },
-    );
-    return {
-      ...reaberta,
-      demanda: { ...reaberta.demanda, estado: "encerrar_demanda" as const },
-      tickets: [
-        ...reaberta.tickets.map((t) => (t.etapa === "revisar_demanda" ? { ...t, estado: "concluido" as const } : t)),
-        {
-          demanda_id: D,
-          ticket_id: 10,
-          etapa: "encerrar_demanda" as const,
-          estado: "aberto" as const,
-          estado_alterado_em: em,
-          criado_por: FABRIQUINHA,
-        },
-      ],
-    };
-  });
-}
 
 test("I-435 D-1: a demanda reaberta sem commit novo conclui sem publicar PR, com o PR final e o SHA anteriores", async () => {
   const c = await cenario();
@@ -480,33 +277,8 @@ test("commit de agente fora do desenvolvimento não sobe: o ticket falha antes d
 });
 
 const URL_DO_JOB_WINDOWS = "https://github.com/org/loja/actions/runs/49078478683/job/150967868900";
-const URL_DO_CHECK_SEM_LOG = "https://ci.exemplo.com/ci/lint";
 const doJob = (job: string, passo: string, ...linhas: string[]) =>
   linhas.map((linha) => `${job}\t${passo}\t2026-12-13T10:00:00.0000000Z ${linha}`).join("\n");
-const abrirPRFinalComChecks = (
-  checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"],
-  comentarios?: Parameters<typeof hospedagem.abrirPr>[0]["comentarios"],
-) => {
-  hospedagem.abrirPr({
-    head: BRANCH_DEMANDA,
-    base: "develop",
-    titulo: "x",
-    corpo: "<!-- fabriquinha I-206 -->",
-    estado: "aberto",
-    checks,
-    comentarios,
-  });
-};
-const problemaAutomatico = (numero: number) => ({
-  demanda_id: D,
-  numero,
-  origem: "fabriquinha",
-  passo: "check_final",
-  descricao: "o check ci falhou",
-  registrado_em: em,
-  ticket_id: 3,
-});
-
 test("CA-1 e CA-2: check final falho devolve a demanda a revisar_demanda com o nome, o link e as linhas de falha de cada check", async () => {
   const c = await cenario();
   abrirPRFinalComChecks([
@@ -579,7 +351,6 @@ test("CA-2: check falho cujo log a plataforma não entrega leva só o nome e o l
   );
 });
 
-const URL_PR_AZURE = "https://dev.azure.com/org/loja/_git/loja/pullrequest/1";
 const URL_DO_BUILD_77 = "https://dev.azure.com/org/loja/_build/results?buildId=77";
 const URL_DO_BUILD_78 = "https://dev.azure.com/org/loja/_build/results?buildId=78";
 const checksDeBuildDoAzure = [
@@ -688,167 +459,6 @@ test("CA-5: o problema do Auditor entre as reaberturas zera a conta, e o check f
   assert.equal(ag.demanda.estado, "revisar_demanda");
   assert.equal(ag.problemas.length, 4);
 });
-
-const COMENTARIO_ABERTO = { autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 };
-
-test("CA-1: no Azure DevOps, a thread ativa devolve a demanda a revisar_demanda com o autor, o texto, o local e o link", async () => {
-  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
-  abrirPRFinalComChecks(undefined, [{ ...COMENTARIO_ABERTO, autor: "SonarCloud" }]);
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(ag.demanda.estado, "revisar_demanda");
-  const revisao = ag.tickets.find((t) => t.etapa === "revisar_demanda");
-  assert.equal(
-    revisao?.descricao,
-    `Comentários abertos no PR ${URL_PR_AZURE}:\n\n- SonarCloud em src/app.py:12 (${URL_PR_AZURE}?discussionId=1)\n  > troque isto`,
-  );
-  assert.deepEqual(
-    ag.problemas.map((p) => [p.passo, p.descricao]),
-    [["check_final", revisao.descricao]],
-  );
-  assert.equal(ag.encerramento?.falha, undefined);
-  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
-  assert.deepEqual(merges(), []);
-});
-
-test("CA-2: no GitHub, a review thread não resolvida devolve a demanda a revisar_demanda com o autor, o texto, o local e o link", async () => {
-  const c = await cenario();
-  abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(ag.demanda.estado, "revisar_demanda");
-  assert.equal(
-    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
-    `Comentários abertos no PR ${URL_PR}:\n\n- ana em src/app.py:12 (${URL_PR}#discussion_r1)\n  > troque isto`,
-  );
-  assert.equal(ag.problemas.length, 1);
-  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
-});
-
-test("github: thread aberta na segunda página devolve a demanda a revisar_demanda", async () => {
-  const c = await cenario();
-  abrirPRFinalComChecks(undefined, [
-    ...Array.from({ length: 100 }, () => ({ ...COMENTARIO_ABERTO, autor: "bia", resolvido: true })),
-    COMENTARIO_ABERTO,
-  ]);
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(ag.demanda.estado, "revisar_demanda");
-  assert.equal(
-    ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao,
-    `Comentários abertos no PR ${URL_PR}:\n\n- ana em src/app.py:12 (${URL_PR}#discussion_r101)\n  > troque isto`,
-  );
-  assert.equal(ag.encerramento?.aguardando_merge_humano, undefined);
-});
-
-test("CA-5: check falho e comentário aberto juntos abrem um único problema com os dois, dentro de 1000 palavras", async () => {
-  const c = await cenario();
-  const textoLongo = Array.from({ length: 3000 }, (_, i) => `palavra${String(i)}`).join(" ");
-  abrirPRFinalComChecks(
-    [{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }],
-    [COMENTARIO_ABERTO, { ...COMENTARIO_ABERTO, autor: "bia", texto: textoLongo }],
-  );
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(ag.demanda.estado, "revisar_demanda");
-  assert.equal(ag.problemas.length, 1);
-  const descricao = String(ag.tickets.find((t) => t.etapa === "revisar_demanda")?.descricao);
-  assert.ok(descricao.startsWith(`Checks que falharam no PR ${URL_PR}:`));
-  assert.ok(descricao.includes(`- ci/lint (${URL_DO_CHECK_SEM_LOG})`));
-  assert.ok(descricao.includes(`Comentários abertos no PR ${URL_PR}:`));
-  assert.ok(descricao.includes("- ana em src/app.py:12"));
-  assert.ok(descricao.includes("- bia em src/app.py:12"));
-  assert.ok(palavras(descricao) <= 1000);
-});
-
-test("CA-6: na 3ª devolução seguida por comentário aberto o ticket falha com o limite e o comentário, sem voltar à revisão", async () => {
-  const c = await cenario({ problemas: [problemaAutomatico(1), problemaAutomatico(2)] });
-  abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(c.ticket()?.estado, "falhou");
-  assert.equal(ag.demanda.estado, "encerrar_demanda");
-  assert.equal(ag.encerramento?.falha?.etapa, "check_final");
-  assert.equal(
-    ag.encerramento.falha.motivo,
-    `limite de 2 reaberturas automáticas atingido: comentário aberto de ana em src/app.py:12: troque isto (${URL_PR}#discussion_r1)`,
-  );
-  assert.equal(ag.problemas.length, 2);
-  assert.equal(
-    ag.tickets.some((t) => t.etapa === "revisar_demanda"),
-    false,
-  );
-});
-
-test("CA-6: o limite com check falho e comentário aberto cita os dois no motivo", async () => {
-  const c = await cenario({ problemas: [problemaAutomatico(1), problemaAutomatico(2)] });
-  abrirPRFinalComChecks([{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }], [COMENTARIO_ABERTO]);
-
-  const ag = await conduzir(c.banco);
-
-  assert.equal(
-    ag.encerramento?.falha?.motivo,
-    `limite de 2 reaberturas automáticas atingido: check final falho no PR ${URL_PR}: ci/lint ${URL_DO_CHECK_SEM_LOG}; comentário aberto de ana em src/app.py:12: troque isto (${URL_PR}#discussion_r1)`,
-  );
-});
-
-for (const [hospedagemDoProjeto, comando] of [
-  ["github", "api graphql"],
-  ["azure-devops", "devops invoke pullRequestThreads"],
-] as const) {
-  test(`CA-7: ${hospedagemDoProjeto} que recusa a leitura das threads falha o ticket com o erro dela, sem merge humano`, async () => {
-    const c = await cenario({ hospedagemDoProjeto });
-    abrirPRFinalComChecks(undefined, [COMENTARIO_ABERTO]);
-    hospedagem.falhar(comando, "Please run 'az login'");
-
-    const ag = await conduzir(c.banco);
-
-    assert.equal(c.ticket()?.estado, "falhou");
-    assert.equal(ag.demanda.estado, "encerrar_demanda");
-    assert.equal(ag.encerramento?.falha?.etapa, "check_final");
-    assert.match(ag.encerramento.falha.motivo, /Please run 'az login'/);
-    assert.equal(ag.encerramento.aguardando_merge_humano, undefined);
-    assert.equal(ag.problemas.length, 0);
-  });
-
-  test(`${hospedagemDoProjeto}: o PR final em conflito registra o conflito mesmo com a leitura das threads recusada`, async () => {
-    const c = await cenario({ hospedagemDoProjeto });
-    hospedagem.abrirPr({
-      head: BRANCH_DEMANDA,
-      base: "develop",
-      titulo: "x",
-      corpo: "<!-- fabriquinha I-206 -->",
-      estado: "aberto",
-      conflito: true,
-    });
-    hospedagem.falhar(comando, "Please run 'az login'");
-
-    const ag = await conduzir(c.banco);
-
-    assert.equal(ag.encerramento?.falha, undefined);
-    assert.equal(
-      ag.encerramento?.conflito_pendente?.ticket_id,
-      ag.tickets.find((t) => t.etapa === "resolver_conflito")?.ticket_id,
-    );
-    assert.equal(c.ticket()?.estado, "aberto");
-  });
-
-  test(`${hospedagemDoProjeto}: o PR final com check em andamento continua esperando, sem ler as threads`, async () => {
-    const c = await cenario({ hospedagemDoProjeto });
-    abrirPRFinalComChecks([{ nome: "build", estado: "andamento" }]);
-    hospedagem.falhar(comando, "Please run 'az login'");
-
-    const ag = await conduzir(c.banco, { verificacao: { limiteMs: 0 } });
-
-    assert.match(ag.encerramento?.falha?.motivo ?? "", /ainda espera os checks em andamento: build/);
-    assert.equal(leiturasDasThreads().length, 0);
-  });
-}
 
 test("CA-4: PR que a plataforma não decide no limite falha o ticket em check_final", async () => {
   const c = await cenario();
@@ -1196,7 +806,7 @@ test("CA-16: fora de encerramento, com o encerrar_demanda já reservado ou ausen
         true,
       ),
     );
-  const casos: [Opcoes, RegExp, (banco: DatabaseSync) => Promise<unknown>][] = [
+  const casos: [OpcoesDoCenario, RegExp, (banco: DatabaseSync) => Promise<unknown>][] = [
     [{ estado: "em_execucao" }, /não pode ser reservado: a etapa encerrar_demanda não é a do trabalho/, conduzir],
     [{ estadoDoTicket: "em_execucao" }, /o estado atual é em_execucao \(só no estado aberto\)/, reservarDeNovo],
     [{ semTicket: true }, /o ticket I-206.T8 não existe/, conduzir],
@@ -1374,102 +984,6 @@ test("o erro que escapa do reprocessamento vai ao log do encerramento e a demand
     readFileSync(join(c.raiz, "execucoes", "encerramento-I-206.log"), "utf8"),
     /reprocessamento da memória falhou: leitura das sessões caiu/,
   );
-});
-
-const registrarComoAuditor = (c: Awaited<ReturnType<typeof cenario>>) =>
-  registrarProblemaManualDoEncerramento(
-    modulosDoCicloDeTeste(c.banco),
-    D,
-    "o login quebrou",
-    AUDITOR,
-    relogioFixo("2026-01-01T00:00:00.000Z"),
-  );
-
-test("CA-1 e CA-3: o problema manual da demanda concluída a reabre e devolve o pedido a enviado; o inválido nada muda", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
-    cwd: c.repo,
-    stdio: "pipe",
-  });
-  await conduzir(c.banco);
-  const concluida = c.ag();
-  assert.equal(concluida.demanda.estado, "concluida");
-  const registrar = (descricao: string) =>
-    registrarProblemaManualDoEncerramento(
-      modulosDoCicloDeTeste(c.banco),
-      D,
-      descricao,
-      AUDITOR,
-      relogioFixo("2026-01-01T00:00:00.000Z"),
-    );
-
-  await assert.rejects(registrar(" "), /descricao/);
-  assert.deepEqual(c.ag(), concluida);
-  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "concluido");
-
-  const problema = await registrar("o login quebrou depois do merge");
-
-  assert.equal(problema.descricao, "o login quebrou depois do merge");
-  assert.equal(c.ag().demanda.estado, "revisar_demanda");
-  assert.equal(montarDemandasDoBanco(c.banco).pedido(D).situacao, "enviado");
-});
-
-test("CA-10: o problema manual com o PR final mergeado na plataforma, antes da integração gravada, é recusado e nada muda", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
-    cwd: c.repo,
-    stdio: "pipe",
-  });
-  const antes = c.ag();
-
-  await assert.rejects(registrarComoAuditor(c), /o PR final já foi integrado/);
-
-  assert.deepEqual(c.ag(), antes);
-});
-
-test("CA-6: o problema manual com o PR final aberto na plataforma é registrado e devolve a demanda à revisão", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-
-  const problema = await registrarComoAuditor(c);
-
-  assert.deepEqual([problema.origem, problema.passo, problema.descricao], ["auditor", "manual", "o login quebrou"]);
-  assert.equal(c.ag().demanda.estado, "revisar_demanda");
-});
-
-test("CA-6: o problema manual de projeto sem configuração do SDLC, com o PR final aberto, é registrado", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-  c.banco.exec("DELETE FROM linguagem_projeto");
-
-  const problema = await registrarComoAuditor(c);
-
-  assert.equal(problema.descricao, "o login quebrou");
-  assert.equal(c.ag().demanda.estado, "revisar_demanda");
-});
-
-test("CA-6: o problema manual de projeto sem configuração do SDLC, com o PR final mergeado, é recusado", async () => {
-  const c = await cenario();
-  await conduzir(c.banco);
-  execFileSync(process.execPath, [join(temporario, "bin", "gh"), "pr", "merge", "1", "--merge"], {
-    cwd: c.repo,
-    stdio: "pipe",
-  });
-  c.banco.exec("DELETE FROM linguagem_projeto");
-
-  await assert.rejects(registrarComoAuditor(c), /o PR final já foi integrado/);
-});
-
-test("CA-6: o problema manual antes de existir o PR final não consulta a plataforma", async () => {
-  const c = await cenario();
-  const chamadas = hospedagem.chamadas().length;
-
-  const problema = await registrarComoAuditor(c);
-
-  assert.equal(problema.passo, "manual");
-  assert.equal(hospedagem.chamadas().length, chamadas);
 });
 
 test("CA-10: o merge da plataforma sem a ponta da branch da demanda falha a integração, sem integrar nem limpar", async () => {

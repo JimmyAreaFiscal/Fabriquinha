@@ -293,10 +293,10 @@ test("a cor da Pendência segue a fase; erros e o encerramento da demanda ficam 
   }
 });
 
-test("os rótulos cobrem os seis tipos de Pendência, sem repetir título", () => {
+test("os rótulos cobrem os sete tipos de Pendência, sem repetir título", () => {
   const rotulos = Object.values(ROTULO_DO_TIPO_DE_PENDENCIA);
-  assert.equal(rotulos.length, 6);
-  assert.equal(new Set(rotulos.map((r) => r.titulo)).size, 6);
+  assert.equal(rotulos.length, 7);
+  assert.equal(new Set(rotulos.map((r) => r.titulo)).size, 7);
 });
 
 test("agentes trabalhando: a linha da sessão com o ticket, o título, a etapa e o que o agente faz no title", () => {

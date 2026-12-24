@@ -53,6 +53,15 @@ export type { PrevisaoDosGates } from "./previsao/publico.ts";
 export { motivoDaFalhaDoTicket, problemasEmLote, ticketsDasDemandas, type ResumoDoTicket } from "./processo/publico.ts";
 export { anexosCitadosPorEvidencia, anexosDeTexto, evidenciasDoTipoDasDemandas } from "./evidencias/publico.ts";
 export type { RefRodada } from "./conducao/publico.ts";
+export { descricaoDosComentariosAbertos } from "./conducao/publico.ts";
+export {
+  ComentarioDoPR,
+  comentarioEsperandoOAuditor,
+  concordarComAResposta,
+  lerComentariosDoPR,
+  descartarRespostaReprovada,
+  pedirReescritaDaResposta,
+} from "./processo/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";
 export {
   CLASSES_DE_ARTEFATO,

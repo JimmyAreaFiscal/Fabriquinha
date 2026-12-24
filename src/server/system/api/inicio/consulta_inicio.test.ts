@@ -2,13 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { cenarioDoInicio, em, rodada, ticket } from "../../../../../apoio-testes/cenarios/cenario_do_inicio.ts";
+import {
+  cenarioDoInicio,
+  em,
+  gravarDemandaComRespostasPropostas,
+  rodada,
+  ticket,
+} from "../../../../../apoio-testes/cenarios/cenario_do_inicio.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   gravarAgregadoPronto,
   montarAgregadoDemanda,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { Endereco, type PrevisaoDosGates } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { gravarComentarioDoPR } from "../../../../modulos/ciclo_de_vida/processo/publico.ts";
 import { motorDoBanco } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { relogioDoSistema, relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { DadosDoInicio } from "../contrato/inicio.ts";
@@ -226,6 +233,36 @@ test("aguarda: o merge final do PR da demanda e o despacho parado com o agendado
     tipos().map(([tipo]) => tipo),
     ["acao_externa"],
   );
+});
+
+test("aguarda: a resposta proposta vira pendência própria, com o agendador ligado ou desligado, até todas serem aceitas ou a demanda voltar à revisão", () => {
+  const { banco } = abrirBancoTemporario();
+  const [primeira, segunda] = gravarDemandaComRespostasPropostas(banco, ["t1", "t2"]);
+  assert.ok(primeira && segunda);
+  const aguarda = () =>
+    consultarInicio(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      relogioDoSistema,
+      () => undefined,
+    ).aguarda.map((p) => [p.tipo, p.item, p.acao_esperada, p.fase]);
+  const daResposta = [["resposta_a_comentario", "I-320", "responder", "encerramento"]];
+  const doDespacho = [["despacho_parado", "I-320.T2", "executar", "encerramento"]];
+  const comAgendador = (ligado: number) => {
+    banco.exec(`UPDATE configuracao SET agendador_ativo = ${String(ligado)}`);
+    return aguarda();
+  };
+  assert.deepEqual(comAgendador(0), daResposta);
+  assert.deepEqual(comAgendador(1), daResposta);
+  gravarComentarioDoPR(banco, { ...primeira, estado: "aceita" });
+  assert.deepEqual(comAgendador(1), daResposta);
+  banco.exec("UPDATE processo_demanda SET estado = 'revisar_demanda' WHERE demanda_id = 'I-320'");
+  assert.ok(comAgendador(1).every(([tipo]) => tipo !== "resposta_a_comentario"));
+  banco.exec("UPDATE processo_demanda SET estado = 'encerrar_demanda' WHERE demanda_id = 'I-320'");
+  gravarComentarioDoPR(banco, { ...segunda, estado: "aceita" });
+  assert.deepEqual(comAgendador(1), []);
+  assert.deepEqual(comAgendador(0), doDespacho);
 });
 
 test("aguarda: a revisão parada vem da regra pura, com o agora do teste e sem abrir a revisão", () => {

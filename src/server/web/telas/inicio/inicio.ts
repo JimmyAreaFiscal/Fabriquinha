@@ -30,13 +30,14 @@ import {
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Cada tipo de Pendência: o título do cartão, a marca no board e o botão que leva aonde se resolve. */
-/** @testes o teste confere os seis tipos; as outras telas das Pendências o importam */
+/** @testes o teste confere os sete tipos; as outras telas das Pendências o importam */
 export const ROTULO_DO_TIPO_DE_PENDENCIA: Record<TipoPendencia, { titulo: string; marca: string; acao: string }> = {
   gate_humano: { titulo: "Gate", marca: "gate", acao: "Decidir" },
   item_bloqueado: { titulo: "Bloqueado", marca: "bloqueado", acao: "Reabrir o ticket" },
   dialogo_do_agente: { titulo: "Diálogo do agente", marca: "diálogo", acao: "Responder" },
   revisao_parada: { titulo: "Revisão parada", marca: "revisão parada", acao: "Ver a demanda" },
   acao_externa: { titulo: "Ação externa", marca: "ação externa", acao: "Integrar o PR" },
+  resposta_a_comentario: { titulo: "Resposta a comentário", marca: "comentário do PR", acao: "Decidir a resposta" },
   despacho_parado: { titulo: "Despacho parado", marca: "despacho parado", acao: "Executar" },
 };
 

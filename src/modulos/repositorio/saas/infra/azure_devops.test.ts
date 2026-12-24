@@ -570,3 +570,66 @@ test("logDoCheckFalho: falha ao baixar trecho também limpa a pasta temporária"
   const argumentos = existe(chamadas.at(-1)).args;
   assert.equal(existsSync(dirname(existe(argumentos.at(-1)))), false);
 });
+
+function abrirPrComDuasThreads() {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [
+      { autor: "Ana", texto: "troque isto", arquivo: "src/a.ts", linha: 4 },
+      { autor: "Bia", texto: "outra coisa", arquivo: "src/b.ts", linha: 9 },
+    ],
+  });
+}
+
+test("responderThread e resolverThread: comenta a thread e muda o status para fixed ou wontFix", async () => {
+  abrirPrComDuasThreads();
+  await azureDevops.responderThread(repositorio, "1", "1", "Corrigido no commit abc1234");
+  await azureDevops.resolverThread(repositorio, "1", "1", "corrigido");
+  await azureDevops.responderThread(repositorio, "1", "2", "O caso não ocorre");
+  await azureDevops.resolverThread(repositorio, "1", "2", "nao_corrigido");
+  const [corrigida, justificada] = existe(hospedagem.prs()[0]).comentarios ?? [];
+  assert.deepEqual(
+    [corrigida?.resposta, corrigida?.status, justificada?.resposta, justificada?.status],
+    ["Corrigido no commit abc1234", "fixed", "O caso não ocorre", "wontFix"],
+  );
+  assert.deepEqual(await azureDevops.comentariosAbertos(repositorio, "1"), []);
+  const comentario = existe(hospedagem.chamadas().find(({ args }) => args.includes("pullRequestThreadComments")));
+  assert.deepEqual(comentario.args.slice(0, 12), [
+    "devops",
+    "invoke",
+    "--area",
+    "git",
+    "--resource",
+    "pullRequestThreadComments",
+    "--api-version",
+    "7.1",
+    "--detect",
+    "true",
+    "--http-method",
+    "POST",
+  ]);
+  assert.deepEqual(comentario.args.slice(14), [
+    "--route-parameters",
+    "project=loja",
+    "repositoryId=loja-id",
+    "pullRequestId=1",
+    "threadId=1",
+    "--output",
+    "json",
+  ]);
+  assert.equal(existsSync(existe(comentario.args[13])), false);
+});
+
+test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
+  abrirPrComDuasThreads();
+  hospedagem.falhar("devops invoke pullRequestThreadComments", "Please run 'az login'");
+  await recusar(
+    azureDevops.responderThread(repositorio, "1", "1", "texto"),
+    "az devops invoke saiu com código 1: Please run 'az login' (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+  assert.equal(existe(hospedagem.prs()[0]).comentarios?.[0]?.status, undefined);
+});

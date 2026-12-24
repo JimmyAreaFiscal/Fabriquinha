@@ -21,7 +21,14 @@ const esperarOsComandosQueEscaparem = () => new Promise((resolver) => setTimeout
 
 test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas concluem e a fila segue utilizável", async () => {
   const { projeto, raiz, repo } = criarRepositorioDeTeste();
-  hospedagem.abrirPr({ head: "feature", base: "integracao", titulo: "t", corpo: "c", estado: "aberto" });
+  hospedagem.abrirPr({
+    head: "feature",
+    base: "integracao",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [{ autor: "ana", texto: "revise" }],
+  });
   const pr = { id: "1", url: "u", estado: "aberto", corpo: "c", base: "integracao", deFork: false } as const;
   const check = { nome: "ci", url: "https://github.com/org/loja/actions/runs/1/job/42" };
   const plataforma = plataformaNaFila(raiz, projeto);
@@ -37,13 +44,15 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
     plataforma.situacao(repo, "1"),
     plataforma.comentariosAbertos(repo, "1"),
     plataforma.logDoCheckFalho(repo, "1", check),
+    plataforma.responderThread(repo, "1", "T1", "Corrigido no commit abc1234"),
+    plataforma.resolverThread(repo, "1", "T1", "corrigido"),
   ]);
   await esperarOsComandosQueEscaparem();
   assert.deepEqual(hospedagem.chamadas(), []);
 
   await liberar();
   const resultados = await chamadas;
-  assert.equal(resultados.length, 9);
+  assert.equal(resultados.length, 11);
   assert.deepEqual(
     hospedagem.chamadas().map(({ args }) => args.slice(0, 2).join(" ")),
     [
@@ -56,6 +65,8 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
       "pr view",
       "api graphql",
       "run view",
+      "api graphql",
+      "api graphql",
     ],
   );
   assert.equal(await naFilaDoProjeto(raiz, projeto.nome, () => Promise.resolve("livre")), "livre");

@@ -9,6 +9,10 @@ export interface ComentarioFalso {
   texto: string;
   arquivo?: string;
   linha?: number;
+  /** A resposta postada na thread, que a hospedagem falsa guarda. */
+  resposta?: string;
+  /** Como a thread foi resolvida (`fixed`, `wontFix`, `resolvida`); sem valor, segue aberta. */
+  status?: string;
   resolvido?: boolean;
 }
 
@@ -35,7 +39,11 @@ export interface PRFalso {
 interface Estado {
   prs: PRFalso[];
   chamadas: { cli: string; args: string[]; cwd: string; token: string | null }[];
-  /** Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`, `api graphql <cursor>` da segunda página em diante) → stderr com que ele falha. */
+  /**
+   * Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`, `api graphql <cursor>` da
+   * segunda página em diante, com o método HTTP ou a mutação `resolveReviewThread` quando só essa chamada falha)
+   * → stderr com que ele falha.
+   */
   falha: Record<string, string>;
   /** Comando → stdout que ele imprime no lugar do de verdade (no arquivo de `--out-file`, quando o comando o recebe). */
   saida: Record<string, string>;
@@ -67,8 +75,12 @@ const comando =
   (args.includes("--job") ? " " + opcao("--job") : "") +
   (args.includes("--resource") ? " " + opcao("--resource") : "");
 const comandoDaPagina = campo("cursor") === undefined ? comando : comando + " " + campo("cursor");
-if (estado.falha[comandoDaPagina] !== undefined) {
-  process.stderr.write(estado.falha[comandoDaPagina]);
+const detalhe = args.includes("--http-method")
+  ? opcao("--http-method")
+  : args.some((a) => a.includes("resolveReviewThread")) ? "resolveReviewThread" : "";
+const recusa = estado.falha[comandoDaPagina] ?? estado.falha[comando + " " + detalhe];
+if (recusa !== undefined) {
+  process.stderr.write(recusa);
   process.exit(1);
 }
 const saida = estado.saidasEmFila[comandoDaPagina]?.shift() ?? estado.saida[comandoDaPagina];
@@ -106,14 +118,14 @@ const comentarios = (p) => p?.comentarios ?? [];
 const threadsAz = (p) => ({
   value: comentarios(p).map((c, i) => ({
     id: i + 1,
-    status: c.resolvido ? "fixed" : "active",
+    status: c.status ?? (c.resolvido ? "fixed" : "active"),
     threadContext: c.arquivo === undefined ? null : { filePath: "/" + c.arquivo, rightFileStart: { line: c.linha } },
     comments: [{ author: { displayName: c.autor }, content: c.texto, commentType: "text", isDeleted: false }],
   })),
 });
 const threadGh = (p) => (c, i) => ({
   id: "T" + (i + 1),
-  isResolved: c.resolvido === true,
+  isResolved: c.resolvido === true || c.status !== undefined,
   path: c.arquivo ?? "",
   line: c.linha ?? null,
   comments: { nodes: [{ author: { login: c.autor }, body: c.texto, url: "https://github.com/org/loja/pull/" + p.id + "#discussion_r" + (i + 1) }] },
@@ -125,6 +137,7 @@ const threadsGh = (p, consulta, cursor) => {
   const pageInfo = { hasNextPage: fim < todas.length, endCursor: String(fim) };
   return { data: { repository: { pullRequest: { reviewThreads: { pageInfo, nodes: todas.slice(inicio, fim) } } } } };
 };
+const comentarioDaThreadGh = (id) => estado.prs.map(comentarios).find((lista) => lista.length >= Number(id.slice(1)))[Number(id.slice(1)) - 1];
 const conflito = (p) => p.conflito ?? false;
 const checks = (p) => p.checks ?? [{ nome: "ci", estado: "aprovado" }];
 const rollup = (p) =>
@@ -209,9 +222,17 @@ switch (comando) {
       statusCheckRollup: rollup(pr(args[2])),
     });
     break;
-  case "api graphql":
-    resposta = JSON.stringify(threadsGh(pr(campo("numero")), campo("query"), campo("cursor")));
+  case "api graphql": {
+    const consulta = campo("query");
+    if (consulta.includes("addPullRequestReviewThreadReply")) {
+      comentarioDaThreadGh(campo("thread")).resposta = readFileSync(campo("texto").slice(1), "utf8");
+      resposta = "{}";
+    } else if (consulta.includes("resolveReviewThread")) {
+      comentarioDaThreadGh(campo("thread")).status = "resolvida";
+      resposta = "{}";
+    } else resposta = JSON.stringify(threadsGh(pr(campo("numero")), consulta, campo("cursor")));
     break;
+  }
   case "pr merge":
     integrar(pr(args[2]));
     resposta = "";
@@ -232,7 +253,14 @@ switch (comando) {
     resposta = JSON.stringify(az(pr(opcao("--id"))));
     break;
   case "devops invoke pullRequestThreads":
-    resposta = JSON.stringify(threadsAz(pr(campo("pullRequestId"))));
+    if (opcao("--http-method") === "PATCH") {
+      comentarios(pr(campo("pullRequestId")))[Number(campo("threadId")) - 1].status = JSON.parse(readFileSync(opcao("--in-file"), "utf8")).status;
+      resposta = "{}";
+    } else resposta = JSON.stringify(threadsAz(pr(campo("pullRequestId"))));
+    break;
+  case "devops invoke pullRequestThreadComments":
+    comentarios(pr(campo("pullRequestId")))[Number(campo("threadId")) - 1].resposta = JSON.parse(readFileSync(opcao("--in-file"), "utf8")).content;
+    resposta = "{}";
     break;
   case "repos pr policy list":
     resposta = JSON.stringify(politicas(pr(opcao("--id"))));
@@ -291,6 +319,9 @@ export function hospedagemFalsa(dir: string) {
       const estado = ler();
       estado.falha[comando] = stderr;
       gravar(estado);
+    },
+    voltarAAceitarTudo() {
+      gravar({ ...ler(), falha: {} });
     },
     responder(comando: string, stdout: string) {
       const estado = ler();
