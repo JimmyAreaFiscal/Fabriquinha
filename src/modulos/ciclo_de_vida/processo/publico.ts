@@ -115,7 +115,7 @@ export {
   comCampoInvalidoComoErroDeRegra,
   comentarioEsperandoOAuditor,
   concordarComAResposta,
-  levarComentarioAoProblema,
+  descartarRespostaReprovada,
   pedirReescritaDaResposta,
   criarProcessoDoPedido,
   declararUso,

@@ -754,10 +754,7 @@ test("CA-7: reprovar volta à revisão com um problema do Auditor que traz o mot
     [comentario()?.estado, comentario()?.resposta, comentario()?.desfecho],
     ["aberto", undefined, undefined],
   );
-  assert.equal(
-    banco.prepare("SELECT problema FROM comentario_do_pr WHERE thread = 't1'").get()?.problema,
-    problema.numero,
-  );
+  assert.notEqual(comentario()?.problema, problema.numero);
 });
 
 test("CA-8: reescrever ou reprovar sem indicação pede a indicação e a resposta continua esperando", async () => {

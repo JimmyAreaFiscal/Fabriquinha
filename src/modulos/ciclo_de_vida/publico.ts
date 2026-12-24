@@ -59,7 +59,7 @@ export {
   comentarioEsperandoOAuditor,
   concordarComAResposta,
   lerComentariosDoPR,
-  levarComentarioAoProblema,
+  descartarRespostaReprovada,
   pedirReescritaDaResposta,
 } from "./processo/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";

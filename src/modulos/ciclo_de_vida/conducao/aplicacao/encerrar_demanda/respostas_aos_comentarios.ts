@@ -12,7 +12,8 @@ import type { ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
 const LIMITE_DA_RESPOSTA_MS = 3 * 60_000;
-const LIMITE_DE_CARACTERES_DOS_COMMITS = 8000;
+const LIMITE_DE_CARACTERES_DOS_COMMITS = 20_000;
+const MARCA_DE_TRECHO_CORTADO = "[trecho cortado]";
 
 type DepsDasRespostas = Pick<ModulosDoCiclo, "banco" | "sessoes" | "repositorio">;
 
@@ -37,20 +38,59 @@ function revisaoDoProblema({ sessoes }: DepsDasRespostas, ag: AgregadoDemanda, t
   };
 }
 
-/** O que os commits mudaram, com o patch do arquivo comentado antes do resto para sobreviver ao corte. */
+/** A maior cota com que as partes cabem no limite: as curtas vão inteiras e as longas dividem a sobra. */
+function cotaDeCaracteresPorParte(limite: number, tamanhosDasPartes: readonly number[]): number {
+  let sobra = limite;
+  const tamanhos = tamanhosDasPartes.toSorted((a, b) => a - b);
+  for (const [posicao, tamanho] of tamanhos.entries()) {
+    const cota = Math.floor(sobra / (tamanhos.length - posicao));
+    if (tamanho > cota) return cota;
+    sobra -= tamanho;
+  }
+  return limite;
+}
+
+/** A parte inteira, se cabe na cota, ou o começo dela com a marca de corte no fim, que conta na cota. */
+function cortarComMarca(parte: string, cota: number): string {
+  if (parte.length <= cota) return parte;
+  const fim = `\n${MARCA_DE_TRECHO_CORTADO}`;
+  return `${parte.slice(0, Math.max(0, cota - fim.length))}${fim}`;
+}
+
+/**
+ * O que cada commit mudou, na ordem recebida: os patches do arquivo comentado e, depois, as mensagens e os outros
+ * patches. Cada um dos dois grupos tem metade do limite, mais o que o outro não usar, e a divide entre as suas partes.
+ */
 async function mudancasDosCommits(
   projeto: ProjetoConduzido,
   shas: readonly string[],
   arquivo: string | undefined,
 ): Promise<string> {
-  const mostrar = (formato: string, ...recorte: string[]) =>
-    exigirGit(projeto.raiz_git, "show", `--format=commit %h${formato}`, ...recorte);
-  const partes = [
-    await mostrar("%n%B", "--stat", ...shas),
-    ...(arquivo === undefined ? [] : [await mostrar("", "--patch", ...shas, "--", arquivo)]),
-    await mostrar("", "--patch", ...shas),
-  ];
-  return partes.join("\n\n").slice(0, LIMITE_DE_CARACTERES_DOS_COMMITS);
+  const mostrarCadaCommit = (formato: string, ...recorte: string[]) =>
+    Promise.all(
+      shas.map((sha) => exigirGit(projeto.raiz_git, "show", `--format=commit %h${formato}`, sha, ...recorte)),
+    );
+  const patchesDoArquivoComentado = arquivo === undefined ? [] : await mostrarCadaCommit("", "--patch", "--", arquivo);
+  const mensagensDosCommits = await mostrarCadaCommit("%n%B", "--stat");
+  const patchesDosOutrosArquivos = await mostrarCadaCommit(
+    "",
+    "--patch",
+    ...(arquivo === undefined ? [] : ["--", ".", `:(exclude)${arquivo}`]),
+  );
+  const grupos = [patchesDoArquivoComentado, [...mensagensDosCommits, ...patchesDosOutrosArquivos]];
+  const cotaPorGrupo = cotaDeCaracteresPorParte(
+    LIMITE_DE_CARACTERES_DOS_COMMITS,
+    grupos.map((partes) => partes.join("").length),
+  );
+  return grupos
+    .flatMap((partes) => {
+      const cotaPorParte = cotaDeCaracteresPorParte(
+        cotaPorGrupo,
+        partes.map((parte) => parte.length),
+      );
+      return partes.map((parte) => cortarComMarca(parte, cotaPorParte));
+    })
+    .join("\n\n");
 }
 
 /** A primeira linha da saída do modelo diz se o comentário foi corrigido e em qual commit; o resto é a resposta. */
@@ -97,7 +137,10 @@ async function proporResposta(
     `Parecer da revisão:\n${parecer}`,
     ...(shas.length === 0
       ? []
-      : [`Commits feitos depois do comentário:\n${await mudancasDosCommits(projeto, shas, comentario.arquivo)}`]),
+      : [
+          `Um trecho dos commits que termina em "${MARCA_DE_TRECHO_CORTADO}" está incompleto: não conclua NAO_CORRIGIDO só porque a linha da correção não aparece nele; decida pelo parecer da revisão, pelas mensagens dos commits e pelos outros trechos.`,
+          `Commits feitos depois do comentário:\n${await mudancasDosCommits(projeto, shas.toReversed(), comentario.arquivo)}`,
+        ]),
     ...(indicacao === undefined
       ? []
       : [

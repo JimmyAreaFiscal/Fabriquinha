@@ -183,10 +183,13 @@ export const pedirReescritaDaResposta = (
   });
 };
 
-/** A resposta reprovada virou o problema `problema`: o comentário fica sem resposta até a revisão dele terminar. */
-export const levarComentarioAoProblema = (banco: DatabaseSync, comentario: ComentarioDoPR, problema: number): void => {
+/**
+ * O comentário fica sem resposta até a revisão do problema da reprovação terminar, e mantém o problema que o registrou
+ * pela primeira vez: os commits desde ele seguem valendo na próxima proposta.
+ */
+export const descartarRespostaReprovada = (banco: DatabaseSync, comentario: ComentarioDoPR): void => {
   const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
-  gravarComentarioDoPR(banco, { ...semResposta, problema, estado: "aberto" });
+  gravarComentarioDoPR(banco, { ...semResposta, estado: "aberto" });
 };
 
 /**
