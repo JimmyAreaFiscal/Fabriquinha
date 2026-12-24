@@ -1,4 +1,4 @@
-/** O único SQL de `comentario_do_pr`: os comentários do PR final que a demanda guarda e a resposta a cada um. */
+/** O único SQL de `comentario_do_pr`: os comentários dos PRs que a demanda guarda e a resposta a cada um. */
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
@@ -14,7 +14,9 @@ export const ComentarioDoPR = z.strictObject({
   arquivo: z.string().optional(),
   linha: z.number().int().optional(),
   url: z.string(),
-  problema: Id,
+  problema: Id.optional(),
+  rodada_id: Id.optional(),
+  ticket_id: Id.optional(),
   resposta: z.string().optional(),
   desfecho: z.enum(["corrigido", "nao_corrigido"]).optional(),
   indicacao: z.string().optional(),
@@ -35,11 +37,13 @@ export function gravarComentarioDoPR(banco: DatabaseSync, comentario: Comentario
   banco
     .prepare(
       `INSERT INTO comentario_do_pr
-         (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, resposta, desfecho, indicacao, estado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, rodada_id, ticket_id, resposta,
+          desfecho, indicacao, estado)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (demanda_id, pr, thread) DO UPDATE SET
          autor = excluded.autor, texto = excluded.texto, arquivo = excluded.arquivo, linha = excluded.linha,
-         url = excluded.url, problema = excluded.problema, resposta = excluded.resposta,
+         url = excluded.url, problema = excluded.problema, rodada_id = excluded.rodada_id,
+         ticket_id = excluded.ticket_id, resposta = excluded.resposta,
          desfecho = excluded.desfecho, indicacao = excluded.indicacao, estado = excluded.estado`,
     )
     .run(
@@ -51,7 +55,9 @@ export function gravarComentarioDoPR(banco: DatabaseSync, comentario: Comentario
       c.arquivo ?? null,
       c.linha ?? null,
       c.url,
-      c.problema,
+      c.problema ?? null,
+      c.rodada_id ?? null,
+      c.ticket_id ?? null,
       c.resposta ?? null,
       c.desfecho ?? null,
       c.indicacao ?? null,

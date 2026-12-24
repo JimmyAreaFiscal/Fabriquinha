@@ -41,6 +41,7 @@ const EntradaConferencia = z.strictObject({
   documentacao_entregue: z.boolean(),
   conflito: z.boolean(),
   check_falho: z.boolean(),
+  comentario_aberto: z.boolean(),
   correcoes: z.array(z.unknown()).optional(),
 });
 
@@ -177,8 +178,8 @@ export function montarMotivoFalhaDaTerceiraReprovacao(motivosDaMaisRecenteParaAM
 }
 
 /**
- * CA-4 e CA-5: a Fabriquinha confere o PR depois da documentação, com fatos explícitos. Com conflito ou check falho exige
- * correções, conclui a etapa técnica e devolve a rodada sem decisão humana (o `devolvePara` da Etapa que publica o PR);
+ * CA-4 e CA-5: a Fabriquinha confere o PR depois da documentação, com fatos explícitos. Com conflito, check falho ou
+ * comentário aberto exige correções, conclui a etapa técnica e devolve a rodada sem decisão humana (o `devolvePara` da Etapa que publica o PR);
  * sem problema, vai ao estado de espera do Gate dela, e o ticket dela segue como âncora do gate.
  */
 export function conferirPullRequestRodada(
@@ -195,9 +196,12 @@ export function conferirPullRequestRodada(
   if (!e.documentacao_entregue) {
     throw new ErroDeRegra("a documentação ainda não foi entregue", "confira o PR só depois da entrega");
   }
-  if (!e.conflito && !e.check_falho) {
+  if (!e.conflito && !e.check_falho && !e.comentario_aberto) {
     if (e.correcoes !== undefined) {
-      throw new ErroDeRegra("o PR sem conflito nem check falho não leva correções", "omita as correções");
+      throw new ErroDeRegra(
+        "o PR sem conflito, check falho nem comentário aberto não leva correções",
+        "omita as correções",
+      );
     }
     const espera = existe(publicacao.gate, `a etapa ${publicacao.nome} não declara gate`, "declare o gate do PR").nome;
     return { ...ag, rodadas: rodadasComEstadoMudado(ag, rodada, estadoDaRodada(espera), ctx.agora) };

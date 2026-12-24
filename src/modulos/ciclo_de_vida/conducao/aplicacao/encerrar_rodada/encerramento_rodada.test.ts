@@ -18,6 +18,7 @@ import { cursorDaBase, caminhoDaWorktreeRodada } from "../../../../../../apoio-t
 import { anexosDaDemanda, schemaDoTipo } from "../../../evidencias/publico.ts";
 import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { conferirEncerramentoRodada } from "./encerramento_rodada.ts";
+import { lerComentariosDoPR } from "../../../processo/publico.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { PULAR_CONSULTA_DO_PI_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
@@ -192,15 +193,87 @@ for (const [hospedagemDoProjeto, comando] of [
   ["github", "api graphql"],
   ["azure-devops", "devops invoke pullRequestThreads"],
 ] as const) {
-  test(`${hospedagemDoProjeto}: o PR da rodada sem problemas chega a gate_pr sem ler as threads`, async () => {
+  test(`${hospedagemDoProjeto}: CA-6: a plataforma recusa as threads, o erro sobe e o PR não vai ao gate`, async () => {
     const { banco, estado } = await cenario({ hospedagem: hospedagemDoProjeto });
     hospedagem.falhar(comando, "Please run 'az login'");
 
+    await assert.rejects(
+      conferir(banco, REF),
+      (e: unknown) => e instanceof ErroExterno && e.message.includes("az login"),
+    );
+
+    assert.equal(estado(), "encerrar_rodada");
+  });
+
+  test(`${hospedagemDoProjeto}: CA-1: thread aberta volta a rodada a implementar com autor, texto, local e link`, async () => {
+    const { banco, ag, estado } = await cenario({ hospedagem: hospedagemDoProjeto });
+    abrirPRDaRodada({
+      comentarios: [{ autor: "revisora", texto: "falta o caso vazio", arquivo: "src/app.py", linha: 12 }],
+    });
+
     await conferir(banco, REF);
 
-    assert.equal(estado(), "gate_pr");
+    assert.equal(estado(), "implementar");
+    const [corretivo, ...outros] = ag().tickets.filter((t) => t.ticket_id > 8);
+    assert.deepEqual(outros, []);
+    assert.equal(corretivo?.titulo, "Corrigir o comentário de revisora no PR da I-206.R2");
+    const [gravado] = lerComentariosDoPR(banco, DEMANDA, 1);
+    assert.ok(gravado);
+    for (const trecho of ["revisora", "falta o caso vazio", "src/app.py:12", gravado.url]) {
+      assert.ok(corretivo.descricao?.includes(trecho), trecho);
+    }
+    assert.deepEqual(
+      [gravado.estado, gravado.rodada_id, gravado.ticket_id, gravado.problema],
+      ["aberto", 2, corretivo.ticket_id, undefined],
+    );
   });
 }
+
+test("CA-2: PR da rodada só com threads resolvidas vai ao gate, sem correção nem comentário gravado", async () => {
+  const { banco, ag, estado } = await cenario();
+  abrirPRDaRodada({ comentarios: [{ autor: "revisora", texto: "ok", resolvido: true }] });
+
+  await conferir(banco, REF);
+
+  assert.equal(estado(), "gate_pr");
+  assert.deepEqual(
+    ag().tickets.filter((t) => t.ticket_id > 8),
+    [],
+  );
+  assert.deepEqual(lerComentariosDoPR(banco, DEMANDA, 1), []);
+});
+
+test("check falho e dois comentários: uma correção por item, o log no corretivo do check e cada thread no seu ticket", async () => {
+  const { c, banco, ag } = await cenario();
+  abrirPRDaRodada({
+    checks: [{ nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS }],
+    comentarios: [
+      { autor: "ana", texto: "primeiro" },
+      { autor: "bia", texto: "segundo" },
+    ],
+  });
+  hospedagem.responder("run view 150967868900", doJob("windows", "Testes", "##[error]quebrou"));
+
+  await conferir(banco, REF);
+
+  const corretivos = ag().tickets.filter((t) => t.ticket_id > 8);
+  assert.deepEqual(
+    corretivos.map((t) => t.titulo),
+    [
+      "Corrigir o check windows do PR da I-206.R2",
+      "Corrigir o comentário de ana no PR da I-206.R2",
+      "Corrigir o comentário de bia no PR da I-206.R2",
+    ],
+  );
+  assert.ok(existsSync(join(c.raiz, "devolucoes", DEMANDA, `T${String(corretivos[0]?.ticket_id)}`, "ci-windows.log")));
+  assert.deepEqual(
+    lerComentariosDoPR(banco, DEMANDA, 1).map((g) => [g.autor, g.ticket_id]),
+    [
+      ["ana", corretivos[1]?.ticket_id],
+      ["bia", corretivos[2]?.ticket_id],
+    ],
+  );
+});
 
 test("CA-6: check de CI falho volta a desenvolvimento com uma correção por check, sem chegar ao gate", async () => {
   const { banco, ag, estado } = await cenario();
@@ -237,24 +310,26 @@ const URL_DO_JOB_LINUX = "https://github.com/org/loja/actions/runs/49078478683/j
 const doJob = (job: string, passo: string, ...linhas: string[]) =>
   linhas.map((linha) => `${job}\t${passo}\t2026-12-13T10:00:00.0000000Z ${linha}`).join("\n");
 
-function abrirPRDaRodadaComChecks(checks: Parameters<typeof hospedagem.abrirPr>[0]["checks"]) {
+function abrirPRDaRodada(extra: Partial<Parameters<typeof hospedagem.abrirPr>[0]>) {
   hospedagem.abrirPr({
     head: BRANCH_RODADA,
     base: BRANCH_DEMANDA,
     titulo: "velho",
     corpo: `${MARCA}\nvelho`,
     estado: "aberto",
-    checks,
+    ...extra,
   });
 }
 
 test("CA-1 e CA-4: cada ticket corretivo recebe só o log dos passos falhos do seu job, e a descrição traz o link e as linhas das falhas", async () => {
   const { c, banco, ag } = await cenario();
-  abrirPRDaRodadaComChecks([
-    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
-    { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
-    { nome: "build", estado: "aprovado" },
-  ]);
+  abrirPRDaRodada({
+    checks: [
+      { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+      { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
+      { nome: "build", estado: "aprovado" },
+    ],
+  });
   const logWindows = doJob(
     "windows",
     "Testes",
@@ -284,7 +359,7 @@ test("CA-1 e CA-4: cada ticket corretivo recebe só o log dos passos falhos do s
 
 test("CA-2: no Azure DevOps o log vem dos passos falhos do build da política, e a descrição traz as linhas das falhas", async () => {
   const { c, banco, ag } = await cenario({ hospedagem: "azure-devops" });
-  abrirPRDaRodadaComChecks([{ nome: "build", estado: "falho", buildId: 77 }]);
+  abrirPRDaRodada({ checks: [{ nome: "build", estado: "falho", buildId: 77 }] });
   hospedagem.responder(
     "devops invoke timeline",
     JSON.stringify({ records: [{ name: "Testes", type: "Task", result: "failed", log: { id: 5 } }] }),
@@ -302,10 +377,12 @@ test("CA-2: no Azure DevOps o log vem dos passos falhos do build da política, e
 
 test("CA-5: sem como baixar o log, o ticket corretivo nasce só com o link, o encerramento segue e o motivo vai ao log da operação", async () => {
   const { c, banco, ag, estado } = await cenario();
-  abrirPRDaRodadaComChecks([
-    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
-    { nome: "ci/lint", estado: "falho" },
-  ]);
+  abrirPRDaRodada({
+    checks: [
+      { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+      { nome: "ci/lint", estado: "falho" },
+    ],
+  });
   hospedagem.falhar("run view 150967868900", "gh auth login");
 
   await conferir(banco, REF);
@@ -330,10 +407,12 @@ test("CA-5: sem como baixar o log, o ticket corretivo nasce só com o link, o en
 
 test("CA-6: as falhas além do limite da descrição ficam de fora, com o aviso de quantas, e o arquivo do log fica completo", async () => {
   const { c, banco, ag } = await cenario();
-  abrirPRDaRodadaComChecks([
-    { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
-    { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
-  ]);
+  abrirPRDaRodada({
+    checks: [
+      { nome: "windows", estado: "falho", url: URL_DO_JOB_WINDOWS },
+      { nome: "linux", estado: "falho", url: URL_DO_JOB_LINUX },
+    ],
+  });
   const erros = Array.from(
     { length: 500 },
     (_, i) => `src/m${String(i)}.ts(1,1): error TS2322: tipo errado ${String(i)}`,

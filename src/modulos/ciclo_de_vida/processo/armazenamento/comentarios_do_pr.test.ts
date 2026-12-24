@@ -72,6 +72,20 @@ test("gravar de novo a mesma thread substitui o comentário sem mudar a ordem", 
   assert.deepEqual(lerComentariosDoPR(banco, "I-1", 7), [aceita, comentario({ thread: "t2" })]);
 });
 
+test("o comentário da rodada volta sem problema e a mesma thread gravada de novo passa ao ticket novo", () => {
+  const banco = bancoComProblema();
+  const daRodada = comentario({ problema: undefined, rodada_id: 2, ticket_id: 5 });
+  gravarComentarioDoPR(banco, daRodada);
+  assert.deepEqual(lerComentariosDoPR(banco, "I-1", 7), [JSON.parse(JSON.stringify(daRodada))]);
+
+  gravarComentarioDoPR(banco, { ...daRodada, rodada_id: 3, ticket_id: 8 });
+
+  assert.deepEqual(
+    lerComentariosDoPR(banco, "I-1", 7).map(({ rodada_id, ticket_id }) => [rodada_id, ticket_id]),
+    [[3, 8]],
+  );
+});
+
 test("recusa proposta sem resposta ou desfecho e comentário de um problema que não existe", () => {
   const banco = bancoComProblema();
 

@@ -15,11 +15,12 @@ import {
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
+import { correcaoDoComentario, gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
 import { produtividadeDaRodada } from "../../../metricas_de_qualidade/publico.ts";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
+import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import {
   arquivoDoLogDoCheck,
@@ -142,7 +143,13 @@ function conferir(
   relogio: Relogio,
   ref: RefRodada,
   ticket: TicketDemanda,
-  fatos: { documentacao_entregue: boolean; conflito: boolean; check_falho: boolean; correcoes?: unknown[] },
+  fatos: {
+    documentacao_entregue: boolean;
+    conflito: boolean;
+    check_falho: boolean;
+    comentario_aberto: boolean;
+    correcoes?: unknown[];
+  },
 ): AgregadoDemanda {
   return conferirPRDaRodada(
     banco,
@@ -159,7 +166,7 @@ function conferir(
  * 2. Grava o `relatorio_produtividade`.
  * 3. Incorpora a ponta da demanda (D04); conflito volta a `implementar` com uma correção para o merge, sem PR.
  * 4. Publica (ou atualiza, pela marca do ticket) o PR da branch da rodada para a da demanda e grava o `pr_aberto`.
- * 5. Confere conflito e checks do PR: com problema volta a `implementar`, sem ele vai ao gate.
+ * 5. Confere conflito, checks e comentários abertos do PR: com problema volta a `implementar`, sem ele vai ao gate.
  * O erro sobe para a condução falhar o ticket; o `pr_aberto` só existe com o PR publicado.
  */
 export async function conferirEncerramentoRodada(
@@ -177,6 +184,7 @@ export async function conferirEncerramentoRodada(
       documentacao_entregue: false,
       conflito: false,
       check_falho: false,
+      comentario_aberto: false,
     });
   }
   return publicarEConferir(modulos, relogio, ag, ref, rodada.branch, ticket);
@@ -234,6 +242,7 @@ async function publicarEConferir(
       documentacao_entregue: true,
       conflito: true,
       check_falho: false,
+      comentario_aberto: false,
       correcoes,
     });
   }
@@ -296,7 +305,8 @@ async function publicarEConferir(
   anotar(log, `${refRodada}: PR ${publicado.id} publicado, ${publicado.url}`);
 
   const { conferencia_do_pr: conferenciaDoPR } = montarVerificacoesDaEtapa("encerrar_rodada", {
-    conferencia_do_pr: () => new ConferenciaDoPR(repositorio, projeto, publicado.id, log),
+    conferencia_do_pr: () =>
+      new ConferenciaDoPR(repositorio, projeto, publicado.id, log, { lerComentariosAbertos: true }),
   });
   const problemas = await conferenciaDoPR.conferir();
   const logsDosChecksFalhos: (string | undefined)[] = [];
@@ -330,21 +340,39 @@ async function publicarEConferir(
       ),
     ),
   ];
+  const correcoesAntesDosComentarios = correcoes.length;
+  for (const [i, comentario] of problemas.comentariosAbertos.entries()) {
+    const { titulo, descricao } = correcaoDoComentario(ref, publicado.url, comentario);
+    correcoes.push(correcao(ref, correcoesAntesDosComentarios + i + 1, titulo, descricao));
+  }
   const ultimoTicketAntes = Math.max(...ag.tickets.map((t) => t.ticket_id));
-  const conferido = conferir(banco, relogio, ref, ticket, {
-    documentacao_entregue: true,
-    conflito: problemas.conflito,
-    check_falho: problemas.checksFalhos.length > 0,
-    ...(correcoes.length > 0 && { correcoes }),
+  const { conferido, ticketsCorretivos } = escrever(banco, () => {
+    const conferido = conferir(banco, relogio, ref, ticket, {
+      documentacao_entregue: true,
+      conflito: problemas.conflito,
+      check_falho: problemas.checksFalhos.length > 0,
+      comentario_aberto: problemas.comentariosAbertos.length > 0,
+      ...(correcoes.length > 0 && { correcoes }),
+    });
+    const ticketsCorretivos = conferido.tickets
+      .filter((t) => t.rodada_id === ref.rodada_id && t.etapa === "implementar" && t.ticket_id > ultimoTicketAntes)
+      .sort((a, b) => a.ticket_id - b.ticket_id);
+    problemas.comentariosAbertos.forEach((comentario, i) => {
+      const corretivo = encontrado(
+        ticketsCorretivos[correcoesAntesDosComentarios + i],
+        `a conferência não criou o ticket corretivo do comentário ${comentario.url}`,
+        "confira o banco",
+      );
+      const destino = { ...ref, pr: Number(publicado.id), ticket_id: corretivo.ticket_id };
+      gravarComentarioDaRodada(banco, destino, comentario);
+    });
+    return { conferido, ticketsCorretivos };
   });
-  const ticketsCorretivos = conferido.tickets
-    .filter((t) => t.rodada_id === ref.rodada_id && t.etapa === "implementar" && t.ticket_id > ultimoTicketAntes)
-    .sort((a, b) => a.ticket_id - b.ticket_id);
   problemas.checksFalhos.forEach((check, i) => {
     const logDoCheck = logsDosChecksFalhos[i];
     if (logDoCheck === undefined) return;
     const corretivoDoCheck = encontrado(
-      ticketsCorretivos[i],
+      ticketsCorretivos[i + Number(problemas.conflito)],
       `a conferência não criou o ticket corretivo do check ${check.nome}`,
       "confira o banco",
     );
