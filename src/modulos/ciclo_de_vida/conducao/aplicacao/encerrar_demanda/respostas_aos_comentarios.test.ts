@@ -232,10 +232,13 @@ test("D-1: a correção feita em outro arquivo conta, e o começo que o modelo j
   assert.equal(proposto.desfecho, "corrigido");
 });
 
-const trezentasLinhas = Array.from({ length: 300 }, (_, i) => `linha da correção grande ${String(i)}\n`).join("");
+const novecentasLinhas = Array.from({ length: 900 }, (_, i) => `linha da correção grande ${String(i)}\n`).join("");
 
-async function promptComCorrecoes(...correcoes: [arquivo: string, conteudo: string][]) {
+type ArquivoCommitado = [arquivo: string, conteudo: string];
+
+async function promptComCorrecoesDepoisDe(conteudoComentado: string, ...correcoes: ArquivoCommitado[]) {
   const c = cenario({ saida: "NAO_CORRIGIDO\nfica como está" });
+  commitarArquivo(c.repo, "app.py", conteudoComentado);
   const commits = correcoes.map(([arquivo, conteudo]) => ({
     sha: commitarArquivo(c.repo, arquivo, conteudo),
     ticket_id: 5,
@@ -247,26 +250,99 @@ async function promptComCorrecoes(...correcoes: [arquivo: string, conteudo: stri
   return c.prompts[0] ?? "";
 }
 
+const promptComCorrecoes = (...correcoes: ArquivoCommitado[]) => promptComCorrecoesDepoisDe("original\n", ...correcoes);
+
 test("D-1: a correção mais nova chega ao modelo mesmo quando a antiga sozinha estoura o corte", async () => {
   const prompt = await promptComCorrecoes(
-    ["app.py", trezentasLinhas],
-    ["app.py", `${trezentasLinhas}lista vazia tratada\n`],
+    ["app.py", novecentasLinhas],
+    ["app.py", `${novecentasLinhas}lista vazia tratada\n`],
   );
 
   assert.match(prompt, /\+lista vazia tratada/);
 });
 
 test("D-2: a correção antiga grande no arquivo comentado não esconde a nova em outro arquivo", async () => {
-  const prompt = await promptComCorrecoes(["app.py", trezentasLinhas], ["validacao.py", "lista vazia tratada\n"]);
+  const prompt = await promptComCorrecoes(["app.py", novecentasLinhas], ["validacao.py", "lista vazia tratada\n"]);
 
   assert.match(prompt, /\+lista vazia tratada/);
 });
 
 test("D-2: um commit novo grande e alheio não esconde a correção antiga no arquivo comentado", async () => {
-  const prompt = await promptComCorrecoes(["app.py", "lista vazia tratada\n"], ["alheio.py", trezentasLinhas]);
+  const prompt = await promptComCorrecoes(["app.py", "lista vazia tratada\n"], ["alheio.py", novecentasLinhas]);
 
   assert.match(prompt, /\+lista vazia tratada/);
   assert.match(prompt, /\+linha da correção grande 0\n/);
+});
+
+const setecentasLinhasEmSeteCommitsAlheios = Array.from({ length: 7 }, (_, commit): ArquivoCommitado => [
+  `relatorio_alheio_ao_comentario_${String(commit)}.py`,
+  Array.from({ length: 100 }, (_linha, i) => `linha alheia ${String(i)}\n`).join(""),
+]);
+
+const importsEFuncaoNoTopo = [
+  "from decimal import Decimal, ROUND_HALF_EVEN, localcontext",
+  "from collections.abc import Iterable, Mapping, Sequence",
+  "def total_da_lista_de_itens(itens: Sequence[Mapping[str, Decimal]]) -> Decimal:",
+  "    with localcontext() as contexto_de_arredondamento:",
+  "        contexto_de_arredondamento.rounding = ROUND_HALF_EVEN",
+  '        valores = (item["preco"] * item["quantidade"] for item in itens)',
+  '        total_sem_arredondar = sum(valores, start=Decimal("0"))',
+  '        return total_sem_arredondar.quantize(Decimal("0.01"))',
+];
+const duzentasLinhasNoTopo = Array.from(
+  { length: 200 },
+  (_, i) => `topo_${String(i)} = "valor novo no topo do arquivo"`,
+);
+
+for (const [descricao, linhasNovasNoTopo] of [
+  ["dois imports e uma função", importsEFuncaoNoTopo],
+  ["duzentas linhas", duzentasLinhasNoTopo],
+] as const) {
+  test(`D-3: sete commits alheios não cortam a linha 120 corrigida depois de ${descricao} no topo do arquivo comentado`, async () => {
+    const linhasOriginais = Array.from(
+      { length: 150 },
+      (_, i) => `linha_${String(i + 1)} = valor_original_da_linha_${String(i + 1)}`,
+    );
+    const linhasCorrigidas = linhasOriginais.with(119, "linha_120 = total_da_lista_de_itens(itens)");
+
+    const prompt = await promptComCorrecoesDepoisDe(
+      `${linhasOriginais.join("\n")}\n`,
+      ["app.py", `${[...linhasNovasNoTopo, ...linhasCorrigidas].join("\n")}\n`],
+      ...setecentasLinhasEmSeteCommitsAlheios,
+    );
+
+    assert.match(prompt, /\+linha_120 = total_da_lista_de_itens\(itens\)/);
+  });
+}
+
+test("D-3: com correções grandes no arquivo comentado e fora dele, a pequena chega e o prompt cabe na linha de comando do Windows", async () => {
+  const prompt = await promptComCorrecoes(
+    ["app.py", novecentasLinhas],
+    ["validacao.py", "lista vazia tratada\n"],
+    ...setecentasLinhasEmSeteCommitsAlheios,
+  );
+
+  assert.match(prompt, /\+lista vazia tratada/);
+  assert.ok(prompt.length < 24_000, `o prompt tem ${String(prompt.length)} caracteres`);
+});
+
+test("o patch cortado termina com a marca, dentro do limite, e o prompt diz que a falta da linha ali não prova nada", async () => {
+  const prompt = await promptComCorrecoes(["app.py", novecentasLinhas], ["validacao.py", "lista vazia tratada\n"]);
+
+  const [instrucoes = "", commits = ""] = prompt.split("Commits feitos depois do comentário:\n");
+  const separadoresDasSeisPartes = 5 * "\n\n".length;
+  assert.match(instrucoes, /termina em "\[trecho cortado\]" está incompleto: não conclua NAO_CORRIGIDO só porque/);
+  assert.match(commits, /\n\[trecho cortado\]\n\ncommit [0-9a-f]+\n/);
+  assert.equal(commits.split("[trecho cortado]").length, 2);
+  assert.ok(commits.length <= 20_000 + separadoresDasSeisPartes, `os commits têm ${String(commits.length)} caracteres`);
+});
+
+test("sem corte, nenhum trecho leva a marca", async () => {
+  const prompt = await promptComCorrecoes(["app.py", "lista vazia tratada\n"]);
+
+  const [, commits = ""] = prompt.split("Commits feitos depois do comentário:\n");
+  assert.match(commits, /\+lista vazia tratada\n/);
+  assert.doesNotMatch(commits, /\[trecho cortado\]/);
 });
 
 test("D-1: a reescrita pedida pelo Auditor troca o desfecho", async () => {
