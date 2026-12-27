@@ -91,7 +91,7 @@ test("a consulta de revisar_rodada traz as ferramentas da etapa e mantém as exc
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
     flags(args, "-e").map((e) => e.split(/[\\/]/).at(-1)),
-    ["guarda.ts", "pergunta.ts", "tempo_limite.ts"],
+    ["guarda.ts", "pergunta.ts", "tempo_limite.ts", "protecoes_dos_subagentes.ts", "uso_dos_subagentes.ts"],
   );
 });
 
