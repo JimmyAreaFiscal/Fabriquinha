@@ -265,6 +265,51 @@ test("aguarda: a resposta proposta vira pendência própria, com o agendador lig
   assert.deepEqual(comAgendador(0), doDespacho);
 });
 
+test("I-443: a resposta proposta no PR da rodada vai para Você com o agendador ligado e sai quando a thread deixa de esperar", () => {
+  const { banco } = abrirBancoTemporario();
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+    VALUES ('loja', '/repos/loja', 'main', 'github', 'k')`);
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-330", "em_execucao", {
+      rodadas: [rodada("I-330", 1, "encerrar_rodada")],
+      tickets: [ticket("I-330", 2, "encerrar_rodada", "aberto", { rodada_id: 1 })],
+      pull_requests: [
+        { rodada_id: 1, numero: 7, url: "https://pr/7", head: "abc", estado: "aberto", atualizado_em: em(2) },
+      ],
+    }),
+  );
+  const comentario = {
+    demanda_id: "I-330",
+    pr: 7,
+    rodada_id: 1,
+    ticket_id: 2,
+    thread: "t1",
+    autor: "ana",
+    texto: "e a lista vazia?",
+    url: "https://pr/7#t1",
+    resposta: "Corrigido no commit abc1234.",
+    desfecho: "corrigido" as const,
+  };
+  const aguarda = () =>
+    consultarInicio(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      relogioDoSistema,
+      () => undefined,
+    ).aguarda.map((p) => [p.tipo, p.item, p.motivo, p.acao_esperada]);
+  banco.exec("UPDATE configuracao SET agendador_ativo = 1");
+
+  gravarComentarioDoPR(banco, { ...comentario, estado: "proposta" });
+  assert.deepEqual(aguarda(), [
+    ["resposta_a_comentario", "I-330.R1", "Resposta a comentário do PR aguarda o seu aval", "responder"],
+  ]);
+
+  gravarComentarioDoPR(banco, { ...comentario, estado: "aberto" });
+  assert.deepEqual(aguarda(), []);
+});
+
 test("aguarda: a revisão parada vem da regra pura, com o agora do teste e sem abrir a revisão", () => {
   const banco = cenario();
   const aguarda = (agora: string) =>

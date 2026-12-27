@@ -3,7 +3,6 @@ import { z } from "zod";
 import { type Ator, AUDITOR, Endereco, TIPOS_DA_DEMANDA } from "../../etapas/publico.ts";
 import {
   type AgregadoDemanda,
-  prDaDemanda,
   type ProblemaDaDemanda,
   type TicketDemanda,
 } from "../nucleo/agregado/agregado_demanda.ts";
@@ -141,10 +140,14 @@ export const registrarProblemaDaDemanda = (
     ),
   );
 
-/** O comentário da thread do PR final cuja resposta proposta espera o Auditor; fora disso, recusa. */
-export const comentarioEsperandoOAuditor = (banco: DatabaseSync, demandaId: string, thread: string): ComentarioDoPR => {
-  const pr = prDaDemanda(carregarDemanda(banco, demandaId));
-  const comentario = pr && lerComentariosDoPR(banco, demandaId, pr.numero).find((c) => c.thread === thread);
+/** O comentário da thread do PR da demanda cuja resposta proposta espera o Auditor; fora disso, recusa. */
+export const comentarioEsperandoOAuditor = (
+  banco: DatabaseSync,
+  demandaId: string,
+  pr: number,
+  thread: string,
+): ComentarioDoPR => {
+  const comentario = lerComentariosDoPR(banco, demandaId, pr).find((c) => c.thread === thread);
   if (comentario?.estado !== "proposta") {
     throw new ErroDeRegra(
       `o comentário ${thread} da demanda ${demandaId} não tem resposta esperando o Auditor`,
@@ -158,11 +161,12 @@ export const comentarioEsperandoOAuditor = (banco: DatabaseSync, demandaId: stri
 export const concordarComAResposta = (
   banco: DatabaseSync,
   demandaId: string,
+  pr: number,
   thread: string,
   respostaVista: string,
 ): void => {
   escrever(banco, () => {
-    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, pr, thread);
     if (comentario.resposta !== respostaVista) {
       throw new ErroDeRegra("a resposta mudou depois que a página foi aberta", "recarregue e confira o texto novo");
     }
@@ -174,11 +178,12 @@ export const concordarComAResposta = (
 export const pedirReescritaDaResposta = (
   banco: DatabaseSync,
   demandaId: string,
+  pr: number,
   thread: string,
   indicacao: string,
 ): void => {
   escrever(banco, () => {
-    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, pr, thread);
     gravarComentarioDoPR(banco, { ...comentario, estado: "aberto", indicacao });
   });
 };

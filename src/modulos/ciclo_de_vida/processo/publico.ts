@@ -94,6 +94,7 @@ export {
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
   registrarEsperaDoAvalDoAuditor,
+  registrarEsperaDoAvalNaRodada,
   registrarCorrecoesDaRodada,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,

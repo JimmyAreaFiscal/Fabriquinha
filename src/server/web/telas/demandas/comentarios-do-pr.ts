@@ -1,6 +1,6 @@
 /**
- * O campo "Comentários do PR": cada comentário do PR final, a resposta proposta, o desfecho e, enquanto a resposta espera
- * o Auditor, concordar, reescrever e reprovar. Função pura que devolve HTML.
+ * O campo "Comentários do PR": cada comentário do PR final ou de uma rodada, a resposta proposta, o desfecho e, enquanto
+ * a resposta espera o Auditor, concordar, reescrever e, no PR final, reprovar. Função pura que devolve HTML.
  */
 import { etapaDoPapel } from "../../apresentacao/etapas.ts";
 import { markdown } from "../../apresentacao/markdown.ts";
@@ -23,27 +23,26 @@ const DESFECHO_DA_RESPOSTA = {
   nao_corrigido: ["não corrigido", "pill-neutro"],
 } as const;
 
-function autorELocal({ autor, arquivo, linha }: Comentario): string {
-  if (arquivo === undefined) return autor;
-  return `${autor} · ${linha === undefined ? arquivo : `${arquivo}:${String(linha)}`}`;
+function origemAutorELocal({ rodada, autor, arquivo, linha }: Comentario): string {
+  const local = linha === undefined ? arquivo : `${String(arquivo)}:${String(linha)}`;
+  return [rodada, autor, arquivo === undefined ? undefined : local].filter(Boolean).join(" · ");
 }
 
-function acoesDoAuditor({ thread, resposta }: Comentario, { demanda }: Pagina): string {
-  const campo = escapar(`indicacao-${thread}`);
+function acoesDoAuditor({ pr, thread, resposta }: Comentario, { demanda }: Pagina): string {
+  const campo = escapar(`indicacao-${String(pr)}-${thread}`);
   const botao = (acao: string, classe: string, rotulo: string, extra: string) =>
-    `<button type="button" class="btn ${classe}" data-acao="${acao}" data-caminho="/api/demandas/${encodeURIComponent(demanda.id)}/comentarios/${encodeURIComponent(thread)}/${acao}"${extra}>${rotulo}</button>`;
+    `<button type="button" class="btn ${classe}" data-acao="${acao}" data-caminho="/api/demandas/${encodeURIComponent(demanda.id)}/comentarios/${String(pr)}/${encodeURIComponent(thread)}/${acao}"${extra}>${rotulo}</button>`;
   const comIndicacao = ` data-campo="${campo}"`;
-  const reprovar =
-    demanda.estado === etapaDoPapel("integra_a_demanda")
-      ? botao("reprovar", "btn-perigo", "Reprovar", comIndicacao)
-      : "";
+  const podeReprovar = demanda.estado === etapaDoPapel("integra_a_demanda");
+  const reprovar = podeReprovar ? botao("reprovar", "btn-perigo", "Reprovar", comIndicacao) : "";
+  const acoesQueExigemIndicacao = podeReprovar ? "reescrever ou reprovar" : "reescrever";
   const concordar = botao(
     "concordar",
     "btn-primario",
     "Concordar",
     ` data-corpo="${escapar(JSON.stringify({ resposta }))}"`,
   );
-  return `<label for="${campo}">Indicação (obrigatória para reescrever ou reprovar)</label><textarea id="${campo}" rows="2" aria-describedby="${campo}-erro"></textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="dm-botoes">${concordar}${botao("reescrever", "", "Reescrever", comIndicacao)}${reprovar}</div>`;
+  return `<label for="${campo}">Indicação (obrigatória para ${acoesQueExigemIndicacao})</label><textarea id="${campo}" rows="2" aria-describedby="${campo}-erro"></textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="dm-botoes">${concordar}${botao("reescrever", "", "Reescrever", comIndicacao)}${reprovar}</div>`;
 }
 
 function comentario(comentarioDoPr: Comentario, paginaDaDemanda: Pagina): string {
@@ -55,7 +54,7 @@ function comentario(comentarioDoPr: Comentario, paginaDaDemanda: Pagina): string
   const acoes =
     estado === "proposta" && !paginaDaDemanda.demanda.terminal ? acoesDoAuditor(comentarioDoPr, paginaDaDemanda) : "";
   return blocoDeAcao(
-    escapar(autorELocal(comentarioDoPr)),
+    escapar(origemAutorELocal(comentarioDoPr)),
     `<div class="md">${markdown(texto)}</div><div class="dm-linha">${linkExterno(url, "ver no PR")}${pilula(situacao)}${desfecho === undefined ? "" : pilula(DESFECHO_DA_RESPOSTA[desfecho])}</div>${respostaProposta}${reescritaPedida ? `<p class="dm-texto">Indicação: ${escapar(indicacao)}</p>` : ""}${acoes}`,
   );
 }

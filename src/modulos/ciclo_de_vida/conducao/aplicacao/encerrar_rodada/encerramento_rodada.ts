@@ -9,13 +9,15 @@ import {
   type AgregadoDemanda,
   carregarDemanda,
   conferirPRDaRodada,
+  registrarEsperaDoAvalNaRodada,
   registrarPRDaRodada,
   submeterEvidencia,
   ticketAtualDaEtapa,
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { correcaoDoComentario, gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
+import { correcaoDoComentario, gravarComentarioDaRodada, responderThreadsDaRodada } from "./comentarios_da_rodada.ts";
+import { postarRespostas } from "../encerrar_demanda/respostas_aos_comentarios.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
@@ -166,7 +168,9 @@ function conferir(
  * 2. Grava o `relatorio_produtividade`.
  * 3. Incorpora a ponta da demanda (D04); conflito volta a `implementar` com uma correção para o merge, sem PR.
  * 4. Publica (ou atualiza, pela marca do ticket) o PR da branch da rodada para a da demanda e grava o `pr_aberto`.
- * 5. Confere conflito, checks e comentários abertos do PR: com problema volta a `implementar`, sem ele vai ao gate.
+ * 5. Confere conflito, checks e comentários abertos do PR. A thread já tratada ganha resposta proposta.
+ * 6. Com problema ou thread nova volta a `implementar`. Sem eles: com resposta sem o aval do Auditor, o ticket volta a
+ *    `aberto`; aceitas, são postadas e resolvidas e o PR é conferido de novo; sem resposta a dar, vai ao gate.
  * O erro sobe para a condução falhar o ticket; o `pr_aberto` só existe com o PR publicado.
  */
 export async function conferirEncerramentoRodada(
@@ -309,6 +313,13 @@ async function publicarEConferir(
       new ConferenciaDoPR(repositorio, projeto, publicado.id, log, { lerComentariosAbertos: true }),
   });
   const problemas = await conferenciaDoPR.conferir();
+  const { novas, respostas } = await responderThreadsDaRodada(
+    { banco, repositorio, sessoes },
+    ag,
+    projeto,
+    Number(publicado.id),
+    problemas.comentariosAbertos,
+  );
   const logsDosChecksFalhos: (string | undefined)[] = [];
   for (const check of problemas.checksFalhos) {
     logsDosChecksFalhos.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
@@ -341,9 +352,17 @@ async function publicarEConferir(
     ),
   ];
   const correcoesAntesDosComentarios = correcoes.length;
-  for (const [i, comentario] of problemas.comentariosAbertos.entries()) {
+  for (const [i, comentario] of novas.entries()) {
     const { titulo, descricao } = correcaoDoComentario(ref, publicado.url, comentario);
     correcoes.push(correcao(ref, correcoesAntesDosComentarios + i + 1, titulo, descricao));
+  }
+  if (correcoes.length === 0 && respostas.some((r) => r.estado === "proposta")) {
+    const encerramento = { ...ref, ticket_id: ticket.ticket_id };
+    return registrarEsperaDoAvalNaRodada(banco, demanda.id, encerramento, FABRIQUINHA, relogio);
+  }
+  if (correcoes.length === 0 && respostas.length > 0) {
+    await postarRespostas({ banco, repositorio, sessoes }, projeto, respostas);
+    return conferirEncerramentoRodada({ banco, repositorio, sessoes }, relogio, ref);
   }
   const ultimoTicketAntes = Math.max(...ag.tickets.map((t) => t.ticket_id));
   const { conferido, ticketsCorretivos } = escrever(banco, () => {
@@ -351,13 +370,13 @@ async function publicarEConferir(
       documentacao_entregue: true,
       conflito: problemas.conflito,
       check_falho: problemas.checksFalhos.length > 0,
-      comentario_aberto: problemas.comentariosAbertos.length > 0,
+      comentario_aberto: novas.length > 0,
       ...(correcoes.length > 0 && { correcoes }),
     });
     const ticketsCorretivos = conferido.tickets
       .filter((t) => t.rodada_id === ref.rodada_id && t.etapa === "implementar" && t.ticket_id > ultimoTicketAntes)
       .sort((a, b) => a.ticket_id - b.ticket_id);
-    problemas.comentariosAbertos.forEach((comentario, i) => {
+    novas.forEach((comentario, i) => {
       const corretivo = encontrado(
         ticketsCorretivos[correcoesAntesDosComentarios + i],
         `a conferência não criou o ticket corretivo do comentário ${comentario.url}`,

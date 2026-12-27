@@ -7,6 +7,7 @@ import { CICLO_DA_RODADA } from "../ciclos/ciclos.ts";
 import { ErroDeEscopo } from "../../../../../shared/nucleo/erros.ts";
 import { GATES } from "../../../conducao/publico.ts";
 import {
+  aguardarAvalDoAuditorNaRodada,
   conferirPullRequestRodada,
   concluirImplementacoesRodada,
   concluirSessaoRodada,
@@ -329,6 +330,16 @@ test("CA-9: concluir a sessão com correção nova volta a desenvolvimento e lib
     ],
   );
   assert.deepEqual(novo.decisoes, []);
+});
+
+test("I-443 CA-3: aguardar o aval devolve o encerrar_rodada a aberto sem mudar a rodada", () => {
+  const ag = emEncerramento("em_execucao");
+  const aguardar = (ator: Ator) => aguardarAvalDoAuditorNaRodada(ag, { ...ref, ticket_id: 4 }, ator, ctx);
+  const novo = aguardar(FABRIQUINHA);
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 4)?.estado, "aberto");
+  assert.deepEqual(novo.rodadas, ag.rodadas);
+  rejeitaSemMudar(ag, () => aguardar(AUDITOR));
+  rejeitaSemMudar(ag, () => aguardarAvalDoAuditorNaRodada(ag, { ...ref, ticket_id: 2 }, FABRIQUINHA, ctx));
 });
 
 const FUNCAO_DE_PRODUCAO_DE_CADA_TRANSICAO: Record<string, () => AgregadoDemanda> = {

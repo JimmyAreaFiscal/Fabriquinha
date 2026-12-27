@@ -250,11 +250,14 @@ export function consultarDemanda(
         descricao,
         em: registrado_em,
       })),
-      comentarios_do_pr: andamento.pr
-        ? lerComentariosDoPR(banco, id, andamento.pr.numero).map(
-            ({ demanda_id: _, pr: __, problema: ___, ...comentario }) => comentario,
-          )
-        : [],
+      comentarios_do_pr: ag.pull_requests.flatMap(({ numero }) =>
+        lerComentariosDoPR(banco, id, numero).map(
+          ({ demanda_id: _, problema: __, rodada_id, ticket_id: ___, ...comentario }) => ({
+            ...comentario,
+            ...(rodada_id !== undefined && { rodada: rodada(rodada_id) }),
+          }),
+        ),
+      ),
       evidencias: andamento.evidencias.map(({ evidencia: e, anexos }) => ({
         tipo: e.tipo,
         ...(e.rodada_id !== undefined && { rodada: rodada(e.rodada_id) }),

@@ -344,8 +344,8 @@ test("I-442 CA-1, CA-2, CA-3, CA-5: a thread tratada pela revisão ganha propost
     { resposta: undefined, status: undefined },
   ]);
 
-  concordarComAResposta(c.banco, id, "T1", String(corrigida?.resposta));
-  concordarComAResposta(c.banco, id, "T2", String(justificada?.resposta));
+  concordarComAResposta(c.banco, id, pr, "T1", String(corrigida?.resposta));
+  concordarComAResposta(c.banco, id, pr, "T2", String(justificada?.resposta));
   await ciclo(c, deps());
   assert.deepEqual(threads(), [
     { resposta: corrigida?.resposta, status: "resolvida" },
@@ -388,7 +388,7 @@ for (const { hospedagem, resolucaoRecusada, respostaNaThread, status } of [
     await revisaoIntegral(c, id, "aprovada");
     pi.roteirizar([{ chamadaUnica: { saida: "NAO_CORRIGIDO\nfica como está" } }]);
     await ciclo(c, deps());
-    concordarComAResposta(c.banco, id, gravado()?.thread ?? "", "fica como está");
+    concordarComAResposta(c.banco, id, pr, gravado()?.thread ?? "", "fica como está");
 
     gh.falhar(resolucaoRecusada, "HTTP 500");
     await ciclo(c, deps());

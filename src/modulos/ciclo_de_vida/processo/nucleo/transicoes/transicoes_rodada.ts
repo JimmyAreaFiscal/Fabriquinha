@@ -28,6 +28,7 @@ import { correcaoDosTicketsDaRodada } from "../plano.ts";
 import { materializar } from "../agregado/materializacao_do_plano.ts";
 import { Id, type Instante, palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { type ContextoDemanda, mudarTicket } from "./transicoes_demanda.ts";
+import { tentativasDoTicket } from "../tentativa.ts";
 
 const RodadaRef = { demanda_id: DemandaId, rodada_id: Id };
 
@@ -216,6 +217,25 @@ export function conferirPullRequestRodada(
     ...comTicketConcluido(base, ticket, ctx.agora),
     rodadas: rodadasComEstadoMudado(base, rodada, estadoDaRodada(publicacao.devolvePara), ctx.agora),
   };
+}
+
+/**
+ * Resposta proposta a um comentário do PR da rodada sem o aval do Auditor: devolve o ticket do encerramento a `aberto`,
+ * com a Tentativa em `sucesso`, que distingue a espera da falha a conferir de novo.
+ */
+export function aguardarAvalDoAuditorNaRodada(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "aguardar o aval do Auditor", "fabriquinha");
+  const e = z.strictObject(TicketRef).parse(entrada);
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
+  const rodada = rodadaNoEstado(ag, e, estadoDaRodadaNaEtapa(publicacao.nome));
+  const alvo = ticketAtual(ag, rodada, publicacao.nome, e.ticket_id);
+  const jaEncerrada = tentativasDoTicket(ag.tentativas, e.ticket_id).at(-1)?.resultado?.tipo === "sucesso";
+  return mudarTicket(ag, alvo, "aberto", ctx.agora, {}, jaEncerrada ? undefined : { tipo: "sucesso" });
 }
 
 /** Correções novas da sessão (Auditor ou agente do ticket da sessão): ficam abertas, sem executar nem mudar de estado. */

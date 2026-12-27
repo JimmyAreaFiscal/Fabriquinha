@@ -11,7 +11,6 @@ import {
 import {
   type AgregadoDemanda,
   carregarDemanda,
-  type ComentarioDoPR,
   concluirEncerramentoDaDemanda,
   gravarComentarioDoPR,
   lerComentariosDoPR,
@@ -56,7 +55,11 @@ import {
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
-import { postarRespostas, proporRespostas } from "./respostas_aos_comentarios.ts";
+import {
+  encerrarRespostasDasThreadsResolvidas,
+  postarRespostas,
+  proporRespostas,
+} from "./respostas_aos_comentarios.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
 import { devolverAmbienteDoEspaco } from "../devolucao_do_ambiente.ts";
 import {
@@ -150,22 +153,6 @@ export interface OpcoesDoEncerramentoDaDemanda {
 const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
 
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
-
-/** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
-function encerrarRespostasDasThreadsResolvidas(
-  banco: DatabaseSync,
-  gravados: readonly ComentarioDoPR[],
-  abertas: ProblemasDoPR["comentariosAbertos"],
-): void {
-  for (const comentario of gravados) {
-    if (comentario.estado === "postada" || abertas.some(({ id }) => id === comentario.thread)) continue;
-    const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
-    gravarComentarioDoPR(
-      banco,
-      comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
-    );
-  }
-}
 
 /**
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que

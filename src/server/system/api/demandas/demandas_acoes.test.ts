@@ -705,7 +705,7 @@ function esperandoOAuditor(banco: Cenario["banco"]) {
     estado: "proposta",
   });
   registrarEsperaDoAvalDoAuditor(banco, DEMANDA, { demanda_id: DEMANDA }, FABRIQUINHA, relogioDoSistema);
-  const acao = (nome: string) => `/api/demandas/${DEMANDA}/comentarios/t1/${nome}`;
+  const acao = (nome: string) => `/api/demandas/${DEMANDA}/comentarios/1/t1/${nome}`;
   return { acao, comentario: () => lerComentariosDoPR(banco, DEMANDA, 1)[0] };
 }
 

@@ -400,6 +400,7 @@ const demandaEmEncerramento = (integrada: boolean) =>
 type ComentarioDaPagina = PaginaDaDemanda["comentarios_do_pr"][number];
 
 const comentarioDe = (resto: Partial<ComentarioDaPagina> = {}): ComentarioDaPagina => ({
+  pr: 12,
   thread: "T<1>",
   autor: "ana <dev>",
   texto: "trate a lista <vazia>",
@@ -434,7 +435,7 @@ test("CA-1: o campo mostra o comentário com autor, local, texto e a resposta pr
   assert.match(secao, />Aguardando você</);
   assert.match(secao, />corrigido</);
   assert.deepEqual(acoesOferecidas(secao), ["concordar", "reescrever", "reprovar"]);
-  assert.match(secao, /data-caminho="\/api\/demandas\/I-206\/comentarios\/T%3C1%3E\/reprovar"/);
+  assert.match(secao, /data-caminho="\/api\/demandas\/I-206\/comentarios\/12\/T%3C1%3E\/reprovar"/);
   assert.ok(
     secao.includes(
       `data-corpo="${escapar(JSON.stringify({ resposta: 'Corrigido no commit abc1234. "Agora" trata.\r\nVeja.' }))}"`,
@@ -458,9 +459,9 @@ test("CA-6, CA-8: a indicação tem campo e erro junto; a reescrita pedida apare
   const secao = comComentarios([comentarioDe()]);
   assert.match(
     secao,
-    /<textarea id="indicacao-T&#60;1&#62;" rows="2" aria-describedby="indicacao-T&#60;1&#62;-erro"><\/textarea><span class="msg-erro" id="indicacao-T&#60;1&#62;-erro" role="alert" hidden><\/span>/,
+    /<textarea id="indicacao-12-T&#60;1&#62;" rows="2" aria-describedby="indicacao-12-T&#60;1&#62;-erro"><\/textarea><span class="msg-erro" id="indicacao-12-T&#60;1&#62;-erro" role="alert" hidden><\/span>/,
   );
-  assert.equal(secao.match(/data-campo="indicacao-T&#60;1&#62;"/g)?.length, 2);
+  assert.equal(secao.match(/data-campo="indicacao-12-T&#60;1&#62;"/g)?.length, 2);
 
   const pedida = comComentarios([comentarioDe({ estado: "aberto", indicacao: "cite o <teste>" })]);
   assert.match(pedida, />Reescrita pedida</);
@@ -486,6 +487,13 @@ test("o campo só oferece as ações que o servidor aceita no estado do comentá
 
   assert.deepEqual(acoesOferecidas(comComentarios([comentarioDe()], "revisar_demanda")), ["concordar", "reescrever"]);
   assert.deepEqual(acoesOferecidas(comComentarios([comentarioDe()], "cancelada")), []);
+});
+
+test("I-443 CA-3: o comentário da rodada mostra o endereço dela e só concordar e reescrever", () => {
+  const secao = comComentarios([comentarioDe({ rodada: "I-206.R2" })], "em_execucao");
+  assert.match(secao, /I-206\.R2 · ana &#60;dev&#62; · src\/app\.py:12/);
+  assert.deepEqual(acoesOferecidas(secao), ["concordar", "reescrever"]);
+  assert.match(secao, /Indicação \(obrigatória para reescrever\)/);
 });
 
 test("CA-6, CA-7: o encerramento tem o botão Registrar problema, com a descrição obrigatória que vai à rota", () => {

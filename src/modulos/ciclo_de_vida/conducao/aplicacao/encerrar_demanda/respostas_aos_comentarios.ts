@@ -1,12 +1,13 @@
 /**
- * As respostas às threads do PR final que a revisão da demanda já tratou: o modelo propõe (ou reescreve pela indicação
- * do Auditor) e, com o aval, a Fabriquinha posta e resolve.
+ * As respostas às threads que a Fabriquinha já tratou, do PR final (pela revisão da demanda) ou do PR da rodada (pelas
+ * correções): o modelo propõe (ou reescreve pela indicação do Auditor) e, com o aval, a Fabriquinha posta e resolve.
  */
+import type { DatabaseSync } from "node:sqlite";
 import { etapaDoPapel } from "../../../etapas/publico.ts";
 import { type AgregadoDemanda, type ComentarioDoPR, gravarComentarioDoPR } from "../../../processo/publico.ts";
 import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { passosDaConversa } from "../../../../sessoes/publico.ts";
-import { exigirGit } from "../../../../repositorio/publico.ts";
+import { exigirGit, type ProblemasDoPR } from "../../../../repositorio/publico.ts";
 import { localDoComentarioAberto } from "../../nucleo/verificacoes/comentario_aberto.ts";
 import type { ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
@@ -17,26 +18,64 @@ const MARCA_DE_TRECHO_CORTADO = "[trecho cortado]";
 
 type DepsDasRespostas = Pick<ModulosDoCiclo, "banco" | "sessoes" | "repositorio">;
 
-/** O que a revisão que fechou o problema disse: o motivo da decisão ou, sem ele, a última mensagem do agente. */
-function revisaoDoProblema({ sessoes }: DepsDasRespostas, ag: AgregadoDemanda, ticketDoProblema: number) {
-  const ticket = ag.tickets
-    .filter((t) => t.etapa === etapaDoPapel("revisa_a_demanda") && t.ticket_id >= ticketDoProblema)
-    .at(-1);
+/** O que sustenta a resposta: o parecer de quem tratou o comentário e os commits feitos depois dele. */
+export interface FundamentoDaResposta {
+  shas: string[];
+  parecer: string;
+  execucao: { id: string } | undefined;
+}
+
+type FundamentoDoComentario = (
+  deps: DepsDasRespostas,
+  ag: AgregadoDemanda,
+  comentario: ComentarioDoPR,
+) => FundamentoDaResposta;
+
+export function ultimaFalaDoTicket(
+  { sessoes }: Pick<DepsDasRespostas, "sessoes">,
+  demanda_id: string,
+  ticket_id: number | undefined,
+) {
   const sessao = sessoes
-    .listar({ demandas: [ag.demanda.id] })
-    .filter((s) => s.ticket_id === ticket?.ticket_id)
+    .listar({ demandas: [demanda_id] })
+    .filter((s) => s.ticket_id === ticket_id)
     .at(-1);
-  const motivo = ag.decisoes.filter((d) => d.ticket_id === ticket?.ticket_id).at(-1)?.motivo;
-  const ultimaMensagem =
+  const mensagem =
     sessao &&
     passosDaConversa(sessoes.conversa(sessao.id).entradas)
       .flatMap((p) => (p.tipo === "mensagem" && p.autor === "agente" ? [p.texto] : []))
       .at(-1);
-  return {
-    execucao: sessao?.execucoes.at(-1),
-    parecer: motivo ?? ultimaMensagem ?? "a revisão aprovou a demanda sem registrar justificativa",
-  };
+  return { execucao: sessao?.execucoes.at(-1), mensagem };
 }
+
+export const commitsDosTickets = (
+  { repositorio }: DepsDasRespostas,
+  demanda_id: string,
+  doTratamento: (ticket_id: number) => boolean,
+): string[] =>
+  repositorio
+    .commitsDaDemanda(demanda_id)
+    .filter((c) => doTratamento(c.ticket_id))
+    .map((c) => c.sha);
+
+/** O parecer do PR final é o motivo da decisão da revisão que fechou o problema ou, sem ele, a última mensagem dela. */
+const fundamentoDoProblema: FundamentoDoComentario = (deps, ag, comentario) => {
+  const problema = existe(
+    ag.problemas.find((p) => p.numero === comentario.problema),
+    `a demanda ${ag.demanda.id} não tem o problema ${String(comentario.problema)}`,
+    "confira o banco",
+  );
+  const revisao = ag.tickets
+    .filter((t) => t.etapa === etapaDoPapel("revisa_a_demanda") && t.ticket_id >= problema.ticket_id)
+    .at(-1);
+  const { execucao, mensagem } = ultimaFalaDoTicket(deps, ag.demanda.id, revisao?.ticket_id);
+  const motivo = ag.decisoes.filter((d) => d.ticket_id === revisao?.ticket_id).at(-1)?.motivo;
+  return {
+    shas: commitsDosTickets(deps, ag.demanda.id, (ticket_id) => ticket_id > problema.ticket_id),
+    execucao,
+    parecer: motivo ?? mensagem ?? "a revisão aprovou a demanda sem registrar justificativa",
+  };
+};
 
 /** A maior cota com que as partes cabem no limite: as curtas vão inteiras e as longas dividem a sobra. */
 function cotaDeCaracteresPorParte(limite: number, tamanhosDasPartes: readonly number[]): number {
@@ -116,17 +155,9 @@ async function proporResposta(
   ag: AgregadoDemanda,
   projeto: ProjetoConduzido,
   comentario: ComentarioDoPR,
+  fundamentoDe: FundamentoDoComentario,
 ): Promise<ComentarioDoPR> {
-  const problema = existe(
-    ag.problemas.find((p) => p.numero === comentario.problema),
-    `a demanda ${ag.demanda.id} não tem o problema ${String(comentario.problema)}`,
-    "confira o banco",
-  );
-  const shas = deps.repositorio
-    .commitsDaDemanda(ag.demanda.id)
-    .filter((c) => c.ticket_id > problema.ticket_id)
-    .map((c) => c.sha);
-  const { execucao, parecer } = revisaoDoProblema(deps, ag, problema.ticket_id);
+  const { shas, parecer, execucao } = fundamentoDe(deps, ag, comentario);
   const { indicacao, resposta: anterior, ...semIndicacao } = comentario;
   const local = localDoComentarioAberto({ ...comentario, id: comentario.thread });
   const prompt = [
@@ -172,6 +203,7 @@ export async function proporRespostas(
   ag: AgregadoDemanda,
   projeto: ProjetoConduzido,
   comentarios: readonly ComentarioDoPR[],
+  fundamentoDe: FundamentoDoComentario = fundamentoDoProblema,
 ): Promise<ComentarioDoPR[]> {
   const comProposta: ComentarioDoPR[] = [];
   for (const comentario of comentarios) {
@@ -179,11 +211,27 @@ export async function proporRespostas(
       comProposta.push(comentario);
       continue;
     }
-    const proposto = await proporResposta(deps, ag, projeto, comentario);
+    const proposto = await proporResposta(deps, ag, projeto, comentario, fundamentoDe);
     gravarComentarioDoPR(deps.banco, proposto);
     comProposta.push(proposto);
   }
   return comProposta;
+}
+
+/** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
+export function encerrarRespostasDasThreadsResolvidas(
+  banco: DatabaseSync,
+  gravados: readonly ComentarioDoPR[],
+  abertas: ProblemasDoPR["comentariosAbertos"],
+): void {
+  for (const comentario of gravados) {
+    if (comentario.estado === "postada" || abertas.some(({ id }) => id === comentario.thread)) continue;
+    const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
+    gravarComentarioDoPR(
+      banco,
+      comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
+    );
+  }
 }
 
 /** Posta e resolve cada thread aceita, gravando depois de cada passo: a nova tentativa não reposta a resposta. */

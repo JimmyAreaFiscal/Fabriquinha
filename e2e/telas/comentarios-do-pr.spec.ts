@@ -2,7 +2,7 @@ import { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamen
 import { gravarComentarioDoPR } from "../../src/modulos/ciclo_de_vida/processo/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { expect, prNoGitHub, projeto, test } from "../apoio.ts";
-import { semearDemandaAguardandoMerge } from "../demandas-apoio.ts";
+import { semearDemandaAguardandoMerge, semearPrDaRodada } from "../demandas-apoio.ts";
 
 function semearRespostasPropostas(raiz: string): void {
   semearDemandaAguardandoMerge(raiz);
@@ -39,6 +39,58 @@ function semearRespostasPropostas(raiz: string): void {
   }
   banco.close();
 }
+
+function semearRespostaPropostaNaRodada(raiz: string): void {
+  semearPrDaRodada(raiz);
+  const banco = abrirBancoDaFabriquinha(raiz);
+  comDemanda(banco, "I-215", (agregado) => ({
+    ...agregado,
+    rodadas: agregado.rodadas.map((rodada) => ({ ...rodada, estado: "encerrar_rodada" })),
+    tickets: agregado.tickets.map((ticket) => ({ ...ticket, estado: "aberto" })),
+  }));
+  gravarComentarioDoPR(banco, {
+    demanda_id: "I-215",
+    pr: 9,
+    rodada_id: 1,
+    ticket_id: 1,
+    thread: "T1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    arquivo: "src/app.py",
+    linha: 12,
+    url: "https://exemplo.com/pr/9",
+    resposta: "Corrigido no commit abc1234.",
+    desfecho: "corrigido",
+    estado: "proposta",
+  });
+  banco.close();
+}
+
+test("I-443 CA-3: o comentário do PR da rodada leva o endereço dela, aparece em Para você e é aceito na página", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearRespostaPropostaNaRodada(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await expect(pagina.getByRole("link", { name: /I-215\.R1.*Decidir a resposta/ })).toBeVisible();
+
+  await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
+  const campo = pagina.getByRole("region", { name: "Comentários do PR" });
+  await expect(campo).toContainText("I-215.R1 · revisora · src/app.py:12");
+  await expect(campo.getByRole("button", { name: "Reprovar" })).toHaveCount(0);
+  for (const largura of [1440, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await campo.evaluate((secao) => secao.scrollWidth <= secao.clientWidth)).toBe(true);
+    await pagina.screenshot({
+      path: test.info().outputPath(`comentario-da-rodada-${String(largura)}.png`),
+      fullPage: true,
+    });
+  }
+
+  await campo.getByRole("button", { name: "Concordar" }).click();
+  await expect(campo).toContainText("Aceita");
+});
 
 test("CA-6, CA-7, CA-8: o Auditor concorda, pede reescrita e reprova as respostas pelo campo Comentários do PR", async ({
   pagina,
