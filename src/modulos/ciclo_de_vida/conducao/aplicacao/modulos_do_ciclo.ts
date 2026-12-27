@@ -6,7 +6,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
-import type { SessoesDeAgente } from "../../../sessoes/publico.ts";
+import type { ModeloDeSemelhanca, SessoesDeAgente } from "../../../sessoes/publico.ts";
 
 /** O que a condução registra na memória de uma persona: a reprovação que ela sofreu ou o aprendizado que registrou, com o endereço de onde veio. */
 interface EntradaParaAMemoriaDaPersona {
@@ -27,6 +27,7 @@ export interface ModulosDoCiclo {
   sessoes: SessoesDeAgente;
   /** Grava a entrada na memória da persona; a composição liga a memória, e o Ciclo de Vida não a importa. */
   registrarEntradaDaMemoria(entrada: EntradaParaAMemoriaDaPersona): void;
+  modelo: ModeloDeSemelhanca;
   /**
    * O serviço está parando: o erro das conduções fora do pi (preparação do Espaço, coleta das verificações, hooks do
    * commit) é efeito da parada, e o ticket falha como "serviço reiniciado".

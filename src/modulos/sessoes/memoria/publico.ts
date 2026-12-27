@@ -16,6 +16,9 @@ export {
 export { apagarFeedbackPendente, editarFeedbackPendente, registrarFeedbackDaPersona } from "./aplicacao/feedback.ts";
 export { consolidarFatosDaMemoria } from "./aplicacao/consolidacao_da_memoria.ts";
 export { lembrarFatos, refletirFato } from "./aplicacao/fatos_da_persona.ts";
+export { calcularVetoresPendentes } from "./aplicacao/vetores_pendentes.ts";
+export { modeloDeSemelhancaLocal } from "./infra/modelo_de_semelhanca.ts";
+export { MODELO_INDISPONIVEL, type ModeloDeSemelhanca } from "./nucleo/semelhanca.ts";
 export {
   arquivarFatoPeloUsuario,
   desfazerAprendizadoDaPersona,

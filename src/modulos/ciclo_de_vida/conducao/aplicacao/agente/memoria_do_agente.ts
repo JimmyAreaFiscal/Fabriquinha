@@ -60,27 +60,30 @@ function exigirExecucaoDaReflexao(modulos: ModulosDoCiclo, agente: EscopoDaMemor
 }
 
 /**
- * Os fatos ativos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança da demanda (na
- * conversa, `conversa:<sessão>`) e da execução; a execução sem persona e a situação vazia são ErroDeRegra.
+ * Os fatos ativos da persona da execução do agente semelhantes a `situacao`, gravados como lembrança da demanda (na
+ * conversa, `conversa:<sessão>`) e da execução; a execução sem persona, a situação vazia e a busca indisponível são
+ * ErroDeRegra.
  */
-export function lembrarFatosDaPersona(
+export async function lembrarFatosDaPersona(
   modulos: ModulosDoCiclo,
   agente: EscopoDaMemoria,
   situacao: string,
   relogio: Relogio,
-): FatoLembrado[] {
+): Promise<FatoLembrado[]> {
   if (situacao.trim() === "") {
     throw new ErroDeRegra("falta a situação a lembrar", "passe --situacao <a situação em que você está>");
   }
   const persona_id = personaDaExecucao(modulos, agente);
-  reconferirExecucao(modulos.banco, agente);
-  return lembrarFatos(modulos.banco, {
+  const pedido = {
     persona_id,
     situacao,
     demanda_id: origemDoFato(agente).demanda_id,
     execucao_id: agente.ator.trabalho_id,
     da_reflexao: !ehEscopoDaConversa(agente) && ehTicketDoEncerramento(modulos, agente),
     em: relogio.agora(),
+  };
+  return lembrarFatos(modulos.banco, modulos.modelo, pedido, () => {
+    reconferirExecucao(modulos.banco, agente);
   });
 }
 
@@ -96,21 +99,23 @@ interface PedidoDeReflexao {
  * execução e o instante, e devolve o número dele; fora da reflexão, na execução sem persona ou com campo vazio é ErroDeRegra,
  * sem gravar.
  */
-export function refletirFatoDaPersona(
+export async function refletirFatoDaPersona(
   modulos: ModulosDoCiclo,
   agente: EscopoDaMemoria,
   pedido: PedidoDeReflexao,
   relogio: Relogio,
-): number {
+): Promise<number> {
   exigirExecucaoDaReflexao(modulos, agente, "refletir");
   const persona_id = personaDaExecucao(modulos, agente);
-  reconferirExecucao(modulos.banco, agente);
-  return refletirFato(modulos.banco, {
+  const novo = {
     ...pedido,
     persona_id,
     ...origemDoFato(agente),
     execucao_id: agente.ator.trabalho_id,
     em: relogio.agora(),
+  };
+  return refletirFato(modulos.banco, modulos.modelo, novo, () => {
+    reconferirExecucao(modulos.banco, agente);
   });
 }
 

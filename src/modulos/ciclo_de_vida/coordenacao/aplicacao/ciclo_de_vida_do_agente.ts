@@ -56,7 +56,7 @@ export interface CicloDeVidaDoAgente {
     pedido: Parameters<typeof decidirRevisao>[2],
     lerJson: LeitorDoJsonDaOpcao,
   ): ReturnType<typeof decidirRevisao>;
-  /** Os fatos da persona da execução do agente mais parecidos com `situacao`, gravados como lembrança. */
+  /** Os fatos da persona da execução do agente semelhantes a `situacao`, gravados como lembrança. */
   lembrarFatos(situacao: string): ReturnType<typeof lembrarFatosDaPersona>;
   /** Grava o fato da persona; só vale na execução da reflexão do encerramento e na conversa com a persona. */
   refletirFato(pedido: Parameters<typeof refletirFatoDaPersona>[2]): ReturnType<typeof refletirFatoDaPersona>;

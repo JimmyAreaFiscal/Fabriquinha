@@ -13,6 +13,7 @@ import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazen
 import {
   MIGRACOES_DE_SESSOES,
   VERSAO_DA_ATRIBUICAO_POR_PERSONA,
+  VERSAO_DA_BUSCA_POR_SEMELHANCA,
   VERSAO_DA_CONVERSA_COM_PERSONA,
   VERSAO_DA_EQUIPE_PADRAO,
   VERSAO_DA_IMAGEM_DA_CONVERSA,
@@ -96,6 +97,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_CONVERSA_COM_PERSONA,
       VERSAO_DAS_INSTRUCOES_REVISADAS,
       VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
+      VERSAO_DA_BUSCA_POR_SEMELHANCA,
     ],
   );
   banco.close();
@@ -507,6 +509,28 @@ test("a migração dos fatos cria o índice que acha sem acento, a lembrança do
     banco.exec(
       "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (99, 'I-1', 'E-1', 'agora')",
     );
+  }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("CA-8: a migração da busca por semelhança tira o índice de palavras e guarda um vetor por fato, sem perder os fatos", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_BUSCA_POR_SEMELHANCA - 1);
+  const inserirFatoAntigo = `INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+    VALUES (1, 'f', 'r', 'c', 'j', 'I-1', '2026-10-01T12:00:00.000Z')`;
+  banco.exec(inserirFatoAntigo);
+
+  migrarBancoDaFabriquinha(banco);
+
+  banco.exec(inserirFatoAntigo);
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM fato_memoria_persona").get()?.n, 2);
+  assert.equal(
+    banco.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name LIKE 'fato_memoria_persona_%'").get()?.n,
+    0,
+  );
+  banco.exec("INSERT INTO vetor_memoria_persona (fato_id, modelo, vetor) VALUES (1, 'm', x'00000000')");
+  assert.throws(() => {
+    banco.exec("INSERT INTO vetor_memoria_persona (fato_id, modelo, vetor) VALUES (99, 'm', x'00000000')");
   }, /FOREIGN KEY constraint failed/);
   banco.close();
 });

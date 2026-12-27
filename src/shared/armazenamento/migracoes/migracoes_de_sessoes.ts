@@ -460,6 +460,19 @@ UPDATE lembranca_memoria_persona SET da_reflexao = 1 WHERE execucao_id IN (
 );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_BUSCA_POR_SEMELHANCA = 97;
+
+const MIGRACAO_DA_BUSCA_POR_SEMELHANCA = `
+DROP TRIGGER fato_memoria_persona_indexa;
+DROP TABLE fato_memoria_persona_busca;
+CREATE TABLE vetor_memoria_persona (
+    fato_id INTEGER PRIMARY KEY REFERENCES fato_memoria_persona(id),
+    modelo  TEXT NOT NULL CHECK (length(modelo) > 0),
+    vetor   BLOB NOT NULL
+  );
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -480,5 +493,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_CONVERSA_COM_PERSONA, migracao: MIGRACAO_DA_CONVERSA_COM_PERSONA },
     { versao: VERSAO_DAS_INSTRUCOES_REVISADAS, migracao: publicarInstrucoesRevisadas },
     { versao: VERSAO_DA_LEMBRANCA_DA_REFLEXAO, migracao: MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO },
+    { versao: VERSAO_DA_BUSCA_POR_SEMELHANCA, migracao: MIGRACAO_DA_BUSCA_POR_SEMELHANCA },
   ],
 };

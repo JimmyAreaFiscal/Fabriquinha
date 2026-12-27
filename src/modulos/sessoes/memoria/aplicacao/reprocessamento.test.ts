@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
+import { modeloFalso } from "../../../../../apoio-testes/falsos/modelo_falso.ts";
 import { lembrarFatos, refletirFato } from "./fatos_da_persona.ts";
 import { aprenderNaMemoria, lerHistoricoDoArquivoDaMemoria } from "./memoria_da_persona.ts";
 import { reprocessarMemoriasDaDemanda } from "./reprocessamento.ts";
@@ -40,7 +41,7 @@ const pendentesDa = (banco: DatabaseSync, personaId: number) =>
   listarEntradasDaPersona(banco, personaId).filter((entrada) => entrada.reprocessamento_id === undefined);
 
 const refletirNaExecucao = (banco: DatabaseSync, persona_id: number, fato: string) =>
-  refletirFato(banco, {
+  refletirFato(banco, modeloFalso(), {
     persona_id,
     fato,
     resultado: "r",
@@ -125,9 +126,9 @@ test("CA-13: a falha depois de um fato refletido registra a falha, mantém as pe
   const banco = bancoEmMemoria();
   registrarPendente(banco, DESENVOLVIMENTO, "I-7", "a");
 
-  await reprocessar(banco, "I-7", [DESENVOLVIMENTO], () => {
-    refletirNaExecucao(banco, DESENVOLVIMENTO, "teste de integração com mock passou e o deploy quebrou");
-    return Promise.resolve({ execucao_id: "E-9", falha: "o agente passou do tempo" });
+  await reprocessar(banco, "I-7", [DESENVOLVIMENTO], async () => {
+    await refletirNaExecucao(banco, DESENVOLVIMENTO, "teste de integração com mock passou e o deploy quebrou");
+    return { execucao_id: "E-9", falha: "o agente passou do tempo" };
   });
 
   assert.deepEqual(listarReprocessamentosDaPersona(banco, DESENVOLVIMENTO), [
@@ -142,7 +143,7 @@ test("CA-13: a falha depois de um fato refletido registra a falha, mantém as pe
     },
   ]);
   assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
-  const lembrados = lembrarFatos(banco, {
+  const lembrados = await lembrarFatos(banco, modeloFalso(), {
     persona_id: DESENVOLVIMENTO,
     situacao: "mock em teste de integração",
     demanda_id: "I-8",

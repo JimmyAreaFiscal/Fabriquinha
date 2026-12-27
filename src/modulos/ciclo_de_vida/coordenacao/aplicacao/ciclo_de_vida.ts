@@ -9,6 +9,8 @@ import type { GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
   consolidarFatosDaMemoria,
+  MODELO_INDISPONIVEL,
+  type ModeloDeSemelhanca,
   montarSessoesDeAgente,
   registrarEntradaDaMemoria,
   type RespostaAoDialogo,
@@ -106,6 +108,7 @@ export interface MontagemDoCicloDeVida {
   sessoes?: SessoesDeAgente;
   repositorio: RepositorioDoProjeto;
   relogio?: Relogio;
+  modelo?: ModeloDeSemelhanca;
 }
 
 /** A subida do serviço: as Sessões montadas depois da recuperação dos tickets e o agendador, que o `parar` desliga. */
@@ -263,6 +266,7 @@ function cicloDeVidaMontado(
       return existe(montagem.ambientes, "o Ciclo de Vida não tem a gestão de Ambientes", "monte-o com a da composição");
     },
     repositorio: montagem.repositorio,
+    modelo: montagem.modelo ?? MODELO_INDISPONIVEL,
     get sessoes() {
       return sessoesMontadas ?? (sessoesDoBanco ??= montarSessoesDeAgente({ banco }));
     },
