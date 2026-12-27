@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { garantirKitDaVaga } from "./kit_da_vaga.ts";
+import { garantirKitDaImagemBase, garantirKitDaVaga } from "./kit_da_vaga.ts";
 
 const pastaDosKits = mkdtempSync(join(tmpdir(), "fabriquinha-kit-da-vaga-"));
 after(() => {
@@ -22,6 +22,20 @@ test("o Kit da vaga a mantém viva sem sessão e libera só a porta da API e os 
     '          - "api.anthropic.com:443"',
     '          - "pypi.org:443"',
   ]);
+});
+
+test("o Kit da imagem base é um workload local com a shell do sbx fixada por digest e sem o aviso de versão do npm", async () => {
+  const kit = await garantirKitDaImagemBase(pastaDosKits);
+  const descritor = readFileSync(join(kit, "kit.yaml"), "utf8").split("\n");
+  assert.equal(descritor[0], "# syntax=docker/sandbox-kit:3");
+  assert.ok(descritor.includes('schemaVersion: "3"') && descritor.includes("kind: workload"));
+  assert.ok(descritor.includes("dockerfile: imagem.dockerfile"));
+  assert.deepEqual(readFileSync(join(kit, "imagem.dockerfile"), "utf8").split("\n"), [
+    "FROM docker.io/sbx/shell@sha256:8c717c549fb6290283d8544d972d7ebe0b846293a44a9beb33028703a9bc8f0e",
+    "ENV NPM_CONFIG_UPDATE_NOTIFIER=false",
+    "",
+  ]);
+  assert.equal(await garantirKitDaImagemBase(pastaDosKits), kit);
 });
 
 test("a mesma política devolve o mesmo Kit, e a que muda devolve outro", async () => {

@@ -18,6 +18,7 @@ import { plataformaDoSistema } from "../../../../shared/infra/plataforma/platafo
 import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 import { PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { GeradorDeAmbientes } from "./gerador_de_ambientes.ts";
+import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-gerador-"));
 const caminhoOriginal = process.env.PATH;
@@ -77,12 +78,14 @@ test("garantirImagem devolve a pasta do Kit de dependências dentro da pasta dos
   assert.ok(existsSync(join(kit, "kit.yaml")));
 });
 
-test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os dois Kits, e o ambiente volta com o nome e o slot", async () => {
+test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits, sem o agente shell do registro, e o ambiente volta com o nome e o slot", async () => {
   const antes = sbx.registro().length;
   const criado = await gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 7);
   assert.deepEqual(criado, { id: criado.id, container_id: "fab-3f9a-slot-7", slot: 7 });
   const [criacao] = sbx.registro().slice(antes);
+  const kitDaImagemBase = criacao?.[8] ?? "";
   const kitDaVaga = criacao?.at(-1) ?? "";
+  assert.match(readFileSync(join(kitDaImagemBase, "kit.yaml"), "utf8"), /^kind: workload$/m);
   assert.deepEqual(criacao, [
     "--no-input",
     "create",
@@ -92,7 +95,7 @@ test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os dois Kits,
     "2",
     "--memory",
     "512m",
-    "shell",
+    kitDaImagemBase,
     "--kit",
     kitDeDependencias,
     "--kit",
@@ -110,6 +113,31 @@ test("criar com o nome do slot já tomado no sbx falha por nome repetido e orien
     /sbx create falhou: .*already exists.*sbx login/s,
   );
 });
+
+const RELATOS_DE_REGISTRO_INACESSIVEL = {
+  "a cota de imagens estourada":
+    "error: resolve kits: ERROR: failed to solve: failed to copy: httpReadSeeker: unexpected status 429 Too Many Requests: toomanyrequests: You have reached your unauthenticated pull rate limit.",
+  "o manifesto que não se lê": "error: resolve kits: fetch manifest: connection reset by peer",
+  "o registro fora da rede":
+    'error: resolve kits: ERROR: failed to solve: failed to resolve source metadata for docker.io/docker/sandbox-kit:3: failed to do request: Head "https://registry-1.docker.io": connect: connection refused',
+};
+
+for (const [caso, relato] of Object.entries(RELATOS_DE_REGISTRO_INACESSIVEL))
+  test(`criar com ${caso} é falha externa que manda esperar, sem pedir login, e a causa sobrevive ao corte do motivo`, async (t) => {
+    const logDoBuild = "#1 [internal] load build definition\n".repeat(100);
+    sbx.falharComando("create", `${logDoBuild}${relato}`);
+    t.after(() => {
+      rmSync(join(base, "sbx", "falhas", "create"));
+    });
+    await assert.rejects(criarNoProximoSlot(), (erro) => {
+      assert.ok(erro instanceof ErroExterno);
+      assert.ok(erro.message.length < 2000, String(erro.message.length));
+      assert.ok(erro.message.includes(relato), erro.message);
+      assert.match(erro.message, /espere a cota ou a rede voltar, sem refazer o login/);
+      assert.doesNotMatch(erro.message, /sbx login/);
+      return true;
+    });
+  });
 
 test("criar monta exatamente a pasta das worktrees, o .git, as pastas próprias de sessão e de execução, o pacote e o harness (ro)", async () => {
   const raiz = join(base, "fabriquinha-raiz");

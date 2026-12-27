@@ -1,10 +1,39 @@
 /**
- * O Kit da vaga: a microVM não para sozinha sem sessão (`long-running@1`) e nasce com a saída de rede bloqueada, menos a
- * API do agente e os destinos da Configuração do Ambiente (`network-policy@1`).
+ * Os Kits locais da vaga. O da imagem base é o `workload` com a shell do `sbx` fixada por digest, no lugar do agente
+ * `shell`, que consulta o registro de imagens a cada `create`. O da vaga é o mixin que a mantém viva sem sessão
+ * (`long-running@1`) e com a saída de rede bloqueada, menos a API do agente e os destinos da Configuração do Ambiente
+ * (`network-policy@1`).
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gravarKitNaPastaDoHash } from "./kit_de_dependencias.ts";
+
+const RECEITA_DA_IMAGEM_BASE = "imagem.dockerfile";
+
+const DESCRITOR_DO_KIT_DA_IMAGEM_BASE = [
+  "# syntax=docker/sandbox-kit:3",
+  'schemaVersion: "3"',
+  "kind: workload",
+  'version: "0.0.1"',
+  "displayName: Imagem da vaga",
+  "description: A imagem shell do sbx fixada por digest.",
+  `dockerfile: ${RECEITA_DA_IMAGEM_BASE}`,
+  "",
+].join("\n");
+
+/** O aviso de versão nova do npm consulta o registro de pacotes, que a vaga não acessa. */
+const RECEITA_DO_KIT_DA_IMAGEM_BASE = [
+  "FROM docker.io/sbx/shell@sha256:8c717c549fb6290283d8544d972d7ebe0b846293a44a9beb33028703a9bc8f0e",
+  "ENV NPM_CONFIG_UPDATE_NOTIFIER=false",
+  "",
+].join("\n");
+
+export function garantirKitDaImagemBase(pastaDosKits: string): Promise<string> {
+  return gravarKitNaPastaDoHash(pastaDosKits, (pasta) => {
+    writeFileSync(join(pasta, "kit.yaml"), DESCRITOR_DO_KIT_DA_IMAGEM_BASE);
+    writeFileSync(join(pasta, RECEITA_DA_IMAGEM_BASE), RECEITA_DO_KIT_DA_IMAGEM_BASE);
+  });
+}
 
 /** O `localhost:<porta>` liberado é o `host.docker.internal:<porta>` que a microVM usa para chegar à API do host. */
 function descritorDoKitDaVaga(portaDaApi: number, destinosDeRede: readonly string[]): string {

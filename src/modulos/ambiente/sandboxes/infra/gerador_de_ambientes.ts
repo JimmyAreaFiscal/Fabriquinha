@@ -10,19 +10,23 @@ import { pipeline } from "node:stream/promises";
 import { join, posix } from "node:path";
 import { z } from "zod";
 import type { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
-import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import {
   type InstalacaoDoHarness,
   PASTA_DAS_ENTRADAS_DE_WORKTREE_DA_FABRIQUINHA,
 } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { executar } from "../../../../shared/infra/processo.ts";
 import { LIMITE_COMANDO_MS } from "../../../../shared/nucleo/primitivos.ts";
-import { garantirKitDaVaga } from "./kit_da_vaga.ts";
+import { garantirKitDaImagemBase, garantirKitDaVaga } from "./kit_da_vaga.ts";
 import { garantirKitDeDependencias, type ProjetoComDependencias } from "./kit_de_dependencias.ts";
 import { pastasDoAmbiente } from "./pastas_do_ambiente.ts";
 
 /** Cada comando do sbx, menos o create, que constrói o Kit, baixa imagem e leva o limite dos comandos configurados. */
 const LIMITE_DO_SBX_MS = 2 * 60_000;
+/** O que o `sbx create` relata quando não alcança o registro de imagens: cota estourada ou rede. */
+const RELATO_DE_REGISTRO_INACESSIVEL = /toomanyrequests|fetch manifest|failed to resolve source metadata/i;
+/** O fim do relato do sbx, onde está a causa: o `motivo` da falha corta em 2.000 caracteres e perderia a orientação. */
+const CARACTERES_DO_RELATO_DO_SBX = 1500;
 /** A medição do uso, que a tela de Configuração espera: a vaga travada só deixa o medido de fora, sem segurar a tela. */
 const LIMITE_DA_MEDICAO_MS = 10_000;
 /** Os núcleos, duas amostras da CPU com 1 s entre elas e a memória, lidos do `/proc` de dentro da vaga. */
@@ -128,11 +132,14 @@ function usoLidoDoProc(saida: string): Recursos {
 async function rodarSbx(args: string[], limiteMs: number, entrada?: string): Promise<string> {
   const resultado = await executar("sbx", args, { limiteMs, entrada });
   if (resultado.codigo === 0) return resultado.saida.trim();
-  const motivo = resultado.limiteEstourado ? `passou do limite de ${String(limiteMs)} ms` : resultado.erro.trim();
-  throw new ErroDeRegra(
-    `sbx ${String(args.find((argumento) => !argumento.startsWith("-")))} falhou: ${motivo}`,
-    "confira se o sbx está instalado e se o login foi feito (sbx login)",
-  );
+  const relato = resultado.limiteEstourado ? `passou do limite de ${String(limiteMs)} ms` : resultado.erro.trim();
+  const falha = `sbx ${String(args.find((argumento) => !argumento.startsWith("-")))} falhou: ${relato.slice(-CARACTERES_DO_RELATO_DO_SBX)}`;
+  if (RELATO_DE_REGISTRO_INACESSIVEL.test(relato))
+    throw new ErroExterno(
+      falha,
+      "o registro de imagens recusou ou não respondeu: espere a cota ou a rede voltar, sem refazer o login",
+    );
+  throw new ErroDeRegra(falha, "confira se o sbx está instalado e se o login foi feito (sbx login)");
 }
 
 async function listarSandboxesDoSbx(limiteMs: number): Promise<z.infer<typeof SandboxesDoSbx>> {
@@ -315,6 +322,7 @@ export class GeradorDeAmbientes {
     if (copias) exigirLoginDoPi(copias);
     const id = randomUUID();
     const nomeDaVaga = `${this.#prefixoDoNomeDoSlot}${String(slot)}`;
+    const kitDaImagemBase = await garantirKitDaImagemBase(this.#pastaDosKits);
     const kitDaVaga = await garantirKitDaVaga(this.#pastaDosKits, portaDaApi, destinos_de_rede);
     await rodarSbx(
       [
@@ -326,7 +334,7 @@ export class GeradorDeAmbientes {
         String(cpus),
         "--memory",
         `${String(memoria_maxima_mb)}m`,
-        "shell",
+        kitDaImagemBase,
         ...(montagens ? argumentosDasMontagens(montagens, id) : []),
         "--kit",
         imagem,

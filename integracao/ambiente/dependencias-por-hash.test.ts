@@ -31,8 +31,8 @@ const PREPARACAO_DO_ESPACO = "touch preparou";
 const LIMITE_DA_PREPARACAO_PRONTA_MS = 15_000;
 const REGISTROS_DE_PACOTES = /pypi\.org|pythonhosted\.org|npmjs\.org/;
 
-const packageJsonEsm = (dependencias: Record<string, string>) =>
-  JSON.stringify({ name: "esm-minimo", version: "1.0.0", type: "module", dependencies: dependencias });
+const packageJsonEsm = (dependencias: Record<string, string>, scripts: Record<string, string> = {}) =>
+  JSON.stringify({ name: "esm-minimo", version: "1.0.0", type: "module", scripts, dependencies: dependencias });
 
 /** O projeto ESM com uma dependência pequena, a vaga dele pela gestão e as rodadas (pastas) que importam dependências. */
 async function cenarioEsm(
@@ -209,7 +209,7 @@ test(
     const { raiz, alocar } = await gestaoComSbx(t);
     const raizGit = repositorioComDependencias(raiz, {
       "requirements.txt": "six==1.16.0\n",
-      "package.json": packageJsonEsm({ "left-pad": "1.3.0" }),
+      "package.json": packageJsonEsm({ "left-pad": "1.3.0" }, { test: `node -p "require.resolve('left-pad')"` }),
     });
     const vaga = await alocar("espaco-1", {
       raiz_git: raizGit,
@@ -219,9 +219,9 @@ test(
     const python = await importarPeloPython(vaga, "six");
     assert.equal(python.codigo, 0, python.saida);
     assert.match(python.saida, /^\/dependencias\/\.venv\/bin\/python3\n\/dependencias\//);
-    const node = await rodarNaVaga(vaga, `node -p 'require.resolve("left-pad")'`);
-    assert.equal(node.codigo, 0, node.saida);
-    assert.match(node.saida, /^\/dependencias\/node_modules\/left-pad/m);
+    const testes = await rodarNaVaga(vaga, "cd /dependencias && npm test");
+    assert.equal(testes.codigo, 0, testes.saida);
+    assert.match(testes.saida, /^\/dependencias\/node_modules\/left-pad/m);
     assert.doesNotMatch(sbxDaMaquina("policy", "log", vaga.container_id, "--json"), REGISTROS_DE_PACOTES);
   },
 );
