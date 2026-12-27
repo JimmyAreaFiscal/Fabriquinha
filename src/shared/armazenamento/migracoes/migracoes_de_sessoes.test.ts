@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
+import { listarFatosDaPersona } from "../../../modulos/sessoes/memoria/armazenamento/fatos.ts";
 import { lerUsoDasExecucoes } from "../../../modulos/sessoes/metricas_de_execucao/armazenamento/uso_das_execucoes.ts";
 import { gravarCatalogoDePrecos } from "../../../modulos/sessoes/modelos/armazenamento/catalogo_de_precos.ts";
 import {
@@ -15,6 +16,7 @@ import {
   VERSAO_DA_CONVERSA_COM_PERSONA,
   VERSAO_DA_EQUIPE_PADRAO,
   VERSAO_DA_IMAGEM_DA_CONVERSA,
+  VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
   VERSAO_DA_MEMORIA_DA_PERSONA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_INSTRUCOES_REVISADAS,
@@ -93,6 +95,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_EQUIPE_PADRAO,
       VERSAO_DA_CONVERSA_COM_PERSONA,
       VERSAO_DAS_INSTRUCOES_REVISADAS,
+      VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
     ],
   );
   banco.close();
@@ -522,6 +525,47 @@ test("a migração do aprendizado preserva as versões antigas com os três camp
   );
   assert.throws(() => {
     banco.exec("UPDATE versao_memoria_persona SET aprendizado = ''");
+  }, /CHECK constraint failed/);
+  banco.close();
+});
+
+test("CA-11: a migração marca as lembranças da reflexão do encerramento, que saem da contagem do fato", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_LEMBRANCA_DA_REFLEXAO - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'implementar', 'aberto', '${T}'), ('I-1', 2, 'encerrar_demanda', 'aberto', '${T}');
+    INSERT INTO trabalho_agentico VALUES ('trabalho', 'I-1', 1, 'autonomo', 'c1'),
+      ('reflexao', 'I-1', 2, 'autonomo', 'c2'), ('conversa', NULL, NULL, 'interativo', 'c3');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
+      ('E-trabalho', 'trabalho', '${T}', '${T}', 0), ('E-reflexao', 'reflexao', '${T}', '${T}', 0),
+      ('E-conversa', 'conversa', '${T}', '${T}', 0);
+    INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+      VALUES (1, 'f', 'r', 'c', 'j', 'I-1', '${T}'), (1, 'g', 'r', 'c', 'j', 'I-1', '${T}');`);
+  const lembrar = banco.prepare(
+    "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (?, 'I-1', ?, ?)",
+  );
+  for (const execucao of [...Array<string>(2).fill("E-trabalho"), ...Array<string>(5).fill("E-reflexao")]) {
+    lembrar.run(1, execucao, T);
+  }
+  lembrar.run(2, "E-conversa", T);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    Object.fromEntries(listarFatosDaPersona(banco, 1).map(({ fato, lembrancas }) => [fato, lembrancas])),
+    { f: 2, g: 1 },
+  );
+  assert.throws(() => {
+    banco.exec("UPDATE lembranca_memoria_persona SET da_reflexao = 2");
   }, /CHECK constraint failed/);
   banco.close();
 });

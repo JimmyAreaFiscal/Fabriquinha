@@ -107,7 +107,13 @@ test("o banco recusa o arquivamento sem quem arquivou", () => {
 test("lista fatos arquivados com origem e contagem de lembranças", () => {
   const banco = bancoEmMemoria();
   const fatoId = inserirFato(banco, fatoDaPersona(1, "a migração quebrou"));
-  inserirLembrancaDoFato(banco, { fato_id: fatoId, demanda_id: "I-2", execucao_id: "E-2", em: T });
+  inserirLembrancaDoFato(banco, {
+    fato_id: fatoId,
+    demanda_id: "I-2",
+    execucao_id: "E-2",
+    da_reflexao: false,
+    em: T,
+  });
   const fato = listarFatosDaPersona(banco, 1)[0];
   assert.ok(fato);
   assert.deepEqual(
@@ -137,13 +143,19 @@ test("lista fatos arquivados com origem e contagem de lembranças", () => {
 test("a lembrança grava o fato, a demanda, a execução e o instante", () => {
   const banco = bancoEmMemoria();
   const id = inserirFato(banco, fatoDaPersona(1, "a migração quebrou"));
-  inserirLembrancaDoFato(banco, { fato_id: id, demanda_id: "I-50", execucao_id: "E-10", em: T });
+  inserirLembrancaDoFato(banco, {
+    fato_id: id,
+    demanda_id: "I-50",
+    execucao_id: "E-10",
+    da_reflexao: true,
+    em: T,
+  });
   assert.deepEqual(
     banco
-      .prepare("SELECT fato_id, demanda_id, execucao_id, em FROM lembranca_memoria_persona")
+      .prepare("SELECT fato_id, demanda_id, execucao_id, da_reflexao, em FROM lembranca_memoria_persona")
       .all()
       .map((l) => ({ ...l })),
-    [{ fato_id: id, demanda_id: "I-50", execucao_id: "E-10", em: T }],
+    [{ fato_id: id, demanda_id: "I-50", execucao_id: "E-10", da_reflexao: 1, em: T }],
   );
   banco.close();
 });
@@ -160,6 +172,7 @@ test("a consolidação arquiva só o fato ativo atrás das demandas pedidas, com
     fato_id: lembrado,
     demanda_id: "I-50",
     execucao_id: "E-10",
+    da_reflexao: false,
     em: "2026-10-01T15:00:00.000Z",
   });
   for (const demanda of ["I-10", "I-11"]) {

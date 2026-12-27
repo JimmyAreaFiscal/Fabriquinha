@@ -30,6 +30,7 @@ const pedido = (situacao: string, personaId = 1) => ({
   situacao,
   demanda_id: "I-50",
   execucao_id: "E-10",
+  da_reflexao: false,
   em: T,
 });
 const lembrancas = (banco: DatabaseSync) =>

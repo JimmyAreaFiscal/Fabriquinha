@@ -147,6 +147,7 @@ test("CA-13: a falha depois de um fato refletido registra a falha, mantém as pe
     situacao: "mock em teste de integração",
     demanda_id: "I-8",
     execucao_id: "E-10",
+    da_reflexao: false,
     em: DEPOIS,
   });
   assert.deepEqual(

@@ -18,7 +18,11 @@ import {
 } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { ErroDeEscopo, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
-import { inserirFato } from "../../../../sessoes/memoria/armazenamento/fatos.ts";
+import {
+  inserirFato,
+  inserirLembrancaDoFato,
+  listarFatosDaPersona,
+} from "../../../../sessoes/memoria/armazenamento/fatos.ts";
 import { escopoDoProcessoAberto } from "./escopo.ts";
 import { listarMemoriaDaPersona } from "../../../../sessoes/publico.ts";
 import { aprenderNaMemoriaDaPersona, lembrarFatosDaPersona, refletirFatoDaPersona } from "./memoria_do_agente.ts";
@@ -63,6 +67,34 @@ test("devolve o fato da persona da execução e grava a lembrança com a demanda
   const fatos = lembrarFatosDaPersona(modulos, agente, "migração", relogioFixo(INSTANTE_DO_CENARIO));
   assert.deepEqual(fatos, [{ id, fato: "migração quebrou", resultado: "banco travou", conclusao: "teste a migração" }]);
   assert.deepEqual(lembrancas(banco), [{ fato_id: id, demanda_id: "I-206", execucao_id: "e-I-206-T9" }]);
+});
+
+function contagemDepoisDeLembrarUmFatoComTresLembrancas({ banco, agente, modulos }: ReturnType<typeof cenario>) {
+  const id = inserirFato(banco, {
+    ...fatoDaReflexao,
+    persona_id: DESENVOLVIMENTO,
+    demanda_id: "I-1",
+    em: INSTANTE_DO_CENARIO,
+  });
+  for (const demanda_id of ["I-2", "I-3", "I-4"]) {
+    inserirLembrancaDoFato(banco, {
+      fato_id: id,
+      demanda_id,
+      execucao_id: "E-1",
+      da_reflexao: false,
+      em: INSTANTE_DO_CENARIO,
+    });
+  }
+  assert.equal(lembrarFatosDaPersona(modulos, agente, "deploy", relogioFixo(INSTANTE_DO_CENARIO)).length, 1);
+  return listarFatosDaPersona(banco, DESENVOLVIMENTO)[0]?.lembrancas;
+}
+
+test("CA-9: a lembrança num ticket de implementação soma na contagem do fato", () => {
+  assert.equal(contagemDepoisDeLembrarUmFatoComTresLembrancas(cenario(DESENVOLVIMENTO)), 4);
+});
+
+test("CA-10: a lembrança na reflexão do encerramento não soma na contagem do fato", () => {
+  assert.equal(contagemDepoisDeLembrarUmFatoComTresLembrancas(cenario(DESENVOLVIMENTO, "encerrar_demanda")), 3);
 });
 
 test("CA-7: a execução sem persona é recusada dizendo que a memória é da persona", () => {
@@ -205,6 +237,7 @@ test("CA-5: lembrar na conversa traz o fato da persona sobre a situação e grav
   assert.deepEqual(lembrancas(banco), [
     { fato_id: id, demanda_id: `conversa:${agente.sessao}`, execucao_id: agente.ator.trabalho_id },
   ]);
+  assert.equal(listarFatosDaPersona(banco, DESENVOLVIMENTO)[0]?.lembrancas, 1);
 });
 
 test("CA-6: aprender na conversa com 101 linhas é recusado mandando converter itens em fatos, sem mudar a memória", () => {

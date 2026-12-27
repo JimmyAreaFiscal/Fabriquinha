@@ -74,7 +74,8 @@ export function listarFatosDaPersona(banco: DatabaseSync, personaId: number): Fa
     `SELECT fato.id, fato.fato, fato.resultado, fato.conclusao, fato.justificativa, fato.demanda_id,
             fato.ticket_id, fato.execucao_id, fato.em, fato.arquivado_por, COUNT(lembranca.id) AS lembrancas
      FROM fato_memoria_persona AS fato
-     LEFT JOIN lembranca_memoria_persona AS lembranca ON lembranca.fato_id = fato.id
+     LEFT JOIN lembranca_memoria_persona AS lembranca
+       ON lembranca.fato_id = fato.id AND lembranca.da_reflexao = 0
      WHERE fato.persona_id = ?
      GROUP BY fato.id
      ORDER BY fato.em DESC, fato.id DESC`,
@@ -108,14 +109,14 @@ export const arquivarFato = (banco: DatabaseSync, personaId: number, fatoId: num
 export function inserirLembrancaDoFato(banco: DatabaseSync, lembranca: LembrancaDoFato): void {
   instrucaoPreparada(
     banco,
-    "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, em) VALUES (?, ?, ?, ?)",
-  ).run(lembranca.fato_id, lembranca.demanda_id, lembranca.execucao_id, lembranca.em);
+    "INSERT INTO lembranca_memoria_persona (fato_id, demanda_id, execucao_id, da_reflexao, em) VALUES (?, ?, ?, ?, ?)",
+  ).run(lembranca.fato_id, lembranca.demanda_id, lembranca.execucao_id, Number(lembranca.da_reflexao), lembranca.em);
 }
 
 /**
  * Arquiva em `arquivado_em` os fatos ativos que, desde a última lembrança (ou a criação, se nunca lembrados), ficaram
  * atrás de `demandasSemLembrar` demandas distintas com reprocessamento da memória da persona, sem contar a demanda
- * que criou o fato nem as demandas em que ele foi lembrado; origem `consolidacao`.
+ * que criou o fato nem as demandas em que ele foi lembrado; origem `consolidacao`. A lembrança da reflexão não conta.
  * Repetir não muda nada: o fato arquivado deixa de ser ativo.
  */
 export const arquivarFatosEsquecidosPelaConsolidacao = (
@@ -134,11 +135,11 @@ export const arquivarFatosEsquecidosPelaConsolidacao = (
          AND reprocessamento.demanda_id <> fato_memoria_persona.demanda_id
          AND reprocessamento.demanda_id NOT IN (
            SELECT lembranca.demanda_id FROM lembranca_memoria_persona AS lembranca
-           WHERE lembranca.fato_id = fato_memoria_persona.id
+           WHERE lembranca.fato_id = fato_memoria_persona.id AND lembranca.da_reflexao = 0
          )
          AND reprocessamento.em > COALESCE(
            (SELECT MAX(lembranca.em) FROM lembranca_memoria_persona AS lembranca
-            WHERE lembranca.fato_id = fato_memoria_persona.id),
+            WHERE lembranca.fato_id = fato_memoria_persona.id AND lembranca.da_reflexao = 0),
            fato_memoria_persona.em
          )
      )`,

@@ -36,6 +36,7 @@ export interface LembrancaDoFato {
   fato_id: number;
   demanda_id: string;
   execucao_id: string;
+  da_reflexao: boolean;
   em: string;
 }
 

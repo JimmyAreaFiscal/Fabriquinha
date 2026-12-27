@@ -44,11 +44,14 @@ function personaDaExecucao(modulos: ModulosDoCiclo, agente: EscopoDaMemoria): nu
   return persona_id;
 }
 
+function ehTicketDoEncerramento(modulos: ModulosDoCiclo, agente: EscopoDoAgente): boolean {
+  const { etapa } = exigirTicket(carregarDemanda(modulos.banco, agente.demanda_id), agente.ticket_id);
+  return etapa === DEFINICAO_DO_ENCERRAR_DEMANDA.nome;
+}
+
 /** A execução da reflexão é a que roda no ticket do encerramento da demanda, ou a conversa com a persona; nas outras, `comando` é ErroDeRegra. */
 function exigirExecucaoDaReflexao(modulos: ModulosDoCiclo, agente: EscopoDaMemoria, comando: string): void {
-  if (ehEscopoDaConversa(agente)) return;
-  const { etapa } = exigirTicket(carregarDemanda(modulos.banco, agente.demanda_id), agente.ticket_id);
-  if (etapa !== DEFINICAO_DO_ENCERRAR_DEMANDA.nome) {
+  if (!ehEscopoDaConversa(agente) && !ehTicketDoEncerramento(modulos, agente)) {
     throw new ErroDeRegra(
       `${comando} só vale na reflexão do encerramento da demanda`,
       "use na execução de reflexão que a Fabriquinha lança no encerramento",
@@ -76,6 +79,7 @@ export function lembrarFatosDaPersona(
     situacao,
     demanda_id: origemDoFato(agente).demanda_id,
     execucao_id: agente.ator.trabalho_id,
+    da_reflexao: !ehEscopoDaConversa(agente) && ehTicketDoEncerramento(modulos, agente),
     em: relogio.agora(),
   });
 }

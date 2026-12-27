@@ -443,6 +443,23 @@ function publicarInstrucoesRevisadas(banco: DatabaseSync): void {
   }
 }
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_LEMBRANCA_DA_REFLEXAO = 96;
+
+/**
+ * A migração 96, de Sessões: cada lembrança diz se veio da reflexão do encerramento, e as já gravadas por uma execução
+ * de ticket `encerrar_demanda` ficam marcadas.
+ */
+const MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO = `
+ALTER TABLE lembranca_memoria_persona ADD COLUMN da_reflexao INTEGER NOT NULL DEFAULT 0 CHECK (da_reflexao IN (0, 1));
+UPDATE lembranca_memoria_persona SET da_reflexao = 1 WHERE execucao_id IN (
+  SELECT processo.id FROM processo_do_trabalho AS processo
+  JOIN trabalho_agentico AS trabalho ON trabalho.id = processo.trabalho_id
+  JOIN ticket_demanda AS ticket ON ticket.demanda_id = trabalho.demanda_id AND ticket.ticket_id = trabalho.ticket_id
+  WHERE ticket.etapa = 'encerrar_demanda'
+);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -462,5 +479,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_EQUIPE_PADRAO, migracao: MIGRACAO_DA_EQUIPE_PADRAO },
     { versao: VERSAO_DA_CONVERSA_COM_PERSONA, migracao: MIGRACAO_DA_CONVERSA_COM_PERSONA },
     { versao: VERSAO_DAS_INSTRUCOES_REVISADAS, migracao: publicarInstrucoesRevisadas },
+    { versao: VERSAO_DA_LEMBRANCA_DA_REFLEXAO, migracao: MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO },
   ],
 };

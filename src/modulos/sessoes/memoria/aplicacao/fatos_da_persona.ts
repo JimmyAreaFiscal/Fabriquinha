@@ -19,6 +19,7 @@ interface PedidoDeLembranca {
   situacao: string;
   demanda_id: string;
   execucao_id: string;
+  da_reflexao: boolean;
   em: string;
 }
 
@@ -37,6 +38,7 @@ export function lembrarFatos(banco: DatabaseSync, pedido: PedidoDeLembranca): Fa
         fato_id: id,
         demanda_id: pedido.demanda_id,
         execucao_id: pedido.execucao_id,
+        da_reflexao: pedido.da_reflexao,
         em: pedido.em,
       });
     }
