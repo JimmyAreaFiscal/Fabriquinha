@@ -4,6 +4,7 @@ import { formatarRodadaRef } from "../../../etapas/publico.ts";
 import {
   type AgregadoDemanda,
   type ComentarioDoPR,
+  comInstrucaoParaComentarioSemMudanca,
   gravarComentarioDoPR,
   lerComentariosDoPR,
 } from "../../../processo/publico.ts";
@@ -27,7 +28,7 @@ export const correcaoDoComentario = (
   comentario: ComentarioAberto,
 ) => ({
   titulo: `Corrigir o comentário de ${comentario.autor} no PR da ${formatarRodadaRef(ref)}`,
-  descricao: descricaoDosComentariosAbertos(urlDoPR, [comentario]),
+  descricao: comInstrucaoParaComentarioSemMudanca(descricaoDosComentariosAbertos(urlDoPR, [comentario])),
 });
 
 export function gravarComentarioDaRodada(
@@ -47,6 +48,15 @@ export const comentariosNaoPostadosDaRodada = (
     .filter((pr) => pr.rodada_id === rodada_id)
     .flatMap((pr) => lerComentariosDoPR(banco, ag.demanda.id, pr.numero))
     .filter((c) => c.estado !== "postada");
+
+export const corrigeComentarioDaRodada = (
+  banco: DatabaseSync,
+  ag: AgregadoDemanda,
+  { ticket_id, rodada_id }: { ticket_id: number; rodada_id?: number },
+): boolean =>
+  comentariosNaoPostadosDaRodada(banco, ag, Number(rodada_id)).some(
+    (c) => c.ticket_id === ticket_id || c.ticket_da_reprovacao_id === ticket_id,
+  );
 
 /** Há resposta proposta esperando o aval e nenhuma reescrita pedida. */
 export const esperaSoOAuditor = (comentarios: readonly ComentarioDoPR[]): boolean =>

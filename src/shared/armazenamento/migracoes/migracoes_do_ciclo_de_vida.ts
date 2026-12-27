@@ -282,7 +282,8 @@ export const VERSAO_DOS_COMENTARIOS_DA_RODADA = 96;
 
 /**
  * A migração 96, do Ciclo de Vida: `comentario_do_pr` passa a guardar também os comentários do PR da rodada, que têm
- * `rodada_id` e `ticket_id` (o `implementar` corretivo) no lugar do problema da demanda.
+ * `rodada_id` e `ticket_id` (o `implementar` corretivo) no lugar do problema da demanda; `ticket_da_reprovacao_id` é o
+ * `implementar` criado pela última reprovação da resposta.
  */
 const MIGRACAO_DOS_COMENTARIOS_DA_RODADA = `
 CREATE TABLE comentario_do_pr_96 (
@@ -297,6 +298,7 @@ CREATE TABLE comentario_do_pr_96 (
     problema   INTEGER,
     rodada_id  INTEGER,
     ticket_id  INTEGER,
+    ticket_da_reprovacao_id INTEGER,
     resposta   TEXT,
     desfecho   TEXT CHECK (desfecho IN ('corrigido','nao_corrigido')),
     indicacao  TEXT,

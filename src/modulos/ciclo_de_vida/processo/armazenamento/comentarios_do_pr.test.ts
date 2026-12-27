@@ -78,11 +78,11 @@ test("o comentário da rodada volta sem problema e a mesma thread gravada de nov
   gravarComentarioDoPR(banco, daRodada);
   assert.deepEqual(lerComentariosDoPR(banco, "I-1", 7), [JSON.parse(JSON.stringify(daRodada))]);
 
-  gravarComentarioDoPR(banco, { ...daRodada, rodada_id: 3, ticket_id: 8 });
+  gravarComentarioDoPR(banco, { ...daRodada, rodada_id: 3, ticket_id: 8, ticket_da_reprovacao_id: 9 });
 
   assert.deepEqual(
-    lerComentariosDoPR(banco, "I-1", 7).map(({ rodada_id, ticket_id }) => [rodada_id, ticket_id]),
-    [[3, 8]],
+    lerComentariosDoPR(banco, "I-1", 7).map((c) => [c.rodada_id, c.ticket_id, c.ticket_da_reprovacao_id]),
+    [[3, 8, 9]],
   );
 });
 

@@ -15,8 +15,10 @@ import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts
 import { PULAR_CONSULTA_DO_PI_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import { carregarSessoesDoContexto } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import {
+  carregarDemanda,
   comentarioEsperandoOAuditor,
   concordarComAResposta,
+  devolverRodadaPelaRespostaReprovada,
   lerComentariosDoPR,
   pedirReescritaDaResposta,
   reabrir,
@@ -24,7 +26,7 @@ import {
 import { AUDITOR, Endereco } from "../../../etapas/publico.ts";
 import { anotar } from "../../../../../shared/infra/registro.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
-import { gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
+import { corrigeComentarioDaRodada, gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
 import { ConducaoDeEncerrarRodada } from "./conducao_de_encerrar_rodada.ts";
 
 const relogio = relogioFixo("2026-01-01T00:00:00.000Z");
@@ -202,6 +204,23 @@ test(
     assert.equal(respostasPostadas(), 1);
     assert.equal(c.threads()[0]?.status, "resolvida");
     assert.equal(c.estado(), "gate_pr");
+  },
+);
+
+test(
+  "corrige comentário o implementar que o comentário criou e o da reprovação da resposta, e nenhum outro",
+  opcoes,
+  async () => {
+    const c = await cenarioComThreadTratada();
+    await c.conduzir();
+    const [proposta] = c.gravados();
+    assert.ok(proposta);
+
+    devolverRodadaPelaRespostaReprovada(c.banco, proposta, "falta o teste", relogio);
+
+    const ag = carregarDemanda(c.banco, DEMANDA);
+    const corrige = (ticket_id: number) => corrigeComentarioDaRodada(c.banco, ag, { ...REF, ticket_id });
+    assert.deepEqual([corrige(4), corrige(9), corrige(8)], [true, true, false]);
   },
 );
 

@@ -77,7 +77,7 @@ test("a 96 preserva os comentários gravados e passa a exigir ou o problema, ou 
 
   assert.deepEqual(
     linhas(banco, "comentario_do_pr"),
-    antes.map((linha) => ({ ...linha, rodada_id: null, ticket_id: null })),
+    antes.map((linha) => ({ ...linha, rodada_id: null, ticket_id: null, ticket_da_reprovacao_id: null })),
   );
   const inserir = (problema: number | null, rodada_id: number | null, ticket_id: number | null) =>
     banco

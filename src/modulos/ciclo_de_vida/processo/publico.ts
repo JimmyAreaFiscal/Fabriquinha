@@ -114,6 +114,7 @@ export {
   arquivar,
   arquivarConcluidas,
   comCampoInvalidoComoErroDeRegra,
+  comInstrucaoParaComentarioSemMudanca,
   comentarioEsperandoOAuditor,
   concordarComAResposta,
   descartarRespostaReprovada,

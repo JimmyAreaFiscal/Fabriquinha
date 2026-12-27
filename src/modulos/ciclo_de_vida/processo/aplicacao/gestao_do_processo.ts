@@ -198,6 +198,10 @@ export const descartarRespostaReprovada = (banco: DatabaseSync, comentario: Come
   gravarComentarioDoPR(banco, { ...semResposta, estado: "aberto" });
 };
 
+/** A descrição da correção de um comentário do PR da rodada, que pode terminar sem alteração na worktree. */
+export const comInstrucaoParaComentarioSemMudanca = (descricao: string): string =>
+  `${descricao}\n\nSe o comentário não pede mudança, explique o motivo na sua última mensagem e não altere arquivo.`;
+
 /** A resposta reprovada de um comentário do PR da rodada a volta a `implementar`; a recusa não descarta a resposta. */
 export const devolverRodadaPelaRespostaReprovada = (
   banco: DatabaseSync,
@@ -207,10 +211,18 @@ export const devolverRodadaPelaRespostaReprovada = (
 ): void => {
   const { demanda_id, rodada_id } = comentario;
   escrever(banco, () => {
-    comDemanda(banco, demanda_id, (ag) =>
-      reprovarRespostaNaRodada(ag, { demanda_id, rodada_id, descricao }, AUDITOR, { agora: relogio.agora() }),
+    const { tickets } = comDemanda(banco, demanda_id, (ag) =>
+      reprovarRespostaNaRodada(
+        ag,
+        { demanda_id, rodada_id, descricao: comInstrucaoParaComentarioSemMudanca(descricao) },
+        AUDITOR,
+        {
+          agora: relogio.agora(),
+        },
+      ),
     );
-    descartarRespostaReprovada(banco, comentario);
+    const ticket_da_reprovacao_id = Math.max(...tickets.map((t) => t.ticket_id));
+    descartarRespostaReprovada(banco, { ...comentario, ticket_da_reprovacao_id });
   });
 };
 

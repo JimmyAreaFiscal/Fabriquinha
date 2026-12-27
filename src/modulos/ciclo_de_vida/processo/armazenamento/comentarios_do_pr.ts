@@ -17,6 +17,7 @@ export const ComentarioDoPR = z.strictObject({
   problema: Id.optional(),
   rodada_id: Id.optional(),
   ticket_id: Id.optional(),
+  ticket_da_reprovacao_id: Id.optional(),
   resposta: z.string().optional(),
   desfecho: z.enum(["corrigido", "nao_corrigido"]).optional(),
   indicacao: z.string().optional(),
@@ -37,13 +38,14 @@ export function gravarComentarioDoPR(banco: DatabaseSync, comentario: Comentario
   banco
     .prepare(
       `INSERT INTO comentario_do_pr
-         (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, rodada_id, ticket_id, resposta,
-          desfecho, indicacao, estado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, rodada_id, ticket_id,
+          ticket_da_reprovacao_id, resposta, desfecho, indicacao, estado)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (demanda_id, pr, thread) DO UPDATE SET
          autor = excluded.autor, texto = excluded.texto, arquivo = excluded.arquivo, linha = excluded.linha,
          url = excluded.url, problema = excluded.problema, rodada_id = excluded.rodada_id,
-         ticket_id = excluded.ticket_id, resposta = excluded.resposta,
+         ticket_id = excluded.ticket_id, ticket_da_reprovacao_id = excluded.ticket_da_reprovacao_id,
+         resposta = excluded.resposta,
          desfecho = excluded.desfecho, indicacao = excluded.indicacao, estado = excluded.estado`,
     )
     .run(
@@ -58,6 +60,7 @@ export function gravarComentarioDoPR(banco: DatabaseSync, comentario: Comentario
       c.problema ?? null,
       c.rodada_id ?? null,
       c.ticket_id ?? null,
+      c.ticket_da_reprovacao_id ?? null,
       c.resposta ?? null,
       c.desfecho ?? null,
       c.indicacao ?? null,
