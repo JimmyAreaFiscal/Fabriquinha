@@ -12,12 +12,9 @@ import type { ProblemasDoPR } from "../../../../repositorio/publico.ts";
 import { descricaoDosComentariosAbertos } from "../verificacoes/publico.ts";
 import {
   commitsDosTickets,
-  encerrarRespostasDasThreadsResolvidas,
   type FundamentoDaResposta,
-  proporRespostas,
   ultimaFalaDoTicket,
 } from "../encerrar_demanda/respostas_aos_comentarios.ts";
-import type { ProjetoConduzido } from "../projetos_cadastrados.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
 type ComentarioAberto = ProblemasDoPR["comentariosAbertos"][number];
@@ -64,7 +61,7 @@ export const esperaSoOAuditor = (comentarios: readonly ComentarioDoPR[]): boolea
   !comentarios.some((c) => c.estado === "aberto" && c.indicacao !== undefined);
 
 /** A resposta se apoia nas correções da rodada desde a que o comentário gerou. */
-function fundamentoDaRodada(
+export function fundamentoDaRodada(
   deps: Pick<ModulosDoCiclo, "banco" | "sessoes" | "repositorio">,
   ag: AgregadoDemanda,
   { rodada_id, ticket_id }: ComentarioDoPR,
@@ -78,22 +75,5 @@ function fundamentoDaRodada(
     shas: commitsDosTickets(deps, ag.demanda.id, (id) => ids.has(id)),
     parecer: falas.flatMap((f) => f.mensagem ?? []).join("\n\n") || "o agente não registrou justificativa",
     execucao: falas.flatMap((f) => f.execucao ?? []).at(-1),
-  };
-}
-
-/** Separa as threads abertas nas novas, que viram correção, e nas já tratadas, que ganham resposta proposta. */
-export async function responderThreadsDaRodada(
-  deps: Pick<ModulosDoCiclo, "banco" | "sessoes" | "repositorio">,
-  ag: AgregadoDemanda,
-  projeto: ProjetoConduzido,
-  pr: number,
-  abertas: readonly ComentarioAberto[],
-) {
-  const gravados = lerComentariosDoPR(deps.banco, ag.demanda.id, pr);
-  encerrarRespostasDasThreadsResolvidas(deps.banco, gravados, [...abertas]);
-  const tratados = abertas.flatMap(({ id }) => gravados.find((g) => g.thread === id && g.estado !== "postada") ?? []);
-  return {
-    novas: abertas.filter(({ id }) => tratados.every((t) => t.thread !== id)),
-    respostas: await proporRespostas(deps, ag, projeto, tratados, fundamentoDaRodada),
   };
 }

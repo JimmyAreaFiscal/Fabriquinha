@@ -4,7 +4,12 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { etapaDoPapel } from "../../../etapas/publico.ts";
-import { type AgregadoDemanda, type ComentarioDoPR, gravarComentarioDoPR } from "../../../processo/publico.ts";
+import {
+  type AgregadoDemanda,
+  type ComentarioDoPR,
+  gravarComentarioDoPR,
+  lerComentariosDoPR,
+} from "../../../processo/publico.ts";
 import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { passosDaConversa } from "../../../../sessoes/publico.ts";
 import { exigirGit, type ProblemasDoPR } from "../../../../repositorio/publico.ts";
@@ -197,7 +202,11 @@ async function proporResposta(
   };
 }
 
-/** Grava a proposta de cada comentário ainda `aberto` e devolve todos como ficaram. */
+/**
+ * Grava a proposta de cada comentário ainda `aberto` e devolve todos como ficaram.
+ *
+ * @testes a proposta de um comentário se testa sem as threads da plataforma
+ */
 export async function proporRespostas(
   deps: DepsDasRespostas,
   ag: AgregadoDemanda,
@@ -219,7 +228,7 @@ export async function proporRespostas(
 }
 
 /** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
-export function encerrarRespostasDasThreadsResolvidas(
+function encerrarRespostasDasThreadsResolvidas(
   banco: DatabaseSync,
   gravados: readonly ComentarioDoPR[],
   abertas: ProblemasDoPR["comentariosAbertos"],
@@ -232,6 +241,24 @@ export function encerrarRespostasDasThreadsResolvidas(
       comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
     );
   }
+}
+
+/** Separa as threads abertas do PR nas novas e nas já tratadas, que ganham resposta proposta. */
+export async function separarThreadsEProporRespostas(
+  deps: DepsDasRespostas,
+  ag: AgregadoDemanda,
+  projeto: ProjetoConduzido,
+  pr: number,
+  abertas: ProblemasDoPR["comentariosAbertos"],
+  fundamentoDe?: FundamentoDoComentario,
+) {
+  const gravados = lerComentariosDoPR(deps.banco, ag.demanda.id, pr);
+  encerrarRespostasDasThreadsResolvidas(deps.banco, gravados, abertas);
+  const tratadas = abertas.flatMap(({ id }) => gravados.find((g) => g.thread === id && g.estado !== "postada") ?? []);
+  return {
+    novas: abertas.filter(({ id }) => tratadas.every((t) => t.thread !== id)),
+    respostas: await proporRespostas(deps, ag, projeto, tratadas, fundamentoDe),
+  };
 }
 
 /** Posta e resolve cada thread aceita, gravando depois de cada passo: a nova tentativa não reposta a resposta. */

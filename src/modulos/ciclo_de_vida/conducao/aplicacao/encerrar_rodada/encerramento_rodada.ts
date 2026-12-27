@@ -16,8 +16,8 @@ import {
   type TicketDemanda,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
-import { correcaoDoComentario, gravarComentarioDaRodada, responderThreadsDaRodada } from "./comentarios_da_rodada.ts";
-import { postarRespostas } from "../encerrar_demanda/respostas_aos_comentarios.ts";
+import { correcaoDoComentario, fundamentoDaRodada, gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
+import { postarRespostas, separarThreadsEProporRespostas } from "../encerrar_demanda/respostas_aos_comentarios.ts";
 import { espacoDoTicket } from "../../../../repositorio/publico.ts";
 import { LIMITE_DO_CORPO } from "./documentacao_do_pr/corpo_do_pr.ts";
 import { type AutoriaDoPR, montarPRRodada, marcaDoPRRodada } from "./documentacao_do_pr/pr_rodada.ts";
@@ -313,12 +313,13 @@ async function publicarEConferir(
       new ConferenciaDoPR(repositorio, projeto, publicado.id, log, { lerComentariosAbertos: true }),
   });
   const problemas = await conferenciaDoPR.conferir();
-  const { novas, respostas } = await responderThreadsDaRodada(
+  const { novas, respostas } = await separarThreadsEProporRespostas(
     { banco, repositorio, sessoes },
     ag,
     projeto,
     Number(publicado.id),
     problemas.comentariosAbertos,
+    fundamentoDaRodada,
   );
   const logsDosChecksFalhos: (string | undefined)[] = [];
   for (const check of problemas.checksFalhos) {
