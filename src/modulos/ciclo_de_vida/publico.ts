@@ -60,6 +60,7 @@ export {
   concordarComAResposta,
   lerComentariosDoPR,
   descartarRespostaReprovada,
+  devolverRodadaPelaRespostaReprovada,
   pedirReescritaDaResposta,
 } from "./processo/publico.ts";
 export type { MotivoDeRecusa } from "./despacho/publico.ts";

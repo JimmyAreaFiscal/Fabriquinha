@@ -259,8 +259,12 @@ export const PaginaDaDemanda = z.object({
       em: Instante,
     }),
   ),
-  /** Os comentários do PR final levados a um problema, com a resposta proposta a cada um. */
-  comentarios_do_pr: z.array(ComentarioDoPR.omit({ demanda_id: true, pr: true, problema: true })),
+  /** Os comentários dos PRs da demanda que voltaram ao desenvolvimento, com a resposta proposta a cada um. */
+  comentarios_do_pr: z.array(
+    ComentarioDoPR.omit({ demanda_id: true, problema: true, rodada_id: true, ticket_id: true }).extend({
+      rodada: z.string().optional(),
+    }),
+  ),
   evidencias: z.array(
     z.object({
       tipo: z.string(),
@@ -304,7 +308,7 @@ export const RegistroDoProblema = z.object({
   descricao: z.string({ error: "descreva o problema" }).trim().min(1, "descreva o problema"),
 });
 
-/** O corpo de `POST .../comentarios/:thread/concordar`: a resposta que o Auditor viu ao concordar. */
+/** O corpo de `POST .../comentarios/:pr/:thread/concordar`: a resposta que o Auditor viu ao concordar. */
 export const ConcordanciaComAResposta = z.object({ resposta: z.string() });
 
 const IndicacaoDoAuditor = z
@@ -313,10 +317,10 @@ const IndicacaoDoAuditor = z
   .min(1, "a indicação é obrigatória")
   .max(2000, "a indicação passa de 2.000 caracteres");
 
-/** O corpo de `POST .../comentarios/:thread/reescrever`: o que o agente deve mudar no texto. */
+/** O corpo de `POST .../comentarios/:pr/:thread/reescrever`: o que o agente deve mudar no texto. */
 export const ReescritaDaResposta = z.object({ indicacao: IndicacaoDoAuditor });
 
-/** O corpo de `POST .../comentarios/:thread/reprovar`: a indicação que vira problema da demanda. */
+/** O corpo de `POST .../comentarios/:pr/:thread/reprovar`: a indicação que vira problema da demanda ou correção da rodada. */
 export const ReprovacaoDaResposta = z.object({ motivo: IndicacaoDoAuditor });
 
 /** A resposta de `POST /api/demandas/:id/problemas`. */

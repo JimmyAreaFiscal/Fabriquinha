@@ -31,7 +31,8 @@ function mensagemComTrailersDaPersona(mensagem: string, { persona, configuracao_
 /**
  * Commita o ticket no Espaço, com os hooks e sem credenciais, e o grava; o commit que já tem a marca é reaproveitado.
  * Na resolução do conflito, o commit conclui o merge em andamento, mesmo sem alteração; o ticket do Plano (a primeira
- * Etapa da rodada) sem alteração não gera commit vazio e é rejeitado com `ErroDeReprovacao`.
+ * Etapa da rodada) sem alteração não gera commit vazio e é rejeitado com `ErroDeReprovacao`, salvo o que corrige um
+ * comentário do PR.
  */
 export function commitarTicketDemanda(
   repositorio: Pick<RepositorioDoProjeto, "commitar">,
@@ -43,6 +44,7 @@ export function commitarTicketDemanda(
     titulo,
     etapa,
     autoria,
+    corrigeComentarioDoPR,
   }: {
     projeto: Pick<ProjetoConduzido, "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias">;
     espaco: EspacoDeTrabalho;
@@ -51,6 +53,7 @@ export function commitarTicketDemanda(
     etapa: TicketDemanda["etapa"];
     /** A execução que fez o ticket: o autor Git do commit e os trailers; sem ela, o commit sai como a Fabriquinha. */
     autoria?: AutoriaDoCommit;
+    corrigeComentarioDoPR?: boolean;
   },
   limiteMs?: number,
 ): Promise<Commit> {
@@ -66,9 +69,10 @@ export function commitarTicketDemanda(
         ? mensagemComTrailersDaPersona(`${tipo}: ${titulo} ${marca}`, autoria)
         : `${tipo}: ${titulo} ${marca}`,
       ...(autoria && { persona: { id: autoria.persona.id, autor: autoria.persona.autor_git } }),
-      ...(etapa === PRIMEIRA_ETAPA_DA_RODADA && {
-        recusaSemAlteracao: `o ticket ${formatarTicketRef(ref)} terminou sem alteração na worktree e não gera commit vazio: faça nos arquivos da worktree a correção que o ticket pede; o corpo do PR nasce da mensagem do PR no encerramento da rodada e não muda nesta etapa`,
-      }),
+      ...(etapa === PRIMEIRA_ETAPA_DA_RODADA &&
+        !corrigeComentarioDoPR && {
+          recusaSemAlteracao: `o ticket ${formatarTicketRef(ref)} terminou sem alteração na worktree e não gera commit vazio: faça nos arquivos da worktree a correção que o ticket pede; o corpo do PR nasce da mensagem do PR no encerramento da rodada e não muda nesta etapa`,
+        }),
     },
     limiteMs,
   );

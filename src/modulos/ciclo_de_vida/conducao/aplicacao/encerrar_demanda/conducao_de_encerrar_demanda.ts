@@ -11,10 +11,8 @@ import {
 import {
   type AgregadoDemanda,
   carregarDemanda,
-  type ComentarioDoPR,
   concluirEncerramentoDaDemanda,
   gravarComentarioDoPR,
-  lerComentariosDoPR,
   LIMITE_DE_REABERTURAS_AUTOMATICAS,
   prDaDemanda,
   type ProblemaDaDemanda,
@@ -56,7 +54,7 @@ import {
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
-import { postarRespostas, proporRespostas } from "./respostas_aos_comentarios.ts";
+import { postarRespostas, separarThreadsEProporRespostas } from "./respostas_aos_comentarios.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
 import { devolverAmbienteDoEspaco } from "../devolucao_do_ambiente.ts";
 import {
@@ -151,22 +149,6 @@ const SEM_ORIGEM_DE_ANEXO = { worktree: "", saida: "", fora: "", copie: "" };
 
 type NomeDoPasso = "check_final" | "integracao" | "limpeza";
 
-/** A thread resolvida fora da Fabriquinha deixa de esperar resposta; reaberta, é tratada outra vez. */
-function encerrarRespostasDasThreadsResolvidas(
-  banco: DatabaseSync,
-  gravados: readonly ComentarioDoPR[],
-  abertas: ProblemasDoPR["comentariosAbertos"],
-): void {
-  for (const comentario of gravados) {
-    if (comentario.estado === "postada" || abertas.some(({ id }) => id === comentario.thread)) continue;
-    const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
-    gravarComentarioDoPR(
-      banco,
-      comentario.estado === "respondida" ? { ...comentario, estado: "postada" } : { ...semResposta, estado: "aberto" },
-    );
-  }
-}
-
 /**
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que
  * o progresso gravado mostra pendente:
@@ -252,13 +234,13 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
         registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
         return "parar";
       }
-      const gravados = lerComentariosDoPR(banco, demanda_id, Number(publicado.id));
-      encerrarRespostasDasThreadsResolvidas(banco, gravados, problemas.comentariosAbertos);
-      const tratados = problemas.comentariosAbertos.flatMap(
-        ({ id }) => gravados.find((g) => g.thread === id && g.estado !== "postada") ?? [],
+      const { novas: comentariosNovos, respostas } = await separarThreadsEProporRespostas(
+        this.deps,
+        ag,
+        projeto,
+        Number(publicado.id),
+        problemas.comentariosAbertos,
       );
-      const comentariosNovos = problemas.comentariosAbertos.filter(({ id }) => tratados.every((t) => t.thread !== id));
-      const respostas = await proporRespostas(this.deps, ag, projeto, tratados);
       if (problemas.checksFalhos.length > 0 || comentariosNovos.length > 0) {
         const aDevolver = { checksFalhos: problemas.checksFalhos, comentariosAbertos: comentariosNovos };
         await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, aDevolver, log);

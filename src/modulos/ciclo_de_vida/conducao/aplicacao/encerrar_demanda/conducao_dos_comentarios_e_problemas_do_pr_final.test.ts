@@ -342,7 +342,7 @@ async function cenarioComThreadsTratadas(
       shaCitadoPeloModelo = outroSha;
     },
     aceitarTodas: () => {
-      for (const g of gravados()) concordarComAResposta(c.banco, D, g.thread, String(g.resposta));
+      for (const g of gravados()) concordarComAResposta(c.banco, D, g.pr, g.thread, String(g.resposta));
     },
     naPlataforma: () => hospedagem.prs()[0]?.comentarios?.map(({ resposta, status }) => ({ resposta, status })),
   };
@@ -368,14 +368,14 @@ test("CA-4: aceitas no Azure DevOps, a corrigida fica fixed, a outra wontFix e a
   const c = await cenarioComThreadsTratadas([{ arquivo: "app.py" }, { arquivo: "a.txt" }], "azure-devops");
   await c.conduzirComModelo();
   const [corrigida, justificada] = c.gravados();
-  concordarComAResposta(c.banco, D, "1", String(corrigida?.resposta));
+  concordarComAResposta(c.banco, D, 1, "1", String(corrigida?.resposta));
   await c.conduzirComModelo();
   assert.deepEqual(
     c.naPlataforma()?.map((t) => t.resposta),
     [undefined, undefined],
   );
 
-  concordarComAResposta(c.banco, D, "2", String(justificada?.resposta));
+  concordarComAResposta(c.banco, D, 1, "2", String(justificada?.resposta));
   const ag = await c.conduzirComModelo();
 
   assert.deepEqual(c.naPlataforma(), [
@@ -428,7 +428,7 @@ test("CA-10: com uma thread tratada e uma nova, só a nova vira problema e a tra
 
 async function reprovarEAprovarARevisao(c: Awaited<ReturnType<typeof cenarioComThreadsTratadas>>) {
   await c.conduzirComModelo();
-  const reprovado = comentarioEsperandoOAuditor(c.banco, D, "T1");
+  const reprovado = comentarioEsperandoOAuditor(c.banco, D, 1, "T1");
   reabrirAprovadaNaRevisao(c.banco);
   descartarRespostaReprovada(c.banco, reprovado);
 }

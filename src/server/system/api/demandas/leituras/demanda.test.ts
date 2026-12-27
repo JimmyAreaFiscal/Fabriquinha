@@ -399,7 +399,48 @@ test("CA-1 e CA-2: a página traz os comentários do PR final da demanda com a r
     semSessaoViva,
   );
 
-  assert.deepEqual(pagina.comentarios_do_pr, [comentario]);
+  assert.deepEqual(pagina.comentarios_do_pr, [{ pr: 7, ...comentario }]);
+  assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
+});
+
+test("I-443 CA-3: a página traz o comentário do PR da rodada com o endereço dela", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, {
+    ...agregadoNoEstado("I-1", "em_execucao"),
+    pull_requests: [
+      {
+        rodada_id: 1,
+        numero: 8,
+        url: "https://h/pr/8",
+        head: "abc",
+        estado: "aberto",
+        atualizado_em: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+  });
+  const comentario = {
+    pr: 8,
+    thread: "t1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    url: "https://h/pr/8#t1",
+    estado: "proposta" as const,
+    resposta: "Corrigido.",
+    desfecho: "corrigido" as const,
+  };
+  gravarComentarioDoPR(banco, { demanda_id: "I-1", rodada_id: 1, ticket_id: 3, ...comentario });
+
+  const pagina = consultarDemanda(
+    banco,
+    montarCicloDeVidaDoBanco(banco),
+    montarDemandasDoBanco(banco),
+    "I-1",
+    relogio,
+    semSessaoViva,
+  );
+
+  assert.deepEqual(pagina.comentarios_do_pr, [{ ...comentario, rodada: "I-1.R1" }]);
   assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
 });
 

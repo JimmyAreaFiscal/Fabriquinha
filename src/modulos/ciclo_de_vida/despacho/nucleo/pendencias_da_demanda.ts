@@ -15,7 +15,8 @@ import { Despacho, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./desp
  * Tudo o que a demanda tem parado esperando o Auditor: as Pendências do Processo e, por último, os despachos parados.
  * Quem junta as demandas ordena por `desde`. `predecessorasSatisfeitas` falso é Dependência: o ticket não é elegível e
  * nada é Pendência. `porIntegrar` são as predecessoras sem o merge do PR final: seguram o encerramento, que também não é
- * Pendência. Com `haRespostaProposta`, o encerramento espera o aval do Auditor, e não o despacho.
+ * Pendência. Com `haRespostaProposta` (PR final) ou `rodadasComRespostaProposta`, o encerramento espera o aval do
+ * Auditor, e não o despacho.
  */
 export function pendenciasDaDemanda(
   ag: ResumoDaDemanda,
@@ -27,32 +28,49 @@ export function pendenciasDaDemanda(
     predecessorasSatisfeitas = true,
     porIntegrar = [],
     haRespostaProposta = false,
+    rodadasComRespostaProposta = [],
   }: {
     agora?: Instante;
     predecessorasSatisfeitas?: boolean;
     porIntegrar?: readonly string[];
     haRespostaProposta?: boolean;
+    rodadasComRespostaProposta?: readonly number[];
   } = {},
 ): Pendencia[] {
   const pendencias = pendenciasDoProcesso(ag, vivos, prs, agora);
   const integracao = etapaDoPapel("integra_a_demanda");
+  const publicacao = etapaDoPapel("publica_o_pr_da_rodada");
   const esperaAvalDaResposta = haRespostaProposta && ag.demanda.estado === integracao;
+  const respostaAguardando = {
+    tipo: "resposta_a_comentario",
+    motivo: "Resposta a comentário do PR aguarda o seu aval",
+    acao_esperada: "responder",
+  } as const;
   if (esperaAvalDaResposta) {
     pendencias.push({
-      tipo: "resposta_a_comentario",
+      ...respostaAguardando,
       item: Endereco.daDemanda(ag.demanda.id),
-      motivo: "Resposta a comentário do PR final aguarda o seu aval",
-      acao_esperada: "responder",
       fase: faseDaEtapa(integracao),
       desde: ag.demanda.estado_alterado_em,
     });
   }
+  for (const rodada of ag.rodadas.filter((r) => rodadasComRespostaProposta.includes(r.rodada_id))) {
+    pendencias.push({
+      ...respostaAguardando,
+      item: Endereco.daRodada(ag.demanda.id, rodada.rodada_id),
+      fase: faseDaEtapa(publicacao),
+      desde: rodada.estado_alterado_em,
+    });
+  }
+  const esperaOAval = (t: { etapa: string; rodada_id?: number | undefined }): boolean =>
+    (esperaAvalDaResposta && t.etapa === integracao) ||
+    (t.etapa === publicacao && rodadasComRespostaProposta.includes(Number(t.rodada_id)));
   if (agendadorLigado) return pendencias;
   const selecao = new Despacho().selecionar(situacaoDeUmaDemanda(ag, predecessorasSatisfeitas, porIntegrar));
   return [
     ...pendencias,
     ...prontosParaExecutarAgora(selecao)
-      .filter((t) => !(esperaAvalDaResposta && t.etapa === integracao))
+      .filter((t) => !esperaOAval(t))
       .map((t): Pendencia => ({
         tipo: "despacho_parado",
         item: Endereco.doTicket(ag.demanda.id, t.ticket_id),

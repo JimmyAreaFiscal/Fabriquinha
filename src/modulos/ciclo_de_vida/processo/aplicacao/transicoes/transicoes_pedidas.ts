@@ -24,6 +24,7 @@ import {
 } from "../../nucleo/transicoes/transicoes_demanda.ts";
 import { concluirTicketImplementar } from "../../nucleo/transicoes_do_ticket/conclusao_ticket.ts";
 import {
+  aguardarAvalDoAuditorNaRodada,
   concluirImplementacoesRodada,
   concluirSessaoRodada,
   conferirPullRequestRodada,
@@ -148,6 +149,7 @@ export const concluirTicketDeImplementacao = (
 
 /** Os fatos da conferência do PR da rodada: volta a implementar com as correções ou vai ao gate. */
 export const conferirPRDaRodada = pedidoDa(conferirPullRequestRodada);
+export const registrarEsperaDoAvalNaRodada = pedidoDa(aguardarAvalDoAuditorNaRodada);
 
 /** Grava o PR publicado do Espaço da rodada. */
 export const registrarPRDaRodada = (
