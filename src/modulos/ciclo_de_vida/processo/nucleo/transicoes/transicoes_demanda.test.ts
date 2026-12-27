@@ -343,7 +343,6 @@ test("T-965: ticket da demanda falho bloqueia o envio até o Auditor reabrir", (
   assert.equal(enviarDemanda(reaberto, autora, { agora: t1 }).demanda.estado, "gate_demanda");
 });
 
-// Revisão integral (CA-12)
 const D = "I-1";
 const tkD = (ticket_id: number, etapa: string, status: string, rodada_id?: number) => ({
   demanda_id: D,
@@ -439,9 +438,7 @@ test("CA-13: percurso completo das rodadas corretivas e só então a revisão in
     ag3,
     c2,
   );
-  // a demanda em execucao com rodada corretiva aberta não aceita nova revisão integral
   rejeitarSemMudar(rep, () => iniciarRevisaoDemanda(rep, { demanda_id: D }, FABRIQUINHA, c2));
-  // implementação concluída por fixture da aplicação
   const impl = {
     ...rep,
     tickets: rep.tickets.map((t) => (t.ticket_id === 4 ? { ...t, estado: "concluido" as const } : t)),
@@ -459,7 +456,7 @@ test("CA-13: percurso completo das rodadas corretivas e só então a revisão in
   );
   const conferida = conferirPullRequestRodada(
     encerrando,
-    { ...r, ticket_id: 6, documentacao_entregue: true, conflito: false, check_falho: false },
+    { ...r, ticket_id: 6, documentacao_entregue: true, conflito: false, check_falho: false, comentario_aberto: false },
     FABRIQUINHA,
     c2,
   );
@@ -497,7 +494,6 @@ test("CA-13: percurso completo das rodadas corretivas e só então a revisão in
   );
 });
 
-// Demanda em execução com os tickets 3 e 4 (implementar, rodada 1) abertos, mais o global 99 da etapa dada.
 const emDevolucao = (
   etapa: "implementar" | "resolver_conflito" | "revisar_demanda",
   status: string,

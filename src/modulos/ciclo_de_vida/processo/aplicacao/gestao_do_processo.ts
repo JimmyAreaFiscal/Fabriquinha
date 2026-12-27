@@ -3,7 +3,6 @@ import { z } from "zod";
 import { type Ator, AUDITOR, Endereco, TIPOS_DA_DEMANDA } from "../../etapas/publico.ts";
 import {
   type AgregadoDemanda,
-  prDaDemanda,
   type ProblemaDaDemanda,
   type TicketDemanda,
 } from "../nucleo/agregado/agregado_demanda.ts";
@@ -13,7 +12,7 @@ import { CICLO_DA_DEMANDA } from "../nucleo/ciclos/ciclos.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { CustosRealizados, type Origens } from "../../evidencias/publico.ts";
 import { exigirAutoria } from "../../../../shared/nucleo/demanda/ator.ts";
-import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
+import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import {
   type ContextoDemanda,
   enviarDemanda,
@@ -21,6 +20,7 @@ import {
   registrarDemanda,
 } from "../nucleo/transicoes/transicoes_demanda.ts";
 import { registrarProblemaNoEncerramento } from "../nucleo/transicoes/transicoes_encerramento.ts";
+import { reprovarRespostaNaRodada } from "../nucleo/transicoes/transicoes_rodada.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import {
   carregarDemanda,
@@ -141,10 +141,14 @@ export const registrarProblemaDaDemanda = (
     ),
   );
 
-/** O comentário da thread do PR final cuja resposta proposta espera o Auditor; fora disso, recusa. */
-export const comentarioEsperandoOAuditor = (banco: DatabaseSync, demandaId: string, thread: string): ComentarioDoPR => {
-  const pr = prDaDemanda(carregarDemanda(banco, demandaId));
-  const comentario = pr && lerComentariosDoPR(banco, demandaId, pr.numero).find((c) => c.thread === thread);
+/** O comentário da thread do PR da demanda cuja resposta proposta espera o Auditor; fora disso, recusa. */
+export const comentarioEsperandoOAuditor = (
+  banco: DatabaseSync,
+  demandaId: string,
+  pr: number,
+  thread: string,
+): ComentarioDoPR => {
+  const comentario = lerComentariosDoPR(banco, demandaId, pr).find((c) => c.thread === thread);
   if (comentario?.estado !== "proposta") {
     throw new ErroDeRegra(
       `o comentário ${thread} da demanda ${demandaId} não tem resposta esperando o Auditor`,
@@ -158,11 +162,12 @@ export const comentarioEsperandoOAuditor = (banco: DatabaseSync, demandaId: stri
 export const concordarComAResposta = (
   banco: DatabaseSync,
   demandaId: string,
+  pr: number,
   thread: string,
   respostaVista: string,
 ): void => {
   escrever(banco, () => {
-    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, pr, thread);
     if (comentario.resposta !== respostaVista) {
       throw new ErroDeRegra("a resposta mudou depois que a página foi aberta", "recarregue e confira o texto novo");
     }
@@ -174,11 +179,12 @@ export const concordarComAResposta = (
 export const pedirReescritaDaResposta = (
   banco: DatabaseSync,
   demandaId: string,
+  pr: number,
   thread: string,
   indicacao: string,
 ): void => {
   escrever(banco, () => {
-    const comentario = comentarioEsperandoOAuditor(banco, demandaId, thread);
+    const comentario = comentarioEsperandoOAuditor(banco, demandaId, pr, thread);
     gravarComentarioDoPR(banco, { ...comentario, estado: "aberto", indicacao });
   });
 };
@@ -190,6 +196,34 @@ export const pedirReescritaDaResposta = (
 export const descartarRespostaReprovada = (banco: DatabaseSync, comentario: ComentarioDoPR): void => {
   const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
   gravarComentarioDoPR(banco, { ...semResposta, estado: "aberto" });
+};
+
+/** A descrição da correção de um comentário do PR da rodada, que pode terminar sem alteração na worktree. */
+export const comInstrucaoParaComentarioSemMudanca = (descricao: string): string =>
+  `${descricao}\n\nSe o comentário não pede mudança, explique o motivo na sua última mensagem e não altere arquivo.`;
+
+/** A resposta reprovada de um comentário do PR da rodada a volta a `implementar`; a recusa não descarta a resposta. */
+export const devolverRodadaPelaRespostaReprovada = (
+  banco: DatabaseSync,
+  comentario: ComentarioDoPR,
+  descricao: string,
+  relogio: Relogio = relogioDoSistema,
+): void => {
+  const { demanda_id, rodada_id } = comentario;
+  escrever(banco, () => {
+    const { tickets } = comDemanda(banco, demanda_id, (ag) =>
+      reprovarRespostaNaRodada(
+        ag,
+        { demanda_id, rodada_id, descricao: comInstrucaoParaComentarioSemMudanca(descricao) },
+        AUDITOR,
+        {
+          agora: relogio.agora(),
+        },
+      ),
+    );
+    const ticket_da_reprovacao_id = Math.max(...tickets.map((t) => t.ticket_id));
+    descartarRespostaReprovada(banco, { ...comentario, ticket_da_reprovacao_id });
+  });
 };
 
 /**
