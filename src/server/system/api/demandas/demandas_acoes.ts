@@ -4,6 +4,7 @@ import {
   descricaoDosComentariosAbertos,
   Endereco,
   descartarRespostaReprovada,
+  devolverRodadaPelaRespostaReprovada,
   pedirReescritaDaResposta,
   type RefRodada,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -78,22 +79,26 @@ async function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
 
 function concordancia({ banco, params, corpo }: Pedido) {
   const { resposta } = ConcordanciaComAResposta.parse(corpo);
-  concordarComAResposta(banco, String(params.id), String(params.thread), resposta);
+  concordarComAResposta(banco, String(params.id), Number(params.pr), String(params.thread), resposta);
 }
 
 function reescrita({ banco, params, corpo }: Pedido) {
   const { indicacao } = ReescritaDaResposta.parse(corpo);
-  pedirReescritaDaResposta(banco, String(params.id), String(params.thread), indicacao);
+  pedirReescritaDaResposta(banco, String(params.id), Number(params.pr), String(params.thread), indicacao);
 }
 
-async function reprovacao({ banco, cicloDeVida, params, corpo }: Pedido) {
+async function reprovacao({ banco, cicloDeVida, params, corpo, relogio }: Pedido) {
   const { motivo } = ReprovacaoDaResposta.parse(corpo);
   const id = String(params.id);
-  const comentario = comentarioEsperandoOAuditor(banco, id, String(params.thread));
+  const comentario = comentarioEsperandoOAuditor(banco, id, Number(params.pr), String(params.thread));
   const descricao = [
     `O Auditor reprovou a resposta proposta a um comentário do PR: ${motivo}`,
     descricaoDosComentariosAbertos(`#${String(comentario.pr)}`, [{ ...comentario, id: comentario.thread }]),
   ].join("\n\n");
+  if (comentario.rodada_id !== undefined) {
+    devolverRodadaPelaRespostaReprovada(banco, comentario, descricao, relogio);
+    return undefined;
+  }
   const problema = await cicloDeVida.registrarProblema(id, descricao, AUDITOR);
   descartarRespostaReprovada(banco, comentario);
   return { problema };
@@ -132,21 +137,21 @@ export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
   { metodo: "POST", caminho: "/api/demandas/:id/problemas", tratar: registroDoProblema, resposta: ProblemaRegistrado },
   {
     metodo: "POST",
-    caminho: "/api/demandas/:id/comentarios/:thread/concordar",
+    caminho: "/api/demandas/:id/comentarios/:pr/:thread/concordar",
     tratar: concordancia,
     resposta: SemCorpoEmJson,
   },
   {
     metodo: "POST",
-    caminho: "/api/demandas/:id/comentarios/:thread/reescrever",
+    caminho: "/api/demandas/:id/comentarios/:pr/:thread/reescrever",
     tratar: reescrita,
     resposta: SemCorpoEmJson,
   },
   {
     metodo: "POST",
-    caminho: "/api/demandas/:id/comentarios/:thread/reprovar",
+    caminho: "/api/demandas/:id/comentarios/:pr/:thread/reprovar",
     tratar: reprovacao,
-    resposta: ProblemaRegistrado,
+    resposta: ProblemaRegistrado.optional(),
   },
   { metodo: "POST", caminho: "/api/demandas/:id/cancelar", tratar: cancelamento, resposta: DemandaComCanceladas },
   { metodo: "POST", caminho: "/api/demandas/:id/arquivar", tratar: arquivamento, resposta: DemandaArquivada },

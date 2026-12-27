@@ -46,14 +46,15 @@ export async function devolverAmbienteDoEspaco(
 
 /**
  * O Espaço do ticket fica ocioso até uma decisão humana: a demanda no gate do plano ou da demanda, ou em `em_execucao`
- * (só as rodadas trabalham, e o Espaço da demanda espera a revisão); a rodada no gate do PR ou na sessão de ajustes, que
- * conversa com o Auditor.
+ * (só as rodadas trabalham, e o Espaço da demanda espera a revisão); a rodada no gate do PR, na sessão de ajustes, que
+ * conversa com o Auditor, ou com o encerramento aberto à espera do aval das respostas aos comentários.
  */
 function espacoDoTicketEsperaOHumano(demanda: AgregadoDemanda, ticket: TicketDemanda): boolean {
   const rodada = demanda.rodadas.find((candidata) => candidata.rodada_id === ticket.rodada_id);
   if (rodada === undefined)
     return ["gate_planejamento", "gate_demanda", "em_execucao"].includes(demanda.demanda.estado);
-  return rodada.estado === "gate_pr" || rodada.estado === "ajustar_resultado";
+  const esperaOAvalDaResposta = rodada.estado === "encerrar_rodada" && ticket.estado === "aberto";
+  return rodada.estado === "gate_pr" || rodada.estado === "ajustar_resultado" || esperaOAvalDaResposta;
 }
 
 /**

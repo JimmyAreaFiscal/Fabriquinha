@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   type Ator,
   CATALOGO_DE_ETAPAS,
+  Endereco,
   etapaDoPapel,
   type EtapaTicket,
   exigirAtor,
@@ -28,6 +29,7 @@ import { correcaoDosTicketsDaRodada } from "../plano.ts";
 import { materializar } from "../agregado/materializacao_do_plano.ts";
 import { Id, type Instante, palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { type ContextoDemanda, mudarTicket } from "./transicoes_demanda.ts";
+import { tentativasDoTicket } from "../tentativa.ts";
 
 const RodadaRef = { demanda_id: DemandaId, rodada_id: Id };
 
@@ -41,10 +43,12 @@ const EntradaConferencia = z.strictObject({
   documentacao_entregue: z.boolean(),
   conflito: z.boolean(),
   check_falho: z.boolean(),
+  comentario_aberto: z.boolean(),
   correcoes: z.array(z.unknown()).optional(),
 });
 
 const EntradaCorrecoesSessao = z.strictObject({ ...TicketRef, correcoes: z.array(z.unknown()) });
+const EntradaRespostaReprovada = z.strictObject({ ...RodadaRef, descricao: z.string() });
 
 /** A rodada citada no estado `estado`, o que exige a demanda em `em_execucao`. */
 export function rodadaNoEstado(
@@ -177,8 +181,8 @@ export function montarMotivoFalhaDaTerceiraReprovacao(motivosDaMaisRecenteParaAM
 }
 
 /**
- * CA-4 e CA-5: a Fabriquinha confere o PR depois da documentação, com fatos explícitos. Com conflito ou check falho exige
- * correções, conclui a etapa técnica e devolve a rodada sem decisão humana (o `devolvePara` da Etapa que publica o PR);
+ * CA-4 e CA-5: a Fabriquinha confere o PR depois da documentação, com fatos explícitos. Com conflito, check falho ou
+ * comentário aberto exige correções, conclui a etapa técnica e devolve a rodada sem decisão humana (o `devolvePara` da Etapa que publica o PR);
  * sem problema, vai ao estado de espera do Gate dela, e o ticket dela segue como âncora do gate.
  */
 export function conferirPullRequestRodada(
@@ -195,23 +199,91 @@ export function conferirPullRequestRodada(
   if (!e.documentacao_entregue) {
     throw new ErroDeRegra("a documentação ainda não foi entregue", "confira o PR só depois da entrega");
   }
-  if (!e.conflito && !e.check_falho) {
+  if (!e.conflito && !e.check_falho && !e.comentario_aberto) {
     if (e.correcoes !== undefined) {
-      throw new ErroDeRegra("o PR sem conflito nem check falho não leva correções", "omita as correções");
+      throw new ErroDeRegra(
+        "o PR sem conflito, check falho nem comentário aberto não leva correções",
+        "omita as correções",
+      );
     }
     const espera = existe(publicacao.gate, `a etapa ${publicacao.nome} não declara gate`, "declare o gate do PR").nome;
     return { ...ag, rodadas: rodadasComEstadoMudado(ag, rodada, estadoDaRodada(espera), ctx.agora) };
   }
+  return devolvidaComCorrecoes(ag, ticket, ator, e.correcoes ?? [], ctx);
+}
+
+/** Conclui o ticket que publica o PR e volta a rodada dele com as correções da conferência. */
+function devolvidaComCorrecoes(
+  ag: AgregadoDemanda,
+  encerramento: TicketDemanda & { rodada_id?: number },
+  ator: Ator,
+  correcoes: unknown[],
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
   const base = materializar(
     ag,
-    correcaoDosTicketsDaRodada("conferencia_do_pr", ator, e.rodada_id, e.correcoes ?? []),
+    correcaoDosTicketsDaRodada("conferencia_do_pr", ator, Number(encerramento.rodada_id), correcoes),
     ctx,
   );
   return {
     ...base,
-    ...comTicketConcluido(base, ticket, ctx.agora),
-    rodadas: rodadasComEstadoMudado(base, rodada, estadoDaRodada(publicacao.devolvePara), ctx.agora),
+    ...comTicketConcluido(base, encerramento, ctx.agora),
+    rodadas: rodadasComEstadoMudado(base, encerramento, estadoDaRodada(publicacao.devolvePara), ctx.agora),
   };
+}
+
+/**
+ * I-443 CA-5: o Auditor reprova a resposta proposta a um comentário do PR da rodada, que volta a `implementar` com a
+ * descrição dele como correção; o ticket do encerramento, mesmo falho, é concluído.
+ */
+export function reprovarRespostaNaRodada(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "reprovar a resposta a um comentário do PR da rodada", "auditor");
+  const e = EntradaRespostaReprovada.parse(entrada);
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
+  const rodada = rodadaNoEstado(ag, e, estadoDaRodadaNaEtapa(publicacao.nome));
+  const encerramento = existe(
+    ticketAtualDaEtapa(ag, publicacao.nome, rodada.rodada_id),
+    `a rodada ${String(rodada.rodada_id)} não tem ticket ${publicacao.nome}`,
+    "confira o estado da rodada",
+  );
+  if (encerramento.estado === "em_execucao") {
+    throw new ErroDeRegra("o encerramento da rodada está em execução", "espere a execução terminar e tente de novo");
+  }
+  const reaberto = encerramento.estado === "falhou" ? mudarTicket(ag, encerramento, "aberto", ctx.agora) : ag;
+  const correcao = {
+    demanda_id: e.demanda_id,
+    ticket_id: 1,
+    rodada_id: e.rodada_id,
+    titulo: `Corrigir a resposta reprovada no PR da ${Endereco.daRodada(e.demanda_id, e.rodada_id).toString()}`,
+    descricao: e.descricao,
+    arquivos_previstos: [],
+  };
+  return devolvidaComCorrecoes(reaberto, encerramento, ator, [correcao], ctx);
+}
+
+/**
+ * Resposta proposta a um comentário do PR da rodada sem o aval do Auditor: devolve o ticket do encerramento a `aberto`,
+ * com a Tentativa em `sucesso`, que distingue a espera da falha a conferir de novo.
+ */
+export function aguardarAvalDoAuditorNaRodada(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "aguardar o aval do Auditor", "fabriquinha");
+  const e = z.strictObject(TicketRef).parse(entrada);
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
+  const rodada = rodadaNoEstado(ag, e, estadoDaRodadaNaEtapa(publicacao.nome));
+  const alvo = ticketAtual(ag, rodada, publicacao.nome, e.ticket_id);
+  const jaEncerrada = tentativasDoTicket(ag.tentativas, e.ticket_id).at(-1)?.resultado?.tipo === "sucesso";
+  return mudarTicket(ag, alvo, "aberto", ctx.agora, {}, jaEncerrada ? undefined : { tipo: "sucesso" });
 }
 
 /** Correções novas da sessão (Auditor ou agente do ticket da sessão): ficam abertas, sem executar nem mudar de estado. */

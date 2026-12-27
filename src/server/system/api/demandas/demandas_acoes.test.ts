@@ -705,7 +705,7 @@ function esperandoOAuditor(banco: Cenario["banco"]) {
     estado: "proposta",
   });
   registrarEsperaDoAvalDoAuditor(banco, DEMANDA, { demanda_id: DEMANDA }, FABRIQUINHA, relogioDoSistema);
-  const acao = (nome: string) => `/api/demandas/${DEMANDA}/comentarios/t1/${nome}`;
+  const acao = (nome: string) => `/api/demandas/${DEMANDA}/comentarios/1/t1/${nome}`;
   return { acao, comentario: () => lerComentariosDoPR(banco, DEMANDA, 1)[0] };
 }
 
@@ -755,6 +755,49 @@ test("CA-7: reprovar volta à revisão com um problema do Auditor que traz o mot
     ["aberto", undefined, undefined],
   );
   assert.notEqual(comentario()?.problema, problema.numero);
+});
+
+test("I-443 CA-5: reprovar a resposta de um comentário da rodada volta a rodada a implementar sem reabrir a demanda", async () => {
+  const { pedir, banco, ag } = await cenario("pr");
+  comDemanda(banco, DEMANDA, (agregado) => ({
+    ...agregado,
+    rodadas: agregado.rodadas.map((r) => (r.rodada_id === 2 ? { ...r, estado: "encerrar_rodada" } : r)),
+    tickets: agregado.tickets.map((t) => (t.ticket_id === 8 ? { ...t, estado: "aberto" } : t)),
+  }));
+  gravarComentarioDoPR(banco, {
+    demanda_id: DEMANDA,
+    pr: 1,
+    thread: "t1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    arquivo: "src/app.py",
+    linha: 12,
+    url: URL_DA_THREAD,
+    rodada_id: 2,
+    ticket_id: 3,
+    resposta: RESPOSTA_PROPOSTA,
+    desfecho: "corrigido",
+    estado: "proposta",
+  });
+
+  const r = await pedir(`/api/demandas/${DEMANDA}/comentarios/1/t1/reprovar`, {
+    ...POST,
+    corpo: { motivo: "falta o teste do caso vazio" },
+  });
+
+  assert.equal(r.status, 204);
+  assert.deepEqual([ag().demanda.estado, ag().problemas.length], ["em_execucao", 0]);
+  assert.equal(ag().rodadas.find((rodada) => rodada.rodada_id === 2)?.estado, "implementar");
+  const correcao = ag().tickets.at(-1);
+  assert.deepEqual([correcao?.etapa, correcao?.rodada_id, correcao?.estado], ["implementar", 2, "aberto"]);
+  for (const trecho of ["falta o teste do caso vazio", "falta o caso vazio", "src/app.py:12", URL_DA_THREAD]) {
+    assert.ok(correcao?.descricao?.includes(trecho), trecho);
+  }
+  const comentario = lerComentariosDoPR(banco, DEMANDA, 1)[0];
+  assert.deepEqual(
+    [comentario?.estado, comentario?.resposta, comentario?.desfecho, comentario?.ticket_id],
+    ["aberto", undefined, undefined, 3],
+  );
 });
 
 test("CA-8: reescrever ou reprovar sem indicação pede a indicação e a resposta continua esperando", async () => {

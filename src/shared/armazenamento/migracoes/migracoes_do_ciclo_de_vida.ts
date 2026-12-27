@@ -277,6 +277,46 @@ CREATE TABLE comentario_do_pr (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_COMENTARIOS_DA_RODADA = 96;
+
+/**
+ * A migração 96, do Ciclo de Vida: `comentario_do_pr` passa a guardar também os comentários do PR da rodada, que têm
+ * `rodada_id` e `ticket_id` (o `implementar` corretivo) no lugar do problema da demanda; `ticket_da_reprovacao_id` é o
+ * `implementar` criado pela última reprovação da resposta.
+ */
+const MIGRACAO_DOS_COMENTARIOS_DA_RODADA = `
+CREATE TABLE comentario_do_pr_96 (
+    demanda_id TEXT NOT NULL,
+    pr         INTEGER NOT NULL,
+    thread     TEXT NOT NULL CHECK (length(thread) > 0),
+    autor      TEXT NOT NULL,
+    texto      TEXT NOT NULL,
+    arquivo    TEXT,
+    linha      INTEGER,
+    url        TEXT NOT NULL,
+    problema   INTEGER,
+    rodada_id  INTEGER,
+    ticket_id  INTEGER,
+    ticket_da_reprovacao_id INTEGER,
+    resposta   TEXT,
+    desfecho   TEXT CHECK (desfecho IN ('corrigido','nao_corrigido')),
+    indicacao  TEXT,
+    estado     TEXT NOT NULL CHECK (estado IN ('aberto','proposta','aceita','respondida','postada')),
+    PRIMARY KEY (demanda_id, pr, thread),
+    FOREIGN KEY (demanda_id, problema) REFERENCES problema_demanda(demanda_id, numero),
+    CHECK (estado = 'aberto' OR (resposta IS NOT NULL AND desfecho IS NOT NULL)),
+    CHECK ((problema IS NOT NULL AND rodada_id IS NULL AND ticket_id IS NULL)
+        OR (problema IS NULL AND rodada_id IS NOT NULL AND ticket_id IS NOT NULL))
+  );
+INSERT INTO comentario_do_pr_96
+    (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, resposta, desfecho, indicacao, estado)
+  SELECT demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, resposta, desfecho, indicacao, estado
+  FROM comentario_do_pr ORDER BY rowid;
+DROP TABLE comentario_do_pr;
+ALTER TABLE comentario_do_pr_96 RENAME TO comentario_do_pr;
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -292,5 +332,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DO_PROBLEMA_DA_DEMANDA, migracao: MIGRACAO_DO_PROBLEMA_DA_DEMANDA },
     { versao: VERSAO_DO_ENCERRAMENTO_ANTERIOR, migracao: MIGRACAO_DO_ENCERRAMENTO_ANTERIOR },
     { versao: VERSAO_DOS_COMENTARIOS_DO_PR, migracao: MIGRACAO_DOS_COMENTARIOS_DO_PR },
+    { versao: VERSAO_DOS_COMENTARIOS_DA_RODADA, migracao: MIGRACAO_DOS_COMENTARIOS_DA_RODADA },
   ],
 };

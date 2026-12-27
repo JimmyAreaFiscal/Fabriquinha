@@ -134,7 +134,7 @@ export abstract class ConducaoAgentica extends ConducaoDeEtapa {
   }
 
   /** Da falha do agente ou da conferência ao destino do ticket: concluído, devolvido ou falho. */
-  private async fechar(ticket: TicketDemanda, falhaDoAgente: FalhaDaTentativa | undefined): Promise<void> {
+  protected async fechar(ticket: TicketDemanda, falhaDoAgente: FalhaDaTentativa | undefined): Promise<void> {
     const endereco = Endereco.doTicket(ticket.demanda_id, ticket.ticket_id);
     const resultado = falhaDoAgente ?? (await this.conferirResultado(endereco));
     if (resultado.tipo === "sucesso") await this.aoConcluir(endereco);
