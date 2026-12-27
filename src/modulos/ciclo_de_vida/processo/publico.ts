@@ -117,6 +117,7 @@ export {
   comentarioEsperandoOAuditor,
   concordarComAResposta,
   descartarRespostaReprovada,
+  devolverRodadaPelaRespostaReprovada,
   pedirReescritaDaResposta,
   criarProcessoDoPedido,
   declararUso,

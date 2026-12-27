@@ -78,7 +78,7 @@ test("I-443 CA-3: o comentário do PR da rodada leva o endereço dela, aparece e
   await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
   const campo = pagina.getByRole("region", { name: "Comentários do PR" });
   await expect(campo).toContainText("I-215.R1 · revisora · src/app.py:12");
-  await expect(campo.getByRole("button", { name: "Reprovar" })).toHaveCount(0);
+  await expect(campo.getByRole("button", { name: "Reprovar" })).toBeVisible();
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await campo.evaluate((secao) => secao.scrollWidth <= secao.clientWidth)).toBe(true);
@@ -90,6 +90,23 @@ test("I-443 CA-3: o comentário do PR da rodada leva o endereço dela, aparece e
 
   await campo.getByRole("button", { name: "Concordar" }).click();
   await expect(campo).toContainText("Aceita");
+});
+
+test("I-443 CA-5: reprovar na página a resposta do comentário da rodada cria a correção dela sem registrar problema", async ({
+  pagina,
+  fabriquinha,
+}) => {
+  projeto(fabriquinha.raiz);
+  semearRespostaPropostaNaRodada(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-215`);
+  const campo = pagina.getByRole("region", { name: "Comentários do PR" });
+
+  await campo.getByRole("textbox").fill("falta o teste do caso vazio");
+  await campo.getByRole("button", { name: "Reprovar" }).click();
+
+  await expect(campo).toContainText("Sem resposta ainda");
+  await expect(campo.getByRole("button")).toHaveCount(0);
+  await expect(pagina.getByText("Corrigir a resposta reprovada no PR da I-215.R1")).toBeVisible();
 });
 
 test("CA-6, CA-7, CA-8: o Auditor concorda, pede reescrita e reprova as respostas pelo campo Comentários do PR", async ({

@@ -4,6 +4,7 @@ import {
   descricaoDosComentariosAbertos,
   Endereco,
   descartarRespostaReprovada,
+  devolverRodadaPelaRespostaReprovada,
   pedirReescritaDaResposta,
   type RefRodada,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -86,7 +87,7 @@ function reescrita({ banco, params, corpo }: Pedido) {
   pedirReescritaDaResposta(banco, String(params.id), Number(params.pr), String(params.thread), indicacao);
 }
 
-async function reprovacao({ banco, cicloDeVida, params, corpo }: Pedido) {
+async function reprovacao({ banco, cicloDeVida, params, corpo, relogio }: Pedido) {
   const { motivo } = ReprovacaoDaResposta.parse(corpo);
   const id = String(params.id);
   const comentario = comentarioEsperandoOAuditor(banco, id, Number(params.pr), String(params.thread));
@@ -94,6 +95,10 @@ async function reprovacao({ banco, cicloDeVida, params, corpo }: Pedido) {
     `O Auditor reprovou a resposta proposta a um comentário do PR: ${motivo}`,
     descricaoDosComentariosAbertos(`#${String(comentario.pr)}`, [{ ...comentario, id: comentario.thread }]),
   ].join("\n\n");
+  if (comentario.rodada_id !== undefined) {
+    devolverRodadaPelaRespostaReprovada(banco, comentario, descricao, relogio);
+    return undefined;
+  }
   const problema = await cicloDeVida.registrarProblema(id, descricao, AUDITOR);
   descartarRespostaReprovada(banco, comentario);
   return { problema };
@@ -146,7 +151,7 @@ export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
     metodo: "POST",
     caminho: "/api/demandas/:id/comentarios/:pr/:thread/reprovar",
     tratar: reprovacao,
-    resposta: ProblemaRegistrado,
+    resposta: ProblemaRegistrado.optional(),
   },
   { metodo: "POST", caminho: "/api/demandas/:id/cancelar", tratar: cancelamento, resposta: DemandaComCanceladas },
   { metodo: "POST", caminho: "/api/demandas/:id/arquivar", tratar: arquivamento, resposta: DemandaArquivada },

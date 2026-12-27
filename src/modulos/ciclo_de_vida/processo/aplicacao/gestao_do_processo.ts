@@ -12,7 +12,7 @@ import { CICLO_DA_DEMANDA } from "../nucleo/ciclos/ciclos.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
 import { CustosRealizados, type Origens } from "../../evidencias/publico.ts";
 import { exigirAutoria } from "../../../../shared/nucleo/demanda/ator.ts";
-import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
+import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import {
   type ContextoDemanda,
   enviarDemanda,
@@ -20,6 +20,7 @@ import {
   registrarDemanda,
 } from "../nucleo/transicoes/transicoes_demanda.ts";
 import { registrarProblemaNoEncerramento } from "../nucleo/transicoes/transicoes_encerramento.ts";
+import { reprovarRespostaNaRodada } from "../nucleo/transicoes/transicoes_rodada.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import {
   carregarDemanda,
@@ -195,6 +196,22 @@ export const pedirReescritaDaResposta = (
 export const descartarRespostaReprovada = (banco: DatabaseSync, comentario: ComentarioDoPR): void => {
   const { resposta: _, desfecho: __, indicacao: ___, ...semResposta } = comentario;
   gravarComentarioDoPR(banco, { ...semResposta, estado: "aberto" });
+};
+
+/** A resposta reprovada de um comentário do PR da rodada a volta a `implementar`; a recusa não descarta a resposta. */
+export const devolverRodadaPelaRespostaReprovada = (
+  banco: DatabaseSync,
+  comentario: ComentarioDoPR,
+  descricao: string,
+  relogio: Relogio = relogioDoSistema,
+): void => {
+  const { demanda_id, rodada_id } = comentario;
+  escrever(banco, () => {
+    comDemanda(banco, demanda_id, (ag) =>
+      reprovarRespostaNaRodada(ag, { demanda_id, rodada_id, descricao }, AUDITOR, { agora: relogio.agora() }),
+    );
+    descartarRespostaReprovada(banco, comentario);
+  });
 };
 
 /**

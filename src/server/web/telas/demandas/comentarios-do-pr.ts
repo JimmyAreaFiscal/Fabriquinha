@@ -1,6 +1,7 @@
 /**
  * O campo "Comentários do PR": cada comentário do PR final ou de uma rodada, a resposta proposta, o desfecho e, enquanto
- * a resposta espera o Auditor, concordar, reescrever e, no PR final, reprovar. Função pura que devolve HTML.
+ * a resposta espera o Auditor, concordar, reescrever e, com o PR dele ainda em encerramento, reprovar. Função pura que
+ * devolve HTML.
  */
 import { etapaDoPapel } from "../../apresentacao/etapas.ts";
 import { markdown } from "../../apresentacao/markdown.ts";
@@ -28,12 +29,19 @@ function origemAutorELocal({ rodada, autor, arquivo, linha }: Comentario): strin
   return [rodada, autor, arquivo === undefined ? undefined : local].filter(Boolean).join(" · ");
 }
 
-function acoesDoAuditor({ pr, thread, resposta }: Comentario, { demanda }: Pagina): string {
+function prEmEncerramento({ rodada }: Comentario, { demanda, rodadas }: Pagina): boolean {
+  if (rodada === undefined) return demanda.estado === etapaDoPapel("integra_a_demanda");
+  return rodadas.some((r) => r.ref === rodada && r.estado === etapaDoPapel("publica_o_pr_da_rodada"));
+}
+
+function acoesDoAuditor(comentarioDoPr: Comentario, paginaDaDemanda: Pagina): string {
+  const { pr, thread, resposta } = comentarioDoPr;
+  const { demanda } = paginaDaDemanda;
   const campo = escapar(`indicacao-${String(pr)}-${thread}`);
   const botao = (acao: string, classe: string, rotulo: string, extra: string) =>
     `<button type="button" class="btn ${classe}" data-acao="${acao}" data-caminho="/api/demandas/${encodeURIComponent(demanda.id)}/comentarios/${String(pr)}/${encodeURIComponent(thread)}/${acao}"${extra}>${rotulo}</button>`;
   const comIndicacao = ` data-campo="${campo}"`;
-  const podeReprovar = demanda.estado === etapaDoPapel("integra_a_demanda");
+  const podeReprovar = prEmEncerramento(comentarioDoPr, paginaDaDemanda);
   const reprovar = podeReprovar ? botao("reprovar", "btn-perigo", "Reprovar", comIndicacao) : "";
   const acoesQueExigemIndicacao = podeReprovar ? "reescrever ou reprovar" : "reescrever";
   const concordar = botao(

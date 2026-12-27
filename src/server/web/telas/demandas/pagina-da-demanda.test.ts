@@ -416,9 +416,10 @@ const comentarioDe = (resto: Partial<ComentarioDaPagina> = {}): ComentarioDaPagi
 const comComentarios = (
   comentarios: ComentarioDaPagina[],
   estado: PaginaDaDemanda["demanda"]["estado"] = "encerrar_demanda",
+  rodadas: PaginaDaDemanda["rodadas"] = [],
 ) =>
   trecho(
-    pagina(dadosDaPagina({ demanda: demandaNoEstado(estado), comentarios_do_pr: comentarios })),
+    pagina(dadosDaPagina({ demanda: demandaNoEstado(estado), comentarios_do_pr: comentarios, rodadas })),
     '<section class="dm-comentarios-do-pr"',
   );
 
@@ -489,11 +490,22 @@ test("o campo só oferece as ações que o servidor aceita no estado do comentá
   assert.deepEqual(acoesOferecidas(comComentarios([comentarioDe()], "cancelada")), []);
 });
 
-test("I-443 CA-3: o comentário da rodada mostra o endereço dela e só concordar e reescrever", () => {
-  const secao = comComentarios([comentarioDe({ rodada: "I-206.R2" })], "em_execucao");
+test("I-443 CA-3: o comentário da rodada mostra o endereço dela e, fora do encerrar_rodada, só concordar e reescrever", () => {
+  const secao = comComentarios([comentarioDe({ rodada: "I-206.R2" })], "em_execucao", [
+    rodadaDe("I-206.R2", "implementar"),
+  ]);
   assert.match(secao, /I-206\.R2 · ana &#60;dev&#62; · src\/app\.py:12/);
   assert.deepEqual(acoesOferecidas(secao), ["concordar", "reescrever"]);
   assert.match(secao, /Indicação \(obrigatória para reescrever\)/);
+});
+
+test("I-443 CA-5: o comentário da rodada em encerrar_rodada também oferece reprovar", () => {
+  const secao = comComentarios([comentarioDe({ rodada: "I-206.R2" })], "em_execucao", [
+    rodadaDe("I-206.R1", "concluida"),
+    rodadaDe("I-206.R2", "encerrar_rodada"),
+  ]);
+  assert.deepEqual(acoesOferecidas(secao), ["concordar", "reescrever", "reprovar"]);
+  assert.match(secao, /Indicação \(obrigatória para reescrever ou reprovar\)/);
 });
 
 test("CA-6, CA-7: o encerramento tem o botão Registrar problema, com a descrição obrigatória que vai à rota", () => {

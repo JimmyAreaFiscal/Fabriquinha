@@ -12,6 +12,7 @@ import {
   concluirImplementacoesRodada,
   concluirSessaoRodada,
   registrarCorrecoesSessao,
+  reprovarRespostaNaRodada,
 } from "./transicoes_rodada.ts";
 
 const t0 = "2026-01-01T00:00:00Z";
@@ -340,6 +341,37 @@ test("I-443 CA-3: aguardar o aval devolve o encerrar_rodada a aberto sem mudar a
   assert.deepEqual(novo.rodadas, ag.rodadas);
   rejeitaSemMudar(ag, () => aguardar(AUDITOR));
   rejeitaSemMudar(ag, () => aguardarAvalDoAuditorNaRodada(ag, { ...ref, ticket_id: 2 }, FABRIQUINHA, ctx));
+});
+
+const reprovacaoDaResposta = { ...ref, descricao: "falta o teste do caso vazio" };
+
+test("I-443 CA-5: reprovar a resposta conclui o encerrar_rodada e volta a rodada a implementar com a correção", () => {
+  for (const status of ["aberto", "falhou"]) {
+    const ag = emEncerramento(status);
+    const novo = reprovarRespostaNaRodada(ag, reprovacaoDaResposta, AUDITOR, ctx);
+    assert.equal(novo.demanda.estado, "em_execucao", status);
+    assert.equal(novo.rodadas[0]?.estado, "implementar", status);
+    assert.equal(novo.tickets.find((t) => t.ticket_id === 4)?.estado, "concluido", status);
+    const correcaoNova = novo.tickets.at(-1);
+    assert.deepEqual(
+      [correcaoNova?.etapa, correcaoNova?.rodada_id, correcaoNova?.estado, correcaoNova?.criado_por],
+      ["implementar", 1, "aberto", AUDITOR],
+      status,
+    );
+    assert.equal(correcaoNova?.descricao, "falta o teste do caso vazio");
+  }
+});
+
+test("I-443: reprovar a resposta é recusado fora do encerrar_rodada, com ele em execução ou por outro ator", () => {
+  const reprovar =
+    (ag: AgregadoDemanda, ator: Ator = AUDITOR) =>
+    () =>
+      reprovarRespostaNaRodada(ag, reprovacaoDaResposta, ator, ctx);
+  const emExecucao = emEncerramento("em_execucao");
+  rejeitaSemMudar(emExecucao, reprovar(emExecucao));
+  rejeitaSemMudar(emDesenvolvimento(), reprovar(emDesenvolvimento()));
+  const aberto = emEncerramento();
+  rejeitaSemMudar(aberto, reprovar(aberto, FABRIQUINHA), ErroDeEscopo);
 });
 
 const FUNCAO_DE_PRODUCAO_DE_CADA_TRANSICAO: Record<string, () => AgregadoDemanda> = {

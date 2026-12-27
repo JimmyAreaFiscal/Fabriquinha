@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   type Ator,
   CATALOGO_DE_ETAPAS,
+  Endereco,
   etapaDoPapel,
   type EtapaTicket,
   exigirAtor,
@@ -47,6 +48,7 @@ const EntradaConferencia = z.strictObject({
 });
 
 const EntradaCorrecoesSessao = z.strictObject({ ...TicketRef, correcoes: z.array(z.unknown()) });
+const EntradaRespostaReprovada = z.strictObject({ ...RodadaRef, descricao: z.string() });
 
 /** A rodada citada no estado `estado`, o que exige a demanda em `em_execucao`. */
 export function rodadaNoEstado(
@@ -207,16 +209,62 @@ export function conferirPullRequestRodada(
     const espera = existe(publicacao.gate, `a etapa ${publicacao.nome} não declara gate`, "declare o gate do PR").nome;
     return { ...ag, rodadas: rodadasComEstadoMudado(ag, rodada, estadoDaRodada(espera), ctx.agora) };
   }
+  return devolvidaComCorrecoes(ag, ticket, ator, e.correcoes ?? [], ctx);
+}
+
+/** Conclui o ticket que publica o PR e volta a rodada dele com as correções da conferência. */
+function devolvidaComCorrecoes(
+  ag: AgregadoDemanda,
+  encerramento: TicketDemanda & { rodada_id?: number },
+  ator: Ator,
+  correcoes: unknown[],
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
   const base = materializar(
     ag,
-    correcaoDosTicketsDaRodada("conferencia_do_pr", ator, e.rodada_id, e.correcoes ?? []),
+    correcaoDosTicketsDaRodada("conferencia_do_pr", ator, Number(encerramento.rodada_id), correcoes),
     ctx,
   );
   return {
     ...base,
-    ...comTicketConcluido(base, ticket, ctx.agora),
-    rodadas: rodadasComEstadoMudado(base, rodada, estadoDaRodada(publicacao.devolvePara), ctx.agora),
+    ...comTicketConcluido(base, encerramento, ctx.agora),
+    rodadas: rodadasComEstadoMudado(base, encerramento, estadoDaRodada(publicacao.devolvePara), ctx.agora),
   };
+}
+
+/**
+ * I-443 CA-5: o Auditor reprova a resposta proposta a um comentário do PR da rodada, que volta a `implementar` com a
+ * descrição dele como correção; o ticket do encerramento, mesmo falho, é concluído.
+ */
+export function reprovarRespostaNaRodada(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "reprovar a resposta a um comentário do PR da rodada", "auditor");
+  const e = EntradaRespostaReprovada.parse(entrada);
+  const publicacao = CATALOGO_DE_ETAPAS[etapaDoPapel("publica_o_pr_da_rodada")];
+  const rodada = rodadaNoEstado(ag, e, estadoDaRodadaNaEtapa(publicacao.nome));
+  const encerramento = existe(
+    ticketAtualDaEtapa(ag, publicacao.nome, rodada.rodada_id),
+    `a rodada ${String(rodada.rodada_id)} não tem ticket ${publicacao.nome}`,
+    "confira o estado da rodada",
+  );
+  if (encerramento.estado === "em_execucao") {
+    throw new ErroDeRegra("o encerramento da rodada está em execução", "espere a execução terminar e tente de novo");
+  }
+  const reaberto = encerramento.estado === "falhou" ? mudarTicket(ag, encerramento, "aberto", ctx.agora) : ag;
+  const correcao = {
+    demanda_id: e.demanda_id,
+    ticket_id: 1,
+    rodada_id: e.rodada_id,
+    titulo: `Corrigir a resposta reprovada no PR da ${Endereco.daRodada(e.demanda_id, e.rodada_id).toString()}`,
+    descricao: e.descricao,
+    arquivos_previstos: [],
+  };
+  return devolvidaComCorrecoes(reaberto, encerramento, ator, [correcao], ctx);
 }
 
 /**

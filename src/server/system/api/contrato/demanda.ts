@@ -320,7 +320,7 @@ const IndicacaoDoAuditor = z
 /** O corpo de `POST .../comentarios/:pr/:thread/reescrever`: o que o agente deve mudar no texto. */
 export const ReescritaDaResposta = z.object({ indicacao: IndicacaoDoAuditor });
 
-/** O corpo de `POST .../comentarios/:pr/:thread/reprovar`: a indicação que vira problema da demanda. */
+/** O corpo de `POST .../comentarios/:pr/:thread/reprovar`: a indicação que vira problema da demanda ou correção da rodada. */
 export const ReprovacaoDaResposta = z.object({ motivo: IndicacaoDoAuditor });
 
 /** A resposta de `POST /api/demandas/:id/problemas`. */
