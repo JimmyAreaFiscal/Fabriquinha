@@ -26,6 +26,7 @@ import { montarSessoesDeAgente, registrarEntradaDaMemoria } from "../../src/modu
 import type { CicloDeVida, ModulosDoCiclo } from "../ciclo_de_vida/ciclo_de_vida_internos.ts";
 import type { Relogio } from "../../src/shared/nucleo/relogio.ts";
 import { montarCicloDeVidaDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
+import { modeloFalso } from "./modelo_falso.ts";
 
 export { AmbienteHostLocal };
 export { AmbienteContainer } from "../../src/modulos/ambiente/execucao/infra/container/ambiente_container.ts";
@@ -80,13 +81,14 @@ export function modulosDoCicloDeTeste(banco: DatabaseSync): ModulosDoCiclo {
       registrarEntradaDaMemoria(banco, entrada);
     },
     emParada: () => false,
+    modelo: modeloFalso(),
   };
 }
 
 /** O Ciclo de Vida sobre `banco` com os módulos de {@link modulosDoCicloDeTeste} e o `relogio` do teste. */
 export function cicloDeVidaDeTeste(banco: DatabaseSync, relogio?: Relogio): CicloDeVida {
-  const { ambientes, repositorio, sessoes } = modulosDoCicloDeTeste(banco);
-  return montarCicloDeVidaDoBanco(banco, { ambientes, repositorio, sessoes, ...(relogio && { relogio }) });
+  const { ambientes, repositorio, sessoes, modelo } = modulosDoCicloDeTeste(banco);
+  return montarCicloDeVidaDoBanco(banco, { ambientes, repositorio, sessoes, modelo, ...(relogio && { relogio }) });
 }
 
 export interface ComandoRegistrado {

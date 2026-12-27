@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { modeloFalso } from "../../../../../apoio-testes/falsos/modelo_falso.ts";
 import { refletirFato } from "./fatos_da_persona.ts";
 import { inserirVersaoDaMemoria } from "../armazenamento/memoria.ts";
 import { aprenderNaMemoria, editarArquivoDaMemoria, lerArquivoDaMemoria } from "./memoria_da_persona.ts";
@@ -28,7 +29,7 @@ const fato = (em: string) => ({
   em,
 });
 
-test("lista aprendizagens e fatos na ordem mais recente, com origem e diferença anterior", () => {
+test("lista aprendizagens e fatos na ordem mais recente, com origem e diferença anterior", async () => {
   const banco = bancoEmMemoria();
   editarArquivoDaMemoria(banco, 1, "memoria.md", "memoria antiga", "2026-10-01T11:00:00.000Z");
   aprenderNaMemoria(banco, {
@@ -40,7 +41,7 @@ test("lista aprendizagens e fatos na ordem mais recente, com origem e diferença
     execucao_id: "E-10",
     em: "2026-10-02T12:00:00.000Z",
   });
-  refletirFato(banco, fato("2026-10-01T12:00:00.000Z"));
+  await refletirFato(banco, modeloFalso(), fato("2026-10-01T12:00:00.000Z"));
   const pagina = listarAprendizadosDaPersona(banco, 1);
   assert.deepEqual(
     pagina.itens.map(({ tipo }) => tipo),
@@ -64,11 +65,11 @@ test("lista aprendizagens e fatos na ordem mais recente, com origem e diferença
   banco.close();
 });
 
-test("paginação devolve 50 itens e sinaliza se há mais", () => {
+test("paginação devolve 50 itens e sinaliza se há mais", async () => {
   const banco = bancoEmMemoria();
   for (let numero = 0; numero < 51; numero++) {
     const em = new Date(Date.UTC(2026, 9, 1 + numero)).toISOString();
-    refletirFato(banco, { ...fato(em), fato: `fato ${String(numero)}` });
+    await refletirFato(banco, modeloFalso(), { ...fato(em), fato: `fato ${String(numero)}` });
   }
   const primeira = listarAprendizadosDaPersona(banco, 1);
   const segunda = listarAprendizadosDaPersona(banco, 1, 1);
@@ -125,9 +126,9 @@ test("resolve o ticket da execução gravada no banco migrado", () => {
   banco.close();
 });
 
-test("arquiva fato pelo usuário e recusa repetir ou arquivar fato inexistente", () => {
+test("arquiva fato pelo usuário e recusa repetir ou arquivar fato inexistente", async () => {
   const banco = bancoEmMemoria();
-  const fatoId = refletirFato(banco, fato("2026-10-01T12:00:00.000Z"));
+  const fatoId = await refletirFato(banco, modeloFalso(), fato("2026-10-01T12:00:00.000Z"));
   arquivarFatoPeloUsuario(banco, 1, fatoId, "2026-10-03T12:00:00.000Z");
   const arquivado = listarAprendizadosDaPersona(banco, 1).itens[0];
   assert.ok(arquivado?.tipo === "refletir");
@@ -216,7 +217,7 @@ test("recusa desfazer a versão atual que não é de um aprender, o aprender sem
   banco.close();
 });
 
-test("lista o aprender e o refletir da conversa com a sessão no lugar da demanda (CA-3, CA-4)", () => {
+test("lista o aprender e o refletir da conversa com a sessão no lugar da demanda (CA-3, CA-4)", async () => {
   const banco = bancoEmMemoria();
   const instante = "2026-10-01T12:00:00.000Z";
   banco.exec(`INSERT INTO trabalho_agentico VALUES ('S-9', NULL, NULL, 'interativo', 'c');
@@ -231,7 +232,7 @@ test("lista o aprender e o refletir da conversa com a sessão no lugar da demand
     execucao_id: "E-9",
     em: "2026-10-02T12:00:00.000Z",
   });
-  refletirFato(banco, { ...fato(instante), demanda_id: "conversa:S-9" });
+  await refletirFato(banco, modeloFalso(), { ...fato(instante), demanda_id: "conversa:S-9" });
   const [aprender, refletir] = listarAprendizadosDaPersona(banco, 1).itens;
   assert.deepEqual(aprender, {
     tipo: "aprender",
