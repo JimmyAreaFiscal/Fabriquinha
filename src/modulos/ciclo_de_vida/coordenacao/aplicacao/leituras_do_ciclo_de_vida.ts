@@ -12,6 +12,7 @@ import {
   CATALOGO_DE_ETAPAS,
   type Endereco,
   EtapaTicket,
+  etapaDoPapel,
   ORDEM_DO_SDLC,
   resolverConfiguracaoAgente,
   TIPOS_DA_DEMANDA,
@@ -203,11 +204,19 @@ export interface LeiturasDoCicloDeVida {
   metricasPorPersona(origem: OrigemDosFatos, recorte: Recorte): MetricasDaPersona[];
 }
 
-const temRespostaProposta = (banco: DatabaseSync, demanda: ResumoDaDemanda): boolean => {
-  const pr = prDaDemanda(demanda);
-  return (
-    pr !== undefined && lerComentariosDoPR(banco, demanda.demanda.id, pr.numero).some((c) => c.estado === "proposta")
-  );
+/** O que espera o aval do Auditor: a resposta no PR final e as das rodadas paradas no encerramento. */
+const respostasPropostas = (banco: DatabaseSync, demanda: ResumoDaDemanda) => {
+  const temRespostaProposta = (pr: number) =>
+    lerComentariosDoPR(banco, demanda.demanda.id, pr).some((c) => c.estado === "proposta");
+  const prFinal = prDaDemanda(demanda);
+  const publicacao = etapaDoPapel("publica_o_pr_da_rodada");
+  const emEncerramento = new Set(demanda.rodadas.filter((r) => r.estado === publicacao).map((r) => r.rodada_id));
+  return {
+    haRespostaProposta: prFinal !== undefined && temRespostaProposta(prFinal.numero),
+    rodadasComRespostaProposta: demanda.pull_requests.flatMap(({ rodada_id, numero }) =>
+      rodada_id !== undefined && emEncerramento.has(rodada_id) && temRespostaProposta(numero) ? [rodada_id] : [],
+    ),
+  };
 };
 
 /** As leituras do Ciclo de Vida sobre o `banco`. */
@@ -266,7 +275,7 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
           agora,
           predecessorasSatisfeitas: predecessorasSatisfeitas(demanda.demanda.id),
           porIntegrar: porIntegrar(demanda.demanda.id),
-          haRespostaProposta: temRespostaProposta(banco, demanda),
+          ...respostasPropostas(banco, demanda),
         }),
       );
     },

@@ -335,6 +335,22 @@ test("a resposta proposta substitui o despacho parado do encerramento, desde a e
   );
 });
 
+test("a resposta proposta no PR da rodada é Pendência dela e substitui o despacho parado do encerrar_rodada", () => {
+  const ag = agregado("em_execucao", {
+    rodadas: [rodada(1, "encerrar_rodada", instante(5))],
+    tickets: [ticket(1, 1, "aberto", "encerrar_rodada")],
+  });
+  for (const agendadorLigado of [false, true]) {
+    assert.deepEqual(resumo(pendenciasDaDemanda(ag, [], [], agendadorLigado, { rodadasComRespostaProposta: [1] })), [
+      ["resposta_a_comentario", "I-1.R1", "responder", instante(5)],
+    ]);
+  }
+  assert.deepEqual(
+    comAgendadorDesligado(ag).map((p) => p.tipo),
+    ["despacho_parado"],
+  );
+});
+
 test("o mesmo ticket com o agendador ligado não gera despacho_parado", () => {
   const ag = agregado("em_execucao", { rodadas: [rodada(1)], tickets: [ticket(1, 1)] });
   assert.equal(comAgendadorDesligado(ag).length, 1);

@@ -1,6 +1,3 @@
-// Leitura do uso (F6 §3, §10) sobre sessões JSONL no formato que o pi grava: entradas com `type`, `id`,
-// `parentId` e `timestamp` ISO; `message.usage` com `cost.total`; e o `details.results[].usage` da extensão
-// `subagents` do Auditor, com `cost` já somado e `turns`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { colunasDoModelo } from "../../nucleo/uso.ts";
@@ -40,14 +37,8 @@ const resultado = (hora: string, toolName: string, campos: object = {}) =>
     type: "message",
     message: { role: "toolResult", toolCallId: "c", toolName, content: [], isError: false, usage: null, ...campos },
   });
-const subagente = (model: string | undefined, input: number, cost: number, turns: number) => ({
-  agent: "scout",
-  task: "procure",
-  exitCode: 0,
-  output: "ok",
-  ...(model === undefined ? {} : { model }),
-  usage: { input, output: 1, cacheRead: 2, cacheWrite: 3, cost, turns },
-});
+const usoDoSubagente = (hora: string, provider: string, model: string, u: object) =>
+  entrada(hora, { type: "usage", kind: "subagent", provider, model, usage: u, note: "Explore" });
 
 /** A soma da janela `[inicio, fim]` no formato das colunas de uso, em ordem de provedor e modelo. */
 const linhasDeUso = (linhas: string[], inicio: string, fim: string) =>
@@ -72,7 +63,6 @@ const SESSAO_COMPARTILHADA = () => [
   JSON.stringify({ type: "session", version: 3, id: SESSAO, timestamp: em("10:00:00"), cwd: "/w" }),
   entrada("09:00:00", { type: "model_change", provider: "anthropic", modelId: "claude-sonnet-5" }),
   assistente("09:00:01", "anthropic", "claude-sonnet-5", usage(9000, 9000, 9000, 9000, 9)),
-  // E-1
   entrada("10:00:01", { type: "message", message: { role: "user", content: "oi", timestamp: 0 } }),
   assistente("10:01:00", "anthropic", "claude-sonnet-5", usage(100, 20, 1000, 50, 0.5)),
   resultado("10:01:30", "bash"),
@@ -87,14 +77,8 @@ const SESSAO_COMPARTILHADA = () => [
     usage: usage(40, 4, 0, 0, 0.04),
   }),
   assistente("10:05:00", "anthropic", "claude-sonnet-5", usage(300, 40, 2000, 0, 0.75)),
-  resultado("10:06:00", "subagent", {
-    details: {
-      mode: "parallel",
-      results: [subagente("anthropic/claude-haiku-4-5", 500, 0.02, 3), subagente(undefined, 70, 0.03, 2)],
-    },
-  }),
-  resultado("10:06:30", "subagent", { details: { mode: "management", results: [] } }),
-  resultado("10:06:40", "subagent", { isError: true }),
+  usoDoSubagente("10:06:00", "anthropic", "claude-haiku-4-5", usage(500, 1, 2, 3, 0.02)),
+  usoDoSubagente("10:06:30", "anthropic", "claude-sonnet-5", usage(70, 1, 2, 3, 0.03)),
   entrada("10:07:00", {
     type: "custom",
     customType: "filechanges",
@@ -102,9 +86,7 @@ const SESSAO_COMPARTILHADA = () => [
     usage: usage(1e6, 1e6, 1e6, 1e6, 1000),
   }),
   entrada("10:07:30", { type: "custom_message", customType: "aviso", content: "…", display: true }),
-  // Entre as janelas: de nenhuma execução.
   assistente("10:45:00", "anthropic", "claude-sonnet-5", usage(7000, 7000, 7000, 7000, 7)),
-  // E-2: o resumo de ramo vem antes de qualquer assistente da janela e fica com o último assistente da sessão.
   entrada("11:00:00", { type: "branch_summary", fromId: "e3", summary: "…", usage: usage(60, 6, 0, 0, 0.06) }),
   assistente("11:10:00", "openai", "gpt-5", usage(1, 2, 3, 4, 0.001)),
   `{"type":"message","id":"zz","parentId":"e9","timestamp":"${em("11:20:00")}","message":{"role":"assis`,
@@ -114,25 +96,23 @@ const E1 = [
   {
     provedor: "anthropic",
     modelo: "claude-haiku-4-5",
-    chamadas: 3,
+    chamadas: 1,
     input: 500,
     output: 1,
     cache_read: 2,
     cache_write: 3,
     custo: 0.02,
   },
-  // 2 assistentes + o subagente sem modelo (2 turnos), que fica com o último assistente antes dele.
   {
     provedor: "anthropic",
     modelo: "claude-sonnet-5",
-    chamadas: 4,
+    chamadas: 3,
     input: 470,
     output: 61,
     cache_read: 3002,
     cache_write: 53,
     custo: 1.28,
   },
-  // assistente + toolResult com usage + compactação com usage.
   {
     provedor: "openai",
     modelo: "gpt-5",
@@ -173,20 +153,15 @@ test("soma por provedor e modelo só a janela de cada execução da sessão comp
   assert.deepEqual(linhasDeUso([], em("10:00:00"), em("10:30:00")), []);
 });
 
-test("sem assistente antes, o uso fica com modelo desconhecido; subagente sem provedor ou sem chamada", () => {
+test("sem assistente antes, o uso fica com modelo desconhecido; o do subagente fica com o modelo dele", () => {
   const linhas = [
     entrada("10:00:01", { type: "compaction", summary: "…", usage: usage(1, 1, 1, 1, 0.1) }),
-    resultado("10:00:02", "subagent", {
-      details: {
-        mode: "parallel",
-        // O modelo que a extensão grava depois da primeira resposta vem sem provedor; sem turno, não houve chamada.
-        results: [subagente("claude-haiku-4-5", 5, 0.2, 1), subagente("anthropic/claude-haiku-4-5", 0, 0, 0)],
-      },
-    }),
+    usoDoSubagente("10:00:02", "anthropic", "claude-haiku-4-5", usage(5, 1, 2, 3, 0.2)),
+    entrada("10:00:03", { type: "branch_summary", fromId: "e1", summary: "…", usage: usage(1, 1, 1, 1, 0.1) }),
   ];
   assert.deepEqual(linhasDeUso(linhas, em("10:00:00"), em("10:30:00")), [
     {
-      provedor: "desconhecido",
+      provedor: "anthropic",
       modelo: "claude-haiku-4-5",
       chamadas: 1,
       input: 5,
@@ -198,12 +173,12 @@ test("sem assistente antes, o uso fica com modelo desconhecido; subagente sem pr
     {
       provedor: "desconhecido",
       modelo: "desconhecido",
-      chamadas: 1,
-      input: 1,
-      output: 1,
-      cache_read: 1,
-      cache_write: 1,
-      custo: 0.1,
+      chamadas: 2,
+      input: 2,
+      output: 2,
+      cache_read: 2,
+      cache_write: 2,
+      custo: 0.2,
     },
   ]);
 });

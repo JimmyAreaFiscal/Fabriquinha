@@ -444,10 +444,10 @@ function publicarInstrucoesRevisadas(banco: DatabaseSync): void {
 }
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_LEMBRANCA_DA_REFLEXAO = 96;
+export const VERSAO_DA_LEMBRANCA_DA_REFLEXAO = 97;
 
 /**
- * A migração 96, de Sessões: cada lembrança diz se veio da reflexão do encerramento, e as já gravadas por uma execução
+ * A migração 97, de Sessões: cada lembrança diz se veio da reflexão do encerramento, e as já gravadas por uma execução
  * de ticket `encerrar_demanda` ficam marcadas.
  */
 const MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO = `
@@ -461,7 +461,7 @@ UPDATE lembranca_memoria_persona SET da_reflexao = 1 WHERE execucao_id IN (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DA_BUSCA_POR_SEMELHANCA = 97;
+export const VERSAO_DA_BUSCA_POR_SEMELHANCA = 98;
 
 const MIGRACAO_DA_BUSCA_POR_SEMELHANCA = `
 DROP TRIGGER fato_memoria_persona_indexa;
