@@ -92,12 +92,14 @@ interface PedidoDeReflexao {
   resultado: string;
   conclusao: string;
   justificativa: string;
+  substitui?: number[] | undefined;
+  distinto_de?: number[] | undefined;
 }
 
 /**
  * Grava o fato da persona da execução da reflexão ou da conversa, com a origem (demanda e ticket, ou `conversa:<sessão>`), a
  * execução e o instante, e devolve o número dele; fora da reflexão, na execução sem persona ou com campo vazio é ErroDeRegra,
- * sem gravar.
+ * sem gravar. O fato semelhante a um ativo segue a regra de `refletirFato`, com o `substitui` e o `distinto_de` do pedido.
  */
 export async function refletirFatoDaPersona(
   modulos: ModulosDoCiclo,
@@ -107,14 +109,15 @@ export async function refletirFatoDaPersona(
 ): Promise<number> {
   exigirExecucaoDaReflexao(modulos, agente, "refletir");
   const persona_id = personaDaExecucao(modulos, agente);
+  const { substitui, distinto_de, ...fato } = pedido;
   const novo = {
-    ...pedido,
+    ...fato,
     persona_id,
     ...origemDoFato(agente),
     execucao_id: agente.ator.trabalho_id,
     em: relogio.agora(),
   };
-  return refletirFato(modulos.banco, modulos.modelo, novo, () => {
+  return refletirFato(modulos.banco, modulos.modelo, novo, { substitui, distinto_de }, () => {
     reconferirExecucao(modulos.banco, agente);
   });
 }

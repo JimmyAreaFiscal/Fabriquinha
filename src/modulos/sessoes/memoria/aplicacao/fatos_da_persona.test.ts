@@ -1,6 +1,7 @@
 /**
  * A consulta dos fatos da persona: os semelhantes à situação, o mais semelhante primeiro, até 5, a lembrança gravada por
- * fato devolvido, nada de fato arquivado ou de outra persona, e o que acontece sem o modelo.
+ * fato devolvido, nada de fato arquivado ou de outra persona, a recusa do fato repetido, a compilação e o que acontece
+ * sem o modelo.
  */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
@@ -74,6 +75,133 @@ test("CA-2: sem fato semelhante, a lista é vazia e nada é gravado", async () =
   inserirFato(banco, fatoDaPersona(1, "o fato de outro assunto"));
   assert.deepEqual(await lembrarFatos(banco, modeloFalso({ outro: 0.2 }), pedido("de em")), []);
   assert.deepEqual(lembrancas(banco), []);
+  banco.close();
+});
+
+const NOTAS = { ativo: 1, vizinho: 0.9, alheio: 0, novo: 0.95 };
+const situacaoDosFatos = (banco: DatabaseSync) =>
+  banco
+    .prepare("SELECT fato, arquivado_em, arquivado_por FROM fato_memoria_persona ORDER BY id")
+    .all()
+    .map((fato) => ({ ...fato }));
+const ativo = (fato: string) => ({ fato, arquivado_em: null, arquivado_por: null });
+const compilado = (fato: string) => ({ fato, arquivado_em: T, arquivado_por: "compilacao" });
+
+function bancoComDoisSemelhantes() {
+  const banco = bancoEmMemoria();
+  const primeiro = inserirFato(banco, fatoDaPersona(1, "ativo"));
+  const segundo = inserirFato(banco, fatoDaPersona(1, "vizinho"));
+  return { banco, primeiro, segundo };
+}
+
+test("CA-1: sem fato ativo semelhante, o fato é gravado e o número dele é devolvido", async () => {
+  const banco = bancoEmMemoria();
+  inserirFato(banco, fatoDaPersona(1, "alheio"));
+  inserirFato(banco, fatoDaPersona(2, "de outra persona"));
+  arquivarFato(banco, 1, inserirFato(banco, fatoDaPersona(1, "arquivado")), T);
+
+  assert.equal(await refletirFato(banco, modeloFalso(NOTAS), fatoDaPersona(1, "novo")), 4);
+  banco.close();
+});
+
+test("CA-2: com semelhante e sem escolha, recusa com id, fato, conclusão e o pedido de compilar, sem gravar", async () => {
+  const { banco, primeiro, segundo } = bancoComDoisSemelhantes();
+  const antes = situacaoDosFatos(banco);
+
+  await assert.rejects(refletirFato(banco, modeloFalso(NOTAS), fatoDaPersona(1, "novo")), (erro) => {
+    assert.ok(erro instanceof ErroDeRegra);
+    for (const id of [primeiro, segundo]) assert.match(erro.message, new RegExp(`#${String(id)} `));
+    assert.match(erro.message, /ativo \| conclusão: faça diferente/);
+    assert.match(erro.message, /vizinho \| conclusão: faça diferente/);
+    assert.match(erro.message, /--substitui 2,1;.*--distinto-de 2,1 .*--justificativa/);
+    return true;
+  });
+
+  assert.deepEqual(situacaoDosFatos(banco), antes);
+  banco.close();
+});
+
+test("CA-2: o pedido de compilar lista todos os semelhantes, sem o limite da lembrança", async () => {
+  const banco = bancoEmMemoria();
+  for (let n = 1; n <= 7; n++) inserirFato(banco, fatoDaPersona(1, `repetido ${String(n)}`));
+
+  await assert.rejects(refletirFato(banco, modeloFalso(), fatoDaPersona(1, "novo")), /--substitui 1,2,3,4,5,6,7;/);
+  banco.close();
+});
+
+test("CA-3: com --substitui, grava o compilado e arquiva os citados por compilação", async () => {
+  const { banco, primeiro, segundo } = bancoComDoisSemelhantes();
+
+  await refletirFato(banco, modeloFalso(NOTAS), fatoDaPersona(1, "novo"), {
+    substitui: [primeiro, segundo, primeiro],
+  });
+
+  assert.deepEqual(situacaoDosFatos(banco), [compilado("ativo"), compilado("vizinho"), ativo("novo")]);
+  banco.close();
+});
+
+test("CA-4: com --distinto-de, grava o fato e mantém o citado ativo", async () => {
+  const banco = bancoEmMemoria();
+  const id = inserirFato(banco, fatoDaPersona(1, "ativo"));
+
+  await refletirFato(banco, modeloFalso(NOTAS), fatoDaPersona(1, "novo"), { distinto_de: [id] });
+
+  assert.deepEqual(situacaoDosFatos(banco), [ativo("ativo"), ativo("novo")]);
+  banco.close();
+});
+
+test("CA-5: o semelhante não citado volta no pedido e nada é gravado", async () => {
+  const { banco, primeiro, segundo } = bancoComDoisSemelhantes();
+  const antes = situacaoDosFatos(banco);
+
+  await assert.rejects(
+    refletirFato(banco, modeloFalso(NOTAS), fatoDaPersona(1, "novo"), { distinto_de: [primeiro] }),
+    (erro) => {
+      assert.ok(erro instanceof ErroDeRegra);
+      assert.match(erro.message, new RegExp(`#${String(segundo)} vizinho`));
+      assert.doesNotMatch(erro.message, new RegExp(`#${String(primeiro)} `));
+      return true;
+    },
+  );
+
+  assert.deepEqual(situacaoDosFatos(banco), antes);
+  banco.close();
+});
+
+test("CA-6: --substitui com fato de outra persona, arquivado ou inexistente recusa citando o id", async () => {
+  const banco = bancoEmMemoria();
+  const doAtivo = inserirFato(banco, fatoDaPersona(1, "ativo"));
+  const deOutra = inserirFato(banco, fatoDaPersona(2, "de outra persona"));
+  const arquivado = inserirFato(banco, fatoDaPersona(1, "arquivado"));
+  arquivarFato(banco, 1, arquivado, T);
+  const antes = situacaoDosFatos(banco);
+
+  for (const modelo of [modeloFalso(NOTAS), MODELO_INDISPONIVEL])
+    for (const id of [deOutra, arquivado, 99])
+      await assert.rejects(
+        refletirFato(banco, modelo, fatoDaPersona(1, "novo"), { substitui: [doAtivo, id] }),
+        (erro) => erro instanceof ErroDeRegra && erro.message.startsWith(`o fato #${String(id)} não é um fato ativo`),
+      );
+
+  assert.deepEqual(situacaoDosFatos(banco), antes);
+  banco.close();
+});
+
+test("sem o modelo, inclusive ao calcular os vetores pendentes, grava sem comparar", async () => {
+  const banco = bancoEmMemoria();
+  inserirFato(banco, fatoDaPersona(1, "ativo"));
+  const falhaNosPendentes = {
+    ...modeloFalso(),
+    vetorizar: (papel: "fato" | "situacao", textos: readonly string[]) =>
+      textos.some((texto) => texto.startsWith("ativo"))
+        ? Promise.reject(new Error("sem memória"))
+        : modeloFalso().vetorizar(papel, textos),
+  };
+
+  await refletirFato(banco, MODELO_INDISPONIVEL, fatoDaPersona(1, "sem modelo"));
+  await refletirFato(banco, falhaNosPendentes, fatoDaPersona(1, "pendente falhou"));
+
+  assert.deepEqual(situacaoDosFatos(banco), [ativo("ativo"), ativo("sem modelo"), ativo("pendente falhou")]);
   banco.close();
 });
 
@@ -172,7 +300,7 @@ test("a conferência que recusa na hora de gravar desfaz a escrita", async () =>
   const recusar = () => {
     throw new Error("a execução terminou");
   };
-  await assert.rejects(refletirFato(banco, modeloFalso(), fatoDaPersona(1, "a"), recusar), /a execução terminou/);
+  await assert.rejects(refletirFato(banco, modeloFalso(), fatoDaPersona(1, "a"), {}, recusar), /a execução terminou/);
   inserirFato(banco, fatoDaPersona(1, "b"));
   await assert.rejects(lembrarFatos(banco, modeloFalso(), pedido("b"), recusar), /a execução terminou/);
   assert.equal(banco.prepare("SELECT count(*) AS n FROM fato_memoria_persona").get()?.n, 1);

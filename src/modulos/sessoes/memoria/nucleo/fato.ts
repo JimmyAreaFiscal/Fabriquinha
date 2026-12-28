@@ -23,6 +23,13 @@ export const NovoFato = z.object({
 });
 export type NovoFato = z.infer<typeof NovoFato>;
 
+/** O que a persona decidiu sobre os fatos semelhantes ao novo. */
+export const EscolhaSobreSemelhantes = z.object({
+  substitui: z.array(Id).default([]),
+  distinto_de: z.array(Id).default([]),
+});
+export type EscolhaSobreSemelhantes = z.input<typeof EscolhaSobreSemelhantes>;
+
 /** O que a consulta devolve de cada fato parecido com a situação. */
 export interface FatoLembrado {
   id: number;

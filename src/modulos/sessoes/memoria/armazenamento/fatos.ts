@@ -123,12 +123,18 @@ export const buscarEstadoDoFato = (banco: DatabaseSync, personaId: number, fatoI
     fatoId,
   ) as { arquivado_por: string | null } | undefined;
 
-export const arquivarFato = (banco: DatabaseSync, personaId: number, fatoId: number, instante: string): number =>
+export const arquivarFato = (
+  banco: DatabaseSync,
+  personaId: number,
+  fatoId: number,
+  instante: string,
+  origem: "usuario" | "compilacao" = "usuario",
+): number =>
   Number(
     instrucaoPreparada(
       banco,
-      "UPDATE fato_memoria_persona SET arquivado_em = ?, arquivado_por = 'usuario' WHERE persona_id = ? AND id = ? AND arquivado_em IS NULL",
-    ).run(instante, personaId, fatoId).changes,
+      "UPDATE fato_memoria_persona SET arquivado_em = ?, arquivado_por = ? WHERE persona_id = ? AND id = ? AND arquivado_em IS NULL",
+    ).run(instante, origem, personaId, fatoId).changes,
   );
 
 export function inserirLembrancaDoFato(banco: DatabaseSync, lembranca: LembrancaDoFato): void {

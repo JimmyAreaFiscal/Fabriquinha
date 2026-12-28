@@ -18,6 +18,7 @@ import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import type { ProjetoConduzido } from "../projetos_cadastrados.ts";
+import { REGRAS_DE_ATUALIZACAO_DA_MEMORIA } from "../conversa_com_persona/prompt_da_conversa.ts";
 import { montarDemandaParaAMemoria } from "./dados_da_demanda_para_a_memoria.ts";
 
 const promptDoReprocessamento = (
@@ -36,11 +37,7 @@ const promptDoReprocessamento = (
     '- `lembrar --situacao "<a situação em poucas palavras>"`: traz até 5 fatos parecidos que você já registrou, para não repetir o que já guardou.',
     '- `refletir --fato "<o que aconteceu>" --resultado "<o que resultou>" --conclusao "<o que concluiu>" --justificativa "<por que guardar>"`: grava um fato na sua camada de fatos.',
     '- `aprender --aprendizado "<o que aprendeu>" --justificativa "<por que entra>" --texto <caminho do memoria.md editado>`: publica o `memoria.md` editado como a versão nova da sua memória.',
-    "Para atualizar o `memoria.md`: edite o arquivo da pasta item a item (acrescente, ajuste ou remova itens; nunca reescreva o arquivo inteiro) e depois rode `aprender` apontando o arquivo editado. Cada `aprender` grava uma versão, então rode um por aprendizado.",
-    "- Cada item é uma regra acionável numa linha, no formato `- [E|S|A n] Regra. Porquê: … Origem: I-x`, sem contadores. O id usa E nos erros a evitar, S nas estratégias que funcionaram e A nos atalhos e eficiência, com n sequencial dentro da seção.",
-    "- Mantenha as três seções do `memoria.md`: `## Erros a evitar`, `## Estratégias que funcionaram` e `## Atalhos e eficiência`.",
-    "- O `memoria.md` tem no máximo 100 linhas, contando títulos e linhas em branco; acima disso o `aprender` recusa. Junte as duplicatas, resolva as contradições e remova o que ficou obsoleto.",
-    "- Antes de remover um item do `memoria.md`, grave-o como fato com `refletir` (o fato, o resultado e a conclusão dele), e só então rode o `aprender` que o remove.",
+    ...REGRAS_DE_ATUALIZACAO_DA_MEMORIA,
     "- Cada entrada `feedback` do `pendentes.md` é uma instrução do usuário sobre um artefato seu: estruture-a em um item, com regra, porquê e como aplicar.",
     "- Se nada mudou, não rode o `aprender`. Não mexa em nada fora da pasta; o `pendentes.md` não faz parte da memória.",
   ].join("\n\n");

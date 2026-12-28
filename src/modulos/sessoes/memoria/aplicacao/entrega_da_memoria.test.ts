@@ -66,6 +66,14 @@ test("entrega a versão atual de cada arquivo e devolve o nome e o conteúdo int
   assert.equal(readFileSync(join(pasta, "memoria", "estilo.md"), "utf8"), "# Estilo v2");
 });
 
+test("CA-12: o memoria.md atual com uma seção acima de 2.000 caracteres vai inteiro na entrega", () => {
+  const banco = bancoEmMemoria();
+  const acimaDoLimite = `## Erros a evitar\n${"a".repeat(3000)}`;
+  gravarArquivoDeTemaAntigo(banco, DESENVOLVIMENTO, "memoria.md", acimaDoLimite);
+  const indice = entregarMemoriaDaPersona(banco, DESENVOLVIMENTO, novaPastaDaExecucao());
+  assert.deepEqual(indice, [{ nome: "memoria.md", conteudo: acimaDoLimite }]);
+});
+
 test("sem arquivos, sem pasta memoria e sem índice; a persona sem memória não recebe a de outra", () => {
   const banco = bancoEmMemoria();
   gravarArquivoDeTemaAntigo(banco, DESENVOLVIMENTO, "testes.md", "# Testes");
