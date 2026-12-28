@@ -13,6 +13,7 @@ import {
   tokenDoTicket,
 } from "../../../../../apoio-testes/cenarios/cenario_da_api_do_agente.ts";
 import { inserirFato } from "../../../../modulos/sessoes/memoria/armazenamento/fatos.ts";
+import { MODELO_INDISPONIVEL } from "../../../../modulos/sessoes/publico.ts";
 import {
   ErroDaApiDoAgente,
   RespostaMemoriaAprender,
@@ -61,6 +62,22 @@ test("devolve os fatos da persona da execução, sem os de outra persona, e grav
     fatos: [{ id, fato: "migração do banco quebrou", resultado: "deu errado", conclusao: "faça diferente" }],
   });
   assert.deepEqual(lembrancas(banco), [{ fato_id: id, demanda_id: "I-206", execucao_id: "e-I-206-T9" }]);
+  banco.close();
+});
+
+test("CA-5: sem o modelo, lembrar sai com código 1 dizendo que a busca por semelhança está indisponível", async () => {
+  const banco = cenarioComPersona();
+  semearFato(banco, DESENVOLVIMENTO, "migração do banco quebrou");
+  const pedir = await servirApiDoAgente(banco, MODELO_INDISPONIVEL);
+  const antes = contagemDasTabelas(banco);
+  const resposta = await pedir("POST", CAMINHO, {
+    token: tokenDoTicket(TICKETS.corretivo),
+    corpo: { situacao: "migração" },
+  });
+  const erro = ErroDaApiDoAgente.parse(resposta.json);
+  assert.equal(erro.codigo_de_saida, 1);
+  assert.match(erro.mensagem, /^a busca por semelhança está indisponível/);
+  assert.deepEqual(contagemDasTabelas(banco), antes);
   banco.close();
 });
 

@@ -36,13 +36,9 @@ export interface LembrancaDoFato {
   fato_id: number;
   demanda_id: string;
   execucao_id: string;
+  da_reflexao: boolean;
   em: string;
 }
 
-/**
- * A situação como consulta FTS5: cada palavra entre aspas, para a pontuação não virar sintaxe, ligadas por OR, para
- * que o fato com parte das palavras também seja lembrado (o `bm25()` põe os mais parecidos primeiro). Sem palavra
- * nenhuma, a consulta é vazia.
- */
-export const consultaDaSituacao = (situacao: string): string =>
-  (situacao.match(/[\p{L}\p{N}]+/gu) ?? []).map((palavra) => `"${palavra}"`).join(" OR ");
+export const textoComparavelDoFato = ({ fato, conclusao }: Pick<FatoLembrado, "fato" | "conclusao">): string =>
+  `${fato} ${conclusao}`;

@@ -1,8 +1,12 @@
-// O cenário dos testes de /api/agente/*: banco real com a I-206, que tem um ticket de cada etapa que o agente usa, e a
-// I-207, de outra demanda. Cada ticket tem a execução aberta, com o token `token-<ticket>`; a pasta do que o agente anexa
-// (worktree da rodada e saída) existe na raiz temporária.
+/**
+ * O cenário dos testes de /api/agente/*: banco real com a I-206, que tem um ticket de cada etapa que o agente usa, e a
+ * I-207, de outra demanda. Cada ticket tem a execução aberta, com o token `token-<ticket>`; a pasta do que o agente
+ * anexa (worktree da rodada e saída) existe na raiz temporária.
+ */
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { once } from "node:events";
+import { modeloFalso } from "../falsos/modelo_falso.ts";
+import type { ModeloDeSemelhanca } from "../../src/modulos/sessoes/publico.ts";
 import { mkdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -27,7 +31,6 @@ import {
 } from "./cenarios_de_demanda.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 
-// Os testes do cliente do agente (que não importa o armazenamento) dão o token ao processo por aqui.
 export { gravarTokenDaExecucao };
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -106,14 +109,14 @@ export function contagemDasTabelas(banco: DatabaseSync): Record<string, number> 
  * O servidor web de verdade sobre `banco`, numa porta livre, e o `pedir` a `/api/agente/*` com o `token` no
  * `Authorization` (sem ele, sem o cabeçalho).
  */
-export async function servirApiDoAgente(banco: DatabaseSync) {
+export async function servirApiDoAgente(banco: DatabaseSync, modelo: ModeloDeSemelhanca = modeloFalso()) {
   const servidor = createServer();
   servidor.listen(0, "127.0.0.1");
   await once(servidor, "listening");
   const porta = (servidor.address() as { port: number }).port;
   const ambientes = await montarAmbientesDoServico({ banco, raiz: raizDo(banco), porta, registrarErro: noLog });
   const repositorio = montarRepositorio({ banco: banco, ambientes: ambientes.gestao });
-  const cicloDeVida = montarCicloDeVidaDoBanco(banco, { ambientes: ambientes.gestao, repositorio });
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco, { ambientes: ambientes.gestao, repositorio, modelo });
   servidor.on(
     "request",
     servirWeb({

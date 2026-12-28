@@ -1,9 +1,9 @@
 /**
- * O fato da memória: o schema recusa texto vazio e a situação vira consulta FTS5 sem a pontuação virar sintaxe.
+ * O fato da memória: o schema recusa texto vazio e a comparação usa o fato e a conclusão.
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { consultaDaSituacao, NovoFato } from "./fato.ts";
+import { NovoFato, textoComparavelDoFato } from "./fato.ts";
 
 const fato = {
   persona_id: 1,
@@ -22,11 +22,6 @@ test("o fato novo apara o texto e recusa o campo vazio", () => {
   }
 });
 
-test("a situação vira palavras entre aspas ligadas por OR, sem a pontuação", () => {
-  assert.equal(consultaDaSituacao("renomear coluna: SQLite-3?"), '"renomear" OR "coluna" OR "SQLite" OR "3"');
-  assert.equal(consultaDaSituacao('aspas " e (parênteses)'), '"aspas" OR "e" OR "parênteses"');
-});
-
-test("a situação sem palavra nenhuma vira consulta vazia", () => {
-  assert.equal(consultaDaSituacao(" ?! - "), "");
+test("o texto comparável é o fato seguido da conclusão", () => {
+  assert.equal(textoComparavelDoFato(fato), "a migração quebrou rode a migração num banco copiado");
 });
