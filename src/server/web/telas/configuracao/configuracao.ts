@@ -181,17 +181,17 @@ const HARNESSES: Record<Projeto["harness"], string> = { pi: "pi", "claude-code":
 
 const TIPOS_DE_AMBIENTE: Record<ConfiguracaoDoAmbiente["tipo"], string> = {
   host_local: "Host local",
-  container: "Container",
+  microvm: "microvm",
 };
 
-const LIMITES_DO_CONTAINER = [
-  ["memoria_maxima_mb", "Memória máxima por container", 512, "1", "MB"],
-  ["cpus", "CPUs por container", 0.1, "any", "CPUs"],
+const LIMITES_DA_VAGA = [
+  ["memoria_maxima_mb", "Memória máxima por vaga", 512, "1", "MB"],
+  ["cpus", "CPUs por vaga", 0.1, "any", "CPUs"],
 ] as const;
 
-const LIMITES_DO_CONJUNTO = [["capacidade_do_conjunto", "Capacidade do conjunto", 1, "1", "containers"]] as const;
+const LIMITES_DO_CONJUNTO = [["capacidade_do_conjunto", "Capacidade do conjunto", 1, "1", "vagas"]] as const;
 
-type CampoNumericoDoAmbiente = (typeof LIMITES_DO_CONTAINER | typeof LIMITES_DO_CONJUNTO)[number];
+type CampoNumericoDoAmbiente = (typeof LIMITES_DA_VAGA | typeof LIMITES_DO_CONJUNTO)[number];
 
 /** O campo numérico do Ambiente; a capacidade vazia é sem limite. */
 function campoNumericoDoAmbiente(
@@ -234,7 +234,7 @@ function usoMedido(medido: EstadoDoAmbiente["conjunto"][number]["medido"] | null
   return `<td class="num">${cpus}</td><td class="num">${memoria}</td>`;
 }
 
-/** O nome que o operador vê do container do slot `n` (no sbx, `fabriquinha-slot-<n>`); sem slot, um traço. */
+/** O nome que o operador vê da vaga do slot `n` (no sbx, `fabriquinha-slot-<n>`); sem slot, um traço. */
 const nomeDoSlot = (slot: number | null): string => (slot === null ? "—" : `Fabriquinha - Slot ${String(slot)}`);
 
 function linhaDoAmbiente({
@@ -249,12 +249,12 @@ function linhaDoAmbiente({
 }: EstadoDoAmbiente["conjunto"][number]): string {
   const desde = instanteLegivel(estado === "alocado" ? criado_em : (liberado_em ?? criado_em));
   const podeEliminar = estado === "sujo";
-  return `<tr data-ambiente="${escapar(id)}"><td class="mono">${escapar(id)}</td><td>${nomeDoSlot(slot)}</td><td class="mono corta" title="${escapar(imagem)}">${escapar(imagem)}</td><td>${estado}</td><td>${alocado_para ? escapar(alocado_para) : "—"}</td><td>${desde}</td>${usoMedido(medido)}<td><button type="button" class="btn btn-perigo" data-eliminar="${escapar(id)}" aria-label="Eliminar o container ${escapar(id)}"${podeEliminar ? "" : " disabled"}>Eliminar</button></td></tr>`;
+  return `<tr data-ambiente="${escapar(id)}"><td class="mono">${escapar(id)}</td><td>${nomeDoSlot(slot)}</td><td class="mono corta" title="${escapar(imagem)}">${escapar(imagem)}</td><td>${estado}</td><td>${alocado_para ? escapar(alocado_para) : "—"}</td><td>${desde}</td>${usoMedido(medido)}<td><button type="button" class="btn btn-perigo" data-eliminar="${escapar(id)}" aria-label="Eliminar a vaga ${escapar(id)}"${podeEliminar ? "" : " disabled"}>Eliminar</button></td></tr>`;
 }
 
 /**
- * Ambiente: o tipo e os limites de cada container, a capacidade do conjunto, e o conjunto de containers da
- * Fabriquinha com o Eliminar de cada um.
+ * Ambiente: o tipo e os limites de cada vaga, a capacidade do conjunto, e o conjunto de vagas da
+ * Fabriquinha com o Eliminar de cada uma.
  */
 export function ambiente({ configuracao, conjunto }: EstadoDoAmbiente, erros: Erros): string {
   const campos = (limites: readonly CampoNumericoDoAmbiente[]) =>
@@ -262,19 +262,19 @@ export function ambiente({ configuracao, conjunto }: EstadoDoAmbiente, erros: Er
   const linhas = conjunto.map(linhaDoAmbiente);
   const tabela =
     linhas.length > 0
-      ? `<div class="rola"><table class="tabela"><thead><tr><th>Id</th><th>Container</th><th>Imagem</th><th>Estado</th><th>Alocado para</th><th>Desde</th><th class="num">CPU</th><th class="num">Memória</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div>`
-      : '<p class="muted">Nenhum container no conjunto.</p>';
-  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o sbx nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DO_CONTAINER)}</div><div class="destinos-de-rede">${campoDosDestinosDeRede(erros, configuracao.destinos_de_rede)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de containers <span class="nota">· só os que a Fabriquinha criou; o Eliminar vale para o sujo</span></h3>${tabela}</div>`;
+      ? `<div class="rola"><table class="tabela"><thead><tr><th>Id</th><th>Vaga</th><th>Imagem</th><th>Estado</th><th>Alocado para</th><th>Desde</th><th class="num">CPU</th><th class="num">Memória</th><th></th></tr></thead><tbody>${linhas.join("")}</tbody></table></div>`
+      : '<p class="muted">Nenhuma vaga no conjunto.</p>';
+  return `<h2>Ambiente</h2><form class="form" data-ambiente novalidate><div class="grupo"><h3>Onde o trabalho roda <span class="nota">· com Host local, o sbx nunca é chamado</span></h3>${seletorDoAmbiente(erros, "tipo", "Tipo de Ambiente", TIPOS_DE_AMBIENTE, configuracao.tipo)}<div class="limites-ambiente">${campos(LIMITES_DA_VAGA)}</div><div class="destinos-de-rede">${campoDosDestinosDeRede(erros, configuracao.destinos_de_rede)}</div></div><div class="grupo"><h3>Tamanho do conjunto <span class="nota">· sem vaga, o trabalho espera e tenta de novo</span></h3><div class="limites-ambiente">${campos(LIMITES_DO_CONJUNTO)}</div></div><div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div></form><div class="grupo conjunto-ambiente"><h3>Conjunto de vagas <span class="nota">· só as que a Fabriquinha criou; o Eliminar vale para a suja</span></h3>${tabela}</div>`;
 }
 
-/** A confirmação de eliminar um container do conjunto. */
+/** A confirmação de eliminar uma vaga do conjunto. */
 export const confirmacaoDeEliminar = (id: string): string =>
-  `<dialog class="dialogo" data-dialogo-eliminar aria-labelledby="titulo-eliminar"><h2 id="titulo-eliminar">Eliminar o container ${escapar(id)}</h2><p>O container <strong>${escapar(id)}</strong> será removido do sbx e sai do conjunto. O próximo Espaço que precisar de um Ambiente cria outro.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar container</button></form></dialog>`;
+  `<dialog class="dialogo" data-dialogo-eliminar aria-labelledby="titulo-eliminar"><h2 id="titulo-eliminar">Eliminar a vaga ${escapar(id)}</h2><p>A vaga <strong>${escapar(id)}</strong> será removida do sbx e sai do conjunto. O próximo Espaço que precisar de um Ambiente cria outro.</p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar vaga</button></form></dialog>`;
 
 interface OpcoesDoProjeto {
   novo: boolean;
   erros: Erros;
-  /** O Ambiente está em container e o projeto salvo não tem arquivo de dependências: o trabalho dele roda no host. */
+  /** O Ambiente está em microvm e o projeto salvo não tem arquivo de dependências: o trabalho dele roda no host. */
   rodaNoHost?: boolean;
   /** A mensagem do servidor que não é de um campo (502 do F5, 409), no rodapé. */
   falha?: string;
@@ -339,7 +339,7 @@ function campoDosDestinosDeRede(erros: Erros, destinos: readonly string[]): stri
     linhas: destinos,
     altura: 3,
     exemplo: "pypi.org:443",
-    ajuda: "um <code>host:porta</code> por linha: os destinos que o container pode alcançar",
+    ajuda: "um <code>host:porta</code> por linha: os destinos que a vaga pode alcançar",
   });
 }
 
@@ -442,7 +442,7 @@ export function formularioDeProjeto(
     (falha ? `<span class="msg-erro falha" role="alert">${escapar(falha)}</span>` : "") +
     `<span class="ajuda">Ao salvar, a Fabriquinha confere o repositório, a branch, o remoto.</span>${contagem}`;
   const avisoDoHost = rodaNoHost
-    ? '<p class="msg-erro" role="status" data-aviso-host>O Ambiente está em container, mas este projeto não tem arquivo de dependências: o trabalho dele roda no host.</p>'
+    ? '<p class="msg-erro" role="status" data-aviso-host>O Ambiente está em microvm, mas este projeto não tem arquivo de dependências: o trabalho dele roda no host.</p>'
     : "";
   const sdlc = novo
     ? ""

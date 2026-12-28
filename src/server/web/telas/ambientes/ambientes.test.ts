@@ -14,7 +14,7 @@ definirEtapasDoSdlc(descreverEtapasDoSdlc(CATALOGO_DO_CICLO_DE_VIDA));
 const IMAGEM_COM_HASH = `/dados/kits/${"6564fb50".repeat(8)}`;
 const AGORA = Date.parse("2026-12-13T20:15:00.000Z");
 
-const ocupadoComAgente: AmbientesEmUso["containers"][number] = {
+const ocupadoComAgente: AmbientesEmUso["vagas"][number] = {
   id: "c1",
   slot: 1,
   imagem: IMAGEM_COM_HASH,
@@ -27,7 +27,7 @@ const ocupadoComAgente: AmbientesEmUso["containers"][number] = {
   caminho_completo_da_worktree: "/dados/worktrees/loja/I-37/rodadas/1",
   branch: "fabriquinha/I-37-1",
 };
-const sujo: AmbientesEmUso["containers"][number] = {
+const sujo: AmbientesEmUso["vagas"][number] = {
   ...ocupadoComAgente,
   id: "c2",
   slot: 2,
@@ -61,10 +61,16 @@ const CONTEXTO: ContextoDosAmbientes = {
   agora: AGORA,
 };
 
-const paginaDoConjunto = (...containers: AmbientesEmUso["containers"]) =>
-  paginaDeAmbientes({ tipo: "container", containers }, CONTEXTO);
+const paginaDoConjunto = (...vagas: AmbientesEmUso["vagas"]) => paginaDeAmbientes({ tipo: "microvm", vagas }, CONTEXTO);
 
-test("container com agente: CPU e memória contra o limite com barra e porcentagem, a sessão ativa e a demanda com o título", () => {
+test("CA-5: a página Ambientes mostra a vaga pelo slot e não contém container", () => {
+  const html = paginaDoConjunto(ocupadoComAgente, sujo);
+  assert.match(html, /<h2>Slot 1<\/h2>/);
+  assert.match(html, /<h2>Slot 2<\/h2>/);
+  assert.doesNotMatch(html, /container/i);
+});
+
+test("vaga com agente: CPU e memória contra o limite com barra e porcentagem, a sessão ativa e a demanda com o título", () => {
   const html = paginaDoConjunto(ocupadoComAgente);
   assert.match(
     html,
@@ -72,7 +78,7 @@ test("container com agente: CPU e memória contra o limite com barra e porcentag
   );
   assert.equal(
     html.slice(html.indexOf("<article"), html.indexOf("</article>") + 10),
-    '<article class="slot" data-container="c1"><div class="cabeca-do-slot"><h2>Slot 1</h2><span class="pill pill-rodando">rodando</span></div>' +
+    '<article class="slot" data-vaga="c1"><div class="cabeca-do-slot"><h2>Slot 1</h2><span class="pill pill-rodando">rodando</span></div>' +
       '<div class="recursos-do-slot"><div class="recurso"><span class="recurso-rotulo">CPU</span><span class="recurso-medida"><strong>1,2</strong><span>de 4 CPUs</span></span><span class="barra-recurso"><span style="width: 31%"></span></span><span class="recurso-rotulo">31% do limite</span></div>' +
       '<div class="recurso"><span class="recurso-rotulo">Memória</span><span class="recurso-medida"><strong>682</strong><span>MB de 4 GB</span></span><span class="barra-recurso"><span style="width: 17%"></span></span><span class="recurso-rotulo">17% do limite</span></div></div>' +
       '<div class="rodape-do-slot"><span class="sessao-do-slot"><span class="etapa-do-slot">Implementação</span><a href="/sessions/s%2F1">há 15\u00a0min →</a></span>' +
@@ -82,7 +88,7 @@ test("container com agente: CPU e memória contra o limite com barra e porcentag
 
 test("acima do limite a barra fica cheia e marcada; limites quebrados e em MB saem por extenso", () => {
   const html = paginaDeAmbientes(
-    { tipo: "container", containers: [{ ...ocupadoComAgente, medido: { cpus: 3, memoria_mb: 1075 } }] },
+    { tipo: "microvm", vagas: [{ ...ocupadoComAgente, medido: { cpus: 3, memoria_mb: 1075 } }] },
     { ...CONTEXTO, limite: { cpus: 2.5, memoria_mb: 1000 } },
   );
   assert.match(
@@ -94,10 +100,7 @@ test("acima do limite a barra fica cheia e marcada; limites quebrados e em MB sa
 });
 
 test("ticket rodando sem sessão ativa na lista: o rodapé só traz a demanda, com a worktree no lugar do título", () => {
-  const html = paginaDeAmbientes(
-    { tipo: "container", containers: [ocupadoComAgente] },
-    { ...CONTEXTO, sessoesAtivas: [] },
-  );
+  const html = paginaDeAmbientes({ tipo: "microvm", vagas: [ocupadoComAgente] }, { ...CONTEXTO, sessoesAtivas: [] });
   assert.match(
     html,
     /<div class="rodape-do-slot"><a class="demanda-do-slot" href="\/demandas\/I-37" title="\/dados\/worktrees\/loja\/I-37\/rodadas\/1\nfabriquinha\/I-37-1"><span class="id">I-36\.T9, I-37\.T1<\/span><span class="corta">loja\/I-37\/rodadas\/1<\/span><\/a><\/div>/,
@@ -115,7 +118,7 @@ test("a imagem aparece uma vez no topo, com o hash do Kit encurtado e o caminho 
   assert.match(paginaDoConjunto({ ...sujo, imagem: "sem-tag" }), />imagem sem-tag</);
 });
 
-test("container sujo: o estado em destaque e o uso contra o limite, e o rodapé diz que não há demanda", () => {
+test("vaga suja: o estado em destaque e o uso contra o limite, e o rodapé diz que não há demanda", () => {
   const html = paginaDoConjunto(sujo);
   assert.match(html, /<h2>Slot 2<\/h2><span class="pill pill-aguarda">sujo<\/span>/);
   assert.doesNotMatch(html, /livre/);
@@ -141,7 +144,7 @@ test("alocado entre um ticket e outro: parado, sem agente agora e a demanda no l
   );
 });
 
-test("sem medida do docker, a caixa avisa; sem slot, o id do container nomeia a caixa", () => {
+test("sem medida do docker, a caixa avisa; sem slot, o id da vaga nomeia a caixa", () => {
   assert.match(
     paginaDoConjunto({ ...sujo, medido: null }),
     /<div class="recursos-do-slot"><p class="muted sem-medida">O sbx não respondeu a medida agora\.<\/p><\/div>/,
@@ -153,11 +156,8 @@ test("sem medida do docker, a caixa avisa; sem slot, o id do container nomeia a 
 });
 
 test("conjunto vazio e host_local explicam em vez de ficar sem nada", () => {
-  assert.match(paginaDoConjunto(), /<span class="muted">atualiza a cada 5 s<\/span>.*Nenhum container no conjunto/);
-  const html = paginaDeAmbientes({ tipo: "host_local", containers: [] }, CONTEXTO);
-  assert.match(
-    html,
-    /<h1>Ambientes<\/h1><\/div><\/div><p class="muted">O trabalho roda no host: não há containers\.<\/p>/,
-  );
+  assert.match(paginaDoConjunto(), /<span class="muted">atualiza a cada 5 s<\/span>.*Nenhuma vaga no conjunto/);
+  const html = paginaDeAmbientes({ tipo: "host_local", vagas: [] }, CONTEXTO);
+  assert.match(html, /<h1>Ambientes<\/h1><\/div><\/div><p class="muted">O trabalho roda no host: não há vagas\.<\/p>/);
   assert.doesNotMatch(html, /class="slot"/);
 });

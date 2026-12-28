@@ -43,8 +43,8 @@ import type { Cenario } from "../apoio.ts";
 import {
   ghFalso,
   instalarSonarFalso,
-  ligarContainerAoCenario,
-  projetoDeTesteEmContainer,
+  ligarMicrovmAoCenario,
+  projetoDeTesteEmMicrovm,
   raizMontavelNaVaga,
 } from "../falsos.ts";
 import { abrirSessaoDeAjustes } from "./sessao-de-ajustes.ts";
@@ -58,11 +58,11 @@ const despachoComVerificacoesReais = despachoDasEtapas({
   implementacao: { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } },
 });
 
-/** O cenário com o projeto de teste no container e o conjunto com capacidade de `capacidade` sandboxes. */
+/** O cenário com o projeto de teste na microvm e o conjunto com capacidade de `capacidade` sandboxes. */
 async function cenarioComConjunto(t: TestContext, capacidade: number) {
   const c = criarCenario(t, "loja", raizMontavelNaVaga());
-  projetoDeTesteEmContainer(c);
-  const { pi, gestao } = await ligarContainerAoCenario(t, c);
+  projetoDeTesteEmMicrovm(c);
+  const { pi, gestao } = await ligarMicrovmAoCenario(t, c);
   salvarConfiguracaoDoAmbiente(c.banco, {
     ...configuracaoDoAmbiente(c.banco),
     capacidade_do_conjunto: capacidade,
@@ -78,7 +78,7 @@ const ocupantesDoConjunto = (c: Cenario): string[] =>
     }[]
   ).map((linha) => linha.alocado_para);
 
-const quantidadeDeContainers = (c: Cenario): number =>
+const quantidadeDeVagas = (c: Cenario): number =>
   (c.banco.prepare("SELECT count(*) AS total FROM ambiente WHERE estado <> 'eliminado'").get() as { total: number })
     .total;
 
@@ -140,7 +140,7 @@ test(
     await ciclo(c, despachoComVerificacoesReais);
     assert.equal(rodadaDe(c, terceira, 1)?.estado, "revisar_rodada");
     assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(terceira, 1).toString()]);
-    assert.ok(quantidadeDeContainers(c) <= 2);
+    assert.ok(quantidadeDeVagas(c) <= 2);
     assert.equal(git(worktreeDaRodada, "log", "-1", "--format=%an"), "Johnny Dev");
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
     assert.equal(demanda(c, segunda).demanda.estado, "gate_planejamento");
@@ -229,6 +229,6 @@ test(
     );
     assert.equal(rodadaDe(c, id, 1)?.estado, "concluida");
     assert.deepEqual(ocupantesDoConjunto(c), []);
-    assert.equal(quantidadeDeContainers(c), 0);
+    assert.equal(quantidadeDeVagas(c), 0);
   },
 );

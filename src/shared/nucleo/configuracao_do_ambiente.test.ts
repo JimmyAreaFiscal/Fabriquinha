@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConfiguracaoDoAmbiente } from "./configuracao_do_ambiente.ts";
 
-test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e limites mínimos do container", () => {
+test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e limites mínimos da vaga", () => {
   assert.deepEqual(ConfiguracaoDoAmbiente.parse({}), {
     tipo: "host_local",
     memoria_maxima_mb: 2048,
@@ -10,9 +10,10 @@ test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e lim
     capacidade_do_conjunto: null,
     destinos_de_rede: ["api.anthropic.com:443"],
   });
-  assert.equal(ConfiguracaoDoAmbiente.safeParse({ tipo: "container", memoria_maxima_mb: 512, cpus: 1 }).success, true);
+  assert.equal(ConfiguracaoDoAmbiente.safeParse({ tipo: "microvm", memoria_maxima_mb: 512, cpus: 1 }).success, true);
   for (const errada of [
     { tipo: "vm" },
+    { tipo: "container" },
     { memoria_maxima_mb: 511 },
     { cpus: 0 },
     { capacidade_do_conjunto: 0 },
@@ -21,11 +22,11 @@ test("ConfiguracaoDoAmbiente: host_local por padrão, conjunto sem limite, e lim
     assert.equal(ConfiguracaoDoAmbiente.safeParse(errada).success, false, JSON.stringify(errada));
 });
 
-test("ConfiguracaoDoAmbiente: o número de CPUs é inteiro no container e pode ser decimal no host_local", () => {
-  const erro = ConfiguracaoDoAmbiente.safeParse({ tipo: "container", cpus: 1.5 }).error;
+test("ConfiguracaoDoAmbiente: o número de CPUs é inteiro na microvm e pode ser decimal no host_local", () => {
+  const erro = ConfiguracaoDoAmbiente.safeParse({ tipo: "microvm", cpus: 1.5 }).error;
   assert.deepEqual(
     erro?.issues.map(({ path, message }) => [path, message]),
-    [[["cpus"], "no tipo container o número de CPUs é inteiro"]],
+    [[["cpus"], "no tipo microvm o número de CPUs é inteiro"]],
   );
   assert.equal(ConfiguracaoDoAmbiente.parse({ tipo: "host_local", cpus: 1.5 }).cpus, 1.5);
 });

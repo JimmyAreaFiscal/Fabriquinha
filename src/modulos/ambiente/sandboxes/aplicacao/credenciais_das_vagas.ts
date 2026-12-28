@@ -1,6 +1,6 @@
 /**
- * As credenciais dos agentes nos containers do conjunto (CONCEITOS.md §7): só o host renova, e cada container recebe a
- * cópia enxuta dele (`credenciaisParaOContainer`) quando é alocado, antes de cada comando e, de minuto em minuto, quando
+ * As credenciais dos agentes nas vagas do conjunto (CONCEITOS.md §7): só o host renova, e cada vaga recebe a
+ * cópia enxuta dele (`credenciaisParaAVaga`) quando é alocada, antes de cada comando e, de minuto em minuto, quando
  * a do host muda. A Gestão de Ambientes chama a manutenção em segundo plano, então a renovação nunca segura o agendador.
  */
 import { createHash } from "node:crypto";
@@ -9,7 +9,7 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import {
   type AgenteComCredencial,
   comoEntrarNoHost,
-  credenciaisParaOContainer,
+  credenciaisParaAVaga,
   type HostDasCredenciais,
   renovarNoHost,
 } from "../infra/credenciais_dos_agentes.ts";
@@ -23,10 +23,10 @@ type RenovarNoHost = (agente: AgenteComCredencial, provedor: string, host: HostD
 
 const resumoDoConteudo = (conteudo: string) => createHash("sha256").update(conteudo).digest("hex");
 
-/** O `id` é novo a cada criação da vaga; o `container_id` é o nome dela, que se repete. */
-type VagaComCredencial = Pick<AmbienteGravado, "id" | "container_id">;
+/** O `id` é novo a cada criação da vaga; o `nome_da_vaga` é o nome dela, que se repete. */
+type VagaComCredencial = Pick<AmbienteGravado, "id" | "nome_da_vaga">;
 
-export class CredenciaisDosContainers {
+export class CredenciaisDasVagas {
   readonly #gerador: Pick<GeradorDeAmbientes, "gravarCredencial">;
   readonly #host: HostDasCredenciais;
   readonly #relogio: Relogio;
@@ -54,14 +54,14 @@ export class CredenciaisDosContainers {
     return Date.parse(this.#relogio.agora());
   }
 
-  /** Grava no container a credencial do host que ele ainda não tem, ou que mudou desde a última cópia. */
-  async levarAoContainer({ id, container_id }: VagaComCredencial): Promise<void> {
+  /** Grava na vaga a credencial do host que ela ainda não tem, ou que mudou desde a última cópia. */
+  async levarAVaga({ id, nome_da_vaga }: VagaComCredencial): Promise<void> {
     const resumoCopiadoPorCaminho = this.#copiadoPorAmbiente.get(id) ?? new Map<string, string>();
     this.#copiadoPorAmbiente.set(id, resumoCopiadoPorCaminho);
-    for (const { caminho_no_home, conteudo } of credenciaisParaOContainer(this.#host.copias)) {
+    for (const { caminho_no_home, conteudo } of credenciaisParaAVaga(this.#host.copias)) {
       const resumoDaCredencial = resumoDoConteudo(conteudo);
       if (resumoCopiadoPorCaminho.get(caminho_no_home) === resumoDaCredencial) continue;
-      await this.#gerador.gravarCredencial(container_id, caminho_no_home, conteudo);
+      await this.#gerador.gravarCredencial(nome_da_vaga, caminho_no_home, conteudo);
       resumoCopiadoPorCaminho.set(caminho_no_home, resumoDaCredencial);
     }
   }
@@ -72,7 +72,7 @@ export class CredenciaisDosContainers {
    */
   exigirCredenciaisValidas(): void {
     const agora = this.#agoraMs;
-    const vencidas = credenciaisParaOContainer(this.#host.copias).filter(
+    const vencidas = credenciaisParaAVaga(this.#host.copias).filter(
       ({ tokens }) => tokens.length > 0 && tokens.every(({ vence_em }) => vence_em <= agora),
     );
     if (vencidas.length === 0) return;
@@ -87,12 +87,12 @@ export class CredenciaisDosContainers {
     await this.#renovarNoHostOQueVence(registrarErro);
     const idsAlocados = new Set(ambientesAlocados.map(({ id }) => id));
     for (const id of this.#copiadoPorAmbiente.keys()) if (!idsAlocados.has(id)) this.#copiadoPorAmbiente.delete(id);
-    for (const ambiente of ambientesAlocados) await this.levarAoContainer(ambiente).catch(registrarErro);
+    for (const ambiente of ambientesAlocados) await this.levarAVaga(ambiente).catch(registrarErro);
   }
 
   async #renovarNoHostOQueVence(registrarErro: (erro: unknown) => void): Promise<void> {
     const agora = this.#agoraMs;
-    for (const { agente, tokens } of credenciaisParaOContainer(this.#host.copias))
+    for (const { agente, tokens } of credenciaisParaAVaga(this.#host.copias))
       for (const { provedor, renovar_em } of tokens) {
         const tokenDoAgente = `${agente}/${provedor}`;
         if (renovar_em > agora || (this.#proximaTentativaPorToken.get(tokenDoAgente) ?? 0) > agora) continue;
@@ -115,7 +115,7 @@ export class CredenciaisDosContainers {
 
   /** Depois da renovação, o token do host já não está para vencer? */
   #foiRenovado(agente: AgenteComCredencial, provedor: string, agora: number): boolean {
-    return credenciaisParaOContainer(this.#host.copias).some(
+    return credenciaisParaAVaga(this.#host.copias).some(
       (credencial) =>
         credencial.agente === agente &&
         credencial.tokens.some((token) => token.provedor === provedor && token.renovar_em > agora),

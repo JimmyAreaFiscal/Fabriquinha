@@ -1,4 +1,4 @@
-// Rotas da tela Ambientes (F7 §4.2): o conjunto de containers com o uso e o que roda em cada um.
+/** Rotas da tela Ambientes (F7 §4.2): o conjunto de vagas com o uso e o que roda em cada uma. */
 import { AmbientesEmUso } from "../contrato/ambientes.ts";
 import type { Rota } from "../rotas.ts";
 import { consultarAmbientesEmUso } from "./consulta_ambientes.ts";

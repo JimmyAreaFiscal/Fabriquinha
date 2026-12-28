@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarSbxFalso } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
@@ -21,7 +21,11 @@ import { ROTAS } from "../servidor.ts";
 import { montarAmbientesDoServico } from "../../ambientes_do_servico.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { buscarProjeto, gravarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
-import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
+import {
+  migrarBancoDaFabriquinha,
+  montarCicloDeVidaDoBanco,
+  montarDemandasDoBanco,
+} from "../../banco_da_fabriquinha.ts";
 import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 import type { ProjetoCadastrado } from "../contrato/configuracao.ts";
 
@@ -538,7 +542,7 @@ const AMBIENTE_PADRAO = {
 test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um valor inválido dá 422 sem mudar nada", async () => {
   assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: AMBIENTE_PADRAO, conjunto: [] });
   const salvo = {
-    tipo: "container",
+    tipo: "microvm",
     memoria_maxima_mb: 1024,
     cpus: 2,
     capacidade_do_conjunto: 3,
@@ -547,7 +551,7 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
   assert.deepEqual(await chamar("POST", "/api/ambiente", salvo), { configuracao: salvo, conjunto: [] });
 
   for (const [errado, campo] of [
-    [{ cpus: 1.5 }, /no tipo container o número de CPUs é inteiro\n {2}→ at cpus/],
+    [{ cpus: 1.5 }, /no tipo microvm o número de CPUs é inteiro\n {2}→ at cpus/],
     [{ destinos_de_rede: ["pypi.org"] }, /→ at destinos_de_rede\[0\]/],
   ] as const) {
     const [status, erro] = (await chamar("POST", "/api/ambiente", { ...salvo, ...errado })) as [number, string];
@@ -564,17 +568,67 @@ test("ambiente: o padrão é host_local com o conjunto vazio; salvar grava e um 
   assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: salvo, conjunto: [] });
 });
 
+test("CA-4: POST do Ambiente recusa container e lista host_local e microvm sem gravar", async () => {
+  const [status, erro] = (await chamar("POST", "/api/ambiente", { ...AMBIENTE_PADRAO, tipo: "container" })) as [
+    number,
+    string,
+  ];
+  assert.equal(status, 422);
+  assert.match(erro, /host_local/);
+  assert.match(erro, /microvm/);
+  assert.match(erro, /→ at tipo/);
+  assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: AMBIENTE_PADRAO, conjunto: [] });
+});
+
 test("ambiente: campo que saiu da configuração dá 422 citando o campo, sem gravar nada", async () => {
   for (const removido of ["conjunto", "minimo_do_conjunto", "ociosidade_para_eliminar_min"]) {
     const [status, erro] = (await chamar("POST", "/api/ambiente", {
       ...AMBIENTE_PADRAO,
-      tipo: "container",
+      tipo: "microvm",
       [removido]: 1,
     })) as [number, string];
     assert.equal(status, 422, removido);
     assert.match(erro, new RegExp(removido), removido);
   }
   assert.deepEqual(await chamar("GET", "/api/ambiente"), { configuracao: AMBIENTE_PADRAO, conjunto: [] });
+});
+
+test("CA-7: GET do Ambiente mantém nome, slot e ocupante migrados da versão 100 com sbx indisponível na subida", async (t) => {
+  banco = new DatabaseSync(":memory:");
+  const bancoMigrado = banco;
+  t.after(() => {
+    bancoMigrado.close();
+  });
+  migrarBancoDaFabriquinha(banco, 100);
+  const nomeDaVaga = `${lerNomeDaInstancia(banco)}-slot-2`;
+  banco.exec("UPDATE configuracao_ambiente SET tipo = 'container'");
+  banco
+    .prepare(
+      "INSERT INTO ambiente (id, container_id, imagem, slot, estado, alocado_para, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+    .run("a-preservada", nomeDaVaga, "kit", 2, "alocado", "I-1.R1", "2026-11-09T10:00:00.000Z");
+  migrarBancoDaFabriquinha(banco);
+  const sbx = instalarSbxFalso(mkdtempSync(join(base, "sbx-indisponivel-")));
+  sbx.falharComando("ls", "error: daemon is not running");
+  sbx.falharComando("exec", "error: daemon is not running");
+  ambientes = await montarAmbientesDoServico({ banco, raiz: base, porta: 0, registrarErro: noLog });
+  assert.ok(sbx.registro().some(([comando]) => comando === "ls"));
+
+  const resposta = (await chamar("GET", "/api/ambiente")) as {
+    configuracao: { tipo: string };
+    conjunto: { id: string; nome_da_vaga: string; slot: number; estado: string; alocado_para: string }[];
+  };
+  assert.equal(resposta.configuracao.tipo, "microvm");
+  assert.deepEqual(
+    resposta.conjunto.map(({ id, nome_da_vaga, slot, estado, alocado_para }) => ({
+      id,
+      nome_da_vaga,
+      slot,
+      estado,
+      alocado_para,
+    })),
+    [{ id: "a-preservada", nome_da_vaga: nomeDaVaga, slot: 2, estado: "alocado", alocado_para: "I-1.R1" }],
+  );
 });
 
 test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o sujo e recusa o alocado, sem tocar nos outros containers", async () => {
@@ -586,13 +640,13 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o su
     nome: `${lerNomeDaInstancia(banco)}-slot-2`,
     uso: { cpus: 0.5, memoria_mb: 512 },
   });
-  for (const [id, container_id, alocado_para] of [
+  for (const [id, nome_da_vaga, alocado_para] of [
     ["a-sujo", sujo.nome, "I-2"],
     ["a-alocado", alocado.nome, "I-1"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
-      container_id,
+      nome_da_vaga,
       imagem: "alpine",
       alocado_para,
       criado_em: "2026-11-09T10:00:00.000Z",
@@ -613,8 +667,8 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o su
     false,
     "no host_local, o sbx não mede",
   );
-  const comoContainer = { ...AMBIENTE_PADRAO, tipo: "container" };
-  const medido = (await chamar("POST", "/api/ambiente", comoContainer)) as { conjunto: { medido?: unknown }[] };
+  const comoMicrovm = { ...AMBIENTE_PADRAO, tipo: "microvm" };
+  const medido = (await chamar("POST", "/api/ambiente", comoMicrovm)) as { conjunto: { medido?: unknown }[] };
   assert.deepEqual(
     medido.conjunto.map((ambiente) => ambiente.medido),
     [

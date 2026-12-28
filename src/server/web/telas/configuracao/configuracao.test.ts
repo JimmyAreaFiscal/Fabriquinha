@@ -410,7 +410,7 @@ test("página: cabeçalho, menu e painel; projeto do endereço que não existe",
 
 const AMBIENTE: EstadoDoAmbiente = {
   configuracao: {
-    tipo: "container",
+    tipo: "microvm",
     memoria_maxima_mb: 1024,
     cpus: 1.5,
     capacidade_do_conjunto: 4,
@@ -419,7 +419,7 @@ const AMBIENTE: EstadoDoAmbiente = {
   conjunto: [
     {
       id: "a-sujo",
-      container_id: "c1",
+      nome_da_vaga: "c1",
       slot: 1,
       instalacao_do_harness: "/pi:1:1",
       imagem: "fabriquinha/loja:abc",
@@ -431,7 +431,7 @@ const AMBIENTE: EstadoDoAmbiente = {
     },
     {
       id: "a-sem-slot",
-      container_id: "c2",
+      nome_da_vaga: "c2",
       slot: null,
       instalacao_do_harness: null,
       imagem: "alpine",
@@ -442,7 +442,7 @@ const AMBIENTE: EstadoDoAmbiente = {
     },
     {
       id: "a-<x>",
-      container_id: "c3",
+      nome_da_vaga: "c3",
       slot: 3,
       instalacao_do_harness: "/pi:2:2",
       imagem: "alpine",
@@ -455,10 +455,19 @@ const AMBIENTE: EstadoDoAmbiente = {
   ],
 };
 
-test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória medidas; Eliminar só ativo para o sujo", () => {
+test("CA-3: o tipo de Ambiente oferece só host_local e microvm", () => {
+  const html = ambiente(AMBIENTE, new Map());
+  const seletor = /<select id="campo-tipo"[^>]*>(.*?)<\/select>/.exec(html)?.[1] ?? "";
+  assert.deepEqual(
+    [...seletor.matchAll(/<option value="([^"]+)"/g)].map((opcao) => opcao[1]),
+    ["host_local", "microvm"],
+  );
+});
+
+test("ambiente: tipo, limites e uma linha por vaga, com a CPU e a memória medidas; Eliminar só ativo para a suja", () => {
   const html = ambiente(AMBIENTE, new Map());
   assert.match(html, /<h2>Ambiente<\/h2><form class="form" data-ambiente novalidate>/);
-  assert.match(html, /<option value="host_local">Host local<\/option><option value="container" selected>Container</);
+  assert.match(html, /<option value="host_local">Host local<\/option><option value="microvm" selected>microvm</);
   assert.match(html, /name="memoria_maxima_mb" value="1024" min="512" step="1"> MB/);
   assert.match(html, /name="cpus" value="1.5" min="0.1" step="any"> CPUs/);
   assert.match(
@@ -471,15 +480,15 @@ test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória 
   );
   assert.match(
     html,
-    /<label for="campo-capacidade_do_conjunto">Capacidade do conjunto<\/label><span class="com-unidade"><input type="number" id="campo-capacidade_do_conjunto" name="capacidade_do_conjunto" value="4" min="1" step="1" placeholder="sem limite"> containers/,
+    /<label for="campo-capacidade_do_conjunto">Capacidade do conjunto<\/label><span class="com-unidade"><input type="number" id="campo-capacidade_do_conjunto" name="capacidade_do_conjunto" value="4" min="1" step="1" placeholder="sem limite"> vagas/,
   );
   assert.match(
     html,
-    /<thead><tr><th>Id<\/th><th>Container<\/th><th>Imagem<\/th><th>Estado<\/th><th>Alocado para<\/th><th>Desde<\/th><th class="num">CPU<\/th><th class="num">Memória<\/th><th><\/th><\/tr><\/thead>/,
+    /<thead><tr><th>Id<\/th><th>Vaga<\/th><th>Imagem<\/th><th>Estado<\/th><th>Alocado para<\/th><th>Desde<\/th><th class="num">CPU<\/th><th class="num">Memória<\/th><th><\/th><\/tr><\/thead>/,
   );
   assert.match(
     html,
-    /<tr data-ambiente="a-sujo"><td class="mono">a-sujo<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono corta" title="fabriquinha\/loja:abc">fabriquinha\/loja:abc<\/td><td>sujo<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-sujo" aria-label="Eliminar o container a-sujo">Eliminar<\/button>/,
+    /<tr data-ambiente="a-sujo"><td class="mono">a-sujo<\/td><td>Fabriquinha - Slot 1<\/td><td class="mono corta" title="fabriquinha\/loja:abc">fabriquinha\/loja:abc<\/td><td>sujo<\/td><td>—<\/td><td>09\/11\/2026,? 08:30<\/td><td class="num">0,00 CPUs<\/td><td class="num">2 MB<\/td><td><button type="button" class="btn btn-perigo" data-eliminar="a-sujo" aria-label="Eliminar a vaga a-sujo">Eliminar<\/button>/,
   );
   assert.match(
     html,
@@ -487,7 +496,7 @@ test("ambiente: tipo, limites e uma linha por container, com a CPU e a memória 
   );
   assert.match(
     html,
-    /<tr data-ambiente="a-&#60;x&#62;">.*<td>Fabriquinha - Slot 3<\/td>.*<td>alocado<\/td><td>I-1<\/td><td>09\/11\/2026,? 09:00<\/td><td class="num">1,38 CPUs<\/td><td class="num">1.536 MB<\/td><td><button[^>]*aria-label="Eliminar o container a-&#60;x&#62;" disabled>Eliminar</,
+    /<tr data-ambiente="a-&#60;x&#62;">.*<td>Fabriquinha - Slot 3<\/td>.*<td>alocado<\/td><td>I-1<\/td><td>09\/11\/2026,? 09:00<\/td><td class="num">1,38 CPUs<\/td><td class="num">1.536 MB<\/td><td><button[^>]*aria-label="Eliminar a vaga a-&#60;x&#62;" disabled>Eliminar</,
   );
   assert.equal(html.match(/ disabled>/g)?.length, 1);
 });
@@ -507,7 +516,7 @@ test("ambiente: conjunto vazio e o erro de um limite ao lado do campo", () => {
       "✖ Pequeno demais: esperava que o número fosse >= 512\n  → at memoria_maxima_mb\n✖ inválido\n  → at tipo",
     ),
   );
-  assert.match(html, /<p class="muted">Nenhum container no conjunto.<\/p>/);
+  assert.match(html, /<p class="muted">Nenhuma vaga no conjunto.<\/p>/);
   assert.doesNotMatch(html, /<table/);
   assert.match(
     html,
@@ -520,17 +529,14 @@ test("ambiente: o erro de uma linha dos destinos de rede e o das CPUs saem ao la
   const html = ambiente(
     AMBIENTE,
     errosDoZod(
-      "✖ não é host:porta\n  → at destinos_de_rede[1]\n✖ no tipo container o número de CPUs é inteiro\n  → at cpus",
+      "✖ não é host:porta\n  → at destinos_de_rede[1]\n✖ no tipo microvm o número de CPUs é inteiro\n  → at cpus",
     ),
   );
   assert.match(
     html,
     /aria-invalid="true" aria-describedby="campo-destinos_de_rede-erro">[^<]*<\/textarea><span class="msg-erro" id="campo-destinos_de_rede-erro">não é host:porta<\/span>/,
   );
-  assert.match(
-    html,
-    /<span class="msg-erro" id="campo-cpus-erro">no tipo container o número de CPUs é inteiro<\/span>/,
-  );
+  assert.match(html, /<span class="msg-erro" id="campo-cpus-erro">no tipo microvm o número de CPUs é inteiro<\/span>/);
 });
 
 test("ambiente: duas linhas inválidas dos destinos de rede saem as duas no erro do campo", () => {
@@ -559,10 +565,10 @@ test("projeto: o erro da lista e os das linhas dos arquivos de dependências sae
 
 test("confirmação de eliminar: o id escapado e o botão que confirma", () => {
   const html = confirmacaoDeEliminar("a<b");
-  assert.match(html, /<h2 id="titulo-eliminar">Eliminar o container a&#60;b<\/h2>/);
+  assert.match(html, /<h2 id="titulo-eliminar">Eliminar a vaga a&#60;b<\/h2>/);
   assert.match(
     html,
-    /<button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar container<\/button>/,
+    /<button type="button" class="btn btn-perigo-cheio" data-confirmar-eliminar>Eliminar vaga<\/button>/,
   );
 });
 

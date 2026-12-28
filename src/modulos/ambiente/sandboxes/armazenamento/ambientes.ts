@@ -5,11 +5,11 @@ type EstadoDoAmbiente = "alocado" | "sujo" | "eliminado";
 
 export interface AmbienteGravado {
   id: string;
-  container_id: string;
+  nome_da_vaga: string;
   imagem: string;
-  /** O número do container (`fabriquinha-slot-<n>`); nulo no que nasceu antes de o slot existir. */
+  /** O número da vaga (`fabriquinha-slot-<n>`); nulo na que nasceu antes de o slot existir. */
   slot: number | null;
-  /** A identidade da instalação do harness do host com que o container foi criado; nula no que nasceu antes dela existir. */
+  /** A identidade da instalação do harness do host com que a vaga foi criada; nula na que nasceu antes dela existir. */
   instalacao_do_harness: string | null;
   estado: EstadoDoAmbiente;
   alocado_para: string | null;
@@ -18,7 +18,7 @@ export interface AmbienteGravado {
 }
 
 const COLUNAS_DO_AMBIENTE =
-  "id, container_id, imagem, slot, instalacao_do_harness, estado, alocado_para, criado_em, liberado_em";
+  "id, nome_da_vaga, imagem, slot, instalacao_do_harness, estado, alocado_para, criado_em, liberado_em";
 
 const comoAmbiente = (linha: Record<string, unknown> | undefined): AmbienteGravado | undefined =>
   linha && ({ ...linha } as unknown as AmbienteGravado);
@@ -26,7 +26,7 @@ const comoAmbiente = (linha: Record<string, unknown> | undefined): AmbienteGrava
 /** @testes o conjunto de Ambientes a usa na demanda I-286; hoje só o teste */
 export function inserirAmbienteAlocado(
   banco: DatabaseSync,
-  novo: Pick<AmbienteGravado, "id" | "container_id" | "imagem" | "criado_em"> & {
+  novo: Pick<AmbienteGravado, "id" | "nome_da_vaga" | "imagem" | "criado_em"> & {
     alocado_para: string;
     slot?: number | null;
     instalacao_do_harness?: string | null;
@@ -34,11 +34,11 @@ export function inserirAmbienteAlocado(
 ): void {
   banco
     .prepare(
-      "INSERT INTO ambiente (id, container_id, imagem, slot, instalacao_do_harness, estado, alocado_para, criado_em) VALUES (?, ?, ?, ?, ?, 'alocado', ?, ?)",
+      "INSERT INTO ambiente (id, nome_da_vaga, imagem, slot, instalacao_do_harness, estado, alocado_para, criado_em) VALUES (?, ?, ?, ?, ?, 'alocado', ?, ?)",
     )
     .run(
       novo.id,
-      novo.container_id,
+      novo.nome_da_vaga,
       novo.imagem,
       novo.slot ?? null,
       novo.instalacao_do_harness ?? null,
@@ -57,8 +57,8 @@ export function buscarAmbienteAlocadoPara(banco: DatabaseSync, alocadoPara: stri
 }
 
 /**
- * Devolve o Ambiente ao conjunto no estado `estadoDepoisDaLiberacao`: a liberação grava `sujo` quando a eliminação do
- * container falha, e a gestão tenta eliminá-lo de novo. Tira o Espaço dele e grava quando foi liberado.
+ * Devolve o Ambiente ao conjunto no estado `estadoDepoisDaLiberacao`: a liberação grava `sujo` quando a eliminação da
+ * vaga falha, e a gestão tenta eliminá-la de novo. Tira o Espaço dele e grava quando foi liberado.
  * @testes o conjunto de Ambientes a usa na demanda I-286; hoje só o teste
  */
 export function liberarAmbiente(
@@ -77,7 +77,7 @@ export function liberarAmbiente(
 
 /**
  * Reserva para eliminar o sujo `id`, num único UPDATE: o que um `alocar` já pegou não muda e devolve
- * `undefined`. Só quem reserva pode remover o container, então ele nunca some debaixo de um Espaço.
+ * `undefined`. Só quem reserva pode remover a vaga, então ela nunca some debaixo de um Espaço.
  */
 export function reservarAmbienteParaEliminar(banco: DatabaseSync, id: string): AmbienteGravado | undefined {
   return comoAmbiente(

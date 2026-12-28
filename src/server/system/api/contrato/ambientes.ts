@@ -3,10 +3,10 @@ import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_d
 
 /** O contrato da rota da tela Ambientes (F7 §4.2): o que a resposta carrega. Só tipos e schemas. */
 
-/** Um container do conjunto e quem o ocupa; sem ocupante (sujo, ou que o Ciclo de Vida não reconhece), os campos dele são `null`. */
-const ContainerDoAmbiente = z.strictObject({
+/** Uma vaga do conjunto e quem a ocupa; sem ocupante (suja, ou que o Ciclo de Vida não reconhece), os campos dele são `null`. */
+const VagaEmUso = z.strictObject({
   id: z.string(),
-  /** O número que nomeia o container (`fabriquinha-slot-<n>`); `null` no que nasceu antes de o slot existir. */
+  /** O número que nomeia a vaga (`fabriquinha-slot-<n>`); `null` na que nasceu antes de o slot existir. */
   slot: z.number().nullable(),
   imagem: z.string(),
   estado: z.enum(["alocado", "sujo", "eliminado"]),
@@ -14,7 +14,7 @@ const ContainerDoAmbiente = z.strictObject({
   medido: z.strictObject({ cpus: z.number(), memoria_mb: z.number() }).nullable(),
   projeto: z.string().nullable(),
   demanda: z.string().nullable(),
-  /** O ticket (ou os tickets) em execução no Espaço que ocupa o container; `null` entre um ticket e outro. */
+  /** O ticket (ou os tickets) em execução no Espaço que ocupa a vaga; `null` entre um ticket e outro. */
   ticket: z.string().nullable(),
   /** A worktree relativa à pasta de worktrees do serviço (`loja/I-1/rodadas/1`), a que a tela mostra. */
   worktree: z.string().nullable(),
@@ -23,9 +23,9 @@ const ContainerDoAmbiente = z.strictObject({
   branch: z.string().nullable(),
 });
 
-/** `GET /api/ambientes`: o tipo do Ambiente e, no `container`, o conjunto com o ocupante de cada um; no `host_local`, nenhum. */
+/** `GET /api/ambientes`: o tipo do Ambiente e, na `microvm`, o conjunto com o ocupante de cada um; no `host_local`, nenhum. */
 export const AmbientesEmUso = z.strictObject({
   tipo: ConfiguracaoDoAmbiente.shape.tipo,
-  containers: z.array(ContainerDoAmbiente),
+  vagas: z.array(VagaEmUso),
 });
 export type AmbientesEmUso = z.infer<typeof AmbientesEmUso>;

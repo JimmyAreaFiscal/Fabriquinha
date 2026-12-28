@@ -1,5 +1,7 @@
-// A consulta da tela Ambientes (F7 §4.2): o Ambiente não conhece demandas, então aqui o ocupante opaco do container
-// (`I-n` ou `I-n.Rm`) é traduzido, pelo Ciclo de Vida e pelo Repositório, em projeto, demanda, ticket, worktree e branch.
+/**
+ * A consulta da tela Ambientes (F7 §4.2): o Ambiente não conhece demandas, então aqui o ocupante opaco da vaga
+ * (`I-n` ou `I-n.Rm`) é traduzido, pelo Ciclo de Vida e pelo Repositório, em projeto, demanda, ticket, worktree e branch.
+ */
 import { join, relative } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { type CicloDeVida, Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -10,12 +12,12 @@ import { encontrado, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import type { AmbientesEmUso } from "../contrato/ambientes.ts";
 import type { AmbientesDoServico } from "../rotas.ts";
 
-type OcupanteDoContainer = Pick<
-  AmbientesEmUso["containers"][number],
+type OcupanteDaVaga = Pick<
+  AmbientesEmUso["vagas"][number],
   "projeto" | "demanda" | "ticket" | "worktree" | "caminho_completo_da_worktree" | "branch"
 >;
 
-const SEM_OCUPANTE: OcupanteDoContainer = {
+const SEM_OCUPANTE: OcupanteDaVaga = {
   projeto: null,
   demanda: null,
   ticket: null,
@@ -24,20 +26,20 @@ const SEM_OCUPANTE: OcupanteDoContainer = {
   branch: null,
 };
 
-/** O ocupante do container em projeto, demanda, ticket, worktree e branch; o que o Ciclo de Vida não reconhece fica sem ocupante. */
+/** O ocupante da vaga em projeto, demanda, ticket, worktree e branch; o que o Ciclo de Vida não reconhece fica sem ocupante. */
 export function traduzirOcupanteEmDemanda(
   alocadoPara: string | null,
   cicloDeVida: CicloDeVida,
   demandas: GestaoDeDemandas,
   raiz: string,
-): OcupanteDoContainer {
+): OcupanteDaVaga {
   if (alocadoPara === null) return SEM_OCUPANTE;
   try {
     const { demanda_id, rodada_id } = Endereco.ler(alocadoPara);
     const resumo = encontrado(
       cicloDeVida.andamentos({ demandas: [demanda_id] })[0],
       `a demanda ${demanda_id} não existe`,
-      "confira o ocupante do container",
+      "confira o ocupante da vaga",
     );
     const espaco = espacoDoTicket(resumo, { rodada_id }, demandas.projeto(resumo.demanda.projeto), raiz);
     const ticketsEmExecucao = resumo.tickets
@@ -57,7 +59,7 @@ export function traduzirOcupanteEmDemanda(
   }
 }
 
-/** O conjunto de containers medido agora, cada um com o que roda nele; no `host_local` o trabalho roda no host e não há containers. */
+/** O conjunto de vagas medido agora, cada uma com o que roda nela; no `host_local` o trabalho roda no host e não há vagas. */
 export async function consultarAmbientesEmUso(
   banco: DatabaseSync,
   cicloDeVida: CicloDeVida,
@@ -65,11 +67,11 @@ export async function consultarAmbientesEmUso(
   demandas: GestaoDeDemandas,
 ): Promise<AmbientesEmUso> {
   const { tipo } = configuracaoDoAmbiente(banco);
-  if (tipo === "host_local") return { tipo, containers: [] };
+  if (tipo === "host_local") return { tipo, vagas: [] };
   const conjunto = await ambientes.gestao.listar();
   return {
     tipo,
-    containers: conjunto.map(({ id, slot, imagem, estado, alocado_para, medido }) => ({
+    vagas: conjunto.map(({ id, slot, imagem, estado, alocado_para, medido }) => ({
       id,
       slot,
       imagem,

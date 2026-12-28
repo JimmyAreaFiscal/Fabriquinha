@@ -39,7 +39,7 @@ const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => 
   void testeDoNode(nome, { skip: PULAR_SBX_FALSO_NO_WINDOWS }, corpo);
 };
 
-/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto com capacidade de `capacidade` containers ligado aos módulos. */
+/** A demanda I-1 com imagem do Ambiente no projeto e o conjunto com capacidade de `capacidade` vagas ligado aos módulos. */
 async function cenarioComConjunto(
   t: TestContext,
   capacidade: number,
@@ -52,7 +52,7 @@ async function cenarioComConjunto(
   banco.prepare("UPDATE projeto SET arquivos_de_dependencias = '[\"requirements.txt\"]' WHERE nome = 'loja'").run();
   const sbx = instalarSbxFalso(join(c.raiz, "sbx"));
   const configuracao = ConfiguracaoDoAmbiente.parse({
-    tipo: "container",
+    tipo: "microvm",
     capacidade_do_conjunto: capacidade,
   });
   const piDoAuditor = join(c.raiz, "pi-do-auditor");
@@ -160,8 +160,8 @@ test("CA-9: o sandbox sem resposta cuja eliminação falha sai sujo e a Tentativ
   const [semResposta] = listarAmbientes(banco);
   assert.equal(semResposta?.estado, "alocado");
   const falhaDoExec = join(c.raiz, "sbx", "falhas", "exec");
-  sbx.falharComando("exec", "container sem resposta");
-  sbx.falharComando("rm", "sbx não conseguiu eliminar o container");
+  sbx.falharComando("exec", "vaga sem resposta");
+  sbx.falharComando("rm", "sbx não conseguiu eliminar a vaga");
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "sujo", alocado_para: null }]);
   assert.match(
@@ -216,7 +216,7 @@ test("com o conjunto de 2 e a rodada de outra demanda em curso, o Espaço da dem
   const { banco } = await cenarioComConjunto(t, 2, noGateDoPlano);
   inserirAmbienteAlocado(banco, {
     id: "amb-I-9",
-    container_id: "c-I-9",
+    nome_da_vaga: "vaga-I-9",
     imagem: "alpine",
     alocado_para: "I-9.R1",
     criado_em: "2026-01-01T00:00:00.000Z",
