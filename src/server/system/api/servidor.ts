@@ -42,6 +42,7 @@ import { ROTAS_DAS_PERSONAS } from "./personas/personas.ts";
 import { ROTAS_DO_PROJETO } from "./projeto/projeto.ts";
 import { ROTAS_DA_CONFIGURACAO_SDLC } from "./projeto/sdlc.ts";
 import { ROTAS_DAS_SKILLS } from "./skills/skills.ts";
+import { rotaDoCatalogo } from "./operacoes/operacoes.ts";
 
 /** @testes o teste do servidor confere a tabela de rotas */
 export const ROTAS: Rota[] = [
@@ -66,6 +67,7 @@ export const ROTAS: Rota[] = [
   ...ROTAS_DAS_PASTAS,
   ...ROTAS_DAS_SKILLS,
 ];
+ROTAS.push(rotaDoCatalogo(ROTAS));
 
 const ROTAS_DO_AGENTE: RotaDoAgente[] = [...rotasDoAgente(), ...rotasDeEvidenciaAdd(), ...rotasDeMemoria()];
 

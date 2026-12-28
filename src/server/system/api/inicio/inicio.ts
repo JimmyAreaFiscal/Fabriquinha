@@ -1,5 +1,7 @@
-// Rotas do Início: o painel das demandas em andamento (a consulta monta o contrato), o contador de pendências do menu,
-// numa consulta leve própria, e as recusas do último ciclo do Despacho.
+/**
+ * Rotas do Início: o painel das demandas em andamento (a consulta monta o contrato), o contador de pendências do menu,
+ * numa consulta leve própria, e as recusas do último ciclo do Despacho.
+ */
 import { Endereco, type MotivoDeRecusa } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { consultarInicio } from "./consulta_inicio.ts";
 import { consultarQuantidadeDePendencias } from "./quantidade_de_pendencias.ts";
@@ -34,15 +36,23 @@ export const ROTAS_DO_INICIO: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/inicio",
+    operacao: { nome: "inicio ver", descricao: "Painel das demandas em andamento e do que espera o Auditor" },
     tratar: ({ banco, cicloDeVida, demandas, relogio }) => consultarInicio(banco, cicloDeVida, demandas, relogio),
     resposta: DadosDoInicio,
   },
   {
     metodo: "GET",
     caminho: "/api/pendencias/quantidade",
+    operacao: { nome: "inicio pendencias", descricao: "Quantidade de pendências esperando o Auditor" },
     tratar: ({ banco, cicloDeVida, demandas, relogio }) =>
       consultarQuantidadeDePendencias(banco, cicloDeVida, demandas, relogio),
     resposta: QuantidadeDePendencias,
   },
-  { metodo: "GET", caminho: "/api/despacho", tratar: recusasDoDespacho, resposta: RecusasDoDespacho },
+  {
+    metodo: "GET",
+    caminho: "/api/despacho",
+    operacao: { nome: "despacho recusas", descricao: "Por que cada item parado não foi despachado no último ciclo" },
+    tratar: recusasDoDespacho,
+    resposta: RecusasDoDespacho,
+  },
 ];

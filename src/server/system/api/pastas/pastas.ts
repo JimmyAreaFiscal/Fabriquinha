@@ -1,10 +1,13 @@
-// Rota do navegador de pastas da Configuração (I-309): lista só as subpastas de um caminho da máquina da Fabriquinha.
+/** Rota do navegador de pastas da Configuração (I-309): lista só as subpastas de um caminho da máquina da Fabriquinha. */
 import { accessSync, constants, existsSync, readdirSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { z } from "zod";
 import { ErroHttp } from "../erros.ts";
 import { ListaDePastas } from "../contrato/pastas.ts";
 import type { Rota } from "../rotas.ts";
+
+const ConsultaDasPastas = z.object({ caminho: z.string().optional() });
 
 function ehPastaLegivel(caminho: string): boolean {
   try {
@@ -52,6 +55,7 @@ export const ROTAS_DAS_PASTAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/pastas",
+    operacao: { nome: "pasta listar", descricao: "Subpastas de um caminho da máquina", consulta: ConsultaDasPastas },
     tratar: ({ query }) => listarPastas(query.get("caminho")),
     resposta: ListaDePastas,
   },

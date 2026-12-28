@@ -302,10 +302,12 @@ test("GET /api/sessoes: as sessões do escopo com o estado calculado; filtro inv
 });
 
 test("rota que devolve nada dá 204; a que responde sozinha fica como está; erro inesperado dá 500 no log; erro depois de responder corta a conexão", async (t) => {
+  const operacao = { foraDoCatalogo: "rota de teste" };
   const extras = [
-    { metodo: "GET", caminho: "/api/teste/nada", tratar: () => undefined, resposta: SemCorpoEmJson },
+    { metodo: "GET", caminho: "/api/teste/nada", operacao, tratar: () => undefined, resposta: SemCorpoEmJson },
     {
       metodo: "GET",
+      operacao,
       caminho: "/api/teste/texto",
       resposta: SemCorpoEmJson,
       tratar: ({ resposta }) => {
@@ -316,6 +318,7 @@ test("rota que devolve nada dá 204; a que responde sozinha fica como está; err
     {
       metodo: "GET",
       caminho: "/api/teste/quebra",
+      operacao,
       resposta: SemCorpoEmJson,
       tratar: () => {
         throw new Error("disco cheio");
@@ -324,6 +327,7 @@ test("rota que devolve nada dá 204; a que responde sozinha fica como está; err
     {
       metodo: "GET",
       caminho: "/api/teste/meio",
+      operacao,
       fluxoSse: true,
       tratar: ({ resposta }) => {
         resposta.writeHead(200, { "Content-Type": "text/event-stream" });
@@ -374,7 +378,7 @@ function lerContratoDeCadaRotaDeclarada(): Map<string, { schema: string; textoDo
           return propriedade && ts.isPropertyAssignment(propriedade) ? propriedade.initializer.getText() : undefined;
         };
         const [metodo, rota] = [texto("metodo"), texto("caminho")];
-        if (metodo && rota)
+        if (metodo?.startsWith('"') && rota)
           declaradas.set(`${JSON.parse(metodo) as string} ${JSON.parse(rota) as string}`, {
             schema: texto("resposta") ?? "",
             textoDoTeste: lerTextoDoTeste(),

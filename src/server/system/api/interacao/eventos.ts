@@ -12,6 +12,7 @@ export const ROTAS_DA_INTERACAO: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/interacao/eventos",
+    operacao: { foraDoCatalogo: "telemetria de uso que só o navegador envia" },
     resposta: SemCorpoEmJson,
     tratar: ({ banco, demandas, relogio, corpo }) => {
       const evento = NovoEventoDeInteracao.parse(corpo);
