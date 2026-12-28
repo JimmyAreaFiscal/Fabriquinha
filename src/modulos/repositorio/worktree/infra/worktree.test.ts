@@ -10,7 +10,7 @@ import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { exigirGit, naFilaDoProjeto } from "../../git/publico.ts";
 import { descartarAlteracoes, preparar, removerWorktrees } from "./worktree.ts";
 import { AmbienteComDependencias, AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
 import {
   comandoQueCriaPasta,
@@ -114,7 +114,7 @@ function dependenciasDaImagem(worktree: string, lockfileDaWorktree: string) {
 
 test(
   "com as dependências no Ambiente e o mesmo lockfile a instalação é pulada, a preparação roda e a worktree enxerga node_modules",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
@@ -130,7 +130,7 @@ test(
 
 test(
   "com .gitignore `node_modules/` o symlink continua fora do status e do git add -A, sem duplicar o exclude",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     commitar(c.worktree, ".gitignore", "node_modules/\n");
@@ -147,7 +147,7 @@ test(
 
 test(
   "com as dependências no Ambiente e lockfile diferente a instalação roda na worktree e nada é ligado à imagem",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-demanda");
@@ -159,7 +159,7 @@ test(
 
 test(
   "o symlink de uma preparação anterior é trocado pela instalação local quando o lockfile muda",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     const comDependencias = dependenciasDaImagem(c.worktree, "lock-da-imagem");
@@ -178,7 +178,7 @@ test(
 
 test(
   "com as dependências no Ambiente, imagem sem /dependencias/node_modules não liga nada e não falha",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     const semNodeModules = join(base, `sem-node-modules${String(n)}`);
@@ -190,7 +190,7 @@ test(
 
 test(
   "com as dependências Python no Ambiente, o requirements.txt igual pula a instalação e o que muda na branch a roda",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const c = cenario();
     const dependenciasPython = join(base, `dependencias-python${String(n)}`);

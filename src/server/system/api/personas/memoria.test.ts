@@ -98,6 +98,21 @@ test("reverter para versão inexistente responde 404 citando a versão, e person
   assert.equal((await pedir("/api/personas/99/memoria")).status, 404);
 });
 
+test("CA-9 e CA-10: PUT acima dos limites responde 409 com o motivo e mantém a versão atual", async () => {
+  const { pedir } = await servidorComMemoria();
+  const recusas = [
+    [`## Erros a evitar\n${"a".repeat(1983)}`, /"## Erros a evitar" em 1 caractere /],
+    ["linha\n".repeat(101), /passou 1 linha do limite de 100/],
+  ] as const;
+  for (const [conteudo, motivo] of recusas) {
+    const recusado = await pedir(`${MEMORIA}/memoria.md`, { metodo: "PUT", corpo: { conteudo } });
+    assert.equal(recusado.status, 409);
+    assert.match(recusado.json().erro ?? "", motivo);
+  }
+  const atual = VersaoDoArquivoDaMemoria.parse((await pedir(`${MEMORIA}/memoria.md`)).json());
+  assert.deepEqual([atual.versao, atual.conteudo], [1, "# Memória\n- regra"]);
+});
+
 test("GET entradas e reprocessamentos listam o que a persona registrou; persona inexistente é 404", async () => {
   const { banco } = abrirBancoTemporario();
   const { pedir } = await servir(banco);

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { inserirAmbienteAlocado, liberarAmbiente } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { lerNomeDaInstancia } from "../../src/modulos/ambiente/sandboxes/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../src/shared/nucleo/configuracao_do_ambiente.ts";
@@ -353,16 +354,13 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
-  const { dockerFalso } = fabriquinha;
-  const sujo = dockerFalso.semearContainer({ imagem: "alpine", rotulos: { "fabriquinha.ambiente": "amb-sujo" } });
-  const alocado = dockerFalso.semearContainer({
-    imagem: "node:22",
-    rotulos: { "fabriquinha.ambiente": "amb-alocado" },
-  });
+  const { sbxFalso } = fabriquinha;
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
+  const sujo = sbxFalso.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-1` });
+  const alocado = sbxFalso.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-2` });
   inserirAmbienteAlocado(banco, {
     id: "amb-sujo",
-    container_id: sujo.id,
+    container_id: sujo.nome,
     imagem: "alpine",
     slot: 1,
     alocado_para: "I-1",
@@ -371,7 +369,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   liberarAmbiente(banco, "amb-sujo", "sujo", "2026-11-09T11:00:00.000Z");
   inserirAmbienteAlocado(banco, {
     id: "amb-alocado",
-    container_id: alocado.id,
+    container_id: alocado.nome,
     imagem: "node:22",
     slot: 2,
     alocado_para: "I-2",
@@ -416,7 +414,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   await expect(confirmacao).toBeVisible();
   await confirmacao.getByRole("button", { name: "Cancelar" }).click();
   await expect(linhaDoSujo).toBeVisible();
-  expect(dockerFalso.registro().filter(([comando]) => comando === "rm")).toEqual([]);
+  expect(sbxFalso.registro().filter(([comando]) => comando === "rm")).toEqual([]);
 
   await linhaDoSujo.getByRole("button", { name: "Eliminar" }).click();
   await pagina
@@ -425,29 +423,27 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
     .click();
   await expect(linhaDoSujo).toHaveCount(0);
   await expect(linhaDoAlocado).toBeVisible();
-  expect(dockerFalso.registro().filter(([comando]) => comando === "rm")).toEqual([["rm", "--force", sujo.id]]);
-  expect(dockerFalso.containers().map(({ id }) => id)).toEqual([alocado.id]);
+  expect(sbxFalso.registro().filter(([comando]) => comando === "rm")).toEqual([["rm", "--force", sujo.nome]]);
+  expect(sbxFalso.sandboxes().map(({ nome }) => nome)).toEqual([alocado.nome]);
 });
 
-test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker mede agora, numa chamada só, na largura larga e na do celular", async ({
+test("Ambiente: no container, o conjunto traz a CPU e a memória lidas agora de dentro de cada vaga, na largura larga e na do celular", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
-  const { dockerFalso } = fabriquinha;
-  const ocupado = dockerFalso.semearContainer({
-    imagem: "fabriquinha/loja:3f9a",
-    rotulos: { "fabriquinha.ambiente": "amb-ocupado" },
-    uso: { cpu: "37.50%", memoria: "300.4MiB / 2GiB" },
-  });
-  const ocioso = dockerFalso.semearContainer({
-    imagem: "fabriquinha/loja:3f9a",
-    rotulos: { "fabriquinha.ambiente": "amb-ocioso" },
-    uso: { cpu: "0.00%", memoria: "1.5GiB / 2GiB" },
-  });
+  const { sbxFalso } = fabriquinha;
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
+  const ocupado = sbxFalso.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-1`,
+    uso: { cpus: 0.375, memoria_mb: 300 },
+  });
+  const ocioso = sbxFalso.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-2`,
+    uso: { cpus: 0, memoria_mb: 1536 },
+  });
   for (const [id, container_id, alocado_para] of [
-    ["amb-ocupado", ocupado.id, "I-12.R1"],
-    ["amb-ocioso", ocioso.id, "I-7"],
+    ["amb-ocupado", ocupado.nome, "I-12.R1"],
+    ["amb-ocioso", ocioso.nome, "I-7"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
@@ -481,9 +477,7 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker me
     await expect(celulas.nth(6)).toHaveText(cpu);
     await expect(celulas.nth(7)).toHaveText(memoria);
   }
-  expect(dockerFalso.registro().filter(([comando]) => comando === "stats")).toEqual([
-    ["stats", "--no-stream", "--format", "{{.Container}}\t{{.CPUPerc}}\t{{.MemUsage}}", ocupado.id, ocioso.id],
-  ]);
+  expect(sbxFalso.registro().map(([comando]) => comando)).toEqual(["ls", "exec", "exec"]);
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -498,7 +492,7 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória que o docker me
   await fotografar(pagina, info, "configuracao-ambiente-medido-375-rolada");
 });
 
-test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Configuração não chama o docker (I-286, CA-1)", async ({
+test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Configuração não chama o sbx (I-286, CA-1)", async ({
   pagina,
   fabriquinha,
 }) => {
@@ -514,7 +508,41 @@ test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Con
   await pagina.getByRole("spinbutton", { name: "Memória máxima por container" }).fill("100");
   await pagina.getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.locator(".num-campo.erro .msg-erro")).toHaveCount(1);
-  expect(fabriquinha.dockerFalso.registro()).toEqual([]);
+  expect(fabriquinha.sbxFalso.registro()).toEqual([]);
+});
+
+test("Ambiente: no container, CPUs decimais não são salvas e a tela diz que o número é inteiro; os destinos de rede são gravados (CA-14)", async ({
+  pagina,
+  fabriquinha,
+}, info: TestInfo) => {
+  await pagina.goto(`${fabriquinha.base}/config?ambiente`);
+  const tipo = pagina.getByLabel("Tipo de Ambiente");
+  const cpus = pagina.getByRole("spinbutton", { name: "CPUs por container" });
+  const destinos = pagina.getByRole("textbox", { name: "Destinos de rede" });
+  await expect(destinos).toHaveValue("api.anthropic.com:443");
+
+  await tipo.selectOption("container");
+  await cpus.fill("1.5");
+  await pagina.getByRole("button", { name: "Salvar" }).click();
+  await expect(pagina.getByText("no tipo container o número de CPUs é inteiro")).toBeVisible();
+  await fotografar(pagina, info, "configuracao-ambiente-cpus-decimais");
+  await pagina.reload();
+  await expect(tipo).toHaveValue("host_local");
+  await expect(cpus).toHaveValue("2");
+
+  await tipo.selectOption("container");
+  await destinos.fill("api.anthropic.com:443\npypi.org:443\n");
+  await pagina.getByRole("button", { name: "Salvar" }).click();
+  await expect(pagina.getByRole("button", { name: "Salvar" })).toBeEnabled();
+  await expect(pagina.locator(".msg-erro")).toHaveCount(0);
+  await pagina.reload();
+  await expect(tipo).toHaveValue("container");
+  await expect(destinos).toHaveValue("api.anthropic.com:443\npypi.org:443");
+  for (const largura of [1440, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await fotografar(pagina, info, `configuracao-ambiente-destinos-${String(largura)}`);
+  }
 });
 
 test("Ambiente: o conjunto não tem limite por padrão e só a capacidade é gravada", async ({
@@ -540,7 +568,7 @@ test("Ambiente: o conjunto não tem limite por padrão e só a capacidade é gra
   await expect(pagina.locator(".msg-erro")).toHaveCount(0);
   await pagina.reload();
   await expect(capacidade).toHaveValue("");
-  expect(fabriquinha.dockerFalso.registro()).toEqual([]);
+  expect(fabriquinha.sbxFalso.registro()).toEqual([]);
 });
 
 test("a raiz Git escolhida pelo navegador de pastas: entra, avisa a pasta sem leitura, volta e escolhe o repositório (I-309)", async ({

@@ -888,6 +888,18 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
   assert.match(prompt.prompt, /Ignore as chamadas de ferramenta bem-sucedidas/);
   assert.match(prompt.prompt, /\[E\|S\|A n\] Regra\. Porquê: … Origem: I-x`, sem contadores/);
   assert.match(prompt.prompt, /Antes de remover um item[\s\S]*`refletir`[\s\S]*`aprender`/);
+  assert.match(prompt.prompt, /no máximo 2\.000 caracteres, do título até a próxima seção[^\n]*100 linhas/);
+  assert.match(prompt.prompt, /só as três seções `## Erros a evitar`[^\n]*sem repetir/);
+  assert.match(prompt.prompt, /compile os itens parecidos/);
+  assert.match(prompt.prompt, /`--substitui <ids>`[^\n]*`--distinto-de <ids>`[^\n]*`--justificativa`/);
+  assert.match(
+    prompt.prompt,
+    /Não registre como fato o que já está no `memoria\.md`, nem que uma regra continua valendo/,
+  );
+  assert.match(
+    prompt.prompt,
+    /primeiro `aprender`[^\n]*três seções[^\n]*depois de gravar como fatos os itens removidos/,
+  );
   assert.doesNotMatch(prompt.prompt, /Ajudou|Atrapalhou/);
   const demandaMd = readFileSync(join(pastasDoProcesso(c.raiz, reprocessamento.id).dir, "demanda.md"), "utf8");
   assert.match(demandaMd, /^# Demanda I-206/);

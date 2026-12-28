@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, type TestContext, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarDockerFalso } from "../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso } from "../../../apoio-testes/falsos/sbx_falso.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../shared/nucleo/configuracao_do_ambiente.ts";
 import {
@@ -583,36 +583,34 @@ const AMBIENTE_EM_CONTAINER = ConfiguracaoDoAmbiente.parse({
   cpus: 1,
 });
 
-test("com tipo host_local, o padrão, subir, bater o relógio e parar não chamam o docker", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-host-local-")));
+test("com tipo host_local, o padrão, subir, bater o relógio e parar não chamam o sbx", async (t) => {
+  const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-host-local-")));
   const minuto = relogio(t);
   const s = await subirComParadaNoFimDoTeste(t);
   minuto();
   await s.parar();
-  assert.deepEqual(docker.registro(), []);
+  assert.deepEqual(sbx.registro(), []);
 });
 
-test("com tipo container, a subida elimina o órfão da própria instância e nunca toca o container sem o rótulo dela", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-reconciliar-")));
-  const sonar = docker.semearContainer({ imagem: "sonarqube" });
+test("com tipo container, a subida elimina o órfão da própria instância e nunca toca o sandbox de fora do prefixo dela", async (t) => {
+  const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-reconciliar-")));
+  const alheio = sbx.semearSandbox({ nome: "teste-microvm" });
   const { raiz, banco } = abrirBancoTemporario();
-  const orfao = docker.semearContainer({
-    rotulos: { "fabriquinha.ambiente": "orfao", "fabriquinha.instancia": lerNomeDaInstancia(banco) },
-  });
+  const orfao = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-3` });
   salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
   banco.close();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
   await s.parar();
   assert.deepEqual(
-    docker.containers().map(({ id }) => id),
-    [sonar.id],
+    sbx.sandboxes().map(({ nome }) => nome),
+    [alheio.nome],
   );
-  assert.ok(!docker.registro().some((chamada) => chamada.includes(sonar.id)));
-  assert.ok(docker.registro().some((chamada) => chamada.includes(orfao.id)));
+  assert.ok(!sbx.registro().some((chamada) => chamada.includes(alheio.nome)));
+  assert.ok(sbx.registro().some((chamada) => chamada.includes(orfao.nome)));
 });
 
 test("com tipo container, a subida elimina o alocado da instância anterior e a batida do relógio elimina o sujo", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-sujos-")));
+  const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-sujos-")));
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();
   salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
@@ -620,12 +618,10 @@ test("com tipo container, a subida elimina o alocado da instância anterior e a 
     ["sujo", "I-1", 1],
     ["em-uso", "I-2", 2],
   ] as const) {
-    const container = docker.semearContainer({
-      rotulos: { "fabriquinha.ambiente": id, "fabriquinha.instancia": lerNomeDaInstancia(banco) },
-    });
+    const vaga = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-${String(slot)}` });
     inserirAmbienteAlocado(banco, {
       id,
-      container_id: container.id,
+      container_id: vaga.nome,
       imagem: "alpine",
       slot,
       criado_em: "2020-01-01T00:00:00.000Z",
@@ -641,12 +637,12 @@ test("com tipo container, a subida elimina o alocado da instância anterior e a 
   );
   minuto();
   await ate(() => listarAmbientes(s.banco).length === 0);
-  assert.deepEqual(docker.containers(), []);
+  assert.deepEqual(sbx.sandboxes(), []);
 });
 
-test("com tipo container e o docker fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
-  const docker = instalarDockerFalso(mkdtempSync(join(tmpdir(), "docker-fora-")));
-  docker.falharComando("ps", "Cannot connect to the Docker daemon");
+test("com tipo container e o sbx fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
+  const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-fora-")));
+  sbx.falharComando("ls", "error: daemon is not running");
   const erros = t.mock.method(console, "error", () => undefined);
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();

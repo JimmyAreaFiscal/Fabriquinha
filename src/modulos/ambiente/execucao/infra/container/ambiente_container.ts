@@ -1,6 +1,6 @@
 /**
- * O Ambiente que é um container (CONCEITOS.md §7): todo comando do Espaço roda por `docker exec` no container alocado,
- * com um env que começa vazio e só recebe o que o agente precisa. Não herda `HOME`, `SSH_AUTH_SOCK` nem credencial de
+ * O Ambiente que é um container (CONCEITOS.md §7): todo comando do Espaço roda por `sbx exec` na microVM alocada, cujo
+ * env só recebe, do core, o que o agente precisa. Não herda `HOME`, `SSH_AUTH_SOCK` nem credencial de
  * hospedagem ou do SonarQube: o container não as tem, e o git que precisa delas fica no core.
  */
 import { spawn } from "node:child_process";
@@ -11,7 +11,12 @@ import { basename, dirname, join } from "node:path";
 import { parseEnv } from "node:util";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { executar } from "../../../../../shared/infra/processo.ts";
-import { abrigarNoAmbiente, DIR_DO_PI_NO_HOME, PADRAO_DE_TOKEN_DO_GITHUB } from "../../../sandboxes/publico.ts";
+import {
+  abrigarNoAmbiente,
+  DIR_DO_PI_NO_HOME,
+  PADRAO_DE_TOKEN_DO_GITHUB,
+  sandboxEstaRodando,
+} from "../../../sandboxes/publico.ts";
 import {
   chavesDeProvedorDoLlm,
   CREDENCIAL_QUE_NUNCA_ENTRA_NO_AMBIENTE_ISOLADO,
@@ -32,7 +37,7 @@ const VARIAVEIS_DA_FABRIQUINHA = new Set(["FABRIQUINHA_API", "FABRIQUINHA_TOKEN"
 const VALOR_COM_TOKEN_DO_GITHUB = new RegExp(PADRAO_DE_TOKEN_DO_GITHUB);
 
 interface ContainerDoAmbiente {
-  /** O id do Ambiente, o valor do rótulo `fabriquinha.ambiente`. */
+  /** O id do Ambiente, que nomeia as pastas de sessão e de execução dele. */
   id: string;
   container_id: string;
   /** `pacote-pi/bin`, que vai à frente do PATH da imagem para o `fabriquinha` empacotado. */
@@ -62,7 +67,7 @@ export class AmbienteContainer implements Ambiente {
   /** O container monta o `.git` do clone só para leitura, menos as pastas que o `GeradorDeAmbientes` libera. */
   readonly escreveEmTodoOGitDoClone = false;
   readonly trazDependenciasInstaladas = true;
-  /** O id do container no docker; o teste o confere com o do conjunto. */
+  /** O nome da vaga no sbx; o teste o confere com o do conjunto. */
   readonly container_id: string;
   readonly #binDoPacote: string;
   readonly #raiz: string;
@@ -78,7 +83,7 @@ export class AmbienteContainer implements Ambiente {
     this.#urlDaApi = url_da_api;
   }
 
-  /** Onde o `.env` do projeto do Espaço fica para os `docker exec`; fora das pastas que o container monta. */
+  /** Onde o `.env` do projeto do Espaço fica para os `sbx exec`; fora das pastas que o container monta. */
   get #arquivoDoEnvDoProjeto(): string {
     return join(this.#raiz, "ambientes", this.id, "env-do-projeto");
   }
@@ -96,7 +101,7 @@ export class AmbienteContainer implements Ambiente {
     const { limiteMs, ultimosBytes = Infinity, noShell } = comando;
     await this.#levarCredenciais?.();
     const inicio = performance.now();
-    const { argumentosDoDocker, identificador, apagarArquivoDeEnv } = this.#prepararDockerExec(comando, false);
+    const { argumentosDoSbx, identificador, apagarArquivoDeEnv } = this.#prepararSbxExec(comando, false);
     const limite: { estourou: boolean; matouOGrupo?: Promise<void> } = { estourou: false };
     const relogio =
       limiteMs === undefined
@@ -106,7 +111,7 @@ export class AmbienteContainer implements Ambiente {
             limite.matouOGrupo = this.sinalizar(identificador, "SIGKILL");
           }, limiteMs);
     try {
-      const r = await executar("docker", argumentosDoDocker, {
+      const r = await executar("sbx", argumentosDoSbx, {
         ultimos: ultimosBytes,
         limiteMs: limiteMs === undefined ? undefined : limiteMs + LIMITE_DO_SINAL_MS,
       });
@@ -125,8 +130,8 @@ export class AmbienteContainer implements Ambiente {
   }
 
   lancar(comando: ComandoNoAmbiente): ProcessoNoAmbiente {
-    const { argumentosDoDocker, identificador, apagarArquivoDeEnv } = this.#prepararDockerExec(comando, true);
-    const filho = spawn("docker", argumentosDoDocker, { stdio: ["pipe", "pipe", "pipe"] }); // NOSONAR
+    const { argumentosDoSbx, identificador, apagarArquivoDeEnv } = this.#prepararSbxExec(comando, true);
+    const filho = spawn("sbx", argumentosDoSbx, { stdio: ["pipe", "pipe", "pipe"] }); // NOSONAR
     return {
       identificador,
       stdin: filho.stdin,
@@ -161,7 +166,7 @@ export class AmbienteContainer implements Ambiente {
       );
     const nomeDoSinal = sinal.replace(/^SIG/, "");
     await executar(
-      "docker",
+      "sbx",
       [
         "exec",
         this.container_id,
@@ -173,16 +178,14 @@ export class AmbienteContainer implements Ambiente {
     );
   }
 
-  /** Caiu se o container não roda ou, rodando, não responde a um `docker exec` em `LIMITE_DO_SINAL_MS`. */
+  /**
+   * Caiu se a vaga não roda ou, rodando, não responde a um `sbx exec` em `LIMITE_DO_SINAL_MS`. O estado vem antes,
+   * porque o `exec` religaria a vaga parada.
+   */
   async sandboxCaiu(): Promise<boolean> {
     try {
-      const inspecaoDoEstadoRodando = await executar(
-        "docker",
-        ["inspect", "--format", "{{.State.Running}}", this.container_id],
-        { limiteMs: LIMITE_DO_SINAL_MS },
-      );
-      if (inspecaoDoEstadoRodando.codigo !== 0 || inspecaoDoEstadoRodando.saida.trim() !== "true") return true;
-      const respostaDoContainer = await executar("docker", ["exec", this.container_id, "true"], {
+      if (!(await sandboxEstaRodando(this.container_id, LIMITE_DO_SINAL_MS))) return true;
+      const respostaDoContainer = await executar("sbx", ["exec", this.container_id, "true"], {
         limiteMs: LIMITE_DO_SINAL_MS,
       });
       return respostaDoContainer.codigo !== 0;
@@ -215,17 +218,17 @@ export class AmbienteContainer implements Ambiente {
     );
   }
 
-  // ponytail: sem `setsid`, porque o `docker exec` já faz do comando líder do próprio grupo, e o `setsid` faria um fork
+  // ponytail: sem `setsid`, porque o `sbx exec` já faz do comando líder do próprio grupo, e o `setsid` faria um fork
   // que perde o código de saída; o arquivo de pid de cada comando fica em PASTA_DOS_PIDS até o container ser eliminado.
   /**
-   * `docker exec` do comando: o `$$` do shell é o grupo de processos dele (o `exec` mantém o pid), gravado em
+   * `sbx exec` do comando: o `$$` do shell é o grupo de processos dele (o `exec` mantém o pid), gravado em
    * PASTA_DOS_PIDS sob um número sorteado, que é o `grupo_processo` do identificador: o pid de dentro só nasce depois
-   * do `docker exec`, e o identificador é devolvido antes.
+   * do `sbx exec`, e o identificador é devolvido antes.
    */
-  #prepararDockerExec(
+  #prepararSbxExec(
     { programa, argumentos, cwd, env, noShell }: ComandoNoAmbiente,
     interativo: boolean,
-  ): { argumentosDoDocker: string[]; identificador: IdentificadorDoProcesso; apagarArquivoDeEnv: () => void } {
+  ): { argumentosDoSbx: string[]; identificador: IdentificadorDoProcesso; apagarArquivoDeEnv: () => void } {
     const identificador = { ambiente_id: this.id, grupo_processo: randomInt(1, 2 ** 31) };
     const programaEArgumentos = noShell ? ["sh", "-c", `exec 2>&1; ${programa}`] : [programa, ...argumentos];
     const variaveis = Object.entries({
@@ -235,7 +238,7 @@ export class AmbienteContainer implements Ambiente {
     });
     if (variaveis.some(([, valor]) => valor.includes("\n")))
       throw new ErroDeRegra(
-        "uma variável do ambiente tem quebra de linha e não cabe no env-file do docker",
+        "uma variável do ambiente tem quebra de linha e não cabe no env-file do sbx",
         "tire a quebra de linha do valor",
       );
     const dirDoArquivoDeEnv = mkdtempSync(join(tmpdir(), "fabriquinha-env-"));
@@ -246,10 +249,11 @@ export class AmbienteContainer implements Ambiente {
       `echo $$ > ${PASTA_DOS_PIDS}/${String(identificador.grupo_processo)}`,
       `export PATH=${entreAspas(this.#binDoPacote)}:"$PATH"`,
       `export PI_CODING_AGENT_DIR="$HOME/${DIR_DO_PI_NO_HOME}"`,
+      "unset NODE_USE_ENV_PROXY",
       `exec ${programaEArgumentos.map(entreAspas).join(" ")}`,
     ].join("; ");
     return {
-      argumentosDoDocker: [
+      argumentosDoSbx: [
         "exec",
         ...(interativo ? ["-i"] : []),
         "-w",

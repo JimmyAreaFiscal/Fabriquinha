@@ -97,6 +97,10 @@
 .limites-ambiente .num-campo input {
   width: 104px;
 }
+.destinos-de-rede {
+  max-width: 420px;
+  margin-top: var(--s-4);
+}
 .conjunto-ambiente {
   margin-top: var(--s-6);
 }

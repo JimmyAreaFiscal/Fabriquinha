@@ -14,7 +14,7 @@ import { inserirAmbienteAlocado, liberarAmbiente, listarAmbientes } from "../../
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { carregarDemanda, configuracao } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { caminhoDaWorktreeRodada, exigirGit } from "../../apoio-testes/repositorio_de_teste.ts";
-import { instalarDockerFalso } from "../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso } from "../../apoio-testes/falsos/sbx_falso.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { CHAMADAS } from "../medir.ts";
 import { criarPreparo } from "./preparo_demandas.ts";
@@ -90,11 +90,11 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
     gh,
     readFileSync(gh, "utf8").replace(/\n/, () => '\n[ "$1" = auth ] && exit 0\n'),
   );
-  const dockerDir = join(amb.raiz, "docker-falso");
-  const dockerFalso = instalarDockerFalso(dockerDir);
-  const docker = join(amb.raiz, "bin", "docker");
-  writeFileSync(docker, `#!/bin/sh\nFALSO_DOCKER_DIR='${dockerDir}' exec '${join(dockerDir, "bin", "docker")}' "$@"\n`);
-  chmodSync(docker, 0o755);
+  const sbxDir = join(amb.raiz, "sbx-falso");
+  const sbxFalso = instalarSbxFalso(sbxDir);
+  const sbx = join(amb.raiz, "bin", "sbx");
+  writeFileSync(sbx, `#!/bin/sh\nFALSO_SBX_DIR='${sbxDir}' exec '${join(sbxDir, "bin", "sbx")}' "$@"\n`);
+  chmodSync(sbx, 0o755);
   const banco = abrirBancoDaFabriquinha(amb.raiz);
   banco.prepare("UPDATE configuracao SET limite_paralelismo = 100000").run();
 
@@ -415,16 +415,16 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
       250,
       () => {
         const id = `amb-estresse-${String(novo())}`;
-        const container = dockerFalso.semearContainer({ rotulos: { "fabriquinha.ambiente": id } });
+        const vaga = sbxFalso.semearSandbox({ nome: id });
         inserirAmbienteAlocado(banco, {
           id,
-          container_id: container.id,
+          container_id: vaga.nome,
           imagem: "alpine",
           criado_em: new Date().toISOString(),
           alocado_para: "espaco-estresse",
         });
         liberarAmbiente(banco, id, "sujo", new Date().toISOString());
-        return { id, container: container.id };
+        return { id, container: vaga.nome };
       },
       ({ id, container }) => ({
         url: `/api/ambiente/${id}`,
@@ -435,7 +435,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
             listarAmbientes(banco).some((a) => a.id === id),
             `ambiente ${id} no banco`,
           );
-          conferir(false, existsSync(join(dockerDir, "containers", container)), `container de ${id} no docker`);
+          conferir(false, existsSync(join(sbxDir, "sandboxes", container)), `vaga de ${id} no sbx`);
         },
       }),
     ),

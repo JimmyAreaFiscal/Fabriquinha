@@ -150,6 +150,8 @@ export async function esperar(condicao: () => boolean, descricao: string, limite
   }
 }
 
+export const LIMITE_COM_A_VAGA_SUBINDO_MS = 120_000;
+
 /** Um ciclo do agendador, como o serviço o roda, e a espera das etapas que ele disparou. */
 export async function ciclo(c: Cenario, deps: DepsDespacho = despachoDasEtapas()): Promise<void> {
   await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(c.banco), c.config, deps, liberacaoDasDemandas(c.banco)));

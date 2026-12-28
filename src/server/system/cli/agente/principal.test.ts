@@ -92,6 +92,26 @@ test("CA-3: memoria refletir manda os quatro campos; sem --conclusao sai com có
   assert.deepEqual(semConclusao.pedidos, []);
 });
 
+test("CA-3 e CA-4: memoria refletir manda --substitui e --distinto-de como listas de ids e recusa o que não é id", async () => {
+  const campos = ["--fato", "f", "--resultado", "r", "--conclusao", "c", "--justificativa", "j"];
+  const { pedidos } = await rodar(["memoria", "refletir", ...campos, "--substitui", "12, 15", "--distinto-de", "7"]);
+  assert.deepEqual(pedidos[0]?.corpo, {
+    fato: "f",
+    resultado: "r",
+    conclusao: "c",
+    justificativa: "j",
+    substitui: [12, 15],
+    distinto_de: [7],
+  });
+  for (const opcao of ["--substitui", "--distinto-de"])
+    for (const ids of ["", "12,", "a", "0", "1.5"]) {
+      const recusado = await rodar(["memoria", "refletir", ...campos, opcao, ids]);
+      assert.equal(recusado.codigo, 2, `${opcao} ${ids}`);
+      assert.ok(recusado.err.startsWith(`${opcao} espera os ids`), recusado.err);
+      assert.deepEqual(recusado.pedidos, []);
+    }
+});
+
 test("memoria aprender manda o texto lido do arquivo; sem --justificativa sai com código 2 (CA-7), e o arquivo ilegível com 1", async () => {
   const arquivo = join(pasta, "memoria.md");
   writeFileSync(arquivo, "# Memória\n");

@@ -50,6 +50,12 @@ function errosDe(erro: unknown): Erros {
 const valor = (raiz: ParentNode, seletor: string): string =>
   raiz.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(seletor)?.value ?? "";
 
+const linhasPreenchidas = (raiz: ParentNode, seletor: string): string[] =>
+  valor(raiz, seletor)
+    .split("\n")
+    .map((linha) => linha.trim())
+    .filter(Boolean);
+
 /** O que o formulário do agendador tem agora, no formato do F4 §3. */
 const lerAgendador = (form: HTMLFormElement) => ({
   agendadorAtivo: form.querySelector<HTMLInputElement>('[name="agendadorAtivo"]')?.checked ?? false,
@@ -79,10 +85,7 @@ function lerProjeto(form: HTMLFormElement, hospedagem: Rascunho["hospedagem"]): 
     const alocacao = lerAlocacao(`configuracoes.${etapa}`);
     if (alocacao.persona_id || alocacao.effort || alocacao.modelo) configuracoes[etapa] = alocacao;
   }
-  const arquivosDeDependencias = valor(form, '[name="arquivos_de_dependencias"]')
-    .split("\n")
-    .map((linha) => linha.trim())
-    .filter(Boolean);
+  const arquivosDeDependencias = linhasPreenchidas(form, '[name="arquivos_de_dependencias"]');
   return {
     nome: valor(form, '[name="nome"]'),
     raiz_git: valor(form, '[name="raiz_git"]'),
@@ -135,6 +138,7 @@ const lerAmbiente = (form: HTMLFormElement): EstadoDoAmbiente["configuracao"] =>
     memoria_maxima_mb: Number(valor(form, '[name="memoria_maxima_mb"]')),
     cpus: Number(valor(form, '[name="cpus"]')),
     capacidade_do_conjunto: capacidade === "" ? null : Number(capacidade),
+    destinos_de_rede: linhasPreenchidas(form, '[name="destinos_de_rede"]'),
   };
 };
 

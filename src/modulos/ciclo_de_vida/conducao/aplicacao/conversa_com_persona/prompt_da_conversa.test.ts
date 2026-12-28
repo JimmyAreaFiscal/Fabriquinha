@@ -21,5 +21,10 @@ test("CA-2: o prompt traz o prompt_base, as 30 linhas do memoria.md e as instru�
   assert.match(prompt, /`fabriquinha memoria lembrar --situacao/);
   assert.match(prompt, /`fabriquinha memoria refletir --fato/);
   assert.match(prompt, /`fabriquinha memoria aprender --aprendizado/);
-  assert.match(prompt, /no máximo 100 linhas/);
+  assert.match(prompt, /no máximo 2\.000 caracteres, do título até a próxima seção[^\n]*100 linhas/);
+  assert.match(prompt, /só as três seções `## Erros a evitar`[^\n]*sem repetir/);
+  assert.match(prompt, /compile os itens parecidos/);
+  assert.match(prompt, /`--substitui <ids>`[^\n]*`--distinto-de <ids>`[^\n]*`--justificativa`/);
+  assert.match(prompt, /Não registre como fato o que já está no `memoria\.md`, nem que uma regra continua valendo/);
+  assert.match(prompt, /primeiro `aprender`[^\n]*três seções[^\n]*depois de gravar como fatos os itens removidos/);
 });

@@ -212,11 +212,61 @@ test("CA-5: o texto de 101 linhas é recusado dizendo o excesso, sem mudar a ver
 
 test("CA-6: a versão atual de 130 linhas encolhe para um texto de 95 linhas", () => {
   const banco = bancoEmMemoria();
-  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", textoDeLinhas(130), T1);
+  semearMemoriaForaDosLimites(banco, textoDeLinhas(130));
 
   aprenderNaMemoria(banco, pedidoDeAprendizado(textoDeLinhas(95)));
 
   assert.equal(lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").conteudo, textoDeLinhas(95));
+  banco.close();
+});
+
+const secaoDeErrosCom = (caracteres: number): string => `## Erros a evitar\n${"a".repeat(caracteres - 18)}`;
+
+const semearMemoriaForaDosLimites = (banco: DatabaseSync, conteudo: string): void => {
+  inserirVersaoDaMemoria(banco, {
+    persona_id: DESENVOLVIMENTO,
+    arquivo: "memoria.md",
+    conteudo,
+    origem: "usuario",
+    em: T1,
+  });
+};
+
+test("CA-7 e CA-8: a seção de 2.000 caracteres publica e a de 2.001 é recusada sem mudar a versão atual", () => {
+  const banco = bancoEmMemoria();
+
+  assert.equal(aprenderNaMemoria(banco, pedidoDeAprendizado(secaoDeErrosCom(2000))).versao, 1);
+  assert.throws(
+    () => aprenderNaMemoria(banco, pedidoDeAprendizado(secaoDeErrosCom(2001))),
+    /"## Erros a evitar" em 1 caractere /,
+  );
+
+  assert.equal(lerArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md").conteudo, secaoDeErrosCom(2000));
+  banco.close();
+});
+
+test("CA-11: o aprender e a edição recusam a quarta seção sem gravar", () => {
+  const banco = bancoEmMemoria();
+  const comQuartaSecao = "## Erros a evitar\n## Outra";
+
+  assert.throws(() => aprenderNaMemoria(banco, pedidoDeAprendizado(comQuartaSecao)), ErroDeRegra);
+  assert.throws(
+    () => editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", comQuartaSecao, T1),
+    /## Atalhos e eficiência/,
+  );
+
+  assert.deepEqual(listarMemoriaDaPersona(banco, DESENVOLVIMENTO), []);
+  banco.close();
+});
+
+test("a reversão para uma versão acima dos limites continua aceita", () => {
+  const banco = bancoEmMemoria();
+  semearMemoriaForaDosLimites(banco, secaoDeErrosCom(2001));
+  editarArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", "curta", T2);
+
+  const revertida = reverterArquivoDaMemoria(banco, DESENVOLVIMENTO, "memoria.md", 1, T2);
+
+  assert.equal(revertida.conteudo, secaoDeErrosCom(2001));
   banco.close();
 });
 
