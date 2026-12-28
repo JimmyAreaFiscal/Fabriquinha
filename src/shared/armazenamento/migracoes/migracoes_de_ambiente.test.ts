@@ -11,8 +11,11 @@ import {
   VERSAO_DA_INSTANCIA,
   VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
   VERSAO_DA_VEZ_DO_E2E,
+  VERSAO_DOS_DESTINOS_DE_REDE,
+  VERSAO_DO_NOME_DE_VAGA_REPETIDO,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
+import { VERSAO_DA_BUSCA_POR_SEMELHANCA } from "./migracoes_de_sessoes.ts";
 
 const CRIADO_EM_DOS_AMBIENTES = "2026-01-01T00:00:00.000Z";
 
@@ -121,7 +124,16 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
       .prepare("SELECT * FROM configuracao_ambiente")
       .all()
       .map((linha) => ({ ...linha })),
-    [{ id: 1, tipo: "container", memoria_maxima_mb: 2048, cpus: 2, capacidade_do_conjunto: 4 }],
+    [
+      {
+        id: 1,
+        tipo: "container",
+        memoria_maxima_mb: 2048,
+        cpus: 2,
+        capacidade_do_conjunto: 4,
+        destinos_de_rede: '["api.anthropic.com:443"]',
+      },
+    ],
   );
   assert.deepEqual(
     banco
@@ -136,6 +148,28 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
     ],
   );
   banco.close();
+});
+
+test("a migração dos destinos de rede dá o padrão e arredonda para cima as CPUs decimais só do container", () => {
+  for (const [tipo, cpus, esperado] of [
+    ["container", 0.5, 1],
+    ["container", 1.5, 2],
+    ["container", 4, 4],
+    ["host_local", 1.5, 1.5],
+  ] as const) {
+    const banco = new DatabaseSync(":memory:");
+    migrarBancoDaFabriquinha(banco, VERSAO_DOS_DESTINOS_DE_REDE - 1);
+    banco.exec(`UPDATE configuracao_ambiente SET tipo = '${tipo}', cpus = ${String(cpus)}`);
+
+    migrarBancoDaFabriquinha(banco, VERSAO_DOS_DESTINOS_DE_REDE);
+
+    assert.deepEqual(
+      { ...banco.prepare("SELECT tipo, cpus, destinos_de_rede FROM configuracao_ambiente").get() },
+      { tipo, cpus: esperado, destinos_de_rede: '["api.anthropic.com:443"]' },
+      `${tipo} ${String(cpus)}`,
+    );
+    banco.close();
+  }
 });
 
 test("a migração da vez do e2e cria a fila, única por projeto, ocupante e origem", () => {
@@ -159,6 +193,47 @@ test("a migração da vez do e2e cria a fila, única por projeto, ocupante e ori
   assert.throws(() => {
     entrar("outra");
   }, /CHECK/);
+  banco.close();
+});
+
+test("a migração do nome de vaga repetido guarda as linhas e só exige o nome único entre os não eliminados", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_NOME_DE_VAGA_REPETIDO - 1);
+  inserirAmbiente(banco, "f1", "eliminado", 1);
+  inserirAmbiente(banco, "f2", "sujo", 2);
+  const linhasAntes = banco.prepare("SELECT * FROM ambiente ORDER BY id").all();
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(banco.prepare("SELECT * FROM ambiente ORDER BY id").all(), linhasAntes);
+  const inserirComONome = (id: string, nome: string) => {
+    banco.exec(
+      `INSERT INTO ambiente (id, container_id, imagem, estado, criado_em) VALUES ('${id}', '${nome}', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+    );
+  };
+  inserirComONome("f3", "c-f1");
+  assert.throws(() => {
+    inserirComONome("f4", "c-f2");
+  }, /UNIQUE/);
+  banco.close();
+});
+
+test("o banco criado pela main recebe as duas migrações da microVM ao subir", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_BUSCA_POR_SEMELHANCA);
+  inserirAmbiente(banco, "g1", "eliminado", 1);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    { ...banco.prepare("SELECT destinos_de_rede FROM configuracao_ambiente").get() },
+    { destinos_de_rede: '["api.anthropic.com:443"]' },
+  );
+  assert.doesNotThrow(() => {
+    banco.exec(
+      `INSERT INTO ambiente (id, container_id, imagem, estado, criado_em) VALUES ('g2', 'c-g1', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+    );
+  });
   banco.close();
 });
 

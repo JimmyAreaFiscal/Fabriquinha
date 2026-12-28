@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
-import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { ErroDeRegra, ErroDeReprovacao, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { AmbienteHostLocal, AmbienteContainer } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { arquivosDe, commitar } from "./commit.ts";
@@ -187,10 +187,10 @@ test("sem alteração, o commit sai vazio; emendar refaz a HEAD em vez de empilh
 
 test(
   "no container, o hook roda com o env limpo, sem diretório vazio de gh e az; hook que reprova é reprovação e o que trava é infraestrutura, morto no container",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const docker = instalarDockerFalso(join(base, "docker"));
-    const { id: container_id } = docker.semearContainer({});
+    const sbx = instalarSbxFalso(join(base, "sbx"));
+    const { nome: container_id } = sbx.semearSandbox({ nome: "fab-commit-slot-1" });
     const ambienteContainer = new AmbienteContainer({
       id: "amb-commit",
       container_id,
@@ -229,7 +229,7 @@ test(
       (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.1 minutos"),
     );
     assert.ok(
-      docker
+      sbx
         .registro()
         .some(
           ([comando, alvo, , , roteiro]) =>

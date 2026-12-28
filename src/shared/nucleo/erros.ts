@@ -1,5 +1,7 @@
-// Erros e orientação ao operador (F1 §7). A mensagem é uma frase com o que faltou e, entre parênteses, como resolver,
-// para quem pediu corrigir sem adivinhar. Ex.: "o arquivo X não existe (confira o caminho)".
+/**
+ * Erros e orientação ao operador (F1 §7). A mensagem é uma frase com o que faltou e, entre parênteses, como resolver,
+ * para quem pediu corrigir sem adivinhar. Ex.: "o arquivo X não existe (confira o caminho)".
+ */
 const frase = (problema: string, solucao: string): string => `${problema} (${solucao})`;
 
 /** Pré-condição, schema ou invariante violada. Sem `solucao`, a mensagem é só o `problema` (um texto que a tela mostra como está). */
@@ -28,7 +30,7 @@ export class ErroExterno extends ErroDeRegra {
   override name = "ErroExterno";
 }
 
-/** O alocar de Ambientes recusou porque o conjunto de sandboxes ainda não foi conferido com o docker: a espera acaba na conferência, não no recuo da política. */
+/** O alocar de Ambientes recusou porque o conjunto de sandboxes ainda não foi conferido com o sbx: a espera acaba na conferência, não no recuo da política. */
 export class ErroDeConjuntoNaoConferido extends ErroExterno {
   override name = "ErroDeConjuntoNaoConferido";
 }

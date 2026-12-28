@@ -13,7 +13,8 @@ import {
   montarTicket,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { inserirAmbienteAlocado, liberarAmbiente } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
+import { lerNomeDaInstancia } from "../../../../modulos/ambiente/sandboxes/publico.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { salvarConfiguracaoDoAmbiente } from "../../../../shared/armazenamento/configuracao_do_ambiente.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
@@ -25,9 +26,9 @@ import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { ROTAS } from "../servidor.ts";
 import { consultarAmbientesEmUso } from "./consulta_ambientes.ts";
 
-const pastaDoDockerFalso = mkdtempSync(join(tmpdir(), "fabriquinha-ambientes-"));
+const pastaDoSbxFalso = mkdtempSync(join(tmpdir(), "fabriquinha-ambientes-"));
 after(() => {
-  rmSync(pastaDoDockerFalso, { recursive: true, force: true });
+  rmSync(pastaDoSbxFalso, { recursive: true, force: true });
 });
 
 /** O Ambiente em `container` e a demanda I-1 do projeto `loja`, com o T3 em execução na rodada R1. */
@@ -49,7 +50,7 @@ async function montarCenarioDaDemandaEmExecucao(
       rodadas: [montarRodada("I-1", 1, "implementar")],
     }),
   );
-  const docker = instalarDockerFalso(mkdtempSync(join(pastaDoDockerFalso, "docker-")));
+  const sbx = instalarSbxFalso(mkdtempSync(join(pastaDoSbxFalso, "sbx-")));
   const ambientes = await montarAmbientesDoServico({ banco, raiz, porta: 0, registrarErro: noLog });
   const chamarRota = () => {
     const rota = ROTAS.find(({ metodo, caminho }) => metodo === "GET" && caminho === "/api/ambientes");
@@ -70,24 +71,24 @@ async function montarCenarioDaDemandaEmExecucao(
   };
   const consultarAmbientesDoCenario = (demandas = montarDemandasDoBanco(banco)) =>
     consultarAmbientesEmUso(banco, montarCicloDeVidaDoBanco(banco), ambientes, demandas);
-  const semearContainerAlocado = (id: string, alocadoPara: string, uso?: { cpu: string; memoria: string }) => {
-    const container = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": id }, ...(uso && { uso }) });
+  const semearContainerAlocado = (id: string, alocadoPara: string, uso?: { cpus: number; memoria_mb: number }) => {
+    const vaga = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-${id.slice(-1)}`, uso });
     inserirAmbienteAlocado(banco, {
       id,
-      container_id: container.id,
+      container_id: vaga.nome,
       imagem: "alpine",
       slot: Number(id.slice(-1)),
       alocado_para: alocadoPara,
       criado_em: `2026-11-09T10:00:0${id.slice(-1)}.000Z`,
     });
-    return container;
+    return vaga;
   };
-  return { banco, raiz, docker, consultarAmbientesDoCenario, chamarRota, semearContainerAlocado };
+  return { banco, raiz, sbx, consultarAmbientesDoCenario, chamarRota, semearContainerAlocado };
 }
 
 test("CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch", async () => {
   const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1", { cpu: "37.50%", memoria: "300MiB / 2GiB" });
+  semearContainerAlocado("a-1", "I-1.R1", { cpus: 0.5, memoria_mb: 300 });
 
   const resposta = await consultarAmbientesDoCenario();
 
@@ -99,7 +100,7 @@ test("CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a de
         slot: 1,
         imagem: "alpine",
         estado: "alocado",
-        medido: { cpus: 0.375, memoria_mb: 300 },
+        medido: { cpus: 0.5, memoria_mb: 300 },
         projeto: "loja",
         demanda: "I-1",
         ticket: "I-1.T3",
@@ -187,26 +188,26 @@ test("o ocupante que o Ciclo de Vida não reconhece (endereço fora do formato o
   }
 });
 
-test("o docker que não responde deixa só o uso vazio: o slot e o resto da linha seguem", async () => {
-  const { docker, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
+test("o sbx que não responde deixa só o uso vazio: o slot e o resto da linha seguem", async () => {
+  const { sbx, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
   semearContainerAlocado("a-1", "I-1.R1");
-  docker.falharComando("stats", "Cannot connect to the Docker daemon");
+  sbx.falharComando("exec", "error: daemon is not running");
 
   const [container] = (await consultarAmbientesDoCenario()).containers;
 
   assert.deepEqual(container && [container.slot, container.medido, container.demanda], [1, null, "I-1"]);
 });
 
-test("CA-4: no host_local a consulta diz o tipo, sem containers e sem chamar o docker", async () => {
-  const { docker, consultarAmbientesDoCenario, semearContainerAlocado } =
+test("CA-4: no host_local a consulta diz o tipo, sem containers e sem chamar o sbx", async () => {
+  const { sbx, consultarAmbientesDoCenario, semearContainerAlocado } =
     await montarCenarioDaDemandaEmExecucao("host_local");
   semearContainerAlocado("a-1", "I-1.R1");
-  const chamadasAntes = docker.registro().length;
+  const chamadasAntes = sbx.registro().length;
 
   const resposta = await consultarAmbientesDoCenario();
 
   assert.deepEqual(resposta, { tipo: "host_local", containers: [] });
-  assert.equal(docker.registro().length, chamadasAntes);
+  assert.equal(sbx.registro().length, chamadasAntes);
   assert.deepEqual(AmbientesEmUso.parse(resposta), resposta);
 });
 

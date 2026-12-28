@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import {
   AUDITOR,
-  ConducaoDePlanejar,
   decidirGate,
   esperarPreparacoesDaAprovacao,
   despachoDasEtapas,
@@ -12,36 +11,48 @@ import {
   enviarDemanda,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
-import type { PassoPi, PiFalso } from "../../apoio-testes/falsos/pi_falso.ts";
+import { pularSemSbx } from "../../apoio-testes/falsos/sbx_que_cai.ts";
 import { caminhoDaWorktreeDemanda, caminhoDaWorktreeRodada } from "../../apoio-testes/repositorio_de_teste.ts";
-import { reservadoPeloDespacho } from "../../apoio-testes/reserva_do_despacho.ts";
-import { carregarSessoesDoContexto, motorDoBanco } from "../../apoio-testes/sessoes_de_teste.ts";
+import { motorDoBanco } from "../../apoio-testes/sessoes_de_teste.ts";
 import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
 import {
   configuracaoDoAmbiente,
   salvarConfiguracaoDoAmbiente,
 } from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
-import { anotar } from "../../src/shared/infra/registro.ts";
-import { relogioDoSistema } from "../../src/shared/nucleo/relogio.ts";
-import { demandaEmExecucao, encerrar, execucoesDe, revisar, rodadaDe } from "../apoio-execucao.ts";
-import { base, ciclo, criarCenario, demanda, demandaAprovada, esperar, git, proporPlanoDoAgente } from "../apoio.ts";
+import {
+  demandaEmExecucao,
+  despacharComAgente,
+  despacho,
+  encerrar,
+  execucoesDe,
+  revisar,
+  rodadaDe,
+} from "../apoio-execucao.ts";
+import {
+  base,
+  ciclo,
+  criarCenario,
+  demanda,
+  demandaAprovada,
+  esperar,
+  git,
+  LIMITE_COM_A_VAGA_SUBINDO_MS,
+  proporPlanoDoAgente,
+} from "../apoio.ts";
 import type { Cenario } from "../apoio.ts";
 import {
   ghFalso,
   instalarSonarFalso,
   ligarContainerAoCenario,
   projetoDeTesteEmContainer,
-  raizCompartilhadaComODocker,
+  raizMontavelNaVaga,
 } from "../falsos.ts";
+import { abrirSessaoDeAjustes } from "./sessao-de-ajustes.ts";
 
 const gh = ghFalso(base);
 await instalarSonarFalso(join(base, "bin"));
 
-const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
-};
+const COM_SBX = pularSemSbx();
 
 const despachoComVerificacoesReais = despachoDasEtapas({
   implementacao: { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } },
@@ -49,7 +60,7 @@ const despachoComVerificacoesReais = despachoDasEtapas({
 
 /** O cenário com o projeto de teste no container e o conjunto com capacidade de `capacidade` sandboxes. */
 async function cenarioComConjunto(t: TestContext, capacidade: number) {
-  const c = criarCenario(t, "loja", raizCompartilhadaComODocker());
+  const c = criarCenario(t, "loja", raizMontavelNaVaga());
   projetoDeTesteEmContainer(c);
   const { pi, gestao } = await ligarContainerAoCenario(t, c);
   salvarConfiguracaoDoAmbiente(c.banco, {
@@ -77,61 +88,41 @@ const conversaOciosa = (c: Cenario, sessao: string): boolean => {
   return situacao?.dialogos.length === 0 && !situacao.ocupado;
 };
 
-/** Começa o planejamento da demanda: o pi do `planejar` sobe, responde e fica ocioso à espera do Auditor. */
-async function iniciarPlanejamento(c: Cenario, pi: PiFalso, passos: PassoPi[]) {
+/** Leva a demanda ao `gate_planejamento`: o plano chega com o pi na vaga, ele sai, e o sandbox volta ao conjunto. */
+async function planejarAteOGate(c: Cenario): Promise<string> {
   const id = await demandaAprovada(c);
-  const ticket = { demanda_id: id, ticket_id: 2 };
-  pi.roteirizar(passos);
-  const fim = new ConducaoDePlanejar({
-    ...modulosDoCicloDeTeste(c.banco),
-    relogio: relogioDoSistema,
-    registro: anotar,
-  }).conduzir(reservadoPeloDespacho(c.banco, Endereco.doTicket(id, 2)));
-  await esperar(() => carregarSessoesDoContexto(c.banco, ticket).sessoes.length === 1, "a sessão do planejamento");
-  const [sessao] = carregarSessoesDoContexto(c.banco, ticket).sessoes;
-  assert.ok(sessao);
-  await esperar(() => pi.prompts().length === 1 && conversaOciosa(c, sessao.id), "o pi do planejamento ocioso");
-  return { id, ticket, sessao: sessao.id, fim };
-}
-
-/** Leva a demanda ao `gate_planejamento`: o plano chega, o pi assenta com a demanda no gate e sai, e o sandbox volta ao conjunto. */
-async function planejarAteOGate(c: Cenario, pi: PiFalso): Promise<string> {
-  const { id, ticket, fim } = await iniciarPlanejamento(c, pi, [{ uso: null }, { uso: null }]);
-  proporPlanoDoAgente(
-    c.banco,
-    id,
-    {
-      demanda_id: id,
-      criterios: ["CA-1"],
-      decisoes: [],
-      rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "Rodada 1", e2e: false, criterios: ["CA-1"], depende: [] }],
-      tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "Ticket 1.1", descricao: "d" }],
-    },
-    { tipo: "agente", trabalho_id: "execucao-1" },
-  );
-  assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
-  montarSessoesDeAgente({ banco: c.banco }).mandar(String(execucoesDe(c, ticket).at(-1)?.id), {
-    type: "prompt",
-    message: "o plano foi enviado",
+  await despacharComAgente(c, despacho(), () => {
+    proporPlanoDoAgente(
+      c.banco,
+      id,
+      {
+        demanda_id: id,
+        criterios: ["CA-1"],
+        decisoes: [],
+        rodadas: [{ demanda_id: id, rodada_id: 1, titulo: "Rodada 1", e2e: false, criterios: ["CA-1"], depende: [] }],
+        tickets: [{ demanda_id: id, ticket_id: 1, rodada_id: 1, titulo: "Ticket 1.1", descricao: "d" }],
+      },
+      { tipo: "agente", trabalho_id: "execucao-1" },
+    );
   });
-  await fim;
+  assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
   return id;
 }
 
 test(
   "CA-1, CA-2 e CA-3: com o conjunto de 2, duas demandas em gate_planejamento não ocupam vaga e a rodada da terceira recebe sandbox na worktree que o aprovar preparou",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi } = await cenarioComConjunto(t, 2);
 
-    const primeira = await planejarAteOGate(c, pi);
+    const primeira = await planejarAteOGate(c);
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
     assert.deepEqual(ocupantesDoConjunto(c), [], "o sandbox da demanda em gate foi eliminado, sem ocupante");
     assert.ok(existsSync(caminhoDaWorktreeDemanda(c.raiz, c.projeto, primeira)), "a worktree ficou no host");
-    const segunda = await planejarAteOGate(c, pi);
+    const segunda = await planejarAteOGate(c);
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
-    const terceira = await planejarAteOGate(c, pi);
+    const terceira = await planejarAteOGate(c);
     await decidirGate(
       modulosDoCicloDeTeste(c.banco),
       "gate_planejamento",
@@ -150,7 +141,7 @@ test(
     assert.equal(rodadaDe(c, terceira, 1)?.estado, "revisar_rodada");
     assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(terceira, 1).toString()]);
     assert.ok(quantidadeDeContainers(c) <= 2);
-    assert.equal(git(worktreeDaRodada, "log", "-1", "--format=%an"), "Fabriquinha");
+    assert.equal(git(worktreeDaRodada, "log", "-1", "--format=%an"), "Johnny Dev");
     assert.equal(demanda(c, primeira).demanda.estado, "gate_planejamento");
     assert.equal(demanda(c, segunda).demanda.estado, "gate_planejamento");
   },
@@ -158,28 +149,36 @@ test(
 
 test(
   "CA-4: a mensagem do Auditor depois da devolução do sandbox aloca outro, retoma o pi com o mesmo session-id na mesma worktree e a resposta chega à conversa",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi, gestao } = await cenarioComConjunto(t, 2);
-    const { id, ticket, sessao, fim } = await iniciarPlanejamento(c, pi, [
-      { resposta: "plano em conversa", uso: null },
+    const { id, ticket, sessao } = await abrirSessaoDeAjustes(c, pi, [
+      { resposta: "ajuste em conversa", uso: null },
       { resposta: "voltei depois da devolução", uso: null },
     ]);
+    await esperar(
+      () => pi.prompts().length === 1 && conversaOciosa(c, sessao),
+      "o pi da sessão de ajustes ocioso",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
     const sessoes = montarSessoesDeAgente({ banco: c.banco });
     const primeiraExecucao = execucoesDe(c, ticket).at(-1);
     assert.ok(primeiraExecucao);
 
     await sessoes.encerrar(primeiraExecucao.id);
-    await fim;
-    for (const { id: ambienteId } of c.banco.prepare("SELECT id FROM ambiente WHERE alocado_para = ?").all(id) as {
+    for (const { id: ambienteId } of c.banco.prepare("SELECT id FROM ambiente WHERE estado = 'alocado'").all() as {
       id: string;
     }[])
       await gestao.limpar(ambienteId);
     assert.deepEqual(ocupantesDoConjunto(c), []);
 
     assert.equal(enviarDemanda(modulosDoCicloDeTeste(c.banco), sessao, "o plano ficou claro?", "prompt"), true);
-    await esperar(() => pi.prompts().length === 2 && conversaOciosa(c, sessao), "a resposta do pi retomado");
-    assert.deepEqual(ocupantesDoConjunto(c), [id]);
+    await esperar(
+      () => pi.prompts().length === 2 && conversaOciosa(c, sessao),
+      "a resposta do pi retomado",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
+    assert.deepEqual(ocupantesDoConjunto(c), [Endereco.daRodada(id, 1).toString()]);
 
     const inicios = pi.registro().filter((entrada) => entrada.evento === "inicio");
     assert.equal(inicios.length, 2);
@@ -204,7 +203,7 @@ test(
 
 test(
   "e2e da rodada: com o conjunto de 1, o Espaço da demanda não segura vaga enquanto a rodada trabalha, e o encerramento e a integração realocam",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     gh.zerar();
     const { c, pi } = await cenarioComConjunto(t, 1);
