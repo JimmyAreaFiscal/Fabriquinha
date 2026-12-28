@@ -20,6 +20,7 @@ import {
   dadosNoFormato,
   Endereco,
   etapaDoPapel,
+  lerComentariosDoPR,
   type PrevisaoDosGates,
   type ResumoDaDemanda,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
@@ -249,6 +250,14 @@ export function consultarDemanda(
         descricao,
         em: registrado_em,
       })),
+      comentarios_do_pr: ag.pull_requests.flatMap(({ numero }) =>
+        lerComentariosDoPR(banco, id, numero).map(
+          ({ demanda_id: _, problema: __, rodada_id, ticket_id: ___, ...comentario }) => ({
+            ...comentario,
+            ...(rodada_id !== undefined && { rodada: rodada(rodada_id) }),
+          }),
+        ),
+      ),
       evidencias: andamento.evidencias.map(({ evidencia: e, anexos }) => ({
         tipo: e.tipo,
         ...(e.rodada_id !== undefined && { rodada: rodada(e.rodada_id) }),

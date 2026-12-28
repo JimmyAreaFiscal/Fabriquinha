@@ -1,5 +1,6 @@
-// O cenário do Início: uma demanda em cada lugar do board, num banco com o projeto `loja`, usado pelos testes da consulta e da rota.
+/** O cenário do Início: uma demanda em cada lugar do board, num banco com o projeto `loja`, usado pelos testes da consulta e da rota. */
 import type { DatabaseSync } from "node:sqlite";
+import { type ComentarioDoPR, gravarComentarioDoPR } from "../../src/modulos/ciclo_de_vida/processo/publico.ts";
 import { Endereco } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { gravarAgregadoPronto, montarAgregadoDemanda } from "./cenarios_de_demanda.ts";
 
@@ -24,6 +25,46 @@ export const rodada = (demanda_id: string, rodada_id: number, estado: string) =>
   e2e: false,
   branch: `fabriquinha/${demanda_id}-${String(rodada_id)}`,
 });
+
+/** A I-320 no encerramento, com o ticket aberto e uma resposta proposta a cada thread de `threads` do PR final #12. */
+export function gravarDemandaComRespostasPropostas(banco: DatabaseSync, threads: readonly string[]) {
+  banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+    VALUES ('loja', '/repos/loja', 'main', 'github', 'k')`);
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-320", "encerrar_demanda", {
+      tickets: [ticket("I-320", 2, "encerrar_demanda", "aberto")],
+      problemas: [
+        {
+          demanda_id: "I-320",
+          numero: 1,
+          origem: "fabriquinha",
+          passo: "check_final",
+          descricao: "comentário aberto",
+          registrado_em: em(1),
+          ticket_id: 2,
+        },
+      ],
+      pull_requests: [{ numero: 12, url: "https://pr/12", head: "abc", estado: "aberto", atualizado_em: em(2) }],
+    }),
+  );
+  const propostas = threads.map((thread): ComentarioDoPR => ({
+    demanda_id: "I-320",
+    pr: 12,
+    thread,
+    autor: "ana",
+    texto: "e a lista vazia?",
+    url: `https://pr/12#${thread}`,
+    problema: 1,
+    resposta: "Corrigido no commit abc1234.",
+    desfecho: "corrigido",
+    estado: "proposta",
+  }));
+  propostas.forEach((proposta) => {
+    gravarComentarioDoPR(banco, proposta);
+  });
+  return propostas;
+}
 
 /**
  * Uma demanda em cada lugar do board: I-300 no registro (com a conversa interativa parada), I-301 e I-302 nos gates da
@@ -98,7 +139,6 @@ export function cenarioDoInicio(banco: DatabaseSync): void {
   );
   gravarAgregadoPronto(banco, montarAgregadoDemanda("I-305", "revisar_demanda"));
   gravarAgregadoPronto(banco, montarAgregadoDemanda("I-306", "concluida"));
-  // I-307: rodadas concluídas, mas a regra recusa a revisão integral pela implementação cancelada.
   gravarAgregadoPronto(
     banco,
     montarAgregadoDemanda("I-307", "em_execucao", {
@@ -109,7 +149,6 @@ export function cenarioDoInicio(banco: DatabaseSync): void {
       ],
     }),
   );
-  // I-308 acabou de concluir a última rodada (o agendador ainda tem o ciclo); I-309 a regra aceita, mas nada abriu.
   for (const [id, quando] of [
     ["I-308", new Date().toISOString()],
     ["I-309", em(10)],

@@ -37,7 +37,7 @@ test("a reprovação do gate do planejamento decidida pelo ciclo grava a entrada
   );
 });
 
-test("o token da conversa com a persona alcança lembrar, refletir e aprender, e não o ticket; encerrada, perde o token", () => {
+test("o token da conversa com a persona alcança lembrar, refletir e aprender, e não o ticket; encerrada, perde o token", async () => {
   const { banco } = abrirBancoTemporario();
   const { trabalho_id, sessao } = abrirConversaDoAgente(banco, 1);
   gravarTokenDaExecucao(banco, trabalho_id, "token-da-conversa");
@@ -47,8 +47,8 @@ test("o token da conversa com a persona alcança lembrar, refletir e aprender, e
   agente.aprenderNaMemoria({ aprendizado: "a", justificativa: "j", texto: "# Memória" });
   const [versao] = listarMemoriaDaPersona(banco, 1);
   assert.deepEqual([versao?.origem, versao?.referencia], ["conversa", sessao]);
-  assert.equal(agente.refletirFato({ fato: "f", resultado: "r", conclusao: "c", justificativa: "j" }), 1);
-  assert.deepEqual(agente.lembrarFatos("f"), [{ id: 1, fato: "f", resultado: "r", conclusao: "c" }]);
+  assert.equal(await agente.refletirFato({ fato: "f", resultado: "r", conclusao: "c", justificativa: "j" }), 1);
+  assert.deepEqual(await agente.lembrarFatos("f"), [{ id: 1, fato: "f", resultado: "r", conclusao: "c" }]);
 
   assert.throws(() => agente.andamento({ de: "projeto" }), {
     name: "ErroDeEscopo",

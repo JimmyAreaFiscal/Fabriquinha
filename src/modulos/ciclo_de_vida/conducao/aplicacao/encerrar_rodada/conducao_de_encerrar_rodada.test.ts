@@ -1,4 +1,3 @@
-// Condução do encerrar_rodada com pi falso, git real e hospedagem falsa (concluir, reprovar, falhar).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -132,6 +131,17 @@ test("falhar: a hospedagem recusa o PR e o ticket falha com a saída do comando,
   assert.equal(evidencia("pr_aberto"), undefined);
   assert.equal(estado(), "encerrar_rodada");
   assert.match(readFileSync(`${c.raiz}/log`, "utf8"), /encerramento da rodada falhou: .*GraphQL: sem permissão/);
+});
+
+test("falhar: CA-6: a plataforma recusa a leitura das threads, o ticket falha e a rodada não vai ao gate", async () => {
+  const { banco, ticket, estado } = await cenario({ statusEncerrar: "aberto" });
+  hospedagem.falhar("api graphql", "GraphQL: sem permissão");
+
+  await conduzir(banco);
+
+  assert.equal(ticket()?.estado, "falhou");
+  assert.match(motivoDaFalha(banco) ?? "", /GraphQL: sem permissão/);
+  assert.equal(estado(), "encerrar_rodada");
 });
 
 test("falhar: sem a documentação do agente o ticket falha e nada é publicado", async () => {

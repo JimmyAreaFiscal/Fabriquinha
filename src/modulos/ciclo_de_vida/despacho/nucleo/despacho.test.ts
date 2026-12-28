@@ -455,6 +455,66 @@ test("o Executar agora do Auditor fura a espera do merge e o limite com vaga, ma
   assert.equal(recusaImpedeExecutarAgora({ tipo: "ocupado", por: ticketDe(1) }), true);
 });
 
+const encerramentoEmExecucao = (mergeHumano: boolean) => ({
+  ...encerrando("concluido", false, mergeHumano),
+  tickets: [tk(2, undefined, "em_execucao", "encerrar_demanda")],
+});
+const prAEsperaDoMerge = (id: string) => demandaNum(id, encerrando("concluido", false, true), "encerrar_demanda");
+const despachar = (limite: number, ...demandas: ReturnType<typeof demandaNum>[]) => {
+  const { prontos, recusas } = new Despacho(limite).selecionar({ demandas, vivos: [] });
+  return { prontos: prontos.map((t) => t.demanda_id), recusas };
+};
+
+test("CA-1: o PR à espera do merge sai sem gastar a vaga do ticket pronto de número maior", () => {
+  const { prontos, recusas } = despachar(1, prAEsperaDoMerge("I-1"), demandaNum("I-2", umImplementar));
+  assert.deepEqual(prontos, ["I-1", "I-2"]);
+  assert.deepEqual(recusas, recusasDe([ticketDe(2, "I-1"), { tipo: "aguarda_acao_externa" }]));
+});
+
+test("CA-2: três PRs à espera do merge não tiram as duas vagas dos tickets prontos", () => {
+  const { prontos } = despachar(
+    2,
+    prAEsperaDoMerge("I-1"),
+    prAEsperaDoMerge("I-2"),
+    prAEsperaDoMerge("I-3"),
+    demandaNum("I-4", umImplementar),
+    demandaNum("I-5", umImplementar),
+  );
+  assert.deepEqual(prontos, ["I-1", "I-2", "I-3", "I-4", "I-5"]);
+});
+
+test("a releitura em execução do PR à espera do merge não conta como vaga em uso", () => {
+  const relendo = demandaNum("I-1", encerramentoEmExecucao(true), "encerrar_demanda");
+  assert.deepEqual(despachar(1, relendo, demandaNum("I-2", umImplementar)).prontos, ["I-2"]);
+});
+
+test("CA-4: o encerramento que ainda não espera o merge ocupa a vaga e corta o ticket das outras demandas", () => {
+  const publicando = demandaNum("I-1", encerramentoEmExecucao(false), "encerrar_demanda");
+  assert.deepEqual(
+    despachar(1, publicando, demandaNum("I-2", umImplementar)).recusas,
+    recusasDe([ticketDe(2, "I-2"), { tipo: "limite_de_paralelismo", em_uso: 1, limite: 1 }]),
+  );
+  const aPublicar = demandaNum("I-1", encerrando("concluido", false), "encerrar_demanda");
+  assert.deepEqual(despachar(1, aPublicar, demandaNum("I-2", umImplementar)).prontos, ["I-1"]);
+});
+
+test("CA-5, CA-6: com o limite cheio, só o PR à espera do merge sai, ainda com aguarda_acao_externa", () => {
+  const { prontos, recusas } = despachar(
+    1,
+    prAEsperaDoMerge("I-1"),
+    demandaNum("I-2", umImplementar),
+    demandaNum("I-3", rodando),
+  );
+  assert.deepEqual(prontos, ["I-1"]);
+  assert.deepEqual(
+    recusas,
+    recusasDe(
+      [ticketDe(2, "I-1"), { tipo: "aguarda_acao_externa" }],
+      [ticketDe(2, "I-2"), { tipo: "limite_de_paralelismo", em_uso: 1, limite: 1 }],
+    ),
+  );
+});
+
 test("CA-2 (3): limite_de_paralelismo leva a contagem real em uso e o limite", () => {
   const { recusas } = new Despacho(1).selecionar({
     demandas: [demandaNum("I-1", rodando), demandaNum("I-2", umImplementar)],

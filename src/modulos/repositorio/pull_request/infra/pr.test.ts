@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { syncBuiltinESMExports } from "node:module";
 import { after, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { ErroDeRegra, ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { naFilaDoProjeto } from "../../git/publico.ts";
@@ -13,6 +15,15 @@ type PlataformaDoPR = Parameters<typeof publicarPRDe>[0];
 type PRDaPlataforma = Awaited<ReturnType<PlataformaDoPR["listar"]>>[number];
 type LeituraDaPlataforma = Awaited<ReturnType<PlataformaDoPR["ler"]>>;
 type SituacaoDaPlataforma = Awaited<ReturnType<PlataformaDoPR["situacao"]>>;
+
+const comentarioAberto = {
+  id: "9",
+  autor: "Revisora",
+  texto: "troque isto",
+  arquivo: "src/app.py",
+  linha: 12,
+  url: "https://plataforma.exemplo/pr/7#9",
+};
 
 const pastaDosTestes = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-pr-")));
 after(() => {
@@ -38,6 +49,7 @@ function criarPlataformaEmMemoria() {
     prs: [] as PRDaPlataforma[],
     leituras: [] as LeituraDaPlataforma[],
     situacoes: [] as SituacaoDaPlataforma[],
+    comentarios: [] as Awaited<ReturnType<PlataformaDoPR["comentariosAbertos"]>>,
     logDoCheck: "passo dos testes: falhou\n",
     falhas: {} as Partial<Record<keyof PlataformaDoPR, Error>>,
   };
@@ -87,6 +99,10 @@ function criarPlataformaEmMemoria() {
       const situacao = estado.situacoes.length > 1 ? estado.situacoes.shift() : estado.situacoes[0];
       assert.ok(situacao, "programe a situação da plataforma");
       return Promise.resolve(situacao);
+    },
+    comentariosAbertos(...argumentos) {
+      registrar("comentariosAbertos", argumentos);
+      return Promise.resolve(estado.comentarios);
     },
     logDoCheckFalho(...argumentos) {
       registrar("logDoCheckFalho", argumentos);
@@ -425,6 +441,7 @@ const leituraMergeada: LeituraDaPlataforma = {
   mergeadoEm: "2026-01-02T03:04:05.000Z",
   mergeSha: "sha-da-releitura",
 };
+const leituraMergeadaSemSha: LeituraDaPlataforma = { estado: "mergeado", url: `${URL_DO_PR}7` };
 
 test("lerPR repassa os estados e metadados da plataforma com lidoEm do relógio fixo", async () => {
   const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
@@ -481,14 +498,50 @@ test("integrarPR propaga recusa da plataforma como ErroExterno, sem releitura", 
 });
 
 test("integrarPR exige estado mergeado e SHA na confirmação", async () => {
-  for (const leitura of [leituraAberta, { estado: "mergeado", url: `${URL_DO_PR}7` }] as LeituraDaPlataforma[]) {
-    const { plataforma, estado } = criarPlataformaEmMemoria();
+  for (const leitura of [leituraAberta, leituraMergeadaSemSha]) {
+    const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
     estado.leituras.push(leituraAberta, leitura);
     await assert.rejects(
-      integrarPR(plataforma, projetoDeLeitura, "7"),
+      integrarPR(plataforma, projetoDeLeitura, "7", { limiteMs: 20, intervaloMs: 1 }),
       new ErroExterno("a hospedagem não confirmou o merge do PR 7", "confira o PR na plataforma e tente de novo"),
     );
+    assert.equal(chamadas.filter(({ metodo }) => metodo === "integrar").length, 1);
   }
+});
+
+test("integrarPR relê até a plataforma confirmar o merge, com um único pedido de integração", async () => {
+  const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
+  estado.leituras.push(leituraAberta, leituraAberta, leituraMergeadaSemSha, leituraMergeada);
+  assert.equal(await integrarPR(plataforma, projetoDeLeitura, "7", { intervaloMs: 1 }), "sha-da-releitura");
+  assert.deepEqual(
+    chamadas.map(({ metodo }) => metodo),
+    ["ler", "integrar", "ler", "ler", "ler"],
+  );
+});
+
+test("integrarPR relê a cada 2 segundos e desiste passado 1 minuto", async (teste) => {
+  teste.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  syncBuiltinESMExports();
+  teste.after(() => {
+    teste.mock.timers.reset();
+    syncBuiltinESMExports();
+  });
+  const { plataforma, estado, chamadas } = criarPlataformaEmMemoria();
+  estado.leituras.push(leituraAberta);
+  let falha: unknown;
+  const integracao = integrarPR(plataforma, projetoDeLeitura, "7").catch((erro: unknown) => {
+    falha = erro;
+  });
+  const leituras = () => chamadas.filter(({ metodo }) => metodo === "ler").length;
+  for (let intervalos = 0; intervalos < 30; intervalos++) {
+    await setImmediate();
+    assert.equal(leituras(), 2 + intervalos);
+    assert.equal(falha, undefined);
+    teste.mock.timers.tick(2_000);
+  }
+  await integracao;
+  assert.ok(falha instanceof ErroExterno);
+  assert.equal(leituras(), 32);
 });
 
 test("lerLogDoCheckFalho repassa o check completo e devolve o log sem transformá-lo", async () => {
@@ -540,6 +593,7 @@ test("verificarPR devolve conflito imediatamente, mesmo com checks falhos ou em 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
     conflito: true,
     checksFalhos: [],
+    comentariosAbertos: [],
   });
   assert.deepEqual(contexto.chamadas, [{ metodo: "situacao", argumentos: [pastaDosTestes, "7"] }]);
   assert.equal(existsSync(contexto.log), false);
@@ -550,6 +604,7 @@ test("verificarPR sem conflito e com CI aprovada não espera nem registra log", 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, {}), {
     conflito: false,
     checksFalhos: [],
+    comentariosAbertos: [],
   });
   assert.equal(contexto.chamadas.length, 1);
   assert.equal(existsSync(contexto.log), false);
@@ -567,7 +622,49 @@ test("verificarPR devolve só checks falhos, com nome e URL quando disponível",
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log), {
     conflito: false,
     checksFalhos: [{ nome: "testes", url: "https://plataforma.exemplo/check/8" }, { nome: "lint" }],
+    comentariosAbertos: [],
   });
+});
+
+test("verificarPR lê os comentários abertos uma vez, só depois de decidir o conflito e os checks", async () => {
+  const contexto = cenarioDeVerificacao(
+    { conflito: "calculando", checks: [] },
+    { conflito: "nao", checks: [{ nome: "testes", estado: "andamento" }] },
+    { conflito: "nao", checks: [{ nome: "testes", estado: "falho" }] },
+  );
+  contexto.estado.comentarios = [comentarioAberto];
+  assert.deepEqual(
+    await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, {
+      intervaloMs: 0,
+      lerComentariosAbertos: true,
+    }),
+    { conflito: false, checksFalhos: [{ nome: "testes" }], comentariosAbertos: [comentarioAberto] },
+  );
+  assert.deepEqual(
+    contexto.chamadas.map(({ metodo }) => metodo),
+    ["situacao", "situacao", "situacao", "comentariosAbertos"],
+  );
+  assert.deepEqual(contexto.chamadas.at(-1)?.argumentos, [pastaDosTestes, "7"]);
+});
+
+test("verificarPR com conflito não lê os comentários abertos", async () => {
+  const contexto = cenarioDeVerificacao({ conflito: "sim", checks: [] });
+  contexto.estado.falhas.comentariosAbertos = new ErroExterno("leitura recusada", "tente de novo");
+  assert.deepEqual(
+    await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { lerComentariosAbertos: true }),
+    { conflito: true, checksFalhos: [], comentariosAbertos: [] },
+  );
+  assert.equal(contexto.chamadas.length, 1);
+});
+
+test("verificarPR propaga a leitura recusada dos comentários no PR já decidido", async () => {
+  const contexto = cenarioDeVerificacao({ conflito: "nao", checks: [{ nome: "testes", estado: "aprovado" }] });
+  const falha = new ErroExterno("leitura recusada", "tente de novo");
+  contexto.estado.falhas.comentariosAbertos = falha;
+  await assert.rejects(
+    verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { lerComentariosAbertos: true }),
+    (erro: unknown) => erro === falha,
+  );
 });
 
 test("verificarPR espera cálculo e checks em andamento, registra cada espera e depois decide", async () => {
@@ -585,6 +682,7 @@ test("verificarPR espera cálculo e checks em andamento, registra cada espera e 
   assert.deepEqual(await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { intervaloMs: 0 }), {
     conflito: false,
     checksFalhos: [{ nome: "testes" }],
+    comentariosAbertos: [],
   });
   assert.equal(contexto.chamadas.length, 3);
   const anotacoes = readFileSync(contexto.log, "utf8");
@@ -607,7 +705,7 @@ test("verificarPR aceita lista vazia apenas ao alcançar a carência", async (te
       carenciaMs: 300,
       limiteMs: 1000,
     }),
-    { conflito: false, checksFalhos: [] },
+    { conflito: false, checksFalhos: [], comentariosAbertos: [] },
   );
   assert.equal(contexto.chamadas.length, 3);
   assert.equal(instantes.length, 0);

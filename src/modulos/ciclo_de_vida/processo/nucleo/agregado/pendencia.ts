@@ -15,7 +15,13 @@ import { exigirSemPendencias } from "../transicoes/transicoes_demanda.ts";
 /** Por que o Auditor é esperado. */
 /** @testes o teste confere o tipo de cada Pendência; a produção o usa pelo `Pendencia` */
 export type TipoPendencia =
-  "gate_humano" | "item_bloqueado" | "dialogo_do_agente" | "revisao_parada" | "acao_externa" | "despacho_parado";
+  | "gate_humano"
+  | "item_bloqueado"
+  | "dialogo_do_agente"
+  | "revisao_parada"
+  | "acao_externa"
+  | "resposta_a_comentario"
+  | "despacho_parado";
 
 /** O que o Auditor faz para resolver a Pendência. */
 /** @testes o teste confere a ação de cada Pendência; a produção a usa pelo `Pendencia` */

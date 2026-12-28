@@ -84,6 +84,7 @@ interface DemandaSpec {
   /** O estado de cada rodada, na ordem (rodada_id 1, 2...). */
   rodadas?: string[];
   tickets?: TicketSpec[];
+  aguardandoMergeHumano?: boolean;
 }
 
 /** Banco novo; `real` usa o repositório git de verdade (e a worktree da demanda I-2), senão o repositório não existe. */
@@ -116,7 +117,7 @@ async function cenario(limite: number, real = false) {
 function demanda(
   banco: DatabaseSync,
   n: number,
-  { estado = "em_execucao", rodadas = [], tickets = [] }: DemandaSpec,
+  { estado = "em_execucao", rodadas = [], tickets = [], aguardandoMergeHumano }: DemandaSpec,
 ): void {
   const id = `I-${String(n)}`;
   gravarAgregadoPronto(banco, {
@@ -188,6 +189,15 @@ function demanda(
     encerramentos_anteriores: [],
     decisoes: [],
     evidencias: [],
+    ...(aguardandoMergeHumano && {
+      encerramento: {
+        demanda_id: id,
+        branch: `fabriquinha/${id}`,
+        base: "integracao",
+        limpeza_pendente: [],
+        aguardando_merge_humano: true,
+      },
+    }),
   } as unknown as AgregadoDemanda);
 }
 
@@ -259,6 +269,29 @@ test("CA-2: com o limite global de 2, só dois de três tickets de demandas dife
     ["em_execucao", "em_execucao", "aberto"],
   );
 });
+
+const prAEsperaDoMerge: DemandaSpec = {
+  estado: "encerrar_demanda",
+  tickets: [{ etapa: "encerrar_demanda" }],
+  aguardandoMergeHumano: true,
+};
+
+for (const { criterio, agentesRodando, esperado } of [
+  { criterio: "CA-1", agentesRodando: 0, esperado: ["em_execucao", 1] },
+  { criterio: "CA-5", agentesRodando: 1, esperado: ["aberto", 0] },
+]) {
+  test(`${criterio}: com o limite 1, PR à espera do merge e ${String(agentesRodando)} agente rodando`, async (t) => {
+    silenciar(t);
+    const { banco, config } = await cenario(1);
+    demanda(banco, 2, prAEsperaDoMerge);
+    demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
+    if (agentesRodando > 0) {
+      demanda(banco, 4, { rodadas: ["implementar"], tickets: [{ ...implementar(1), estado: "em_execucao" }] });
+    }
+    await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
+    assert.deepEqual([estadoDoTicket(banco, 3, 1), aberta(banco, 3, 1)], esperado);
+  });
+}
 
 test("CA-3: com o limite 1, a demanda de menor número leva a vaga", async () => {
   const { banco, config } = await cenario(1);

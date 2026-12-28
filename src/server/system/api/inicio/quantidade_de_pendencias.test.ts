@@ -1,8 +1,11 @@
-// O contador de pendências do menu: conta o que aguarda o Auditor pela mesma regra do Aguarda você do Início, sem montar
-// o Início (o mês, o board e as sessões que rodam).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cenarioDoInicio, rodada, ticket } from "../../../../../apoio-testes/cenarios/cenario_do_inicio.ts";
+import {
+  cenarioDoInicio,
+  gravarDemandaComRespostasPropostas,
+  rodada,
+  ticket,
+} from "../../../../../apoio-testes/cenarios/cenario_do_inicio.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   gravarAgregadoPronto,
@@ -67,10 +70,25 @@ test("a regra única: mudar o que é Pendência num só lugar (o agendador) muda
       semSessaoViva,
     ).aguarda.length,
   ];
-  // Com o agendador desligado, o ticket aberto e elegível é o despacho parado; ligado, o agendador o despacha.
   assert.deepEqual(contadorEInicio(), [1, 1]);
   banco.exec("UPDATE configuracao SET agendador_ativo = 1");
   assert.deepEqual(contadorEInicio(), [0, 0]);
+});
+
+test("a resposta proposta conta uma Pendência, com o agendador ligado ou desligado", () => {
+  const { banco } = abrirBancoTemporario();
+  gravarDemandaComRespostasPropostas(banco, ["t1", "t2"]);
+  const contadas = (ligado: number) => {
+    banco.exec(`UPDATE configuracao SET agendador_ativo = ${String(ligado)}`);
+    return consultarQuantidadeDePendencias(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      relogioDoSistema,
+      semSessaoViva,
+    ).quantidade;
+  };
+  assert.deepEqual([contadas(0), contadas(1)], [1, 1]);
 });
 
 test("o contador não monta o Início: faz menos execuções SQL que ele", async () => {

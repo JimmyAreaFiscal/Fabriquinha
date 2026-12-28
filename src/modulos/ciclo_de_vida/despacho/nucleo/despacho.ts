@@ -229,9 +229,17 @@ function avaliarDemanda(demanda: DemandaParaDespacho, vivos: readonly Endereco[]
 }
 
 /**
+ * O ticket que integra a demanda com o PR final à espera do merge humano só relê o PR, sem rodar agente: sai mesmo com
+ * o limite cheio e não gasta vaga.
+ */
+const releituraDoPrAEsperaDoMerge = (ag: ResumoDaDemanda, t: TicketDemanda): boolean =>
+  ag.encerramento?.aguardando_merge_humano === true && CATALOGO_DE_ETAPAS[t.etapa].papel === "integra_a_demanda";
+
+/**
  * Ocupa vaga do limite o ticket em execução, menos o que espera gente (o da sessão de ajustes e a âncora do Gate da
- * rodada no estado de espera dele), o planejamento reprovado sem trabalho vivo e o que espera um sandbox livre: ele não
- * roda, e se contasse os que esperam encheriam o limite e os Espaços que seguram os sandboxes não despachariam o próximo.
+ * rodada no estado de espera dele), o planejamento reprovado sem trabalho vivo, o que espera um sandbox livre (ele não
+ * roda, e se contasse os que esperam encheriam o limite e os Espaços que seguram os sandboxes não despachariam o
+ * próximo) e a releitura do PR à espera do merge.
  */
 function ocupaVaga(
   ag: ResumoDaDemanda,
@@ -248,7 +256,8 @@ function ocupaVaga(
     gateQueEsperaGenteNaRodada(t.etapa) === undefined &&
     !rodadaEsperaOGateDaEtapa &&
     !(ehPlanejamentoReprovado(ag, t) && !estaVivo(vivos, t)) &&
-    !estaEntre(naFilaDeSandbox, t)
+    !estaEntre(naFilaDeSandbox, t) &&
+    !releituraDoPrAEsperaDoMerge(ag, t)
   );
 }
 
@@ -272,7 +281,10 @@ export class Despacho {
     this.limiteDeParalelismo = limiteDeParalelismo;
   }
 
-  /** Seleciona os prontos, ordena e corta no limite; o resto vai a `recusas` com o motivo. */
+  /**
+   * Seleciona os prontos, ordena e corta no limite; o resto vai a `recusas` com o motivo. A releitura do PR à espera do
+   * merge fica fora do corte.
+   */
   selecionar({ demandas, vivos, naFilaDeSandbox = [] }: SituacaoDoDespacho): ResultadoDoDespacho {
     const recusas = new Map<Endereco, MotivoDeRecusa>();
     const recusar: Recusar = (ticket, motivoDaRecusa) => recusas.set(enderecoDoTicket(ticket), motivoDaRecusa);
@@ -285,10 +297,14 @@ export class Despacho {
       0,
     );
     const vagas = Math.max(0, this.limiteDeParalelismo - emUso);
-    for (const excedente of selecionados.slice(vagas)) {
+    const releituras = new Set(
+      demandas.flatMap(({ agregado }) => agregado.tickets.filter((t) => releituraDoPrAEsperaDoMerge(agregado, t))),
+    );
+    const excedentes = new Set(selecionados.filter((t) => !releituras.has(t)).slice(vagas));
+    for (const excedente of excedentes) {
       recusar(excedente, { tipo: "limite_de_paralelismo", em_uso: emUso, limite: this.limiteDeParalelismo });
     }
-    return { prontos: selecionados.slice(0, vagas), recusas };
+    return { prontos: selecionados.filter((t) => !excedentes.has(t)), recusas };
   }
 }
 

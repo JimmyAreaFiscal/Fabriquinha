@@ -16,6 +16,7 @@ const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_es
   dialogo_do_agente: "responder",
   revisao_parada: "reabrir_com_instrucao",
   acao_externa: "integrar_na_plataforma",
+  resposta_a_comentario: "responder",
   despacho_parado: "executar",
 };
 

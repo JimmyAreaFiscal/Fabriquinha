@@ -682,6 +682,7 @@ test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a
     dialogo_do_agente: "diálogo",
     revisao_parada: "revisão parada",
     acao_externa: "ação externa",
+    resposta_a_comentario: "comentário do PR",
     despacho_parado: "despacho parado",
   };
   const pendencias = pagina.locator(".dm-cartao .pill", { hasText: "aguarda você" });

@@ -1,5 +1,7 @@
-// O serviço de longa duração (F4 §2, §4, §7): a porta como trava de instância única e o web (F7 §4), o reinício que
-// encerra as execuções de uma instância anterior, o agendador e o "Executar agora" da demanda.
+/**
+ * O serviço de longa duração (F4 §2, §4, §7): a porta como trava de instância única e o web (F7 §4), o reinício que
+ * encerra as execuções de uma instância anterior, o agendador e o "Executar agora" da demanda.
+ */
 import { rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -18,7 +20,13 @@ import {
   montarCicloDeVida,
   type MotivoDeRecusa,
 } from "../../modulos/ciclo_de_vida/publico.ts";
-import { montarSessoesDeAgente, type SessoesDeAgente } from "../../modulos/sessoes/publico.ts";
+import {
+  calcularVetoresPendentes,
+  type ModeloDeSemelhanca,
+  modeloDeSemelhancaLocal,
+  montarSessoesDeAgente,
+  type SessoesDeAgente,
+} from "../../modulos/sessoes/publico.ts";
 import { montarRepositorio, type RepositorioDoProjeto } from "../../modulos/repositorio/publico.ts";
 import type { AmbientesDoServico } from "./api/rotas.ts";
 import { montarAmbientesDoServico } from "./ambientes_do_servico.ts";
@@ -39,6 +47,31 @@ export interface Servico {
 /** @testes o teste confere a leitura da porta do ambiente */
 export const portaDoServico = (env: NodeJS.ProcessEnv = process.env): number => Number(env.FABRIQUINHA_PORTA || 4317);
 
+function calcularVetoresEmSegundoPlano(
+  banco: DatabaseSync,
+  modelo: ModeloDeSemelhanca,
+  registrarErro: (erro: unknown) => void,
+): { parar(): Promise<void> } {
+  const interrupcao = new AbortController();
+  const interrompido = new Promise<void>((pronto) => {
+    interrupcao.signal.addEventListener("abort", () => {
+      pronto();
+    });
+  });
+  const calculo = Promise.race([
+    calcularVetoresPendentes(banco, modelo, { sinal: interrupcao.signal }),
+    interrompido,
+  ]).catch((erro: unknown) => {
+    registrarErro(`os vetores dos fatos da memória não foram calculados: ${mensagem(erro)}`);
+  });
+  return {
+    parar() {
+      interrupcao.abort();
+      return calculo;
+    },
+  };
+}
+
 /**
  * Sobe o serviço: ocupa `127.0.0.1:<portaDoServico>` como trava de instância única antes de tocar no banco (uma
  * segunda instância, mesmo de versão mais nova, sai com erro sem migrar nada), abre o banco, encerra as execuções da
@@ -53,10 +86,13 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
     throw new ErroDeRegra(`não foi possível gerar o CLI do agente (pacote-pi/bin/fabriquinha): ${mensagem(erro)}`);
   });
   const relogio = relogioDoSistema;
+  const modelo = modeloDeSemelhancaLocal({
+    pasta: join(raiz, "modelos"),
+    baixar: process.env.FABRIQUINHA_SEM_DOWNLOAD_DO_MODELO !== "1",
+  });
   const noLogDoServico = (erro: unknown): void => {
     noLog(erro, relogio);
   };
-  // O tratador do web (F7 §4.1) entra depois do banco aberto; antes disso, ninguém tem o link de entrada.
   const web = createServer();
   await new Promise<void>((pronto, falhou) => {
     web.once("error", (erro) => {
@@ -77,7 +113,6 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
   let sessoesDaSubida: SessoesDeAgente | undefined;
   try {
     aberto = abrirBancoDaFabriquinha(raiz);
-    // A montagem confere as sandboxes com o docker antes da recuperação, que mata os processos da instância anterior.
     ambientesMontados = await montarAmbientesDoServico({
       banco: aberto,
       raiz,
@@ -88,8 +123,6 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
     const bancoAberto = aberto;
     const gestaoDosAmbientes = ambientesMontados.gestao;
     const demandasDoBanco = montarDemandasDoBanco(aberto);
-    // F4 §4, passo 1: o Repositório varre em segundo plano, a cada intervalo do agendador ligado, a base dos projetos sem
-    // varredura há 24 horas; o `parar` a espera antes de fechar o banco.
     // ponytail: o projeto cuja varredura falha (remoto fora do ar) é tentado de novo a cada intervalo, com uma linha de
     // log em cada; guardar a última tentativa se o log incomodar.
     repositorioMontado = montarRepositorio({
@@ -102,15 +135,13 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
         registrarErro: noLogDoServico,
       },
     });
-    // A subida: as Sessões matam os processos da instância anterior, o Ciclo de Vida falha os tickets que ficaram sem
-    // processo e liga o agendador. O catálogo de preços com que Sessões estima o custo que o harness não informa é lido
-    // do harness a cada subida, em segundo plano; a falha só vai ao log, e o catálogo fica como estava.
     cicloMontado = await montarCicloDeVida({
       banco: aberto,
       demandas: demandasDoCicloDeVida,
       ambientes: gestaoDosAmbientes,
       repositorio: repositorioMontado,
       relogio,
+      modelo,
       registrarErro: noLogDoServico,
       subirSessoes: async (subida) =>
         (sessoesDaSubida = await montarSessoesDeAgente({
@@ -147,7 +178,6 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
   const ambientes = ambientesMontados.gestao;
   const repositorio = repositorioMontado;
   const cicloDeVida = cicloMontado;
-  // As Sessões da subida: o `parar` delas espera a gravação do catálogo de preços.
   const sessoes = existe(sessoesDaSubida, "a subida não montou as Sessões", "confira a montagem");
   const interrupcaoDaCompressao = new AbortController();
   const compressaoDosAnexosAntigos = comprimirAnexosAntigos(
@@ -164,13 +194,13 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
       }
     })
     .catch(noLogDoServico);
+  const vetoresDosFatos = calcularVetoresEmSegundoPlano(banco, modelo, noLogDoServico);
 
-  // Síncrono até a reserva: a recusa do Despacho volta como motivo, o erro de regra vira rejeição e a etapa segue em segundo plano.
   function executarAgoraDaDemanda(ref: { demanda_id: string; ticket_id: number }): Promise<MotivoDeRecusa | undefined> {
     try {
       return Promise.resolve(cicloDeVida.executarAgora(ref)).then((recusa) => recusa ?? undefined);
     } catch (error_) {
-      const erro = error_ as Error; // os comandos e a persistência só lançam Error (F1 §7)
+      const erro = error_ as Error;
       return Promise.reject(erro);
     }
   }
@@ -181,22 +211,20 @@ export async function iniciarServico(raiz: string, pastaDoPacote: string): Promi
     executarAgora: executarAgoraDaDemanda,
     proximaBusca: () => new Date(cicloDeVida.proximaBusca()),
     async parar() {
-      // Antes de qualquer `await`: a condução que falhar daqui em diante falha como "serviço reiniciado", e o condutor
-      // que acordar depois não lança pi novo.
       interrupcaoDaCompressao.abort();
+      const paradaDosVetores = vetoresDosFatos.parar();
       const paradaDoCiclo = cicloDeVida.parar();
       const paradaDasSessoes = sessoes.parar();
       const fechou = new Promise((pronto) => web.close(pronto));
-      // O close só espera: as conexões abertas (um SSE nunca termina) são cortadas aqui.
       web.closeAllConnections();
       await fechou;
-      // F7 §3.2: sem o link de entrada, o `abrir` diz que o serviço não está rodando em vez de abrir um link morto.
       rmSync(join(raiz, "web.url"), { force: true });
       await repositorio.parar();
       await ambientes.parar();
       await paradaDoCiclo;
       await paradaDasSessoes;
       await compressaoDosAnexosAntigos;
+      await paradaDosVetores;
       banco.close();
     },
   };

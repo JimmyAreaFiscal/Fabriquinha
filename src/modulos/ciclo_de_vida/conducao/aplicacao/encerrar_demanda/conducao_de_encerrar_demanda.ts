@@ -12,12 +12,14 @@ import {
   type AgregadoDemanda,
   carregarDemanda,
   concluirEncerramentoDaDemanda,
+  gravarComentarioDoPR,
   LIMITE_DE_REABERTURAS_AUTOMATICAS,
   prDaDemanda,
   type ProblemaDaDemanda,
   reaberturasAutomaticasSeguidas,
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
+  registrarEsperaDoAvalDoAuditor,
   registrarFalhaDoEncerramento,
   registrarFalhaDoTicket,
   registrarIntegracaoFinal,
@@ -29,22 +31,30 @@ import {
   ticketAtualDaEtapa,
 } from "../../../processo/publico.ts";
 import type { DatabaseSync } from "node:sqlite";
+import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { encontrado, ErroDeRegra, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
-import { espacoDaDemanda, exigirGit, type OpcoesVerificacao } from "../../../../repositorio/publico.ts";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
+import {
+  espacoDaDemanda,
+  exigirGit,
+  type OpcoesVerificacao,
+  type ProblemasDoPR,
+} from "../../../../repositorio/publico.ts";
+import { palavras } from "../../../../../shared/nucleo/primitivos.ts";
 import { anotar, logDaOperacao } from "../../../../../shared/infra/registro.ts";
 import {
   arquivoDoLogDoCheck,
   baixarLogDoCheckFalho,
-  type CheckFalho,
   ConferenciaDoPR,
   descricaoDosChecksFalhos,
+  descricaoDosComentariosAbertos,
   montarVerificacoesDaEtapa,
+  motivoDoComentarioAberto,
 } from "../verificacoes/publico.ts";
 import { gravarLogsDaDevolucao } from "../implementar/logs_da_devolucao.ts";
 import { montarArvorePRs, montarDemonstracaoLimpeza } from "./encerramento_demanda.ts";
 import { publicarPRFinal } from "./publicacao_do_pr_final.ts";
+import { postarRespostas, separarThreadsEProporRespostas } from "./respostas_aos_comentarios.ts";
 import { reprocessarMemoriaDasPersonasDaDemanda } from "./reprocessamento_da_memoria.ts";
 import { devolverAmbienteDoEspaco } from "../devolucao_do_ambiente.ts";
 import {
@@ -143,9 +153,11 @@ type NomeDoPasso = "check_final" | "integracao" | "limpeza";
  * Conduz o `encerrar_demanda` aberto de uma demanda em `encerrar_demanda`, reservando-o; a retomada começa pelo passo que
  * o progresso gravado mostra pendente:
  * - `check_final`: publica (ou reaproveita) o PR final e registra a tentativa; conflito com a base cria o
- *   `resolver_conflito` e devolve o ticket a `aberto`; check falho registra o problema e devolve a demanda a
- *   `revisar_demanda` (na terceira vez seguida, falha o ticket); erro da hospedagem falha o ticket. A demanda reaberta
- *   que não mudou código não publica PR: retoma o encerramento anterior, já integrado, e vai à limpeza;
+ *   `resolver_conflito` e devolve o ticket a `aberto`; check falho ou thread nova registra o problema e devolve a demanda
+ *   a `revisar_demanda` (na terceira vez seguida, falha o ticket); thread já tratada ganha resposta proposta e, até o
+ *   Auditor aceitar todas, o ticket volta a `aberto`; aceitas, são postadas e resolvidas e o PR é conferido de novo; erro
+ *   da hospedagem falha o ticket. A demanda reaberta que não mudou código não publica PR: retoma o encerramento anterior,
+ *   já integrado, e vai à limpeza;
  * - `integracao`: espera o humano aprovar e integrar o PR na plataforma: o ticket volta a `aberto` e cada ciclo do
  *   agendador relê o PR; PR fechado sem merge falha o ticket; mergeado sem a ponta da branch da demanda falha o ticket, sem
  *   integrar nem limpar; mergeado com ela, grava o SHA e reprocessa a memória das personas que atuaram na demanda, sem que a falha do reprocessamento impeça a conclusão; aberto, traz a base para a
@@ -208,18 +220,40 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     try {
       const { conferencia_do_pr: conferenciaDoPR } = montarVerificacoesDaEtapa("encerrar_demanda", {
         conferencia_do_pr: () =>
-          new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, this.opcoes.verificacao),
+          new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, {
+            ...this.opcoes.verificacao,
+            lerComentariosAbertos: true,
+          }),
       });
       const prJaIntegrado =
         (await this.deps.repositorio.situacaoDoPR(projeto, publicado.id, relogio)).estado === "mergeado";
-      const problemas = prJaIntegrado ? { conflito: false, checksFalhos: [] } : await conferenciaDoPR.conferir();
+      const problemas = prJaIntegrado
+        ? { conflito: false, checksFalhos: [], comentariosAbertos: [] }
+        : await conferenciaDoPR.conferir();
       if (problemas.conflito) {
         registrarConflitoDoEncerramento(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
         return "parar";
       }
-      if (problemas.checksFalhos.length > 0) {
-        await this.devolverChecksFalhosARevisao(endereco, ag, projeto, publicado, problemas.checksFalhos, log);
+      const { novas: comentariosNovos, respostas } = await separarThreadsEProporRespostas(
+        this.deps,
+        ag,
+        projeto,
+        Number(publicado.id),
+        problemas.comentariosAbertos,
+      );
+      if (problemas.checksFalhos.length > 0 || comentariosNovos.length > 0) {
+        const aDevolver = { checksFalhos: problemas.checksFalhos, comentariosAbertos: comentariosNovos };
+        await this.devolverProblemasDoPRARevisao(endereco, ag, projeto, publicado, aDevolver, log);
         return "parar";
+      }
+      if (respostas.some((r) => r.estado !== "aceita" && r.estado !== "respondida")) {
+        await devolverAmbienteDoEspaco(this.deps, { demanda_id });
+        registrarEsperaDoAvalDoAuditor(banco, demanda_id, { demanda_id }, FABRIQUINHA, relogio);
+        return "parar";
+      }
+      if (respostas.length > 0) {
+        await postarRespostas(this.deps, projeto, respostas);
+        return await this.conferirPRFinal(endereco);
       }
     } catch (erro) {
       this.falharPasso(endereco, "check_final", falhaDoErro(erro));
@@ -232,26 +266,31 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
   }
 
   /**
-   * Check final falho: registra o problema e devolve a demanda a `revisar_demanda`, com o nome, o link e as linhas de
-   * falha do log de cada check (sem o log, só o nome e o link). Na terceira vez seguida, falha o ticket.
+   * Check final falho ou comentário aberto: registra um só problema e devolve a demanda a `revisar_demanda`, com o
+   * nome, o link e as linhas de falha do log de cada check (sem o log, só o nome e o link) e o autor, o local, o link e
+   * o texto de cada comentário, que fica gravado na demanda. Na terceira vez seguida, falha o ticket.
    */
-  private async devolverChecksFalhosARevisao(
+  private async devolverProblemasDoPRARevisao(
     endereco: Endereco,
     ag: AgregadoDemanda,
     projeto: ProjetoConduzido,
     publicado: { id: string; url: string },
-    checksFalhos: readonly CheckFalho[],
+    { checksFalhos, comentariosAbertos }: Pick<ProblemasDoPR, "checksFalhos" | "comentariosAbertos">,
     log: string,
   ): Promise<void> {
     const { banco, relogio, repositorio } = this.deps;
     const { demanda_id } = endereco;
     if (reaberturasAutomaticasSeguidas(ag) >= LIMITE_DE_REABERTURAS_AUTOMATICAS) {
       const falhos = checksFalhos.map((c) => [c.nome, c.url].filter(Boolean).join(" "));
+      const motivos = [
+        ...(falhos.length > 0 ? [`check final falho no PR ${publicado.url}: ${falhos.join(", ")}`] : []),
+        ...comentariosAbertos.map(motivoDoComentarioAberto),
+      ];
       this.falharPasso(
         endereco,
         "check_final",
         falhaQueExigeOAuditor(
-          `limite de ${String(LIMITE_DE_REABERTURAS_AUTOMATICAS)} reaberturas automáticas atingido: check final falho no PR ${publicado.url}: ${falhos.join(", ")}`,
+          `limite de ${String(LIMITE_DE_REABERTURAS_AUTOMATICAS)} reaberturas automáticas atingido: ${motivos.join("; ")}`,
         ),
       );
       return;
@@ -260,14 +299,39 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
     for (const check of checksFalhos) {
       logsDosChecks.push(await baixarLogDoCheckFalho(repositorio, projeto, publicado.id, check, log));
     }
-    const descricao = descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks);
-    const devolvida = registrarProblemaDaDemanda(
-      banco,
-      demanda_id,
-      { passo: "check_final", descricao },
-      FABRIQUINHA,
-      relogio,
-    );
+    const descricaoDosComentarios =
+      comentariosAbertos.length > 0 ? descricaoDosComentariosAbertos(publicado.url, comentariosAbertos) : "";
+    const descricaoDosChecks =
+      checksFalhos.length > 0
+        ? descricaoDosChecksFalhos(publicado.url, checksFalhos, logsDosChecks, palavras(descricaoDosComentarios))
+        : "";
+    const descricao = [descricaoDosChecks, descricaoDosComentarios].filter((parte) => parte !== "").join("\n\n");
+    const devolvida = escrever(banco, () => {
+      const comProblema = registrarProblemaDaDemanda(
+        banco,
+        demanda_id,
+        { passo: "check_final", descricao },
+        FABRIQUINHA,
+        relogio,
+      );
+      const problema = existe(
+        comProblema.problemas.at(-1),
+        `a demanda ${demanda_id} não gravou o problema`,
+        "confira o banco",
+      );
+      for (const { id: thread, ...comentario } of comentariosAbertos) {
+        const pr = Number(publicado.id);
+        gravarComentarioDoPR(banco, {
+          ...comentario,
+          demanda_id,
+          pr,
+          thread,
+          problema: problema.numero,
+          estado: "aberto",
+        });
+      }
+      return comProblema;
+    });
     const revisao = existe(
       ticketAtualDaEtapa(devolvida, etapaDoPapel("revisa_a_demanda")),
       `a demanda ${demanda_id} não abriu o ticket de revisão`,

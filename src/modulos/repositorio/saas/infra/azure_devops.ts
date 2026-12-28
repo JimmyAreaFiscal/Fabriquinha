@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import type { PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
+import type {
+  ComentarioAberto,
+  DesfechoDaThread,
+  PlataformaDePR,
+  PRNaPlataforma,
+  SituacaoDoPR,
+} from "../nucleo/plataforma.ts";
 import {
   BAIXAR_DE_NOVO,
   comCorpoDoPrEmArquivo,
@@ -66,6 +72,39 @@ const doAz = (p: PrAz) => ({
 const paginaDoBuild = (repository: PrAz["repository"], buildId: number) =>
   `${paginaDoRepositorio(repository).replace(/\/_git\/.*$/, "")}/_build/results?buildId=${String(buildId)}`;
 
+const STATUS_ABERTO_AZ = new Set(["active", "pending"]);
+const STATUS_DA_THREAD_AZ: Readonly<Record<DesfechoDaThread, string>> = {
+  corrigido: "fixed",
+  nao_corrigido: "wontFix",
+};
+
+const PrAzParaSituacao = z.object({
+  mergeStatus: z.string(),
+  repository: PrAz.shape.repository.extend({ id: z.string(), project: z.object({ name: z.string() }) }),
+});
+const ThreadsAz = z.object({
+  value: z.array(
+    z.object({
+      id: z.number(),
+      status: z.string().nullish(),
+      threadContext: z
+        .object({
+          filePath: z.string().nullish(),
+          rightFileStart: z.object({ line: z.number() }).nullish(),
+        })
+        .nullish(),
+      comments: z.array(
+        z.object({
+          author: z.object({ displayName: z.string() }),
+          content: z.string().nullish(),
+          commentType: z.string().nullish(),
+          isDeleted: z.boolean().nullish(),
+        }),
+      ),
+    }),
+  ),
+});
+
 const PrAzComProjeto = z.object({ repository: z.object({ project: z.object({ name: z.string() }) }) });
 const LinhaDoTempoAz = z.object({
   records: z.array(
@@ -92,6 +131,69 @@ const PoliticasAz = z.array(
 /** O nome com que o check aparece: o da configuração da política, ou o do tipo dela. */
 const nomeDaPolitica = (p: z.infer<typeof PoliticasAz>[number]) =>
   p.configuration.settings?.displayName ?? p.configuration.type.displayName;
+
+async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
+  const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+  const { repository } = lerJson(pr, PrAzParaSituacao.pick({ repository: true }), "az repos pr show");
+  const rota = [`project=${repository.project.name}`, `repositoryId=${repository.id}`, `pullRequestId=${id}`];
+  const args = ["devops", "invoke", "--area", "git", "--resource", "pullRequestThreads", "--api-version", "7.1"];
+  const saida = await rodarCliDaPlataforma(
+    "az",
+    [...args, "--detect", "true", "--route-parameters", ...rota, "--output", "json"],
+    repo,
+  );
+  const pagina = `${paginaDoRepositorio(repository)}/pullrequest/${id}`;
+  return lerJson(saida, ThreadsAz, "az devops invoke pullRequestThreads").value.flatMap((thread) => {
+    const comentario = thread.comments.find((c) => !c.isDeleted && c.commentType !== "system");
+    if (!STATUS_ABERTO_AZ.has(thread.status ?? "") || comentario === undefined) return [];
+    const arquivo = thread.threadContext?.filePath?.replace(/^\//, "");
+    const linha = thread.threadContext?.rightFileStart?.line;
+    return [
+      {
+        id: String(thread.id),
+        autor: comentario.author.displayName,
+        texto: comentario.content ?? "",
+        ...(arquivo ? { arquivo } : {}),
+        ...(linha === undefined ? {} : { linha }),
+        url: `${pagina}?discussionId=${String(thread.id)}`,
+      },
+    ];
+  });
+}
+
+async function enviarNaThread(
+  repo: string,
+  id: string,
+  thread: string,
+  recurso: "pullRequestThreadComments" | "pullRequestThreads",
+  metodo: "POST" | "PATCH",
+  corpo: object,
+): Promise<void> {
+  const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
+  const { repository } = lerJson(pr, PrAzParaSituacao, "az repos pr show");
+  const rota = [
+    `project=${repository.project.name}`,
+    `repositoryId=${repository.id}`,
+    `pullRequestId=${id}`,
+    `threadId=${thread}`,
+  ];
+  await comCorpoDoPrEmArquivo(JSON.stringify(corpo), (arquivo) =>
+    rodarCliDaPlataforma(
+      "az",
+      ["devops", "invoke", "--area", "git", "--resource", recurso, "--api-version", "7.1", "--detect", "true"].concat([
+        "--http-method",
+        metodo,
+        "--in-file",
+        arquivo,
+        "--route-parameters",
+        ...rota,
+        "--output",
+        "json",
+      ]),
+      repo,
+    ),
+  );
+}
 
 export const azureDevops: PlataformaDePR = {
   async listar(repo, branch) {
@@ -149,11 +251,7 @@ export const azureDevops: PlataformaDePR = {
   },
   async situacao(repo, id) {
     const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
-    const { mergeStatus, repository } = lerJson(
-      pr,
-      z.object({ mergeStatus: z.string(), repository: PrAz.shape.repository }),
-      "az repos pr show",
-    );
+    const { mergeStatus, repository } = lerJson(pr, PrAzParaSituacao, "az repos pr show");
     const args = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
     const politicas = lerJson(await rodarCliDaPlataforma("az", args, repo), PoliticasAz, "az repos pr policy list");
     const checks = politicas
@@ -163,8 +261,18 @@ export const azureDevops: PlataformaDePR = {
         estado: estadoDe("az", CHECK_AZ, p.status, "estado de política"),
         ...(p.context?.buildId == null ? {} : { url: paginaDoBuild(repository, p.context.buildId) }),
       }));
-    return { conflito: estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito"), checks };
+    const conflito = estadoDe("az", CONFLITO_AZ, mergeStatus, "estado de conflito");
+    return { conflito, checks };
   },
+  comentariosAbertos: lerComentariosAbertos,
+  responderThread: (repo, id, thread, texto) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreadComments", "POST", {
+      content: texto,
+      parentCommentId: 1,
+      commentType: "text",
+    }),
+  resolverThread: (repo, id, thread, desfecho) =>
+    enviarNaThread(repo, id, thread, "pullRequestThreads", "PATCH", { status: STATUS_DA_THREAD_AZ[desfecho] }),
   async logDoCheckFalho(repo, id, { nome }) {
     const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
     const { repository } = lerJson(

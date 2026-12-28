@@ -20,6 +20,13 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { hospedagemFalsa } from "../../../../../apoio-testes/falsos/hospedagem_falsa.ts";
 import {
+  gravarComentarioDoPR,
+  lerComentariosDoPR,
+} from "../../../../modulos/ciclo_de_vida/processo/armazenamento/comentarios_do_pr.ts";
+import { registrarEsperaDoAvalDoAuditor } from "../../../../modulos/ciclo_de_vida/processo/aplicacao/transicoes/transicoes_pedidas.ts";
+import { FABRIQUINHA } from "../../../../modulos/ciclo_de_vida/etapas/publico.ts";
+import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
+import {
   criarRepositorioDeTeste,
   commitarArquivo,
   rodarGit,
@@ -661,6 +668,156 @@ test("CA-10: registrar o problema com o PR final mergeado na plataforma, antes d
   assert.equal(r.status, 409);
   assert.match(erro(r), /o PR final já foi integrado/);
   assert.deepEqual(ag(), antes);
+});
+
+const RESPOSTA_PROPOSTA = "Corrigido no commit abc1234";
+const URL_DA_THREAD = "https://pr/1#t1";
+
+function esperandoOAuditor(banco: Cenario["banco"]) {
+  emEncerramento(banco);
+  comDemanda(banco, DEMANDA, (agregado) => ({
+    ...agregado,
+    encerramento: { ...encerramentoIntegrado(DEMANDA), integracao: undefined },
+    problemas: [
+      {
+        demanda_id: DEMANDA,
+        numero: 1,
+        origem: "fabriquinha" as const,
+        passo: "check_final" as const,
+        descricao: "comentário aberto",
+        registrado_em: em,
+        ticket_id: 9,
+      },
+    ],
+  }));
+  gravarComentarioDoPR(banco, {
+    demanda_id: DEMANDA,
+    pr: 1,
+    thread: "t1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    arquivo: "src/app.py",
+    linha: 12,
+    url: URL_DA_THREAD,
+    problema: 1,
+    resposta: RESPOSTA_PROPOSTA,
+    desfecho: "corrigido",
+    estado: "proposta",
+  });
+  registrarEsperaDoAvalDoAuditor(banco, DEMANDA, { demanda_id: DEMANDA }, FABRIQUINHA, relogioDoSistema);
+  const acao = (nome: string) => `/api/demandas/${DEMANDA}/comentarios/1/t1/${nome}`;
+  return { acao, comentario: () => lerComentariosDoPR(banco, DEMANDA, 1)[0] };
+}
+
+test("concordar aceita só a resposta que o Auditor viu e que ainda espera o aval", async () => {
+  const { pedir, banco, estado } = await cenario("demanda");
+  const { acao, comentario } = esperandoOAuditor(banco);
+
+  const velha = await pedir(acao("concordar"), { ...POST, corpo: { resposta: "texto antigo" } });
+  assert.equal(velha.status, 409);
+  assert.match(erro(velha), /a resposta mudou/);
+  assert.equal(comentario()?.estado, "proposta");
+
+  const aceita = await pedir(acao("concordar"), { ...POST, corpo: { resposta: RESPOSTA_PROPOSTA } });
+  assert.equal(aceita.status, 204);
+  assert.deepEqual([comentario()?.estado, estado()], ["aceita", "encerrar_demanda"]);
+
+  const repetida = await pedir(acao("concordar"), { ...POST, corpo: { resposta: RESPOSTA_PROPOSTA } });
+  assert.equal(repetida.status, 409);
+  assert.match(erro(repetida), /não tem resposta esperando o Auditor/);
+});
+
+test("CA-6: reescrever guarda a indicação e devolve o comentário a aberto, sem problema novo", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  const { acao, comentario } = esperandoOAuditor(banco);
+
+  const r = await pedir(acao("reescrever"), { ...POST, corpo: { indicacao: " cite o teste " } });
+
+  assert.equal(r.status, 204);
+  assert.deepEqual([comentario()?.estado, comentario()?.indicacao], ["aberto", "cite o teste"]);
+  assert.deepEqual([ag().demanda.estado, ag().problemas.length], ["encerrar_demanda", 1]);
+});
+
+test("CA-7: reprovar volta à revisão com um problema do Auditor que traz o motivo e o comentário", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  const { acao, comentario } = esperandoOAuditor(banco);
+
+  const r = await pedir(acao("reprovar"), { ...POST, corpo: { motivo: "a correção não cobre lista vazia" } });
+
+  assert.equal(r.status, 200);
+  const { problema } = ProblemaRegistrado.parse(r.json());
+  assert.deepEqual([problema.origem, ag().demanda.estado], ["auditor", "revisar_demanda"]);
+  for (const trecho of ["a correção não cobre lista vazia", "falta o caso vazio", "src/app.py:12", URL_DA_THREAD]) {
+    assert.ok(problema.descricao.includes(trecho), trecho);
+  }
+  assert.deepEqual(
+    [comentario()?.estado, comentario()?.resposta, comentario()?.desfecho],
+    ["aberto", undefined, undefined],
+  );
+  assert.notEqual(comentario()?.problema, problema.numero);
+});
+
+test("I-443 CA-5: reprovar a resposta de um comentário da rodada volta a rodada a implementar sem reabrir a demanda", async () => {
+  const { pedir, banco, ag } = await cenario("pr");
+  comDemanda(banco, DEMANDA, (agregado) => ({
+    ...agregado,
+    rodadas: agregado.rodadas.map((r) => (r.rodada_id === 2 ? { ...r, estado: "encerrar_rodada" } : r)),
+    tickets: agregado.tickets.map((t) => (t.ticket_id === 8 ? { ...t, estado: "aberto" } : t)),
+  }));
+  gravarComentarioDoPR(banco, {
+    demanda_id: DEMANDA,
+    pr: 1,
+    thread: "t1",
+    autor: "revisora",
+    texto: "falta o caso vazio",
+    arquivo: "src/app.py",
+    linha: 12,
+    url: URL_DA_THREAD,
+    rodada_id: 2,
+    ticket_id: 3,
+    resposta: RESPOSTA_PROPOSTA,
+    desfecho: "corrigido",
+    estado: "proposta",
+  });
+
+  const r = await pedir(`/api/demandas/${DEMANDA}/comentarios/1/t1/reprovar`, {
+    ...POST,
+    corpo: { motivo: "falta o teste do caso vazio" },
+  });
+
+  assert.equal(r.status, 204);
+  assert.deepEqual([ag().demanda.estado, ag().problemas.length], ["em_execucao", 0]);
+  assert.equal(ag().rodadas.find((rodada) => rodada.rodada_id === 2)?.estado, "implementar");
+  const correcao = ag().tickets.at(-1);
+  assert.deepEqual([correcao?.etapa, correcao?.rodada_id, correcao?.estado], ["implementar", 2, "aberto"]);
+  for (const trecho of ["falta o teste do caso vazio", "falta o caso vazio", "src/app.py:12", URL_DA_THREAD]) {
+    assert.ok(correcao?.descricao?.includes(trecho), trecho);
+  }
+  const comentario = lerComentariosDoPR(banco, DEMANDA, 1)[0];
+  assert.deepEqual(
+    [comentario?.estado, comentario?.resposta, comentario?.desfecho, comentario?.ticket_id],
+    ["aberto", undefined, undefined, 3],
+  );
+});
+
+test("CA-8: reescrever ou reprovar sem indicação pede a indicação e a resposta continua esperando", async () => {
+  const { pedir, banco, ag } = await cenario("demanda");
+  const { acao, comentario } = esperandoOAuditor(banco);
+  const antes = [ag(), comentario()];
+
+  for (const [nome, corpo] of [
+    ["reescrever", {}],
+    ["reescrever", { indicacao: " " }],
+    ["reprovar", {}],
+    ["reprovar", { motivo: "" }],
+  ] as const) {
+    const r = await pedir(acao(nome), { ...POST, corpo });
+    assert.equal(r.status, 422);
+    assert.match(erro(r), /a indicação é obrigatória/);
+  }
+  const longa = await pedir(acao("reprovar"), { ...POST, corpo: { motivo: "x".repeat(2001) } });
+  assert.equal(longa.status, 422);
+  assert.deepEqual([ag(), comentario()], antes);
 });
 
 const emConcluida = (banco: Cenario["banco"]) => {

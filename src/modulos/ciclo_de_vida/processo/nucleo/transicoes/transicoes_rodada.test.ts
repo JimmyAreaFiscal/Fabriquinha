@@ -7,10 +7,12 @@ import { CICLO_DA_RODADA } from "../ciclos/ciclos.ts";
 import { ErroDeEscopo } from "../../../../../shared/nucleo/erros.ts";
 import { GATES } from "../../../conducao/publico.ts";
 import {
+  aguardarAvalDoAuditorNaRodada,
   conferirPullRequestRodada,
   concluirImplementacoesRodada,
   concluirSessaoRodada,
   registrarCorrecoesSessao,
+  reprovarRespostaNaRodada,
 } from "./transicoes_rodada.ts";
 
 const t0 = "2026-01-01T00:00:00Z";
@@ -141,6 +143,7 @@ const conferencia = (extra = {}) => ({
   documentacao_entregue: true,
   conflito: false,
   check_falho: false,
+  comentario_aberto: false,
   ...extra,
 });
 
@@ -156,8 +159,13 @@ test("CA-5: sem conflito nem check falho vai a gate_pr mantendo o encerrar_rodad
   rejeitaSemMudar(ag, () => conferirPullRequestRodada(ag, conferencia({ correcoes: [correcao()] }), FABRIQUINHA, ctx));
 });
 
-test("CA-4: conflito, check falho ou ambos exigem correções e voltam a desenvolvimento sem decisão", () => {
-  for (const fatos of [{ conflito: true }, { check_falho: true }, { conflito: true, check_falho: true }]) {
+test("CA-4: conflito, check falho ou comentário aberto exigem correções e voltam a desenvolvimento sem decisão", () => {
+  for (const fatos of [
+    { conflito: true },
+    { check_falho: true },
+    { comentario_aberto: true },
+    { conflito: true, check_falho: true },
+  ]) {
     const ag = emEncerramento();
     const antes = structuredClone(ag);
     rejeitaSemMudar(ag, () => conferirPullRequestRodada(ag, conferencia(fatos), FABRIQUINHA, ctx));
@@ -191,7 +199,7 @@ test("conferência: documentação, fatos explícitos, ator, ticket e estado err
   rejeitaSemMudar(ag, () =>
     conferirPullRequestRodada(ag, conferencia({ documentacao_entregue: false }), FABRIQUINHA, ctx),
   );
-  for (const campo of ["documentacao_entregue", "conflito", "check_falho"]) {
+  for (const campo of ["documentacao_entregue", "conflito", "check_falho", "comentario_aberto"]) {
     rejeitaSemMudar(ag, () => conferirPullRequestRodada(ag, conferencia({ [campo]: undefined }), FABRIQUINHA, ctx));
   }
   for (const ator of [AUDITOR, agente(4)]) {
@@ -206,19 +214,19 @@ test("conferência: documentação, fatos explícitos, ator, ticket e estado err
 
 test("novo ciclo abre tickets novos e preserva o histórico", () => {
   const ag0 = emRevisao();
-  const ag1 = GATES.gate_revisao_rodada.regra.decidir(ag0, enderecoDaRodada, reprovada(), agente(3), ctx); // implementar 4
+  const ag1 = GATES.gate_revisao_rodada.regra.decidir(ag0, enderecoDaRodada, reprovada(), agente(3), ctx);
   const concluido = AgregadoDemanda.parse({
     ...ag1,
     tickets: ag1.tickets.map((t) => (t.ticket_id === 4 ? { ...t, estado: "concluido" } : t)),
   });
-  const ag2 = concluirImplementacoesRodada(concluido, ref, FABRIQUINHA, ctx); // revisar 5
+  const ag2 = concluirImplementacoesRodada(concluido, ref, FABRIQUINHA, ctx);
   const ag3 = GATES.gate_revisao_rodada.regra.decidir(
     ag2,
     enderecoDaRodada,
     { resultado: "aprovado", conferencia: [{ id: "D-1", situacao: "corrigido", como_conferido: "rodei o caso" }] },
     agente(5),
     ctx,
-  ); // encerrar 6
+  );
   const ag4 = conferirPullRequestRodada(
     ag3,
     conferencia({ ticket_id: 6, conflito: true, correcoes: [correcao()] }),
@@ -240,7 +248,6 @@ test("novo ciclo abre tickets novos e preserva o histórico", () => {
       [5, 1, "aprovado"],
     ],
   );
-  // o revisor antigo não decide mais
   rejeitaSemMudar(ag4, () =>
     GATES.gate_revisao_rodada.regra.decidir(ag4, enderecoDaRodada, { resultado: "aprovado" }, agente(3), ctx),
   );
@@ -294,7 +301,6 @@ test("CA-8: concluir a sessão sem ticket novo, com ticket antigo ou em execuç�
   const ok = { ...ref, ticket_id: 5 };
   const sem = emSessao();
   rejeitaSemMudar(sem, () => concluirSessaoRodada(sem, ok, AUDITOR, ctx));
-  // implementar aberto anterior à sessão é histórico e não conta
   const antigo = montar("ajustar_resultado", [
     tk(2, "implementar", "aberto"),
     tk(3, "revisar_rodada", "concluido"),
@@ -327,7 +333,47 @@ test("CA-9: concluir a sessão com correção nova volta a desenvolvimento e lib
   assert.deepEqual(novo.decisoes, []);
 });
 
-// Cada par de→para do ciclo da rodada, feito pela função de produção que o realiza, com o instante injetado.
+test("I-443 CA-3: aguardar o aval devolve o encerrar_rodada a aberto sem mudar a rodada", () => {
+  const ag = emEncerramento("em_execucao");
+  const aguardar = (ator: Ator) => aguardarAvalDoAuditorNaRodada(ag, { ...ref, ticket_id: 4 }, ator, ctx);
+  const novo = aguardar(FABRIQUINHA);
+  assert.equal(novo.tickets.find((t) => t.ticket_id === 4)?.estado, "aberto");
+  assert.deepEqual(novo.rodadas, ag.rodadas);
+  rejeitaSemMudar(ag, () => aguardar(AUDITOR));
+  rejeitaSemMudar(ag, () => aguardarAvalDoAuditorNaRodada(ag, { ...ref, ticket_id: 2 }, FABRIQUINHA, ctx));
+});
+
+const reprovacaoDaResposta = { ...ref, descricao: "falta o teste do caso vazio" };
+
+test("I-443 CA-5: reprovar a resposta conclui o encerrar_rodada e volta a rodada a implementar com a correção", () => {
+  for (const status of ["aberto", "falhou"]) {
+    const ag = emEncerramento(status);
+    const novo = reprovarRespostaNaRodada(ag, reprovacaoDaResposta, AUDITOR, ctx);
+    assert.equal(novo.demanda.estado, "em_execucao", status);
+    assert.equal(novo.rodadas[0]?.estado, "implementar", status);
+    assert.equal(novo.tickets.find((t) => t.ticket_id === 4)?.estado, "concluido", status);
+    const correcaoNova = novo.tickets.at(-1);
+    assert.deepEqual(
+      [correcaoNova?.etapa, correcaoNova?.rodada_id, correcaoNova?.estado, correcaoNova?.criado_por],
+      ["implementar", 1, "aberto", AUDITOR],
+      status,
+    );
+    assert.equal(correcaoNova?.descricao, "falta o teste do caso vazio");
+  }
+});
+
+test("I-443: reprovar a resposta é recusado fora do encerrar_rodada, com ele em execução ou por outro ator", () => {
+  const reprovar =
+    (ag: AgregadoDemanda, ator: Ator = AUDITOR) =>
+    () =>
+      reprovarRespostaNaRodada(ag, reprovacaoDaResposta, ator, ctx);
+  const emExecucao = emEncerramento("em_execucao");
+  rejeitaSemMudar(emExecucao, reprovar(emExecucao));
+  rejeitaSemMudar(emDesenvolvimento(), reprovar(emDesenvolvimento()));
+  const aberto = emEncerramento();
+  rejeitaSemMudar(aberto, reprovar(aberto, FABRIQUINHA), ErroDeEscopo);
+});
+
 const FUNCAO_DE_PRODUCAO_DE_CADA_TRANSICAO: Record<string, () => AgregadoDemanda> = {
   "implementar→revisar_rodada": () => concluirImplementacoesRodada(emDesenvolvimento(), ref, FABRIQUINHA, ctx),
   "revisar_rodada→encerrar_rodada": () =>

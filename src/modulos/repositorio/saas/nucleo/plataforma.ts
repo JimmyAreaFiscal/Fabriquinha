@@ -9,10 +9,22 @@ export interface PRNaPlataforma {
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
 
+export interface ComentarioAberto {
+  id: string;
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+  url: string;
+}
+
 export interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
 }
+
+/** Como a thread foi tratada: a plataforma a marca como corrigida ou como não corrigida. */
+export type DesfechoDaThread = "corrigido" | "nao_corrigido";
 
 interface LeituraNaPlataforma {
   estado: PRNaPlataforma["estado"];
@@ -36,5 +48,10 @@ export interface PlataformaDePR {
   ler(repo: string, id: string): Promise<LeituraNaPlataforma>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+  /** Posta `texto` na thread `thread` do PR `id`. */
+  responderThread(repo: string, id: string, thread: string, texto: string): Promise<void>;
+  /** Resolve a thread `thread` do PR `id` com o `desfecho`. */
+  resolverThread(repo: string, id: string, thread: string, desfecho: DesfechoDaThread): Promise<void>;
 }

@@ -9,9 +9,13 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import {
   AUDITOR,
+  concordarComAResposta,
+  devolverRodadaPelaRespostaReprovada,
   FABRIQUINHA,
   formatarTicketRef,
+  lerComentariosDoPR,
   marcaDoPRFinal,
+  marcaDoPRRodada,
   reabrirTicket,
   retomarFalhasDeInfraestrutura,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
@@ -28,12 +32,17 @@ import {
 } from "../../apoio-testes/repositorio_de_teste.ts";
 import {
   agente,
+  agenteMudo,
   agora,
   aprovarRodada,
   atual,
+  comoAgente,
+  despacharComAgente,
+  despacho,
   despachoComEsperaCurta as deps,
   encerrar,
   execucoesDe,
+  MENSAGEM_PR,
   pi,
   revisaoIntegral,
   revisaoIntegralComFitnessQuebrada,
@@ -44,7 +53,7 @@ import {
 import { base, type Cenario, ciclo, criarCenario, demanda, git } from "../apoio.ts";
 import type { PRFalso } from "../../apoio-testes/falsos/hospedagem_falsa.ts";
 import { ghFalso } from "../falsos.ts";
-import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { cicloDeVidaDeTeste, modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { buscarProjeto, gravarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 const gh = ghFalso(base);
@@ -56,6 +65,26 @@ const pontaDe = (c: Cenario, id: string) => demanda(c, id).demanda.branch;
 const mergesNaBase = (c: Cenario) =>
   git(c.bare, "log", "--first-parent", "--merges", "--format=%H", "main").split("\n").filter(Boolean);
 const mergesPedidos = () => gh.chamadas().filter((x) => x.args.slice(0, 2).join(" ") === "pr merge").length;
+
+function abrirPRDaRodada(c: Cenario, id: string, extra: Partial<Omit<PRFalso, "id">>): void {
+  gh.abrirPr({
+    head: rodadaDe(c, id, 1)?.branch ?? "",
+    base: pontaDe(c, id),
+    titulo: "velho",
+    corpo: marcaDoPRRodada(id, atual(c, id, "encerrar_rodada").ticket_id),
+    estado: "aberto",
+    ...extra,
+  });
+}
+
+const encerrarPropondoResposta = (c: Cenario, id: string, saidaDoModelo: () => string) =>
+  despacharComAgente(c, despacho(), () => {
+    comoAgente(c, id, atual(c, id, "encerrar_rodada").ticket_id, [
+      ["mensagem_pr", MENSAGEM_PR],
+      ["aula_codigo", { resumo: "aula" }],
+    ]);
+    pi.roteirizar([{ chamadaUnica: { saida: saidaDoModelo() } }]);
+  });
 
 /** Demanda em `encerramento` pelo percurso real: rodada 1 integrada e revisão integral aprovada pelo agente. */
 async function demandaEmEncerramento(c: Cenario): Promise<string> {
@@ -266,6 +295,237 @@ test("CA-SDLC-15: revisão integral aprovada encerra com o merge humano; conflit
   assert.ok(existsSync(caminhoDaWorktreeRodada(falho.raiz, falho.projeto, { demanda_id: idFalho, rodada_id: 1 })));
   assert.notEqual(git(falho.repo, "branch", "--list", pontaDe(falho, idFalho)), "");
 });
+
+test("I-441 CA-1, CA-2, CA-3: PR final com review thread aberta volta a revisar_demanda; sem thread vai ao merge humano", async (t) => {
+  const comThread = criarCenario(t);
+  const idComThread = await demandaEmEncerramento(comThread);
+  const pedidos = mergesPedidos();
+  abrirPRFinal(comThread, idComThread, {
+    comentarios: [{ autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 }],
+  });
+  await ciclo(comThread, deps());
+  const devolvida = demanda(comThread, idComThread);
+  assert.equal(devolvida.demanda.estado, "revisar_demanda");
+  assert.equal(ultimo(comThread, idComThread, "encerrar_demanda")?.estado, "cancelado");
+  const revisao = ultimo(comThread, idComThread, "revisar_demanda");
+  assert.equal(revisao?.estado, "aberto");
+  assert.match(
+    revisao.descricao ?? "",
+    /^Comentários abertos no PR .*\/pull\/\d+:\n\n- ana em src\/app\.py:12 \(.+#discussion_r1\)\n {2}> troque isto$/,
+  );
+  assert.deepEqual(
+    devolvida.problemas.map((p) => [p.origem, p.passo, p.ticket_id]),
+    [["fabriquinha", "check_final", revisao.ticket_id]],
+  );
+  assert.equal(devolvida.encerramento?.aguardando_merge_humano, undefined);
+  assert.equal(mergesPedidos(), pedidos);
+
+  const limpo = criarCenario(t);
+  const idLimpo = await demandaEmEncerramento(limpo);
+  abrirPRFinal(limpo, idLimpo, { comentarios: [] });
+  await ciclo(limpo, deps());
+  await ciclo(limpo, deps());
+  assert.equal(demanda(limpo, idLimpo).encerramento?.aguardando_merge_humano, true);
+  assert.deepEqual(demanda(limpo, idLimpo).problemas, []);
+});
+
+test("I-442 CA-1, CA-2, CA-3, CA-5: a thread tratada pela revisão ganha proposta e só com o aval é postada, resolvida e vai ao merge humano", async (t) => {
+  const c = criarCenario(t);
+  const id = await demandaEmEncerramento(c);
+  const pr = abrirPRFinal(c, id, {
+    comentarios: [
+      { autor: "ana", texto: "troque isto", arquivo: "feature.txt", linha: 1 },
+      { autor: "bia", texto: "renomeie", arquivo: "src/app.py", linha: 12 },
+    ],
+  });
+  const threads = () => gh.prs()[pr - 1]?.comentarios?.map(({ resposta, status }) => ({ resposta, status }));
+  const gravados = () => lerComentariosDoPR(c.banco, id, pr);
+  await ciclo(c, deps());
+  await revisaoIntegral(c, id, { motivo: "corrigir o que ana apontou" });
+  pi.roteirizar([{ agente }]);
+  await ciclo(c, deps());
+  await revisar(c, id, { resultado: "aprovado" }, 2);
+  await encerrar(c, id, 2);
+  await aprovarRodada(c, id, 2);
+  await revisaoIntegral(c, id, "aprovada");
+
+  const commitDaCorrecao = modulosDoCicloDeTeste(c.banco).repositorio.commitsDaDemanda(id).at(-1)?.sha.slice(0, 7);
+  pi.roteirizar([
+    { chamadaUnica: { saida: `CORRIGIDO ${String(commitDaCorrecao)}\nexplicação` } },
+    { chamadaUnica: { saida: "NAO_CORRIGIDO\nexplicação" } },
+  ]);
+  await ciclo(c, deps());
+  await ciclo(c, deps());
+  const [corrigida, justificada] = gravados();
+  assert.match(corrigida?.resposta ?? "", /^Corrigido no commit [0-9a-f]{7}\. explicação$/);
+  assert.deepEqual(
+    gravados().map((g) => [g.estado, g.desfecho]),
+    [
+      ["proposta", "corrigido"],
+      ["proposta", "nao_corrigido"],
+    ],
+  );
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, undefined);
+  assert.deepEqual(threads(), [
+    { resposta: undefined, status: undefined },
+    { resposta: undefined, status: undefined },
+  ]);
+
+  concordarComAResposta(c.banco, id, pr, "T1", String(corrigida?.resposta));
+  concordarComAResposta(c.banco, id, pr, "T2", String(justificada?.resposta));
+  await ciclo(c, deps());
+  assert.deepEqual(threads(), [
+    { resposta: corrigida?.resposta, status: "resolvida" },
+    { resposta: "explicação", status: "resolvida" },
+  ]);
+  assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+  assert.equal(demanda(c, id).problemas.length, 1);
+
+  await integrarComoHumano(c, pr);
+  await ciclo(c, deps());
+  assert.equal(demanda(c, id).demanda.estado, "concluida");
+});
+
+test("I-443 CA-1, CA-4, CA-5: o comentário no PR da rodada vira correção, a resposta reprovada volta a implementar e a aceita leva ao gate", async (t) => {
+  const c = criarCenario(t);
+  gh.zerar();
+  const id = await rodadaEmEncerramento(c);
+  abrirPRDaRodada(c, id, { comentarios: [{ autor: "ana", texto: "troque isto", arquivo: "src/app.py", linha: 12 }] });
+  const thread = () => gh.prs()[0]?.comentarios?.[0];
+  const gravado = () => lerComentariosDoPR(c.banco, id, 1)[0];
+  const corrigirERevisar = async () => {
+    pi.roteirizar([{ agente }]);
+    await ciclo(c, deps());
+    await revisar(c, id, { resultado: "aprovado" });
+  };
+  const corrigido = () => {
+    const correcao = modulosDoCicloDeTeste(c.banco).repositorio.commitsDaDemanda(id).at(-1)?.sha.slice(0, 7);
+    return `CORRIGIDO ${String(correcao)}\nexplicação`;
+  };
+
+  await encerrar(c, id);
+  assert.equal(rodadaDe(c, id, 1)?.estado, "implementar");
+  const primeiraCorrecao = ultimo(c, id, "implementar")?.descricao ?? "";
+  for (const trecho of ["ana", "troque isto", "src/app.py:12", "/pull/1#discussion_r1"]) {
+    assert.ok(primeiraCorrecao.includes(trecho), trecho);
+  }
+
+  await corrigirERevisar();
+  await encerrarPropondoResposta(c, id, corrigido);
+  assert.equal(gravado()?.estado, "proposta");
+  assert.equal(rodadaDe(c, id, 1)?.estado, "encerrar_rodada");
+
+  const reprovado = gravado();
+  assert.ok(reprovado);
+  devolverRodadaPelaRespostaReprovada(c.banco, reprovado, "falta o teste do caso vazio");
+  assert.equal(rodadaDe(c, id, 1)?.estado, "implementar");
+  assert.equal(demanda(c, id).demanda.estado, "em_execucao");
+  assert.match(ultimo(c, id, "implementar")?.descricao ?? "", /^falta o teste do caso vazio\n/);
+
+  await corrigirERevisar();
+  await encerrarPropondoResposta(c, id, corrigido);
+  assert.deepEqual([thread()?.resposta, thread()?.status], [undefined, undefined]);
+  concordarComAResposta(c.banco, id, 1, "T1", String(gravado()?.resposta));
+  await ciclo(c, deps());
+  assert.deepEqual([thread()?.resposta, thread()?.status], [gravado()?.resposta, "resolvida"]);
+  assert.equal(rodadaDe(c, id, 1)?.estado, "gate_pr");
+});
+
+test("I-443 D-1: o comentário que não pede mudança conclui o implementar sem código, também depois de o Auditor reprovar a resposta", async (t) => {
+  const c = criarCenario(t);
+  gh.zerar();
+  const id = await rodadaEmEncerramento(c);
+  abrirPRDaRodada(c, id, { comentarios: [{ autor: "ana", texto: "por que assim?", arquivo: "src/app.py" }] });
+  const gravado = () => lerComentariosDoPR(c.banco, id, 1)[0];
+  const responderSemMudarCodigo = async () => {
+    assert.match(ultimo(c, id, "implementar")?.descricao ?? "", /não pede mudança.*não altere arquivo/s);
+    pi.roteirizar([{ agente: agenteMudo }]);
+    await ciclo(c, deps());
+    assert.equal(ultimo(c, id, "implementar")?.estado, "concluido");
+    await revisar(c, id, { resultado: "aprovado" });
+    await encerrarPropondoResposta(c, id, () => "NAO_CORRIGIDO\njá é o esperado");
+    assert.deepEqual([gravado()?.desfecho, gravado()?.estado], ["nao_corrigido", "proposta"]);
+  };
+
+  await encerrar(c, id);
+  await responderSemMudarCodigo();
+  const reprovado = gravado();
+  assert.ok(reprovado);
+  devolverRodadaPelaRespostaReprovada(c.banco, reprovado, "explique melhor");
+  await responderSemMudarCodigo();
+  concordarComAResposta(c.banco, id, 1, "T1", "já é o esperado");
+  await ciclo(c, deps());
+  const thread = gh.prs()[0]?.comentarios?.[0];
+  assert.deepEqual([thread?.resposta, thread?.status], ["já é o esperado", "resolvida"]);
+  assert.equal(rodadaDe(c, id, 1)?.estado, "gate_pr");
+});
+
+test("I-443 D-1: o implementar do check falho sem alteração continua recusado, mesmo com comentário no mesmo PR", async (t) => {
+  const c = criarCenario(t);
+  gh.zerar();
+  const id = await rodadaEmEncerramento(c);
+  abrirPRDaRodada(c, id, {
+    checks: [{ nome: "ci", estado: "falho" }],
+    comentarios: [{ autor: "ana", texto: "por que assim?" }],
+  });
+  await encerrar(c, id);
+  const doCheck = () => tickets(c, id, "implementar").find((x) => x.titulo?.startsWith("Corrigir o check ci"));
+
+  pi.roteirizar([{ agente: agenteMudo }]);
+  await ciclo(c, deps());
+  assert.notEqual(doCheck()?.estado, "concluido");
+  assert.match(doCheck()?.instrucao ?? "", /sem alteração na worktree/);
+});
+
+for (const { hospedagem, resolucaoRecusada, respostaNaThread, status } of [
+  {
+    hospedagem: "github",
+    resolucaoRecusada: "api graphql resolveReviewThread",
+    respostaNaThread: "addPullRequestReviewThreadReply",
+    status: "resolvida",
+  },
+  {
+    hospedagem: "azure-devops",
+    resolucaoRecusada: "devops invoke pullRequestThreads PATCH",
+    respostaNaThread: "pullRequestThreadComments",
+    status: "wontFix",
+  },
+] as const) {
+  test(`I-442 D-2: no ${hospedagem}, com a resolução recusada, o ticket reaberto só resolve e a thread fica com uma única resposta`, async (t) => {
+    const c = criarCenario(t);
+    const id = await demandaEmEncerramento(c);
+    const projeto = buscarProjeto(c.banco, c.projeto);
+    assert.ok(projeto);
+    gravarProjeto(c.banco, { ...projeto, hospedagem });
+    const pr = abrirPRFinal(c, id, { comentarios: [{ autor: "ana", texto: "renomeie" }] });
+    const thread = () => gh.prs()[pr - 1]?.comentarios?.[0];
+    const gravado = () => lerComentariosDoPR(c.banco, id, pr)[0];
+    const respostasPostadas = () =>
+      gh.chamadas().filter((x) => x.args.some((a) => a.includes(respostaNaThread))).length;
+    await ciclo(c, deps());
+    await revisaoIntegral(c, id, "aprovada");
+    pi.roteirizar([{ chamadaUnica: { saida: "NAO_CORRIGIDO\nfica como está" } }]);
+    await ciclo(c, deps());
+    concordarComAResposta(c.banco, id, pr, gravado()?.thread ?? "", "fica como está");
+
+    gh.falhar(resolucaoRecusada, "HTTP 500");
+    await ciclo(c, deps());
+    assert.equal(ultimo(c, id, "encerrar_demanda")?.estado, "falhou");
+    assert.equal(gravado()?.estado, "respondida");
+
+    gh.voltarAAceitarTudo();
+    const ticket_id = ultimo(c, id, "encerrar_demanda")?.ticket_id;
+    comDemanda(c.banco, id, (ag) =>
+      reabrirTicket(ag, { ticket_id, instrucao: "a plataforma voltou" }, AUDITOR, { agora: agora() }),
+    );
+    await ciclo(c, deps());
+
+    assert.equal(respostasPostadas(), 1);
+    assert.deepEqual([thread()?.resposta, thread()?.status], ["fica como está", status]);
+    assert.equal(gravado()?.estado, "postada");
+    assert.equal(demanda(c, id).encerramento?.aguardando_merge_humano, true);
+  });
+}
 
 test("CA-SDLC-16: queda depois do merge e antes da gravação não duplica PR, integração nem decisão", async (t) => {
   const c = criarCenario(t);

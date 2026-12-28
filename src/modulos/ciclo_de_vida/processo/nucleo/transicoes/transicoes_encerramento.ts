@@ -481,6 +481,25 @@ export function solicitarIntegracao(
 }
 
 /**
+ * Resposta proposta a um comentário do PR final sem o aval do Auditor: devolve `encerrar_demanda` a `aberto`, para o
+ * `check_final` conferir de novo no próximo ciclo, sem registrar problema nem contar reabertura.
+ */
+export function aguardarAvalDoAuditor(
+  ag: AgregadoDemanda,
+  entrada: unknown,
+  ator: Ator,
+  ctx: ContextoDemanda,
+): AgregadoDemanda {
+  exigirAtor(ator, "aguardar o aval do Auditor", "fabriquinha");
+  exigirDemandaDaEntrada(ag, EntradaSolicitacao.parse(entrada).demanda_id);
+  const { atual, enc } = exigirTentativaAtiva(ag, "aguardar o aval do Auditor");
+  if (enc.integracao !== undefined) {
+    throw new ErroDeRegra(`a demanda ${ag.demanda.id} já integrou na base`, "não há aval a esperar");
+  }
+  return AgregadoDemanda.parse(mudarTicket(ag, atual, "aberto", ctx.agora));
+}
+
+/**
  * CA-7, CA-8 e CA-13: só a confirmação externa com o SHA marca a integração como feita; grava as pendências de limpeza e
  * limpa a falha de integração. Repetir a mesma confirmação devolve igual; outro SHA recusa.
  */

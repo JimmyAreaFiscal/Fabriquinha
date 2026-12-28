@@ -4,7 +4,7 @@ import { anotar } from "../../../../../shared/infra/registro.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 import { linhasDeFalha } from "../../nucleo/verificacoes/linhas_de_falha.ts";
 
-export type CheckFalho = ProblemasDoPR["checksFalhos"][number];
+type CheckFalho = ProblemasDoPR["checksFalhos"][number];
 
 /** O mesmo teto de palavras do `Markdown` da descrição do ticket. @testes limite que os testes conferem */
 export const LIMITE_DE_PALAVRAS_DA_DESCRICAO = 1000;
@@ -83,12 +83,14 @@ function trechoDasFalhasDoCheck(check: CheckFalho, linhasDasFalhas: string[], pa
 /**
  * A descrição única do ticket de revisão com todos os checks falhos do PR: o nome e o link de cada um sempre entram;
  * o espaço que sobra do limite de palavras da descrição inteira vai, em ordem e dividido entre os checks que ainda
- * esperam, para as linhas de falha dos logs. Os logs completos seguem nos arquivos da devolução.
+ * esperam, para as linhas de falha dos logs. Os logs completos seguem nos arquivos da devolução. As `palavrasJaOcupadas` por
+ * outra seção da mesma descrição saem do limite.
  */
 export function descricaoDosChecksFalhos(
   urlDoPR: string,
   checks: readonly CheckFalho[],
   logsDosChecks: readonly (string | undefined)[],
+  palavrasJaOcupadas = 0,
 ): string {
   const listaDosChecks = checks.map((check) => `- ${check.nome}${linkDoCheck(check)}`).join("\n");
   const avisoDosArquivos = logsDosChecks.some((log) => log !== undefined)
@@ -100,7 +102,7 @@ export function descricaoDosChecksFalhos(
     const linhasDasFalhas = log === undefined ? [] : linhasDeFalha(log).flatMap((falha) => falha.split("\n"));
     return linhasDasFalhas.length === 0 ? [] : [{ check, linhasDasFalhas }];
   });
-  let palavrasDisponiveis = LIMITE_DE_PALAVRAS_DA_DESCRICAO - palavras(semTrechos);
+  let palavrasDisponiveis = LIMITE_DE_PALAVRAS_DA_DESCRICAO - palavrasJaOcupadas - palavras(semTrechos);
   const trechos: string[] = [];
   for (const [i, { check, linhasDasFalhas }] of checksComFalhas.entries()) {
     const parteDoCheck = Math.max(

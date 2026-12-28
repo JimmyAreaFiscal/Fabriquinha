@@ -9,7 +9,11 @@ import { test } from "node:test";
 import { cadastrarProjetoLoja } from "../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
 import { EstadoDemanda } from "../../../modulos/ciclo_de_vida/publico.ts";
-import { MIGRACOES_DO_CICLO_DE_VIDA } from "./migracoes_do_ciclo_de_vida.ts";
+import {
+  MIGRACOES_DO_CICLO_DE_VIDA,
+  VERSAO_DOS_COMENTARIOS_DA_RODADA,
+  VERSAO_DOS_COMENTARIOS_DO_PR,
+} from "./migracoes_do_ciclo_de_vida.ts";
 
 const linhas = (banco: DatabaseSync, tabela: string): unknown[] =>
   banco
@@ -43,8 +47,75 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94],
+    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94, 95, 96],
   );
+  banco.close();
+});
+
+test("a 96 preserva os comentários gravados e passa a exigir ou o problema, ou a rodada e o ticket", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DA_RODADA - 1);
+  cadastrarProjetoLoja(banco);
+  banco.exec(`
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch, situacao)
+      VALUES ('I-1', 'loja', 't', 'problema', 'd', 'planejar', '2026-01-01T00:00:00.000Z', 'f', 's', 1, 'b', 'enviado');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 4, 'revisar_demanda', 'aberto', '2026-01-01T00:00:00.000Z');
+    INSERT INTO problema_demanda (demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id)
+      VALUES ('I-1', 1, 'fabriquinha', 'check_final', 'd', '2026-01-01T00:00:00.000Z', 4);
+  `);
+  const inserirDoPRFinal = banco.prepare(
+    `INSERT INTO comentario_do_pr (demanda_id, pr, thread, autor, texto, arquivo, linha, url, problema, resposta,
+       desfecho, indicacao, estado) VALUES ('I-1', 7, ?, 'rev', 'texto', 'a.py', 3, 'u', 1, 'r', 'corrigido', 'i', 'aceita')`,
+  );
+  inserirDoPRFinal.run("t2");
+  inserirDoPRFinal.run("t1");
+  const antes = linhas(banco, "comentario_do_pr") as object[];
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DA_RODADA);
+
+  assert.deepEqual(
+    linhas(banco, "comentario_do_pr"),
+    antes.map((linha) => ({ ...linha, rodada_id: null, ticket_id: null, ticket_da_reprovacao_id: null })),
+  );
+  const inserir = (problema: number | null, rodada_id: number | null, ticket_id: number | null) =>
+    banco
+      .prepare(
+        `INSERT INTO comentario_do_pr (demanda_id, pr, thread, autor, texto, url, problema, rodada_id, ticket_id, estado)
+         VALUES ('I-1', 8, ?, 'rev', 'texto', 'u', ?, ?, ?, 'aberto')`,
+      )
+      .run(JSON.stringify([problema, rodada_id, ticket_id]), problema, rodada_id, ticket_id);
+  inserir(null, 2, 9);
+  for (const [problema, rodada_id, ticket_id] of [
+    [null, null, null],
+    [null, 2, null],
+    [null, null, 9],
+    [1, 2, 9],
+    [1, 2, null],
+    [1, null, 9],
+  ] as const) {
+    assert.throws(() => inserir(problema, rodada_id, ticket_id), /CHECK/);
+  }
+  banco.close();
+});
+
+test("a 95 cria comentario_do_pr num banco com demandas, sem mudá-las", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DO_PR - 1);
+  cadastrarProjetoLoja(banco);
+  banco.exec(
+    `INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+       criada_por_sessao, enviada, branch, situacao)
+       VALUES ('I-1', 'loja', 't', 'problema', 'd', 'planejar', '2026-01-01T00:00:00.000Z', 'f', 's', 1, 'b', 'enviado')`,
+  );
+  const demandasAntes = linhas(banco, "demanda");
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_COMENTARIOS_DO_PR);
+
+  assert.deepEqual(linhas(banco, "comentario_do_pr"), []);
+  assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   banco.close();
 });
 

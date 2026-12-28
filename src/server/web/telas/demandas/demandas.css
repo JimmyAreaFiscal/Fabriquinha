@@ -390,7 +390,11 @@
   flex: 1;
 }
 
+.dm-comentarios-do-pr {
+  overflow-wrap: anywhere;
+}
 .dm-andamento,
+.dm-comentarios-do-pr,
 .dm-encerramento {
   display: flex;
   flex-direction: column;

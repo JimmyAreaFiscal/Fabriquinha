@@ -130,11 +130,27 @@ async function cenario() {
     },
     verificacao: { intervaloMs: 1, carenciaMs: 0 },
   });
-  const config = configuracao(banco);
   return {
     banco,
     /** Um ciclo do agendador, esperado até o fim das etapas que ele despachou. */
-    ciclo: () => Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco))),
+    ciclo: () =>
+      Promise.all(
+        cicloDoDespacho(modulosDoCicloDeTeste(banco), configuracao(banco), deps, liberacaoDasDemandas(banco)),
+      ),
+    /** Deixa o limite de paralelismo todo tomado pelo agente de outra demanda. */
+    ocuparOLimite: () => {
+      banco.prepare("UPDATE configuracao SET limite_paralelismo = 1").run();
+      const atual = carregarDemanda(banco, D);
+      const outra = "I-207";
+      gravarAgregadoPronto(banco, {
+        ...atual,
+        demanda: { ...atual.demanda, id: outra, branch: `fabriquinha/${outra}`, estado: "em_execucao" },
+        rodadas: [{ ...atual.rodadas[0], demanda_id: outra, estado: "implementar", branch: `fabriquinha/${outra}-1` }],
+        tickets: [{ ...ticket(1, "implementar", "em_execucao", { rodada_id: 1 }), demanda_id: outra }],
+        tentativas: [],
+        encerramento: undefined,
+      } as unknown as AgregadoDemanda);
+    },
     ag: () => carregarDemanda(banco, D),
     /** O humano aprova e integra o PR final na plataforma. */
     integrarComoHumano: () =>
@@ -157,6 +173,16 @@ test("CA-15: a revisão integral aceita vai a concluida pelo ciclo depois do mer
   assert.equal(ag.tickets.find((t) => t.etapa === "encerrar_demanda")?.estado, "concluido");
   assert.deepEqual(ag.decisoes, []);
   assert.equal(hospedagem.prs().length, 1);
+});
+
+test("CA-3: com o limite todo ocupado por agentes, o ciclo detecta o merge humano e conclui a demanda", async () => {
+  const c = await cenario();
+  await c.ciclo();
+  assert.equal(c.ag().encerramento?.aguardando_merge_humano, true);
+  c.ocuparOLimite();
+  c.integrarComoHumano();
+  await c.ciclo();
+  assert.equal(c.ag().demanda.estado, "concluida");
 });
 
 test("CA-16: conflito com a base cria o resolver_conflito; concluído, o ciclo tenta o encerramento de novo e conclui", async () => {

@@ -259,6 +259,21 @@ test("a subida converte em segundo plano os anexos de texto crus e registra no l
   assert.ok(existsSync(caminhoArquivoComprimido(servico.banco, sha256)));
 });
 
+test("a subida calcula em segundo plano os vetores que faltam; sem o modelo e sem poder baixar, registra no log", async (t) => {
+  const erros = t.mock.method(console, "error", () => undefined);
+  const { raiz, banco } = abrirBancoTemporario();
+  banco.exec(`INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+    VALUES (1, 'f', 'r', 'c', 'j', 'I-1', '${AGORA}')`);
+  banco.close();
+  const servico = await subirComParadaNoFimDoTeste(t, raiz);
+  await ate(() =>
+    erros.mock.calls.some((chamada) =>
+      String(chamada.arguments[1]).includes("os vetores dos fatos da memória não foram calculados"),
+    ),
+  );
+  assert.equal(servico.banco.prepare("SELECT count(*) AS n FROM vetor_memoria_persona").get()?.n, 0);
+});
+
 test("reinício: a Avaliação e a Simulação saíram (ticket 02); as linhas históricas delas ficam como estão e nenhum grupo delas é sinalizado", async (t) => {
   const { raiz, banco } = abrirBancoTemporario();
   const pi = spawn("sleep", ["300"], { detached: true, stdio: "ignore" });

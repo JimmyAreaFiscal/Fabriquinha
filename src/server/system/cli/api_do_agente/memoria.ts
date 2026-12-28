@@ -1,5 +1,5 @@
 /**
- * `memoria lembrar`, `refletir` e `aprender` do agente: a persona da execução lembra os fatos parecidos com a situação,
+ * `memoria lembrar`, `refletir` e `aprender` do agente: a persona da execução lembra os fatos semelhantes à situação,
  * grava um fato e publica o `memoria.md` novo. A regra, inclusive a de que `refletir` e `aprender` só valem na reflexão,
  * é do Ciclo de Vida do agente; a rota só lê o corpo.
  */
@@ -19,15 +19,17 @@ export function rotasDeMemoria(): RotaDoAgente[] {
       metodo: "POST",
       caminho: `${PREFIXO_DA_API_DO_AGENTE}memoria/lembrar`,
       resposta: RespostaMemoriaLembrar,
-      tratar: ({ agente, corpo }) => ({
-        fatos: agente.lembrarFatos(PedidoMemoriaLembrar.parse(corpo).situacao ?? ""),
+      tratar: async ({ agente, corpo }) => ({
+        fatos: await agente.lembrarFatos(PedidoMemoriaLembrar.parse(corpo).situacao ?? ""),
       }),
     },
     {
       metodo: "POST",
       caminho: `${PREFIXO_DA_API_DO_AGENTE}memoria/refletir`,
       resposta: RespostaMemoriaRefletir,
-      tratar: ({ agente, corpo }) => ({ fato_id: agente.refletirFato(PedidoMemoriaRefletir.parse(corpo)) }),
+      tratar: async ({ agente, corpo }) => ({
+        fato_id: await agente.refletirFato(PedidoMemoriaRefletir.parse(corpo)),
+      }),
     },
     {
       metodo: "POST",

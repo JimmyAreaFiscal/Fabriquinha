@@ -81,7 +81,7 @@ CREATE TABLE vez_do_e2e (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DOS_DESTINOS_DE_REDE = 95;
+export const VERSAO_DOS_DESTINOS_DE_REDE = 99;
 
 /**
  * A migração dos destinos de rede: a Configuração do Ambiente ganha a lista `host:porta`, e as CPUs decimais gravadas no
@@ -93,7 +93,7 @@ UPDATE configuracao_ambiente SET cpus = CAST(cpus AS INTEGER) + (cpus > CAST(cpu
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DO_NOME_DE_VAGA_REPETIDO = 96;
+export const VERSAO_DO_NOME_DE_VAGA_REPETIDO = 100;
 
 /**
  * A migração do nome de vaga repetido: `container_id` passou a guardar o nome do sandbox (`<instância>-slot-<n>`), que

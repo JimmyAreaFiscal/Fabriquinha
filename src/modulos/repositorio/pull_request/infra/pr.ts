@@ -25,6 +25,17 @@ interface PRNaPlataforma {
 export interface ProblemasDoPR {
   conflito: boolean;
   checksFalhos: ChecksFalhos;
+  comentariosAbertos: readonly ComentarioAberto[];
+}
+
+/** Um comentário que o revisor deixou aberto no PR, com o arquivo e a linha quando é de uma linha do código. */
+interface ComentarioAberto {
+  id: string;
+  autor: string;
+  texto: string;
+  arquivo?: string;
+  linha?: number;
+  url: string;
 }
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
@@ -61,6 +72,7 @@ interface PlataformaDoPR {
   ler(repo: string, id: string): Promise<Omit<LeituraDoPR, "lidoEm">>;
   integrar(repo: string, id: string): Promise<void>;
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
+  comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
 }
 
@@ -149,26 +161,38 @@ export async function lerPR(
   return { ...leitura, lidoEm: relogio.agora() };
 }
 
+const PADROES_DA_CONFIRMACAO_DO_MERGE = { limiteMs: 60_000, intervaloMs: 2_000 };
+
 /**
- * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura.
- * PR já mergeado não é integrado de novo: devolve o SHA dele. Falha da plataforma, ou merge que a releitura não
- * confirma, lança ErroExterno.
+ * Integra o PR `id` na base com merge commit pela plataforma e devolve o SHA do merge, confirmado pela releitura: a
+ * plataforma pode demorar a mostrar o merge ou o SHA, então relê a cada `intervaloMs` até `limiteMs`. O pedido de
+ * merge é um só, e o PR já mergeado não é integrado de novo. Falha da plataforma, ou merge não confirmado no limite,
+ * lança ErroExterno.
  */
 export async function integrarPR(
   plataforma: PlataformaDoPR,
   projeto: Pick<ProjetoDoRepositorio, "raiz_git">,
   id: string,
+  {
+    limiteMs = PADROES_DA_CONFIRMACAO_DO_MERGE.limiteMs,
+    intervaloMs = PADROES_DA_CONFIRMACAO_DO_MERGE.intervaloMs,
+  }: Pick<OpcoesVerificacao, "limiteMs" | "intervaloMs"> = {},
 ): Promise<string> {
   let leitura = await plataforma.ler(projeto.raiz_git, id);
   if (leitura.estado !== "mergeado") {
     await plataforma.integrar(projeto.raiz_git, id);
     leitura = await plataforma.ler(projeto.raiz_git, id);
   }
-  if (leitura.estado !== "mergeado" || !leitura.mergeSha) {
-    throw new ErroExterno(
-      `a hospedagem não confirmou o merge do PR ${id}`,
-      "confira o PR na plataforma e tente de novo",
-    );
+  const inicio = Date.now();
+  while (leitura.estado !== "mergeado" || !leitura.mergeSha) {
+    if (Date.now() - inicio >= limiteMs) {
+      throw new ErroExterno(
+        `a hospedagem não confirmou o merge do PR ${id}`,
+        "confira o PR na plataforma e tente de novo",
+      );
+    }
+    await esperar(intervaloMs);
+    leitura = await plataforma.ler(projeto.raiz_git, id);
   }
   return leitura.mergeSha;
 }
@@ -208,6 +232,8 @@ export interface OpcoesVerificacao {
   intervaloMs?: number;
   /** Quanto esperar um primeiro check antes de aceitar que o PR não tem CI. */
   carenciaMs?: number;
+  /** Só o PR final lê os comentários abertos; sem isto a lista volta vazia. */
+  lerComentariosAbertos?: boolean;
 }
 
 /**
@@ -225,12 +251,13 @@ export async function verificarPR(
     limiteMs = PADROES_DA_ESPERA_DO_PR.limiteMs,
     intervaloMs = PADROES_DA_ESPERA_DO_PR.intervaloMs,
     carenciaMs = PADROES_DA_ESPERA_DO_PR.carenciaMs,
+    lerComentariosAbertos = false,
   }: OpcoesVerificacao = {},
 ): Promise<ProblemasDoPR> {
   const inicio = Date.now();
   for (;;) {
     const { conflito, checks } = await plataforma.situacao(projeto.raiz_git, id);
-    if (conflito === "sim") return { conflito: true, checksFalhos: [] };
+    if (conflito === "sim") return { conflito: true, checksFalhos: [], comentariosAbertos: [] };
     const andamento = checks.filter((c) => c.estado === "andamento").map((c) => c.nome);
     const decidido =
       conflito === "nao" && andamento.length === 0 && (checks.length > 0 || Date.now() - inicio >= carenciaMs);
@@ -238,7 +265,8 @@ export async function verificarPR(
       const checksFalhos = checks
         .filter((c) => c.estado === "falho")
         .map(({ nome, url }) => ({ nome, ...comUrl(url) }));
-      return { conflito: false, checksFalhos };
+      const comentariosAbertos = lerComentariosAbertos ? await plataforma.comentariosAbertos(projeto.raiz_git, id) : [];
+      return { conflito: false, checksFalhos, comentariosAbertos };
     }
     const espera =
       andamento.length > 0 && conflito === "nao"

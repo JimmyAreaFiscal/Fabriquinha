@@ -36,6 +36,7 @@ import { type Ambiente, comAVezDoE2E, VezDoE2E } from "../../../../ambiente/publ
 import { secaoDoPromptDoImplementar } from "./secao_do_prompt.ts";
 import { buscarPersona } from "../../../../sessoes/publico.ts";
 import { type AutoriaDoCommit, commitarTicketDemanda, marcaDoTicket } from "./commit_do_ticket.ts";
+import { corrigeComentarioDaRodada } from "../encerrar_rodada/comentarios_da_rodada.ts";
 import { gravarLogsDaDevolucao, removerLogsDaDevolucao } from "./logs_da_devolucao.ts";
 import {
   ConducaoAgentica,
@@ -276,6 +277,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
               titulo: ticket.titulo ?? ag.demanda.titulo,
               etapa: ticket.etapa,
               autoria,
+              corrigeComentarioDoPR: corrigeComentarioDaRodada(this.deps.banco, ag, ticket),
             },
             limiteMs,
           );

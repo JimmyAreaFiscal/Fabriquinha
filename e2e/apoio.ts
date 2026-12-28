@@ -98,6 +98,7 @@ export const test = base.extend<{
             FABRIQUINHA_ROOT: raiz,
             FABRIQUINHA_PORTA: "0",
             FABRIQUINHA_PI: pi,
+            FABRIQUINHA_SEM_DOWNLOAD_DO_MODELO: "1",
             FALSO_PI_ROTEIRO: roteiroDoPi ? JSON.stringify(roteiroDoPi) : "",
             PI_CODING_AGENT_DIR: join(raiz, "pi-agent"),
             HOME: raiz,

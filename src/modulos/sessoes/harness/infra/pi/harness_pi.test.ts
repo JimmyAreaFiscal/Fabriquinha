@@ -89,6 +89,10 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       join(PACOTE, "extensions", "pergunta.ts"),
       "-e",
       join(PACOTE, "extensions", "tempo_limite.ts"),
+      "-e",
+      join(PACOTE, "extensions", "protecoes_dos_subagentes.ts"),
+      "-e",
+      join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
       "--approve",
       "--exclude-tools",
       "ask_user_question",
@@ -112,6 +116,10 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     join(PACOTE, "extensions", "pergunta.ts"),
     "-e",
     join(PACOTE, "extensions", "tempo_limite.ts"),
+    "-e",
+    join(PACOTE, "extensions", "protecoes_dos_subagentes.ts"),
+    "-e",
+    join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
     "--no-approve",
     "--exclude-tools",
     "ask_user_question",
@@ -131,7 +139,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   ]);
   assert.ok(!comEffort.includes("--append-system-prompt"));
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: undefined }).slice(-3), [
-    join(PACOTE, "extensions", "tempo_limite.ts"),
+    join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
     "--exclude-tools",
     "ask_user_question",
   ]);
@@ -143,7 +151,7 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     modo: "consulta" as const,
   };
   assert.deepEqual(harness.argumentos(consulta).slice(-3), [
-    join(PACOTE, "extensions", "tempo_limite.ts"),
+    join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
     "--exclude-tools",
     "ask_user_question,edit,write,bash,powershell",
   ]);

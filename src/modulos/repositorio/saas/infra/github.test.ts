@@ -269,6 +269,141 @@ test("situacao: CheckRun, StatusContext, URLs e todos os estados de conflito", a
   );
 });
 
+function threadDoGithub(alteracoes: object = {}, comentario: object = {}) {
+  return {
+    id: "T1",
+    isResolved: false,
+    path: "src/app.py",
+    line: 12,
+    comments: {
+      nodes: [
+        { author: { login: "ana" }, body: "troque isto", url: "https://github.com/org/loja/pull/1#r1", ...comentario },
+      ],
+    },
+    ...alteracoes,
+  };
+}
+
+function respostaDasThreads(...nodes: object[]) {
+  const pageInfo = { hasNextPage: false, endCursor: null };
+  return JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo, nodes } } } } });
+}
+
+function abrirPrComThreadAbertaNaSegundaPagina() {
+  const resolvido = { autor: "bia", texto: "feito", arquivo: "src/a.ts", linha: 1, resolvido: true };
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [
+      ...Array.from({ length: 100 }, () => resolvido),
+      { autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 },
+    ],
+  });
+}
+
+test("comentariosAbertos: percorre todas as páginas de review threads", async () => {
+  abrirPrComThreadAbertaNaSegundaPagina();
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
+    {
+      id: "T101",
+      autor: "ana",
+      texto: "revise",
+      arquivo: "src/a.ts",
+      linha: 4,
+      url: "https://github.com/org/loja/pull/1#discussion_r101",
+    },
+  ]);
+  assert.deepEqual(
+    hospedagem.chamadas().map(({ args }) => args.filter((arg) => arg.startsWith("cursor="))),
+    [[], ["cursor=100"]],
+  );
+});
+
+test("comentariosAbertos: uma página recusada falha a leitura inteira", async () => {
+  abrirPrComThreadAbertaNaSegundaPagina();
+  hospedagem.falhar("api graphql 100", "HTTP 502");
+  await recusar(
+    github.comentariosAbertos(repositorio, "1"),
+    "gh api graphql saiu com código 1: HTTP 502 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+});
+
+test("comentariosAbertos: são as review threads não resolvidas", async () => {
+  hospedagem.responder(
+    "api graphql",
+    respostaDasThreads(
+      threadDoGithub(),
+      threadDoGithub({ id: "T2", isResolved: true }),
+      threadDoGithub({ id: "T3", line: null }, { author: null, url: "https://github.com/org/loja/pull/1#r3" }),
+    ),
+  );
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
+    {
+      id: "T1",
+      autor: "ana",
+      texto: "troque isto",
+      arquivo: "src/app.py",
+      linha: 12,
+      url: "https://github.com/org/loja/pull/1#r1",
+    },
+    {
+      id: "T3",
+      autor: "ghost",
+      texto: "troque isto",
+      arquivo: "src/app.py",
+      url: "https://github.com/org/loja/pull/1#r3",
+    },
+  ]);
+  const consulta = existe(hospedagem.chamadas()[0]).args;
+  assert.deepEqual(consulta.slice(0, 8), [
+    "api",
+    "graphql",
+    "-F",
+    "owner={owner}",
+    "-F",
+    "name={repo}",
+    "-F",
+    "numero=1",
+  ]);
+  assert.match(consulta.join(" "), /reviewThreads/);
+});
+
+test("comentariosAbertos: da hospedagem falsa, e erros da leitura das threads", async () => {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [{ autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 }],
+  });
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), [
+    {
+      id: "T1",
+      autor: "ana",
+      texto: "revise",
+      arquivo: "src/a.ts",
+      linha: 4,
+      url: "https://github.com/org/loja/pull/1#discussion_r1",
+    },
+  ]);
+  hospedagem.falhar("api graphql", "HTTP 401");
+  await recusar(
+    github.comentariosAbertos(repositorio, "1"),
+    "gh api graphql saiu com código 1: HTTP 401 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+  hospedagem.zerar();
+  abrirPr();
+  hospedagem.responder("api graphql", "não é json");
+  await recusar(
+    github.comentariosAbertos(repositorio, "1"),
+    "saída inesperada de gh api graphql: não é json (confira a versão do CLI e execute o ticket de novo)",
+  );
+});
+
 test("logDoCheckFalho: job do Actions, saída literal e erros externos", async () => {
   hospedagem.responder("run view 150967868900", "windows\tRun tests\t✖ falhou\n");
   assert.equal(
@@ -289,4 +424,42 @@ test("logDoCheckFalho: job do Actions, saída literal e erros externos", async (
     github.logDoCheckFalho(repositorio, "1", { nome: "windows", url: urlDoJob }),
     "gh run view saiu com código 1: HTTP 404: logs expired (confira o acesso do gh à hospedagem e baixe o log do check pela plataforma)",
   );
+});
+
+function abrirPrComUmaThread() {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+    comentarios: [{ autor: "ana", texto: "revise", arquivo: "src/a.ts", linha: 4 }],
+  });
+}
+
+test("responderThread e resolverThread: responde a review thread e a resolve", async () => {
+  abrirPrComUmaThread();
+  await github.responderThread(repositorio, "1", "T1", "Corrigido no commit abc1234\nlinha 2");
+  await github.resolverThread(repositorio, "1", "T1", "corrigido");
+  const comentario = existe(existe(hospedagem.prs()[0]).comentarios?.[0]);
+  assert.deepEqual([comentario.resposta, comentario.status], ["Corrigido no commit abc1234\nlinha 2", "resolvida"]);
+  assert.deepEqual(await github.comentariosAbertos(repositorio, "1"), []);
+  const [resposta, resolucao] = hospedagem.chamadas().map(({ args }) => args);
+  assert.deepEqual(existe(resposta).slice(0, 2), ["api", "graphql"]);
+  assert.match(existe(resposta)[3] ?? "", /addPullRequestReviewThreadReply/);
+  assert.deepEqual(existe(resposta).slice(4, 6), ["-f", "thread=T1"]);
+  assert.match(existe(existe(resposta)[7]), /^texto=@.*corpo\.md$/);
+  assert.equal(existsSync(existe(existe(resposta)[7]).slice("texto=@".length)), false);
+  assert.match(existe(resolucao)[3] ?? "", /resolveReviewThread/);
+  assert.deepEqual(existe(resolucao).slice(4), ["-f", "thread=T1"]);
+});
+
+test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
+  abrirPrComUmaThread();
+  hospedagem.falhar("api graphql", "HTTP 401");
+  await recusar(
+    github.responderThread(repositorio, "1", "T1", "texto"),
+    "gh api graphql saiu com código 1: HTTP 401 (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+  assert.equal(existe(hospedagem.prs()[0]).comentarios?.[0]?.status, undefined);
 });
