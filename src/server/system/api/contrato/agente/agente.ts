@@ -93,13 +93,16 @@ export const RespostaMemoriaLembrar = z.object({
 export type RespostaMemoriaLembrar = z.infer<typeof RespostaMemoriaLembrar>;
 
 /**
- * `POST /api/agente/memoria/refletir`: o fato que a persona viveu, o resultado, a conclusão que tirou e por que guardá-lo.
+ * `POST /api/agente/memoria/refletir`: o fato que a persona viveu, o resultado, a conclusão que tirou e por que guardá-lo,
+ * com os fatos semelhantes que o novo compila (`substitui`) ou dos quais é distinto (`distinto_de`).
  */
 export const PedidoMemoriaRefletir = z.object({
   fato: z.string(),
   resultado: z.string(),
   conclusao: z.string(),
   justificativa: z.string(),
+  substitui: z.array(z.number()).optional(),
+  distinto_de: z.array(z.number()).optional(),
 });
 export type PedidoMemoriaRefletir = z.infer<typeof PedidoMemoriaRefletir>;
 

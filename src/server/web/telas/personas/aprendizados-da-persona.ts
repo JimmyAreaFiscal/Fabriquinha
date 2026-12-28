@@ -56,11 +56,16 @@ function itemDeAprender(item: Extract<ItemDeAprendizado, { tipo: "aprender" }>, 
   return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Aprender</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Aprendizado:</strong> ${escapar(item.aprendizado)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p>${diferenca}${desfazer}</li>`;
 }
 
+const QUEM_ARQUIVOU_O_FATO: Record<string, string> = {
+  usuario: "pelo usuário",
+  compilacao: "por compilação",
+  consolidacao: "pela consolidação",
+};
+
 function marcaDoFatoArquivado(arquivadoPor: string | undefined, id: number): string {
   if (arquivadoPor === undefined)
     return `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-fato" data-id="${String(id)}">Desfazer</button>`;
-  const quem = arquivadoPor === "usuario" ? "pelo usuário" : "pela consolidação";
-  return `<span class="pill pill-neutro">arquivado ${quem}</span>`;
+  return `<span class="pill pill-neutro">arquivado ${String(QUEM_ARQUIVOU_O_FATO[arquivadoPor])}</span>`;
 }
 
 function itemDeRefletir(item: Extract<ItemDeAprendizado, { tipo: "refletir" }>) {
