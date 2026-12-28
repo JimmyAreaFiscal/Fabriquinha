@@ -10,7 +10,7 @@ const ContainerDoAmbiente = z.strictObject({
   slot: z.number().nullable(),
   imagem: z.string(),
   estado: z.enum(["alocado", "sujo", "eliminado"]),
-  /** O uso de CPU (em núcleos) e de memória medido agora; `null` quando o docker não respondeu. */
+  /** O uso de CPU (em núcleos) e de memória medido agora; `null` quando o sbx não respondeu. */
   medido: z.strictObject({ cpus: z.number(), memoria_mb: z.number() }).nullable(),
   projeto: z.string().nullable(),
   demanda: z.string().nullable(),

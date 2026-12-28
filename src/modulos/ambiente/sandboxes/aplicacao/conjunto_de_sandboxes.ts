@@ -88,9 +88,9 @@ export interface ProjetoDoAmbiente {
   arquivos_de_dependencias?: readonly string[];
 }
 
-/** Um container do conjunto como a lista o mostra: o gravado e, no Ambiente `container`, o uso medido agora pelo docker. */
+/** Um container do conjunto como a lista o mostra: o gravado e, no Ambiente `container`, o uso medido agora na vaga. */
 export interface SituacaoDoAmbiente extends AmbienteGravado {
-  /** Ausente no `host_local`, que nunca chama o docker, ou quando o docker não responde. */
+  /** Ausente no `host_local`, que nunca chama o sbx, ou quando o sbx não responde. */
   medido?: Recursos;
 }
 
@@ -127,10 +127,8 @@ export class ConjuntoDeSandboxes {
   }
 
   /** Os containers alocados agora, que recebem a credencial do host quando ela muda. */
-  containersAlocados(): string[] {
-    return listarAmbientes(this.#banco)
-      .filter(({ estado }) => estado === "alocado")
-      .map(({ container_id }) => container_id);
+  ambientesAlocados(): AmbienteGravado[] {
+    return listarAmbientes(this.#banco).filter(({ estado }) => estado === "alocado");
   }
 
   /** A alocação que o ocupante já tem, ou `undefined`. */
@@ -140,8 +138,8 @@ export class ConjuntoDeSandboxes {
 
   /**
    * O conjunto vivo, na ordem dos slots (o sem slot por último, do mais antigo ao mais novo), com o uso medido de cada
-   * container numa chamada só ao docker, no Ambiente `container`; no `host_local` o docker nunca é chamado. O docker que
-   * não responde só deixa o medido de fora.
+   * container, no Ambiente `container`; no `host_local` o sbx nunca é chamado. O sbx que não responde só deixa o medido
+   * de fora.
    */
   async listar(): Promise<SituacaoDoAmbiente[]> {
     const gravados = listarAmbientes(this.#banco).sort(
@@ -160,8 +158,7 @@ export class ConjuntoDeSandboxes {
   /**
    * Dá ao ocupante um container novo; o que já tem um recebe o mesmo. Na capacidade, espera na fila: cada liberação de
    * vaga acorda o primeiro, que refaz a alocação, e quem chega com a fila não vazia entra atrás. `rejeitarEsperas`
-   * encerra a espera com erro. O container que parou, ou que foi religado fora da Fabriquinha e perdeu as regras de
-   * rede, nunca é entregue: é eliminado e o ocupante recebe outro.
+   * encerra a espera com erro. O container que parou nunca é entregue: é eliminado e o ocupante recebe outro.
    */
   alocar(ocupante: OcupanteDoAmbiente, projeto: Required<ProjetoDoAmbiente>): Promise<AmbienteGravado> {
     return this.#enfileirarNoDono(ocupante.dono, () => this.#alocarEsperandoVaga(ocupante, projeto));
@@ -264,7 +261,7 @@ export class ConjuntoDeSandboxes {
     const identidadeDaInstalacao = identidadeDaInstalacaoDoHarness(instalacaoDoHarness);
     const jaAlocado = buscarAmbienteAlocadoPara(this.#banco, alocadoPara);
     if (jaAlocado) {
-      if (await this.#gerador.regrasDeRedeIntactas(jaAlocado)) return jaAlocado;
+      if (await this.#gerador.estaRodando(jaAlocado)) return jaAlocado;
       await this.#eliminarPerdido(jaAlocado);
     }
     if (!naFila && this.#filaDeEsperaPorVaga.length > 0 && this.#configuracao().capacidade_do_conjunto !== null)
@@ -281,8 +278,8 @@ export class ConjuntoDeSandboxes {
     let slot: number | undefined;
     let criou = false;
     try {
-      const slotsTomadosNoDocker = await this.#gerador.listarSlotsTomadosNoDocker();
-      slot = this.#reservarMenorSlotLivre(slotsTomadosNoDocker);
+      const slotsTomadosNoSbx = await this.#gerador.listarSlotsTomadosNoSbx();
+      slot = this.#reservarMenorSlotLivre(slotsTomadosNoSbx);
       const alocado = await this.#criarAlocado(
         imagem,
         alocadoPara,
@@ -315,14 +312,14 @@ export class ConjuntoDeSandboxes {
 
   /**
    * Reserva, sem `await`, o menor número >= 1 que nenhum container vivo do banco, em criação ou com o nome tomado no
-   * docker usa: o do eliminado volta a servir quando o `rm` o tira do docker. Contar o docker cobre o reservado para
-   * eliminar cujo `rm` não acabou ou falhou e o container de outra instância no mesmo daemon, que nunca é removido.
+   * sbx usa: o do eliminado volta a servir quando o `rm` o tira do sbx. Contar o sbx cobre o reservado para eliminar
+   * cujo `rm` não acabou ou falhou.
    */
-  #reservarMenorSlotLivre(slotsTomadosNoDocker: ReadonlySet<number>): number {
+  #reservarMenorSlotLivre(slotsTomadosNoSbx: ReadonlySet<number>): number {
     const emUso = new Set<number | null>([
       ...listarAmbientes(this.#banco).map(({ slot }) => slot),
       ...this.#slotsEmCriacao,
-      ...slotsTomadosNoDocker,
+      ...slotsTomadosNoSbx,
     ]);
     let slot = 1;
     while (emUso.has(slot)) slot++;
@@ -381,28 +378,25 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * Confere o banco com o docker na subida: container com o rótulo desta instância que o banco não conhece é órfão e é
-   * eliminado, o que libera o nome `<instância>-slot-<n>` que uma subida anterior deixou; os de outra instância e os
-   * antigos, sem o rótulo `fabriquinha.instancia`, nunca são listados e ficam intactos. Linha do banco cujo container
-   * sumiu (inclusive o antigo, que a listagem não vê) vira `eliminado`. O que parou está perdido (religado, ficaria sem
-   * as regras de rede) e o sem slot (de antes do slot existir) também: as sessões e execuções do ocupante vão para o
+   * Confere o banco com o sbx na subida: vaga `<instância>-slot-<n>` que o banco não conhece é órfã e é eliminada, o
+   * que libera o nome que uma subida anterior deixou; os sandboxes fora desse prefixo nunca são listados e ficam
+   * intactos. Linha do banco cuja vaga sumiu vira `eliminado`. A que parou está perdida
+   * e o sem slot (de antes do slot existir) também: as sessões e execuções do ocupante vão para o
    * Espaço e o container é eliminado. Todo container ainda `alocado` e rodando era de um ocupante da instância anterior,
    * cujo processo morreu com o reinício: é recolhido e eliminado (`sujo` se a eliminação falhar).
    * ponytail: um `alocar` que chegue durante esta espera pode ter o container recém-alocado limpo; a subida é curta e o
    * agendador só liga depois dela.
    */
   async reconciliarNaSubida(): Promise<void> {
-    const noDocker = await this.#gerador.listarDaFabriquinha();
+    const noSbx = await this.#gerador.listarDaFabriquinha();
     const noBanco = listarAmbientes(this.#banco);
     const containersDoBanco = new Set(noBanco.map(({ container_id }) => container_id));
-    const containersDoDocker = new Set(noDocker.map(({ container_id }) => container_id));
-    const containersParados = new Set(
-      noDocker.filter(({ rodando }) => !rodando).map(({ container_id }) => container_id),
-    );
-    for (const orfao of noDocker.filter(({ container_id }) => !containersDoBanco.has(container_id)))
+    const containersDoSbx = new Set(noSbx.map(({ container_id }) => container_id));
+    const containersParados = new Set(noSbx.filter(({ rodando }) => !rodando).map(({ container_id }) => container_id));
+    for (const orfao of noSbx.filter(({ container_id }) => !containersDoBanco.has(container_id)))
       await this.#gerador.eliminar(orfao);
     for (const ambiente of noBanco) {
-      if (!containersDoDocker.has(ambiente.container_id)) eliminarAmbiente(this.#banco, ambiente.id);
+      if (!containersDoSbx.has(ambiente.container_id)) eliminarAmbiente(this.#banco, ambiente.id);
       else if (containersParados.has(ambiente.container_id) || ambiente.slot === null)
         await this.#eliminarPerdido(ambiente);
       else if (ambiente.estado === "alocado") await this.#recolherEEliminar(ambiente);
@@ -442,7 +436,7 @@ export class ConjuntoDeSandboxes {
     return alocado;
   }
 
-  /** Elimina o container que parou ou perdeu as regras de rede, depois de recolher para o Espaço o que o ocupante pôs nele. */
+  /** Elimina o container que parou, depois de recolher para o Espaço o que o ocupante pôs nele. */
   async #eliminarPerdido(perdido: AmbienteGravado): Promise<void> {
     if (perdido.estado === "alocado") recolherParaOEspaco(this.#servico.raiz, perdido.id, String(perdido.alocado_para));
     eliminarAmbiente(this.#banco, perdido.id);

@@ -1,6 +1,6 @@
 /**
  * A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
- * banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o docker na subida (e, sem o docker,
+ * banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o sbx na subida (e, sem o sbx,
  * de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
  * conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
  */
@@ -46,7 +46,7 @@ export interface MontagemDaGestaoDeAmbientes {
 export interface GestaoDeAmbientes {
   /**
    * O conjunto de containers da Fabriquinha, do mais antigo ao mais novo, com o uso medido de cada um numa chamada só ao
-   * docker; o medido fica de fora no `host_local`, que nunca chama o docker, e quando o docker não responde.
+   * sbx; o medido fica de fora no `host_local`, que nunca chama o sbx, e quando o sbx não responde.
    */
   listar(): Promise<SituacaoDoAmbiente[]>;
   /**
@@ -63,15 +63,15 @@ export interface GestaoDeAmbientes {
   limpar(id: string): Promise<void>;
   /** Elimina o container `id` sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
   deletar(id: string): Promise<void>;
-  /** Se o `alocar` já pode usar o conjunto: o docker o conferiu; no `host_local`, sempre, porque nada é conferido lá. */
+  /** Se o `alocar` já pode usar o conjunto: o sbx o conferiu; no `host_local`, sempre, porque nada é conferido lá. */
   conjuntoConferidoComODocker(): boolean;
   /** Encerra as esperas por sandbox (o `alocar` de cada uma lança `ErroExterno`), desliga a eliminação dos sujos e espera a que está em andamento. */
   parar(): Promise<void>;
 }
 
 /**
- * Monta a gestão. No `container`, antes de devolvê-la, confere o conjunto com o docker (elimina os órfãos e os que o
- * reinício deixou alocados e os que pararam). O docker que não responde não impede a subida: a falha vai a
+ * Monta a gestão. No `container`, antes de devolvê-la, confere o conjunto com o sbx (elimina os órfãos e os que o
+ * reinício deixou alocados e os que pararam). O sbx que não responde não impede a subida: a falha vai a
  * `registrarErro`, nenhum sandbox é alocado e a manutenção do minuto seguinte tenta de novo. Depois da conferência, de minuto em
  * minuto, a gestão tenta eliminar de novo os sandboxes sujos enquanto o tipo for `container`.
  */
@@ -92,7 +92,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   #relogioDaManutencaoDoConjunto: NodeJS.Timeout | undefined;
   /** A manutenção (conferência ou eliminação dos sujos) em andamento: no máximo uma, e o `parar` a espera. */
   #manutencaoDoConjuntoEmAndamento: Promise<void> | undefined;
-  /** Se o conjunto já foi conferido com o docker; até lá, nenhum sandbox é alocado. */
+  /** Se o conjunto já foi conferido com o sbx; até lá, nenhum sandbox é alocado. */
   #conjuntoConferido = false;
 
   constructor({
@@ -102,7 +102,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
     relogio = relogioDoSistema,
     registrarErro,
   }: MontagemDaGestaoDeAmbientes) {
-    const gerador = new GeradorDeAmbientes(lerNomeDaInstancia(banco));
+    const gerador = new GeradorDeAmbientes(lerNomeDaInstancia(banco), join(servico.raiz, "kits"));
     this.#sandboxes = new ConjuntoDeSandboxes(banco, gerador, configuracao, servico, relogio);
     this.#credenciais = new CredenciaisDosContainers(
       gerador,
@@ -129,12 +129,12 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
     if (!this.#ehContainer || !arquivos_de_dependencias?.length) return this.#doServico;
     if (!this.#conjuntoConferido)
       throw new ErroDeConjuntoNaoConferido(
-        "o conjunto de sandboxes ainda não foi conferido com o docker",
-        "o trabalho volta a tentar quando o Docker responder; confira se o Docker está rodando",
+        "o conjunto de sandboxes ainda não foi conferido com o sbx",
+        "o trabalho volta a tentar quando o sbx responder; confira se o sbx está instalado e se o login foi feito (sbx login)",
       );
     this.#credenciais.exigirCredenciaisValidas();
     const alocado = await this.#sandboxes.alocar(ocupante, { ...projeto, arquivos_de_dependencias });
-    await this.#credenciais.levarAoContainer(alocado.container_id);
+    await this.#credenciais.levarAoContainer(alocado);
     const container = this.#comoAmbienteContainer(alocado);
     container.levarEnvDoProjeto(projeto.raiz_git);
     return container;
@@ -198,7 +198,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
     return this.#sandboxes
       .eliminarParados()
       .catch(this.#registrarErro)
-      .then(() => this.#credenciais.manter(this.#sandboxes.containersAlocados(), this.#registrarErro));
+      .then(() => this.#credenciais.manter(this.#sandboxes.ambientesAlocados(), this.#registrarErro));
   }
 
   #comoAmbienteContainer({ id, container_id }: Pick<AmbienteGravado, "id" | "container_id">): AmbienteContainer {
@@ -209,7 +209,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
       bin_do_pacote: join(pacote_do_harness, "bin"),
       raiz,
       url_da_api: `http://host.docker.internal:${String(porta_da_api)}`,
-      levarCredenciais: () => this.#credenciais.levarAoContainer(container_id),
+      levarCredenciais: () => this.#credenciais.levarAoContainer({ id, container_id }),
     });
   }
 }

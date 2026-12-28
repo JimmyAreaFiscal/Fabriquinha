@@ -72,17 +72,24 @@ test("o conjunto não conferido tem causa própria; o ErroExterno comum segue co
   );
 });
 
-test("o sandbox caído (docker parado, container parado ou sumido) é falha de infraestrutura, mesmo num erro de regra", () => {
+test("o sandbox caído (sbx parado ou sem login, vaga parada ou sumida) é falha de infraestrutura, mesmo num erro de regra", () => {
   for (const relato of [
-    "docker build falhou: Cannot connect to the Docker daemon at unix:///var/run/docker.sock (confira se o Docker está rodando)",
-    "Error response from daemon: container 4f2a9c is not running",
-    "Error response from daemon: No such container: 4f2a9c",
+    "sbx create falhou: daemon is not running (confira se o sbx está instalado)",
+    "sbx create falhou: run 'sbx login' and try again",
+    "sbx create falhou: no signed-in Docker account",
+    "error: cannot start sandbox: start runtime: context canceled",
+    "The sandbox is not running.",
+    "error: sandbox 'fab-3f9a-slot-1' not found",
   ]) {
     const falha = { tipo: "falha_infraestrutura", causa: "sandbox_caiu", motivo: `falha de infraestrutura: ${relato}` };
     assert.deepEqual(falhaDoErro(new ErroDeRegra(relato)), falha);
     assert.deepEqual(resultadoDoErro(new Error(relato)), falha);
   }
-  assert.equal(falhaDoErro(new ErroDeRegra("o docker build falhou: sem espaço em disco")).tipo, "interrompida");
+  const semEspaco = new ErroDeRegra(
+    "sbx create falhou: sem espaço em disco",
+    "confira se o sbx está instalado e se o login foi feito (sbx login)",
+  );
+  assert.equal(falhaDoErro(semEspaco).tipo, "interrompida");
 });
 
 test("a skill inacessível é falha de infraestrutura e o motivo é a mensagem do erro, que nomeia a skill e a origem", () => {

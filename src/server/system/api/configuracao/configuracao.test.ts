@@ -7,7 +7,8 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, beforeEach, test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
-import { instalarDockerFalso } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
+import { lerNomeDaInstancia } from "../../../../modulos/ambiente/sandboxes/publico.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { Projeto } from "../../../../modulos/demandas/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
@@ -577,17 +578,17 @@ test("ambiente: campo que saiu da configuração dá 422 citando o campo, sem gr
 });
 
 test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o sujo e recusa o alocado, sem tocar nos outros containers", async () => {
-  const docker = instalarDockerFalso(join(base, "docker"));
-  const sonarqube = docker.semearContainer({ imagem: "sonarqube" });
-  const doUsuario = docker.semearContainer({ imagem: "postgres" });
-  const sujo = docker.semearContainer({ rotulos: { "fabriquinha.ambiente": "a-sujo" } });
-  const alocado = docker.semearContainer({
-    rotulos: { "fabriquinha.ambiente": "a-alocado" },
-    uso: { cpu: "50.00%", memoria: "512MiB / 2GiB" },
+  const sbx = instalarSbxFalso(join(base, "sbx"));
+  const sonarqube = sbx.semearSandbox({ nome: "sonarqube" });
+  const doUsuario = sbx.semearSandbox({ nome: "teste-microvm" });
+  const sujo = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-1` });
+  const alocado = sbx.semearSandbox({
+    nome: `${lerNomeDaInstancia(banco)}-slot-2`,
+    uso: { cpus: 0.5, memoria_mb: 512 },
   });
   for (const [id, container_id, alocado_para] of [
-    ["a-sujo", sujo.id, "I-2"],
-    ["a-alocado", alocado.id, "I-1"],
+    ["a-sujo", sujo.nome, "I-2"],
+    ["a-alocado", alocado.nome, "I-1"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
@@ -608,9 +609,9 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o su
   );
 
   assert.equal(
-    docker.registro().some(([comando]) => comando === "stats"),
+    sbx.registro().some(([comando]) => comando === "exec"),
     false,
-    "no host_local, o docker não mede",
+    "no host_local, o sbx não mede",
   );
   const comoContainer = { ...AMBIENTE_PADRAO, tipo: "container" };
   const medido = (await chamar("POST", "/api/ambiente", comoContainer)) as { conjunto: { medido?: unknown }[] };
@@ -634,9 +635,9 @@ test("ambiente: a lista traz só o conjunto da Fabriquinha; eliminar remove o su
   );
 
   assert.deepEqual(
-    docker.registro().filter(([comando]) => comando === "rm"),
-    [["rm", "--force", sujo.id]],
+    sbx.registro().filter(([comando]) => comando === "rm"),
+    [["rm", "--force", sujo.nome]],
   );
-  const idsMexidos = docker.registro().flat();
-  assert.ok(!idsMexidos.includes(sonarqube.id) && !idsMexidos.includes(doUsuario.id));
+  const nomesMexidos = sbx.registro().flat();
+  assert.ok(!nomesMexidos.includes(sonarqube.nome) && !nomesMexidos.includes(doUsuario.nome));
 });
