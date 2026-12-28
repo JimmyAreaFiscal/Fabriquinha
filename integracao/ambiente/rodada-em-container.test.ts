@@ -18,6 +18,11 @@ import {
 import type { GestaoDeAmbientes } from "../../src/modulos/ambiente/publico.ts";
 import { AmbienteContainer, modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { pularSemSbx, sbxDaMaquina, vagaNoSbx } from "../../apoio-testes/falsos/sbx_que_cai.ts";
+import { AVISO_DE_LOGIN_LENTO_DO_SBX } from "./apoio-de-sbx.ts";
+import {
+  configuracaoDoAmbiente,
+  salvarConfiguracaoDoAmbiente,
+} from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
 import { interromperExecucaoDemanda } from "../../src/modulos/ciclo_de_vida/conducao/publico.ts";
 import {
   gravarTokenDaExecucao,
@@ -1003,6 +1008,36 @@ test(
     });
     const pagina = (await respostaDaPagina.json()) as { evidencias: { anexos: { nome: string }[] }[] };
     assert.ok(pagina.evidencias.some(({ anexos }) => anexos.some(({ nome }) => nome === "prova.png")));
+  },
+);
+
+test(
+  "I-446: na vaga, o node não escreve no stderr, alcança a API do agente e a api.anthropic.com, e o example.com segue recusado",
+  COM_SBX,
+  async (t) => {
+    const portaDaApi = await escutarNoHost(t);
+    const { c } = await cenarioEmContainer(t, portaDaApi);
+    salvarConfiguracaoDoAmbiente(c.banco, {
+      ...configuracaoDoAmbiente(c.banco),
+      destinos_de_rede: ["api.anthropic.com:443"],
+    });
+    const ambiente = await alocarVagaDaRodada(c, await demandaEmExecucao(c, [{ tickets: 1 }]));
+    const rodarNode = (script: string) =>
+      ambiente.executar({ programa: "node", argumentos: ["-e", script], cwd: "/", env: {}, limiteMs: 60_000 });
+    const statusPeloNode = async (url: string): Promise<string> =>
+      (
+        await rodarNode(
+          `fetch(${JSON.stringify(url)}).then((r) => console.log(r.status), () => console.log("sem conexão"))`,
+        )
+      ).saida.trim();
+
+    const soImprime = await rodarNode("console.log(1)");
+    assert.equal(soImprime.saida, "1\n");
+    assert.equal(soImprime.erro.replace(AVISO_DE_LOGIN_LENTO_DO_SBX, ""), "");
+
+    assert.equal(await statusPeloNode(`http://host.docker.internal:${String(portaDaApi)}/`), "200");
+    assert.equal(await statusPeloNode("https://api.anthropic.com/"), "404");
+    assert.match(await statusPeloNode("https://example.com/"), /^(403|sem conexão)$/);
   },
 );
 

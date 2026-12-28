@@ -51,7 +51,7 @@ export function gerarPackageLock(raizGit: string): void {
 export const repositorioSemDependencias = (pasta: string): string =>
   repositorioComDependencias(pasta, { "package.json": '{"name":"minimo","version":"1.0.0"}' });
 
-const AVISO_DE_LOGIN_LENTO_DO_SBX = /^WARN: another sbx process .*\n/gm;
+export const AVISO_DE_LOGIN_LENTO_DO_SBX = /^WARN: another sbx process .*\n/gm;
 
 export async function rodarNaVaga(ambiente: AmbienteContainer, comando: string) {
   const execucao = await ambiente.executar({

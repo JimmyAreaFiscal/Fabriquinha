@@ -249,6 +249,7 @@ export class AmbienteContainer implements Ambiente {
       `echo $$ > ${PASTA_DOS_PIDS}/${String(identificador.grupo_processo)}`,
       `export PATH=${entreAspas(this.#binDoPacote)}:"$PATH"`,
       `export PI_CODING_AGENT_DIR="$HOME/${DIR_DO_PI_NO_HOME}"`,
+      "unset NODE_USE_ENV_PROXY",
       `exec ${programaEArgumentos.map(entreAspas).join(" ")}`,
     ].join("; ");
     return {

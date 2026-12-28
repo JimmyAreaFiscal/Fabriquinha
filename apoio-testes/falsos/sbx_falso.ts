@@ -4,7 +4,7 @@
  * - importado, `instalarSbxFalso(dir)` põe um executável `sbx` à frente no PATH e guarda o estado e o registro em `dir`;
  * - executado como o `sbx` (`import.meta.main`), simula as microVMs: `create`, `ls --json`, `exec` e `rm`. O `exec` roda de
  *   verdade, no host, o roteiro do `AmbienteContainer` (`sh -c '... /fabriquinha/pids/<n> ...'`), com só o env do arquivo
- *   (mais `PATH`, `HOME` e `HOSTNAME`) e `/fabriquinha/pids` trocada por uma pasta do estado; o `tar -x` (a cópia do pi, do
+ *   (mais `PATH`, `HOME`, `HOSTNAME` e o `NODE_USE_ENV_PROXY` que o sbx põe na vaga) e `/fabriquinha/pids` trocada por uma pasta do estado; o `tar -x` (a cópia do pi, do
  *   `.claude` e do `.codex`) e o `mktemp` (a gravação de uma credencial) também rodam de verdade, no `HOME` da vaga; o
  *   roteiro que lê o `/proc` responde com o uso semeado; outro `exec` só vai para o registro, porque rodar no host um
  *   `kill -9 -1` seria um desastre. Como no sbx de verdade, o `exec` numa vaga parada a religa, e o `rm` leva o `HOME` e
@@ -195,6 +195,7 @@ function simularProcessoDaVaga(
     PATH: process.env.PATH ?? "",
     HOME: homeDoSandbox(dir, nome),
     HOSTNAME: nome,
+    NODE_USE_ENV_PROXY: "1",
     ...Object.fromEntries(
       doArquivo.map((linha): [string, string] => [linha.split("=")[0] ?? "", linha.split("=").slice(1).join("=")]),
     ),
