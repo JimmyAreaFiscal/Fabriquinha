@@ -91,6 +91,7 @@ export const ROTAS_DAS_METRICAS_POR_PERSONA: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/metricas/personas",
+    operacao: { nome: "metricas personas", descricao: "Métricas de cada persona", consulta: FiltroDeMetricas },
     tratar: ({ banco, cicloDeVida, demandas, query, relogio }) =>
       consultarMetricasPorPersona(
         banco,
