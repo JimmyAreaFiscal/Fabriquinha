@@ -15,6 +15,7 @@ import {
   VERSAO_DO_NOME_DE_VAGA_REPETIDO,
   VERSAO_DO_SLOT_DO_AMBIENTE,
 } from "./migracoes_de_ambiente.ts";
+import { VERSAO_DA_BUSCA_POR_SEMELHANCA } from "./migracoes_de_sessoes.ts";
 
 const CRIADO_EM_DOS_AMBIENTES = "2026-01-01T00:00:00.000Z";
 
@@ -214,6 +215,25 @@ test("a migração do nome de vaga repetido guarda as linhas e só exige o nome 
   assert.throws(() => {
     inserirComONome("f4", "c-f2");
   }, /UNIQUE/);
+  banco.close();
+});
+
+test("o banco criado pela main recebe as duas migrações da microVM ao subir", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_BUSCA_POR_SEMELHANCA);
+  inserirAmbiente(banco, "g1", "eliminado", 1);
+
+  migrarBancoDaFabriquinha(banco);
+
+  assert.deepEqual(
+    { ...banco.prepare("SELECT destinos_de_rede FROM configuracao_ambiente").get() },
+    { destinos_de_rede: '["api.anthropic.com:443"]' },
+  );
+  assert.doesNotThrow(() => {
+    banco.exec(
+      `INSERT INTO ambiente (id, container_id, imagem, estado, criado_em) VALUES ('g2', 'c-g1', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+    );
+  });
   banco.close();
 });
 
