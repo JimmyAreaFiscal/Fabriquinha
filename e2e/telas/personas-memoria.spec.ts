@@ -69,6 +69,33 @@ test("salvar cria a versão 3 de origem usuario e reverter a versão 1 cria a 4 
   await expect(pagina.locator(".historico-da-memoria > li").first()).toContainText("versão 4");
 });
 
+const recusasDosLimites = [
+  {
+    criterio: "CA-9",
+    conteudo: `## Erros a evitar\n${"a".repeat(1983)}`,
+    motivo: '"## Erros a evitar" em 1 caractere',
+  },
+  { criterio: "CA-10", conteudo: "linha\n".repeat(101), motivo: "passou 1 linha do limite de 100" },
+];
+
+for (const { criterio, conteudo, motivo } of recusasDosLimites) {
+  test(`salvar acima do limite mostra o erro no editor e mantém a versão (${criterio})`, async ({
+    pagina,
+    fabriquinha,
+  }) => {
+    semearMemoriaNaVersaoDois(fabriquinha);
+    await pagina.goto(`${fabriquinha.base}/personas/${String(DESENVOLVIMENTO)}`);
+    await pagina.getByRole("button", { name: "memoria.md" }).click();
+    await pagina.getByLabel("Conteúdo de memoria.md").fill(conteudo);
+    await pagina.getByRole("button", { name: "Salvar" }).click();
+
+    await expect(pagina.locator("#memoria-editar-conteudo-erro")).toContainText(motivo);
+    await expect(pagina.getByLabel("Conteúdo de memoria.md")).toHaveValue(conteudo);
+    await expect(pagina.locator("table.tabela-memoria tbody tr td").nth(2)).toHaveText("2");
+    await expect(pagina.locator(".historico-da-memoria > li")).toHaveCount(2);
+  });
+}
+
 test("a tela mostra só o memoria.md para editar, sem Novo arquivo nem Apagar (CA-8)", async ({
   pagina,
   fabriquinha,

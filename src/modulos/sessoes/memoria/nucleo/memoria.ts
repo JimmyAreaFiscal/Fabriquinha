@@ -16,6 +16,9 @@ const FORMATO_DO_NOME_DO_ARQUIVO = /^[a-z0-9-]+\.md$/;
 export const ARQUIVO_DA_MEMORIA = "memoria.md";
 
 const LIMITE_DE_LINHAS_DA_MEMORIA = 100;
+const LIMITE_DE_CARACTERES_POR_SECAO = 2000;
+const SECOES_DA_MEMORIA = ["## Erros a evitar", "## Estratégias que funcionaram", "## Atalhos e eficiência"];
+const INICIO_DE_SECAO = /^(?= {0,3}##(?:\s|$))/m;
 
 const TextoDoAprendizado = z.string().trim().min(1, "o texto do aprendizado não pode ser vazio");
 
@@ -29,12 +32,7 @@ export type NovoAprendizado = z.infer<typeof NovoAprendizado>;
 
 /** O `memoria.md` de uma memória que ainda não tem conteúdo: o título da persona e as três seções vazias. */
 export const modeloVazioDaMemoria = (nomeDaPersona: string): string =>
-  [
-    `# Memória da ${nomeDaPersona}`,
-    "## Erros a evitar",
-    "## Estratégias que funcionaram",
-    "## Atalhos e eficiência",
-  ].join("\n\n") + "\n";
+  [`# Memória da ${nomeDaPersona}`, ...SECOES_DA_MEMORIA].join("\n\n") + "\n";
 
 /** Uma versão de um arquivo da memória; `conteudo` indefinido é o arquivo apagado nessa versão. */
 export interface VersaoDaMemoria {
@@ -67,8 +65,44 @@ export function nomeValidoDoArquivoDaMemoria(nome: string): string {
 /** As linhas do `texto`, títulos e linhas em branco inclusos; a quebra final do arquivo não abre uma linha a mais. */
 const contarLinhasDaMemoria = (texto: string): number => texto.replace(/\n$/, "").split("\n").length;
 
-/** O `texto` novo do `memoria.md`, ou ErroDeRegra (400) dizendo quantas linhas passaram de 100 e mandando converter itens em fatos. */
-export function textoDentroDoLimiteDeLinhas(texto: string): string {
+const secoesDoTexto = (texto: string): string[] =>
+  texto
+    .replaceAll("\r\n", "\n")
+    .split(INICIO_DE_SECAO)
+    .filter((trecho) => INICIO_DE_SECAO.test(trecho))
+    .map((secao) => secao.trim());
+
+const tituloDaSecao = (secao: string): string => secao.split("\n", 1).join("").trim();
+
+function recusarSecoesForaDasAceitas(secoes: readonly string[]): void {
+  const titulos = secoes.map(tituloDaSecao);
+  const foraDasAceitas = titulos.some(
+    (titulo, posicao) => !SECOES_DA_MEMORIA.includes(titulo) || titulos.indexOf(titulo) !== posicao,
+  );
+  if (foraDasAceitas) {
+    const aceitas = SECOES_DA_MEMORIA.map((titulo) => `"${titulo}"`).join(", ");
+    throw new ErroDeRegra(
+      `o memoria.md só aceita as seções ${aceitas}, sem repetir`,
+      "mova o conteúdo para uma das três seções",
+    );
+  }
+}
+
+function recusarSecoesAcimaDoLimite(secoes: readonly string[]): void {
+  const excessos = secoes.flatMap((secao) => {
+    const excesso = Array.from(secao).length - LIMITE_DE_CARACTERES_POR_SECAO;
+    if (excesso <= 0) return [];
+    return [`"${tituloDaSecao(secao)}" em ${String(excesso)} ${excesso === 1 ? "caractere" : "caracteres"}`];
+  });
+  if (excessos.length > 0) {
+    throw new ErroDeRegra(
+      `o memoria.md passou do limite de ${String(LIMITE_DE_CARACTERES_POR_SECAO)} caracteres por seção: ${excessos.join("; ")}`,
+      "compile itens parecidos ou converta itens em fatos com `fabriquinha memoria refletir`",
+    );
+  }
+}
+
+function recusarLinhasAcimaDoLimite(texto: string): void {
   const excesso = contarLinhasDaMemoria(texto) - LIMITE_DE_LINHAS_DA_MEMORIA;
   if (excesso > 0) {
     throw new ErroDeRegra(
@@ -76,6 +110,14 @@ export function textoDentroDoLimiteDeLinhas(texto: string): string {
       "converta itens do memoria.md em fatos com `fabriquinha memoria refletir` antes de aprender",
     );
   }
+}
+
+/** O `texto` novo do `memoria.md`, ou ErroDeRegra (400) se ele sai das três seções, passa de 2.000 caracteres numa delas ou de 100 linhas. */
+export function textoDentroDosLimitesDaMemoria(texto: string): string {
+  const secoes = secoesDoTexto(texto);
+  recusarSecoesForaDasAceitas(secoes);
+  recusarSecoesAcimaDoLimite(secoes);
+  recusarLinhasAcimaDoLimite(texto);
   return texto;
 }
 
