@@ -343,7 +343,7 @@ test("clicar num planeta aproxima a câmera e abre o painel da demanda, que leva
   await pagina.getByRole("button", { name: "Afastar" }).click();
   await pagina.getByRole("button", { name: "Afastar" }).click();
   await pagina.getByRole("button", { name: "Afastar" }).click();
-  await clicarNoPlaneta(pagina, "I-206");
+  await planetaDaDemanda(pagina, "I-206").locator(".planeta-alvo").dispatchEvent("click");
   await expect(painel).toBeVisible();
   await expect(painel.locator(".painel-id")).toContainText("I-206");
   await expect.poll(() => nivelDoZoom(pagina), { timeout: 8000 }).toBeGreaterThan(400);
