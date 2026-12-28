@@ -172,6 +172,11 @@ test("executar: as variáveis do .env do projeto entram no env, sem sobrepor as 
   assert.doesNotMatch((await ambiente.executar(comando("env", []))).saida, /DATABASE_URL|COM_ASPAS/);
 });
 
+test("executar: o NODE_USE_ENV_PROXY que o sbx põe na vaga não chega ao comando", async () => {
+  const saida = await ambiente.executar(comando("sh", ["-c", 'echo "${NODE_USE_ENV_PROXY-ausente}"']));
+  assert.equal(saida.saida, "ausente\n");
+});
+
 test("executar: o sbx exec leva -w, --env-file e a vaga, e o env-file some depois", async () => {
   await ambiente.executar(comando("true", []));
   const [exec] = sbx
