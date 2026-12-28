@@ -127,6 +127,19 @@ function cenarioDaReflexao() {
   return banco;
 }
 
+test("CA-2: refletir o fato semelhante sai com código 1, o pedido de compilar e nada gravado", async () => {
+  const banco = cenarioDaReflexao();
+  const id = semearFato(banco, DESENVOLVIMENTO, "mock passou");
+  const pedir = await servirApiDoAgente(banco);
+  const resposta = await pedir("POST", REFLETIR, { token: tokenDoTicket(TICKETS.corretivo), corpo: fato });
+  const erro = ErroDaApiDoAgente.parse(resposta.json);
+  assert.equal(erro.codigo_de_saida, 1);
+  assert.ok(erro.mensagem.includes(`#${String(id)} mock passou | conclusão: faça diferente`), erro.mensagem);
+  assert.match(erro.mensagem, /--substitui/);
+  assert.equal(banco.prepare("SELECT count(*) AS n FROM fato_memoria_persona").get()?.n, 1);
+  banco.close();
+});
+
 test("CA-1 e CA-4: na reflexão, refletir grava o fato e aprender grava o memoria.md novo", async () => {
   const banco = cenarioDaReflexao();
   const pedir = await servirApiDoAgente(banco);

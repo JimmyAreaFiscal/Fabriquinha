@@ -87,6 +87,13 @@ test("o fato ativo tem Desfazer; o arquivado pelo usuário ou pela consolidaçã
   assert.doesNotMatch(peloUsuario, /desfazer-fato/);
 });
 
+test("o fato arquivado por compilação mostra a marca e perde o botão, e o compilado segue ativo (CA-3)", () => {
+  const html = aba([refletir(8), refletir(7, { arquivado_por: "compilacao" })]);
+  assert.match(html, /arquivado por compilação/);
+  assert.match(html, /data-aprendizado="desfazer-fato" data-id="8">Desfazer</);
+  assert.doesNotMatch(html, /data-id="7"/);
+});
+
 test("só o aprender que gerou a versão atual do memoria.md tem Desfazer (CA-5, CA-6)", () => {
   assert.match(aba([aprender(4)], {}, 4), /data-aprendizado="desfazer-aprendizado" data-id="4">Desfazer</);
   assert.doesNotMatch(aba([aprender(4)], {}, 5), /desfazer-aprendizado/);
