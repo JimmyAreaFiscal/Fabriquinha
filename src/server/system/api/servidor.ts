@@ -21,7 +21,7 @@ import {
   rotasDoAgente,
 } from "../cli/api_do_agente/rotas.ts";
 import { ErroHttp, traduzir } from "./erros.ts";
-import type { AmbientesDoServico, Rota } from "./rotas.ts";
+import type { AmbientesDoServico, Pedido, Rota } from "./rotas.ts";
 import { ROTAS_DO_CHAT } from "./sessoes/chat.ts";
 import { ROTAS_DOS_AMBIENTES } from "./ambientes/ambientes.ts";
 import { ROTAS_DA_CONFIGURACAO } from "./configuracao/configuracao.ts";
@@ -75,6 +75,8 @@ const CLIENTE = join(import.meta.dirname, "../../web");
 const COOKIE = "fabriquinha";
 const LIMITE_DO_JSON = { bytes: 64 * 1024, texto: "64 KiB" };
 const LIMITE_DO_JSON_DO_AGENTE = { bytes: 5 * 1024 * 1024, texto: "5 MiB" };
+const CABECALHOS_DE_IDENTIDADE = ["X-Fabriquinha-Ferramenta", "X-Fabriquinha-Sessao"];
+const CAMINHO_DA_DECISAO_DO_PR = "/api/demandas/rodadas/:ref/pr";
 
 const TIPOS: Record<string, string> = {
   ".ts": "text/javascript; charset=utf-8",
@@ -162,6 +164,21 @@ const cookie = (pedido: IncomingMessage): string | undefined =>
     .find((par) => par.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1);
 
+function exigirIdentidadeEConfirmacaoDaFerramenta(rota: Rota, pedido: Pedido): void {
+  const { cabecalhos, corpo } = pedido;
+  const faltando =
+    rota.metodo === "GET" ? [] : CABECALHOS_DE_IDENTIDADE.filter((nome) => !cabecalhos[nome.toLowerCase()]);
+  if (faltando.length > 0) throw new ErroHttp(422, `faltam os cabeçalhos ${faltando.join(" e ")}`);
+  const resultado = (corpo as { resultado?: unknown } | null | undefined)?.resultado;
+  if (rota.caminho === CAMINHO_DA_DECISAO_DO_PR && resultado === "aprovado") {
+    throw new ErroHttp(403, "aprovar o PR é só na tela");
+  }
+  const afetado = "confirmacao" in rota.operacao ? rota.operacao.confirmacao?.(pedido) : undefined;
+  if (afetado !== undefined && cabecalhos["x-fabriquinha-confirmar"] !== "sim") {
+    throw new ErroHttp(409, afetado);
+  }
+}
+
 interface Web {
   banco: DatabaseSync;
   raiz: string;
@@ -198,9 +215,15 @@ export function servirWeb({
     return recebido.length === token.length && timingSafeEqual(recebido, token);
   };
 
-  function guardar(pedido: IncomingMessage, caminho: string, mutacao: boolean): void {
-    if (caminho.startsWith(PREFIXO_DA_API_DO_AGENTE)) return;
+  /** Devolve se o pedido entrou por `Authorization: Bearer`, e não pelo navegador. */
+  function guardar(pedido: IncomingMessage, caminho: string, mutacao: boolean): boolean {
+    if (caminho.startsWith(PREFIXO_DA_API_DO_AGENTE)) return false;
     if (pedido.headers.host !== origem) throw new ErroHttp(403, `só ${origem} é atendido`);
+    const bearer = /^Bearer(?: (.*))?$/.exec(pedido.headers.authorization ?? "");
+    if (bearer) {
+      if (!confere(bearer[1])) throw new ErroHttp(401, "o token do Authorization: Bearer não é o do web.url");
+      return true;
+    }
     const dado = caminho.startsWith("/api/") || caminho.startsWith("/arquivos/");
     if (dado && !confere(cookie(pedido))) {
       throw new ErroHttp(401, "o navegador não entrou nesta Fabriquinha (rode fabriquinha abrir)");
@@ -208,6 +231,7 @@ export function servirWeb({
     if (mutacao && pedido.headers["sec-fetch-site"] !== "same-origin") {
       throw new ErroHttp(403, "mutação só da própria página da Fabriquinha (Sec-Fetch-Site: same-origin)");
     }
+    return false;
   }
 
   function entrar(url: URL, resposta: ServerResponse): void {
@@ -217,11 +241,17 @@ export function servirWeb({
     resposta.writeHead(303, { Location: "/home" }).end();
   }
 
-  async function api(pedido: IncomingMessage, url: URL, resposta: ServerResponse, corpo: unknown): Promise<void> {
+  async function api(
+    pedido: IncomingMessage,
+    url: URL,
+    resposta: ServerResponse,
+    corpo: unknown,
+    porBearer: boolean,
+  ): Promise<void> {
     for (const rota of ROTAS) {
       const params = rota.metodo === pedido.method ? casar(rota.caminho, url.pathname) : undefined;
       if (!params) continue;
-      const valor: unknown = await rota.tratar({
+      const contexto: Pedido = {
         banco,
         cicloDeVida,
         ambientes,
@@ -233,7 +263,9 @@ export function servirWeb({
         corpo,
         cabecalhos: pedido.headers,
         resposta,
-      });
+      };
+      if (porBearer) exigirIdentidadeEConfirmacaoDaFerramenta(rota, contexto);
+      const valor: unknown = await rota.tratar(contexto);
       if (resposta.headersSent) return;
       if (valor === undefined) resposta.writeHead(204).end();
       else json(resposta, 200, valor);
@@ -261,13 +293,13 @@ export function servirWeb({
     const url = new URL(String(pedido.url), `http://${origem}`);
     const caminho = url.pathname;
     const mutacao = pedido.method !== "GET" && pedido.method !== "HEAD";
-    guardar(pedido, caminho, mutacao);
+    const porBearer = guardar(pedido, caminho, mutacao);
     if (caminho.startsWith(PREFIXO_DA_API_DO_AGENTE)) {
       await apiDoAgente(pedido, url, resposta);
       return;
     }
     if (caminho.startsWith("/api/") || caminho.startsWith("/arquivos/")) {
-      await api(pedido, url, resposta, mutacao ? await lerCorpo(pedido) : undefined);
+      await api(pedido, url, resposta, mutacao ? await lerCorpo(pedido) : undefined, porBearer);
       return;
     }
     if (pedido.method !== "GET") throw new ErroHttp(404, `${String(pedido.method)} ${caminho} não existe`);

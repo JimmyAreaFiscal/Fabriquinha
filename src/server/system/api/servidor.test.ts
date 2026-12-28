@@ -8,6 +8,10 @@ import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { iniciarServico, type Servico } from "../montagem.ts";
 import ts from "typescript";
+import { carregarDemanda } from "../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
+import { gravarAgregadoPronto, montarAgregadoDemanda } from "../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { cenarioDemandas } from "../../../../apoio-testes/servidor_web_de_teste.ts";
+import { raizDo } from "../../../shared/armazenamento/banco.ts";
 import { SemCorpoEmJson } from "./rotas.ts";
 import { ROTAS } from "./servidor.ts";
 
@@ -406,4 +410,130 @@ test("CA-3: toda rota /api/* que responde JSON tem schema de contrato e um teste
     return conferePorLaco || conferePeloSchema ? [] : [`${nome}: nenhum teste passa o corpo 2xx pelo parse do schema`];
   });
   assert.deepEqual(semContrato, []);
+});
+
+const IDENTIDADE = { "x-fabriquinha-ferramenta": "claude", "x-fabriquinha-sessao": "s1" };
+const CONFIRMADO = { "x-fabriquinha-confirmar": "sim" };
+const PR_DA_RODADA = "/api/demandas/rodadas/I-206.R2/pr";
+
+async function cenarioDaFerramenta() {
+  const { banco, pedir: pedirAoCenario } = await cenarioDemandas();
+  const url = new URL(readFileSync(join(raizDo(banco), "web.url"), "utf8"));
+  const authorization = `Bearer ${String(url.searchParams.get("token"))}`;
+  const comoFerramenta = (
+    caminho: string,
+    {
+      metodo = "GET",
+      corpo,
+      headers = {},
+    }: { metodo?: string; corpo?: unknown; headers?: Record<string, string> } = {},
+  ) =>
+    pedirAoCenario(caminho, {
+      metodo,
+      corpo,
+      cookie: false,
+      headers: { authorization, "sec-fetch-site": "cross-site", ...headers },
+    });
+  const estado = (id: string) => carregarDemanda(banco, id).demanda.estado;
+  const rodada2 = () => carregarDemanda(banco, "I-206").rodadas.find((r) => r.rodada_id === 2)?.estado;
+  return { banco, authorization, comoFerramenta, pedirPelaTela: pedirAoCenario, estado, rodada2 };
+}
+
+const mutacaoDaFerramenta = (corpo?: unknown, headers: Record<string, string> = {}) => ({
+  metodo: "POST",
+  corpo,
+  headers: { ...IDENTIDADE, ...headers },
+});
+
+test("CA-1: a ferramenta com Bearer, sem cookie, recebe o catálogo com as 78 operações", async () => {
+  const { comoFerramenta } = await cenarioDaFerramenta();
+  const r = await comoFerramenta("/api/operacoes");
+  assert.equal(r.status, 200);
+  const operacoes = r.json<Record<string, string>[]>();
+  assert.equal(operacoes.length, 78);
+  assert.ok(operacoes.every((o) => o.nome && o.descricao && o.metodo && o.caminho));
+});
+
+test("CA-3: Bearer inválido ou vazio dá 401, mesmo com o cookie, e não traz projeto", async () => {
+  const { pedirPelaTela } = await cenarioDaFerramenta();
+  for (const authorization of ["Bearer errado", "Bearer", `Bearer ${"x".repeat(43)}`]) {
+    const r = await pedirPelaTela("/api/projetos", { headers: { authorization } });
+    assert.equal(r.status, 401, authorization);
+    assert.deepEqual(Object.keys(r.json()), ["erro"]);
+  }
+  assert.equal((await pedirPelaTela("/api/projetos", { headers: { authorization: "Basic abc" } })).status, 200);
+});
+
+test("o Host continua conferido com Bearer válido", async () => {
+  const { comoFerramenta } = await cenarioDaFerramenta();
+  assert.equal((await comoFerramenta("/api/projetos", { headers: { host: "evil.example" } })).status, 403);
+});
+
+test("CA-4: o effort alterado pela ferramenta aparece para a tela", async () => {
+  const { comoFerramenta, pedirPelaTela } = await cenarioDaFerramenta();
+  const effortNaTela = async () =>
+    (await pedirPelaTela("/api/personas")).json<{ id: number; effort: string }[]>().find((p) => p.id === 1)?.effort;
+  assert.notEqual(await effortNaTela(), "max");
+  const r = await comoFerramenta("/api/personas/1", {
+    metodo: "PATCH",
+    corpo: { effort: "max" },
+    headers: IDENTIDADE,
+  });
+  assert.equal(r.status, 200);
+  assert.equal(await effortNaTela(), "max");
+});
+
+test("CA-5: mutação sem a identidade da ferramenta dá 422, cita o que falta e nada é criado", async () => {
+  const { comoFerramenta } = await cenarioDaFerramenta();
+  const projetos = async () => (await comoFerramenta("/api/projetos")).json();
+  const antes = await projetos();
+  const casos: [Record<string, string>, string[]][] = [
+    [{}, ["X-Fabriquinha-Ferramenta", "X-Fabriquinha-Sessao"]],
+    [{ "x-fabriquinha-ferramenta": "claude" }, ["X-Fabriquinha-Sessao"]],
+    [{ "x-fabriquinha-ferramenta": "", "x-fabriquinha-sessao": "s1" }, ["X-Fabriquinha-Ferramenta"]],
+  ];
+  for (const [headers, faltando] of casos) {
+    const r = await comoFerramenta("/api/projetos", { metodo: "POST", corpo: { nome: "novo" }, headers });
+    assert.equal(r.status, 422);
+    assert.deepEqual(r.json().erro?.match(/X-Fabriquinha-\w+/g), faltando);
+  }
+  assert.deepEqual(await projetos(), antes);
+});
+
+test("CA-6: a ferramenta não aprova o PR, nem com confirmação, e a rodada continua em gate_pr", async () => {
+  const { comoFerramenta, rodada2 } = await cenarioDaFerramenta();
+  const r = await comoFerramenta(PR_DA_RODADA, mutacaoDaFerramenta({ resultado: "aprovado", nota: 5 }, CONFIRMADO));
+  assert.equal(r.status, 403);
+  assert.match(String(r.json().erro), /aprovar o PR é só na tela/);
+  assert.equal(rodada2(), "gate_pr");
+});
+
+test("CA-8 e CA-9: cancelar exige a confirmação, que cita a demanda e a dependente", async () => {
+  const { comoFerramenta, estado } = await cenarioDaFerramenta();
+  const cancelar = "/api/demandas/I-206/cancelar";
+  const semConfirmar = await comoFerramenta(cancelar, mutacaoDaFerramenta());
+  assert.equal(semConfirmar.status, 409);
+  assert.match(String(semConfirmar.json().erro), /I-206 será cancelada.*I-207/);
+  assert.deepEqual([estado("I-206"), estado("I-207")], ["em_execucao", "planejar"]);
+
+  const confirmado = await comoFerramenta(cancelar, mutacaoDaFerramenta(undefined, CONFIRMADO));
+  assert.equal(confirmado.status, 200);
+  assert.deepEqual([estado("I-206"), estado("I-207")], ["cancelada", "cancelada"]);
+});
+
+test("CA-10: reprovar a demanda pela ferramenta sem confirmação dá 409 e ela continua em gate_demanda", async () => {
+  const { banco, comoFerramenta, estado } = await cenarioDaFerramenta();
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-208", "gate_demanda"));
+  const r = await comoFerramenta(
+    "/api/demandas/I-208/decisao",
+    mutacaoDaFerramenta({ resultado: "reprovado", motivo: "fora do escopo" }),
+  );
+  assert.equal(r.status, 409);
+  assert.equal(estado("I-208"), "gate_demanda");
+});
+
+test("CA-11: cancelar pela tela não pede os cabeçalhos da ferramenta", async () => {
+  const { pedirPelaTela, estado } = await cenarioDaFerramenta();
+  assert.equal((await pedirPelaTela("/api/demandas/I-206/cancelar", { metodo: "POST" })).status, 200);
+  assert.equal(estado("I-206"), "cancelada");
 });
