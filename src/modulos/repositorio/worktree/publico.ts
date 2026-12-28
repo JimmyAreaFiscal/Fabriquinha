@@ -6,6 +6,7 @@ export { descartarAlteracoes, removerWorktrees } from "./infra/worktree.ts";
 export {
   atualizarWorktreeDemandaComBase,
   atualizarWorktreeRodada,
+  avancarWorktreeDemanda,
   garantirWorktreeDemandaDizendoSeBuscouBase,
   garantirWorktreeRodada,
   type ResultadoAtualizacao,
