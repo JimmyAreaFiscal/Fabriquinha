@@ -76,6 +76,7 @@ import { abrirSessaoDeAjustes } from "./sessao-de-ajustes.ts";
 import { cancelarDemandaEmCascata } from "../../src/server/system/api/demandas/cancelamento_em_cascata.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import { AUDITOR } from "../../src/shared/nucleo/demanda/ator.ts";
 
 const gh = ghFalso(base);
 await instalarSonarFalso(join(base, "bin"));
@@ -638,7 +639,7 @@ test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_SBX, a
     LIMITE_COM_A_VAGA_SUBINDO_MS,
   );
 
-  cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), id);
+  cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), id, AUDITOR);
   await fim;
 
   assert.equal(statusDe(c, ticketDe(c, id, 1)), "cancelado");

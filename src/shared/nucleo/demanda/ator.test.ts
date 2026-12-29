@@ -12,6 +12,17 @@ test("Ator aceita os quatro tipos, cada um só com os seus dados", () => {
   assert.deepEqual(AtorExterno.parse(externo), externo);
 });
 
+test("o Auditor pode vir com a ferramenta e a sessão que agiram por ele, sem mudar o que pode", () => {
+  const porFerramenta = { tipo: "auditor" as const, via: { ferramenta: "claude-code", sessao: "S1" } };
+  assert.deepEqual(Ator.parse(porFerramenta), porFerramenta);
+  assert.doesNotThrow(() => {
+    exigirAtor(porFerramenta, "aprovar", "auditor");
+  });
+  for (const via of [{ ferramenta: "Claude Code", sessao: "S1" }, { ferramenta: "claude-code", sessao: "" }, {}]) {
+    assert.equal(Ator.safeParse({ tipo: "auditor", via }).success, false, JSON.stringify(via));
+  }
+});
+
 test("Ator recusa o que falta ou sobra do tipo", () => {
   for (const invalido of [
     { tipo: "agente" },

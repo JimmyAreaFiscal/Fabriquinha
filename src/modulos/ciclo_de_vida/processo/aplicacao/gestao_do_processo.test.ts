@@ -187,12 +187,12 @@ test("arquivarConcluidas: arquiva só as concluídas do projeto, no instante do 
   b.prepare("UPDATE processo_demanda SET estado = 'concluida' WHERE demanda_id = ?").run(concluida);
   const relogio = relogioFixo("2026-03-01T00:00:00.000Z");
   const demandasDoProjeto = [andamento, concluida];
-  assert.equal(gestao.arquivarConcluidas(b, demandasDoProjeto, relogio).length, 1);
+  assert.equal(gestao.arquivarConcluidas(b, demandasDoProjeto, AUDITOR, relogio).length, 1);
   const arquivada = carregarDemanda(b, concluida).demanda;
   assert.equal(arquivada.estado, "arquivada");
   assert.equal(arquivada.estado_alterado_em, "2026-03-01T00:00:00.000Z");
   assert.notEqual(carregarDemanda(b, andamento).demanda.estado, "arquivada");
-  assert.equal(gestao.arquivarConcluidas(b, demandasDoProjeto, relogio).length, 0);
+  assert.equal(gestao.arquivarConcluidas(b, demandasDoProjeto, AUDITOR, relogio).length, 0);
 });
 
 test("CA-28: arquivar fora de concluida é reprovado", () => {

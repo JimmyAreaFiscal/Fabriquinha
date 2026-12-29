@@ -251,6 +251,7 @@ test("I-364 CA-9: cancelar a predecessora cancela a dependente que já começou 
     cicloDeVidaNoContexto(c.banco, CTX),
     montarDemandasDoBanco(c.banco),
     predecessora,
+    AUDITOR,
   );
   assert.deepEqual([...canceladas].sort(), [predecessora, dependente].sort());
   assert.equal(demanda(c, predecessora).demanda.estado, "cancelada");

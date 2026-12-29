@@ -71,6 +71,7 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
     cicloDeVidaNoContexto(c.banco, CTX),
     montarDemandasDoBanco(c.banco),
     a,
+    AUDITOR,
   );
   assert.deepEqual([...canceladas].sort(), [a, aberta].sort());
   assert.equal(demanda(c, a).demanda.estado, "cancelada");
@@ -92,7 +93,8 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
   assert.deepEqual(depois.rodadas, antes.rodadas);
   assert.equal(carregarSessoesDoContexto(c.banco, refA).sessoes.length > 0, true);
   assert.throws(
-    () => cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), terminada),
+    () =>
+      cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), terminada, AUDITOR),
     /já terminou/,
   );
 
@@ -121,7 +123,7 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
   );
   assert.equal(demanda(c, dependeDaFeita).demanda.estado, "entender_e_desenhar");
   assert.throws(
-    () => cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), feita),
+    () => cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), feita, AUDITOR),
     /já terminou/,
   );
 });
@@ -184,6 +186,12 @@ test("CA-SDLC-25 (ticket 02): a demanda encaminhada de um achado antes da retira
   );
   enviarAoDesenvolvimento(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), nova.id, autor);
   assert.equal(demanda(c, nova.id).demanda.estado, "gate_demanda");
-  decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), nova.id, { resultado: "aprovado" });
+  decidirGateDaDemanda(
+    cicloDeVidaDeTeste(c.banco),
+    montarDemandasDoBanco(c.banco),
+    nova.id,
+    { resultado: "aprovado" },
+    AUDITOR,
+  );
   assert.equal(demanda(c, nova.id).demanda.estado, "planejar");
 });

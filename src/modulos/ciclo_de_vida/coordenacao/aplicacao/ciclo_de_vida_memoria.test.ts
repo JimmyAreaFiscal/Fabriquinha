@@ -13,6 +13,7 @@ import { cenarioDePlanejamento } from "../../../../../apoio-testes/cenarios/cena
 import { cicloDeVidaDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { gravarTokenDaExecucao } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { listarEntradasDaPersona, listarMemoriaDaPersona } from "../../../sessoes/publico.ts";
+import { AUDITOR } from "../../etapas/publico.ts";
 
 test("a reprovação do gate do planejamento decidida pelo ciclo grava a entrada na persona do planejar", async () => {
   const { banco } = cenarioDePlanejamento({
@@ -25,11 +26,14 @@ test("a reprovação do gate do planejamento decidida pelo ciclo grava a entrada
   banco.exec(`INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, persona_id)
     VALUES ('e-1', 's-1', '2026-01-01T00:00:00.000Z', 0, 1)`);
 
-  await cicloDeVidaDeTeste(banco).decidir({
-    gate: "gate_planejamento",
-    demanda: "I-1",
-    entrada: { resultado: "reprovado", motivo: "falta o caso de erro" },
-  });
+  await cicloDeVidaDeTeste(banco).decidir(
+    {
+      gate: "gate_planejamento",
+      demanda: "I-1",
+      entrada: { resultado: "reprovado", motivo: "falta o caso de erro" },
+    },
+    AUDITOR,
+  );
 
   assert.deepEqual(
     listarEntradasDaPersona(banco, 1).map(({ fonte, texto, demanda_id }) => [fonte, texto, demanda_id]),

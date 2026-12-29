@@ -24,7 +24,7 @@ import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { montarRepositorio } from "../../../repositorio/publico.ts";
 import { montarSessoesDeAgente, type SessoesDeAgente } from "../../../sessoes/publico.ts";
-import { Endereco } from "../../etapas/publico.ts";
+import { AUDITOR, Endereco } from "../../etapas/publico.ts";
 import { Configuracao, salvarConfiguracao } from "../../despacho/publico.ts";
 import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 import { montarCicloDeVida } from "./ciclo_de_vida.ts";
@@ -76,7 +76,7 @@ test("sem a gestão de Ambientes, a montagem recusa interromper a execução abe
     sessoes: [{ id: "s1", ...ref, modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [{ id: "e-s1", trabalho_id: "s1", inicio: "2026-01-01T00:00:00.000Z", falha: false }],
   }));
-  const cascata = montarCicloDeVidaDoBanco(banco).cancelar("I-1", []);
+  const cascata = montarCicloDeVidaDoBanco(banco).cancelar("I-1", [], AUDITOR);
   assert.deepEqual(cascata.canceladas, ["I-1"]);
   assert.throws(() => {
     cascata.interromperExecucoes();

@@ -1,6 +1,8 @@
-// I-267.R1, CA-6: uma demanda em cada valor antigo de estado da Demanda e da Rodada (os que não são terminais), montada
-// pelos serviços e devolvida ao esquema anterior à migração 38. O banco é aberto de novo (a migração roda) e o agendador
-// e os Auditores levam a demanda até `concluida`. O pi e o `gh` são falsos; o git é real.
+/**
+ * I-267.R1, CA-6: uma demanda em cada valor antigo de estado da Demanda e da Rodada (os que não são terminais), montada
+ * pelos serviços e devolvida ao esquema anterior à migração 38. O banco é aberto de novo (a migração roda) e o agendador
+ * e os Auditores levam a demanda até `concluida`. O pi e o `gh` são falsos; o git é real.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -130,9 +132,13 @@ async function conduzirAteConcluir(c: Cenario, id: string): Promise<void> {
         enviarAoDesenvolvimento(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), id, AUTOR);
         break;
       case "gate_demanda":
-        decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), id, {
-          resultado: "aprovado",
-        });
+        decidirGateDaDemanda(
+          cicloDeVidaDeTeste(c.banco),
+          montarDemandasDoBanco(c.banco),
+          id,
+          { resultado: "aprovado" },
+          AUDITOR,
+        );
         break;
       case "planejar":
         await planejarDemanda(c, id, UMA_RODADA_DE_UM_TICKET);
@@ -189,7 +195,7 @@ async function conduzirRodada(c: Cenario, id: string, rodada: number, estado: st
       comDemanda(c.banco, id, (ag) =>
         registrarCorrecoesSessao(ag, { ...ref, ticket_id, correcoes: [correcao] }, AUDITOR, { agora: agora() }),
       );
-      await concluirSessaoAjustes(modulosDoCicloDeTeste(c.banco), ref, AUDITOR); // aguarda o fim da conversa
+      await concluirSessaoAjustes(modulosDoCicloDeTeste(c.banco), ref, AUDITOR);
       break;
     }
     default:
@@ -218,7 +224,6 @@ function migrarDoEsquemaAnterior(
   if (antes.rodada !== undefined) {
     assert.equal(c.banco.prepare("SELECT fase FROM rodada WHERE demanda_id = ?").get(id)?.fase, antes.rodada);
   }
-  // O banco antigo fica aberto: a conversa da sessão de ajustes, ainda viva, grava nele o fim da execução; `fechar` o fecha.
   const banco = abrirBancoDaFabriquinha(c.raiz);
   t.after(() => {
     if (banco.isOpen) banco.close();

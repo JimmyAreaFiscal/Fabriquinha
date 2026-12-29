@@ -391,6 +391,52 @@ test("CA-11: o andamento lista cada problema com a data, a origem, o passo e a d
   assert.doesNotMatch(pagina(dadosDaPagina()), /dm-problemas/);
 });
 
+test("I-454 CA-1 e CA-2: a decisão da ferramenta mostra a origem escapada; a da tela, só o Auditor", () => {
+  const decisaoDoPlano = {
+    ticket: "I-206.T1",
+    gate: "gate_planejamento",
+    em: EM,
+    persona: null,
+    resultado: "aprovado" as const,
+    por: "auditor",
+  };
+  const htmlCom = (via?: { ferramenta: string; sessao: string }) =>
+    pagina(
+      dadosDaPagina({
+        tickets: [ticketDe("I-206.T1", "planejar")],
+        decisoes: [{ ...decisaoDoPlano, ...(via && { via }) }],
+      }),
+    );
+  assert.match(
+    htmlCom({ ferramenta: "claude-code", sessao: "<S1>" }),
+    /por Auditor, via claude-code · sessão &#60;S1&#62;<\/div>/,
+  );
+  assert.match(htmlCom(), /por Auditor<\/div>/);
+});
+
+test("I-454 CA-3 a CA-5: a página da demanda cancelada lista o que as ferramentas fizeram pelo Auditor", () => {
+  const origem = { ferramenta: "claude-code", sessao: "<S1>", em: EM };
+  const html = pagina(
+    dadosDaPagina({
+      demanda: demandaNoEstado("cancelada", { terminal: true }),
+      acoes_externas: [
+        { acao: "reabrir", ticket: "I-206.T1", ...origem },
+        { acao: "cancelar", ...origem },
+        { acao: "arquivar", ...origem },
+      ],
+    }),
+  );
+  const secao = trecho(html, '<section class="dm-acoes-externas"');
+  for (const titulo of ["Ticket I-206.T1 reaberto", "Demanda cancelada", "Demanda arquivada"])
+    assert.ok(
+      secao.includes(
+        `<strong>${titulo}</strong><span class="dm-texto">Auditor, via claude-code · sessão &#60;S1&#62; · ${diaMes(EM)} ${hora(EM)}</span>`,
+      ),
+      titulo,
+    );
+  assert.doesNotMatch(pagina(dadosDaPagina()), /dm-acoes-externas/);
+});
+
 const demandaEmEncerramento = (integrada: boolean) =>
   dadosDaPagina({
     demanda: demandaNoEstado("encerrar_demanda"),
