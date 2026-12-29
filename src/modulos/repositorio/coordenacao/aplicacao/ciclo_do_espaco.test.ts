@@ -1,5 +1,6 @@
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +29,7 @@ import { naFilaDoProjeto } from "../../git/publico.ts";
 import { CicloDoEspacoDaDemanda, CicloDoEspacoDaRodada, cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { dirDoPiDoAuditor, PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
-import { comandoQueAcrescentaAoArquivo } from "../../../comandos_de_shell_para_teste.ts";
+import { comandoQueAcrescentaAoArquivo, comandoQueLeArquivo } from "../../../comandos_de_shell_para_teste.ts";
 
 const temporario = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ciclo-")));
 const hospedagem = hospedagemFalsa(temporario);
@@ -216,6 +217,109 @@ test("integrar avança a demanda mesmo quando o Ambiente ainda vê a ref remota 
     rodarGit(c.repo, "rev-parse", espacoDemanda.branch),
     rodarGit(c.bare, "rev-parse", espacoDemanda.branch),
   );
+});
+
+async function cenarioComPrDaRodada(
+  comandosDePreparacao: string[],
+  alterarNaRodada = (pasta: string) => void commitarArquivo(pasta, "a.txt", "a\n"),
+  prepararBase?: (montado: ReturnType<typeof cenario>) => void,
+) {
+  const montado = cenario(comandosDePreparacao);
+  const { c, espacoDemanda, espacoRodada, daDemanda, daRodada } = montado;
+  prepararBase?.(montado);
+  const { pasta: demanda } = await daDemanda().criar();
+  const { pasta: rodada } = await daRodada().criar();
+  alterarNaRodada(rodada);
+  rodarGit(c.repo, "push", "-q", "origin", espacoDemanda.branch, espacoRodada.branch);
+  hospedagem.abrirPr({
+    head: espacoRodada.branch,
+    base: espacoDemanda.branch,
+    titulo: "t",
+    corpo: "c",
+    estado: "aberto",
+  });
+  const contarPreparacoes = () => readFileSync(c.log, "utf8").split("preparação: ").length - 1;
+  return { ...montado, demanda, contarPreparacoes };
+}
+
+function escreverDependencias(pasta: string, dependencias: Record<string, string>, pacotes: object = {}): void {
+  const manifesto = { name: "loja", version: "1.0.0", dependencies: dependencias };
+  writeFileSync(join(pasta, "package.json"), JSON.stringify(manifesto));
+  writeFileSync(
+    join(pasta, "package-lock.json"),
+    JSON.stringify({ name: "loja", lockfileVersion: 3, requires: true, packages: { "": manifesto, ...pacotes } }),
+  );
+}
+
+test("integrar da rodada que acrescenta um pacote faz o próximo criar da demanda instalá-lo (CA-1, CA-2)", async () => {
+  const { daDemanda, daRodadaComPr, demanda } = await cenarioComPrDaRodada(
+    [],
+    (rodada) => {
+      mkdirSync(join(rodada, "pacote-novo"));
+      writeFileSync(join(rodada, "pacote-novo", "package.json"), '{"name":"pacote-novo","version":"1.0.0"}');
+      writeFileSync(join(rodada, "pacote-novo", "index.js"), "module.exports = 1;\n");
+      escreverDependencias(
+        rodada,
+        { "pacote-novo": "file:pacote-novo" },
+        { "node_modules/pacote-novo": { resolved: "pacote-novo", link: true }, "pacote-novo": { version: "1.0.0" } },
+      );
+      rodarGit(rodada, "add", ".");
+      rodarGit(rodada, "commit", "-q", "-m", "pacote novo");
+    },
+    ({ c }) => {
+      Object.assign(c.projeto.verificacoes, { instalacao: ["npm ci"] });
+      escreverDependencias(c.repo, {});
+      writeFileSync(join(c.repo, ".npmrc"), "offline=true\naudit=false\nfund=false\n");
+      writeFileSync(join(c.repo, ".gitignore"), "node_modules\n");
+      rodarGit(c.repo, "add", ".");
+      rodarGit(c.repo, "commit", "-q", "-m", "dependências");
+      rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
+    },
+  );
+  await daRodadaComPr().integrar();
+  await daDemanda().criar();
+  execFileSync(process.execPath, ["-e", "require('pacote-novo')"], { cwd: demanda });
+});
+
+test("só o merge que avança a demanda faz a preparação rodar de novo (CA-3, CA-4)", async () => {
+  const { daDemanda, daRodadaComPr, contarPreparacoes } = await cenarioComPrDaRodada([
+    comandoQueAcrescentaAoArquivo("preparado", "x"),
+  ]);
+  await daRodadaComPr().integrar();
+  const antes = contarPreparacoes();
+  await daDemanda().criar();
+  assert.equal(contarPreparacoes(), antes + 1);
+  await daDemanda().criar();
+  await daRodadaComPr().integrar();
+  await daDemanda().criar();
+  assert.equal(contarPreparacoes(), antes + 1);
+});
+
+test("PR já integrado com a demanda atrasada: integrar de novo faz a preparação rodar de novo (CA-5)", async () => {
+  const { daDemanda, daRodadaComPr, demanda, contarPreparacoes } = await cenarioComPrDaRodada([
+    comandoQueAcrescentaAoArquivo("preparado", "x"),
+  ]);
+  const antesDoMerge = rodarGit(demanda, "rev-parse", "HEAD");
+  await daRodadaComPr().integrar();
+  rodarGit(demanda, "reset", "-q", "--hard", antesDoMerge);
+  await daDemanda().criar();
+  const antes = contarPreparacoes();
+  await daRodadaComPr().integrar();
+  await daDemanda().criar();
+  assert.equal(contarPreparacoes(), antes + 1);
+});
+
+test("preparação que falha depois do merge falha o criar da demanda e roda de novo no seguinte (CA-6, CA-7)", async () => {
+  const liberacao = join(temporario, "liberacao");
+  writeFileSync(liberacao, "");
+  const { daDemanda, daRodadaComPr, contarPreparacoes } = await cenarioComPrDaRodada([comandoQueLeArquivo(liberacao)]);
+  await daRodadaComPr().integrar();
+  rmSync(liberacao);
+  await assert.rejects(daDemanda().criar(), /a preparação da worktree falhou em/);
+  writeFileSync(liberacao, "");
+  const antes = contarPreparacoes();
+  await daDemanda().criar();
+  assert.equal(contarPreparacoes(), antes + 1);
 });
 
 test("o ciclo da rodada recusa o Espaço sem PR e o que não é de rodada", async () => {
