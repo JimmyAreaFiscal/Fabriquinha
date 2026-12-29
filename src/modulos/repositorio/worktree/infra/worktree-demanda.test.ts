@@ -334,15 +334,15 @@ test("o git local da worktree roda no Ambiente e o fetch, que precisa de credenc
 
 test("no Ambiente que não escreve em todo o .git o core cria a worktree e deixa a pasta administrativa dela na pasta que o Ambiente escreve, com um link em worktrees", async () => {
   const c = criarRepositorioDeTeste();
-  const ambienteContainer = Object.create(ambiente, {
+  const ambienteMicrovm = Object.create(ambiente, {
     escreveEmTodoOGitDoClone: { value: false },
   }) as AmbienteHostLocal;
   const comandosGitNoAmbiente: string[][] = [];
-  ambienteContainer.executar = (comando) => {
+  ambienteMicrovm.executar = (comando) => {
     if (comando.programa === "git") comandosGitNoAmbiente.push(comando.argumentos);
     return ambiente.executar(comando);
   };
-  const pasta = await garantirWorktreeDemanda(ambienteContainer, c.raiz, c.projeto, "D-1", c.log);
+  const pasta = await garantirWorktreeDemanda(ambienteMicrovm, c.raiz, c.projeto, "D-1", c.log);
 
   assert.ok(!comandosGitNoAmbiente.some((argumentos) => argumentos.includes("add")), "o `worktree add` é do core");
   const entrada = join(c.repo, ".git", "worktrees", "demanda");

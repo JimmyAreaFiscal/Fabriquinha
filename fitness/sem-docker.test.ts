@@ -1,5 +1,5 @@
 /**
- * Fitness function: só o Ambiente chama o sbx (CONCEITOS.md §7), pelo GeradorDeAmbientes e pelo AmbienteContainer, e todo
+ * Fitness function: só o Ambiente chama o sbx (CONCEITOS.md §7), pelo GeradorDeAmbientes e pelo AmbienteMicrovm, e todo
  * `sbx create` leva nome, limite de memória e de CPU. O serviço não chama o docker: o Ambiente é uma microVM, o SonarQube é
  * um serviço do Auditor e o scanner roda no host (`sonar-scanner` do PATH). Uma vaga sem limite toma a máquina, e uma sem
  * o nome do slot fica fora do controle do Auditor.
@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 const PASTAS = ["src", "pacote-pi", "skills"];
-const PASTAS_DO_SBX = ["src/modulos/ambiente/sandboxes/infra/", "src/modulos/ambiente/execucao/infra/container/"];
+const PASTAS_DO_SBX = ["src/modulos/ambiente/sandboxes/infra/", "src/modulos/ambiente/execucao/infra/microvm/"];
 const DESCRICAO_DAS_PASTAS_DO_SBX = PASTAS_DO_SBX.join(" e ");
 const CHAMADA_DO_DOCKER = /\bdocker\s+(run|create|exec|start)\b|"docker"/;
 const CHAMADA_DO_SBX = /\bsbx\s+(create|run|exec|rm)\b|"sbx"/;
@@ -45,6 +45,8 @@ test("autoteste: acusa sbx create sem limite, sbx fora do Ambiente e docker em q
   const dentro = `${PASTAS_DO_SBX[0] ?? ""}x.ts`;
   const completa = `sbx create --name a-slot-1 --cpus 1 --memory 1024m shell`;
   assert.deepEqual(problemasDoArquivo(dentro, completa), []);
+  for (const pasta of PASTAS_DO_SBX)
+    assert.deepEqual(problemasDoArquivo(`${pasta}x.ts`, `executar("sbx", ["exec", nome])`), []);
   assert.deepEqual(problemasDoArquivo(dentro, `["create", "--name", n, "--cpus", "1", "--memory", "1g"];`), []);
   assert.deepEqual(problemasDoArquivo(dentro, `sbx create --name a --cpus 1 shell`), [
     `${dentro}: criação de vaga sem --memory`,

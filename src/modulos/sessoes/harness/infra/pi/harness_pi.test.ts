@@ -190,7 +190,7 @@ test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num dir
   }
 });
 
-test("ambiente container: começa vazio, sem HOME, SSH_AUTH_SOCK nem credenciais de hospedagem ou do Sonar", () => {
+test("ambiente microvm: começa vazio, sem HOME, SSH_AUTH_SOCK nem credenciais de hospedagem ou do Sonar", () => {
   const herdadas = {
     HOME: "/home/host",
     SSH_AUTH_SOCK: join(base, "ssh"),
@@ -445,7 +445,7 @@ test("arquivoDaSessao: o arquivo do pi da sessão, nenhum se não há, e erro se
   assert.throws(() => harness.arquivoDaSessao(raiz, "s-1"), ErroDeRegra);
 });
 
-test("a sessão tem pasta própria, e o core a acha pelo caminho de sempre mesmo que a pasta seja um link para o Espaço (container)", () => {
+test("a sessão tem pasta própria, e o core a acha pelo caminho de sempre mesmo que a pasta seja um link para o Espaço (microvm)", () => {
   const raiz = join(base, "sessoes-por-pasta");
   assert.equal(harness.pastaDaSessao(raiz, "s-7"), join(raiz, "sessoes", "s-7"));
   const doEspaco = join(base, "espaco-da-sessao", "s-7");

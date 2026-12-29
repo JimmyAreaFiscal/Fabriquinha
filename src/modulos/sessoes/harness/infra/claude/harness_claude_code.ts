@@ -31,7 +31,7 @@ const BINARIO_DO_CLAUDE = "claude";
 
 const GRACA_ATE_O_SIGKILL_MS = 10_000;
 
-const CODIGOS_DE_PROGRAMA_AUSENTE_NO_CONTAINER = [126, 127];
+const CODIGOS_DE_PROGRAMA_AUSENTE_NA_VAGA = [126, 127];
 
 const FERRAMENTAS_DO_CLAUDE: Readonly<Record<string, string>> = {
   read: "Read",
@@ -187,8 +187,7 @@ export class HarnessClaudeCode implements Harness {
       }
     });
     const saiu = processo.saiu.then((codigo) => {
-      if (codigo !== null && CODIGOS_DE_PROGRAMA_AUSENTE_NO_CONTAINER.includes(codigo))
-        emitir(RECUSA_DO_CLAUDE_AUSENTE);
+      if (codigo !== null && CODIGOS_DE_PROGRAMA_AUSENTE_NA_VAGA.includes(codigo)) emitir(RECUSA_DO_CLAUDE_AUSENTE);
       return codigo;
     });
     const gracaAteOSigkillMs = this.#gracaAteOSigkillMs;

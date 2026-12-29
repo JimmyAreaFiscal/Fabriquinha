@@ -15,14 +15,14 @@ import { after, test as testeDoNode, type TestContext } from "node:test";
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { grupoEstaVivo } from "../../../../../../apoio-testes/grupo_de_processo.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
-import { AmbienteContainer } from "./ambiente_container.ts";
+import { AmbienteMicrovm } from "./ambiente_microvm.ts";
 import { pastasDoAmbiente } from "../../../sandboxes/infra/pastas_do_ambiente.ts";
 
 const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
   void testeDoNode(nome, { skip: PULAR_SBX_FALSO_NO_WINDOWS }, corpo);
 };
 
-const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-container-")));
+const base = realpathSync.native(mkdtempSync(join(tmpdir(), "fabriquinha-ambiente-microvm-")));
 const caminhoOriginal = process.env.PATH;
 const dirDoSbxFalso = join(base, "sbx");
 const sbx = instalarSbxFalso(dirDoSbxFalso);
@@ -30,10 +30,10 @@ const binDoPacote = join(base, "pacote-pi", "bin");
 const urlDaApi = "http://host.docker.internal:3000";
 const { nome: nomeDaVaga } = sbx.semearSandbox({ nome: "fabt-slot-1" });
 
-const ambienteDaVaga = (id: string, container_id: string, levarCredenciais?: () => Promise<void>) =>
-  new AmbienteContainer({
+const ambienteDaVaga = (id: string, nome_da_vaga: string, levarCredenciais?: () => Promise<void>) =>
+  new AmbienteMicrovm({
     id,
-    container_id,
+    nome_da_vaga,
     bin_do_pacote: binDoPacote,
     raiz: base,
     url_da_api: urlDaApi,
@@ -98,7 +98,7 @@ async function esperarOArquivoDePid(grupo: number): Promise<number> {
   return Number(readFileSync(arquivo, "utf8"));
 }
 
-test("executar: o env do container tem só a lista permitida, nada do host", async () => {
+test("executar: o env da vaga tem só a lista permitida, nada do host", async () => {
   const saida = await ambiente.executar(comando("env", []));
   assert.equal(saida.codigo, 0);
   const variaveis: Record<string, string> = Object.fromEntries(
@@ -387,24 +387,24 @@ test("o caminho no ambiente é o do host (mesmos caminhos nas montagens)", () =>
   assert.equal(ambiente.id, "amb-1");
 });
 
-test("o container isola as variáveis do serviço, não escreve em todo o .git do clone e o processo sobrevive ao serviço", () => {
+test("a vaga isola as variáveis do serviço, não escreve em todo o .git do clone e o processo sobrevive ao serviço", () => {
   assert.deepEqual(
     [ambiente.isolaAsVariaveisDoServico, ambiente.escreveEmTodoOGitDoClone, ambiente.processosMorremComOServico],
     [true, false, false],
   );
 });
 
-test("abrigarProcesso: a pasta do processo e a da sessão vão para as pastas do container, e o caminho do host aponta para elas", () => {
+test("abrigarProcesso: a pasta do processo e a da sessão vão para as pastas da vaga, e o caminho do host aponta para elas", () => {
   const pastaDaExecucao = join(base, "execucoes", "E-7");
   mkdirSync(join(pastaDaExecucao, "saida"), { recursive: true });
   ambiente.abrigarProcesso(pastaDaExecucao, "sessao-7");
   const { execucoes, sessoes } = pastasDoAmbiente(base, "amb-1");
-  assert.ok(existsSync(join(execucoes, "E-7", "saida")), "a execução está na pasta do container");
+  assert.ok(existsSync(join(execucoes, "E-7", "saida")), "a execução está na pasta da vaga");
   assert.equal(realpathSync(pastaDaExecucao), join(execucoes, "E-7"));
   assert.equal(realpathSync(join(base, "sessoes", "sessao-7")), join(sessoes, "sessao-7"));
 });
 
-test("executar leva ao container a credencial que mudou no host antes do comando, e a falha da cópia é a do comando", async () => {
+test("executar leva à vaga a credencial que mudou no host antes do comando, e a falha da cópia é a do comando", async () => {
   const ordem: string[] = [];
   const comCredenciais = ambienteDaVaga("amb-1", nomeDaVaga, () => {
     ordem.push("credenciais");

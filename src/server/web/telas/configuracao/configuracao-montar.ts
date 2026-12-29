@@ -258,11 +258,11 @@ function montarProjeto(
   signal: AbortSignal,
   menuHtml: string,
   salvo: ProjetoCadastrado | undefined,
-  ambienteEmContainer: boolean,
+  ambienteEmMicrovm: boolean,
   personas: readonly PersonaDaGrade[],
   modelos: readonly Modelo[] | undefined,
 ): void {
-  const rodaNoHost = ambienteEmContainer && salvo !== undefined && !salvo.arquivos_de_dependencias?.length;
+  const rodaNoHost = ambienteEmMicrovm && salvo !== undefined && !salvo.arquivos_de_dependencias?.length;
   const inicial: Rascunho = salvo ? rascunhoDe(salvo) : NOVO;
   const desenhar = (p: Rascunho, erros: Erros, falha?: string): void => {
     main.innerHTML = pagina(
@@ -345,5 +345,5 @@ export async function montarConfiguracao(main: HTMLElement, _params: Parametros,
     api<PersonaDaGrade[]>("/api/personas", { signal }),
     api<Modelo[]>("/api/modelos", { signal }).catch(() => undefined),
   ]);
-  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "container", personas, modelos);
+  montarProjeto(main, signal, menuHtml, salvo, configuracao.tipo === "microvm", personas, modelos);
 }

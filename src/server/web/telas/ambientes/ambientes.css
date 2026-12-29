@@ -48,7 +48,9 @@
   gap: var(--s-2);
 }
 .cabeca-do-slot h2 {
+  min-width: 0;
   font-size: var(--fs-ui);
+  overflow-wrap: anywhere;
 }
 .recursos-do-slot {
   display: grid;

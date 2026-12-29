@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import type { AmbienteMicrovm } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { pularSemSbx, sbxDaMaquina } from "../../apoio-testes/falsos/sbx_que_cai.ts";
 import { rodarGit } from "../../apoio-testes/repositorio_de_teste.ts";
 import { preparar } from "../../src/modulos/repositorio/worktree/infra/worktree.ts";
@@ -68,7 +68,7 @@ async function cenarioEsm(
 
   return {
     alocar: (dono: string) => alocar(dono, { raiz_git: raizGit, arquivos_de_dependencias: ["package.json"] }),
-    imagemDe: (ambiente: AmbienteContainer) => imagemDaVaga(banco, ambiente),
+    imagemDe: (ambiente: AmbienteMicrovm) => imagemDaVaga(banco, ambiente),
     criarRodada,
     /** O lockfile muda na branch base: o `package.json` novo e o `package-lock.json` que o npm gera dele. */
     trocarDependencias(dependencias: Record<string, string>): void {
@@ -78,7 +78,7 @@ async function cenarioEsm(
     },
     /** Prepara a rodada como o Espaço faz e confere que a instalação foi pulada e a preparação rodou. */
     async prepararRodada(
-      ambiente: AmbienteContainer,
+      ambiente: AmbienteMicrovm,
       pasta: string,
       instalacao = INSTALACAO_QUE_NAO_PODE_RODAR,
     ): Promise<void> {
@@ -87,7 +87,7 @@ async function cenarioEsm(
       assert.equal(existsSync(join(pasta, "preparou")), true);
     },
     /** O `node --test` da rodada, rodado na vaga dela. */
-    testarRodada: (ambiente: AmbienteContainer, pasta: string) =>
+    testarRodada: (ambiente: AmbienteMicrovm, pasta: string) =>
       ambiente.executar({
         programa: "node --test",
         argumentos: [],
@@ -162,7 +162,7 @@ test(
   async (t) => {
     const cenario = await cenarioEsm(t, { "left-pad": "1.3.0" });
     const [ambienteA, ambienteB] = await Promise.all([cenario.alocar("espaco-1"), cenario.alocar("espaco-2")]);
-    assert.notEqual(ambienteA.container_id, ambienteB.container_id);
+    assert.notEqual(ambienteA.nome_da_vaga, ambienteB.nome_da_vaga);
     assert.equal(cenario.imagemDe(ambienteA), cenario.imagemDe(ambienteB));
     const rodadaA = cenario.criarRodada(1, "left-pad");
     const rodadaB = cenario.criarRodada(2, "left-pad");
@@ -175,7 +175,7 @@ test(
     assert.equal(testeA.codigo, 0, testeA.saida);
     assert.equal(testeB.codigo, 0, testeB.saida);
 
-    sbxDaMaquina("exec", "-u", "0", ambienteA.container_id, "rm", "-rf", "/dependencias/node_modules/left-pad");
+    sbxDaMaquina("exec", "-u", "0", ambienteA.nome_da_vaga, "rm", "-rf", "/dependencias/node_modules/left-pad");
     assert.notEqual((await cenario.testarRodada(ambienteA, rodadaA)).codigo, 0);
     const depoisNoB = await cenario.testarRodada(ambienteB, rodadaB);
     assert.equal(depoisNoB.codigo, 0, depoisNoB.saida);
@@ -199,7 +199,7 @@ test(
   },
 );
 
-const importarPeloPython = (ambiente: AmbienteContainer, pacote: string) =>
+const importarPeloPython = (ambiente: AmbienteMicrovm, pacote: string) =>
   rodarNaVaga(ambiente, `python3 -c 'import sys, ${pacote}; print(sys.executable); print(${pacote}.__file__)'`);
 
 test(
@@ -222,7 +222,7 @@ test(
     const testes = await rodarNaVaga(vaga, "cd /dependencias && npm test");
     assert.equal(testes.codigo, 0, testes.saida);
     assert.match(testes.saida, /^\/dependencias\/node_modules\/left-pad/m);
-    assert.doesNotMatch(sbxDaMaquina("policy", "log", vaga.container_id, "--json"), REGISTROS_DE_PACOTES);
+    assert.doesNotMatch(sbxDaMaquina("policy", "log", vaga.nome_da_vaga, "--json"), REGISTROS_DE_PACOTES);
   },
 );
 
