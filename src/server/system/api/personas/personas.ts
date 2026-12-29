@@ -15,6 +15,7 @@ import {
   Modelo,
   NovaPersona,
   Persona,
+  recusarPersonaDeletada,
   restaurarPersona,
   sementeDoRostoDaPersona,
   svgDoRostoDaPersona,
@@ -116,10 +117,10 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
       corpo: AlteracaoDaPersona,
     },
     tratar: async ({ banco, params, corpo, relogio }) => {
+      const id = IdDoCaminho.parse(params.id);
+      recusarPersonaDeletada(banco, id);
       await recusarModeloDoCorpoForaDoPi(banco, corpo);
-      return responderCorpoInvalidoCom400(() =>
-        alterarPersona(banco, IdDoCaminho.parse(params.id), corpo, relogio.agora()),
-      );
+      return responderCorpoInvalidoCom400(() => alterarPersona(banco, id, corpo, relogio.agora()));
     },
     resposta: Persona,
   },
@@ -156,7 +157,9 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
     caminho: "/api/personas/:id/rosto",
     operacao: { nome: "persona trocar-rosto", descricao: "Gera outro rosto para a persona" },
     tratar: ({ banco, params }) => {
-      gerarOutroRostoDaPersona(banco, IdDoCaminho.parse(params.id));
+      const id = IdDoCaminho.parse(params.id);
+      recusarPersonaDeletada(banco, id);
+      gerarOutroRostoDaPersona(banco, id);
     },
     resposta: SemCorpoEmJson,
   },

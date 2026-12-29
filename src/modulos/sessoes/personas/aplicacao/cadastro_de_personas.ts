@@ -94,6 +94,17 @@ export function restaurarPersona(banco: DatabaseSync, id: number): void {
   });
 }
 
+/** Recusa mudar a persona `id` deletada; o id sem persona passa, para quem chama responder que ela não existe. */
+export function recusarPersonaDeletada(banco: DatabaseSync, id: number): void {
+  const persona = buscarPersona(banco, id);
+  if (persona?.deletada_em !== undefined) {
+    throw new ErroDeRegra(
+      `a persona ${persona.nome} foi deletada e pode ser restaurada`,
+      "restaure-a para voltar a mudá-la",
+    );
+  }
+}
+
 /** A semente do rosto da persona `id`, ou `ErroDeInexistente`. */
 export function sementeDoRostoDaPersona(banco: DatabaseSync, id: number): string {
   personaExistente(banco, id);

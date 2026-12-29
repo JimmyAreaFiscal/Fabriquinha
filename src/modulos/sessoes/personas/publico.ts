@@ -9,6 +9,7 @@ export {
   deletarPersona,
   gerarOutroRostoDaPersona,
   lerPersona,
+  recusarPersonaDeletada,
   restaurarPersona,
   sementeDoRostoDaPersona,
 } from "./aplicacao/cadastro_de_personas.ts";

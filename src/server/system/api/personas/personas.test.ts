@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { setTimeout as dormir } from "node:timers/promises";
 import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
@@ -15,9 +16,9 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { buscarProjeto, gravarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { criarRepositorioDeTeste } from "../../../../../apoio-testes/repositorio_de_teste.ts";
-import { ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
+import { ConversaComPersonaAberta, ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
 import { PaginaDaDemanda } from "../contrato/demanda.ts";
-import { Persona } from "../../../../modulos/sessoes/publico.ts";
+import { montarSessoesDeAgente, Persona } from "../../../../modulos/sessoes/publico.ts";
 import { demandasDoCicloDeVida } from "../../banco_da_fabriquinha.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
@@ -413,4 +414,69 @@ test("o cadastro de projeto recusa a persona deletada escolhida e não grava", a
   assert.equal(r.status, 409, erroDe(r));
   assert.match(erroDe(r), /persona 2/);
   assert.equal(buscarProjeto(banco, "site"), undefined);
+});
+
+test("CA-14: a persona deletada é somente leitura, nada é gravado, e restaurada volta a aceitar", async () => {
+  const { banco, pedir, deletar, restaurar } = await servirComProjetoLoja();
+  const persona = `/api/personas/${String(REVISAO)}`;
+  gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "em_execucao"));
+  banco
+    .prepare(
+      "INSERT INTO commit_ticket_demanda (sha, demanda_id, ticket_id, mensagem, em, persona_id) VALUES (?, 'I-1', 3, 'm', '2026-01-01T00:02:00.000Z', ?)",
+    )
+    .run("a".repeat(40), REVISAO);
+  const fato = banco
+    .prepare(
+      `INSERT INTO fato_memoria_persona (persona_id, fato, resultado, conclusao, justificativa, demanda_id, em)
+      VALUES (?, 'f', 'r', 'c', 'j', 'I-1', '2026-01-01T00:00:00.000Z')`,
+    )
+    .run(REVISAO);
+  const gravarAprendizado = banco.prepare(
+    `INSERT INTO versao_memoria_persona
+    (persona_id, arquivo, versao, conteudo, origem, referencia, aprendizado, justificativa, em)
+    VALUES (?, 'memoria.md', ?, 'm', 'reprocessamento', 'I-1', 'a', 'j', '2026-01-01T00:00:00.000Z')`,
+  );
+  gravarAprendizado.run(REVISAO, 1);
+  gravarAprendizado.run(REVISAO, 2);
+  const feedback = { demanda_id: "I-1", artefato_tipo: "commit", artefato_id: "a".repeat(40), texto: "t" };
+  const darFeedback = () => pedir("/api/personas/feedback", { metodo: "POST", corpo: feedback });
+  const { id } = (await darFeedback()).json();
+  const entrada = `/api/personas/feedback/${String(id)}`;
+  const escritas = [
+    () => pedir(`${persona}/aprendizados/2/desfazer`, { metodo: "POST" }),
+    () => pedir(`${persona}/memoria/memoria.md`, { metodo: "PUT", corpo: { conteudo: "novo" } }),
+    () => pedir(`${persona}/memoria/memoria.md/reverter`, { metodo: "POST", corpo: { versao: 1 } }),
+    () => pedir(`${persona}/fatos/${String(fato.lastInsertRowid)}/arquivar`, { metodo: "POST" }),
+    () => pedir(persona, { metodo: "PATCH", corpo: { prompt_base: "Revise." } }),
+    () => pedir(`${persona}/rosto`, { metodo: "POST" }),
+    darFeedback,
+    () => pedir(entrada, { metodo: "PATCH", corpo: { texto: "outro" } }),
+    () => pedir(entrada, { metodo: "DELETE" }),
+    () => pedir(`${persona}/conversas`, { metodo: "POST", corpo: {} }),
+  ];
+  const linhasGravadas = () => banco.prepare("SELECT total_changes() AS total").get()?.total;
+  assert.equal((await deletar(REVISAO)).status, 204);
+  const antes = linhasGravadas();
+  for (const [indice, escrever] of escritas.entries()) {
+    const r = await escrever();
+    assert.equal(r.status, 409, `escrita ${String(indice)}`);
+    assert.match(erroDe(r), /Revisão foi deletada e pode ser restaurada/);
+  }
+  const modeloForaDoPi = { modelo: { provedor: "claude-bridge", nome: "nao-existe" } };
+  assert.equal((await pedir(persona, { metodo: "PATCH", corpo: modeloForaDoPi })).status, 409);
+  assert.equal(linhasGravadas(), antes);
+  assert.equal((await pedir(`${persona}/memoria/memoria.md`)).status, 200);
+  assert.equal((await pedir("/api/personas/999/rosto", { metodo: "POST" })).status, 404);
+
+  assert.equal((await restaurar(REVISAO)).status, 204);
+  piFalso.roteirizar([{ resposta: "", usuario: false }]);
+  let ultima = await pedir(persona);
+  for (const [indice, escrever] of escritas.entries()) {
+    ultima = await escrever();
+    assert.ok(ultima.status === 200 || ultima.status === 204, `escrita ${String(indice)}: ${String(ultima.status)}`);
+  }
+  const { sessao_id } = ConversaComPersonaAberta.parse(ultima.json());
+  while (piFalso.prompts().length === 0) await dormir(20);
+  const execucao = banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao_id);
+  await montarSessoesDeAgente({ banco }).encerrar(String(execucao?.id));
 });

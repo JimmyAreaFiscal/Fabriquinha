@@ -78,6 +78,7 @@ export {
   deletarPersona,
   gerarOutroRostoDaPersona,
   lerPersona,
+  recusarPersonaDeletada,
   restaurarPersona,
   listarPersonas,
   NovaPersona,
