@@ -5,7 +5,7 @@ import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.t
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 import type { ListaDeEntradasDaMemoria } from "../../../system/api/contrato/personas.ts";
-import { type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
+import { ABAS_DA_PERSONA, type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
 
 import { MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
@@ -264,4 +264,50 @@ test("a aba Aprendizados usa a versão atual do memoria.md e, sem carga, diz que
     "aprendizados",
   );
   assert.match(html, /data-aprendizado="desfazer-aprendizado" data-id="4"/);
+});
+
+const deletada: DadosDaPersona = {
+  ...comEntradas([feedbackPendente, { ...feedbackIncorporado, id: 8 }]),
+  persona: { ...dadosDaPersona.persona, deletada_em: "2026-12-29T12:00:00.000Z" },
+  aprendizados: {
+    itens: [
+      {
+        tipo: "refletir",
+        id: 7,
+        fato: "o teste travou",
+        resultado: "falhou",
+        conclusao: "rodar isolado",
+        justificativa: "evita repetir",
+        demanda_id: "I-10",
+        lembrancas: 0,
+        em: "2026-12-14T10:00:00.000Z",
+      },
+    ],
+    pagina: 0,
+    tem_mais: true,
+  },
+};
+
+test("a persona deletada leva o selo com a data e só o botão Restaurar (CA-12, CA-14)", () => {
+  const html = detalheDaPersona(deletada, "memoria");
+  assert.match(html, /<span class="pill pill-neutro">Deletada em 29\/12<\/span>/);
+  assert.match(html, /<button type="button" class="btn btn-primario" data-restaurar="1">Restaurar<\/button>/);
+  assert.doesNotMatch(html, /data-gerar-rosto|data-editar|data-conversar/);
+});
+
+test("a persona ativa não tem selo nem Restaurar", () => {
+  assert.doesNotMatch(detalheDaPersona(dadosDaPersona, "memoria"), /Deletada em|data-restaurar/);
+});
+
+test("nenhuma aba da persona deletada tem ação (CA-12)", () => {
+  for (const aba of ABAS_DA_PERSONA) {
+    assert.doesNotMatch(
+      detalheDaPersona(deletada, aba),
+      /data-feedback|data-reverter|data-memoria-editar|data-aprendizado="desfazer|<textarea|data-aba="memoria">Memória<\/button><\/p>/,
+      aba,
+    );
+  }
+  assert.doesNotMatch(detalheDaPersona(deletada, "feedbacks"), /para mudar|ainda se edita/);
+  assert.match(detalheDaPersona(deletada, "feedbacks"), /mensagens de commit[\s\S]*Incorporado/);
+  assert.match(detalheDaPersona(deletada, "aprendizados"), /o teste travou[\s\S]*data-aprendizado="mais"/);
 });

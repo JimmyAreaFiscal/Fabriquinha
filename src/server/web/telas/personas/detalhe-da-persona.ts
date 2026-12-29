@@ -15,7 +15,7 @@ import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { ancoraDoArtefato } from "../demandas/artefatos-da-demanda.ts";
 import { rotuloMes } from "../metricas/metricas.ts";
 import { abaDeAprendizados, APRENDIZADOS_SEM_CARGA, type AprendizadosCarregados } from "./aprendizados-da-persona.ts";
-import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
+import { abaDaMemoria, type EdicaoDaMemoria, MEMORIA_SEM_EDICAO, type ModoDaAba } from "./memoria-da-persona.ts";
 
 export const ABAS_DA_PERSONA = [
   "memoria",
@@ -125,30 +125,43 @@ function linkParaOArtefatoDoFeedback({
   return `<a href="${caminhoDaDemanda(demanda_id)}#${ancoraDoArtefato(artefato_tipo, artefato_id)}">${ROTULO_DO_ARTEFATO_DO_FEEDBACK[artefato_tipo]} de ${escapar(demanda_id)}</a>`;
 }
 
-function itemDoFeedback(entrada: ListaDeEntradasDaMemoria[number]): string {
-  const origem = `<time datetime="${escapar(entrada.em)}">${diaMes(entrada.em)} ${hora(entrada.em)}</time> ${linkParaOArtefatoDoFeedback(entrada)}`;
-  const texto = `<pre>${escapar(entrada.texto)}</pre>`;
-  if (entrada.reprocessamento_id !== undefined)
-    return `<li data-entrada="${String(entrada.id)}"><span class="pill pill-ok">Incorporado</span> ${origem}${texto}<p class="muted">Já entrou na memória: para mudar, edite o arquivo da memória na aba <button type="button" class="btn btn-pequeno" data-aba="memoria">Memória</button></p></li>`;
-  const campo = `feedback-da-persona-${String(entrada.id)}`;
-  return `<li data-entrada="${String(entrada.id)}"><span class="pill pill-neutro">Pendente</span> ${origem}${texto}<div class="rodape-form"><button type="button" class="btn btn-pequeno" data-feedback="editar">Editar</button><button type="button" class="btn btn-pequeno btn-perigo" data-feedback="apagar">Apagar</button></div><div class="feedback-da-persona-form" hidden><label for="${campo}">Feedback à persona</label><textarea id="${campo}" rows="3" aria-describedby="${campo}-erro">${escapar(entrada.texto)}</textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="rodape-form"><button type="button" class="btn btn-pequeno btn-primario" data-feedback="salvar">Salvar</button><button type="button" class="btn btn-pequeno" data-feedback="cancelar">Cancelar</button></div></div></li>`;
+const ORIENTACAO_DO_INCORPORADO =
+  '<p class="muted">Já entrou na memória: para mudar, edite o arquivo da memória na aba <button type="button" class="btn btn-pequeno" data-aba="memoria">Memória</button></p>';
+
+function edicaoDoFeedbackPendente({ id, texto }: ListaDeEntradasDaMemoria[number]): string {
+  const campo = `feedback-da-persona-${String(id)}`;
+  return `<div class="rodape-form"><button type="button" class="btn btn-pequeno" data-feedback="editar">Editar</button><button type="button" class="btn btn-pequeno btn-perigo" data-feedback="apagar">Apagar</button></div><div class="feedback-da-persona-form" hidden><label for="${campo}">Feedback à persona</label><textarea id="${campo}" rows="3" aria-describedby="${campo}-erro">${escapar(texto)}</textarea><span class="msg-erro" id="${campo}-erro" role="alert" hidden></span><div class="rodape-form"><button type="button" class="btn btn-pequeno btn-primario" data-feedback="salvar">Salvar</button><button type="button" class="btn btn-pequeno" data-feedback="cancelar">Cancelar</button></div></div>`;
 }
 
-function abaDeFeedbacks(entradas: ListaDeEntradasDaMemoria): string {
-  const explicacao =
-    '<p class="explicacao-da-aba">O que o Auditor pediu a esta persona nos artefatos que ela fez; o pendente vai nas próximas execuções e ainda se edita, o incorporado já está na memória</p>';
+function itemDoFeedback(entrada: ListaDeEntradasDaMemoria[number], modo: ModoDaAba): string {
+  const origem = `<time datetime="${escapar(entrada.em)}">${diaMes(entrada.em)} ${hora(entrada.em)}</time> ${linkParaOArtefatoDoFeedback(entrada)}`;
+  const texto = `<pre>${escapar(entrada.texto)}</pre>`;
+  const incorporado = entrada.reprocessamento_id !== undefined;
+  const situacao = incorporado
+    ? '<span class="pill pill-ok">Incorporado</span>'
+    : '<span class="pill pill-neutro">Pendente</span>';
+  const orientacaoOuEdicao = incorporado ? ORIENTACAO_DO_INCORPORADO : edicaoDoFeedbackPendente(entrada);
+  return `<li data-entrada="${String(entrada.id)}">${situacao} ${origem}${texto}${modo === "edicao" ? orientacaoOuEdicao : ""}</li>`;
+}
+
+function abaDeFeedbacks(entradas: ListaDeEntradasDaMemoria, modo: ModoDaAba): string {
+  const sobreAEdicao =
+    modo === "edicao"
+      ? "; o pendente vai nas próximas execuções e ainda se edita, o incorporado já está na memória"
+      : "";
+  const explicacao = `<p class="explicacao-da-aba">O que o Auditor pediu a esta persona nos artefatos que ela fez${sobreAEdicao}</p>`;
   const feedbacks = entradas.filter(({ fonte }) => fonte === "feedback");
   if (feedbacks.length === 0) return `${explicacao}<p class="muted">Nenhum feedback recebido.</p>`;
-  return `${explicacao}<ul class="entradas-da-memoria">${feedbacks.map(itemDoFeedback).join("")}</ul>`;
+  return `${explicacao}<ul class="entradas-da-memoria">${feedbacks.map((entrada) => itemDoFeedback(entrada, modo)).join("")}</ul>`;
 }
 
 function conteudoDaAba(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
-  const { persona } = dadosDaPersona;
-  if (aba === "memoria")
-    return abaDaMemoria(persona.nome, dadosDaPersona.memoria, dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO);
+  const { persona, memoria, edicaoDaMemoria = MEMORIA_SEM_EDICAO } = dadosDaPersona;
+  const modo: ModoDaAba = persona.deletada_em === undefined ? "edicao" : "somente-leitura";
+  if (aba === "memoria") return abaDaMemoria(persona.nome, memoria, edicaoDaMemoria, modo);
   if (aba === "aprendizados")
-    return abaDeAprendizados(dadosDaPersona.aprendizados ?? APRENDIZADOS_SEM_CARGA, dadosDaPersona.memoria);
-  if (aba === "feedbacks") return abaDeFeedbacks((dadosDaPersona.edicaoDaMemoria ?? MEMORIA_SEM_EDICAO).entradas);
+    return abaDeAprendizados(dadosDaPersona.aprendizados ?? APRENDIZADOS_SEM_CARGA, memoria, modo);
+  if (aba === "feedbacks") return abaDeFeedbacks(edicaoDaMemoria.entradas, modo);
   if (aba === "atua") return abaOndeAtua(persona.id, dadosDaPersona.projetos);
   if (aba === "metricas") return abaDeMetricas(dadosDaPersona.metricas, dadosDaPersona.periodo);
   if (aba === "prompt") return `<pre class="prompt-da-persona">${escapar(persona.prompt_base)}</pre>`;
@@ -160,13 +173,19 @@ function botaoDaAba(aba: AbaDaPersona, abaAtual: AbaDaPersona): string {
   return `<button type="button" role="tab" id="aba-da-persona-${aba}" aria-controls="painel-da-aba-da-persona" aria-selected="${String(selecionada)}" data-aba="${aba}">${ROTULO_DA_ABA[aba]}</button>`;
 }
 
+function acoesDaPersona({ id, deletada_em }: PersonaComHistorico): string {
+  if (deletada_em !== undefined)
+    return `<span class="pill pill-neutro">Deletada em ${diaMes(deletada_em)}</span><button type="button" class="btn btn-primario" data-restaurar="${String(id)}">Restaurar</button>`;
+  return `<button type="button" class="btn" data-gerar-rosto="${String(id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(id)}">Editar</button><button type="button" class="btn btn-primario" data-conversar="${String(id)}">Conversar</button>`;
+}
+
 /** O painel à direita: quem é a persona, como roda, e a aba escolhida. */
 export function detalheDaPersona(dadosDaPersona: DadosDaPersona, aba: AbaDaPersona): string {
   const { persona } = dadosDaPersona;
   const { autor_git, modelo } = persona;
   return `<section class="painel-da-persona superficie" aria-labelledby="titulo-da-persona">
     <div class="topo-da-persona">
-      <div class="identidade-da-persona">${rostoDaPersona(persona.id, persona.nome, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div><button type="button" class="btn" data-gerar-rosto="${String(persona.id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(persona.id)}">Editar</button><button type="button" class="btn btn-primario" data-conversar="${String(persona.id)}">Conversar</button></div>
+      <div class="identidade-da-persona">${rostoDaPersona(persona.id, persona.nome, "no-detalhe")}<div class="nome-e-papel"><h2 id="titulo-da-persona">${escapar(persona.nome)}</h2><span class="papel-da-persona">${escapar(persona.papel)}</span></div>${acoesDaPersona(persona)}</div>
       <dl class="dados-da-persona"><div><dt>Modelo</dt><dd title="${escapar(modelo.provedor)}/${escapar(modelo.nome)}">${escapar(modelo.nome)}</dd></div><div><dt>Esforço</dt><dd>${persona.effort}</dd></div><div><dt>Autor Git</dt><dd class="mono" title="${escapar(autor_git.nome)} &lt;${escapar(autor_git.email)}&gt;">${escapar(autor_git.email)}</dd></div></dl>
       <div class="abas abas-da-persona" role="tablist" aria-label="Seções da persona">${ABAS_DA_PERSONA.map((cada) => botaoDaAba(cada, aba)).join("")}</div>
     </div>
