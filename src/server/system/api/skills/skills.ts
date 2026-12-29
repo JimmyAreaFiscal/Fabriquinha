@@ -116,12 +116,18 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/skills",
+    operacao: { nome: "skill listar", descricao: "Catálogo de skills" },
     tratar: async ({ banco, ambientes }) => listarSkillsComCommit(banco, ambientes.raiz),
     resposta: CatalogoDeSkills,
   },
   {
     metodo: "POST",
     caminho: "/api/skills",
+    operacao: {
+      nome: "skill instalar",
+      descricao: "Instala uma skill do git, de uma pasta ou de um conteúdo",
+      corpo: InstalacaoDeSkill,
+    },
     tratar: async ({ banco, ambientes, corpo, relogio }) => {
       const { origem } = InstalacaoDeSkill.parse(corpo);
       const embutidas = await lerSkillsEmbutidas();
@@ -174,12 +180,18 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/skills/atribuicoes",
+    operacao: { nome: "skill atribuicoes", descricao: "Skills atribuídas a cada etapa em todos os projetos" },
     tratar: ({ banco }) => lerAtribuicoesGlobais(banco),
     resposta: AtribuicoesGlobais,
   },
   {
     metodo: "PUT",
     caminho: "/api/skills/atribuicoes",
+    operacao: {
+      nome: "skill atribuir",
+      descricao: "Grava as skills de cada etapa para todos os projetos",
+      corpo: AtribuicoesGlobais,
+    },
     tratar: async ({ banco, corpo }) => {
       const { etapas } = AtribuicoesGlobais.parse(corpo);
       const catalogo = listarCatalogo(banco, await lerSkillsEmbutidas());
@@ -206,6 +218,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "PUT",
     caminho: "/api/skills/:nome",
+    operacao: { nome: "skill salvar", descricao: "Grava o conteúdo de uma skill", corpo: ConteudoDaSkill },
     tratar: ({ banco, params, corpo, relogio }) => {
       const { conteudo } = ConteudoDaSkill.parse(corpo);
       return salvarConteudoDaSkill(banco, String(params.nome), conteudo, relogio.agora());
@@ -215,6 +228,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/skills/:nome/versoes",
+    operacao: { nome: "skill versoes", descricao: "Versões do conteúdo de uma skill" },
     tratar: async ({ banco, params }) => {
       const nome = String(params.nome);
       const instaladas = listarCatalogo(banco, await lerSkillsEmbutidas());
@@ -226,6 +240,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/projects/:projeto/skills",
+    operacao: { nome: "projeto ver-skills", descricao: "Skills de cada etapa num projeto" },
     tratar: ({ banco, demandas, params }) => {
       const projeto = String(params.projeto);
       demandas.projeto(projeto);
@@ -236,6 +251,11 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "PUT",
     caminho: "/api/projects/:projeto/skills",
+    operacao: {
+      nome: "projeto atribuir-skills",
+      descricao: "Grava o ajuste de skills por etapa num projeto",
+      corpo: AtribuicoesDoProjeto,
+    },
     tratar: async ({ banco, demandas, params, corpo }) => {
       const projeto = String(params.projeto);
       demandas.projeto(projeto);
@@ -271,6 +291,7 @@ export const ROTAS_DAS_SKILLS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/execucoes/:id/skills",
+    operacao: { nome: "execucao skills", descricao: "Skills que uma execução recebeu" },
     tratar: ({ banco, params }) => lerSkillsDaExecucao(banco, String(params.id)),
     resposta: SkillsDaExecucao,
   },
