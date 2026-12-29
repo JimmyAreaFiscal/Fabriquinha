@@ -72,6 +72,8 @@ export interface Ambiente {
    * a preparação do Espaço pula a instalação e só liga a worktree a elas.
    */
   readonly trazDependenciasInstaladas: boolean;
+  /** Roda o próprio Docker, sem portas nem containers em comum com outro Ambiente: o e2e dispensa a fila do projeto. */
+  readonly temDockerProprio: boolean;
   /** Espera o comando terminar. Só lança se o programa nem chega a rodar (ex.: não está instalado). */
   executar(comando: ComandoNoAmbiente): Promise<SaidaDoComando>;
   /** Lança o processo num grupo próprio e devolve sem esperar. */

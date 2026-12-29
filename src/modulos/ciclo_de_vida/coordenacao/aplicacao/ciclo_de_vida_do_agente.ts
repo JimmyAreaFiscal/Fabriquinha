@@ -3,9 +3,12 @@
  * que o endereço pedido é do ticket do token antes de chamar o caso de uso, que confere de novo.
  */
 import { z } from "zod";
-import { ErroDeEscopo } from "../../../../shared/nucleo/erros.ts";
+import { encontrado, ErroDeEscopo } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
+import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { VezDoE2E } from "../../../ambiente/publico.ts";
+import { espacoDoTicket, ocupanteDoDono } from "../../../repositorio/publico.ts";
+import { carregarDemanda } from "../../processo/publico.ts";
 import { Endereco, formatarTicketRef } from "../../etapas/publico.ts";
 import { LIMITE } from "../../evidencias/publico.ts";
 import {
@@ -21,6 +24,7 @@ import {
   lembrarFatosDaPersona,
   type ModulosDoCiclo,
   type ProcessoDoAgente,
+  projetosCadastrados,
   refletirFatoDaPersona,
   tipoDoAgente,
   verDemanda,
@@ -132,6 +136,21 @@ export function cicloDeVidaDoAgente(
     : cicloDeVidaDoTicket(modulos, escopo, relogio);
 }
 
+function ambienteDoTicketTemDockerProprio(
+  { banco, ambientes }: ModulosDoCiclo,
+  { demanda_id, ticket_id }: EscopoDoAgente,
+): boolean {
+  const ag = carregarDemanda(banco, demanda_id);
+  const ticket = encontrado(
+    ag.tickets.find((t) => t.ticket_id === ticket_id),
+    `o ticket ${formatarTicketRef({ demanda_id, ticket_id })} não existe`,
+    "use um ticket da demanda",
+  );
+  const projeto = projetosCadastrados().projetoExistente(banco, ag.demanda.projeto);
+  const { dono } = espacoDoTicket(ag, ticket, projeto, raizDo(banco));
+  return ambientes.ambienteDo(ocupanteDoDono(dono)).temDockerProprio;
+}
+
 function cicloDeVidaDoTicket(modulos: ModulosDoCiclo, escopo: EscopoDoAgente, relogio: Relogio): CicloDeVidaDoAgente {
   const { banco } = modulos;
   const processo: ProcessoDoAgente = { id: escopo.ator.trabalho_id };
@@ -181,10 +200,14 @@ function cicloDeVidaDoTicket(modulos: ModulosDoCiclo, escopo: EscopoDoAgente, re
       return decidirRevisao(modulos, processo, pedido, lerJson);
     },
     pedirVezDoE2E() {
+      if (ambienteDoTicketTemDockerProprio(modulos, escopo)) {
+        return { temAVez: true, ocupante: quemUsaAVezDoE2E.ocupante };
+      }
       const { temAVez, ocupante } = vezDoE2E.pedir(escopo.projeto, quemUsaAVezDoE2E);
       return { temAVez, ocupante: ocupante.ocupante };
     },
     liberarVezDoE2E() {
+      if (ambienteDoTicketTemDockerProprio(modulos, escopo)) return;
       vezDoE2E.liberar(escopo.projeto, quemUsaAVezDoE2E);
     },
     ...memoriaDoAgente(modulos, escopo, relogio),

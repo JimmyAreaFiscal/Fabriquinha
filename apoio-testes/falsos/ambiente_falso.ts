@@ -109,6 +109,7 @@ export class AmbienteFalso implements Ambiente {
   readonly isolaAsVariaveisDoServico = this.hostLocal.isolaAsVariaveisDoServico;
   readonly escreveEmTodoOGitDoClone = this.hostLocal.escreveEmTodoOGitDoClone;
   readonly trazDependenciasInstaladas = this.hostLocal.trazDependenciasInstaladas;
+  readonly temDockerProprio = this.hostLocal.temDockerProprio;
 
   executar(comando: ComandoNoAmbiente): Promise<SaidaDoComando> {
     this.registro.push({ via: "executar", comando });
@@ -154,6 +155,10 @@ export class AmbienteComDependencias extends AmbienteHostLocal {
       programa: comando.programa.replaceAll("/dependencias", this.#pastaDasDependencias),
     });
   }
+}
+
+export class AmbienteComDockerProprio extends AmbienteHostLocal {
+  override readonly temDockerProprio = true;
 }
 
 export interface ProcessoForaDoAmbiente {
