@@ -19,6 +19,7 @@ function ambienteQueResponde(saida: Partial<SaidaDoComando>) {
     isolaAsVariaveisDoServico: false,
     escreveEmTodoOGitDoClone: true,
     trazDependenciasInstaladas: false,
+    temDockerProprio: false,
     executar: (comando) => {
       comandos.push(comando);
       return Promise.resolve({ codigo: 0, saida: "", erro: "", limiteEstourado: false, duracaoMs: 0, ...saida });
