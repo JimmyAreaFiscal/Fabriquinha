@@ -6,8 +6,8 @@
 import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
-import { encontrado } from "../../../../shared/nucleo/erros.ts";
-import { Projeto } from "../nucleo/projeto.ts";
+import { encontrado, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { nomeDaEtapa, Projeto } from "../nucleo/projeto.ts";
 
 type Linha = Record<string, unknown>;
 
@@ -102,6 +102,43 @@ export function listarProjetos(banco: DatabaseSync): Projeto[] {
       .all()
       .map((linha) => montarProjeto(banco, linha)),
   );
+}
+
+const lugaresDaPersona = (projeto: Projeto, personaId: number): string[] => [
+  ...projeto.etapas.filter((alocada) => alocada.persona_id === personaId).map(({ etapa }) => nomeDaEtapa(etapa)),
+  ...(projeto.persona_auditor_automatico === personaId ? ["Auditor automático"] : []),
+];
+
+export interface AlocacaoNoProjeto {
+  projeto: string;
+  lugares: string[];
+}
+
+/** Os projetos em que a persona atua, contando a padrão das etapas sem linha gravada e a do Auditor automático. */
+export const alocacoesDaPersona = (banco: DatabaseSync, personaId: number): AlocacaoNoProjeto[] =>
+  listarProjetos(banco)
+    .map((projeto) => ({ projeto: projeto.nome, lugares: lugaresDaPersona(projeto, personaId) }))
+    .filter(({ lugares }) => lugares.length > 0);
+
+/** Troca só o id da persona em todos os projetos em que ela atua; sem substituta, recusa se houver alocação. */
+export function substituirPersona(banco: DatabaseSync, personaId: number, substitutaId: number | undefined): void {
+  escrever(banco, () => {
+    const alocacoes = alocacoesDaPersona(banco, personaId);
+    if (alocacoes.length === 0) return;
+    if (substitutaId === undefined) {
+      const onde = alocacoes.map(({ projeto, lugares }) => `projeto ${projeto} (${lugares.join(", ")})`).join("; ");
+      throw new ErroDeRegra(`a persona está alocada em: ${onde}`, "informe a substituta_id de outra persona ativa");
+    }
+    const trocada = (id: number): number => (id === personaId ? substitutaId : id);
+    for (const { projeto: nome } of alocacoes) {
+      const projeto = projetoExistente(banco, nome);
+      gravarProjeto(banco, {
+        ...projeto,
+        etapas: projeto.etapas.map((alocada) => ({ ...alocada, persona_id: trocada(alocada.persona_id) })),
+        persona_auditor_automatico: trocada(projeto.persona_auditor_automatico),
+      });
+    }
+  });
 }
 
 /** O nome do outro projeto que já usa a `raiz_git`, se houver. */

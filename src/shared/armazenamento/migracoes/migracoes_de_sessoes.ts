@@ -473,6 +473,11 @@ CREATE TABLE vetor_memoria_persona (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_PERSONA_DELETADA = 103;
+
+const MIGRACAO_DA_PERSONA_DELETADA = "ALTER TABLE persona ADD COLUMN deletada_em TEXT;";
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -494,5 +499,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DAS_INSTRUCOES_REVISADAS, migracao: publicarInstrucoesRevisadas },
     { versao: VERSAO_DA_LEMBRANCA_DA_REFLEXAO, migracao: MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO },
     { versao: VERSAO_DA_BUSCA_POR_SEMELHANCA, migracao: MIGRACAO_DA_BUSCA_POR_SEMELHANCA },
+    { versao: VERSAO_DA_PERSONA_DELETADA, migracao: MIGRACAO_DA_PERSONA_DELETADA },
   ],
 };

@@ -19,6 +19,7 @@ import {
   VERSAO_DA_IMAGEM_DA_CONVERSA,
   VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
   VERSAO_DA_MEMORIA_DA_PERSONA,
+  VERSAO_DA_PERSONA_DELETADA,
   VERSAO_DA_PERSONA_NO_COMMIT,
   VERSAO_DAS_INSTRUCOES_REVISADAS,
   VERSAO_DO_APRENDIZADO_NA_MEMORIA,
@@ -98,6 +99,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DAS_INSTRUCOES_REVISADAS,
       VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
       VERSAO_DA_BUSCA_POR_SEMELHANCA,
+      VERSAO_DA_PERSONA_DELETADA,
     ],
   );
   banco.close();
@@ -638,5 +640,17 @@ test("a migração da conversa preserva as sessões de ticket e aceita a sessão
   assert.throws(() => {
     banco.exec("INSERT INTO conversa_com_persona VALUES ('nao-existe', 1)");
   }, /FOREIGN KEY constraint failed/);
+  banco.close();
+});
+
+test("a migração da persona deletada mantém ativas as personas anteriores", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_DELETADA - 1);
+  const antes = banco.prepare("SELECT count(*) AS total FROM persona").get()?.total;
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DA_PERSONA_DELETADA);
+
+  assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, VERSAO_DA_PERSONA_DELETADA);
+  assert.equal(banco.prepare("SELECT count(*) AS total FROM persona WHERE deletada_em IS NULL").get()?.total, antes);
   banco.close();
 });

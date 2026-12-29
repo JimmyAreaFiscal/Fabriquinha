@@ -1,5 +1,3 @@
-// A GestaoDeDemandas: a conclusão grava o encerramento do processo e o pedido concluído na mesma unidade de trabalho, e a
-// consulta traz o histórico, a origem e as relações de cada pedido.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -9,7 +7,7 @@ import {
   registrarPedidoDeTeste,
 } from "../../../../../apoio-testes/cenarios/pedidos_de_teste.ts";
 import { montarDemandasDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
-import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
+import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 
 const concluirDesenvolvimento = (banco: ReturnType<typeof bancoComProjeto>, id: string, gravar: () => void) => {
   montarDemandasDoBanco(banco).concluir(id, gravar);
@@ -51,6 +49,19 @@ test("atomicidade: a recusa do pedido desfaz o encerramento já gravado do proce
     "gate_demanda",
   );
   assert.equal(banco.isTransaction, false);
+});
+
+test("a gestão diz onde a persona atua e de que etapas é a padrão, e a troca pela substituta", () => {
+  const demandas = montarDemandasDoBanco(bancoComProjeto());
+  assert.deepEqual(demandas.etapasDeQueAPersonaEhPadrao(4), ["ajustar_resultado", "implementar", "resolver_conflito"]);
+  assert.deepEqual(demandas.etapasDeQueAPersonaEhPadrao(1), []);
+  const [alocacao] = demandas.alocacoesDaPersona(4);
+  assert.ok(alocacao?.lugares.includes("Implementar"));
+  assert.throws(() => {
+    demandas.substituirPersona(4, undefined);
+  }, ErroDeRegra);
+  demandas.substituirPersona(4, 2);
+  assert.deepEqual(demandas.alocacoesDaPersona(4), []);
 });
 
 test("a consulta traz cada pedido com o histórico, a origem e as relações; o filtro por projeto e o pedido inexistente", () => {

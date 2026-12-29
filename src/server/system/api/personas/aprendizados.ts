@@ -3,6 +3,7 @@ import {
   arquivarFatoPeloUsuario,
   desfazerAprendizadoDaPersona,
   listarAprendizadosDaPersona,
+  recusarPersonaDeletada,
 } from "../../../../modulos/sessoes/publico.ts";
 import { PaginaDeAprendizados, PaginaDeAprendizadosDaPersona } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
@@ -38,7 +39,9 @@ export const ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS: Rota[] = [
       confirmacao: ({ params }) => `o fato ${String(params.fato)} da persona ${String(params.id)} será arquivado`,
     },
     tratar: ({ banco, params, relogio }) => {
-      arquivarFatoPeloUsuario(banco, IdDoCaminho.parse(params.id), IdDoCaminho.parse(params.fato), relogio.agora());
+      const id = IdDoCaminho.parse(params.id);
+      recusarPersonaDeletada(banco, id);
+      arquivarFatoPeloUsuario(banco, id, IdDoCaminho.parse(params.fato), relogio.agora());
     },
     resposta: SemCorpoEmJson,
   },
@@ -47,12 +50,9 @@ export const ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS: Rota[] = [
     caminho: "/api/personas/:id/aprendizados/:versao/desfazer",
     operacao: { nome: "persona desfazer-aprendizado", descricao: "Desfaz o aprendizado mais recente da persona" },
     tratar: ({ banco, params, relogio }) => {
-      desfazerAprendizadoDaPersona(
-        banco,
-        IdDoCaminho.parse(params.id),
-        IdDoCaminho.parse(params.versao),
-        relogio.agora(),
-      );
+      const id = IdDoCaminho.parse(params.id);
+      recusarPersonaDeletada(banco, id);
+      desfazerAprendizadoDaPersona(banco, id, IdDoCaminho.parse(params.versao), relogio.agora());
     },
     resposta: SemCorpoEmJson,
   },
