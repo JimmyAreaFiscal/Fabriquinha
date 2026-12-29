@@ -317,6 +317,28 @@ DROP TABLE comentario_do_pr;
 ALTER TABLE comentario_do_pr_96 RENAME TO comentario_do_pr;
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DAS_ACOES_EXTERNAS = 101;
+
+/**
+ * A migração 101, do Ciclo de Vida: a Decisão ganha a ferramenta e a sessão que a enviaram pelo Auditor, e
+ * `acao_externa_demanda` guarda o que uma ferramenta cancelou, reabriu ou arquivou.
+ */
+const MIGRACAO_DAS_ACOES_EXTERNAS = `
+ALTER TABLE decisao_ticket ADD COLUMN por_ferramenta TEXT;
+ALTER TABLE decisao_ticket ADD COLUMN por_sessao TEXT;
+CREATE TABLE acao_externa_demanda (
+    demanda_id TEXT NOT NULL REFERENCES demanda(id),
+    numero     INTEGER NOT NULL CHECK (typeof(numero) = 'integer' AND numero >= 1),
+    acao       TEXT NOT NULL CHECK (acao IN ('cancelar','reabrir','arquivar')),
+    ticket_id  INTEGER,
+    ferramenta TEXT NOT NULL CHECK (length(ferramenta) > 0),
+    sessao     TEXT NOT NULL CHECK (length(sessao) > 0),
+    em         TEXT NOT NULL CHECK (length(em) > 0),
+    PRIMARY KEY (demanda_id, numero)
+  );
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -333,5 +355,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DO_ENCERRAMENTO_ANTERIOR, migracao: MIGRACAO_DO_ENCERRAMENTO_ANTERIOR },
     { versao: VERSAO_DOS_COMENTARIOS_DO_PR, migracao: MIGRACAO_DOS_COMENTARIOS_DO_PR },
     { versao: VERSAO_DOS_COMENTARIOS_DA_RODADA, migracao: MIGRACAO_DOS_COMENTARIOS_DA_RODADA },
+    { versao: VERSAO_DAS_ACOES_EXTERNAS, migracao: MIGRACAO_DAS_ACOES_EXTERNAS },
   ],
 };

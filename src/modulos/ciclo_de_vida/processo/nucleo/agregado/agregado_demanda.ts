@@ -83,6 +83,16 @@ export const ProblemaDaDemanda = z.object({
   ticket_id: Id,
 });
 
+/** O que uma ferramenta externa fez em nome do Auditor, fora as Decisões, que guardam a origem no Ator. */
+const AcaoExterna = z.object({
+  demanda_id: DemandaId,
+  numero: Id,
+  acao: z.enum(["cancelar", "reabrir", "arquivar"]),
+  ticket_id: Id.optional(),
+  ...AtorExterno.omit({ tipo: true }).shape,
+  em: Instante,
+});
+
 export const TipoDemanda = z.enum(["funcionalidade", "problema"]);
 
 /** De onde a branch da demanda partiu quando foi a ponta da branch de uma predecessora, e não `origin/<branch_base>`. */
@@ -140,6 +150,7 @@ export const AgregadoDemanda = z
     encerramentos_anteriores: z.array(EncerramentoAnterior).default([]),
     pull_requests: z.array(PullRequestDoEspaco).default([]),
     problemas: z.array(ProblemaDaDemanda).default([]),
+    acoes_externas: z.array(AcaoExterna).optional(),
   })
   .superRefine((ag, ctx) => {
     const erro = (message: string) => {
@@ -177,6 +188,7 @@ export const AgregadoDemanda = z
       ...ag.versoes_plano,
       ...ag.problemas,
       ...ag.encerramentos_anteriores,
+      ...(ag.acoes_externas ?? []),
     ]) {
       if (l.demanda_id !== id) erro(`um vínculo é de outra demanda (${l.demanda_id})`);
     }

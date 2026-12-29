@@ -305,10 +305,24 @@ export function reabrirTicket(
   const ticket = ticketDaDemanda(ag, ticket_id);
   CICLO_DO_TICKET.exigir(ticket, "falhou");
   const reaberto = mudarTicket(ag, ticket, "aberto", ctx.agora, { instrucao });
-  return {
+  const comInstrucao = {
     ...reaberto,
     tentativas: comReaberturaDoAuditor(ag.tentativas, ticket, instrucao, ctx.agora),
   };
+  return registrarAcaoExterna(comInstrucao, ator, { acao: "reabrir", ticket_id }, ctx.agora);
+}
+
+/** Guarda no histórico a ação que uma ferramenta fez pelo Auditor; sem `via` (pela tela), nada muda. */
+export function registrarAcaoExterna(
+  ag: AgregadoDemanda,
+  ator: Ator,
+  feita: Pick<NonNullable<AgregadoDemanda["acoes_externas"]>[number], "acao" | "ticket_id">,
+  em: Instante,
+): AgregadoDemanda {
+  if (ator.tipo !== "auditor" || !ator.via) return ag;
+  const anteriores = ag.acoes_externas ?? [];
+  const nova = { demanda_id: ag.demanda.id, numero: anteriores.length + 1, ...feita, ...ator.via, em };
+  return { ...ag, acoes_externas: [...anteriores, nova] };
 }
 
 const EntradaRetomadaAutomatica = z.strictObject({
