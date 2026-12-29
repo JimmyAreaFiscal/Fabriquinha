@@ -129,6 +129,58 @@ test(
   },
 );
 
+const DESTINOS_DO_DOCKER_HUB = [
+  "registry-1.docker.io:443",
+  "auth.docker.io:443",
+  "production.cloudflare.docker.com:443",
+  "production.cloudfront.docker.com:443",
+  "docker-images-prod.6aa30f8b08e16409b46e0173d6de2f56.r2.cloudflarestorage.com:443",
+];
+
+const SUBIR_STACK_COM_BUILD = `mkdir -p "$HOME/stack" && cd "$HOME/stack" &&
+printf 'FROM alpine:3.21\\nRUN echo pronto > /pronto\\nCMD ["sleep","600"]\\n' > Dockerfile &&
+printf 'services:\\n  app:\\n    build: {context: ., cache_from: [stack-app:latest]}\\n    image: stack-app:latest\\n' > compose.yml &&
+docker compose up -d --build`;
+
+interface AcessoNoRegistroDeRede {
+  host: string;
+  count: number;
+}
+
+function acessosAoDockerHub(vaga: string): Record<string, number> {
+  const registro = JSON.parse(sbxDaMaquina("policy", "log", vaga, "--json", "--limit", "0")) as {
+    allowed?: AcessoNoRegistroDeRede[];
+    blocked?: AcessoNoRegistroDeRede[];
+  };
+  return Object.fromEntries(
+    [...(registro.allowed ?? []), ...(registro.blocked ?? [])]
+      .filter(({ host }) => DESTINOS_DO_DOCKER_HUB.includes(host))
+      .map(({ host, count }) => [host, count]),
+  );
+}
+
+test(
+  "I-448 CA-3: a demanda seguinte do slot sobe o stack com build sem consultar o registro de imagens",
+  COM_SBX,
+  async (t) => {
+    const { raiz, gestao, alocar } = await gestaoComSbx(t, { destinos_de_rede: DESTINOS_DO_DOCKER_HUB });
+    const projeto = projetoMinimo(raiz);
+    const primeira = await alocar("espaco-1", projeto);
+    const subidaDaPrimeira = await rodarNaVaga(primeira, SUBIR_STACK_COM_BUILD);
+    assert.equal(subidaDaPrimeira.codigo, 0, subidaDaPrimeira.saida);
+    await gestao.limpar(primeira.id);
+    const acessosDaPrimeira = acessosAoDockerHub(primeira.nome_da_vaga);
+    assert.ok(acessosDaPrimeira["registry-1.docker.io:443"], JSON.stringify(acessosDaPrimeira));
+
+    const segunda = await alocar("espaco-2", projeto);
+    const subidaDaSegunda = await rodarNaVaga(segunda, SUBIR_STACK_COM_BUILD);
+
+    assert.equal(subidaDaSegunda.codigo, 0, subidaDaSegunda.saida);
+    assert.equal(segunda.nome_da_vaga, primeira.nome_da_vaga);
+    assert.deepEqual(acessosAoDockerHub(segunda.nome_da_vaga), acessosDaPrimeira);
+  },
+);
+
 /** O proxy da vaga responde 403 ao destino barrado, e o `curl` sai com 0: só o status diz se o pedido saiu. */
 const statusHttpNaVaga = async (ambiente: AmbienteMicrovm, url: string): Promise<string> =>
   (await rodarNaVaga(ambiente, `curl -s -m 30 -o /dev/null -w "%{http_code}" ${url}`)).saida.trim();

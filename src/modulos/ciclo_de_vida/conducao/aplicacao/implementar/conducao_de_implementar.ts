@@ -208,12 +208,14 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
       projeto,
       e2e,
       ocuparVezDoE2E: (trabalho) =>
-        comAVezDoE2E(
-          new VezDoE2E(banco),
-          ag.demanda.projeto,
-          { ocupante: formatarTicketRef(ticket), origem: "verificacao" },
-          trabalho,
-        ),
+        ambiente.temDockerProprio
+          ? trabalho()
+          : comAVezDoE2E(
+              new VezDoE2E(banco),
+              ag.demanda.projeto,
+              { ocupante: formatarTicketRef(ticket), origem: "verificacao" },
+              trabalho,
+            ),
       worktree,
       lerGitDoEspaco: (...argumentos) => repositorio.gitNoEspaco(projeto, espaco, ...argumentos),
       opcoes: this.opcoes.opcoesSonar,

@@ -1,4 +1,9 @@
-import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import {
+  AmbienteComDockerProprio,
+  gestaoQueSoUsa,
+  ligarGestaoDeAmbientesNosModulos,
+  modulosDoCicloDeTeste,
+} from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,6 +31,7 @@ import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts
 import type { coletarVerificacoes } from "../verificacoes/publico.ts";
 import { commitarTicketDemanda } from "./commit_do_ticket.ts";
 import { ConducaoDeImplementar, type OpcoesDaImplementacao } from "./conducao_de_implementar.ts";
+import { VezDoE2E } from "../../../../ambiente/publico.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
 
 const conduzir = (c: CenarioDeImplementacao, n: number, opcoes: OpcoesDaImplementacao, emParada?: () => boolean) =>
@@ -73,6 +79,28 @@ test("CA-1: a verificação ocupa a vez do e2e do projeto com o ticket enquanto 
   await conduzir(c, 1, colhendoAVez);
   assert.deepEqual(vezDuranteOE2E, [{ projeto: "loja", ocupante: "I-1.T1", origem: "verificacao" }]);
   assert.deepEqual(c.banco.prepare("SELECT * FROM vez_do_e2e").all(), []);
+});
+
+test("CA-1: com Docker próprio, a verificação roda o e2e sem entrar na fila do projeto", async (t) => {
+  ligarGestaoDeAmbientesNosModulos(gestaoQueSoUsa(new AmbienteComDockerProprio()));
+  t.after(() => {
+    ligarGestaoDeAmbientesNosModulos();
+  });
+  const c = await cenarioDeImplementacao();
+  new VezDoE2E(c.banco).pedir("loja", { ocupante: "I-9.T1", origem: "verificacao" });
+  const ocupantesDuranteOE2E: unknown[] = [];
+  await conduzir(c, 1, {
+    coletarVerificacoes: async ({ ocuparVezDoE2E }: Parameters<typeof coletarVerificacoes>[0]) => {
+      await ocuparVezDoE2E(() => {
+        const linhas = c.banco.prepare("SELECT ocupante FROM vez_do_e2e").all();
+        ocupantesDuranteOE2E.push(...linhas.map((linha) => linha.ocupante));
+        return Promise.resolve();
+      });
+      return todas(true);
+    },
+  });
+  assert.deepEqual(ocupantesDuranteOE2E, ["I-9.T1"]);
+  assert.equal(c.status(1)?.estado, "concluido");
 });
 
 test("CA-4: o Sonar no formato real (logs vazios) grava o relatório como anexo", async () => {

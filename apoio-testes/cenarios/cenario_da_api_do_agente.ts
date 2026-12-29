@@ -30,6 +30,7 @@ import {
   montarTicket,
 } from "./cenarios_de_demanda.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
+import type { GestaoDeAmbientes } from "../../src/modulos/ambiente/publico.ts";
 
 export { gravarTokenDaExecucao };
 
@@ -109,14 +110,22 @@ export function contagemDasTabelas(banco: DatabaseSync): Record<string, number> 
  * O servidor web de verdade sobre `banco`, numa porta livre, e o `pedir` a `/api/agente/*` com o `token` no
  * `Authorization` (sem ele, sem o cabeçalho).
  */
-export async function servirApiDoAgente(banco: DatabaseSync, modelo: ModeloDeSemelhanca = modeloFalso()) {
+export async function servirApiDoAgente(
+  banco: DatabaseSync,
+  modelo: ModeloDeSemelhanca = modeloFalso(),
+  gestaoDoCiclo?: GestaoDeAmbientes,
+) {
   const servidor = createServer();
   servidor.listen(0, "127.0.0.1");
   await once(servidor, "listening");
   const porta = (servidor.address() as { port: number }).port;
   const ambientes = await montarAmbientesDoServico({ banco, raiz: raizDo(banco), porta, registrarErro: noLog });
   const repositorio = montarRepositorio({ banco: banco, ambientes: ambientes.gestao });
-  const cicloDeVida = montarCicloDeVidaDoBanco(banco, { ambientes: ambientes.gestao, repositorio, modelo });
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco, {
+    ambientes: gestaoDoCiclo ?? ambientes.gestao,
+    repositorio,
+    modelo,
+  });
   servidor.on(
     "request",
     servirWeb({
