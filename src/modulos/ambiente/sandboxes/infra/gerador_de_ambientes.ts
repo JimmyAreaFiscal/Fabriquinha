@@ -32,6 +32,15 @@ const LIMITE_DA_MEDICAO_MS = 10_000;
 /** Os núcleos, duas amostras da CPU com 1 s entre elas e a memória, lidos do `/proc` de dentro da vaga. */
 const ROTEIRO_QUE_LE_O_USO_NO_PROC =
   "nproc && head -n 1 /proc/stat && sleep 1 && head -n 1 /proc/stat && grep -E '^Mem(Total|Available):' /proc/meminfo";
+/** O volume do Docker interno passa de uma demanda do slot para a outra: ficam as imagens e o cache de build. */
+const ROTEIRO_QUE_LIMPA_O_DOCKER_DA_VAGA = [
+  "for tentativa in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done",
+  "set -e",
+  "ids=$(docker ps -aq)",
+  'if [ -n "$ids" ]; then docker rm --force $ids; fi',
+  "docker volume prune --all --force",
+  "docker network prune --force",
+].join("\n");
 
 /** Onde, em relação ao `HOME` da vaga, mora a cópia do pi do Auditor. */
 export const DIR_DO_PI_NO_HOME = ".pi/agent";
@@ -344,6 +353,10 @@ export class GeradorDeAmbientes {
       LIMITE_COMANDO_MS,
     );
     try {
+      await rodarSbx(
+        ["exec", "-u", "0", nomeDaVaga, "sh", "-c", ROTEIRO_QUE_LIMPA_O_DOCKER_DA_VAGA],
+        LIMITE_COMANDO_MS,
+      );
       if (montagens) await this.#instalarComandoDoHarness(nomeDaVaga, montagens.harness);
       if (copias) await copiarParaOSandbox(nomeDaVaga, copias);
     } catch (erro) {

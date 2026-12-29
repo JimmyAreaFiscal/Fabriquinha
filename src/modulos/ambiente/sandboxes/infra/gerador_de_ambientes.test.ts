@@ -82,7 +82,7 @@ test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits
   const antes = sbx.registro().length;
   const criado = await gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 7);
   assert.deepEqual(criado, { id: criado.id, nome_da_vaga: "fab-3f9a-slot-7", slot: 7 });
-  const [criacao] = sbx.registro().slice(antes);
+  const [criacao, limpeza] = sbx.registro().slice(antes);
   const kitDaImagemBase = criacao?.[8] ?? "";
   const kitDaVaga = criacao?.at(-1) ?? "";
   assert.match(readFileSync(join(kitDaImagemBase, "kit.yaml"), "utf8"), /^kind: workload$/m);
@@ -103,7 +103,25 @@ test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits
   ]);
   const descritor = readFileSync(join(kitDaVaga, "kit.yaml"), "utf8");
   assert.ok(descritor.includes('"localhost:4999"') && descritor.includes('"api.anthropic.com:443"'), descritor);
-  assert.equal(sbx.registro().length, antes + 1);
+  assert.equal(sbx.registro().length, antes + 2);
+  assert.deepEqual(limpeza?.slice(0, -1), ["exec", "-u", "0", "fab-3f9a-slot-7", "sh", "-c"]);
+  const roteiro = limpeza.at(-1) ?? "";
+  assert.match(roteiro, /docker rm --force \$ids/);
+  assert.match(roteiro, /docker volume prune --all --force/);
+  assert.match(roteiro, /docker network prune --force/);
+  assert.doesNotMatch(roteiro, /rmi|image|system|builder/);
+});
+
+test("criar elimina a vaga quando a limpeza do Docker interno falha", async (t) => {
+  sbx.falharComando("exec", "Cannot connect to the Docker daemon");
+  t.after(() => {
+    rmSync(join(base, "sbx", "falhas", "exec"));
+  });
+  await assert.rejects(
+    gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 8),
+    /sbx exec falhou: Cannot connect to the Docker daemon/,
+  );
+  assert.equal(sandbox("fab-3f9a-slot-8"), undefined);
 });
 
 test("criar com o nome do slot já tomado no sbx falha por nome repetido e orienta conferir o sbx e o login", async () => {

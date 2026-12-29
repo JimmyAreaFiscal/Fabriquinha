@@ -2,7 +2,7 @@
  * Os Kits locais da vaga. O da imagem base é o `workload` com a shell do `sbx` fixada por digest, no lugar do agente
  * `shell`, que consulta o registro de imagens a cada `create`. O da vaga é o mixin que a mantém viva sem sessão
  * (`long-running@1`) e com a saída de rede bloqueada, menos a API do agente e os destinos da Configuração do Ambiente
- * (`network-policy@1`).
+ * (`network-policy@1`), com o Docker interno num volume (`volume@1`) que sobrevive ao `sbx rm` da vaga de mesmo nome.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,6 +45,10 @@ function descritorDoKitDaVaga(portaDaApi: number, destinosDeRede: readonly strin
     "description: Sandbox vivo sem sessão e saída só para a API do agente e os destinos da Configuração.",
     "capabilities:",
     "  - type: com.docker.sandbox/long-running@1",
+    "  - type: com.docker.sandbox/volume@1",
+    "    config:",
+    "      path: /var/lib/docker",
+    "      size: 40g",
     "  - type: com.docker.sandbox/network-policy@1",
     "    config:",
     "      runtime:",

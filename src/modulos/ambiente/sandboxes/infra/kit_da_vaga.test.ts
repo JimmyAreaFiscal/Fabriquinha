@@ -24,6 +24,17 @@ test("o Kit da vaga a mantém viva sem sessão e libera só a porta da API e os 
   ]);
 });
 
+test("o Kit da vaga guarda o Docker interno num volume, que mantém as imagens entre as demandas do slot", async () => {
+  const linhas = await linhasDoKit(4999, []);
+  const inicioDoVolume = linhas.indexOf("  - type: com.docker.sandbox/volume@1");
+  assert.deepEqual(linhas.slice(inicioDoVolume, inicioDoVolume + 4), [
+    "  - type: com.docker.sandbox/volume@1",
+    "    config:",
+    "      path: /var/lib/docker",
+    "      size: 40g",
+  ]);
+});
+
 test("o Kit da imagem base é um workload local com a shell do sbx fixada por digest e sem o aviso de versão do npm", async () => {
   const kit = await garantirKitDaImagemBase(pastaDosKits);
   const descritor = readFileSync(join(kit, "kit.yaml"), "utf8").split("\n");
