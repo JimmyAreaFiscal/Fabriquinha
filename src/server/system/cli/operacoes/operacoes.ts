@@ -3,6 +3,7 @@ import type { ParseArgsOptionsConfig } from "node:util";
 import { CatalogoDeOperacoes } from "../../api/contrato/operacoes.ts";
 import { type Comando, type DepsDoCli, type EntradaDoComando, ErroDeUso, lerJsonDoArquivo } from "../comando.ts";
 import { autorDe, IDENTIDADE } from "../demanda_externa/demanda_externa.ts";
+import { cortarCampos } from "./campos.ts";
 import { pedirAoServico, type RespostaDoServico } from "./cliente.ts";
 
 type Operacao = CatalogoDeOperacoes[number];
@@ -38,15 +39,22 @@ function caminhoComArgumentos(caminho: string, posicionais: readonly string[]): 
   return caminho.replaceAll(/:\w+/g, () => segmentoDoCaminho(String(restantes.shift())));
 }
 
-function resultadoDe({ status, tipo, bytes }: RespostaDoServico, saida: string | undefined): unknown {
-  if (status === 204) return undefined;
+const ehJson = ({ tipo }: RespostaDoServico): boolean => tipo.startsWith("application/json");
+
+function bytesComOsCampos(resposta: RespostaDoServico, campos: string | undefined): Buffer {
+  if (campos === undefined) return resposta.bytes;
+  if (!ehJson(resposta)) throw new ErroDeUso(`a resposta é ${resposta.tipo}, não JSON: --campos não se aplica`);
+  return Buffer.from(JSON.stringify(cortarCampos(JSON.parse(resposta.bytes.toString("utf8")), campos)));
+}
+
+function resultadoDe(resposta: RespostaDoServico, { saida, campos }: Record<string, unknown>): unknown {
+  if (resposta.status === 204) return undefined;
+  const bytes = bytesComOsCampos(resposta, campos as string | undefined);
   if (saida !== undefined) {
-    writeFileSync(saida, bytes);
+    writeFileSync(saida as string, bytes);
     return { saida, bytes: bytes.length };
   }
-  if (!tipo.startsWith("application/json")) {
-    throw new ErroDeUso(`a resposta é ${tipo}, não JSON: use --saida <arquivo>`);
-  }
+  if (!ehJson(resposta)) throw new ErroDeUso(`a resposta é ${resposta.tipo}, não JSON: use --saida <arquivo>`);
   return JSON.parse(bytes.toString("utf8"));
 }
 
@@ -81,7 +89,7 @@ async function chamarOperacao(
     corpo: dados === undefined ? undefined : await lerJsonDoArquivo(dados, deps.stdin),
     orientacaoDoConflito: exige_confirmacao && !confirmado ? ORIENTACAO_DA_CONFIRMACAO : undefined,
   });
-  return resultadoDe(resposta, opcoes.saida as string | undefined);
+  return resultadoDe(resposta, opcoes);
 }
 
 function comandoDaOperacao(operacao: Operacao, soSchema: boolean): Comando {
@@ -92,6 +100,7 @@ function comandoDaOperacao(operacao: Operacao, soSchema: boolean): Comando {
     ...IDENTIDADE,
     schema: { type: "boolean" },
     saida: { type: "string" },
+    ...(operacao.metodo === "GET" && { campos: { type: "string" } }),
     ...Object.fromEntries(filtros.map((filtro) => [filtro, { type: "string" as const }])),
     ...(corpo && { dados: { type: "string" } }),
     ...(exige_confirmacao && { confirmar: { type: "boolean" } }),

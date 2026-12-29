@@ -192,6 +192,38 @@ test("CA-9: --saida grava a resposta inteira e imprime só o caminho e o tamanho
   assert.deepEqual(gravado, (await pedir("/api/metricas")).corpo);
 });
 
+test("CA-7 e CA-8: --campos deixa só o pedido de cada mês; inexistente sai 2 listando os disponíveis", async () => {
+  const { env } = await noAr();
+  const ver = ["metricas", "ver", "--de", "2026-12", "--ate", "2026-12"];
+  const [mes] = json(await cli(env, ver)) as Record<string, unknown>[];
+  assert.deepEqual(json(await cli(env, [...ver, "--campos", "total"])), [{ total: mes?.total }]);
+
+  const inexistente = await cli(env, ["metricas", "ver", "--campos", "inexistente"]);
+  assert.deepEqual([inexistente.codigo, inexistente.out], [2, ""]);
+  assert.match(inexistente.err, /^não existe o campo inexistente; os disponíveis são: .*\btotal\b/);
+});
+
+test("--campos com --saida grava a resposta já cortada", async () => {
+  const { env } = await noAr();
+  const saida = join(pasta, "cortada.json");
+  const impresso = json(await cli(env, ["persona", "ver", "1", "--campos", "effort", "--saida", saida]));
+  const gravado = readFileSync(saida);
+  assert.deepEqual(impresso, { saida, bytes: gravado.length });
+  assert.deepEqual(Object.keys(JSON.parse(gravado.toString("utf8")) as object), ["effort"]);
+});
+
+test("--campos é recusado em mutação, antes do pedido, e em resposta que não é JSON", async () => {
+  const { env, tela } = await noAr();
+  const antes = await tela("/api/personas/1");
+  const alterar = ["persona", "alterar", "1", "--dados", "-", "--campos", "effort"];
+  assert.match((await cli(env, alterar, '{"effort":"max"}')).err, /^Unknown option '--campos'/);
+  assert.deepEqual(await tela("/api/personas/1"), antes);
+  usoInvalido(
+    await cli(env, ["persona", "rosto", "1", "--campos", "x", "--saida", join(pasta, "nao.svg")]),
+    "a resposta é image/svg+xml, não JSON: --campos não se aplica",
+  );
+});
+
 test("resposta que não é JSON exige --saida, que grava os bytes como vieram", async () => {
   const { env, pedir } = await noAr();
   usoInvalido(await cli(env, ["persona", "rosto", "1"]), "a resposta é image/svg+xml, não JSON: use --saida <arquivo>");

@@ -55,7 +55,7 @@ const AJUDA_DA_API: readonly string[] = [
   "Operações da API, as mesmas da tela, com o serviço no ar (sem FABRIQUINHA_EXECUCAO):",
   "  fabriquinha operacoes [assunto]",
   "  fabriquinha <assunto> <acao> --schema",
-  "  fabriquinha <assunto> <acao> [<argumento>]... [--<filtro> <v>]... [--dados <arquivo.json|->] [--confirmar] [--saida <arquivo>] [--ferramenta <f>] [--sessao <s>]",
+  "  fabriquinha <assunto> <acao> [<argumento>]... [--<filtro> <v>]... [--dados <arquivo.json|->] [--confirmar] [--campos <a,b.c>] [--saida <arquivo>] [--ferramenta <f>] [--sessao <s>]",
 ];
 
 /** A ajuda do serviço, da ferramenta externa e da API; com um grupo local conhecido (`demanda`, `servidor`...), só ele. */
