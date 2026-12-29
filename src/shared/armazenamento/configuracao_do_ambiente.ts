@@ -13,7 +13,7 @@ const COLUNAS = [
   "destinos_de_rede",
 ] as const satisfies readonly (keyof ConfiguracaoDoAmbiente)[];
 
-/** O Ambiente em que o trabalho roda, os limites de cada container e os do conjunto. Fora de `Configuracao`, que a web grava inteira. */
+/** O Ambiente em que o trabalho roda, os limites de cada vaga e os do conjunto. Fora de `Configuracao`, que a web grava inteira. */
 export function configuracaoDoAmbiente(banco: DatabaseSync): ConfiguracaoDoAmbiente {
   const linha = { ...banco.prepare(`SELECT ${COLUNAS.join(", ")} FROM configuracao_ambiente`).get() };
   const destinos: unknown = JSON.parse(String(linha.destinos_de_rede));

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   linkSync,
@@ -81,8 +82,8 @@ test("garantirImagem devolve a pasta do Kit de dependências dentro da pasta dos
 test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits, sem o agente shell do registro, e o ambiente volta com o nome e o slot", async () => {
   const antes = sbx.registro().length;
   const criado = await gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 7);
-  assert.deepEqual(criado, { id: criado.id, container_id: "fab-3f9a-slot-7", slot: 7 });
-  const [criacao] = sbx.registro().slice(antes);
+  assert.deepEqual(criado, { id: criado.id, nome_da_vaga: "fab-3f9a-slot-7", slot: 7 });
+  const [criacao, limpeza] = sbx.registro().slice(antes);
   const kitDaImagemBase = criacao?.[8] ?? "";
   const kitDaVaga = criacao?.at(-1) ?? "";
   assert.match(readFileSync(join(kitDaImagemBase, "kit.yaml"), "utf8"), /^kind: workload$/m);
@@ -103,7 +104,55 @@ test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits
   ]);
   const descritor = readFileSync(join(kitDaVaga, "kit.yaml"), "utf8");
   assert.ok(descritor.includes('"localhost:4999"') && descritor.includes('"api.anthropic.com:443"'), descritor);
-  assert.equal(sbx.registro().length, antes + 1);
+  assert.equal(sbx.registro().length, antes + 2);
+  assert.deepEqual(limpeza?.slice(0, -1), ["exec", "-u", "0", "fab-3f9a-slot-7", "sh", "-c"]);
+  const roteiro = limpeza.at(-1) ?? "";
+  assert.match(roteiro, /docker rm --force \$ids/);
+  assert.match(roteiro, /docker volume prune --all --force/);
+  assert.match(roteiro, /docker network prune --force/);
+  assert.doesNotMatch(roteiro, /rmi|image (rm|prune)|system|builder prune/);
+});
+
+const DOCKER_FALSO_COM_CACHE_DE_TRES_IMAGENS = `docker() {
+  case "$1 $2" in
+    "buildx du") printf 'Description:  %s\\n' \\
+      'pulled from docker.io/library/alpine:3.21@sha256:a1' \\
+      'pulled from docker.io/library/python:3.12-slim@sha256:b2' \\
+      'pulled from registro:5000/sem-tag@sha256:c3' \\
+      '[2/3] RUN echo ok' \\
+      'pulled from docker.io/library/redis:7@sha256:d4' ;;
+    "image inspect") [ "$3" = docker.io/library/python:3.12-slim ] ;;
+    "build --quiet") read -r receita; echo "$4 <- $receita" >&2; return 1 ;;
+  esac
+}
+`;
+
+test("eliminar marca, pelo digest do cache de build, cada imagem de FROM sem tag no Docker interno, antes de remover a vaga", async () => {
+  const criado = await gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 6);
+  const antes = sbx.registro().length;
+  await gerador.eliminar(criado);
+  const [marcacao, remocao] = sbx.registro().slice(antes);
+  assert.deepEqual(marcacao?.slice(0, -1), ["exec", "-u", "0", "fab-3f9a-slot-6", "sh", "-c"]);
+  assert.deepEqual(remocao, ["rm", "--force", "fab-3f9a-slot-6"]);
+  const roteiro = marcacao.at(-1) ?? "";
+  const execucao = spawnSync("sh", ["-c", DOCKER_FALSO_COM_CACHE_DE_TRES_IMAGENS + roteiro], { encoding: "utf8" });
+  assert.equal(execucao.status, 0, execucao.stderr);
+  assert.deepEqual(execucao.stderr.trim().split("\n"), [
+    "docker.io/library/alpine:3.21 <- FROM docker.io/library/alpine:3.21@sha256:a1",
+    "docker.io/library/redis:7 <- FROM docker.io/library/redis:7@sha256:d4",
+  ]);
+});
+
+test("criar elimina a vaga quando a limpeza do Docker interno falha", async (t) => {
+  sbx.falharComando("exec", "Cannot connect to the Docker daemon");
+  t.after(() => {
+    rmSync(join(base, "sbx", "falhas", "exec"));
+  });
+  await assert.rejects(
+    gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 8),
+    /sbx exec falhou: Cannot connect to the Docker daemon/,
+  );
+  assert.equal(sandbox("fab-3f9a-slot-8"), undefined);
 });
 
 test("criar com o nome do slot já tomado no sbx falha por nome repetido e orienta conferir o sbx e o login", async () => {
@@ -153,7 +202,7 @@ test("criar monta exatamente a pasta das worktrees, o .git, as pastas próprias 
   const criado = await criarNoProximoSlot({ pastaDasWorktreesDoProjeto, raiz_git: raizGit, raiz, pacote, harness });
   const { sessoes, execucoes } = pastasDoAmbiente(raiz, criado.id);
   const gitDoClone = join(raizGit, ".git");
-  assert.deepEqual(sandbox(criado.container_id)?.montagens, [
+  assert.deepEqual(sandbox(criado.nome_da_vaga)?.montagens, [
     pastaDasWorktreesDoProjeto,
     `${gitDoClone}:ro`,
     join(gitDoClone, "objects"),
@@ -169,7 +218,7 @@ test("criar monta exatamente a pasta das worktrees, o .git, as pastas próprias 
     "exec",
     "-u",
     "0",
-    criado.container_id,
+    criado.nome_da_vaga,
     "sh",
     "-c",
     `ln -sf '${harness.executavel}' /usr/local/bin/pi`,
@@ -210,7 +259,7 @@ test("criar copia só a configuração do pi, do .claude e do .codex: credenciai
   writeFileSync(join(home, ".codex", "config.toml"), "modelo");
   const antes = sbx.registro().length;
   const criado = await criarNoProximoSlot(undefined, { dir_do_pi: dirDoPi, home_do_usuario: home });
-  const homeDaVaga = sbx.homeDoSandbox(criado.container_id);
+  const homeDaVaga = sbx.homeDoSandbox(criado.nome_da_vaga);
   const destinos = {
     [dirDoPi]: join(".pi", "agent"),
     [join(home, ".claude")]: ".claude",
@@ -240,7 +289,7 @@ test("criar pula a pasta do usuário que não tem nada de configuração", async
   writeFileSync(join(dirDoPi, "trust.json"), "{}");
   writeFileSync(join(home, ".claude", "history.jsonl"), "vivo");
   const criado = await criarNoProximoSlot(undefined, { dir_do_pi: dirDoPi, home_do_usuario: home });
-  assert.deepEqual(readdirSync(sbx.homeDoSandbox(criado.container_id)), [".pi"]);
+  assert.deepEqual(readdirSync(sbx.homeDoSandbox(criado.nome_da_vaga)), [".pi"]);
 });
 
 test("criar tira das cópias o token do GitHub, e o resto do arquivo continua igual", async () => {
@@ -257,7 +306,7 @@ test("criar tira das cópias o token do GitHub, e o resto do arquivo continua ig
     `token ${tokenFinoDoGithub} e ${token}\noutra linha`,
   );
   const criado = await criarNoProximoSlot(undefined, { dir_do_pi: dirDoPi, home_do_usuario: home });
-  const homeDaVaga = sbx.homeDoSandbox(criado.container_id);
+  const homeDaVaga = sbx.homeDoSandbox(criado.nome_da_vaga);
   assert.equal(
     readFileSync(join(homeDaVaga, ".pi", "agent", "settings.json"), "utf8"),
     '{"github":"[token-do-github-removido]","tema":"escuro"}',
@@ -311,14 +360,14 @@ process.exit(2);`,
 
 test("gravarCredencial grava pelo stdin, troca o arquivo inteiro e o que a vaga grava nele não chega ao host", async () => {
   const criado = await criarNoProximoSlot();
-  const homeDaVaga = sbx.homeDoSandbox(criado.container_id);
+  const homeDaVaga = sbx.homeDoSandbox(criado.nome_da_vaga);
   const antes = sbx.registro().length;
-  await gerador.gravarCredencial(criado.container_id, ".claude/.credentials.json", '{"token":"um"}');
+  await gerador.gravarCredencial(criado.nome_da_vaga, ".claude/.credentials.json", '{"token":"um"}');
   const alvoDoLinkDaVaga = join(base, "alvo-do-link-da-vaga");
   writeFileSync(alvoDoLinkDaVaga, "intocado");
   rmSync(join(homeDaVaga, ".claude", ".credentials.json"));
   linkSync(alvoDoLinkDaVaga, join(homeDaVaga, ".claude", ".credentials.json"));
-  await gerador.gravarCredencial(criado.container_id, ".claude/.credentials.json", '{"token":"dois"}');
+  await gerador.gravarCredencial(criado.nome_da_vaga, ".claude/.credentials.json", '{"token":"dois"}');
   assert.equal(readFileSync(join(homeDaVaga, ".claude", ".credentials.json"), "utf8"), '{"token":"dois"}');
   assert.equal(readFileSync(alvoDoLinkDaVaga, "utf8"), "intocado");
   assert.deepEqual(readdirSync(join(homeDaVaga, ".claude")), [".credentials.json"]);
@@ -331,7 +380,7 @@ test("criar com cópia sem o auth.json do pi falha antes de subir a vaga, com a 
   const antes = sbx.registro().length;
   await assert.rejects(
     criarNoProximoSlot(undefined, { dir_do_pi: join(base, "nao-existe"), home_do_usuario: base }),
-    /não existe o .*auth\.json.*entre no pi/s,
+    /não existe o .*auth\.json.*entre no pi \(login\) antes de usar um Ambiente microvm/s,
   );
   assert.equal(sbx.registro().length, antes);
 });
@@ -345,12 +394,12 @@ test("listarDaFabriquinha devolve só as vagas <instância>-slot-<n>, paradas ou
   const listadas = await gerador.listarDaFabriquinha();
   assert.equal(listadas.length, antes + 1);
   assert.deepEqual(
-    listadas.find(({ container_id }) => container_id === "fab-3f9a-slot-12"),
-    { container_id: "fab-3f9a-slot-12", rodando: true },
+    listadas.find(({ nome_da_vaga }) => nome_da_vaga === "fab-3f9a-slot-12"),
+    { nome_da_vaga: "fab-3f9a-slot-12", rodando: true },
   );
   sbx.pararSandbox("fab-3f9a-slot-12");
   assert.equal(
-    (await gerador.listarDaFabriquinha()).find(({ container_id }) => container_id === "fab-3f9a-slot-12")?.rodando,
+    (await gerador.listarDaFabriquinha()).find(({ nome_da_vaga }) => nome_da_vaga === "fab-3f9a-slot-12")?.rodando,
     false,
   );
   const tomados = await gerador.listarSlotsTomadosNoSbx();
@@ -361,9 +410,9 @@ test("listarDaFabriquinha devolve só as vagas <instância>-slot-<n>, paradas ou
 test("estaRodando: a vaga parada ou sumida não está, e o sbx fora do ar lança", async () => {
   const criado = await criarNoProximoSlot();
   assert.equal(await gerador.estaRodando(criado), true);
-  sbx.pararSandbox(criado.container_id);
+  sbx.pararSandbox(criado.nome_da_vaga);
   assert.equal(await gerador.estaRodando(criado), false, "parada");
-  assert.equal(await gerador.estaRodando({ container_id: "fab-3f9a-slot-999" }), false, "sumida");
+  assert.equal(await gerador.estaRodando({ nome_da_vaga: "fab-3f9a-slot-999" }), false, "sumida");
   sbx.pararSbx();
   await assert.rejects(gerador.estaRodando(criado), /sbx ls falhou: .*daemon is not running/);
   sbx.religarSbx();
@@ -375,20 +424,20 @@ test("medirUso lê o /proc de dentro de cada vaga rodando, sem religar a parada"
     await criarNoProximoSlot(),
     await criarNoProximoSlot(),
   ];
-  sbx.mudarUso(ocupada.container_id, { cpus: 0.5, memoria_mb: 128 });
-  sbx.pararSandbox(parada.container_id);
+  sbx.mudarUso(ocupada.nome_da_vaga, { cpus: 0.5, memoria_mb: 128 });
+  sbx.pararSandbox(parada.nome_da_vaga);
   const antes = sbx.registro().length;
   const uso = await gerador.medirUso([
-    ocupada.container_id,
-    parada.container_id,
-    zerada.container_id,
+    ocupada.nome_da_vaga,
+    parada.nome_da_vaga,
+    zerada.nome_da_vaga,
     "fab-3f9a-slot-999",
   ]);
   assert.deepEqual(
     uso,
     new Map([
-      [ocupada.container_id, { cpus: 0.5, memoria_mb: 128 }],
-      [zerada.container_id, { cpus: 0, memoria_mb: 0 }],
+      [ocupada.nome_da_vaga, { cpus: 0.5, memoria_mb: 128 }],
+      [zerada.nome_da_vaga, { cpus: 0, memoria_mb: 0 }],
     ]),
   );
   const execucoes = sbx
@@ -397,9 +446,9 @@ test("medirUso lê o /proc de dentro de cada vaga rodando, sem religar a parada"
     .filter(([comando]) => comando === "exec");
   assert.deepEqual(
     execucoes.map(([, nome]) => nome).sort((a, b) => String(a).localeCompare(String(b))),
-    [ocupada.container_id, zerada.container_id],
+    [ocupada.nome_da_vaga, zerada.nome_da_vaga],
   );
-  assert.equal(sandbox(parada.container_id)?.estado, "stopped");
+  assert.equal(sandbox(parada.nome_da_vaga)?.estado, "stopped");
 });
 
 test("medirUso sem vaga não chama o sbx", async () => {
@@ -427,13 +476,13 @@ test("o ls e o /proc que respondem o que não se lê são uma falha", async () =
 test("eliminar remove a vaga, e uma que já não existe está eliminada", async () => {
   const criado = await criarNoProximoSlot();
   await gerador.eliminar(criado);
-  assert.equal(sandbox(criado.container_id), undefined);
+  assert.equal(sandbox(criado.nome_da_vaga), undefined);
   await gerador.eliminar(criado);
 });
 
 test("eliminar não esconde outra falha do sbx", async () => {
   sbx.falharComando("rm", "permission denied");
-  await assert.rejects(gerador.eliminar({ container_id: "b" }), /sbx rm falhou: permission denied/);
+  await assert.rejects(gerador.eliminar({ nome_da_vaga: "b" }), /sbx rm falhou: permission denied/);
   rmSync(join(base, "sbx", "falhas", "rm"));
 });
 

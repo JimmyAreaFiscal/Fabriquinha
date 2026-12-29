@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { ErroDeRegra, ErroDeReprovacao, ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import { AmbienteHostLocal, AmbienteContainer } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { AmbienteHostLocal, AmbienteMicrovm } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { arquivosDe, commitar } from "./commit.ts";
 import { instalarProgramaFalsoEmNode } from "../../../programa_falso_para_teste.ts";
 
@@ -186,29 +186,23 @@ test("sem alteração, o commit sai vazio; emendar refaz a HEAD em vez de empilh
 });
 
 test(
-  "no container, o hook roda com o env limpo, sem diretório vazio de gh e az; hook que reprova é reprovação e o que trava é infraestrutura, morto no container",
+  "na microvm, o hook roda com o env limpo, sem diretório vazio de gh e az; hook que reprova é reprovação e o que trava é infraestrutura, morto na microvm",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const sbx = instalarSbxFalso(join(base, "sbx"));
-    const { nome: container_id } = sbx.semearSandbox({ nome: "fab-commit-slot-1" });
-    const ambienteContainer = new AmbienteContainer({
+    const { nome: nome_da_vaga } = sbx.semearSandbox({ nome: "fab-commit-slot-1" });
+    const ambienteMicrovm = new AmbienteMicrovm({
       id: "amb-commit",
-      container_id,
+      nome_da_vaga,
       bin_do_pacote: join(base, "pacote-pi", "bin"),
       raiz: base,
       url_da_api: "http://host.docker.internal:3000",
     });
     process.env.SSH_AUTH_SOCK = join(base, "ssh-do-host");
-    const env = join(base, "env-do-hook-no-container");
+    const env = join(base, "env-do-hook-na-vaga");
     const c = cenario({ "pre-commit": escreveEnvEm(env) });
     git(c.worktree, "commit", "-q", "--allow-empty", "-m", "base");
-    await commitar(
-      ambienteContainer,
-      c.worktree,
-      "fix: no container",
-      { emendar: false, semAlteracao: true },
-      LIMITE_MS,
-    );
+    await commitar(ambienteMicrovm, c.worktree, "fix: na vaga", { emendar: false, semAlteracao: true }, LIMITE_MS);
     const doHook = readFileSync(env, "utf8");
     assert.doesNotMatch(doHook, /segredo|SSH_AUTH_SOCK|^GH_|^AZURE_|^SONAR_/m);
 
@@ -216,7 +210,7 @@ test(
     const pastaDosHooks = join(c.worktree, ".git", "hooks");
     instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueReprovaComSaida("lint: 2 erros"));
     await assert.rejects(
-      commitar(ambienteContainer, c.worktree, "fix: reprova", { emendar: false, semAlteracao: true }, LIMITE_MS),
+      commitar(ambienteMicrovm, c.worktree, "fix: reprova", { emendar: false, semAlteracao: true }, LIMITE_MS),
       (e) =>
         e instanceof ErroDeReprovacao &&
         e.message.startsWith("o git commit saiu com código 1, com os hooks do repositório:") &&
@@ -225,7 +219,7 @@ test(
 
     instalarProgramaFalsoEmNode(pastaDosHooks, "pre-commit", hookQueNaoTermina);
     await assert.rejects(
-      commitar(ambienteContainer, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 6000),
+      commitar(ambienteMicrovm, c.worktree, "fix: trava", { emendar: false, semAlteracao: true }, 6000),
       (e) => e instanceof ErroExterno && e.message.startsWith("o git commit passou de 0.1 minutos"),
     );
     assert.ok(
@@ -233,7 +227,7 @@ test(
         .registro()
         .some(
           ([comando, alvo, , , roteiro]) =>
-            comando === "exec" && alvo === container_id && String(roteiro).startsWith("kill -KILL"),
+            comando === "exec" && alvo === nome_da_vaga && String(roteiro).startsWith("kill -KILL"),
         ),
     );
   },

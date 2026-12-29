@@ -418,15 +418,15 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
         const vaga = sbxFalso.semearSandbox({ nome: id });
         inserirAmbienteAlocado(banco, {
           id,
-          container_id: vaga.nome,
+          nome_da_vaga: vaga.nome,
           imagem: "alpine",
           criado_em: new Date().toISOString(),
           alocado_para: "espaco-estresse",
         });
         liberarAmbiente(banco, id, "sujo", new Date().toISOString());
-        return { id, container: vaga.nome };
+        return { id, nomeDaVaga: vaga.nome };
       },
-      ({ id, container }) => ({
+      ({ id, nomeDaVaga }) => ({
         url: `/api/ambiente/${id}`,
         status: 204,
         efeito: () => {
@@ -435,7 +435,7 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
             listarAmbientes(banco).some((a) => a.id === id),
             `ambiente ${id} no banco`,
           );
-          conferir(false, existsSync(join(sbxDir, "sandboxes", container)), `vaga de ${id} no sbx`);
+          conferir(false, existsSync(join(sbxDir, "sandboxes", nomeDaVaga)), `vaga de ${id} no sbx`);
         },
       }),
     ),
@@ -486,7 +486,6 @@ export async function acoesHttpMutacao(amb: Ambiente): Promise<AcaoMutacao[]> {
         status: 204,
       }),
     ),
-    // shortcut: sem pi vivo por chamada (200 pi ao mesmo tempo pesam demais), mede o caminho até a recusa 404 de diálogo não pendente em sessão sem pi; upgrade: abrir o diálogo num pi falso vivo.
     acao(
       "POST",
       "/api/sessoes/:sessao/dialogos/:id",

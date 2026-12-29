@@ -29,7 +29,7 @@ import { montarCicloDeVidaDoBanco } from "../../src/server/system/banco_da_fabri
 import { modeloFalso } from "./modelo_falso.ts";
 
 export { AmbienteHostLocal };
-export { AmbienteContainer } from "../../src/modulos/ambiente/execucao/infra/container/ambiente_container.ts";
+export { AmbienteMicrovm } from "../../src/modulos/ambiente/execucao/infra/microvm/ambiente_microvm.ts";
 export {
   inserirAmbienteAlocado,
   lerNomeDaInstancia,
@@ -109,6 +109,7 @@ export class AmbienteFalso implements Ambiente {
   readonly isolaAsVariaveisDoServico = this.hostLocal.isolaAsVariaveisDoServico;
   readonly escreveEmTodoOGitDoClone = this.hostLocal.escreveEmTodoOGitDoClone;
   readonly trazDependenciasInstaladas = this.hostLocal.trazDependenciasInstaladas;
+  readonly temDockerProprio = this.hostLocal.temDockerProprio;
 
   executar(comando: ComandoNoAmbiente): Promise<SaidaDoComando> {
     this.registro.push({ via: "executar", comando });
@@ -138,7 +139,7 @@ export class AmbienteFalso implements Ambiente {
 }
 
 /**
- * O host local fazendo de Ambiente que já traz as dependências instaladas (o container da imagem por hash): o
+ * O host local fazendo de Ambiente que já traz as dependências instaladas (a microvm da imagem por hash): o
  * `/dependencias` dos comandos é, aqui, a pasta dada.
  */
 export class AmbienteComDependencias extends AmbienteHostLocal {
@@ -154,6 +155,10 @@ export class AmbienteComDependencias extends AmbienteHostLocal {
       programa: comando.programa.replaceAll("/dependencias", this.#pastaDasDependencias),
     });
   }
+}
+
+export class AmbienteComDockerProprio extends AmbienteHostLocal {
+  override readonly temDockerProprio = true;
 }
 
 export interface ProcessoForaDoAmbiente {
@@ -185,7 +190,7 @@ export function espiarProcessosForaDoAmbiente(): { chamadas: ProcessoForaDoAmbie
 }
 
 /**
- * Monta a gestão de Ambientes de verdade (com a conferência da subida, se a Configuração for `container`) e a liga aos
+ * Monta a gestão de Ambientes de verdade (com a conferência da subida, se a Configuração for `microvm`) e a liga aos
  * módulos até o fim do teste, que a para e volta à gestão dos testes.
  */
 export async function ligarGestaoDeAmbientesDoTeste(

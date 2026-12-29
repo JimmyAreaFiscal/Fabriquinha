@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test } from "node:test";
 import { plataformaDoSistema } from "../../../../shared/infra/plataforma/plataforma.ts";
-import { comoEntrarNoHost, credenciaisParaOContainer, renovarNoHost } from "./credenciais_dos_agentes.ts";
+import { comoEntrarNoHost, credenciaisParaAVaga, renovarNoHost } from "./credenciais_dos_agentes.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-credenciais-"));
 after(() => {
@@ -32,7 +32,7 @@ function hostCom(arquivos: Record<string, unknown>) {
 
 const conteudoDe = (copias: ReturnType<typeof hostCom>, agente: string) =>
   JSON.parse(
-    credenciaisParaOContainer(copias).find((credencial) => credencial.agente === agente)?.conteudo ?? "null",
+    credenciaisParaAVaga(copias).find((credencial) => credencial.agente === agente)?.conteudo ?? "null",
   ) as unknown;
 
 test("a credencial do Claude vai só com o token de acesso e a validade: sem o refreshToken nem o resto da conta", () => {
@@ -51,7 +51,7 @@ test("a credencial do Claude vai só com o token de acesso e a validade: sem o r
       },
     },
   });
-  const claude = credenciaisParaOContainer(copias).at(0);
+  const claude = credenciaisParaAVaga(copias).at(0);
   assert.deepEqual(
     { ...claude, conteudo: JSON.parse(claude?.conteudo ?? "") as unknown },
     {
@@ -85,7 +85,7 @@ test("a credencial do pi vai só com as entradas OAuth, com o refresh vazio; a a
       quebrado: "não é objeto",
     },
   });
-  const pi = credenciaisParaOContainer(copias).at(0);
+  const pi = credenciaisParaAVaga(copias).at(0);
   assert.equal(pi?.caminho_no_home, ".pi/agent/auth.json");
   assert.deepEqual(JSON.parse(pi.conteudo), {
     "openai-codex": { type: "oauth", access: "acesso", expires: venceEm, accountId: "conta", refresh: "" },
@@ -118,13 +118,13 @@ test("a credencial do Codex vai com o refresh_token vazio (o Codex exige o campo
     tokens: { id_token: "identidade", access_token: jwtQueVenceEm(venceEm), account_id: "conta", refresh_token: "" },
     last_refresh: new Date(ultimaRenovacao).toISOString(),
   });
-  const codex = credenciaisParaOContainer(copias).find(({ agente }) => agente === "Codex");
+  const codex = credenciaisParaAVaga(copias).find(({ agente }) => agente === "Codex");
   assert.equal(codex?.caminho_no_home, ".codex/auth.json");
   assert.deepEqual(codex.tokens, [
     { provedor: "chatgpt", vence_em: venceEm, renovar_em: ultimaRenovacao + 7 * 24 * 60 * MINUTO },
   ]);
   const semUltimaRenovacao = hostCom({ ".codex/auth.json": { tokens: { access_token: jwtQueVenceEm(venceEm) } } });
-  assert.deepEqual(credenciaisParaOContainer(semUltimaRenovacao).find(({ agente }) => agente === "Codex")?.tokens, [
+  assert.deepEqual(credenciaisParaAVaga(semUltimaRenovacao).find(({ agente }) => agente === "Codex")?.tokens, [
     { provedor: "chatgpt", vence_em: venceEm, renovar_em: venceEm - 30 * MINUTO },
   ]);
 });
@@ -132,28 +132,28 @@ test("a credencial do Codex vai com o refresh_token vazio (o Codex exige o campo
 test("a chave de API do Codex vai sem token que vença; o token que não é JWT, ou sem exp, também não vence", () => {
   const comChave = hostCom({ ".codex/auth.json": { auth_mode: "apikey", OPENAI_API_KEY: "sk-chave" } });
   assert.deepEqual(conteudoDe(comChave, "Codex"), { auth_mode: "apikey", OPENAI_API_KEY: "sk-chave" });
-  assert.deepEqual(credenciaisParaOContainer(comChave).at(0)?.tokens, []);
+  assert.deepEqual(credenciaisParaAVaga(comChave).at(0)?.tokens, []);
   for (const tokenQueNaoVence of ["sem-ponto", `a.${Buffer.from("{}").toString("base64url")}.b`]) {
     const copias = hostCom({ ".codex/auth.json": { tokens: { access_token: tokenQueNaoVence } } });
-    assert.deepEqual(credenciaisParaOContainer(copias).at(0)?.tokens, []);
+    assert.deepEqual(credenciaisParaAVaga(copias).at(0)?.tokens, []);
   }
 });
 
 test("o arquivo que não existe, não é JSON ou não tem a credencial não vai; a credencial com token do GitHub também não", () => {
-  assert.deepEqual(credenciaisParaOContainer(hostCom({})), []);
+  assert.deepEqual(credenciaisParaAVaga(hostCom({})), []);
   const semCredencial = hostCom({
     "pi/auth.json": "não é json",
     ".claude/.credentials.json": { claudeAiOauth: { accessToken: "sem-validade" } },
     ".codex/auth.json": { tokens: "não é objeto" },
   });
-  assert.deepEqual(credenciaisParaOContainer(semCredencial), []);
+  assert.deepEqual(credenciaisParaAVaga(semCredencial), []);
   const pastaNoLugarDoArquivo = hostCom({ ".claude/.credentials.json/x": "{}", "pi/auth.json": "[]" });
-  assert.deepEqual(credenciaisParaOContainer(pastaNoLugarDoArquivo), []);
+  assert.deepEqual(credenciaisParaAVaga(pastaNoLugarDoArquivo), []);
   const comTokenDoGithub = hostCom({
     ".claude/.credentials.json": { claudeAiOauth: { accessToken: TOKEN_DO_GITHUB, expiresAt: AGORA } },
     ".codex/auth.json": { OPENAI_API_KEY: TOKEN_DO_GITHUB },
   });
-  assert.deepEqual(credenciaisParaOContainer(comTokenDoGithub), []);
+  assert.deepEqual(credenciaisParaAVaga(comTokenDoGithub), []);
 });
 
 test("a orientação de login nomeia o comando de cada agente", () => {

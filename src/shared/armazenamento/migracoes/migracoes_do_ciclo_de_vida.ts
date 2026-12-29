@@ -318,10 +318,10 @@ ALTER TABLE comentario_do_pr_96 RENAME TO comentario_do_pr;
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DAS_ACOES_EXTERNAS = 101;
+export const VERSAO_DAS_ACOES_EXTERNAS = 102;
 
 /**
- * A migração 101, do Ciclo de Vida: a Decisão ganha a ferramenta e a sessão que a enviaram pelo Auditor, e
+ * A migração 102, do Ciclo de Vida: a Decisão ganha a ferramenta e a sessão que a enviaram pelo Auditor, e
  * `acao_externa_demanda` guarda o que uma ferramenta cancelou, reabriu ou arquivou.
  */
 const MIGRACAO_DAS_ACOES_EXTERNAS = `

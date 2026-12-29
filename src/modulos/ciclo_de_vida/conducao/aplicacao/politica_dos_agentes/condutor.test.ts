@@ -12,7 +12,7 @@ import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
-  AmbienteContainer,
+  AmbienteMicrovm,
   AmbienteFalso,
   AmbienteHostLocal,
   gestaoQueSoUsa,
@@ -467,7 +467,7 @@ test("o modelo que para de responder no meio da resposta encerra a execução co
   assert.match(readFileSync(join(dir, "log"), "utf8"), /o modelo ficou 0\.005 min sem responder/);
 });
 
-/** O Ambiente de um sandbox que caiu: o pi roda no host, mas o Ambiente diz que o container se foi. */
+/** O Ambiente de um sandbox que caiu: o pi roda no host, mas o Ambiente diz que a vaga se foi. */
 class AmbienteComSandboxCaido extends AmbienteFalso {
   override sandboxCaiu = () => Promise.resolve(true);
 }
@@ -753,7 +753,7 @@ function ticketComProcessoAberto(banco: DatabaseSync, ambienteId: string, grupoP
 }
 
 test(
-  "recuperarNaSubida não sinaliza o pi que rodou num container, que a montagem da gestão de Ambientes já limpou, e fecha o ticket como serviço reiniciado",
+  "recuperarNaSubida não sinaliza o pi que rodou numa microvm, que a montagem da gestão de Ambientes já limpou, e fecha o ticket como serviço reiniciado",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const dir = mkdtempSync(join(base, "recuperacao-"));
@@ -813,20 +813,20 @@ test("consultar repassa a resposta e o Uso da consulta, e o undefined do pi que 
   assert.equal(await new MotorDasSessoes(new HarnessPi(pi(1))).consultar("pergunta", undefined, 1000), undefined);
 });
 
-/** Um pi falso em `[ao vivo]` (que não termina sozinho) lançado pelo AmbienteContainer, com o condutor acompanhando-o. */
-async function lancarPiNoContainer() {
-  const dir = mkdtempSync(join(base, "container-"));
+/** Um pi falso em `[ao vivo]` (que não termina sozinho) lançado pelo AmbienteMicrovm, com o condutor acompanhando-o. */
+async function lancarPiNaMicrovm() {
+  const dir = mkdtempSync(join(base, "microvm-"));
   const dirDoSbxFalso = join(dir, "sbx");
   const sbx = instalarSbxFalso(dirDoSbxFalso);
-  const { nome: container_id } = sbx.semearSandbox({ nome: "fab-condutor-slot-1" });
-  const ambienteContainer = new AmbienteContainer({
+  const { nome: nome_da_vaga } = sbx.semearSandbox({ nome: "fab-condutor-slot-1" });
+  const ambienteMicrovm = new AmbienteMicrovm({
     id: "amb-1",
-    container_id,
+    nome_da_vaga,
     bin_do_pacote: join(dir, "pacote-pi", "bin"),
     raiz: dir,
     url_da_api: "http://host.docker.internal:3000",
   });
-  const id = `ticket-no-container-${String(++n)}`;
+  const id = `ticket-na-microvm-${String(++n)}`;
   let grupoDoPi = 0;
   let ambienteDoPiGravado = "";
   const fim = condutor.acompanhar(id, () =>
@@ -834,7 +834,7 @@ async function lancarPiNoContainer() {
       execucao: { id, sessao: id, modo: "autonomo" },
       lancamento: lancamentoDeTeste(dir, id),
       cwd: dir,
-      ambiente: ambienteContainer,
+      ambiente: ambienteMicrovm,
       log: join(dir, "log"),
       prompt: "[ao vivo]",
       limiteMin: 1,
@@ -844,10 +844,10 @@ async function lancarPiNoContainer() {
       },
     }),
   );
-  const arquivoDoPid = () => join(dirDoSbxFalso, "pids", container_id, String(grupoDoPi));
+  const arquivoDoPid = () => join(dirDoSbxFalso, "pids", nome_da_vaga, String(grupoDoPi));
   await ate(
     () => grupoDoPi !== 0 && existsSync(arquivoDoPid()) && readFileSync(arquivoDoPid(), "utf8").trim() !== "",
-    "o pi no container",
+    "o pi na microvm",
   );
   const grupoNoHost = Number(readFileSync(arquivoDoPid(), "utf8"));
   const sinaisPeloSbx = () =>
@@ -855,7 +855,7 @@ async function lancarPiNoContainer() {
       .registro()
       .filter(
         ([comando, alvo, , , roteiro]) =>
-          comando === "exec" && alvo === container_id && String(roteiro).startsWith("kill -"),
+          comando === "exec" && alvo === nome_da_vaga && String(roteiro).startsWith("kill -"),
       )
       .map(([, , , , roteiro]) => String(roteiro).split(" ")[1]);
   const piEstaVivo = () => {
@@ -870,10 +870,10 @@ async function lancarPiNoContainer() {
 }
 
 test(
-  "o pi no container avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício",
+  "o pi na microvm avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNoContainer();
+    const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNaMicrovm();
     assert.equal(ambienteDoPiGravado(), "amb-1");
     plataformaDoSistema().encerrarArvoreDeProcessos(grupoNoHost, "SIGKILL");
     const falha = await fim;
@@ -884,10 +884,10 @@ test(
 );
 
 test(
-  "interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por sbx exec dentro do container",
+  "interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por sbx exec dentro da microvm",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNoContainer();
+    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNaMicrovm();
     assert.equal(piEstaVivo(), true);
     assert.equal(condutor.interromper(id), true);
     await fim;
@@ -901,7 +901,7 @@ test(
   "a parada do serviço passado o limite mata o pi pelo Ambiente que o lançou: SIGKILL por sbx exec",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNoContainer();
+    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNaMicrovm();
     await condutor.aguardarTodos(50);
     await fim;
     condutor.deixarDeAcompanhar(id);

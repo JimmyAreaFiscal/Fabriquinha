@@ -31,9 +31,9 @@ after(() => {
   rmSync(pastaDoSbxFalso, { recursive: true, force: true });
 });
 
-/** O Ambiente em `container` e a demanda I-1 do projeto `loja`, com o T3 em execução na rodada R1. */
+/** O Ambiente em `microvm` e a demanda I-1 do projeto `loja`, com o T3 em execução na rodada R1. */
 async function montarCenarioDaDemandaEmExecucao(
-  tipo: "container" | "host_local" = "container",
+  tipo: "microvm" | "host_local" = "microvm",
   outrosTickets: object[] = [],
 ) {
   const { banco, raiz } = abrirBancoTemporario();
@@ -71,11 +71,11 @@ async function montarCenarioDaDemandaEmExecucao(
   };
   const consultarAmbientesDoCenario = (demandas = montarDemandasDoBanco(banco)) =>
     consultarAmbientesEmUso(banco, montarCicloDeVidaDoBanco(banco), ambientes, demandas);
-  const semearContainerAlocado = (id: string, alocadoPara: string, uso?: { cpus: number; memoria_mb: number }) => {
+  const semearVagaAlocada = (id: string, alocadoPara: string, uso?: { cpus: number; memoria_mb: number }) => {
     const vaga = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-${id.slice(-1)}`, uso });
     inserirAmbienteAlocado(banco, {
       id,
-      container_id: vaga.nome,
+      nome_da_vaga: vaga.nome,
       imagem: "alpine",
       slot: Number(id.slice(-1)),
       alocado_para: alocadoPara,
@@ -83,20 +83,21 @@ async function montarCenarioDaDemandaEmExecucao(
     });
     return vaga;
   };
-  return { banco, raiz, sbx, consultarAmbientesDoCenario, chamarRota, semearContainerAlocado };
+  return { banco, raiz, sbx, consultarAmbientesDoCenario, chamarRota, semearVagaAlocada };
 }
 
-test("CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch", async () => {
-  const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1", { cpus: 0.5, memoria_mb: 300 });
+test("CA-1: a vaga ocupada traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch", async () => {
+  const { raiz, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  const vagaSemeada = semearVagaAlocada("a-1", "I-1.R1", { cpus: 0.5, memoria_mb: 300 });
 
   const resposta = await consultarAmbientesDoCenario();
 
   assert.deepEqual(resposta, {
-    tipo: "container",
-    containers: [
+    tipo: "microvm",
+    vagas: [
       {
         id: "a-1",
+        nome_da_vaga: vagaSemeada.nome,
         slot: 1,
         imagem: "alpine",
         estado: "alocado",
@@ -113,43 +114,41 @@ test("CA-1: o container ocupado traz nome, imagem, estado, uso e o projeto, a de
   assert.deepEqual(AmbientesEmUso.parse(resposta), resposta);
 });
 
-test("o container do Espaço da demanda traz a worktree e a branch da demanda, e sem ticket em execução nela o ticket vem vazio", async () => {
-  const { raiz, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1");
+test("a vaga do Espaço da demanda traz a worktree e a branch da demanda, e sem ticket em execução nela o ticket vem vazio", async () => {
+  const { raiz, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  semearVagaAlocada("a-1", "I-1");
 
-  const [container] = (await consultarAmbientesDoCenario()).containers;
+  const [vaga] = (await consultarAmbientesDoCenario()).vagas;
 
-  assert.deepEqual(
-    container && [
-      container.demanda,
-      container.ticket,
-      container.worktree,
-      container.caminho_completo_da_worktree,
-      container.branch,
-    ],
-    ["I-1", null, join("loja", "I-1", "demanda"), join(raiz, "worktrees", "loja", "I-1", "demanda"), "fabriquinha/I-1"],
-  );
+  assert.deepEqual(vaga && [vaga.demanda, vaga.ticket, vaga.worktree, vaga.caminho_completo_da_worktree, vaga.branch], [
+    "I-1",
+    null,
+    join("loja", "I-1", "demanda"),
+    join(raiz, "worktrees", "loja", "I-1", "demanda"),
+    "fabriquinha/I-1",
+  ]);
 });
 
 test("os tickets em execução no mesmo Espaço saem juntos", async () => {
-  const { consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao("container", [
+  const { consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao("microvm", [
     montarTicket("I-1", 4, "revisar_rodada", { rodada_id: 1, estado: "em_execucao" }),
   ]);
-  semearContainerAlocado("a-1", "I-1.R1");
+  semearVagaAlocada("a-1", "I-1.R1");
 
-  const [container] = (await consultarAmbientesDoCenario()).containers;
+  const [vaga] = (await consultarAmbientesDoCenario()).vagas;
 
-  assert.equal(container?.ticket, "I-1.T3, I-1.T4");
+  assert.equal(vaga?.ticket, "I-1.T3, I-1.T4");
 });
 
-test("CA-3: o container sujo traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
-  const { banco, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1");
+test("CA-3: a vaga suja traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
+  const { banco, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  const vagaSemeada = semearVagaAlocada("a-1", "I-1.R1");
   liberarAmbiente(banco, "a-1", "sujo", "2026-11-09T11:00:00.000Z");
 
-  assert.deepEqual((await consultarAmbientesDoCenario()).containers, [
+  assert.deepEqual((await consultarAmbientesDoCenario()).vagas, [
     {
       id: "a-1",
+      nome_da_vaga: vagaSemeada.nome,
       slot: 1,
       imagem: "alpine",
       estado: "sujo",
@@ -165,62 +164,54 @@ test("CA-3: o container sujo traz nome, imagem, estado e uso, com projeto, deman
 });
 
 test("o ocupante que o Ciclo de Vida não reconhece (endereço fora do formato ou demanda que não existe) fica sem projeto, demanda, ticket, worktree e branch", async () => {
-  const { consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "ocupante-estranho");
-  semearContainerAlocado("a-2", "I-99");
+  const { consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  semearVagaAlocada("a-1", "ocupante-estranho");
+  semearVagaAlocada("a-2", "I-99");
 
-  const { containers } = await consultarAmbientesDoCenario();
+  const { vagas } = await consultarAmbientesDoCenario();
 
-  assert.equal(containers.length, 2);
-  for (const container of containers) {
-    assert.equal(container.estado, "alocado");
+  assert.equal(vagas.length, 2);
+  for (const vaga of vagas) {
+    assert.equal(vaga.estado, "alocado");
     assert.deepEqual(
-      [
-        container.projeto,
-        container.demanda,
-        container.ticket,
-        container.worktree,
-        container.caminho_completo_da_worktree,
-        container.branch,
-      ],
+      [vaga.projeto, vaga.demanda, vaga.ticket, vaga.worktree, vaga.caminho_completo_da_worktree, vaga.branch],
       [null, null, null, null, null, null],
     );
   }
 });
 
 test("o sbx que não responde deixa só o uso vazio: o slot e o resto da linha seguem", async () => {
-  const { sbx, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1");
+  const { sbx, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  semearVagaAlocada("a-1", "I-1.R1");
   sbx.falharComando("exec", "error: daemon is not running");
 
-  const [container] = (await consultarAmbientesDoCenario()).containers;
+  const [vaga] = (await consultarAmbientesDoCenario()).vagas;
 
-  assert.deepEqual(container && [container.slot, container.medido, container.demanda], [1, null, "I-1"]);
+  assert.deepEqual(vaga && [vaga.slot, vaga.medido, vaga.demanda], [1, null, "I-1"]);
 });
 
-test("CA-4: no host_local a consulta diz o tipo, sem containers e sem chamar o sbx", async () => {
-  const { sbx, consultarAmbientesDoCenario, semearContainerAlocado } =
-    await montarCenarioDaDemandaEmExecucao("host_local");
-  semearContainerAlocado("a-1", "I-1.R1");
+test("CA-4: no host_local a consulta diz o tipo, sem vagas e sem chamar o sbx", async () => {
+  const { sbx, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao("host_local");
+  semearVagaAlocada("a-1", "I-1.R1");
   const chamadasAntes = sbx.registro().length;
 
   const resposta = await consultarAmbientesDoCenario();
 
-  assert.deepEqual(resposta, { tipo: "host_local", containers: [] });
+  assert.deepEqual(resposta, { tipo: "host_local", vagas: [] });
   assert.equal(sbx.registro().length, chamadasAntes);
   assert.deepEqual(AmbientesEmUso.parse(resposta), resposta);
 });
 
 test("GET /api/ambientes está na tabela de rotas e devolve a consulta", async () => {
-  const { chamarRota, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1");
+  const { chamarRota, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  semearVagaAlocada("a-1", "I-1.R1");
 
   assert.deepEqual(await chamarRota(), await consultarAmbientesDoCenario());
 });
 
 test("a falha que não é de regra, como a do banco, não vira ocupante vazio", async () => {
-  const { banco, consultarAmbientesDoCenario, semearContainerAlocado } = await montarCenarioDaDemandaEmExecucao();
-  semearContainerAlocado("a-1", "I-1.R1");
+  const { banco, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
+  semearVagaAlocada("a-1", "I-1.R1");
   const demandasQueFalham = { ...montarDemandasDoBanco(banco), projeto: () => assert.fail("banco indisponível") };
 
   await assert.rejects(consultarAmbientesDoCenario(demandasQueFalham), /banco indisponível/);

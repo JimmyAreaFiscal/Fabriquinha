@@ -20,7 +20,7 @@ import {
 import { ligarGestaoDeAmbientesNosModulos } from "../apoio-testes/falsos/ambiente_falso.ts";
 import { Projeto } from "../src/modulos/demandas/publico.ts";
 import { dirDoPiDoAuditor, type InstalacaoDoHarness, PACOTE } from "../src/shared/infra/isolamento_do_ambiente.ts";
-import { levarPiFalsoParaOContainer } from "./apoio-execucao.ts";
+import { levarPiFalsoParaAVaga } from "./apoio-execucao.ts";
 import { type Cenario, git } from "./apoio.ts";
 import { gravarProjeto } from "../apoio-testes/demandas_de_teste.ts";
 import { montarDemandasDoBanco } from "../src/server/system/banco_da_fabriquinha.ts";
@@ -43,15 +43,15 @@ export function ghFalso(dir: string) {
   };
 }
 
-/** Onde, na raiz do cenário, mora a instalação do harness do container: o pi falso, que a Fabriquinha monta em leitura. */
-export const pastaDoPiFalsoNoContainer = (raiz: string) => join(raiz, "pi-falso");
+/** Onde, na raiz do cenário, mora a instalação do harness da vaga: o pi falso, que a Fabriquinha monta em leitura. */
+export const pastaDoPiFalsoNaVaga = (raiz: string) => join(raiz, "pi-falso");
 
 /**
- * A instalação do harness do container de teste: um `pi` que roda o pi falso, já que a imagem gerada só traz Node e Git.
- * Roteiro e registro ficam em `.git/objects/pi-falso`, a única parte gravável do `.git` que o container monta.
+ * A instalação do harness da vaga de teste: um `pi` que roda o pi falso, já que a imagem gerada só traz Node e Git.
+ * Roteiro e registro ficam em `.git/objects/pi-falso`, a única parte gravável do `.git` que a vaga monta.
  */
-function instalarPiFalsoNoContainer(raiz: string): InstalacaoDoHarness {
-  const pasta = pastaDoPiFalsoNoContainer(raiz);
+function instalarPiFalsoNaVaga(raiz: string): InstalacaoDoHarness {
+  const pasta = pastaDoPiFalsoNaVaga(raiz);
   mkdirSync(pasta, { recursive: true });
   copyFileSync(join(import.meta.dirname, "..", "apoio-testes", "falsos", "pi_falso.ts"), join(pasta, "pi_falso.ts"));
   const executavel = join(pasta, "pi");
@@ -71,10 +71,10 @@ FALSO_PI_ROTEIRO="$pasta/pi-roteiro.json" FALSO_PI_REGISTRO="$pasta/pi-registro.
  * de commit) e o configura com esse arquivo de dependências, de onde a Fabriquinha gera a imagem. O commit já sai pelo
  * hook do projeto.
  */
-export function projetoDeTesteEmContainer(c: Cenario): void {
+export function projetoDeTesteEmMicrovm(c: Cenario): void {
   cpSync(join(import.meta.dirname, "projeto-container"), c.repo, { recursive: true });
   git(c.repo, "add", "-A");
-  git(c.repo, "commit", "-q", "-m", "projeto de teste em container");
+  git(c.repo, "commit", "-q", "-m", "projeto de teste em microvm");
   git(c.repo, "push", "-q", "origin", "main");
   git(c.repo, "config", "core.hooksPath", "hooks");
   const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
@@ -93,20 +93,20 @@ export function projetoDeTesteEmContainer(c: Cenario): void {
 }
 
 /**
- * Liga o Ambiente `container` do serviço: a gestão de Ambientes do cenário, montada como a composição a monta (com a
- * Configuração lida do banco), o `auth.json` do pi que o container recebe e o pi falso do harness, que devolve com a
- * gestão. Ao fim do teste, elimina os containers que o cenário criou. `portaDaApi` é a única porta do host que o
- * container alcança; só o teste da rede põe um servidor nela. O sbx que o serviço chama é o `sbxQueCai`, que o teste
+ * Liga o Ambiente `microvm` do serviço: a gestão de Ambientes do cenário, montada como a composição a monta (com a
+ * Configuração lida do banco), o `auth.json` do pi que a vaga recebe e o pi falso do harness, que devolve com a
+ * gestão. Ao fim do teste, elimina as vagas que o cenário criou. `portaDaApi` é a única porta do host que o
+ * a vaga alcança; só o teste da rede põe um servidor nela. O sbx que o serviço chama é o `sbxQueCai`, que o teste
  * derruba e religa; `subirDeNovo` para a gestão e monta outra sobre o mesmo banco, como o serviço que sobe depois. As
  * vagas levam o nome de uma instância de teste, e só elas são eliminadas.
  */
-export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaDaApi = 1) {
+export async function ligarMicrovmAoCenario(t: TestContext, c: Cenario, portaDaApi = 1) {
   writeFileSync(join(dirDoPiDoAuditor(), "auth.json"), "{}");
-  const instalacaoDoPi = instalarPiFalsoNoContainer(c.raiz);
+  const instalacaoDoPi = instalarPiFalsoNaVaga(c.raiz);
   const instancia = nomearInstanciaDeTeste(c.banco);
   const sbxQueCai = instalarSbxQueCai(mkdtempSync(join(tmpdir(), "sbx-que-cai-")));
   salvarConfiguracaoDoAmbiente(c.banco, {
-    tipo: "container",
+    tipo: "microvm",
     memoria_maxima_mb: 1024,
     cpus: 1,
     capacidade_do_conjunto: null,
@@ -132,7 +132,7 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
   };
   let gestao = await montarGestao();
   ligarGestaoDeAmbientesNosModulos(gestao);
-  const piDoContainer = levarPiFalsoParaOContainer(join(c.repo, ".git", "objects", "pi-falso"));
+  const piDaVaga = levarPiFalsoParaAVaga(join(c.repo, ".git", "objects", "pi-falso"));
   t.after(async () => {
     ligarGestaoDeAmbientesNosModulos();
     for (const montada of montadas) await montada.parar();
@@ -141,7 +141,7 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
     sbxQueCai.desinstalar();
   });
   return {
-    pi: piDoContainer,
+    pi: piDaVaga,
     gestao,
     sbxQueCai,
     subirDeNovo: async (): Promise<GestaoDeAmbientes> => {

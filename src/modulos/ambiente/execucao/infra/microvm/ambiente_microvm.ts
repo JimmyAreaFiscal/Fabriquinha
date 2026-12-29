@@ -1,7 +1,7 @@
 /**
- * O Ambiente que é um container (CONCEITOS.md §7): todo comando do Espaço roda por `sbx exec` na microVM alocada, cujo
+ * O Ambiente que é uma microVM (CONCEITOS.md §7): todo comando do Espaço roda por `sbx exec` na vaga alocada, cujo
  * env só recebe, do core, o que o agente precisa. Não herda `HOME`, `SSH_AUTH_SOCK` nem credencial de
- * hospedagem ou do SonarQube: o container não as tem, e o git que precisa delas fica no core.
+ * hospedagem ou do SonarQube: a vaga não as tem, e o git que precisa delas fica no core.
  */
 import { spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
@@ -30,23 +30,23 @@ import type {
   SaidaDoComando,
 } from "../ambiente.ts";
 
-/** No container: um arquivo por processo, com o grupo de processos dele. */
+/** Na vaga: um arquivo por processo, com o grupo de processos dele. */
 const PASTA_DOS_PIDS = "/fabriquinha/pids";
 const LIMITE_DO_SINAL_MS = 30_000;
 const VARIAVEIS_DA_FABRIQUINHA = new Set(["FABRIQUINHA_API", "FABRIQUINHA_TOKEN", "FABRIQUINHA_SAIDA"]);
 const VALOR_COM_TOKEN_DO_GITHUB = new RegExp(PADRAO_DE_TOKEN_DO_GITHUB);
 
-interface ContainerDoAmbiente {
+interface VagaDoAmbiente {
   /** O id do Ambiente, que nomeia as pastas de sessão e de execução dele. */
   id: string;
-  container_id: string;
+  nome_da_vaga: string;
   /** `pacote-pi/bin`, que vai à frente do PATH da imagem para o `fabriquinha` empacotado. */
   bin_do_pacote: string;
-  /** A raiz da Fabriquinha: as pastas de sessão e de execução do container moram em `<raiz>/ambientes/<id>`. */
+  /** A raiz da Fabriquinha: as pastas de sessão e de execução da vaga moram em `<raiz>/ambientes/<id>`. */
   raiz: string;
-  /** A API do agente vista de dentro do container; o `FABRIQUINHA_API` do core (127.0.0.1) não chega do container. */
+  /** A API do agente vista de dentro da vaga; o `FABRIQUINHA_API` do core (127.0.0.1) não chega da vaga. */
   url_da_api: string;
-  /** Leva ao container a credencial dos agentes que mudou no host; roda antes de cada `executar`. */
+  /** Leva à vaga a credencial dos agentes que mudou no host; roda antes de cada `executar`. */
   levarCredenciais?: () => Promise<void>;
 }
 
@@ -60,35 +60,36 @@ function variaveisPermitidas(env: Record<string, string>): Record<string, string
   };
 }
 
-export class AmbienteContainer implements Ambiente {
+export class AmbienteMicrovm implements Ambiente {
   readonly id: string;
   readonly processosMorremComOServico = false;
   readonly isolaAsVariaveisDoServico = true;
-  /** O container monta o `.git` do clone só para leitura, menos as pastas que o `GeradorDeAmbientes` libera. */
+  /** A vaga monta o `.git` do clone só para leitura, menos as pastas que o `GeradorDeAmbientes` libera. */
   readonly escreveEmTodoOGitDoClone = false;
   readonly trazDependenciasInstaladas = true;
+  readonly temDockerProprio = true;
   /** O nome da vaga no sbx; o teste o confere com o do conjunto. */
-  readonly container_id: string;
+  readonly nome_da_vaga: string;
   readonly #binDoPacote: string;
   readonly #raiz: string;
   readonly #urlDaApi: string;
   readonly #levarCredenciais: (() => Promise<void>) | undefined;
 
-  constructor({ id, container_id, bin_do_pacote, raiz, url_da_api, levarCredenciais }: ContainerDoAmbiente) {
+  constructor({ id, nome_da_vaga, bin_do_pacote, raiz, url_da_api, levarCredenciais }: VagaDoAmbiente) {
     this.id = id;
     this.#levarCredenciais = levarCredenciais;
-    this.container_id = container_id;
+    this.nome_da_vaga = nome_da_vaga;
     this.#binDoPacote = bin_do_pacote;
     this.#raiz = raiz;
     this.#urlDaApi = url_da_api;
   }
 
-  /** Onde o `.env` do projeto do Espaço fica para os `sbx exec`; fora das pastas que o container monta. */
+  /** Onde o `.env` do projeto do Espaço fica para os `sbx exec`; fora das pastas que a vaga monta. */
   get #arquivoDoEnvDoProjeto(): string {
     return join(this.#raiz, "ambientes", this.id, "env-do-projeto");
   }
 
-  /** Guarda o `.env` do clone `raizGit` para os próximos comandos; o container serve a outro projeto depois, então sem `.env` limpa o anterior. */
+  /** Guarda o `.env` do clone `raizGit` para os próximos comandos; a vaga serve a outro projeto depois, então sem `.env` limpa o anterior. */
   levarEnvDoProjeto(raizGit: string): void {
     const origem = join(raizGit, ".env");
     if (existsSync(origem)) {
@@ -169,7 +170,7 @@ export class AmbienteContainer implements Ambiente {
       "sbx",
       [
         "exec",
-        this.container_id,
+        this.nome_da_vaga,
         "sh",
         "-c",
         `kill -${nomeDoSinal} -"$(cat ${PASTA_DOS_PIDS}/${String(grupo_processo)} 2>/dev/null)" 2>/dev/null`,
@@ -184,11 +185,11 @@ export class AmbienteContainer implements Ambiente {
    */
   async sandboxCaiu(): Promise<boolean> {
     try {
-      if (!(await sandboxEstaRodando(this.container_id, LIMITE_DO_SINAL_MS))) return true;
-      const respostaDoContainer = await executar("sbx", ["exec", this.container_id, "true"], {
+      if (!(await sandboxEstaRodando(this.nome_da_vaga, LIMITE_DO_SINAL_MS))) return true;
+      const respostaDaVaga = await executar("sbx", ["exec", this.nome_da_vaga, "true"], {
         limiteMs: LIMITE_DO_SINAL_MS,
       });
-      return respostaDoContainer.codigo !== 0;
+      return respostaDaVaga.codigo !== 0;
     } catch {
       return true;
     }
@@ -198,7 +199,7 @@ export class AmbienteContainer implements Ambiente {
     return caminhoNoHost;
   }
 
-  /** O container só enxerga as pastas montadas nele (`pastasDoAmbiente`): leva para lá a do processo (`E-<id>`) e a da sessão do pi. */
+  /** A vaga só enxerga as pastas montadas nela (`pastasDoAmbiente`): leva para lá a do processo (`E-<id>`) e a da sessão do pi. */
   abrigarProcesso(pastaDaExecucao: string, sessao: string): void {
     abrigarNoAmbiente(this.#raiz, this.id, "execucoes", basename(pastaDaExecucao));
     abrigarNoAmbiente(this.#raiz, this.id, "sessoes", sessao);
@@ -219,7 +220,7 @@ export class AmbienteContainer implements Ambiente {
   }
 
   // ponytail: sem `setsid`, porque o `sbx exec` já faz do comando líder do próprio grupo, e o `setsid` faria um fork
-  // que perde o código de saída; o arquivo de pid de cada comando fica em PASTA_DOS_PIDS até o container ser eliminado.
+  // que perde o código de saída; o arquivo de pid de cada comando fica em PASTA_DOS_PIDS até a vaga ser eliminada.
   /**
    * `sbx exec` do comando: o `$$` do shell é o grupo de processos dele (o `exec` mantém o pid), gravado em
    * PASTA_DOS_PIDS sob um número sorteado, que é o `grupo_processo` do identificador: o pid de dentro só nasce depois
@@ -260,7 +261,7 @@ export class AmbienteContainer implements Ambiente {
         cwd,
         "--env-file",
         arquivoDeEnv,
-        this.container_id,
+        this.nome_da_vaga,
         "sh",
         "-c",
         roteiro,

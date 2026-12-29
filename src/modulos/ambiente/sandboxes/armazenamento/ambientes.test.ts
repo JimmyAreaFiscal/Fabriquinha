@@ -27,7 +27,7 @@ function bancoComConjunto(): DatabaseSync {
 
 const novo = (id: string, imagem = "fabriquinha/loja:abc", alocadoPara = `I-1/${id}`) => ({
   id,
-  container_id: `container-${id}`,
+  nome_da_vaga: `vaga-${id}`,
   imagem,
   criado_em: T1,
   alocado_para: alocadoPara,
@@ -39,7 +39,7 @@ test("inserir grava o Ambiente alocado ao Espaço, com o slot e a instalação d
 
   assert.deepEqual(buscarAmbienteAlocadoPara(banco, "I-1/a1"), {
     id: "a1",
-    container_id: "container-a1",
+    nome_da_vaga: "vaga-a1",
     imagem: "fabriquinha/loja:abc",
     slot: 3,
     instalacao_do_harness: "/pi:7:9",
@@ -61,7 +61,7 @@ test("liberar tira o Espaço e grava quando", () => {
   assert.deepEqual(listarAmbientes(banco), [
     {
       id: "a1",
-      container_id: "container-a1",
+      nome_da_vaga: "vaga-a1",
       imagem: "fabriquinha/loja:abc",
       slot: null,
       instalacao_do_harness: null,
@@ -151,13 +151,13 @@ test("liberar e eliminar um Ambiente inexistente ou já eliminado recusam com or
   banco.close();
 });
 
-test("reservar para eliminar só vale para o sujo, uma vez, e devolve o container", () => {
+test("reservar para eliminar só vale para o sujo, uma vez, e devolve a vaga", () => {
   const banco = bancoComConjunto();
   inserirAmbienteAlocado(banco, novo("a1"));
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
   liberarAmbiente(banco, "a1", "sujo", T1);
 
-  assert.equal(reservarAmbienteParaEliminar(banco, "a1")?.container_id, novo("a1").container_id);
+  assert.equal(reservarAmbienteParaEliminar(banco, "a1")?.nome_da_vaga, novo("a1").nome_da_vaga);
   assert.equal(reservarAmbienteParaEliminar(banco, "a1"), undefined);
   assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'a1'").get()?.estado, "eliminado");
   assert.equal(reservarAmbienteParaEliminar(banco, "nao-existe"), undefined);

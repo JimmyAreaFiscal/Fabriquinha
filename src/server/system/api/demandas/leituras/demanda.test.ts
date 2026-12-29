@@ -21,6 +21,17 @@ import { gravarComentarioDoPR } from "../../../../../modulos/ciclo_de_vida/proce
 import { PaginaDaDemanda } from "../../contrato/demanda.ts";
 import { consultarDemanda } from "./demanda.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../../banco_da_fabriquinha.ts";
+import {
+  cenarioDaApiDoAgente,
+  TICKETS_DA_API_DO_AGENTE,
+  tokenDoTicket,
+} from "../../../../../../apoio-testes/cenarios/cenario_da_api_do_agente.ts";
+import {
+  AmbienteComDockerProprio,
+  cicloDeVidaDeTeste,
+  gestaoQueSoUsa,
+  ligarGestaoDeAmbientesNosModulos,
+} from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 
 const relogio = relogioFixo("2026-01-01T00:00:00.000Z");
 const semSessaoViva = () => undefined;
@@ -523,6 +534,31 @@ test("CA-3: o ticket que espera a vez do e2e do projeto traz o ticket que a ocup
     [["I-1.T2", "I-9.T1"]],
   );
   assert.deepEqual(PaginaDaDemanda.parse(pagina), pagina);
+});
+
+test("CA-6: com Docker próprio, o e2e em duas demandas do projeto não mostra espera na página de nenhuma", (t) => {
+  ligarGestaoDeAmbientesNosModulos(gestaoQueSoUsa(new AmbienteComDockerProprio()));
+  t.after(() => {
+    ligarGestaoDeAmbientesNosModulos();
+  });
+  const { banco } = cenarioDaApiDoAgente();
+  const alvos = [TICKETS_DA_API_DO_AGENTE.estresse, TICKETS_DA_API_DO_AGENTE.deOutraDemanda];
+  for (const alvo of alvos) cicloDeVidaDeTeste(banco).doAgente(tokenDoTicket(alvo))?.pedirVezDoE2E();
+
+  for (const { demanda } of alvos) {
+    const pagina = consultarDemanda(
+      banco,
+      montarCicloDeVidaDoBanco(banco),
+      montarDemandasDoBanco(banco),
+      demanda,
+      relogio,
+      semSessaoViva,
+    );
+    assert.deepEqual(
+      pagina.tickets.filter((ticket) => "aguardando_e2e" in ticket),
+      [],
+    );
+  }
 });
 
 test("CA-13: a página traz o tempo de tickets, rodada e etapas tirado das Tentativas, com criado_em e concluido_em nulos", () => {

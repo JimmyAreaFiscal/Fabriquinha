@@ -13,6 +13,8 @@ import {
   TICKETS_DA_API_DO_AGENTE as TICKETS,
   tokenDoTicket,
 } from "../../../../../apoio-testes/cenarios/cenario_da_api_do_agente.ts";
+import { AmbienteComDockerProprio, gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { modeloFalso } from "../../../../../apoio-testes/falsos/modelo_falso.ts";
 import {
   ErroDaApiDoAgente,
   PedidoRevisaoDecidir,
@@ -254,6 +256,21 @@ test("e2e vez dá a vez a um ticket do projeto por vez, diz quem a ocupa e a pas
   const liberada = await pedir("POST", "/api/agente/e2e/vez/liberar", dono);
   assert.deepEqual(RespostaVezDoE2ELiberada.parse(liberada.json), { liberada: true });
   assert.deepEqual(await pedirAVez(outro), { tem_a_vez: true, ocupante: "I-207.T1" });
+  banco.close();
+});
+
+test("CA-1: com Docker próprio, dois tickets do projeto têm a vez do e2e ao mesmo tempo, sem fila", async () => {
+  const { banco } = cenarioDaApiDoAgente();
+  const pedir = await servirApiDoAgente(banco, modeloFalso(), gestaoQueSoUsa(new AmbienteComDockerProprio()));
+  const pedirAVez = async (alvo: AlvoDoPedido) =>
+    RespostaVezDoE2E.parse((await pedir("POST", "/api/agente/e2e/vez", { token: tokenDoTicket(alvo) })).json);
+
+  assert.deepEqual(await pedirAVez(TICKETS.estresse), { tem_a_vez: true, ocupante: "I-206.T5" });
+  assert.deepEqual(await pedirAVez(TICKETS.deOutraDemanda), { tem_a_vez: true, ocupante: "I-207.T1" });
+  assert.deepEqual(banco.prepare("SELECT * FROM vez_do_e2e").all(), []);
+  const token = tokenDoTicket(TICKETS.estresse);
+  const liberada = await pedir("POST", "/api/agente/e2e/vez/liberar", { token });
+  assert.deepEqual(RespostaVezDoE2ELiberada.parse(liberada.json), { liberada: true });
   banco.close();
 });
 
