@@ -3,7 +3,7 @@
  * alocação da Configuração; edita o effort e confere o histórico; o e-mail inválido mostra o erro no campo; e a página da
  * demanda mostra a autoria e os selos que levam a /personas/:id.
  */
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import {
@@ -647,7 +647,7 @@ test("a deletada aparece na lista das deletadas, abre em leitura pelo link da de
   await expect(revisao.getByText(/^Deletada em \d\d\/\d\d$/)).toBeVisible();
   await expect(listaDePersonas(pagina)).toHaveCount(1);
   await expect(listaDePersonas(pagina)).toContainText(/Revisão\s*Deletada em \d\d\/\d\d/);
-  await expect(revisao.getByRole("button", { name: /Gerar outro rosto|Editar|Conversar/ })).toHaveCount(0);
+  await expect(revisao.getByRole("button", { name: /Gerar outro rosto|Editar|Conversar|Deletar/ })).toHaveCount(0);
 
   const conteudoDasAbas: [aba: string, conteudo: string][] = [
     ["Memória", "memoria.md"],
@@ -689,6 +689,119 @@ test("a deletada aparece na lista das deletadas, abre em leitura pelo link da de
   await expect(revisao.getByRole("button", { name: "Editar" })).toBeVisible();
   await expect(revisao.getByRole("button", { name: "Conversar" })).toBeVisible();
   await expect(revisao.getByRole("button", { name: "Gerar outro rosto" })).toBeVisible();
+  await expect(revisao.getByRole("button", { name: "Deletar" })).toBeVisible();
   await expect(revisao.getByText(/Deletada em/)).toHaveCount(0);
   await expect(listaDePersonas(pagina)).toHaveCount(8);
+});
+
+const configurarSegundoProjeto = (raiz: string): void => {
+  const repositorio = join(raiz, "vitrine");
+  mkdirSync(repositorio);
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarProjeto(
+    banco,
+    Projeto.parse({
+      nome: "vitrine",
+      branch_base: "main",
+      chave_sonarqube: "vitrine",
+      raiz_git: realpathSync(repositorio),
+      hospedagem: "github",
+    }),
+  );
+  banco.close();
+};
+
+const fotografarConfirmacao = async (pagina: Page, info: TestInfo, nome: string): Promise<void> => {
+  for (const tema of ["light", "dark"] as const) {
+    await pagina.locator("html").evaluate((html, escolhido) => {
+      html.setAttribute("data-theme", escolhido);
+    }, tema);
+    await fotografar(pagina, info, `${nome}-${tema}`);
+  }
+  const tamanhoOriginal = pagina.viewportSize() ?? { width: 1440, height: 900 };
+  await pagina.setViewportSize({ width: 375, height: 800 });
+  await fotografar(pagina, info, `${nome}-estreita`);
+  const sobraHorizontal = await pagina.getByRole("dialog").evaluate((dialogo) => {
+    const { left, right } = dialogo.getBoundingClientRect();
+    return Math.max(-left, right - window.innerWidth, dialogo.scrollWidth - dialogo.clientWidth);
+  });
+  expect(sobraHorizontal).toBeLessThanOrEqual(0);
+  await pagina.setViewportSize(tamanhoOriginal);
+};
+
+const abrirConfirmacaoDeDeletar = async (pagina: Page, nome: string): Promise<Locator> => {
+  await painelDaPersona(pagina, nome).getByRole("button", { name: "Deletar" }).click();
+  const confirmacao = pagina.getByRole("dialog", { name: `Deletar ${nome}?` });
+  await expect(confirmacao).toBeVisible();
+  return confirmacao;
+};
+
+test("deletar pede confirmação e, da persona alocada, a substituta, que assume as etapas nos dois projetos (CA-1 a CA-6)", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  configurarSegundoProjeto(fabriquinha.raiz);
+  await abrirPersonasPeloMenu(pagina);
+  await listaDePersonas(pagina)
+    .getByRole("link", { name: /Johnny Dev/ })
+    .click();
+
+  const confirmacao = await abrirConfirmacaoDeDeletar(pagina, "Johnny Dev");
+  await expect(confirmacao.getByRole("listitem")).toHaveText([/^loja .*Implementar/, /^vitrine .*Implementar/]);
+  await fotografarConfirmacao(pagina, info, "deletar-alocada");
+  await confirmacao.getByRole("button", { name: "Cancelar" }).click();
+  await expect(pagina.getByRole("dialog")).toHaveCount(0);
+  await expect(listaDePersonas(pagina)).toHaveCount(8);
+
+  await abrirConfirmacaoDeDeletar(pagina, "Johnny Dev");
+  const substituta = confirmacao.getByLabel("Quem assume essas etapas");
+  await expect(substituta.locator("option")).toHaveCount(8);
+  await expect(substituta.locator("option", { hasText: "Johnny Dev" })).toHaveCount(0);
+  await confirmacao.getByRole("button", { name: "Deletar persona" }).click();
+  await expect(confirmacao.getByRole("alert")).toHaveText("Escolha quem assume essas etapas.");
+  await expect(substituta).toHaveAttribute("aria-invalid", "true");
+  await fotografarConfirmacao(pagina, info, "deletar-sem-substituta");
+  await pagina.reload();
+  await expect(listaDePersonas(pagina)).toHaveCount(8);
+
+  await abrirConfirmacaoDeDeletar(pagina, "Johnny Dev");
+  await substituta.selectOption({ label: "Revisão" });
+  await confirmacao.getByRole("button", { name: "Deletar persona" }).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/personas`);
+  await expect(listaDePersonas(pagina)).toHaveCount(7);
+  await expect(listaDePersonas(pagina).filter({ hasText: "Johnny Dev" })).toHaveCount(0);
+  for (const nome of ["loja", "vitrine"]) {
+    await pagina.goto(`${fabriquinha.base}/config?projeto=${nome}`);
+    await expect(pagina.getByLabel("Persona de Implementar").locator("option:checked")).toHaveText("Revisão");
+  }
+
+  await pagina.goto(`${fabriquinha.base}/personas/${String(ENCERRAMENTO)}`);
+  const semAlocacao = await abrirConfirmacaoDeDeletar(pagina, "Encerramento");
+  await expect(semAlocacao.getByRole("combobox")).toHaveCount(0);
+  await semAlocacao.getByRole("button", { name: "Deletar persona" }).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/personas`);
+  await expect(listaDePersonas(pagina)).toHaveCount(6);
+  await expect(listaDePersonas(pagina).filter({ hasText: "Encerramento" })).toHaveCount(0);
+});
+
+test("a recusa da API aparece na confirmação, que fica aberta, e a persona continua na lista (CA-8)", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  await abrirPersonasPeloMenu(pagina);
+  const confirmacao = await abrirConfirmacaoDeDeletar(pagina, "Desenvolvimento");
+  await confirmacao.getByLabel("Quem assume essas etapas").selectOption({ label: "Revisão" });
+  const statusDaDelecaoDaSubstituta = await pagina.evaluate(
+    async (id) => (await fetch(`/api/personas/${String(id)}/deletar`, { method: "POST" })).status,
+    REVISAO,
+  );
+  expect(statusDaDelecaoDaSubstituta).toBe(204);
+  await confirmacao.getByRole("button", { name: "Deletar persona" }).click();
+  await expect(confirmacao.getByRole("alert")).toContainText("a substituta Revisão foi deletada");
+  await expect(confirmacao).toBeVisible();
+  await fotografarConfirmacao(pagina, info, "deletar-recusada");
+  await pagina.reload();
+  await expect(listaDePersonas(pagina).filter({ hasText: "Desenvolvimento" })).toHaveCount(1);
 });

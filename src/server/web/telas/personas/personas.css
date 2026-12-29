@@ -92,7 +92,7 @@
   gap: var(--s-4);
 }
 .nome-e-papel {
-  flex: 1 1 8rem;
+  flex: 1 1 12rem;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -332,4 +332,25 @@
 }
 .entradas-incorporadas {
   margin-top: var(--s-4);
+}
+
+.dialogo-deletar {
+  width: min(460px, 100% - 2 * var(--s-4));
+  overflow-wrap: anywhere;
+}
+.dialogo-deletar p:has(+ ul) {
+  margin-bottom: var(--s-1);
+}
+.dialogo-deletar ul {
+  margin: 0 0 var(--s-4);
+  padding-left: var(--s-5);
+}
+.dialogo-deletar .campo {
+  margin-bottom: var(--s-6);
+}
+.dialogo-deletar select {
+  width: 100%;
+}
+.dialogo-deletar p.msg-erro {
+  color: var(--perigo);
 }

@@ -1,7 +1,9 @@
 /**
- * O detalhe de uma persona como funções puras: o cabeçalho com o avatar, o modelo, o esforço e o autor Git, e as abas
- * Memória, Aprendizados, Onde atua, Métricas, Prompt base e Histórico, com o que as APIs de personas, memória, projetos e métricas dão.
+ * O detalhe de uma persona como funções puras: o cabeçalho com o avatar, o modelo, o esforço e o autor Git, as abas
+ * Memória, Aprendizados, Onde atua, Métricas, Prompt base e Histórico, com o que as APIs de personas, memória, projetos
+ * e métricas dão, e a confirmação de deletar.
  */
+import type { Persona } from "../../../../modulos/sessoes/publico.ts";
 import type { ProjetoCadastrado } from "../../../system/api/contrato/configuracao.ts";
 import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.ts";
 import type {
@@ -176,7 +178,35 @@ function botaoDaAba(aba: AbaDaPersona, abaAtual: AbaDaPersona): string {
 function acoesDaPersona({ id, deletada_em }: PersonaComHistorico): string {
   if (deletada_em !== undefined)
     return `<span class="pill pill-neutro">Deletada em ${diaMes(deletada_em)}</span><button type="button" class="btn btn-primario" data-restaurar="${String(id)}">Restaurar</button>`;
-  return `<button type="button" class="btn" data-gerar-rosto="${String(id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(id)}">Editar</button><button type="button" class="btn btn-primario" data-conversar="${String(id)}">Conversar</button>`;
+  return `<button type="button" class="btn btn-perigo" data-deletar="${String(id)}">Deletar</button><button type="button" class="btn" data-gerar-rosto="${String(id)}">Gerar outro rosto</button><button type="button" class="btn" data-editar="${String(id)}">Editar</button><button type="button" class="btn btn-primario" data-conversar="${String(id)}">Conversar</button>`;
+}
+
+type PersonaNaConfirmacao = Pick<Persona, "id" | "nome">;
+
+function escolhaDaSubstituta(outrasAtivas: readonly PersonaNaConfirmacao[]): string {
+  if (outrasAtivas.length === 0) return "<p>É preciso cadastrar outra persona antes de deletar esta.</p>";
+  const opcoes = outrasAtivas.map(({ id, nome }) => `<option value="${String(id)}">${escapar(nome)}</option>`);
+  return `<div class="campo"><label for="campo-substituta">Quem assume essas etapas</label><select id="campo-substituta" data-substituta aria-describedby="campo-substituta-erro"><option value="">escolha uma persona</option>${opcoes.join("")}</select><span class="msg-erro" id="campo-substituta-erro" role="alert" hidden>Escolha quem assume essas etapas.</span></div>`;
+}
+
+/** O diálogo de deletar: onde a persona atua e, se atua, a escolha obrigatória de quem assume. */
+export function confirmacaoDeDeletar(
+  { id, nome }: PersonaNaConfirmacao,
+  projetos: DadosDaPersona["projetos"],
+  ativas: readonly PersonaNaConfirmacao[],
+): string {
+  const alocacoes = projetos.flatMap((projeto) => {
+    const acoes = ondeAtuaNoProjeto(id, projeto);
+    if (acoes.length === 0) return [];
+    return [`<li><strong>${escapar(projeto.nome)}</strong> ${acoes.map(escapar).join(", ")}</li>`];
+  });
+  const outrasAtivas = ativas.filter((ativa) => ativa.id !== id);
+  const atua = alocacoes.length > 0;
+  const ondeAtuaEQuemAssume = atua
+    ? `<p>Atua em</p><ul>${alocacoes.join("")}</ul>${escolhaDaSubstituta(outrasAtivas)}`
+    : "";
+  const desabilitado = atua && outrasAtivas.length === 0 ? " disabled" : "";
+  return `<dialog class="dialogo dialogo-deletar" data-dialogo-deletar aria-labelledby="titulo-deletar"><h2 id="titulo-deletar">Deletar ${escapar(nome)}?</h2><p>Ela sai da equipe. O que fez nas demandas continua no histórico, e você pode restaurá-la.</p>${ondeAtuaEQuemAssume}<p class="msg-erro" role="alert" data-recusa hidden></p><form method="dialog" class="dialogo-botoes"><button class="btn">Cancelar</button><button type="button" class="btn btn-perigo-cheio" data-confirmar-delecao${desabilitado}>Deletar persona</button></form></dialog>`;
 }
 
 /** O painel à direita: quem é a persona, como roda, e a aba escolhida. */

@@ -27,7 +27,7 @@ import type { Parametros } from "../../compartilhado/caminhos.ts";
 import { api, ErroDaApi, irPara, mostrarErro } from "../../dom.ts";
 import { type Erros, errosDoZod } from "../configuracao/configuracao.ts";
 import { mesDe, periodoPadrao } from "../metricas/metricas.ts";
-import { ABAS_DA_PERSONA, type AbaDaPersona, type DadosDaPersona } from "./detalhe-da-persona.ts";
+import { ABAS_DA_PERSONA, type AbaDaPersona, confirmacaoDeDeletar, type DadosDaPersona } from "./detalhe-da-persona.ts";
 import type { AprendizadosCarregados } from "./aprendizados-da-persona.ts";
 import { type EdicaoDaMemoria, MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 import {
@@ -104,6 +104,15 @@ const formularioVazio = (): FormularioDePersonas => ({
 });
 
 const ehAbaDaPersona = (aba: string | undefined): aba is AbaDaPersona => ABAS_DA_PERSONA.some((cada) => cada === aba);
+
+function marcarErroSeSubstitutaNaoEscolhida(substituta: HTMLSelectElement): boolean {
+  const naoEscolhida = substituta.value === "";
+  substituta.closest(".campo")?.classList.toggle("erro", naoEscolhida);
+  substituta.ariaInvalid = String(naoEscolhida);
+  const mensagem = substituta.nextElementSibling;
+  if (mensagem instanceof HTMLElement) mensagem.hidden = !naoEscolhida;
+  return naoEscolhida;
+}
 
 function situacaoDaTela(daPersona: DadosDaPersona | undefined): SituacaoDasPersonas {
   if (daPersona) return daPersona.persona.deletada_em === undefined ? "ativas" : "deletadas";
@@ -294,6 +303,39 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       rosto.src = `${new URL(rosto.src).pathname}?v=${versaoDosRostos}`;
   }
 
+  async function deletarPersona(dialogo: HTMLDialogElement, id: number): Promise<void> {
+    const substituta = dialogo.querySelector<HTMLSelectElement>("[data-substituta]");
+    if (substituta && marcarErroSeSubstitutaNaoEscolhida(substituta)) return;
+    const corpo = substituta ? { substituta_id: Number(substituta.value) } : {};
+    const recusa = await mensagemDaApiQueRecusou(() =>
+      api(`/api/personas/${String(id)}/deletar`, { ...comoJson("POST", corpo), signal }),
+    );
+    if (recusa === undefined) {
+      irPara("/personas");
+      return;
+    }
+    const mensagem = dialogo.querySelector<HTMLElement>("[data-recusa]");
+    if (mensagem) {
+      mensagem.textContent = recusa;
+      mensagem.hidden = false;
+    }
+  }
+
+  function abrirConfirmacaoDeDeletar({ persona, projetos }: DadosDaPersona): void {
+    main.insertAdjacentHTML("beforeend", confirmacaoDeDeletar(persona, projetos, personas));
+    const dialogo = main.querySelector<HTMLDialogElement>("[data-dialogo-deletar]");
+    dialogo?.addEventListener("close", () => {
+      dialogo.remove();
+    });
+    dialogo?.querySelector("[data-confirmar-delecao]")?.addEventListener("click", () => {
+      deletarPersona(dialogo, persona.id).catch((erro: unknown) => {
+        dialogo.close();
+        mostrarErro(erro);
+      });
+    });
+    dialogo?.showModal();
+  }
+
   async function restaurarPersona(id: string): Promise<void> {
     await api(`/api/personas/${id}/restaurar`, { method: "POST", signal });
     irPara(`/personas/${id}`);
@@ -360,7 +402,8 @@ async function montarTelaDePersonas(main: HTMLElement, idDoCaminho: string | und
       const personaParaNovoRosto = alvo?.closest<HTMLElement>("[data-gerar-rosto]")?.dataset.gerarRosto;
       const personaParaConversar = alvo?.closest<HTMLElement>("[data-conversar]")?.dataset.conversar;
       const personaParaRestaurar = alvo?.closest<HTMLElement>("[data-restaurar]")?.dataset.restaurar;
-      if (personaParaRestaurar) restaurarPersona(personaParaRestaurar).catch(mostrarErro);
+      if (alvo?.closest("[data-deletar]") && dadosDaPersona) abrirConfirmacaoDeDeletar(dadosDaPersona);
+      else if (personaParaRestaurar) restaurarPersona(personaParaRestaurar).catch(mostrarErro);
       else if (personaParaNovoRosto) gerarOutroRosto(personaParaNovoRosto).catch(mostrarErro);
       else if (personaParaConversar) conversarComAPersona(personaParaConversar).catch(mostrarErro);
       else if (botaoDoAprendizado) agirNosAprendizados(botaoDoAprendizado).catch(mostrarErro);
