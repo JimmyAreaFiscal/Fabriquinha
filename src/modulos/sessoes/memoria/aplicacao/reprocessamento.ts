@@ -75,8 +75,8 @@ async function reprocessarMemoriaDaPersona(
 }
 
 /**
- * Reprocessa, uma persona por vez, a memória de cada persona de `personasQueAtuaram`, com ou sem entradas pendentes; a
- * falha de uma fica registrada sem impedir as outras.
+ * Reprocessa, uma persona por vez, a memória de cada persona ativa de `personasQueAtuaram`, com ou sem entradas
+ * pendentes; a falha de uma fica registrada sem impedir as outras. As entradas da persona deletada seguem pendentes.
  */
 export async function reprocessarMemoriasDaDemanda(
   banco: DatabaseSync,
@@ -88,6 +88,7 @@ export async function reprocessarMemoriasDaDemanda(
       `não existe a persona ${String(personaId)}`,
       "liste as personas",
     );
+    if (persona.deletada_em !== undefined) continue;
     const pendentes = listarEntradasDaPersona(banco, personaId).filter(
       (entrada) => entrada.reprocessamento_id === undefined,
     );

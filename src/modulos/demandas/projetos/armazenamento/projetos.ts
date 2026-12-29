@@ -7,7 +7,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import { encontrado, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { Projeto } from "../nucleo/projeto.ts";
+import { nomeDaEtapa, Projeto } from "../nucleo/projeto.ts";
 
 type Linha = Record<string, unknown>;
 
@@ -103,8 +103,6 @@ export function listarProjetos(banco: DatabaseSync): Projeto[] {
       .map((linha) => montarProjeto(banco, linha)),
   );
 }
-
-const nomeDaEtapa = (etapa: string): string => etapa.charAt(0).toUpperCase() + etapa.slice(1).replaceAll("_", " ");
 
 const lugaresDaPersona = (projeto: Projeto, personaId: number): string[] => [
   ...projeto.etapas.filter((alocada) => alocada.persona_id === personaId).map(({ etapa }) => nomeDaEtapa(etapa)),

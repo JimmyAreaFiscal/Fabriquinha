@@ -391,16 +391,16 @@ test("CA-16: a execução em curso segue com a persona deletada e a etapa já sa
   assert.equal(etapas.find(({ etapa }) => etapa === "implementar")?.persona_id, RUTH);
 });
 
-test("o cadastro de projeto recusa a persona deletada escolhida e não grava", async () => {
-  const { banco, pedir, deletar } = await servirComProjetoLoja();
-  assert.equal((await deletar(REVISAO)).status, 204);
+type Pedir = Awaited<ReturnType<typeof servir>>["pedir"];
+
+function cadastrarSitePelaApi(pedir: Pedir, configuracoes: object, auditor_automatico?: object) {
   const { repo, bare } = criarRepositorioDeTeste();
   const url = "https://github.com/dono/site.git";
   execFileSync("git", ["-C", repo, "remote", "set-url", "origin", url]);
   execFileSync("git", ["-C", repo, "config", `url.${bare}.insteadOf`, url]);
   writeFileSync(join(dirDoPiFalso, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
   process.env.PATH = `${dirDoPiFalso}:${process.env.PATH ?? ""}`;
-  const r = await pedir("/api/projetos", {
+  return pedir("/api/projetos", {
     metodo: "POST",
     corpo: {
       nome: "site",
@@ -408,12 +408,43 @@ test("o cadastro de projeto recusa a persona deletada escolhida e não grava", a
       branch_base: "integracao",
       preparacao: [],
       instalacao: [],
-      configuracoes: { implementar: { persona_id: REVISAO } },
+      configuracoes,
+      auditor_automatico,
     },
   });
+}
+
+test("o cadastro de projeto recusa a persona deletada escolhida e não grava", async () => {
+  const { banco, pedir, deletar } = await servirComProjetoLoja();
+  assert.equal((await deletar(REVISAO)).status, 204);
+  const r = await cadastrarSitePelaApi(pedir, { implementar: { persona_id: REVISAO } });
   assert.equal(r.status, 409, erroDe(r));
-  assert.match(erroDe(r), /persona 2/);
+  assert.match(erroDe(r), /persona 2 não existe ou foi deletada/);
   assert.equal(buscarProjeto(banco, "site"), undefined);
+});
+
+test("CA-15: com a padrão de Planejar deletada, o cadastro pede a escolha em Planejar e não grava", async () => {
+  const { banco, pedir, deletar } = await servirComProjetoLoja();
+  assert.equal((await deletar(RUTH, { substituta_id: JOHNNY_DEV })).status, 204);
+  for (const configuracoes of [{}, { planejar: { effort: "high" } }]) {
+    const r = await cadastrarSitePelaApi(pedir, configuracoes);
+    assert.equal(r.status, 409, erroDe(r));
+    assert.match(erroDe(r), /escolha uma persona em Planejar/);
+    assert.equal(buscarProjeto(banco, "site"), undefined);
+  }
+  const escolhida = await cadastrarSitePelaApi(pedir, { planejar: { persona_id: JOHNNY_DEV } });
+  assert.equal(escolhida.status, 200, erroDe(escolhida));
+});
+
+test("com a padrão do Auditor automático deletada, o cadastro pede a escolha nele e não grava", async () => {
+  const { banco, pedir, deletar } = await servirComProjetoLoja();
+  assert.equal((await deletar(1, { substituta_id: RUTH })).status, 204);
+  for (const auditor of [undefined, { effort: "low" }]) {
+    const r = await cadastrarSitePelaApi(pedir, {}, auditor);
+    assert.equal(r.status, 409, erroDe(r));
+    assert.match(erroDe(r), /escolha uma persona em Auditor automático/);
+    assert.equal(buscarProjeto(banco, "site"), undefined);
+  }
 });
 
 test("CA-14: a persona deletada é somente leitura, nada é gravado, e restaurada volta a aceitar", async () => {

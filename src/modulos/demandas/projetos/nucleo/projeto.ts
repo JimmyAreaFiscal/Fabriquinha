@@ -58,6 +58,9 @@ export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
   revisar_rodada: PERSONA_AMANDA_QA,
 };
 
+export const nomeDaEtapa = (etapa: string): string =>
+  etapa.charAt(0).toUpperCase() + etapa.slice(1).replaceAll("_", " ");
+
 export const etapasDeQueAPersonaEhPadrao = (personaId: number): EtapaComAgente[] =>
   ETAPAS_COM_AGENTE.filter((etapa) => PERSONA_PADRAO_DA_ETAPA[etapa] === personaId);
 
