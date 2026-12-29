@@ -21,10 +21,10 @@ export type EstadoDaConfiguracao = z.infer<typeof EstadoDaConfiguracao>;
 
 const AmbienteDoConjunto = z.strictObject({
   id: z.string(),
-  container_id: z.string(),
+  nome_da_vaga: z.string(),
   imagem: z.string(),
   slot: z.number().nullable(),
-  /** A instalação do harness do host com que o container nasceu; a tela não a mostra. */
+  /** A instalação do harness do host com que a vaga nasceu; a tela não a mostra. */
   instalacao_do_harness: z.string().nullable(),
   estado: z.enum(["alocado", "sujo", "eliminado"]),
   alocado_para: z.string().nullable(),
@@ -34,7 +34,7 @@ const AmbienteDoConjunto = z.strictObject({
   medido: z.strictObject({ cpus: z.number(), memoria_mb: z.number() }).optional(),
 });
 
-/** `GET` e `POST /api/ambiente`: o tipo e os limites gravados, e o conjunto de containers da Fabriquinha. */
+/** `GET` e `POST /api/ambiente`: o tipo e os limites gravados, e o conjunto de vagas da Fabriquinha. */
 export const EstadoDoAmbiente = z.strictObject({
   configuracao: ConfiguracaoDoAmbiente,
   conjunto: z.array(AmbienteDoConjunto),

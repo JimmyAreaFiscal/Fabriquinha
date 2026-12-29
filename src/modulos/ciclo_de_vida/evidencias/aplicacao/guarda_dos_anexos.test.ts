@@ -501,7 +501,7 @@ test("prototipo precisa de pelo menos um vídeo ou print entre os anexos", async
   c.banco.close();
 });
 
-/** Um Ambiente onde a raiz do host aparece como `/espaco`, como num container com a raiz montada. */
+/** Um Ambiente onde a raiz do host aparece como `/espaco`, como numa microvm com a raiz montada. */
 const ambienteMontadoEmEspaco = (c: Cenario) =>
   ({ caminhoNoAmbiente: (caminhoNoHost: string) => caminhoNoHost.replace(c.raiz, "/espaco") }) as unknown as Ambiente;
 

@@ -14,7 +14,7 @@ export function consultarEstadoDaConfiguracao(cicloDeVida: CicloDeVida): EstadoD
   return { ...gravada, proximaBusca: gravada.agendadorAtivo ? cicloDeVida.proximaBusca() : null };
 }
 
-/** O tipo e os limites do Ambiente gravados, e o conjunto de containers da Fabriquinha (só os que ela criou) com o uso medido. */
+/** O tipo e os limites do Ambiente gravados, e o conjunto de vagas da Fabriquinha (só as que ela criou) com o uso medido. */
 export async function consultarEstadoDoAmbiente(
   banco: DatabaseSync,
   ambientes: GestaoDeAmbientes,

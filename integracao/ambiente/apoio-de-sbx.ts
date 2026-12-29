@@ -1,6 +1,6 @@
 /**
  * O que os testes de Ambiente com o sbx de verdade repartem: o repositório com os arquivos de dependências na branch base
- * e a gestão de Ambientes em container, numa instância de teste, que gera o Kit do projeto a partir deles.
+ * e a gestão de Ambientes em microvm, numa instância de teste, que gera o Kit do projeto a partir deles.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -10,7 +10,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { TestContext } from "node:test";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
 import { rodarGit } from "../../apoio-testes/repositorio_de_teste.ts";
-import { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { AmbienteMicrovm } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import {
   eliminarSandboxesDaInstancia,
   instalarSbxQueCai,
@@ -53,7 +53,7 @@ export const repositorioSemDependencias = (pasta: string): string =>
 
 export const AVISO_DE_LOGIN_LENTO_DO_SBX = /^WARN: another sbx process .*\n/gm;
 
-export async function rodarNaVaga(ambiente: AmbienteContainer, comando: string) {
+export async function rodarNaVaga(ambiente: AmbienteMicrovm, comando: string) {
   const execucao = await ambiente.executar({
     programa: comando,
     argumentos: [],
@@ -66,7 +66,7 @@ export async function rodarNaVaga(ambiente: AmbienteContainer, comando: string) 
 }
 
 /** A pasta do Kit de dependências com que a vaga do `ambiente` foi criada. */
-export const imagemDaVaga = (banco: DatabaseSync, { id }: AmbienteContainer): string =>
+export const imagemDaVaga = (banco: DatabaseSync, { id }: AmbienteMicrovm): string =>
   String(banco.prepare("SELECT imagem FROM ambiente WHERE id = ?").get(id)?.imagem);
 
 interface ProjetoDoTeste {
@@ -75,7 +75,7 @@ interface ProjetoDoTeste {
 }
 
 /**
- * A gestão de Ambientes em container sobre uma instância de teste, com vagas de 1 CPU e 1 GB. Ao fim do teste, para as
+ * A gestão de Ambientes em microvm sobre uma instância de teste, com vagas de 1 CPU e 1 GB. Ao fim do teste, para as
  * gestões e elimina os sandboxes da instância.
  */
 export async function gestaoComSbx(t: TestContext, ajustes: Partial<ConfiguracaoDoAmbiente> = {}) {
@@ -87,7 +87,7 @@ export async function gestaoComSbx(t: TestContext, ajustes: Partial<Configuracao
   writeFileSync(join(dirDoPi, "auth.json"), "{}");
   const sbxQueCai = instalarSbxQueCai(join(raiz, "sbx-que-cai"));
   const configuracao = {
-    atual: ConfiguracaoDoAmbiente.parse({ tipo: "container", memoria_maxima_mb: 1024, cpus: 1, ...ajustes }),
+    atual: ConfiguracaoDoAmbiente.parse({ tipo: "microvm", memoria_maxima_mb: 1024, cpus: 1, ...ajustes }),
   };
   const gestoes: GestaoDeAmbientes[] = [];
   t.after(async () => {
@@ -118,12 +118,12 @@ export async function gestaoComSbx(t: TestContext, ajustes: Partial<Configuracao
   };
   const gestao = await subirOServico();
   const pastaDasWorktrees = join(raiz, "worktrees", "projeto");
-  async function alocar(dono: string, projeto: ProjetoDoTeste, naGestao = gestao): Promise<AmbienteContainer> {
+  async function alocar(dono: string, projeto: ProjetoDoTeste, naGestao = gestao): Promise<AmbienteMicrovm> {
     const ambiente = await naGestao.alocar(
       { dono, pasta_das_worktrees_do_projeto: pastaDasWorktrees },
       { nome: "projeto", branch_base: BRANCH_BASE, ...projeto },
     );
-    assert.ok(ambiente instanceof AmbienteContainer);
+    assert.ok(ambiente instanceof AmbienteMicrovm);
     return ambiente;
   }
   return { banco, raiz, instancia, sbxQueCai, configuracao, gestao, subirOServico, pastaDasWorktrees, alocar };

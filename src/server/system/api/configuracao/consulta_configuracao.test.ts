@@ -34,12 +34,12 @@ test("a configuração só traz a próxima busca com o agendador ligado, e cumpr
   assert.deepEqual(EstadoDaConfiguracao.parse(ligado), ligado);
 });
 
-test("o ambiente traz os limites gravados e o conjunto de containers, e cumpre o contrato", async () => {
+test("o ambiente traz os limites gravados e o conjunto de vagas, e cumpre o contrato", async () => {
   const { banco, raiz } = abrirBancoTemporario();
   const { gestao } = await montarAmbientesDoServico({ banco, raiz, porta: 0, registrarErro: noLog });
   inserirAmbienteAlocado(banco, {
     id: "a1",
-    container_id: "c1",
+    nome_da_vaga: "c1",
     imagem: "img",
     criado_em: "2026-10-12T14:00:00.000Z",
     alocado_para: "I-1",

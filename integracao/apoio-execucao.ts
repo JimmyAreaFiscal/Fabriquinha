@@ -38,7 +38,7 @@ export const pi = instalarPiFalso(base);
 
 /**
  * Os módulos do "agente" do pi falso, em `pasta`: esperam o portão (o arquivo `portao` ao lado deles, que o teste abre,
- * e não uma variável de ambiente, que o pi no container não recebe). `agente` então escreve na worktree, sem submeter
+ * e não uma variável de ambiente, que o pi na vaga não recebe). `agente` então escreve na worktree, sem submeter
  * nada; `agenteMudo` não escreve: o teste submete as evidências do agente enquanto ele espera.
  */
 function gravarModulosDoAgente(pasta: string) {
@@ -74,16 +74,16 @@ export const { portao, agente, agenteMudo } = modulosDoArquivoDeTeste;
 let piEPortaoEmUso = { pi, ...modulosDoArquivoDeTeste };
 
 /**
- * Leva o pi falso, o roteiro, o registro, o portão e os módulos do agente para `pasta`, que o container monta no mesmo
+ * Leva o pi falso, o roteiro, o registro, o portão e os módulos do agente para `pasta`, que a vaga monta no mesmo
  * caminho (`.git/objects/pi-falso` do repositório), e faz o core chamar o `pi` da imagem do projeto de teste em vez do arquivo do host.
  * Devolve o pi falso de lá: o teste o roteiriza e lê o registro dele.
  */
-export function levarPiFalsoParaOContainer(pasta: string) {
+export function levarPiFalsoParaAVaga(pasta: string) {
   mkdirSync(pasta, { recursive: true });
-  const piDoContainer = instalarPiFalso(pasta);
-  piEPortaoEmUso = { pi: piDoContainer, ...gravarModulosDoAgente(pasta) };
+  const piDaVaga = instalarPiFalso(pasta);
+  piEPortaoEmUso = { pi: piDaVaga, ...gravarModulosDoAgente(pasta) };
   process.env.FABRIQUINHA_PI = "pi";
-  return piDoContainer;
+  return piDaVaga;
 }
 
 export const fecharPortao = () => {

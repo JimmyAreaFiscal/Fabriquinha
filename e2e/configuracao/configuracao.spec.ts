@@ -350,7 +350,7 @@ test("aloca a persona, o effort e o modelo de cada etapa com agente e do Auditor
   banco.close();
 });
 
-test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container sujo pede confirmação, e o alocado não tem como (I-286, CA-5)", async ({
+test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar a vaga suja pede confirmação, e a alocada não tem como (I-286, CA-5)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -360,7 +360,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   const alocado = sbxFalso.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-2` });
   inserirAmbienteAlocado(banco, {
     id: "amb-sujo",
-    container_id: sujo.nome,
+    nome_da_vaga: sujo.nome,
     imagem: "alpine",
     slot: 1,
     alocado_para: "I-1",
@@ -369,7 +369,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   liberarAmbiente(banco, "amb-sujo", "sujo", "2026-11-09T11:00:00.000Z");
   inserirAmbienteAlocado(banco, {
     id: "amb-alocado",
-    container_id: alocado.nome,
+    nome_da_vaga: alocado.nome,
     imagem: "node:22",
     slot: 2,
     alocado_para: "I-2",
@@ -382,8 +382,8 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   await menu.getByRole("link", { name: "Ambiente" }).click();
   await expect(menu.getByRole("link", { name: "Ambiente" })).toHaveAttribute("aria-current", "page");
   await expect(pagina.getByLabel("Tipo de Ambiente")).toHaveValue("host_local");
-  await expect(pagina.getByRole("spinbutton", { name: "Memória máxima por container" })).toHaveValue("2048");
-  await expect(pagina.getByRole("spinbutton", { name: "CPUs por container" })).toHaveValue("2");
+  await expect(pagina.getByRole("spinbutton", { name: "Memória máxima por vaga" })).toHaveValue("2048");
+  await expect(pagina.getByRole("spinbutton", { name: "CPUs por vaga" })).toHaveValue("2");
   await expect(pagina.getByRole("spinbutton", { name: "Capacidade do conjunto" })).toHaveValue("");
   for (const removido of ["Manter ao menos", "Eliminar container livre após", "Tipo de conjunto"])
     await expect(pagina.getByLabel(removido)).toHaveCount(0);
@@ -391,13 +391,13 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   const linhaDoSujo = pagina.locator('tr[data-ambiente="amb-sujo"]');
   const linhaDoAlocado = pagina.locator('tr[data-ambiente="amb-alocado"]');
   const data = /\d{2}\/\d{2}\/\d{4}/;
-  for (const [linha, id, container, imagem, estado, alocadoPara] of [
+  for (const [linha, id, vaga, imagem, estado, alocadoPara] of [
     [linhaDoSujo, "amb-sujo", "Fabriquinha - Slot 1", "alpine", "sujo", "—"],
     [linhaDoAlocado, "amb-alocado", "Fabriquinha - Slot 2", "node:22", "alocado", "I-2"],
   ] as const) {
     const celulas = linha.locator("td");
     await expect(celulas.nth(0)).toHaveText(id);
-    await expect(celulas.nth(1)).toHaveText(container);
+    await expect(celulas.nth(1)).toHaveText(vaga);
     await expect(celulas.nth(2)).toHaveText(imagem);
     await expect(celulas.nth(3)).toHaveText(estado);
     await expect(celulas.nth(4)).toHaveText(alocadoPara);
@@ -410,7 +410,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   await fotografar(pagina, info, "configuracao-ambiente");
 
   await linhaDoSujo.getByRole("button", { name: "Eliminar" }).click();
-  const confirmacao = pagina.getByRole("dialog", { name: "Eliminar o container amb-sujo" });
+  const confirmacao = pagina.getByRole("dialog", { name: "Eliminar a vaga amb-sujo" });
   await expect(confirmacao).toBeVisible();
   await confirmacao.getByRole("button", { name: "Cancelar" }).click();
   await expect(linhaDoSujo).toBeVisible();
@@ -418,8 +418,8 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
 
   await linhaDoSujo.getByRole("button", { name: "Eliminar" }).click();
   await pagina
-    .getByRole("dialog", { name: "Eliminar o container amb-sujo" })
-    .getByRole("button", { name: "Eliminar container" })
+    .getByRole("dialog", { name: "Eliminar a vaga amb-sujo" })
+    .getByRole("button", { name: "Eliminar vaga" })
     .click();
   await expect(linhaDoSujo).toHaveCount(0);
   await expect(linhaDoAlocado).toBeVisible();
@@ -427,7 +427,7 @@ test("Ambiente: mostra o tipo, os limites e o conjunto; Eliminar o container suj
   expect(sbxFalso.sandboxes().map(({ nome }) => nome)).toEqual([alocado.nome]);
 });
 
-test("Ambiente: no container, o conjunto traz a CPU e a memória lidas agora de dentro de cada vaga, na largura larga e na do celular", async ({
+test("Ambiente: na microvm, o conjunto traz a CPU e a memória lidas agora de dentro de cada vaga, na largura larga e na do celular", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -441,26 +441,26 @@ test("Ambiente: no container, o conjunto traz a CPU e a memória lidas agora de 
     nome: `${lerNomeDaInstancia(banco)}-slot-2`,
     uso: { cpus: 0, memoria_mb: 1536 },
   });
-  for (const [id, container_id, alocado_para] of [
+  for (const [id, nome_da_vaga, alocado_para] of [
     ["amb-ocupado", ocupado.nome, "I-12.R1"],
     ["amb-ocioso", ocioso.nome, "I-7"],
   ] as const)
     inserirAmbienteAlocado(banco, {
       id,
-      container_id,
+      nome_da_vaga,
       imagem: "fabriquinha/loja:3f9a",
       alocado_para,
       criado_em: "2026-11-09T12:00:00.000Z",
     });
   liberarAmbiente(banco, "amb-ocioso", "sujo", "2026-11-09T13:00:00.000Z");
-  salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "container" }));
+  salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "microvm" }));
   banco.close();
 
   await pagina.goto(`${fabriquinha.base}/config?ambiente`);
-  await expect(pagina.getByLabel("Tipo de Ambiente")).toHaveValue("container");
+  await expect(pagina.getByLabel("Tipo de Ambiente")).toHaveValue("microvm");
   await expect(pagina.locator(".conjunto-ambiente thead th")).toHaveText([
     "Id",
-    "Container",
+    "Vaga",
     "Imagem",
     "Estado",
     "Alocado para",
@@ -497,46 +497,46 @@ test("Ambiente: salva os limites; com host_local, o padrão, subir e abrir a Con
   fabriquinha,
 }) => {
   await pagina.goto(`${fabriquinha.base}/config?ambiente`);
-  await expect(pagina.getByText("Nenhum container no conjunto.")).toBeVisible();
-  await pagina.getByRole("spinbutton", { name: "Memória máxima por container" }).fill("1024");
+  await expect(pagina.getByText("Nenhuma vaga no conjunto.")).toBeVisible();
+  await pagina.getByRole("spinbutton", { name: "Memória máxima por vaga" }).fill("1024");
   await pagina.getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.getByRole("button", { name: "Salvar" })).toBeEnabled();
   await pagina.reload();
-  await expect(pagina.getByRole("spinbutton", { name: "Memória máxima por container" })).toHaveValue("1024");
+  await expect(pagina.getByRole("spinbutton", { name: "Memória máxima por vaga" })).toHaveValue("1024");
   await expect(pagina.getByLabel("Tipo de Ambiente")).toHaveValue("host_local");
 
-  await pagina.getByRole("spinbutton", { name: "Memória máxima por container" }).fill("100");
+  await pagina.getByRole("spinbutton", { name: "Memória máxima por vaga" }).fill("100");
   await pagina.getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.locator(".num-campo.erro .msg-erro")).toHaveCount(1);
   expect(fabriquinha.sbxFalso.registro()).toEqual([]);
 });
 
-test("Ambiente: no container, CPUs decimais não são salvas e a tela diz que o número é inteiro; os destinos de rede são gravados (CA-14)", async ({
+test("Ambiente: na microvm, CPUs decimais não são salvas e a tela diz que o número é inteiro; os destinos de rede são gravados (CA-14)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
   await pagina.goto(`${fabriquinha.base}/config?ambiente`);
   const tipo = pagina.getByLabel("Tipo de Ambiente");
-  const cpus = pagina.getByRole("spinbutton", { name: "CPUs por container" });
+  const cpus = pagina.getByRole("spinbutton", { name: "CPUs por vaga" });
   const destinos = pagina.getByRole("textbox", { name: "Destinos de rede" });
   await expect(destinos).toHaveValue("api.anthropic.com:443");
 
-  await tipo.selectOption("container");
+  await tipo.selectOption("microvm");
   await cpus.fill("1.5");
   await pagina.getByRole("button", { name: "Salvar" }).click();
-  await expect(pagina.getByText("no tipo container o número de CPUs é inteiro")).toBeVisible();
+  await expect(pagina.getByText("no tipo microvm o número de CPUs é inteiro")).toBeVisible();
   await fotografar(pagina, info, "configuracao-ambiente-cpus-decimais");
   await pagina.reload();
   await expect(tipo).toHaveValue("host_local");
   await expect(cpus).toHaveValue("2");
 
-  await tipo.selectOption("container");
+  await tipo.selectOption("microvm");
   await destinos.fill("api.anthropic.com:443\npypi.org:443\n");
   await pagina.getByRole("button", { name: "Salvar" }).click();
   await expect(pagina.getByRole("button", { name: "Salvar" })).toBeEnabled();
   await expect(pagina.locator(".msg-erro")).toHaveCount(0);
   await pagina.reload();
-  await expect(tipo).toHaveValue("container");
+  await expect(tipo).toHaveValue("microvm");
   await expect(destinos).toHaveValue("api.anthropic.com:443\npypi.org:443");
   for (const largura of [1440, 375]) {
     await pagina.setViewportSize({ width: largura, height: 900 });

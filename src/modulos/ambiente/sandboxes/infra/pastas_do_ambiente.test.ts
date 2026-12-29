@@ -21,7 +21,7 @@ after(() => {
 
 const ehLink = (caminho: string): boolean => lstatSync(caminho).isSymbolicLink();
 
-test("abrigar: a pasta de verdade do core vai para o container e o caminho do core vira link para ela", () => {
+test("abrigar: a pasta de verdade do core vai para a vaga e o caminho do core vira link para ela", () => {
   mkdirSync(join(raiz, "execucoes", "E-1"), { recursive: true });
   writeFileSync(join(raiz, "execucoes", "E-1", "log"), "linha\n");
   abrigarNoAmbiente(raiz, "amb-a", "execucoes", "E-1");
@@ -32,13 +32,13 @@ test("abrigar: a pasta de verdade do core vai para o container e o caminho do co
   assert.equal(readlinkSync(join(raiz, "execucoes", "E-1")), dentro);
 });
 
-test("abrigar: pasta que não existe nasce vazia no container", () => {
+test("abrigar: pasta que não existe nasce vazia na vaga", () => {
   abrigarNoAmbiente(raiz, "amb-a", "sessoes", "s-1");
   assert.ok(existsSync(join(pastasDoAmbiente(raiz, "amb-a").sessoes, "s-1")));
   assert.ok(ehLink(join(raiz, "sessoes", "s-1")));
 });
 
-test("abrigar: link que sobrou sem a pasta (alvo apagado) vira pasta vazia no container novo", () => {
+test("abrigar: link que sobrou sem a pasta (alvo apagado) vira pasta vazia na vaga nova", () => {
   abrigarNoAmbiente(raiz, "amb-antigo", "sessoes", "s-2");
   rmSync(join(pastasDoAmbiente(raiz, "amb-antigo").sessoes, "s-2"), { recursive: true });
   assert.ok(ehLink(join(raiz, "sessoes", "s-2")));
@@ -48,7 +48,7 @@ test("abrigar: link que sobrou sem a pasta (alvo apagado) vira pasta vazia no co
   assert.ok(existsSync(join(raiz, "sessoes", "s-2")));
 });
 
-test("recolher: o container só fica com o que é do Espaço atual; o que era do anterior sai e o core ainda lê pelo mesmo caminho", () => {
+test("recolher: a vaga só fica com o que é do Espaço atual; o que era do anterior sai e o core ainda lê pelo mesmo caminho", () => {
   writeFileSync(join(raiz, "sessoes", "s-1", "2026_s-1.jsonl"), "sessão\n");
   recolherParaOEspaco(raiz, "amb-a", "I-1.R1");
   const arquivo = join(raiz, "espacos", "I-1.R1");
@@ -70,13 +70,13 @@ test("recolher: o container só fica com o que é do Espaço atual; o que era do
   );
 });
 
-test("abrigar: retomar a sessão de um Espaço antigo traz a pasta de volta ao container atual", () => {
+test("abrigar: retomar a sessão de um Espaço antigo traz a pasta de volta à vaga atual", () => {
   abrigarNoAmbiente(raiz, "amb-c", "sessoes", "s-1");
   assert.equal(readlinkSync(join(raiz, "sessoes", "s-1")), join(pastasDoAmbiente(raiz, "amb-c").sessoes, "s-1"));
   assert.equal(readFileSync(join(raiz, "sessoes", "s-1", "2026_s-1.jsonl"), "utf8"), "sessão\n");
 });
 
-test("recolher: container sem pastas (nunca abrigou nada) não faz nada, e pasta cujo caminho do core sumiu também é recolhida", () => {
+test("recolher: vaga sem pastas (nunca abrigou nada) não faz nada, e pasta cujo caminho do core sumiu também é recolhida", () => {
   recolherParaOEspaco(raiz, "amb-inexistente", "I-2.R1");
   mkdirSync(join(pastasDoAmbiente(raiz, "amb-d").execucoes, "E-5"), { recursive: true });
   recolherParaOEspaco(raiz, "amb-d", "I-2.R1");

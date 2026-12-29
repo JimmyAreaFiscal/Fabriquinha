@@ -11,6 +11,7 @@ import {
   VERSAO_DA_INSTANCIA,
   VERSAO_DA_REMOCAO_DO_ESTADO_LIVRE,
   VERSAO_DA_VEZ_DO_E2E,
+  VERSAO_DA_MICROVM,
   VERSAO_DOS_DESTINOS_DE_REDE,
   VERSAO_DO_NOME_DE_VAGA_REPETIDO,
   VERSAO_DO_SLOT_DO_AMBIENTE,
@@ -22,8 +23,12 @@ const CRIADO_EM_DOS_AMBIENTES = "2026-01-01T00:00:00.000Z";
 const inserirAmbiente = (banco: DatabaseSync, id: string, estado: string, slot?: number) => {
   const alocadoPara = estado === "alocado" ? `'${id}-dono'` : "NULL";
   const [colunaDoSlot, valorDoSlot] = slot === undefined ? ["", ""] : [", slot", `, ${String(slot)}`];
+  const bancoJaTemNomeDaVaga = banco
+    .prepare("SELECT 1 FROM pragma_table_info('ambiente') WHERE name = 'nome_da_vaga'")
+    .get();
+  const colunaDaVaga = bancoJaTemNomeDaVaga ? "nome_da_vaga" : "container_id";
   banco.exec(
-    `INSERT INTO ambiente (id, container_id, imagem, estado, alocado_para, criado_em${colunaDoSlot})
+    `INSERT INTO ambiente (id, ${colunaDaVaga}, imagem, estado, alocado_para, criado_em${colunaDoSlot})
      VALUES ('${id}', 'c-${id}', 'alpine', '${estado}', ${alocadoPara}, '${CRIADO_EM_DOS_AMBIENTES}'${valorDoSlot})`,
   );
 };
@@ -127,7 +132,7 @@ test("a remoção do estado livre tira as três colunas do conjunto, guarda a ca
     [
       {
         id: 1,
-        tipo: "container",
+        tipo: "microvm",
         memoria_maxima_mb: 2048,
         cpus: 2,
         capacidade_do_conjunto: 4,
@@ -203,7 +208,7 @@ test("a migração do nome de vaga repetido guarda as linhas e só exige o nome 
   inserirAmbiente(banco, "f2", "sujo", 2);
   const linhasAntes = banco.prepare("SELECT * FROM ambiente ORDER BY id").all();
 
-  migrarBancoDaFabriquinha(banco);
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_NOME_DE_VAGA_REPETIDO);
 
   assert.deepEqual(banco.prepare("SELECT * FROM ambiente ORDER BY id").all(), linhasAntes);
   const inserirComONome = (id: string, nome: string) => {
@@ -231,10 +236,50 @@ test("o banco criado pela main recebe as duas migrações da microVM ao subir", 
   );
   assert.doesNotThrow(() => {
     banco.exec(
-      `INSERT INTO ambiente (id, container_id, imagem, estado, criado_em) VALUES ('g2', 'c-g1', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+      `INSERT INTO ambiente (id, nome_da_vaga, imagem, estado, criado_em) VALUES ('g2', 'c-g1', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
     );
   });
   banco.close();
+});
+
+test("a migração da microVM troca o tipo container por microvm e a coluna do nome da vaga sem perder nada", () => {
+  for (const [tipoGravado, tipoEsperado] of [
+    ["container", "microvm"],
+    ["host_local", "host_local"],
+  ] as const) {
+    const banco = new DatabaseSync(":memory:");
+    migrarBancoDaFabriquinha(banco, VERSAO_DA_MICROVM - 1);
+    banco.exec(`UPDATE configuracao_ambiente SET tipo = '${tipoGravado}', memoria_maxima_mb = 4096, cpus = 3,
+      capacidade_do_conjunto = 5, destinos_de_rede = '["pypi.org:443"]'`);
+    inserirAmbiente(banco, "h1", "alocado", 2);
+
+    migrarBancoDaFabriquinha(banco);
+
+    assert.deepEqual(
+      { ...banco.prepare("SELECT * FROM configuracao_ambiente").get() },
+      {
+        id: 1,
+        tipo: tipoEsperado,
+        memoria_maxima_mb: 4096,
+        cpus: 3,
+        capacidade_do_conjunto: 5,
+        destinos_de_rede: '["pypi.org:443"]',
+      },
+    );
+    assert.deepEqual(
+      { ...banco.prepare("SELECT id, nome_da_vaga, slot, estado, alocado_para FROM ambiente").get() },
+      { id: "h1", nome_da_vaga: "c-h1", slot: 2, estado: "alocado", alocado_para: "h1-dono" },
+    );
+    assert.throws(() => {
+      banco.exec("UPDATE configuracao_ambiente SET tipo = 'container'");
+    }, /CHECK/);
+    assert.throws(() => {
+      banco.exec(
+        `INSERT INTO ambiente (id, nome_da_vaga, imagem, estado, criado_em) VALUES ('h2', 'c-h1', 'kit', 'sujo', '${CRIADO_EM_DOS_AMBIENTES}')`,
+      );
+    }, /UNIQUE/);
+    banco.close();
+  }
 });
 
 test("depois da remoção, o banco recusa o ambiente livre e mantém o índice do slot", () => {

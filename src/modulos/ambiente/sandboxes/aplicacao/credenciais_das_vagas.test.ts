@@ -5,16 +5,16 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import type { AgenteComCredencial } from "../infra/credenciais_dos_agentes.ts";
-import { CredenciaisDosContainers } from "./credenciais_dos_containers.ts";
+import { CredenciaisDasVagas } from "./credenciais_das_vagas.ts";
 
-const base = mkdtempSync(join(tmpdir(), "fabriquinha-credenciais-dos-containers-"));
+const base = mkdtempSync(join(tmpdir(), "fabriquinha-credenciais-das-vagas-"));
 after(() => {
   rmSync(base, { recursive: true, force: true });
 });
 
 const MINUTO = 60_000;
 const INICIO = Date.parse("2026-11-18T12:00:00Z");
-const vaga = (nome: string) => ({ id: `amb-${nome}`, container_id: nome });
+const vaga = (nome: string) => ({ id: `amb-${nome}`, nome_da_vaga: nome });
 
 let ultimoHost = 0;
 /** Um host de teste: a credencial do Claude e a do pi, que o teste reescreve, e o gerador e o relógio falsos. */
@@ -39,17 +39,17 @@ function cenario(
   };
   gravarClaude("claude-1", INICIO + 8 * 60 * MINUTO);
   gravarPi("pi-1", INICIO + 10 * 24 * 60 * MINUTO);
-  const gravadas: { containerId: string; caminho: string; conteudo: string }[] = [];
+  const gravadas: { nomeDaVaga: string; caminho: string; conteudo: string }[] = [];
   const gerador = {
-    gravarCredencial: (containerId: string, caminho: string, conteudo: string) => {
-      if (containerId === "container-que-falha") return Promise.reject(new Error("sbx fora do ar"));
-      gravadas.push({ containerId, caminho, conteudo });
+    gravarCredencial: (nomeDaVaga: string, caminho: string, conteudo: string) => {
+      if (nomeDaVaga === "vaga-que-falha") return Promise.reject(new Error("sbx fora do ar"));
+      gravadas.push({ nomeDaVaga, caminho, conteudo });
       return Promise.resolve();
     },
   };
   const relogio = { instante: INICIO, agora: () => new Date(relogio.instante).toISOString() };
   const renovacoes: string[] = [];
-  const credenciais = new CredenciaisDosContainers(
+  const credenciais = new CredenciaisDasVagas(
     gerador,
     {
       copias: { dir_do_pi: dirDoPi, home_do_usuario: home },
@@ -64,18 +64,18 @@ function cenario(
   return { credenciais, gravadas, relogio, renovacoes, gravarClaude, gravarPi };
 }
 
-test("levarAoContainer grava cada credencial enxuta e, depois, só a que mudou no host", async () => {
+test("levarAVaga grava cada credencial enxuta e, depois, só a que mudou no host", async () => {
   const { credenciais, gravadas, gravarClaude } = cenario();
-  await credenciais.levarAoContainer(vaga("c1"));
+  await credenciais.levarAVaga(vaga("c1"));
   assert.deepEqual(
-    gravadas.map(({ containerId, caminho }) => `${containerId}:${caminho}`),
+    gravadas.map(({ nomeDaVaga, caminho }) => `${nomeDaVaga}:${caminho}`),
     ["c1:.pi/agent/auth.json", "c1:.claude/.credentials.json"],
   );
   assert.ok(gravadas.every(({ conteudo }) => !conteudo.includes("renovacao")));
-  await credenciais.levarAoContainer(vaga("c1"));
+  await credenciais.levarAVaga(vaga("c1"));
   assert.equal(gravadas.length, 2);
   gravarClaude("claude-2", INICIO + 16 * 60 * MINUTO);
-  await credenciais.levarAoContainer(vaga("c1"));
+  await credenciais.levarAVaga(vaga("c1"));
   assert.deepEqual(
     gravadas.slice(2).map(({ caminho }) => caminho),
     [".claude/.credentials.json"],
@@ -85,8 +85,8 @@ test("levarAoContainer grava cada credencial enxuta e, depois, só a que mudou n
 
 test("a vaga criada de novo no mesmo slot recebe as credenciais outra vez, porque o ambiente é outro", async () => {
   const { credenciais, gravadas } = cenario();
-  await credenciais.levarAoContainer({ id: "amb-1", container_id: "fabt-slot-1" });
-  await credenciais.levarAoContainer({ id: "amb-2", container_id: "fabt-slot-1" });
+  await credenciais.levarAVaga({ id: "amb-1", nome_da_vaga: "fabt-slot-1" });
+  await credenciais.levarAVaga({ id: "amb-2", nome_da_vaga: "fabt-slot-1" });
   assert.equal(gravadas.length, 4);
 });
 
@@ -109,15 +109,15 @@ test("exigirCredenciaisValidas recusa como falha externa a credencial cujos toke
   }, /do pi e do Claude no host venceu.*pi auth login openai-codex; claude auth login/s);
 });
 
-test("manter renova no host o que está para vencer e leva o novo aos containers alocados", async () => {
+test("manter renova no host o que está para vencer e leva o novo às vagas alocadas", async () => {
   const cenarioQueRenova = cenario((agente) => {
     if (agente === "Claude") cenarioQueRenova.gravarClaude("claude-renovado", INICIO + 16 * 60 * MINUTO);
     return Promise.resolve(true);
   });
   const { credenciais, gravadas, relogio, renovacoes } = cenarioQueRenova;
   const erros: unknown[] = [];
-  await credenciais.levarAoContainer(vaga("c1"));
-  await credenciais.levarAoContainer(vaga("liberado"));
+  await credenciais.levarAVaga(vaga("c1"));
+  await credenciais.levarAVaga(vaga("liberado"));
   await credenciais.manter([vaga("c1")], (erro) => erros.push(erro));
   assert.deepEqual(renovacoes, []);
   assert.equal(gravadas.length, 4);
@@ -125,12 +125,12 @@ test("manter renova no host o que está para vencer e leva o novo aos containers
   await credenciais.manter([vaga("c1"), vaga("c2")], (erro) => erros.push(erro));
   assert.deepEqual(renovacoes, ["Claude/claude.ai"]);
   assert.deepEqual(
-    gravadas.slice(4).map(({ containerId, caminho }) => `${containerId}:${caminho}`),
+    gravadas.slice(4).map(({ nomeDaVaga, caminho }) => `${nomeDaVaga}:${caminho}`),
     ["c1:.claude/.credentials.json", "c2:.pi/agent/auth.json", "c2:.claude/.credentials.json"],
   );
   assert.match(gravadas[4]?.conteudo ?? "", /claude-renovado/);
   assert.deepEqual(erros, []);
-  await credenciais.levarAoContainer(vaga("liberado"));
+  await credenciais.levarAVaga(vaga("liberado"));
   assert.equal(gravadas.length, 9);
 });
 
@@ -144,7 +144,7 @@ test("manter registra uma vez a renovação que falha, e só tenta de novo 30 mi
   const erros: unknown[] = [];
   const registrar = (erro: unknown) => erros.push(erro);
   relogio.instante = INICIO + 8 * 60 * MINUTO - MINUTO;
-  await credenciais.manter([vaga("container-que-falha")], registrar);
+  await credenciais.manter([vaga("vaga-que-falha")], registrar);
   relogio.instante += MINUTO / 2;
   await credenciais.manter([], registrar);
   assert.deepEqual(renovacoes, ["Claude/claude.ai"]);

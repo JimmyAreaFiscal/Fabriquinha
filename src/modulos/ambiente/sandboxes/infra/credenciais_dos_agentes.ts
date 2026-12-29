@@ -1,9 +1,11 @@
-// As credenciais do Claude Code, do pi e do Codex que o container recebe do host (CONCEITOS.md §7). Só o host renova: o
-// container recebe uma cópia enxuta, com o token de acesso e a validade, sem o token de renovação, sem entrada que execute
-// comando (a `api_key` do pi aceita `!comando`) e sem token do GitHub. Nada que o container grava volta ao host.
-// A renovação no host roda o próprio agente, sem gastar token de modelo: `claude auth status` (que só renova nos 5 min
-// finais, conferido no Claude Code 2.1.327), `pi auth print-bearer-token --min-expiry` e o `getAuthStatus` do
-// `codex app-server` com `refreshToken`.
+/**
+ * As credenciais do Claude Code, do pi e do Codex que a vaga recebe do host (CONCEITOS.md §7). Só o host renova: a
+ * vaga recebe uma cópia enxuta, com o token de acesso e a validade, sem o token de renovação, sem entrada que execute
+ * comando (a `api_key` do pi aceita `!comando`) e sem token do GitHub. Nada que a vaga grava volta ao host.
+ * A renovação no host roda o próprio agente, sem gastar token de modelo: `claude auth status` (que só renova nos 5 min
+ * finais, conferido no Claude Code 2.1.327), `pi auth print-bearer-token --min-expiry` e o `getAuthStatus` do
+ * `codex app-server` com `refreshToken`.
+ */
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,17 +23,17 @@ const FOLGA_DA_RENOVACAO_MS = 30 * MS_POR_MINUTO;
 /** O Claude Code só renova nos 5 min finais: antes disso, o `claude auth status` não renova. */
 const FOLGA_EM_QUE_O_CLAUDE_RENOVA_MS = 5 * MS_POR_MINUTO;
 /**
- * O Codex renova sozinho o token com `last_refresh` de mais de 8 dias; no container, sem token de renovação, essa tentativa
+ * O Codex renova sozinho o token com `last_refresh` de mais de 8 dias; na vaga, sem token de renovação, essa tentativa
  * falharia. O host renova antes, aos 7.
  */
 const IDADE_EM_QUE_O_HOST_RENOVA_O_CODEX_MS = 7 * 24 * 60 * MS_POR_MINUTO;
 /** Quanto a renovação de um agente pode levar no host. */
 const LIMITE_DA_RENOVACAO_MS = 60_000;
-/** O pi do GitHub Copilot guarda o token do GitHub como token de renovação: nunca vai ao container. */
+/** O pi do GitHub Copilot guarda o token do GitHub como token de renovação: nunca vai à vaga. */
 const PROVEDOR_DO_PI_COM_TOKEN_DO_GITHUB = "github-copilot";
 const TEM_TOKEN_DO_GITHUB = new RegExp(PADRAO_DE_TOKEN_DO_GITHUB);
 
-/** Um token de acesso que a cópia do container leva: quando vence e quando o host deve renová-lo. */
+/** Um token de acesso que a cópia da vaga leva: quando vence e quando o host deve renová-lo. */
 interface TokenDeAcesso {
   /** O provedor, no pi; a conta (`claude.ai`, `chatgpt`), no Claude e no Codex: o que a renovação e a orientação nomeiam. */
   provedor: string;
@@ -41,10 +43,10 @@ interface TokenDeAcesso {
   renovar_em: number;
 }
 
-/** A credencial de um agente como o container a recebe. */
-interface CredencialParaOContainer {
+/** A credencial de um agente como a vaga a recebe. */
+interface CredencialParaAVaga {
   agente: AgenteComCredencial;
-  /** Onde o agente a lê, relativo ao `HOME` do container. */
+  /** Onde o agente a lê, relativo ao `HOME` da vaga. */
   caminho_no_home: string;
   /** O arquivo enxuto, só com o que autentica. */
   conteudo: string;
@@ -71,7 +73,7 @@ const soOsCampos = (origem: Objeto, campos: readonly string[]): Objeto =>
   Object.fromEntries(campos.filter((campo) => origem[campo] !== undefined).map((campo) => [campo, origem[campo]]));
 
 /** O `.credentials.json` do Claude Code: o token de acesso do `claudeAiOauth`, sem o `refreshToken`. */
-function credencialDoClaude(credenciaisDoHost: Objeto): Omit<CredencialParaOContainer, "agente"> | undefined {
+function credencialDoClaude(credenciaisDoHost: Objeto): Omit<CredencialParaAVaga, "agente"> | undefined {
   const oauth = credenciaisDoHost.claudeAiOauth;
   if (!ehObjeto(oauth) || typeof oauth.accessToken !== "string" || typeof oauth.expiresAt !== "number")
     return undefined;
@@ -95,7 +97,7 @@ function credencialDoClaude(credenciaisDoHost: Objeto): Omit<CredencialParaOCont
  * O `auth.json` do pi: cada entrada OAuth com o token de acesso e o `refresh` vazio (o pi exige a string). A `api_key` fica
  * de fora (o `!comando` dela o pi executa), e o GitHub Copilot também (o `refresh` dele é o token do GitHub).
  */
-function credencialDoPi(authDoHost: Objeto): Omit<CredencialParaOContainer, "agente"> {
+function credencialDoPi(authDoHost: Objeto): Omit<CredencialParaAVaga, "agente"> {
   const credencialEnxuta: Objeto = {};
   const tokens: TokenDeAcesso[] = [];
   for (const [provedor, credencialDoProvedor] of Object.entries(authDoHost)) {
@@ -130,7 +132,7 @@ function vencimentoDoJwt(jwt: string): number | undefined {
 }
 
 /** O `auth.json` do Codex: a chave de API ou os tokens do ChatGPT com o `refresh_token` vazio (o Codex exige o campo). */
-function credencialDoCodex(authDoHost: Objeto): Omit<CredencialParaOContainer, "agente"> | undefined {
+function credencialDoCodex(authDoHost: Objeto): Omit<CredencialParaAVaga, "agente"> | undefined {
   const chaveDeApi = typeof authDoHost.OPENAI_API_KEY === "string" ? authDoHost.OPENAI_API_KEY : null;
   const doChatgpt = authDoHost.tokens;
   const comTokens = ehObjeto(doChatgpt) && typeof doChatgpt.access_token === "string";
@@ -167,11 +169,11 @@ function credencialDoCodex(authDoHost: Objeto): Omit<CredencialParaOContainer, "
 }
 
 /**
- * As credenciais do host, enxutas, que o container recebe: a do pi do Auditor e, se o host as tem, a do Claude Code e a
+ * As credenciais do host, enxutas, que a vaga recebe: a do pi do Auditor e, se o host as tem, a do Claude Code e a
  * do Codex. A que leva token do GitHub não vai (no pi, só a entrada que o leva fica de fora).
  */
-export function credenciaisParaOContainer({ dir_do_pi, home_do_usuario }: Copias): CredencialParaOContainer[] {
-  const credenciais: CredencialParaOContainer[] = [];
+export function credenciaisParaAVaga({ dir_do_pi, home_do_usuario }: Copias): CredencialParaAVaga[] {
+  const credenciais: CredencialParaAVaga[] = [];
   const authDoPi = jsonDoArquivoDoHost(join(dir_do_pi, "auth.json"));
   if (authDoPi) {
     const semEntradaComTokenDoGithub = Object.fromEntries(
@@ -223,7 +225,7 @@ function renovarOCodexPeloAppServer(env: Record<string, string>, limiteMs: numbe
     const encerrar = (renovou: boolean) => {
       clearTimeout(relogio);
       appServer.kill();
-      resolve(renovou); // a segunda chamada (o `close` depois da resposta) não muda o resultado
+      resolve(renovou);
     };
     const encerrarSemRenovar = () => {
       encerrar(false);
@@ -232,7 +234,6 @@ function renovarOCodexPeloAppServer(env: Record<string, string>, limiteMs: numbe
       const respostaJsonRpc = respostaDoAppServer(linha);
       if (respostaJsonRpc?.id === 2) encerrar(respostaJsonRpc.error === undefined);
     });
-    // Sem o codex, o `spawn` falha e a escrita no stdin também; o processo que sai sem responder não renovou.
     appServer.on("error", encerrarSemRenovar);
     appServer.stdin.on("error", encerrarSemRenovar);
     appServer.on("close", encerrarSemRenovar);

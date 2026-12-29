@@ -1,5 +1,7 @@
-// O Ambiente do serviço (CONCEITOS.md §7): a composição é quem lê e grava a Configuração do Ambiente e monta com ela a
-// gestão de Ambientes; a web recebe a gestão e a gravação, que vale na pergunta seguinte da gestão, sem remontá-la.
+/**
+ * O Ambiente do serviço (CONCEITOS.md §7): a composição é quem lê e grava a Configuração do Ambiente e monta com ela a
+ * gestão de Ambientes; a web recebe a gestão e a gravação, que vale na pergunta seguinte da gestão, sem remontá-la.
+ */
 import { homedir } from "node:os";
 import type { DatabaseSync } from "node:sqlite";
 import { montarGestaoDeAmbientes } from "../../modulos/ambiente/publico.ts";
@@ -11,7 +13,7 @@ import {
 import { type Relogio, relogioDoSistema } from "../../shared/nucleo/relogio.ts";
 import type { AmbientesDoServico } from "./api/rotas.ts";
 
-/** O serviço que escuta em `porta`, com os dados em `raiz`: o que o container do conjunto precisa saber dele. */
+/** O serviço que escuta em `porta`, com os dados em `raiz`: o que a vaga do conjunto precisa saber dele. */
 interface ServicoQueMontaOsAmbientes {
   banco: DatabaseSync;
   raiz: string;

@@ -1,7 +1,7 @@
 /**
  * A gestão dos Ambientes (CONCEITOS.md §7), a única entrada do domínio: quem monta entrega a Configuração do Ambiente, o
  * banco do inventário e o que o serviço sabe de si; a montagem confere o conjunto com o sbx na subida (e, sem o sbx,
- * de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, aos containers), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou o container alocado do
+ * de novo a cada minuto, até ele responder) e liga a eliminação dos sandboxes sujos e a manutenção das credenciais dos agentes (renovadas só no host e copiadas, enxutas, às vagas), que `parar` desliga. Quem pede um Ambiente recebe o do host local ou a vaga alocada do
  * conjunto, que executa, lança e sinaliza nele. Ambiente não conhece demandas, tickets nem etapas: o ocupante é opaco.
  */
 import type { DatabaseSync } from "node:sqlite";
@@ -12,7 +12,7 @@ import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogi
 import {
   type AmbienteGravado,
   ConjuntoDeSandboxes,
-  CredenciaisDosContainers,
+  CredenciaisDasVagas,
   GeradorDeAmbientes,
   lerNomeDaInstancia,
   type OcupanteDoAmbiente,
@@ -21,19 +21,19 @@ import {
   type SituacaoDoAmbiente,
 } from "../../sandboxes/publico.ts";
 import type { Ambiente } from "../infra/ambiente.ts";
-import { AmbienteContainer } from "../infra/container/ambiente_container.ts";
 import { AmbienteHostLocal } from "../infra/host_local/ambiente_host_local.ts";
+import { AmbienteMicrovm } from "../infra/microvm/ambiente_microvm.ts";
 
-/** De quanto em quanto tempo a gestão tenta eliminar de novo os containers sujos ou, antes da conferência, tenta conferir. */
+/** De quanto em quanto tempo a gestão tenta eliminar de novo as vagas sujas ou, antes da conferência, tenta conferir. */
 const INTERVALO_DA_MANUTENCAO_DO_CONJUNTO_MS = 60_000;
 
 /** O que quem monta a gestão entrega a ela. */
 export interface MontagemDaGestaoDeAmbientes {
-  /** O banco do inventário dos containers (tabela `ambiente`). */
+  /** O banco do inventário das vagas (tabela `ambiente`). */
   banco: DatabaseSync;
   /**
    * A Configuração do Ambiente de quem monta, perguntada a cada uso: a mudança pela tela vale na pergunta seguinte, sem
-   * remontar (remontar conferiria o conjunto de novo e limparia os containers em uso).
+   * remontar (remontar conferiria o conjunto de novo e limparia as vagas em uso).
    */
   configuracao: () => ConfiguracaoDoAmbiente;
   servico: ServicoDoConjunto;
@@ -42,15 +42,15 @@ export interface MontagemDaGestaoDeAmbientes {
   registrarErro: (erro: unknown) => void;
 }
 
-/** Os Ambientes onde o trabalho roda: o host local do serviço ou os containers do conjunto. */
+/** Os Ambientes onde o trabalho roda: o host local do serviço ou as vagas do conjunto. */
 export interface GestaoDeAmbientes {
   /**
-   * O conjunto de containers da Fabriquinha, do mais antigo ao mais novo, com o uso medido de cada um numa chamada só ao
+   * O conjunto de vagas da Fabriquinha, da mais antiga à mais nova, com o uso medido de cada uma numa chamada só ao
    * sbx; o medido fica de fora no `host_local`, que nunca chama o sbx, e quando o sbx não responde.
    */
   listar(): Promise<SituacaoDoAmbiente[]>;
   /**
-   * O Ambiente em que o ocupante passa a rodar. No `container`, o do conjunto: o que ele já tem ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
+   * O Ambiente em que o ocupante passa a rodar. Na `microvm`, o do conjunto: o que ele já tem ou um novo; na capacidade e sem parado que ceda a vaga, espera na fila (por ordem de chegada) até um sandbox
    * ser liberado, ou até `parar`, que lança `ErroExterno`. No `host_local`, ou para o projeto sem arquivo de
    * dependências, o do serviço, sem espera.
    */
@@ -59,9 +59,9 @@ export interface GestaoDeAmbientes {
   ocupantesNaFilaDeEspera(): readonly string[];
   /** O Ambiente já alocado ao `ocupante`; sem alocação, sem ocupante ou no `host_local`, o do serviço. */
   ambienteDo(ocupante?: string): Ambiente;
-  /** Libera o container `id` alocado: recolhe o que o ocupante pôs nele e o elimina (`sujo`, se a eliminação falha); o do serviço e o não alocado ficam como estão. */
+  /** Libera a vaga `id` alocada: recolhe o que o ocupante pôs nela e a elimina (`sujo`, se a eliminação falha); o do serviço e o não alocado ficam como estão. */
   limpar(id: string): Promise<void>;
-  /** Elimina o container `id` sujo; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
+  /** Elimina a vaga `id` suja; o alocado e o desconhecido são recusados com `ErroDeRegra`. */
   deletar(id: string): Promise<void>;
   /** Se o `alocar` já pode usar o conjunto: o sbx o conferiu; no `host_local`, sempre, porque nada é conferido lá. */
   conjuntoConferidoComODocker(): boolean;
@@ -70,22 +70,22 @@ export interface GestaoDeAmbientes {
 }
 
 /**
- * Monta a gestão. No `container`, antes de devolvê-la, confere o conjunto com o sbx (elimina os órfãos e os que o
+ * Monta a gestão. Na `microvm`, antes de devolvê-la, confere o conjunto com o sbx (elimina os órfãos e os que o
  * reinício deixou alocados e os que pararam). O sbx que não responde não impede a subida: a falha vai a
  * `registrarErro`, nenhum sandbox é alocado e a manutenção do minuto seguinte tenta de novo. Depois da conferência, de minuto em
- * minuto, a gestão tenta eliminar de novo os sandboxes sujos enquanto o tipo for `container`.
+ * minuto, a gestão tenta eliminar de novo os sandboxes sujos enquanto o tipo for `microvm`.
  */
 export async function montarGestaoDeAmbientes(montagem: MontagemDaGestaoDeAmbientes): Promise<GestaoDeAmbientes> {
   const gestao = new GestaoDoConjunto(montagem);
-  if (montagem.configuracao().tipo === "container") await gestao.reconciliarNaSubida();
+  if (montagem.configuracao().tipo === "microvm") await gestao.reconciliarNaSubida();
   gestao.ligarManutencaoPeriodicaDoConjunto();
   return gestao;
 }
 
 class GestaoDoConjunto implements GestaoDeAmbientes {
   readonly #sandboxes: ConjuntoDeSandboxes;
-  /** As credenciais dos agentes que os containers recebem do host, que só o host renova. */
-  readonly #credenciais: CredenciaisDosContainers;
+  /** As credenciais dos agentes que as vagas recebem do host, que só o host renova. */
+  readonly #credenciais: CredenciaisDasVagas;
   readonly #configuracao: () => ConfiguracaoDoAmbiente;
   readonly #registrarErro: (erro: unknown) => void;
   readonly #doServico = new AmbienteHostLocal();
@@ -104,7 +104,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   }: MontagemDaGestaoDeAmbientes) {
     const gerador = new GeradorDeAmbientes(lerNomeDaInstancia(banco), join(servico.raiz, "kits"));
     this.#sandboxes = new ConjuntoDeSandboxes(banco, gerador, configuracao, servico, relogio);
-    this.#credenciais = new CredenciaisDosContainers(
+    this.#credenciais = new CredenciaisDasVagas(
       gerador,
       {
         copias: { dir_do_pi: servico.dir_do_harness_do_auditor, home_do_usuario: servico.home_do_usuario },
@@ -116,8 +116,8 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
     this.#registrarErro = registrarErro;
   }
 
-  get #ehContainer(): boolean {
-    return this.#configuracao().tipo === "container";
+  get #ehMicrovm(): boolean {
+    return this.#configuracao().tipo === "microvm";
   }
 
   listar(): Promise<SituacaoDoAmbiente[]> {
@@ -126,7 +126,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
 
   async alocar(ocupante: OcupanteDoAmbiente, projeto: ProjetoDoAmbiente): Promise<Ambiente> {
     const { arquivos_de_dependencias } = projeto;
-    if (!this.#ehContainer || !arquivos_de_dependencias?.length) return this.#doServico;
+    if (!this.#ehMicrovm || !arquivos_de_dependencias?.length) return this.#doServico;
     if (!this.#conjuntoConferido)
       throw new ErroDeConjuntoNaoConferido(
         "o conjunto de sandboxes ainda não foi conferido com o sbx",
@@ -134,14 +134,14 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
       );
     this.#credenciais.exigirCredenciaisValidas();
     const alocado = await this.#sandboxes.alocar(ocupante, { ...projeto, arquivos_de_dependencias });
-    await this.#credenciais.levarAoContainer(alocado);
-    const container = this.#comoAmbienteContainer(alocado);
-    container.levarEnvDoProjeto(projeto.raiz_git);
-    return container;
+    await this.#credenciais.levarAVaga(alocado);
+    const microvm = this.#comoAmbienteMicrovm(alocado);
+    microvm.levarEnvDoProjeto(projeto.raiz_git);
+    return microvm;
   }
 
   conjuntoConferidoComODocker(): boolean {
-    return !this.#ehContainer || this.#conjuntoConferido;
+    return !this.#ehMicrovm || this.#conjuntoConferido;
   }
 
   ocupantesNaFilaDeEspera(): readonly string[] {
@@ -149,8 +149,8 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   }
 
   ambienteDo(ocupante?: string): Ambiente {
-    const alocado = ocupante !== undefined && this.#ehContainer ? this.#sandboxes.alocacaoDe(ocupante) : undefined;
-    return alocado ? this.#comoAmbienteContainer(alocado) : this.#doServico;
+    const alocado = ocupante !== undefined && this.#ehMicrovm ? this.#sandboxes.alocacaoDe(ocupante) : undefined;
+    return alocado ? this.#comoAmbienteMicrovm(alocado) : this.#doServico;
   }
 
   async limpar(id: string): Promise<void> {
@@ -186,7 +186,7 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
   }
 
   async #manterOConjunto(): Promise<void> {
-    if (!this.#ehContainer || this.#manutencaoDoConjuntoEmAndamento) return;
+    if (!this.#ehMicrovm || this.#manutencaoDoConjuntoEmAndamento) return;
     const manutencao = this.#conjuntoConferido ? this.#eliminarSujosEManterCredenciais() : this.reconciliarNaSubida();
     this.#manutencaoDoConjuntoEmAndamento = manutencao.finally(() => {
       this.#manutencaoDoConjuntoEmAndamento = undefined;
@@ -201,15 +201,15 @@ class GestaoDoConjunto implements GestaoDeAmbientes {
       .then(() => this.#credenciais.manter(this.#sandboxes.ambientesAlocados(), this.#registrarErro));
   }
 
-  #comoAmbienteContainer({ id, container_id }: Pick<AmbienteGravado, "id" | "container_id">): AmbienteContainer {
+  #comoAmbienteMicrovm({ id, nome_da_vaga }: Pick<AmbienteGravado, "id" | "nome_da_vaga">): AmbienteMicrovm {
     const { raiz, porta_da_api, pacote_do_harness } = this.#sandboxes.servico;
-    return new AmbienteContainer({
+    return new AmbienteMicrovm({
       id,
-      container_id,
+      nome_da_vaga,
       bin_do_pacote: join(pacote_do_harness, "bin"),
       raiz,
       url_da_api: `http://host.docker.internal:${String(porta_da_api)}`,
-      levarCredenciais: () => this.#credenciais.levarAoContainer({ id, container_id }),
+      levarCredenciais: () => this.#credenciais.levarAVaga({ id, nome_da_vaga }),
     });
   }
 }

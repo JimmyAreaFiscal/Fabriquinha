@@ -29,7 +29,7 @@ import { montarCicloDeVidaDoBanco } from "../../src/server/system/banco_da_fabri
 import { modeloFalso } from "./modelo_falso.ts";
 
 export { AmbienteHostLocal };
-export { AmbienteContainer } from "../../src/modulos/ambiente/execucao/infra/container/ambiente_container.ts";
+export { AmbienteMicrovm } from "../../src/modulos/ambiente/execucao/infra/microvm/ambiente_microvm.ts";
 export {
   inserirAmbienteAlocado,
   lerNomeDaInstancia,
@@ -138,7 +138,7 @@ export class AmbienteFalso implements Ambiente {
 }
 
 /**
- * O host local fazendo de Ambiente que já traz as dependências instaladas (o container da imagem por hash): o
+ * O host local fazendo de Ambiente que já traz as dependências instaladas (a microvm da imagem por hash): o
  * `/dependencias` dos comandos é, aqui, a pasta dada.
  */
 export class AmbienteComDependencias extends AmbienteHostLocal {
@@ -185,7 +185,7 @@ export function espiarProcessosForaDoAmbiente(): { chamadas: ProcessoForaDoAmbie
 }
 
 /**
- * Monta a gestão de Ambientes de verdade (com a conferência da subida, se a Configuração for `container`) e a liga aos
+ * Monta a gestão de Ambientes de verdade (com a conferência da subida, se a Configuração for `microvm`) e a liga aos
  * módulos até o fim do teste, que a para e volta à gestão dos testes.
  */
 export async function ligarGestaoDeAmbientesDoTeste(

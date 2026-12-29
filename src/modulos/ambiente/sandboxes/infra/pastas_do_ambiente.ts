@@ -1,14 +1,16 @@
-// As únicas pastas de processo que o container enxerga (decisão do usuário de 2026-11-10): cada container tem as suas
-// `sessoes` e `execucoes` em `<raiz>/ambientes/<id>/`, montadas sobre `<raiz>/sessoes` e `<raiz>/execucoes` dele. O core
-// continua lendo pelo caminho de sempre (`<raiz>/sessoes/<sessão>`, `<raiz>/execucoes/E-<id>`), que vira symlink para a
-// pasta de dentro do container enquanto o Espaço o usa e, quando o container volta ao conjunto, para `<raiz>/espacos/<espaço>`.
+/**
+ * As únicas pastas de processo que a vaga enxerga (decisão do usuário de 2026-11-10): cada vaga tem as suas
+ * `sessoes` e `execucoes` em `<raiz>/ambientes/<id>/`, montadas sobre `<raiz>/sessoes` e `<raiz>/execucoes` dela. O core
+ * continua lendo pelo caminho de sempre (`<raiz>/sessoes/<sessão>`, `<raiz>/execucoes/E-<id>`), que vira symlink para a
+ * pasta de dentro da vaga enquanto o Espaço a usa e, quando a vaga volta ao conjunto, para `<raiz>/espacos/<espaço>`.
+ */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 type TipoDePastaDoProcesso = "sessoes" | "execucoes";
 const TIPOS: readonly TipoDePastaDoProcesso[] = ["sessoes", "execucoes"];
 
-/** As pastas do host que o container `idDoAmbiente` monta, uma por tipo. */
+/** As pastas do host que a vaga `idDoAmbiente` monta, uma por tipo. */
 export const pastasDoAmbiente = (raiz: string, idDoAmbiente: string): Record<TipoDePastaDoProcesso, string> => ({
   sessoes: join(raiz, "ambientes", idDoAmbiente, "sessoes"),
   execucoes: join(raiz, "ambientes", idDoAmbiente, "execucoes"),
@@ -29,18 +31,18 @@ function levarPara(caminhoDoCore: string, lugarAtual: string, novoLugar: string)
   mkdirSync(dirname(novoLugar), { recursive: true });
   if (existsSync(lugarAtual)) renameSync(lugarAtual, novoLugar);
   else mkdirSync(novoLugar);
-  rmSync(caminhoDoCore, { force: true }); // só sobra o symlink; a pasta de verdade já foi renomeada
+  rmSync(caminhoDoCore, { force: true });
   mkdirSync(dirname(caminhoDoCore), { recursive: true });
   symlinkSync(novoLugar, caminhoDoCore);
 }
 
-/** Põe a pasta `nome` do tipo dentro das pastas do container, onde ele a enxerga. */
+/** Põe a pasta `nome` do tipo dentro das pastas da vaga, onde ela a enxerga. */
 export function abrigarNoAmbiente(raiz: string, idDoAmbiente: string, tipo: TipoDePastaDoProcesso, nome: string): void {
   const caminhoDoCore = join(raiz, tipo, nome);
   levarPara(caminhoDoCore, ondeAPastaEsta(caminhoDoCore), join(pastasDoAmbiente(raiz, idDoAmbiente)[tipo], nome));
 }
 
-/** Tira do container tudo o que o Espaço `nomeDoEspaco` pôs nas pastas dele, para o próximo Espaço não enxergar. */
+/** Tira da vaga tudo o que o Espaço `nomeDoEspaco` pôs nas pastas dele, para o próximo Espaço não enxergar. */
 export function recolherParaOEspaco(raiz: string, idDoAmbiente: string, nomeDoEspaco: string): void {
   const pastas = pastasDoAmbiente(raiz, idDoAmbiente);
   for (const tipo of TIPOS)

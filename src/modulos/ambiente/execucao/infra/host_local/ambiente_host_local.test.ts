@@ -221,7 +221,7 @@ test("git tem limite: o git parado é morto e o stderr diz por quê; sem estoura
   assert.match(v.saida, /^git version /);
 });
 
-test("git recusa o clone cujo .git tem commondir, que um container forjaria para o git executar a config dele", async () => {
+test("git recusa o clone cujo .git tem commondir, que uma vaga forjaria para o git executar a config dela", async () => {
   const dir = mkdtempSync(join(base, "clone-"));
   await git(dir, "init", "-q");
   assert.equal((await git(dir, "status")).codigo, 0);
@@ -364,8 +364,8 @@ test("sinalizar com a regra de PID do Windows: o programa que nem roda não deix
 
 test("sinalizar: recusa processo de outro ambiente", async () => {
   await assert.rejects(
-    ambiente.sinalizar({ ambiente_id: "container_x", grupo_processo: 1 }, "SIGTERM"),
-    /o processo é do ambiente container_x, não do host_local/,
+    ambiente.sinalizar({ ambiente_id: "microvm_x", grupo_processo: 1 }, "SIGTERM"),
+    /o processo é do ambiente microvm_x, não do host_local/,
   );
 });
 
