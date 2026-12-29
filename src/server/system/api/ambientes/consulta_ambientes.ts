@@ -71,8 +71,9 @@ export async function consultarAmbientesEmUso(
   const conjunto = await ambientes.gestao.listar();
   return {
     tipo,
-    vagas: conjunto.map(({ id, slot, imagem, estado, alocado_para, medido }) => ({
+    vagas: conjunto.map(({ id, nome_da_vaga, slot, imagem, estado, alocado_para, medido }) => ({
       id,
+      nome_da_vaga,
       slot,
       imagem,
       estado,

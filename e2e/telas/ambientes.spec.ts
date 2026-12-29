@@ -15,7 +15,7 @@ import { expect, fotografar, projeto, test } from "../apoio.ts";
 /** A imagem como o serviço a nomeia: a pasta do Kit, pelo hash inteiro, longa o bastante para esticar a página. */
 const IMAGEM_DO_SANDBOX = `/dados/fabriquinha/kits/${"6564fb5059c9ecead213e4a502ce546b".repeat(2)}`;
 
-test("pelo menu, a caixa da vaga ocupada traz o slot, o estado, o uso contra o limite, a sessão ativa e a demanda, a do sujo vem sem demanda, e a imagem sai uma vez no topo (CA-1, CA-3)", async ({
+test("pelo menu, a caixa da vaga ocupada traz o nome da vaga, o estado, o uso contra o limite, a sessão ativa e a demanda, a do sujo vem sem demanda, e a imagem sai uma vez no topo (CA-1, CA-3)", async ({
   pagina,
   fabriquinha,
 }, info: TestInfo) => {
@@ -68,7 +68,7 @@ test("pelo menu, a caixa da vaga ocupada traz o slot, o estado, o uso contra o l
   await expect(imagem).toHaveAttribute("title", IMAGEM_DO_SANDBOX);
 
   const caixaDoOcupado = pagina.locator('article[data-vaga="amb-1"]');
-  await expect(caixaDoOcupado.locator("h2")).toHaveText("Slot 1");
+  await expect(caixaDoOcupado.locator("h2")).toHaveText(ocupado.nome);
   await expect(caixaDoOcupado.locator(".pill")).toHaveText("rodando");
   await expect(caixaDoOcupado.locator(".recurso")).toHaveText([
     "CPU0,4de 2 CPUs19% do limite",
@@ -88,7 +88,7 @@ test("pelo menu, a caixa da vaga ocupada traz o slot, o estado, o uso contra o l
   await expect(demandaDoOcupado).toHaveAttribute("href", "/demandas/I-12");
 
   const caixaDoSujo = pagina.locator('article[data-vaga="amb-2"]');
-  await expect(caixaDoSujo.locator("h2")).toHaveText("Slot 2");
+  await expect(caixaDoSujo.locator("h2")).toHaveText(sujo.nome);
   await expect(caixaDoSujo.locator(".pill")).toHaveText("sujo");
   await expect(caixaDoSujo.locator(".recurso")).toHaveText([
     "CPU0,0de 2 CPUs0% do limite",
@@ -102,6 +102,9 @@ test("pelo menu, a caixa da vaga ocupada traz o slot, o estado, o uso contra o l
       await pagina.setViewportSize({ width: largura, height: 700 });
       expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(caixaDoOcupado).toBeInViewport();
+      for (const caixa of [caixaDoOcupado, caixaDoSujo])
+        for (const elemento of [caixa, caixa.locator("h2")])
+          expect(await elemento.evaluate((no) => no.scrollWidth <= no.clientWidth)).toBe(true);
       await fotografar(pagina, info, `ambientes-${tema}-${String(largura)}`);
     }
     await botaoDoTema.click();

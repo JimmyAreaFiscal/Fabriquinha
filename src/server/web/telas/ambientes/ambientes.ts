@@ -52,9 +52,6 @@ function chipDoEstado(vaga: VagaEmUso): string {
   return `<span class="pill pill-aguarda">${vaga.estado}</span>`;
 }
 
-const nomeDaCaixa = ({ slot, id }: VagaEmUso): string =>
-  slot === null ? `<span class="mono">${escapar(id)}</span>` : `Slot ${String(slot)}`;
-
 /** Um recurso: o valor grande, a unidade com o limite, a barra grossa e quanto do limite o uso ocupa. */
 function recursoContraOLimite(
   rotulo: string,
@@ -111,7 +108,7 @@ function rodapeDoSlot(vaga: VagaEmUso, { sessoesAtivas, agora }: ContextoDosAmbi
 }
 
 function caixaDaVaga(vaga: VagaEmUso, contexto: ContextoDosAmbientes): string {
-  return `<article class="slot" data-vaga="${escapar(vaga.id)}"><div class="cabeca-do-slot"><h2>${nomeDaCaixa(vaga)}</h2>${chipDoEstado(vaga)}</div>${recursosMedidos(vaga, contexto.limite)}${rodapeDoSlot(vaga, contexto)}</article>`;
+  return `<article class="slot" data-vaga="${escapar(vaga.id)}"><div class="cabeca-do-slot"><h2 class="mono">${escapar(vaga.nome_da_vaga)}</h2>${chipDoEstado(vaga)}</div>${recursosMedidos(vaga, contexto.limite)}${rodapeDoSlot(vaga, contexto)}</article>`;
 }
 
 /** A imagem das vagas, uma vez no topo: o hash longo do Kit sai encurtado, o caminho inteiro no title. */

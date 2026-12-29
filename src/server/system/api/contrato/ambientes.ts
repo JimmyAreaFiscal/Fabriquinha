@@ -6,7 +6,9 @@ import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_d
 /** Uma vaga do conjunto e quem a ocupa; sem ocupante (suja, ou que o Ciclo de Vida não reconhece), os campos dele são `null`. */
 const VagaEmUso = z.strictObject({
   id: z.string(),
-  /** O número que nomeia a vaga (`fabriquinha-slot-<n>`); `null` na que nasceu antes de o slot existir. */
+  /** O nome da vaga no sbx (`<instância>-slot-<n>`), o que a tela mostra. */
+  nome_da_vaga: z.string(),
+  /** O número da vaga; `null` na que nasceu antes de o slot existir. */
   slot: z.number().nullable(),
   imagem: z.string(),
   estado: z.enum(["alocado", "sujo", "eliminado"]),

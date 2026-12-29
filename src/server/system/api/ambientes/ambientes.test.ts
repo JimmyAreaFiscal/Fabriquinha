@@ -88,7 +88,7 @@ async function montarCenarioDaDemandaEmExecucao(
 
 test("CA-1: a vaga ocupada traz nome, imagem, estado, uso e o projeto, a demanda, o ticket, a worktree e a branch", async () => {
   const { raiz, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
-  semearVagaAlocada("a-1", "I-1.R1", { cpus: 0.5, memoria_mb: 300 });
+  const vagaSemeada = semearVagaAlocada("a-1", "I-1.R1", { cpus: 0.5, memoria_mb: 300 });
 
   const resposta = await consultarAmbientesDoCenario();
 
@@ -97,6 +97,7 @@ test("CA-1: a vaga ocupada traz nome, imagem, estado, uso e o projeto, a demanda
     vagas: [
       {
         id: "a-1",
+        nome_da_vaga: vagaSemeada.nome,
         slot: 1,
         imagem: "alpine",
         estado: "alocado",
@@ -141,12 +142,13 @@ test("os tickets em execução no mesmo Espaço saem juntos", async () => {
 
 test("CA-3: a vaga suja traz nome, imagem, estado e uso, com projeto, demanda, ticket, worktree e branch vazios", async () => {
   const { banco, consultarAmbientesDoCenario, semearVagaAlocada } = await montarCenarioDaDemandaEmExecucao();
-  semearVagaAlocada("a-1", "I-1.R1");
+  const vagaSemeada = semearVagaAlocada("a-1", "I-1.R1");
   liberarAmbiente(banco, "a-1", "sujo", "2026-11-09T11:00:00.000Z");
 
   assert.deepEqual((await consultarAmbientesDoCenario()).vagas, [
     {
       id: "a-1",
+      nome_da_vaga: vagaSemeada.nome,
       slot: 1,
       imagem: "alpine",
       estado: "sujo",
