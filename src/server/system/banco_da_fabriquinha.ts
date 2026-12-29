@@ -33,7 +33,10 @@ import { montarRepositorio } from "../../modulos/repositorio/publico.ts";
 export const montarDemandasDoBanco = (banco: DatabaseSync): GestaoDeDemandas =>
   montarGestaoDeDemandas({
     banco,
-    conferirPersonaExistente: (id) => buscarPersona(banco, id) !== undefined,
+    conferirPersonaExistente: (id) => {
+      const persona = buscarPersona(banco, id);
+      return persona !== undefined && persona.deletada_em === undefined;
+    },
     repositorio: montarRepositorio({ banco }),
   });
 

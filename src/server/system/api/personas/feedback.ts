@@ -7,6 +7,7 @@ import {
   apagarFeedbackPendente,
   editarFeedbackPendente,
   listarEntradasDaPersona,
+  recusarPersonaDeletada,
   registrarFeedbackDaPersona,
 } from "../../../../modulos/sessoes/publico.ts";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
@@ -81,6 +82,7 @@ export const ROTAS_DO_FEEDBACK_DAS_PERSONAS: Rota[] = [
             `${nomeDoArtefato} não tem persona autora (é anterior à atribuição por persona); o feedback só vale para o que uma persona fez`,
           );
         }
+        recusarPersonaDeletada(banco, artefato.persona.id);
         return registrarFeedbackDaPersona(banco, {
           persona_id: artefato.persona.id,
           texto,

@@ -13,6 +13,7 @@ import {
   listarMemoriaDaPersona,
   listarReprocessamentosDaPersona,
   nomeValidoDoArquivoDaMemoria,
+  recusarPersonaDeletada,
   reverterArquivoDaMemoria,
 } from "../../../../modulos/sessoes/publico.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
@@ -26,7 +27,7 @@ import {
   VersaoDoArquivoDaMemoria,
 } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
-import { IdDoCaminho, type Rota } from "../rotas.ts";
+import { IdDoCaminho, type Pedido, type Rota } from "../rotas.ts";
 
 function responder400ParaNomeOuCorpoInvalido<T>(funcaoDaMemoria: () => T): T {
   try {
@@ -43,6 +44,12 @@ function nomeDoArquivoDoCaminho(nome: unknown): string {
   } catch (erro) {
     throw new ErroHttp(400, mensagem(erro));
   }
+}
+
+function idDaPersonaQueAceitaMudanca(banco: Pedido["banco"], idDoCaminho: unknown): number {
+  const id = IdDoCaminho.parse(idDoCaminho);
+  recusarPersonaDeletada(banco, id);
+  return id;
 }
 
 const responder400PorqueAMemoriaSoTemOMemoriaMd = (): never => {
@@ -98,7 +105,7 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
       responder400ParaNomeOuCorpoInvalido(() =>
         editarArquivoDaMemoria(
           banco,
-          IdDoCaminho.parse(params.id),
+          idDaPersonaQueAceitaMudanca(banco, params.id),
           nomeDoArquivoDoCaminho(params.arquivo),
           EdicaoDoArquivoDaMemoria.parse(corpo).conteudo,
           relogio.agora(),
@@ -133,7 +140,7 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
       responder400ParaNomeOuCorpoInvalido(() =>
         reverterArquivoDaMemoria(
           banco,
-          IdDoCaminho.parse(params.id),
+          idDaPersonaQueAceitaMudanca(banco, params.id),
           nomeDoArquivoDoCaminho(params.arquivo),
           ReversaoDoArquivoDaMemoria.parse(corpo).versao,
           relogio.agora(),

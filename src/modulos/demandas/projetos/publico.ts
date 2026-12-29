@@ -3,7 +3,7 @@
  * os projetos e a alocação das personas por etapa. O repositório é conferido pela fachada do Repositório; a configuração
  * é validada com os tipos públicos do Ciclo de Vida.
  */
-export { ComandosDePreparacao, Projeto, ProjetoConfigurado } from "./nucleo/projeto.ts";
+export { ComandosDePreparacao, etapasDeQueAPersonaEhPadrao, Projeto, ProjetoConfigurado } from "./nucleo/projeto.ts";
 export {
   cadastrarProjetoDoFormulario,
   editarProjetoDoFormulario,
@@ -13,4 +13,10 @@ export {
   type SobrasNoDisco,
 } from "./aplicacao/cadastro.ts";
 export type { ConferirPersonaExistente } from "./aplicacao/configuracao_do_agente.ts";
-export { listarProjetos, projetoExistente } from "./armazenamento/projetos.ts";
+export {
+  type AlocacaoNoProjeto,
+  alocacoesDaPersona,
+  listarProjetos,
+  projetoExistente,
+  substituirPersona,
+} from "./armazenamento/projetos.ts";

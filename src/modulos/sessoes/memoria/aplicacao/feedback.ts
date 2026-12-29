@@ -5,6 +5,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
+import { recusarPersonaDeletada } from "../../personas/publico.ts";
 import {
   apagarEntradaDaMemoria,
   atualizarTextoDaEntradaDaMemoria,
@@ -30,6 +31,7 @@ function exigirFeedbackPendente(banco: DatabaseSync, entradaId: number): void {
   if (entrada?.fonte !== "feedback") {
     throw new ErroDeInexistente(`não existe o feedback ${String(entradaId)}`, "liste os feedbacks da persona");
   }
+  recusarPersonaDeletada(banco, entrada.persona_id);
   if (entrada.reprocessamento_id !== undefined) {
     throw new ErroDeRegra(
       `o feedback ${String(entradaId)} já foi incorporado à memória da persona e é só de leitura`,

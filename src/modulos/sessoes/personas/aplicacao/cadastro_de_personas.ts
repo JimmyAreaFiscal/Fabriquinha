@@ -1,15 +1,16 @@
 /**
- * O cadastro das personas: criar, alterar com o histórico por campo e ler com ele (listar é do armazenamento). O instante das trocas chega de quem
- * pede, que é o dono do relógio.
+ * O cadastro das personas: criar, alterar com o histórico por campo, ler com ele, deletar e restaurar (listar é do
+ * armazenamento). O instante das trocas e da deleção chega de quem pede, que é o dono do relógio.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
-import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
+import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   type AlteracaoRegistrada,
   buscarPersona,
   buscarSementeDoRosto,
   gravarAlteracao,
+  gravarDelecaoDaPersona,
   gravarSementeDoRosto,
   inserirPersona,
   listarPersonas,
@@ -56,6 +57,52 @@ export function alterarPersona(banco: DatabaseSync, id: number, entrada: unknown
     gravarAlteracao(banco, alterada, diferencasDaAlteracao(atual, alteracao), instante);
     return alterada;
   });
+}
+
+function recusarSubstitutaInvalida(banco: DatabaseSync, id: number, substituta_id: number): void {
+  const orientacao = "escolha outra persona ativa";
+  if (substituta_id === id) throw new ErroDeRegra("a persona não substitui a si mesma", orientacao);
+  const substituta = buscarPersona(banco, substituta_id);
+  if (substituta === undefined) {
+    throw new ErroDeRegra(`a substituta ${String(substituta_id)} não existe`, orientacao);
+  }
+  if (substituta.deletada_em !== undefined) {
+    throw new ErroDeRegra(`a substituta ${substituta.nome} foi deletada`, orientacao);
+  }
+}
+
+/** Marca a persona `id` como deletada em `instante`; as alocações dela são de quem pede. */
+export function deletarPersona(banco: DatabaseSync, id: number, instante: string, substituta_id?: number): void {
+  escrever(banco, () => {
+    const persona = personaExistente(banco, id);
+    if (persona.deletada_em !== undefined) {
+      throw new ErroDeRegra(`a persona ${persona.nome} já foi deletada`, "restaure-a se precisar dela");
+    }
+    if (substituta_id !== undefined) recusarSubstitutaInvalida(banco, id, substituta_id);
+    gravarDelecaoDaPersona(banco, id, instante);
+  });
+}
+
+/** Devolve a persona deletada `id` às ativas. */
+export function restaurarPersona(banco: DatabaseSync, id: number): void {
+  escrever(banco, () => {
+    const persona = personaExistente(banco, id);
+    if (persona.deletada_em === undefined) {
+      throw new ErroDeRegra(`a persona ${persona.nome} não está deletada`, "só a deletada é restaurada");
+    }
+    gravarDelecaoDaPersona(banco, id, null);
+  });
+}
+
+/** Recusa mudar a persona `id` deletada; o id sem persona passa, para quem chama responder que ela não existe. */
+export function recusarPersonaDeletada(banco: DatabaseSync, id: number): void {
+  const persona = buscarPersona(banco, id);
+  if (persona?.deletada_em !== undefined) {
+    throw new ErroDeRegra(
+      `a persona ${persona.nome} foi deletada e pode ser restaurada`,
+      "restaure-a para voltar a mudá-la",
+    );
+  }
 }
 
 /** A semente do rosto da persona `id`, ou `ErroDeInexistente`. */

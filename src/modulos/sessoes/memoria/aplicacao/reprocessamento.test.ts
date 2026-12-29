@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
+import { deletarPersona } from "../../personas/publico.ts";
 import { modeloFalso } from "../../../../../apoio-testes/falsos/modelo_falso.ts";
 import { lembrarFatos, refletirFato } from "./fatos_da_persona.ts";
 import { aprenderNaMemoria, lerHistoricoDoArquivoDaMemoria } from "./memoria_da_persona.ts";
@@ -177,6 +178,23 @@ test("a execução que lança erro é falha sem execução, e a falha de uma per
   assert.equal(pendentesDa(banco, DESENVOLVIMENTO).length, 1);
   assert.equal(listarReprocessamentosDaPersona(banco, REVISAO)[0]?.resultado, "sucesso");
   assert.deepEqual(pendentesDa(banco, REVISAO), []);
+  banco.close();
+});
+
+test("CA-17: só a memória da ativa é reprocessada; a deletada não roda nem registra falha e segue com as pendentes", async () => {
+  const banco = bancoEmMemoria();
+  for (const persona_id of [DESENVOLVIMENTO, REVISAO]) registrarPendente(banco, persona_id, "I-7", "a");
+  deletarPersona(banco, REVISAO, ANTES);
+  const executadas: number[] = [];
+
+  await reprocessar(banco, "I-7", [REVISAO, DESENVOLVIMENTO], (persona) => {
+    executadas.push(persona.id);
+    return Promise.resolve({ execucao_id: "E-1" });
+  });
+
+  assert.deepEqual(executadas, [DESENVOLVIMENTO]);
+  assert.deepEqual(listarReprocessamentosDaPersona(banco, REVISAO), []);
+  assert.equal(pendentesDa(banco, REVISAO).length, 1);
   banco.close();
 });
 
