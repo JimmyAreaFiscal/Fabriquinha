@@ -38,7 +38,7 @@ const EtapaComAgente = z.enum(ETAPAS_COM_AGENTE);
 type EtapaComAgente = z.infer<typeof EtapaComAgente>;
 
 /**
- * Os ids das personas padrão, que as migrações das personas criam nesta ordem; elas não se apagam nem mudam de nome.
+ * Os ids das personas padrão, que as migrações das personas criam nesta ordem.
  * A equipe padrão (Johnny Dev, Ruth Tech Lead, Amanda QA, Montesquieu Revisor e Fátima) é a alocação de partida das etapas.
  */
 export const PERSONA_DESENVOLVIMENTO = 1;
@@ -57,6 +57,9 @@ export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
   revisar_demanda: PERSONA_MONTESQUIEU_REVISOR,
   revisar_rodada: PERSONA_AMANDA_QA,
 };
+
+export const etapasDeQueAPersonaEhPadrao = (personaId: number): EtapaComAgente[] =>
+  ETAPAS_COM_AGENTE.filter((etapa) => PERSONA_PADRAO_DA_ETAPA[etapa] === personaId);
 
 /** A persona alocada à Etapa, com a sobreposição do effort e do modelo dela; sem `effort` ou `modelo`, vale o da persona. */
 const AlocacaoDaEtapa = z.strictObject({

@@ -11,9 +11,12 @@ import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { Ator } from "../../../../shared/nucleo/demanda/ator.ts";
 import type { RepositorioDoProjeto } from "../../../repositorio/publico.ts";
 import {
+  type AlocacaoNoProjeto,
+  alocacoesDaPersona,
   cadastrarProjetoDoFormulario,
   type ConferirPersonaExistente,
   editarProjetoDoFormulario,
+  etapasDeQueAPersonaEhPadrao,
   type FormularioDoProjeto,
   gravarConfiguracaoSdlc,
   listarProjetos,
@@ -21,6 +24,7 @@ import {
   projetoExistente,
   removerProjeto,
   type SobrasNoDisco,
+  substituirPersona,
 } from "../../projetos/publico.ts";
 import type { RelacoesDoPedido } from "../nucleo/dependencia.ts";
 import type { Pedido } from "../nucleo/pedido.ts";
@@ -78,6 +82,12 @@ export interface GestaoDeDemandas {
     nome: string,
     apagarOQueDependeDasDemandas: ApagarOQueDependeDasDemandas,
   ): Promise<{ projeto: Projeto; avisos: string[] }>;
+  /** Os projetos em que a persona atua, com os lugares pelo nome. */
+  alocacoesDaPersona(id: number): AlocacaoNoProjeto[];
+  /** Passa as alocações da persona à substituta, que quem chama já validou; sem substituta, recusa se houver alguma. */
+  substituirPersona(id: number, substituta_id: number | undefined): void;
+  /** Os ids das etapas de que a persona é a padrão. */
+  etapasDeQueAPersonaEhPadrao(id: number): string[];
 
   /** Os pedidos do filtro (sem filtro, todos), na ordem do registro, lidos num snapshot só. */
   pedidos(filtro?: FiltroDePedidos): PedidoConsultado[];
@@ -139,6 +149,11 @@ export function montarGestaoDeDemandas({
         apagarPedidosDoProjeto(banco, nome);
         return sobras;
       }),
+    alocacoesDaPersona: (id) => alocacoesDaPersona(banco, id),
+    substituirPersona: (id, substituta_id) => {
+      substituirPersona(banco, id, substituta_id);
+    },
+    etapasDeQueAPersonaEhPadrao,
 
     pedidos: (filtro = {}) => pedidosConsultados(filtro),
     pedido: (id) =>

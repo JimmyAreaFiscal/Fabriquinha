@@ -9,7 +9,15 @@ import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import { Projeto, ProjetoConfigurado } from "../nucleo/projeto.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { abrirBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
-import { buscarProjeto, donoDoRepositorio, gravarProjeto, listarProjetos, projetoExistente } from "./projetos.ts";
+import {
+  alocacoesDaPersona,
+  buscarProjeto,
+  donoDoRepositorio,
+  gravarProjeto,
+  listarProjetos,
+  projetoExistente,
+  substituirPersona,
+} from "./projetos.ts";
 
 const TABELAS = [
   "projeto",
@@ -101,6 +109,60 @@ function gravarCompleta(banco: DatabaseSync): void {
     "DELETE FROM comando_preparacao_projeto WHERE projeto = 'a'; INSERT INTO comando_preparacao_projeto VALUES ('a', 10, 'segundo'), ('a', 2, 'primeiro')",
   );
 }
+
+const JOHNNY_DEV = 4;
+const SUBSTITUTA = 2;
+const sobreposicaoDaEtapa = { effort: "high", modelo: { provedor: "claude-bridge", nome: "claude-opus-5-5" } };
+
+function gravarJohnnyDevEmDoisProjetos(banco: DatabaseSync): void {
+  gravarProjeto(
+    banco,
+    Projeto.parse({
+      ...cadastro("a"),
+      etapas: [{ etapa: "implementar", persona_id: JOHNNY_DEV, ...sobreposicaoDaEtapa }],
+      persona_auditor_automatico: JOHNNY_DEV,
+      effort_auditor_automatico: "max",
+    }),
+  );
+  banco.exec("DELETE FROM configuracao_etapa_projeto WHERE projeto = 'b' AND etapa = 'implementar'");
+}
+
+test("substituirPersona passa à substituta as etapas de todos os projetos e o Auditor, com o effort e o modelo", () => {
+  comBanco((banco) => {
+    gravarJohnnyDevEmDoisProjetos(banco);
+    substituirPersona(banco, JOHNNY_DEV, SUBSTITUTA);
+    assert.deepEqual(alocacoesDaPersona(banco, JOHNNY_DEV), []);
+    assert.deepEqual(alocacoesDaPersona(banco, SUBSTITUTA), [
+      { projeto: "a", lugares: ["Ajustar resultado", "Implementar", "Resolver conflito", "Auditor automático"] },
+      { projeto: "b", lugares: ["Ajustar resultado", "Implementar", "Resolver conflito"] },
+    ]);
+    const projeto = projetoExistente(banco, "a");
+    assert.deepEqual(
+      projeto.etapas.find(({ etapa }) => etapa === "implementar"),
+      { etapa: "implementar", persona_id: SUBSTITUTA, ...sobreposicaoDaEtapa },
+    );
+    assert.equal(projeto.effort_auditor_automatico, "max");
+  });
+});
+
+test("substituirPersona sem substituta recusa dizendo cada projeto e lugar, e nada muda", () => {
+  comBanco((banco) => {
+    gravarJohnnyDevEmDoisProjetos(banco);
+    const antes = fotografarTabelas(banco);
+    assert.throws(() => {
+      substituirPersona(banco, JOHNNY_DEV, undefined);
+    }, /projeto a \(Ajustar resultado, Implementar, Resolver conflito, Auditor automático\); projeto b \(/);
+    assert.deepEqual(fotografarTabelas(banco), antes);
+  });
+});
+
+test("substituirPersona sem substituta e sem alocação não faz nada", () => {
+  comBanco((banco) => {
+    const antes = fotografarTabelas(banco);
+    substituirPersona(banco, SUBSTITUTA, undefined);
+    assert.deepEqual(fotografarTabelas(banco), antes);
+  });
+});
 
 test("projetoExistente devolve o projeto cadastrado", () => {
   comBanco((banco) => {
