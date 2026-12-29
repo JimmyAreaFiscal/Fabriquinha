@@ -258,7 +258,7 @@ test("enviar: prompt, steer e follow_up vão ao stdin como mensagem do usuário 
   );
 });
 
-test("claude fora do ambiente: o ENOENT do host e o código 126 ou 127 do container recusam o comando com o texto", async () => {
+test("claude fora do ambiente: o ENOENT do host e o código 126 ou 127 da microvm recusam o comando com o texto", async () => {
   const harness = new HarnessClaudeCode();
   const recusa = {
     type: "response",
@@ -288,12 +288,12 @@ test("claude fora do ambiente: o ENOENT do host e o código 126 ou 127 do contai
     [0, []],
     [null, []],
   ] as const) {
-    const noContainer = ambienteFalso(Promise.resolve(codigo));
+    const naMicrovm = ambienteFalso(Promise.resolve(codigo));
     const eventos: EventoDoAgente[] = [];
     const agente = harness.lancar(
-      noContainer.ambiente,
-      lancamento(`s-container-${String(codigo)}`),
-      { cwd: base, log: join(base, "log-container") },
+      naMicrovm.ambiente,
+      lancamento(`s-microvm-${String(codigo)}`),
+      { cwd: base, log: join(base, "log-microvm") },
       (e) => eventos.push(e),
     );
     assert.equal(await agente.saiu, codigo);

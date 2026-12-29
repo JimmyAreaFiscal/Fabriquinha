@@ -124,6 +124,32 @@ CREATE UNIQUE INDEX ux_ambiente_slot ON ambiente(slot) WHERE estado <> 'eliminad
 CREATE UNIQUE INDEX ux_ambiente_container_id ON ambiente(container_id) WHERE estado <> 'eliminado';
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DA_MICROVM = 101;
+
+/**
+ * A migração da microVM: o tipo `container` da Configuração do Ambiente passa a se chamar `microvm`, e a coluna
+ * `container_id` passa a `nome_da_vaga`. O SQLite não troca o `CHECK` de uma coluna, então a configuração é reconstruída.
+ */
+const MIGRACAO_DA_MICROVM = `
+CREATE TABLE configuracao_ambiente_nova (
+    id                     INTEGER PRIMARY KEY CHECK (id = 1),
+    tipo                   TEXT NOT NULL DEFAULT 'host_local' CHECK (tipo IN ('host_local','microvm')),
+    memoria_maxima_mb      INTEGER NOT NULL DEFAULT 2048 CHECK (typeof(memoria_maxima_mb) = 'integer' AND memoria_maxima_mb >= 512),
+    cpus                   REAL NOT NULL DEFAULT 2 CHECK (typeof(cpus) IN ('integer','real') AND cpus > 0),
+    capacidade_do_conjunto INTEGER CHECK (capacidade_do_conjunto IS NULL OR (typeof(capacidade_do_conjunto) = 'integer' AND capacidade_do_conjunto >= 1)),
+    destinos_de_rede       TEXT NOT NULL DEFAULT '["api.anthropic.com:443"]'
+  );
+INSERT INTO configuracao_ambiente_nova (id, tipo, memoria_maxima_mb, cpus, capacidade_do_conjunto, destinos_de_rede)
+  SELECT id, CASE tipo WHEN 'container' THEN 'microvm' ELSE tipo END, memoria_maxima_mb, cpus, capacidade_do_conjunto, destinos_de_rede
+  FROM configuracao_ambiente;
+DROP TABLE configuracao_ambiente;
+ALTER TABLE configuracao_ambiente_nova RENAME TO configuracao_ambiente;
+ALTER TABLE ambiente RENAME COLUMN container_id TO nome_da_vaga;
+DROP INDEX ux_ambiente_container_id;
+CREATE UNIQUE INDEX ux_ambiente_nome_da_vaga ON ambiente(nome_da_vaga) WHERE estado <> 'eliminado';
+`;
+
 /** As migrações de Ambiente, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_AMBIENTE = {
   dominio: "ambiente",
@@ -135,5 +161,6 @@ export const MIGRACOES_DE_AMBIENTE = {
     { versao: VERSAO_DA_VEZ_DO_E2E, migracao: MIGRACAO_DA_VEZ_DO_E2E },
     { versao: VERSAO_DOS_DESTINOS_DE_REDE, migracao: MIGRACAO_DOS_DESTINOS_DE_REDE },
     { versao: VERSAO_DO_NOME_DE_VAGA_REPETIDO, migracao: MIGRACAO_DO_NOME_DE_VAGA_REPETIDO },
+    { versao: VERSAO_DA_MICROVM, migracao: MIGRACAO_DA_MICROVM },
   ],
 };

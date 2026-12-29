@@ -17,7 +17,7 @@ import { montarGestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import {
   listarAmbientes,
   AmbienteHostLocal,
-  AmbienteContainer,
+  AmbienteMicrovm,
   gestaoQueSoUsa,
 } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_do_ambiente.ts";
@@ -293,7 +293,7 @@ test("o ciclo expõe o Ambiente com que foi criado", () => {
   assert.equal(daRodada().ambiente, ambiente);
 });
 
-async function cenarioComContainer() {
+async function cenarioComMicrovm() {
   const { c, espacoDemanda, espacoRodada } = cenario();
   const sbx = instalarSbxFalso(join(temporario, `sbx-${String(Math.random())}`));
   const banco = new DatabaseSync(":memory:");
@@ -312,9 +312,9 @@ async function cenarioComContainer() {
       },
       registrarErro: noLog,
     });
-  const [emContainer, noHostLocal] = [await montar("container"), await montar("host_local")];
+  const [naMicrovm, noHostLocal] = [await montar("microvm"), await montar("host_local")];
   after(async () => {
-    await emContainer.parar();
+    await naMicrovm.parar();
     await noHostLocal.parar();
   });
   const registro = { raiz: c.raiz, log: c.log };
@@ -327,18 +327,18 @@ async function cenarioComContainer() {
     sbx,
     banco,
     cicloDaDemanda: (projetoDoCiclo: typeof c.projeto & { arquivos_de_dependencias?: string[] } = projeto) =>
-      new CicloDoEspacoDaDemanda(espacoDemanda, projetoDoCiclo, registro, ambiente, emContainer),
+      new CicloDoEspacoDaDemanda(espacoDemanda, projetoDoCiclo, registro, ambiente, naMicrovm),
     cicloDaDemandaNoHostLocal: () =>
       new CicloDoEspacoDaDemanda(espacoDemanda, projeto, registro, ambiente, noHostLocal),
-    cicloDaRodada: () => new CicloDoEspacoDaRodada(espacoRodada, projeto, registro, ambiente, emContainer),
+    cicloDaRodada: () => new CicloDoEspacoDaRodada(espacoRodada, projeto, registro, ambiente, naMicrovm),
   };
 }
 
 test(
-  "com container e imagem, criar aloca o container ao Espaço e limpar o elimina",
+  "com microvm e imagem, criar aloca a vaga ao Espaço e limpar a elimina",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, sbx, cicloDaDemanda } = await cenarioComContainer();
+    const { banco, sbx, cicloDaDemanda } = await cenarioComMicrovm();
     await cicloDaDemanda().criar();
     const [alocado] = listarAmbientes(banco);
     assert.equal(alocado?.estado, "alocado");
@@ -349,7 +349,7 @@ test(
     assert.equal(ciclo.ambiente, ambiente);
     await ciclo.criar();
     assert.equal(ciclo.ambiente.id, alocado.id);
-    assert.ok(ciclo.ambiente instanceof AmbienteContainer);
+    assert.ok(ciclo.ambiente instanceof AmbienteMicrovm);
     await cicloDaDemanda().limpar();
     assert.deepEqual(listarAmbientes(banco), []);
     assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(alocado.id)?.estado, "eliminado");
@@ -357,27 +357,23 @@ test(
   },
 );
 
-test(
-  "criar leva o .env do clone do Projeto para o container alocado",
-  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
-  async () => {
-    const { c, sbx, cicloDaDemanda } = await cenarioComContainer();
-    writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
-    const ciclo = cicloDaDemanda();
-    await ciclo.criar();
-    const { saida } = await ciclo.ambiente.executar({
-      programa: process.execPath,
-      argumentos: ["-e", "for (const [nome, valor] of Object.entries(process.env)) console.log(nome + '=' + valor)"],
-      cwd: c.raiz,
-      env: {},
-    });
-    assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
-    assert.ok(sbx.sandboxes().length > 0);
-  },
-);
+test("criar leva o .env do clone do Projeto para a vaga alocada", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
+  const { c, sbx, cicloDaDemanda } = await cenarioComMicrovm();
+  writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
+  const ciclo = cicloDaDemanda();
+  await ciclo.criar();
+  const { saida } = await ciclo.ambiente.executar({
+    programa: process.execPath,
+    argumentos: ["-e", "for (const [nome, valor] of Object.entries(process.env)) console.log(nome + '=' + valor)"],
+    cwd: c.raiz,
+    env: {},
+  });
+  assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
+  assert.ok(sbx.sandboxes().length > 0);
+});
 
-test("com container, criar da rodada também aloca", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
-  const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
+test("com microvm, criar da rodada também aloca", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
+  const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComMicrovm();
   await cicloDaDemanda().criar();
   await cicloDaRodada().criar();
   assert.deepEqual(
@@ -388,8 +384,8 @@ test("com container, criar da rodada também aloca", { skip: PULAR_SBX_FALSO_NO_
   );
 });
 
-test("limpar com pendência não devolve o container ao conjunto", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
-  const { banco, cicloDaDemanda } = await cenarioComContainer();
+test("limpar com pendência não devolve a vaga ao conjunto", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
+  const { banco, cicloDaDemanda } = await cenarioComMicrovm();
   await cicloDaDemanda().criar();
   const resultado = await cicloDaDemanda().limpar(["desconhecido:x"]);
   assert.deepEqual(resultado.pendentes, ["desconhecido:x"]);
@@ -400,7 +396,7 @@ test(
   "sem conjunto (host local) ou sem imagem no Projeto o sbx nunca é chamado",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { c, sbx, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
+    const { c, sbx, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComMicrovm();
     const chamadasDaSubida = sbx.registro().length;
     await cicloDaDemanda(c.projeto).criar();
     await cicloDaDemanda(c.projeto).limpar();
@@ -413,10 +409,10 @@ test(
 );
 
 test(
-  "devolverAmbiente elimina o container, mantém a worktree intacta e a próxima alocação cria outro",
+  "devolverAmbiente elimina a vaga, mantém a worktree intacta e a próxima alocação cria outra",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { c, banco, sbx, cicloDaDemanda } = await cenarioComContainer();
+    const { c, banco, sbx, cicloDaDemanda } = await cenarioComMicrovm();
     const { pasta } = await cicloDaDemanda().criar();
     const [original] = listarAmbientes(banco);
     assert.ok(original);
@@ -448,7 +444,7 @@ test(
       assert.equal(existsSync(join(c.raiz, "ambientes", novo.id, tipo, "processo-1")), false);
     assert.deepEqual(
       sbx.sandboxes().map(({ nome }) => nome),
-      [novo.container_id],
+      [novo.nome_da_vaga],
     );
   },
 );
@@ -457,7 +453,7 @@ test(
   "devolver o Ambiente do Espaço da demanda não afeta o Ambiente da rodada em curso",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
+    const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComMicrovm();
     await cicloDaDemanda().criar();
     await cicloDaRodada().criar();
     await cicloDaDemanda().devolverAmbiente();
@@ -472,7 +468,7 @@ test(
   "limpar cria outro Ambiente quando o Espaço devolveu o dele e o elimina ao fim",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, sbx, cicloDaDemanda } = await cenarioComContainer();
+    const { banco, sbx, cicloDaDemanda } = await cenarioComMicrovm();
     await cicloDaDemanda().criar();
     await cicloDaDemanda().devolverAmbiente();
     await cicloDaDemanda().limpar();

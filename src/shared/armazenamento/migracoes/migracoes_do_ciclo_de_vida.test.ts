@@ -48,7 +48,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94, 95, 96, 101],
+    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94, 95, 96, 102],
   );
   banco.close();
 });
@@ -101,7 +101,7 @@ test("a 96 preserva os comentários gravados e passa a exigir ou o problema, ou 
   banco.close();
 });
 
-test("a 101 preserva as decisões gravadas, sem origem, e cria acao_externa_demanda vazia", () => {
+test("a 102 preserva as decisões gravadas, sem origem, e cria acao_externa_demanda vazia", () => {
   const banco = new DatabaseSync(":memory:");
   banco.exec("PRAGMA foreign_keys = ON");
   migrarBancoDaFabriquinha(banco, VERSAO_DAS_ACOES_EXTERNAS - 1);

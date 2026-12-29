@@ -84,7 +84,7 @@ export interface Recursos {
 
 interface SandboxDoAmbiente {
   /** O nome da vaga no sbx (`<instância>-slot-<n>`). */
-  container_id: string;
+  nome_da_vaga: string;
 }
 
 /** Uma vaga da Fabriquinha como o `sbx ls` a lista. */
@@ -263,7 +263,7 @@ function exigirLoginDoPi({ dir_do_pi }: Copias): void {
   if (!existsSync(join(dir_do_pi, "auth.json")))
     throw new ErroDeRegra(
       `não existe o ${join(dir_do_pi, "auth.json")}`,
-      "entre no pi (login) antes de usar um Ambiente em container",
+      "entre no pi (login) antes de usar um Ambiente microvm",
     );
 }
 
@@ -347,10 +347,10 @@ export class GeradorDeAmbientes {
       if (montagens) await this.#instalarComandoDoHarness(nomeDaVaga, montagens.harness);
       if (copias) await copiarParaOSandbox(nomeDaVaga, copias);
     } catch (erro) {
-      await this.eliminar({ container_id: nomeDaVaga });
+      await this.eliminar({ nome_da_vaga: nomeDaVaga });
       throw erro;
     }
-    return { id, container_id: nomeDaVaga, slot };
+    return { id, nome_da_vaga: nomeDaVaga, slot };
   }
 
   /**
@@ -364,14 +364,14 @@ export class GeradorDeAmbientes {
     await rodarSbx(["exec", "-i", nomeDaVaga, "sh", "-c", roteiroDaGravacaoAtomica], this.#limiteDoComandoMs, conteudo);
   }
 
-  estaRodando({ container_id }: SandboxDoAmbiente): Promise<boolean> {
-    return sandboxEstaRodando(container_id, this.#limiteDoComandoMs);
+  estaRodando({ nome_da_vaga }: SandboxDoAmbiente): Promise<boolean> {
+    return sandboxEstaRodando(nome_da_vaga, this.#limiteDoComandoMs);
   }
 
   /** Remove a vaga; uma que já não existe está eliminada. */
-  async eliminar({ container_id }: SandboxDoAmbiente): Promise<void> {
+  async eliminar({ nome_da_vaga }: SandboxDoAmbiente): Promise<void> {
     try {
-      await rodarSbx(["rm", "--force", container_id], this.#limiteDoComandoMs);
+      await rodarSbx(["rm", "--force", nome_da_vaga], this.#limiteDoComandoMs);
     } catch (erro) {
       if (!/sandbox '[^']*' not found/.test(String(erro))) throw erro;
     }
@@ -385,12 +385,12 @@ export class GeradorDeAmbientes {
     if (nomesDasVagas.length === 0) return new Map();
     const limiteMs = Math.min(this.#limiteDoComandoMs, LIMITE_DA_MEDICAO_MS);
     const rodando = (await this.listarDaFabriquinha()).filter(
-      (vaga) => vaga.rodando && nomesDasVagas.includes(vaga.container_id),
+      (vaga) => vaga.rodando && nomesDasVagas.includes(vaga.nome_da_vaga),
     );
     const medidos = await Promise.all(
-      rodando.map(async ({ container_id }): Promise<[string, Recursos]> => {
-        const saida = await rodarSbx(["exec", container_id, "sh", "-c", ROTEIRO_QUE_LE_O_USO_NO_PROC], limiteMs);
-        return [container_id, usoLidoDoProc(saida)];
+      rodando.map(async ({ nome_da_vaga }): Promise<[string, Recursos]> => {
+        const saida = await rodarSbx(["exec", nome_da_vaga, "sh", "-c", ROTEIRO_QUE_LE_O_USO_NO_PROC], limiteMs);
+        return [nome_da_vaga, usoLidoDoProc(saida)];
       }),
     );
     return new Map(medidos);
@@ -402,12 +402,12 @@ export class GeradorDeAmbientes {
     const padraoDoNomeDoSlot = new RegExp(`^${this.#prefixoDoNomeDoSlot}\\d+$`);
     return listados
       .filter(({ name }) => padraoDoNomeDoSlot.test(name))
-      .map(({ name, status }) => ({ container_id: name, rodando: status === "running" }));
+      .map(({ name, status }) => ({ nome_da_vaga: name, rodando: status === "running" }));
   }
 
   /** Os slots cujo nome já existe no sbx: criar com um deles falharia por nome repetido. */
   async listarSlotsTomadosNoSbx(): Promise<Set<number>> {
     const listadas = await this.listarDaFabriquinha();
-    return new Set(listadas.map(({ container_id }) => Number(container_id.slice(this.#prefixoDoNomeDoSlot.length))));
+    return new Set(listadas.map(({ nome_da_vaga }) => Number(nome_da_vaga.slice(this.#prefixoDoNomeDoSlot.length))));
   }
 }

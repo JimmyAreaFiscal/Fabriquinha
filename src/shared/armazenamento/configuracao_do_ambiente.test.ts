@@ -32,7 +32,7 @@ test("configuração do Ambiente: host_local por padrão, gravada à parte da Co
   assert.deepEqual(configuracaoDoAmbiente(banco), AMBIENTE_PADRAO);
 
   const nova: ConfiguracaoDoAmbiente = {
-    tipo: "container",
+    tipo: "microvm",
     memoria_maxima_mb: 512,
     cpus: 1,
     capacidade_do_conjunto: 4,

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, type TestContext } from "node:test";
-import type { AmbienteContainer } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import type { AmbienteMicrovm } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { pularSemSbx, sbxDaMaquina } from "../../apoio-testes/falsos/sbx_que_cai.ts";
 import { gestaoComSbx, repositorioSemDependencias, rodarNaVaga } from "./apoio-de-sbx.ts";
 
@@ -62,7 +62,7 @@ async function prepararGestaoComCredenciais(t: TestContext) {
 }
 
 /** Roda `linha` (shell) na vaga, como o agente a roda: o env, o `$HOME` e o `cwd` são os que `executar` dá ao agente. */
-async function saidaNaVaga(ambiente: AmbienteContainer, linha: string): Promise<string> {
+async function saidaNaVaga(ambiente: AmbienteMicrovm, linha: string): Promise<string> {
   const { codigo, saida } = await rodarNaVaga(ambiente, linha);
   assert.equal(codigo, 0, saida);
   return saida;
@@ -131,7 +131,7 @@ test(
   async (t) => {
     const { raiz, alocar } = await prepararGestaoComCredenciais(t);
     const ambiente = await alocar("espaco-1");
-    const inspecao = JSON.parse(sbxDaMaquina("inspect", ambiente.container_id, "--json")) as {
+    const inspecao = JSON.parse(sbxDaMaquina("inspect", ambiente.nome_da_vaga, "--json")) as {
       host_mounts: { host_path: string }[];
     };
     const origens = inspecao.host_mounts.map((montagem) => montagem.host_path);

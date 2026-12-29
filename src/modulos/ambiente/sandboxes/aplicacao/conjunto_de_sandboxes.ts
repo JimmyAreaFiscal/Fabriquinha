@@ -1,10 +1,10 @@
 /**
- * O conjunto compartilhado de sandboxes em container (CONCEITOS.md §7 e §13): aloca um container a cada ocupante
- * (exclusivo enquanto ele o usa) e o elimina quando ele acaba: nenhum container é reaproveitado, o próximo ocupante
- * recebe um novo. Na capacidade, o ocupante espera numa fila por ordem de chegada até um sandbox ser liberado
+ * O conjunto compartilhado de vagas (CONCEITOS.md §7 e §13): aloca uma vaga a cada ocupante
+ * (exclusiva enquanto ele a usa) e a elimina quando ele acaba: nenhuma vaga é reaproveitada, o próximo ocupante
+ * recebe uma nova. Na capacidade, o ocupante espera numa fila por ordem de chegada até um sandbox ser liberado
  * (MELHORIAS §8, regra 4).
- * O banco diz quem é de quem; o `GeradorDeAmbientes` é o único que cria e elimina os containers. A alocação devolvida é a
- * referência que a Execução usa para rodar comandos no container.
+ * O banco diz quem é de quem; o `GeradorDeAmbientes` é o único que cria e elimina as vagas. A alocação devolvida é a
+ * referência que a Execução usa para rodar comandos na vaga.
  */
 import {
   identidadeDaInstalacaoDoHarness,
@@ -49,8 +49,8 @@ function tirarDoSono(espera: EsperaDormindo): EsperaDormindo["sono"] {
 const estaDormindo = (espera: EsperaPorVaga): espera is EsperaDormindo => espera.sono !== undefined;
 
 /**
- * O que o conjunto precisa saber do serviço para montar o `AmbienteContainer`: a raiz da Fabriquinha, a porta da API do
- * agente, o home do usuário, de onde o container copia o `.claude` e o `.codex`, e o que o harness leva ao container: o
+ * O que o conjunto precisa saber do serviço para montar o `AmbienteMicrovm`: a raiz da Fabriquinha, a porta da API do
+ * agente, o home do usuário, de onde a vaga copia o `.claude` e o `.codex`, e o que o harness leva à vaga: o
  * pacote dele (montado, com o `bin` à frente no PATH) e a pasta de configuração do harness do Auditor, que é copiada.
  */
 export interface ServicoDoConjunto {
@@ -59,15 +59,15 @@ export interface ServicoDoConjunto {
   home_do_usuario: string;
   pacote_do_harness: string;
   /**
-   * Perguntada na criação de cada container: o host sem o harness instalado roda no host_local.
+   * Perguntada na criação de cada vaga: o host sem o harness instalado roda no host_local.
    */
   instalacao_do_harness: () => InstalacaoDoHarness;
   dir_do_harness_do_auditor: string;
 }
 
 /**
- * Quem pede um sandbox, como o conjunto o vê: o identificador do ocupante (o `alocado_para` do banco) e a pasta que o
- * container monta em leitura e escrita.
+ * Quem pede um sandbox, como o conjunto o vê: o identificador do ocupante (o `alocado_para` do banco) e a pasta que a
+ * vaga monta em leitura e escrita.
  */
 export interface OcupanteDoAmbiente {
   /**
@@ -75,11 +75,11 @@ export interface OcupanteDoAmbiente {
    * onde recolhe as pastas de processo na liberação; quem pede escolhe o formato.
    */
   dono: string;
-  /** A pasta das worktrees do projeto: o container serve a todos os trabalhos do ocupante no projeto, então monta a pasta do projeto, não a de um trabalho só. */
+  /** A pasta das worktrees do projeto: a vaga serve a todos os trabalhos do ocupante no projeto, então monta a pasta do projeto, não a de um trabalho só. */
   pasta_das_worktrees_do_projeto: string;
 }
 
-/** O que o conjunto lê do Projeto: os arquivos de dependências do Ambiente, e o clone de onde saem e o `.env` que o container recebe. */
+/** O que o conjunto lê do Projeto: os arquivos de dependências do Ambiente, e o clone de onde saem e o `.env` que a vaga recebe. */
 export interface ProjetoDoAmbiente {
   nome: string;
   raiz_git: string;
@@ -88,7 +88,7 @@ export interface ProjetoDoAmbiente {
   arquivos_de_dependencias?: readonly string[];
 }
 
-/** Um container do conjunto como a lista o mostra: o gravado e, no Ambiente `container`, o uso medido agora na vaga. */
+/** Uma vaga do conjunto como a lista a mostra: o gravado e, no Ambiente `microvm`, o uso medido agora nela. */
 export interface SituacaoDoAmbiente extends AmbienteGravado {
   /** Ausente no `host_local`, que nunca chama o sbx, ou quando o sbx não responde. */
   medido?: Recursos;
@@ -101,9 +101,9 @@ export class ConjuntoDeSandboxes {
   readonly #configuracao: () => ConfiguracaoDoAmbiente;
   readonly #relogio: Relogio;
   readonly #servico: ServicoDoConjunto;
-  /** Os containers que um `alocar` está criando e que o banco ainda não tem: ocupam vaga desde a decisão de criar. */
+  /** As vagas que um `alocar` está criando e que o banco ainda não tem: contam desde a decisão de criar. */
   #criacoesEmAndamento = 0;
-  /** Os slots desses containers: o banco ainda não os tem, mas já não estão livres para outro `alocar`. */
+  /** Os slots dessas vagas: o banco ainda não os tem, mas já não estão livres para outro `alocar`. */
   readonly #slotsEmCriacao = new Set<number>();
   /** Quem espera vaga, por ordem de chegada; fica na fila (acordado ou não) até receber o sandbox ou falhar. */
   readonly #filaDeEsperaPorVaga: EsperaPorVaga[] = [];
@@ -126,7 +126,7 @@ export class ConjuntoDeSandboxes {
     this.#servico = servico;
   }
 
-  /** Os containers alocados agora, que recebem a credencial do host quando ela muda. */
+  /** As vagas alocadas agora, que recebem a credencial do host quando ela muda. */
   ambientesAlocados(): AmbienteGravado[] {
     return listarAmbientes(this.#banco).filter(({ estado }) => estado === "alocado");
   }
@@ -137,8 +137,8 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * O conjunto vivo, na ordem dos slots (o sem slot por último, do mais antigo ao mais novo), com o uso medido de cada
-   * container, no Ambiente `container`; no `host_local` o sbx nunca é chamado. O sbx que não responde só deixa o medido
+   * O conjunto vivo, na ordem dos slots (a sem slot por último, da mais antiga à mais nova), com o uso medido de cada
+   * vaga, no Ambiente `microvm`; no `host_local` o sbx nunca é chamado. O sbx que não responde só deixa o medido
    * de fora.
    */
   async listar(): Promise<SituacaoDoAmbiente[]> {
@@ -147,18 +147,18 @@ export class ConjuntoDeSandboxes {
     );
     if (this.#configuracao().tipo === "host_local") return gravados;
     const medidos = await this.#gerador
-      .medirUso(gravados.map(({ container_id }) => container_id))
+      .medirUso(gravados.map(({ nome_da_vaga }) => nome_da_vaga))
       .catch(() => new Map<string, Recursos>());
     return gravados.map((gravado) => {
-      const medido = medidos.get(gravado.container_id);
+      const medido = medidos.get(gravado.nome_da_vaga);
       return medido ? { ...gravado, medido } : gravado;
     });
   }
 
   /**
-   * Dá ao ocupante um container novo; o que já tem um recebe o mesmo. Na capacidade, espera na fila: cada liberação de
+   * Dá ao ocupante uma vaga nova; o que já tem uma recebe a mesma. Na capacidade, espera na fila: cada liberação de
    * vaga acorda o primeiro, que refaz a alocação, e quem chega com a fila não vazia entra atrás. `rejeitarEsperas`
-   * encerra a espera com erro. O container que parou nunca é entregue: é eliminado e o ocupante recebe outro.
+   * encerra a espera com erro. A vaga que parou nunca é entregue: é eliminada e o ocupante recebe outra.
    */
   alocar(ocupante: OcupanteDoAmbiente, projeto: Required<ProjetoDoAmbiente>): Promise<AmbienteGravado> {
     return this.#enfileirarNoDono(ocupante.dono, () => this.#alocarEsperandoVaga(ocupante, projeto));
@@ -299,7 +299,7 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * Reserva a vaga do container que o `alocar` vai criar, ainda no trecho síncrono: só conta a criação e devolve
+   * Reserva o lugar da vaga que o `alocar` vai criar, ainda no trecho síncrono: só conta a criação e devolve
    * `true`; na capacidade, devolve `false` e o ocupante espera.
    */
   #reservarVagaNoConjunto(): boolean {
@@ -311,8 +311,8 @@ export class ConjuntoDeSandboxes {
   }
 
   /**
-   * Reserva, sem `await`, o menor número >= 1 que nenhum container vivo do banco, em criação ou com o nome tomado no
-   * sbx usa: o do eliminado volta a servir quando o `rm` o tira do sbx. Contar o sbx cobre o reservado para eliminar
+   * Reserva, sem `await`, o menor número >= 1 que nenhuma vaga viva do banco, em criação ou com o nome tomado no
+   * sbx usa: o da eliminada volta a servir quando o `rm` o tira do sbx. Contar o sbx cobre o reservado para eliminar
    * cujo `rm` não acabou ou falhou.
    */
   #reservarMenorSlotLivre(slotsTomadosNoSbx: ReadonlySet<number>): number {
@@ -327,7 +327,7 @@ export class ConjuntoDeSandboxes {
     return slot;
   }
 
-  /** Libera o container `id` alocado: recolhe o que o ocupante pôs nele e o elimina; `sujo` se a eliminação falha. O que não está alocado fica como está. */
+  /** Libera a vaga `id` alocada: recolhe o que o ocupante pôs nela e a elimina; `sujo` se a eliminação falha. A que não está alocada fica como está. */
   async limpar(id: string): Promise<void> {
     const alocado = this.#buscarAlocado(id);
     if (!alocado) return;
@@ -352,16 +352,16 @@ export class ConjuntoDeSandboxes {
     this.#acordarOPrimeiroDaFila();
   }
 
-  /** Elimina um container do conjunto; só vale para o `sujo`, nunca para o que um ocupante está usando. */
+  /** Elimina uma vaga do conjunto; só vale para a `sujo`, nunca para a que um ocupante está usando. */
   async eliminar(id: string): Promise<void> {
     const reservado = reservarAmbienteParaEliminar(this.#banco, id);
-    if (reservado) return this.#eliminarContainerReservadoEAcordar(reservado);
+    if (reservado) return this.#eliminarVagaReservadaEAcordar(reservado);
     const ambiente = listarAmbientes(this.#banco).find((candidato) => candidato.id === id);
     if (!ambiente) throw new ErroDeRegra(`o ambiente ${id} não existe`, "confira o id do ambiente");
     throw new ErroDeRegra(`o ambiente ${id} está alocado a ${String(ambiente.alocado_para)}`, "espere o Espaço acabar");
   }
 
-  /** Tenta eliminar de novo os containers que não estão alocados (`sujo`, que a liberação não conseguiu eliminar): o que falha continua `sujo` para o ciclo seguinte. */
+  /** Tenta eliminar de novo as vagas que não estão alocadas (`sujo`, que a liberação não conseguiu eliminar): a que falha continua `sujo` para o ciclo seguinte. */
   async eliminarParados(): Promise<void> {
     const parados = listarAmbientes(this.#banco).filter(({ estado }) => estado !== "alocado");
     await Promise.all(parados.map((parado) => this.#eliminarParado(parado)));
@@ -381,29 +381,28 @@ export class ConjuntoDeSandboxes {
    * Confere o banco com o sbx na subida: vaga `<instância>-slot-<n>` que o banco não conhece é órfã e é eliminada, o
    * que libera o nome que uma subida anterior deixou; os sandboxes fora desse prefixo nunca são listados e ficam
    * intactos. Linha do banco cuja vaga sumiu vira `eliminado`. A que parou está perdida
-   * e o sem slot (de antes do slot existir) também: as sessões e execuções do ocupante vão para o
-   * Espaço e o container é eliminado. Todo container ainda `alocado` e rodando era de um ocupante da instância anterior,
-   * cujo processo morreu com o reinício: é recolhido e eliminado (`sujo` se a eliminação falhar).
-   * ponytail: um `alocar` que chegue durante esta espera pode ter o container recém-alocado limpo; a subida é curta e o
+   * e a sem slot (de antes do slot existir) também: as sessões e execuções do ocupante vão para o
+   * Espaço e a vaga é eliminada. Toda vaga ainda `alocado` e rodando era de um ocupante da instância anterior,
+   * cujo processo morreu com o reinício: é recolhida e eliminada (`sujo` se a eliminação falhar).
+   * ponytail: um `alocar` que chegue durante esta espera pode ter a vaga recém-alocada limpa; a subida é curta e o
    * agendador só liga depois dela.
    */
   async reconciliarNaSubida(): Promise<void> {
     const noSbx = await this.#gerador.listarDaFabriquinha();
     const noBanco = listarAmbientes(this.#banco);
-    const containersDoBanco = new Set(noBanco.map(({ container_id }) => container_id));
-    const containersDoSbx = new Set(noSbx.map(({ container_id }) => container_id));
-    const containersParados = new Set(noSbx.filter(({ rodando }) => !rodando).map(({ container_id }) => container_id));
-    for (const orfao of noSbx.filter(({ container_id }) => !containersDoBanco.has(container_id)))
+    const vagasDoBanco = new Set(noBanco.map(({ nome_da_vaga }) => nome_da_vaga));
+    const vagasDoSbx = new Set(noSbx.map(({ nome_da_vaga }) => nome_da_vaga));
+    const vagasParadas = new Set(noSbx.filter(({ rodando }) => !rodando).map(({ nome_da_vaga }) => nome_da_vaga));
+    for (const orfao of noSbx.filter(({ nome_da_vaga }) => !vagasDoBanco.has(nome_da_vaga)))
       await this.#gerador.eliminar(orfao);
     for (const ambiente of noBanco) {
-      if (!containersDoSbx.has(ambiente.container_id)) eliminarAmbiente(this.#banco, ambiente.id);
-      else if (containersParados.has(ambiente.container_id) || ambiente.slot === null)
-        await this.#eliminarPerdido(ambiente);
+      if (!vagasDoSbx.has(ambiente.nome_da_vaga)) eliminarAmbiente(this.#banco, ambiente.id);
+      else if (vagasParadas.has(ambiente.nome_da_vaga) || ambiente.slot === null) await this.#eliminarPerdido(ambiente);
       else if (ambiente.estado === "alocado") await this.#recolherEEliminar(ambiente);
     }
   }
 
-  /** O que o conjunto sabe do serviço: a raiz, a porta da API e o harness que o `AmbienteContainer` usa. */
+  /** O que o conjunto sabe do serviço: a raiz, a porta da API e o harness que o `AmbienteMicrovm` usa. */
   get servico(): ServicoDoConjunto {
     return this.#servico;
   }
@@ -436,7 +435,7 @@ export class ConjuntoDeSandboxes {
     return alocado;
   }
 
-  /** Elimina o container que parou, depois de recolher para o Espaço o que o ocupante pôs nele. */
+  /** Elimina a vaga que parou, depois de recolher para o Espaço o que o ocupante pôs nele. */
   async #eliminarPerdido(perdido: AmbienteGravado): Promise<void> {
     if (perdido.estado === "alocado") recolherParaOEspaco(this.#servico.raiz, perdido.id, String(perdido.alocado_para));
     eliminarAmbiente(this.#banco, perdido.id);
@@ -447,8 +446,8 @@ export class ConjuntoDeSandboxes {
     }
   }
 
-  /** Elimina o container reservado e, acabado o `rm`, acorda o primeiro da fila: a vaga que ele deixa é de quem espera. */
-  async #eliminarContainerReservadoEAcordar(reservado: AmbienteGravado): Promise<void> {
+  /** Elimina a vaga reservada e, acabado o `rm`, acorda o primeiro da fila: o lugar que ela deixa é de quem espera. */
+  async #eliminarVagaReservadaEAcordar(reservado: AmbienteGravado): Promise<void> {
     try {
       await this.#gerador.eliminar(reservado);
     } finally {

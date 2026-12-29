@@ -534,7 +534,7 @@ test("CA-7: repositório inexistente não deixa o ticket em execução e o motiv
 });
 
 test(
-  "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem container novo, e roda num container novo ao liberar o sandbox, sem esperar outro ciclo",
+  "CA-1, CA-2: conjunto de sandboxes na capacidade: o ticket espera em execução, sem Tentativa nem vaga nova, e roda numa vaga nova ao liberar o sandbox, sem esperar outro ciclo",
   { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async (t) => {
     const { c, banco, config } = await cenario(1);
@@ -556,13 +556,13 @@ test(
       dir_do_harness_do_auditor: c.raiz,
     };
     const configuracao = ConfiguracaoDoAmbiente.parse({
-      tipo: "container",
+      tipo: "microvm",
       capacidade_do_conjunto: 1,
     });
     const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
     inserirAmbienteAlocado(banco, {
       id: "amb-ocupado",
-      container_id: "c-ocupado",
+      nome_da_vaga: "c-ocupado",
       imagem: "alpine",
       alocado_para: "I-9",
       criado_em: em,
@@ -577,7 +577,7 @@ test(
     assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), ["I-2.R1"]);
     assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");
     assert.deepEqual(carregarDemanda(banco, "I-2").tentativas, []);
-    assert.equal(listarAmbientes(banco).length, 1, "nenhum container novo");
+    assert.equal(listarAmbientes(banco).length, 1, "nenhuma vaga nova");
 
     demanda(banco, 3, { rodadas: ["implementar"], tickets: [implementar(1)] });
     await Promise.all(cicloDoDespacho(modulosDoCicloDeTeste(banco), config, deps, liberacaoDasDemandas(banco)));
@@ -588,12 +588,12 @@ test(
 
     assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), []);
     assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = 'amb-ocupado'").get()?.estado, "eliminado");
-    const criados = banco.prepare("SELECT id, container_id, criado_em FROM ambiente WHERE id <> 'amb-ocupado'").all();
+    const criados = banco.prepare("SELECT id, nome_da_vaga, criado_em FROM ambiente WHERE id <> 'amb-ocupado'").all();
     assert.ok(criados.length > 0);
     assert.equal(new Set(criados.map(({ id }) => id)).size, criados.length);
-    for (const container of criados) {
-      assert.notEqual(container.container_id, "c-ocupado");
-      assert.ok(String(container.criado_em) > em);
+    for (const vaga of criados) {
+      assert.notEqual(vaga.nome_da_vaga, "c-ocupado");
+      assert.ok(String(vaga.criado_em) > em);
     }
     const { tentativas } = carregarDemanda(banco, "I-2");
     assert.deepEqual(
@@ -604,7 +604,7 @@ test(
   },
 );
 
-/** O serviço `container` montado com o sbx (falso) parado: o `sbx ls` da subida falha e o conjunto fica por conferir. */
+/** O serviço `microvm` montado com o sbx (falso) parado: o `sbx ls` da subida falha e o conjunto fica por conferir. */
 async function servicoComOSbxForaDoAr(t: TestContext) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const { c, banco, config } = await cenario(1);
@@ -627,7 +627,7 @@ async function servicoComOSbxForaDoAr(t: TestContext) {
     instalacao_do_harness: () => INSTALACAO_DO_PI_FALSO,
     dir_do_harness_do_auditor: c.raiz,
   };
-  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "container", capacidade_do_conjunto: 1 });
+  const configuracao = ConfiguracaoDoAmbiente.parse({ tipo: "microvm", capacidade_do_conjunto: 1 });
   const silencio = silenciar(t);
   const gestao = await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
   return { banco, config, sbx, gestao, log: silencio };

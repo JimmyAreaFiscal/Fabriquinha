@@ -251,7 +251,7 @@ test("comando git que falha vira ErroDeRegra com a saída do git", async () => {
   );
 });
 
-test("git do core não executa hook nem comando de execução que o repositório (escrito pelo container) define", async () => {
+test("git do core não executa hook nem comando de execução que o repositório (escrito pela microvm) define", async () => {
   const c = cenario();
   const marca = join(c.raiz, "executou");
   const gravaMarca = `import { appendFileSync } from "node:fs";\nappendFileSync(${JSON.stringify(marca)}, "executou\\n");`;

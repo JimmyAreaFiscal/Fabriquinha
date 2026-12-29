@@ -577,8 +577,8 @@ test("executarAgora: com o limite global ocupado, devolve o motivo e não inicia
   await s.parar();
 });
 
-const AMBIENTE_EM_CONTAINER = ConfiguracaoDoAmbiente.parse({
-  tipo: "container",
+const AMBIENTE_EM_MICROVM = ConfiguracaoDoAmbiente.parse({
+  tipo: "microvm",
   memoria_maxima_mb: 512,
   cpus: 1,
 });
@@ -592,12 +592,12 @@ test("com tipo host_local, o padrão, subir, bater o relógio e parar não chama
   assert.deepEqual(sbx.registro(), []);
 });
 
-test("com tipo container, a subida elimina o órfão da própria instância e nunca toca o sandbox de fora do prefixo dela", async (t) => {
+test("com tipo microvm, a subida elimina o órfão da própria instância e nunca toca o sandbox de fora do prefixo dela", async (t) => {
   const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-reconciliar-")));
   const alheio = sbx.semearSandbox({ nome: "teste-microvm" });
   const { raiz, banco } = abrirBancoTemporario();
   const orfao = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-3` });
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_MICROVM);
   banco.close();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
   await s.parar();
@@ -609,11 +609,11 @@ test("com tipo container, a subida elimina o órfão da própria instância e nu
   assert.ok(sbx.registro().some((chamada) => chamada.includes(orfao.nome)));
 });
 
-test("com tipo container, a subida elimina o alocado da instância anterior e a batida do relógio elimina o sujo", async (t) => {
+test("com tipo microvm, a subida elimina o alocado da instância anterior e a batida do relógio elimina o sujo", async (t) => {
   const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-sujos-")));
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_MICROVM);
   for (const [id, alocadoPara, slot] of [
     ["sujo", "I-1", 1],
     ["em-uso", "I-2", 2],
@@ -621,7 +621,7 @@ test("com tipo container, a subida elimina o alocado da instância anterior e a 
     const vaga = sbx.semearSandbox({ nome: `${lerNomeDaInstancia(banco)}-slot-${String(slot)}` });
     inserirAmbienteAlocado(banco, {
       id,
-      container_id: vaga.nome,
+      nome_da_vaga: vaga.nome,
       imagem: "alpine",
       slot,
       criado_em: "2020-01-01T00:00:00.000Z",
@@ -640,13 +640,13 @@ test("com tipo container, a subida elimina o alocado da instância anterior e a 
   assert.deepEqual(sbx.sandboxes(), []);
 });
 
-test("com tipo container e o sbx fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
+test("com tipo microvm e o sbx fora do ar, o serviço sobe e a batida do relógio não lança", async (t) => {
   const sbx = instalarSbxFalso(mkdtempSync(join(tmpdir(), "sbx-fora-")));
   sbx.falharComando("ls", "error: daemon is not running");
   const erros = t.mock.method(console, "error", () => undefined);
   const minuto = relogio(t);
   const { raiz, banco } = abrirBancoTemporario();
-  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_CONTAINER);
+  salvarConfiguracaoDoAmbiente(banco, AMBIENTE_EM_MICROVM);
   banco.close();
   const s = await subirComParadaNoFimDoTeste(t, raiz);
   minuto();
