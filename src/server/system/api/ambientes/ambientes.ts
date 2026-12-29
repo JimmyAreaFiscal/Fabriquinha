@@ -7,6 +7,7 @@ export const ROTAS_DOS_AMBIENTES: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/ambientes",
+    operacao: { nome: "ambiente em-uso", descricao: "Ambientes em uso e o que roda em cada um" },
     tratar: ({ banco, cicloDeVida, ambientes, demandas }) =>
       consultarAmbientesEmUso(banco, cicloDeVida, ambientes, demandas),
     resposta: AmbientesEmUso,

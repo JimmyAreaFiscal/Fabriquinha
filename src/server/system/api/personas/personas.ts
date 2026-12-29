@@ -4,12 +4,14 @@
  */
 import { z } from "zod";
 import {
+  AlteracaoDaPersona,
   alterarPersona,
   criarPersona,
   gerarOutroRostoDaPersona,
   lerPersona,
   listarPersonas,
   Modelo,
+  NovaPersona,
   Persona,
   sementeDoRostoDaPersona,
   svgDoRostoDaPersona,
@@ -49,12 +51,14 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas",
+    operacao: { nome: "persona listar", descricao: "Personas cadastradas" },
     tratar: ({ banco }) => listarPersonas(banco),
     resposta: ListaDePersonas,
   },
   {
     metodo: "POST",
     caminho: "/api/personas",
+    operacao: { nome: "persona criar", descricao: "Cria uma persona", corpo: NovaPersona },
     tratar: async ({ banco, corpo }) => {
       await recusarModeloDoCorpoForaDoPi(banco, corpo);
       return responderCorpoInvalidoCom400(() => criarPersona(banco, corpo));
@@ -64,12 +68,18 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas/:id",
+    operacao: { nome: "persona ver", descricao: "Uma persona com o histórico" },
     tratar: ({ banco, params }) => lerPersona(banco, IdDoCaminho.parse(params.id)),
     resposta: PersonaComHistorico,
   },
   {
     metodo: "PATCH",
     caminho: "/api/personas/:id",
+    operacao: {
+      nome: "persona alterar",
+      descricao: "Altera os campos informados de uma persona",
+      corpo: AlteracaoDaPersona,
+    },
     tratar: async ({ banco, params, corpo, relogio }) => {
       await recusarModeloDoCorpoForaDoPi(banco, corpo);
       return responderCorpoInvalidoCom400(() =>
@@ -81,12 +91,14 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas/:id/rosto.svg",
+    operacao: { nome: "persona rosto", descricao: "Rosto ilustrado da persona em SVG" },
     tratar: rostoDaPersona,
     resposta: SemCorpoEmJson,
   },
   {
     metodo: "POST",
     caminho: "/api/personas/:id/rosto",
+    operacao: { nome: "persona trocar-rosto", descricao: "Gera outro rosto para a persona" },
     tratar: ({ banco, params }) => {
       gerarOutroRostoDaPersona(banco, IdDoCaminho.parse(params.id));
     },

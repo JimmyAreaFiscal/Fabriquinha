@@ -143,6 +143,23 @@ test("CA-1: refletir grava o fato com a persona, a demanda, o ticket, a execuç�
   );
 });
 
+test("CA-3 e CA-4: substitui arquiva o citado por compilação e distinto_de o mantém ativo", async () => {
+  const { banco, agente, modulos } = cenario(DESENVOLVIMENTO, EM_REFLEXAO);
+  const primeiro = await refletirFatoDaPersona(modulos, agente, fatoDaReflexao, relogio);
+  const compilado = await refletirFatoDaPersona(modulos, agente, { ...fatoDaReflexao, substitui: [primeiro] }, relogio);
+  await refletirFatoDaPersona(modulos, agente, { ...fatoDaReflexao, distinto_de: [compilado] }, relogio);
+  assert.deepEqual(
+    listarFatosDaPersona(banco, DESENVOLVIMENTO)
+      .map(({ id, arquivado_por }) => ({ id, arquivado_por }))
+      .sort((um, outro) => um.id - outro.id),
+    [
+      { id: primeiro, arquivado_por: "compilacao" },
+      { id: compilado, arquivado_por: undefined },
+      { id: compilado + 1, arquivado_por: undefined },
+    ],
+  );
+});
+
 test("CA-8: refletir fora da reflexão é recusado dizendo que só vale na reflexão, sem gravar", async () => {
   const { banco, agente, modulos } = cenario(DESENVOLVIMENTO);
   await assert.rejects(

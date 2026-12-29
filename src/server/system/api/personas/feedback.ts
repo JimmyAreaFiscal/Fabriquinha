@@ -56,6 +56,11 @@ export const ROTAS_DO_FEEDBACK_DAS_PERSONAS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/personas/feedback",
+    operacao: {
+      nome: "feedback registrar",
+      descricao: "Registra feedback à persona autora de um artefato",
+      corpo: NovoFeedbackDaPersona,
+    },
     tratar: ({ banco, cicloDeVida, demandas, corpo, relogio }) =>
       responderCorpoInvalidoCom400(() => {
         const { demanda_id, artefato_tipo, artefato_id, texto } = NovoFeedbackDaPersona.parse(corpo);
@@ -90,6 +95,11 @@ export const ROTAS_DO_FEEDBACK_DAS_PERSONAS: Rota[] = [
   {
     metodo: "PATCH",
     caminho: "/api/personas/feedback/:id",
+    operacao: {
+      nome: "feedback editar",
+      descricao: "Troca o texto de um feedback pendente",
+      corpo: EdicaoDoFeedbackDaPersona,
+    },
     tratar: ({ banco, params, corpo }) => {
       responderCorpoInvalidoCom400(() => {
         editarFeedbackPendente(banco, IdDoCaminho.parse(params.id), EdicaoDoFeedbackDaPersona.parse(corpo).texto);
@@ -100,6 +110,11 @@ export const ROTAS_DO_FEEDBACK_DAS_PERSONAS: Rota[] = [
   {
     metodo: "DELETE",
     caminho: "/api/personas/feedback/:id",
+    operacao: {
+      nome: "feedback apagar",
+      descricao: "Apaga um feedback pendente",
+      confirmacao: ({ params }) => `o feedback ${String(params.id)} será apagado`,
+    },
     tratar: ({ banco, params }) => {
       apagarFeedbackPendente(banco, IdDoCaminho.parse(params.id));
     },
@@ -108,6 +123,7 @@ export const ROTAS_DO_FEEDBACK_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas/:id/feedback",
+    operacao: { nome: "persona feedback", descricao: "Feedbacks dados à persona" },
     tratar: ({ banco, params }) =>
       listarEntradasDaPersona(banco, IdDoCaminho.parse(params.id)).filter(({ fonte }) => fonte === "feedback"),
     resposta: ListaDeEntradasDaMemoria,

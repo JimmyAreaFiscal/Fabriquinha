@@ -79,6 +79,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/sessoes/:sessao",
+    operacao: { nome: "sessao ver", descricao: "Cabeçalho e conversa de uma sessão" },
     resposta: DadosDoChat,
     tratar: ({ banco, cicloDeVida, demandas, params }) => {
       const chat = chatDa(banco, cicloDeVida, demandas, String(params.sessao));
@@ -88,6 +89,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/sessoes/:sessao/eventos",
+    operacao: { foraDoCatalogo: "fluxo SSE contínuo, que a tela usa para atualizar o chat ao vivo" },
     fluxoSse: true,
     tratar: ({ banco, cicloDeVida, demandas, params, resposta }) => {
       const chat = chatDa(banco, cicloDeVida, demandas, String(params.sessao));
@@ -99,6 +101,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/mensagens",
+    operacao: { nome: "sessao mandar", descricao: "Manda uma mensagem ao agente", corpo: NovaMensagemDoChat },
     resposta: SemCorpoEmJson,
     tratar: ({ banco, cicloDeVida, relogio, params, corpo }) => {
       const { texto, modo } = NovaMensagemDoChat.parse(corpo);
@@ -128,6 +131,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/sessoes/:sessao/historico.md",
+    operacao: { nome: "sessao historico", descricao: "Histórico da sessão em Markdown" },
     resposta: SemCorpoEmJson,
     tratar: ({ banco, cicloDeVida, params, resposta }) => {
       const sessao = String(params.sessao);
@@ -145,6 +149,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/dialogos/:id",
+    operacao: { nome: "sessao responder", descricao: "Responde uma pergunta do agente", corpo: RespostaDoDialogo },
     resposta: SemCorpoEmJson,
     tratar: ({ banco, cicloDeVida, relogio, params, corpo }) => {
       const resposta = RespostaDoDialogo.parse(corpo);
@@ -189,6 +194,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/abortar",
+    operacao: { nome: "sessao abortar", descricao: "Interrompe o que o agente está fazendo" },
     resposta: SemCorpoEmJson,
     tratar: ({ banco, cicloDeVida, params }) => {
       const sessao = String(params.sessao);
@@ -200,6 +206,7 @@ export const ROTAS_DO_CHAT: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/sessoes/:sessao/encerrar",
+    operacao: { nome: "sessao encerrar", descricao: "Encerra a conversa com a persona" },
     resposta: SemCorpoEmJson,
     tratar: async ({ banco, params }) => {
       const { sessoes, execucao } = conversaVivaDaPersona(banco, String(params.sessao));

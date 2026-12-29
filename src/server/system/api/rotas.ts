@@ -34,10 +34,25 @@ export interface Pedido {
   resposta: ServerResponse;
 }
 
+/**
+ * Como a ferramenta externa descobre a rota. `corpo` e `consulta` são os schemas que o `tratar` usa; `confirmacao`
+ * diz o que será afetado, sem gravar nada, ou `undefined` se o pedido não precisa de confirmação.
+ */
+type Operacao =
+  | {
+      nome: string;
+      descricao: string;
+      corpo?: z.ZodType;
+      consulta?: z.ZodType;
+      confirmacao?: (pedido: Pedido) => string | undefined;
+    }
+  | { foraDoCatalogo: string };
+
 interface RotaDaApi {
   metodo: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Padrão do caminho, com `:parametro` por segmento (`casar`). */
   caminho: string;
+  operacao: Operacao;
   tratar(pedido: Pedido): unknown;
 }
 

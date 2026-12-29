@@ -53,6 +53,14 @@ function opcaoObrigatoria(
   return String(opcoes[nome]);
 }
 
+function idsDaOpcao(opcoes: Record<string, string | string[] | undefined>, nome: string): number[] | undefined {
+  if (opcoes[nome] === undefined) return undefined;
+  const texto = String(opcoes[nome]);
+  if (!/^\s*[1-9]\d*(\s*,\s*[1-9]\d*)*\s*$/.test(texto))
+    throw new ErroDeUso(`--${nome} espera os ids dos fatos separados por vírgula, como 12,15`);
+  return texto.split(",").map(Number);
+}
+
 const ignorarFalhaDaVezDoE2E = (): undefined => undefined;
 
 function esperarAteOuInterromper(milissegundos: number, interrupcao: AbortSignal): Promise<void> {
@@ -221,13 +229,15 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
     nome: "memoria refletir",
     posicionais: [],
     opcoesDeUso:
-      "--fato <o que aconteceu> --resultado <o que resultou> --conclusao <o que concluiu> --justificativa <por que guardar>",
+      "--fato <o que aconteceu> --resultado <o que resultou> --conclusao <o que concluiu> --justificativa <por que guardar> [--substitui <ids>] [--distinto-de <ids>]",
     argumentos: {
       options: {
         fato: { type: "string" },
         resultado: { type: "string" },
         conclusao: { type: "string" },
         justificativa: { type: "string" },
+        substitui: { type: "string" },
+        "distinto-de": { type: "string" },
       },
     },
     executar: ({ opcoes }, api) => {
@@ -236,6 +246,8 @@ export const COMANDOS_DO_AGENTE: readonly Comando[] = [
         resultado: opcaoObrigatoria(opcoes, "resultado", "o que resultou"),
         conclusao: opcaoObrigatoria(opcoes, "conclusao", "o que você concluiu"),
         justificativa: opcaoObrigatoria(opcoes, "justificativa", "por que guardar"),
+        substitui: idsDaOpcao(opcoes, "substitui"),
+        distinto_de: idsDaOpcao(opcoes, "distinto-de"),
       };
       return api.post(caminhoDaApi("memoria", "refletir"), pedido);
     },
