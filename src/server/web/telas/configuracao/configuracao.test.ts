@@ -13,6 +13,7 @@ import {
   confirmacaoDeRemover,
   conteudoDasPastas,
   dialogoDePastas,
+  errosDasLinhasSemPersona,
   errosDoZod,
   formularioDeProjeto,
   menu,
@@ -196,9 +197,9 @@ test("harness: o seletor traz pi e Claude Code com o do projeto marcado, e o err
 });
 
 const PERSONAS = [
-  { id: 1, nome: "Desenvolvimento" },
-  { id: 2, nome: "Revisão" },
-  { id: 3, nome: "Encerramento" },
+  { id: 1, nome: "Desenvolvimento", padrao_de: ["auditor_automatico"] },
+  { id: 2, nome: "Revisão", padrao_de: ["revisar_rodada"] },
+  { id: 3, nome: "Encerramento", padrao_de: ["planejar"] },
 ];
 
 const MODELOS = [
@@ -276,6 +277,49 @@ test("persona e effort por etapa: uma linha por etapa com agente e uma do Audito
     /<div class="celula erro"><select id="campo-auditor_automatico.persona_id" [^>]*aria-invalid="true"[^>]*>.*?<\/select><span class="msg-erro" id="campo-auditor_automatico.persona_id-erro">não existe<\/span>/,
   );
   assert.match(erro, /2 campos com erro/);
+});
+
+test('a opção vazia é "persona padrão" só na linha com padrão ativa; nas outras, "escolha uma persona" (CA-15)', () => {
+  const html = formularioDeProjeto(NOVO, { novo: true, erros: new Map(), personas: PERSONAS });
+  const opcaoVazia = Object.fromEntries(
+    [...html.matchAll(/<select id="campo-([a-z_.]+)\.persona_id"[^>]*><option value="">([^<]+)</g)].map(
+      ([, linha = "", texto]) => [linha, texto] as const,
+    ),
+  );
+  assert.deepEqual(opcaoVazia, {
+    "configuracoes.planejar": "persona padrão",
+    "configuracoes.implementar": "escolha uma persona",
+    "configuracoes.revisar_rodada": "persona padrão",
+    "configuracoes.encerrar_rodada": "escolha uma persona",
+    "configuracoes.ajustar_resultado": "escolha uma persona",
+    "configuracoes.revisar_demanda": "escolha uma persona",
+    "configuracoes.resolver_conflito": "escolha uma persona",
+    auditor_automatico: "persona padrão",
+  });
+});
+
+test("linha sem persona e sem padrão ativa é erro no campo da persona, etapa ou Auditor, mesmo com effort (CA-16)", () => {
+  const erros = errosDasLinhasSemPersona(
+    {
+      ...NOVO,
+      configuracoes: {
+        implementar: { effort: "high" },
+        encerrar_rodada: { persona_id: 2 },
+        ajustar_resultado: { persona_id: 2 },
+        revisar_demanda: { persona_id: 2 },
+        resolver_conflito: { persona_id: 2 },
+      },
+    },
+    [
+      { id: 2, nome: "Revisão", padrao_de: ["revisar_rodada"] },
+      { id: 3, nome: "Encerramento", padrao_de: [] },
+    ],
+  );
+  assert.deepEqual(Object.fromEntries(erros), {
+    "configuracoes.planejar.persona_id": ["escolha uma persona"],
+    "configuracoes.implementar.persona_id": ["escolha uma persona"],
+    "auditor_automatico.persona_id": ["escolha uma persona"],
+  });
 });
 
 test('cada linha da grade tem os drop downs de provedor e de modelo, começando em "modelo da persona" (CA-8, CA-9)', () => {

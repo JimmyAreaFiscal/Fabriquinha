@@ -54,7 +54,7 @@ test("atomicidade: a recusa do pedido desfaz o encerramento já gravado do proce
 test("a gestão diz onde a persona atua e de que etapas é a padrão, e a troca pela substituta", () => {
   const demandas = montarDemandasDoBanco(bancoComProjeto());
   assert.deepEqual(demandas.etapasDeQueAPersonaEhPadrao(4), ["ajustar_resultado", "implementar", "resolver_conflito"]);
-  assert.deepEqual(demandas.etapasDeQueAPersonaEhPadrao(1), []);
+  assert.deepEqual(demandas.etapasDeQueAPersonaEhPadrao(1), ["auditor_automatico"]);
   const [alocacao] = demandas.alocacoesDaPersona(4);
   assert.ok(alocacao?.lugares.includes("Implementar"));
   assert.throws(() => {
