@@ -924,3 +924,99 @@ test("CA-34 e CA-35: arquivar só a concluída", async () => {
   assert.equal(DemandaArquivada.parse(r.json()).demanda.demanda.estado, "arquivada");
   assert.equal(estado(), "arquivada");
 });
+
+function pedidoDaFerramenta(banco: DatabaseSync, corpo?: unknown, headers: Record<string, string> = {}) {
+  const autenticacao = autenticacaoDaFerramenta(banco);
+  return {
+    ...POST,
+    corpo,
+    cookie: false,
+    headers: {
+      ...autenticacao.headers,
+      "x-fabriquinha-ferramenta": "claude-code",
+      "x-fabriquinha-sessao": "S1",
+      "x-fabriquinha-confirmar": "sim",
+      ...headers,
+    },
+  };
+}
+
+const paginaDe = async ({ pedir }: Cenario, id = DEMANDA) =>
+  PaginaDaDemanda.parse((await pedir(`/api/demandas/${id}`)).json());
+
+const acoesDe = async (c: Cenario, id = DEMANDA) =>
+  (await paginaDe(c, id)).acoes_externas?.map(({ em: instante, ...acao }) => {
+    assert.ok(instante);
+    return acao;
+  });
+
+const VIA = { ferramenta: "claude-code", sessao: "S1" };
+
+test("I-454 CA-1: a decisão do planejamento enviada por Bearer traz a ferramenta e a sessão", async () => {
+  const c = await cenario("planejamento");
+  const r = await c.pedir(
+    "/api/demandas/I-206/planejamento/decisao",
+    pedidoDaFerramenta(c.banco, { resultado: "aprovado" }),
+  );
+  assert.equal(r.status, 200);
+  const [decisao] = (await paginaDe(c)).decisoes;
+  assert.deepEqual([decisao?.por, decisao?.via], ["auditor", VIA]);
+});
+
+test("I-454 CA-2: a decisão do planejamento pela tela fica sem ferramenta", async () => {
+  const c = await cenario("planejamento");
+  const r = await c.pedir("/api/demandas/I-206/planejamento/decisao", { ...POST, corpo: { resultado: "aprovado" } });
+  assert.equal(r.status, 200);
+  const [decisao] = (await paginaDe(c)).decisoes;
+  assert.deepEqual([decisao?.por, decisao?.via], ["auditor", undefined]);
+});
+
+test("I-454 CA-3: o cancelamento por Bearer aparece com a mesma origem na demanda e na dependente", async () => {
+  const c = await cenario("demanda");
+  const r = await c.pedir("/api/demandas/I-206/cancelar", pedidoDaFerramenta(c.banco));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await acoesDe(c), [{ acao: "cancelar", ...VIA }]);
+  assert.deepEqual(await acoesDe(c, "I-207"), [{ acao: "cancelar", ...VIA }]);
+});
+
+test("I-454: reprovar a demanda por Bearer grava a origem na decisão e no cancelamento", async () => {
+  const c = await cenario("demanda");
+  const r = await c.pedir(
+    "/api/demandas/I-206/decisao",
+    pedidoDaFerramenta(c.banco, { resultado: "reprovado", motivo: "escopo grande demais" }),
+  );
+  assert.equal(r.status, 200);
+  assert.deepEqual((await paginaDe(c)).decisoes[0]?.via, VIA);
+  assert.deepEqual(await acoesDe(c, "I-207"), [{ acao: "cancelar", ...VIA }]);
+});
+
+test("I-454 CA-4 e CA-6: só a reabertura aceita por Bearer entra no histórico, com o ticket", async () => {
+  const c = await cenario("demanda");
+  const reabrir = () =>
+    c.pedir("/api/demandas/tickets/I-206.T1/reabrir", pedidoDaFerramenta(c.banco, { instrucao: "trate o vazio" }));
+  assert.equal((await reabrir()).status, 409);
+  assert.equal(await acoesDe(c), undefined);
+  c.banco.exec("UPDATE ticket_demanda SET estado = 'falhou' WHERE ticket_id = 1");
+  assert.equal((await reabrir()).status, 200);
+  assert.deepEqual(await acoesDe(c), [{ acao: "reabrir", ticket: "I-206.T1", ...VIA }]);
+});
+
+test("I-454 CA-5: o arquivamento por Bearer entra no histórico", async () => {
+  const c = await cenario("demanda");
+  emConcluida(c.banco);
+  const r = await c.pedir("/api/demandas/I-206/arquivar", pedidoDaFerramenta(c.banco));
+  assert.equal(r.status, 200);
+  assert.deepEqual(await acoesDe(c), [{ acao: "arquivar", ...VIA }]);
+});
+
+test("I-454: a ferramenta fora do formato recebe 422 e nada é gravado", async () => {
+  const c = await cenario("demanda");
+  const antes = c.ag();
+  const r = await c.pedir(
+    "/api/demandas/I-206/cancelar",
+    pedidoDaFerramenta(c.banco, undefined, { "x-fabriquinha-ferramenta": "Claude Code" }),
+  );
+  assert.equal(r.status, 422);
+  assert.match(erro(r), /ferramenta/);
+  assert.deepEqual(c.ag(), antes);
+});

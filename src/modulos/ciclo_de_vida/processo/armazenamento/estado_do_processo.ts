@@ -14,7 +14,7 @@ import {
   semNulos,
   type TabelaDoAgregado,
 } from "../../../../shared/armazenamento/linhas/diferenca_do_agregado.ts";
-import type { EncerramentoAnterior, ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
+import type { AgregadoDemanda, EncerramentoAnterior, ProblemaDaDemanda } from "../nucleo/agregado/agregado_demanda.ts";
 import type { Decisao } from "../nucleo/gate.ts";
 import type { ProgressoEncerramento } from "../nucleo/progresso_do_encerramento.ts";
 import { Tentativa } from "../nucleo/tentativa.ts";
@@ -28,6 +28,7 @@ interface EstadoDoProcesso {
   readonly encerramento?: ProgressoEncerramento;
   readonly problemas: readonly ProblemaDaDemanda[];
   readonly encerramentos_anteriores: readonly EncerramentoAnterior[];
+  readonly acoes_externas?: AgregadoDemanda["acoes_externas"];
 }
 
 /** Um grupo de colunas opcionais que existe por inteiro ou não existe (`integracao`, `falha`, ...). */
@@ -35,7 +36,7 @@ const grupo = (campos: Record<string, unknown>) => (Object.values(campos).includ
 
 const bit = (valor: boolean) => Number(valor);
 
-/** O Ator nas colunas `<prefixo>_tipo` e `<prefixo>_trabalho_id`; a ferramenta e a sessão do externo a Decisão não guarda. */
+/** O Ator nas colunas `<prefixo>_tipo` e `<prefixo>_trabalho_id`; a ferramenta e a sessão ficam fora delas. */
 const colunasDoAtor = (prefixo: string, ator: Ator): LinhaDaTabela => ({
   [`${prefixo}_tipo`]: ator.tipo,
   [`${prefixo}_trabalho_id`]: ator.tipo === "agente" ? ator.trabalho_id : null,
@@ -155,6 +156,8 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
       estado.decisoes.map(({ por, ...decisao }) => ({
         ...decisao,
         ...colunasDoAtor("por", por),
+        por_ferramenta: (por.tipo === "auditor" && por.via?.ferramenta) || null,
+        por_sessao: (por.tipo === "auditor" && por.via?.sessao) || null,
         nota: decisao.nota ?? null,
         motivo: decisao.motivo ?? null,
         defeitos: decisao.defeitos === undefined ? null : JSON.stringify(decisao.defeitos),
@@ -165,6 +168,11 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
     nome: "problema_demanda",
     chave: ["demanda_id", "numero"],
     linhas: (estado) => estado.problemas.map((problema) => ({ ...problema })),
+  },
+  {
+    nome: "acao_externa_demanda",
+    chave: ["demanda_id", "numero"],
+    linhas: (estado) => estado.acoes_externas?.map((acao) => ({ ...acao, ticket_id: acao.ticket_id ?? null })) ?? [],
   },
 ];
 
@@ -205,7 +213,9 @@ export const carregarEncerramentosAnteriores = (linhasDaDemanda: LinhasDoAgregad
 /** O estado do Processo da demanda, como está no banco, para o agregado validar. */
 export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, demandaId: string) {
   const [encerramento] = linhasDaDemanda("encerramento_demanda");
+  const acoesExternas = linhasDaDemanda("acao_externa_demanda");
   return {
+    ...(acoesExternas.length > 0 && { acoes_externas: acoesExternas.map(semNulos) }),
     ...(encerramento && {
       encerramento: semNulos({
         demanda_id: demandaId,
@@ -221,11 +231,12 @@ export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, dema
     }),
     problemas: linhasDaDemanda("problema_demanda"),
     tentativas: linhasDaDemanda("tentativa").map(tentativaDaLinha),
-    decisoes: linhasDaDemanda("decisao_ticket").map((decisao) =>
+    decisoes: linhasDaDemanda("decisao_ticket").map(({ por_ferramenta, por_sessao, ...decisao }) =>
       semNulos(
         agruparColunasDoCampo(
           {
             ...decisao,
+            por_via: grupo({ ferramenta: por_ferramenta, sessao: por_sessao }),
             por_trabalho_id:
               decisao.por_tipo === "agente" ? (decisao.por_trabalho_id ?? TRABALHO_ANTERIOR_A_MIGRACAO) : null,
             defeitos: lerJsonDaColuna(decisao.defeitos),
@@ -338,6 +349,7 @@ export function apagarEstadoDoProcessoDasDemandas(banco: DatabaseSync, demandaId
   const dasDemandas = "(SELECT value FROM json_each($demandas))";
   const apagar = (tabela: string, onde = `demanda_id IN ${dasDemandas}`) =>
     banco.prepare(`DELETE FROM ${tabela} WHERE ${onde}`).run({ demandas: JSON.stringify(demandaIds) });
+  apagar("acao_externa_demanda");
   apagar("problema_demanda");
   apagar("encerramento_anterior_demanda");
   apagar("iteracao_demanda");

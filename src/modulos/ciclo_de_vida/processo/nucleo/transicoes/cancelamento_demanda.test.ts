@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { type Ator, AUDITOR, FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 
 const EXTERNO: Ator = { tipo: "externo", ferramenta: "claude", sessao: "s1" };
+const VIA = { ferramenta: "claude-code", sessao: "S1" };
+const AUDITOR_VIA_FERRAMENTA: Ator = { tipo: "auditor", via: VIA };
 import { AgregadoDemanda } from "../agregado/agregado_demanda.ts";
 import { arquivarDemanda, cancelarDemanda } from "./cancelamento_demanda.ts";
 import { ErroDeEscopo, ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
@@ -162,6 +164,24 @@ test("CA-6: concluida, arquivada ou cancelada recusa o cancelamento", () => {
   for (const estado of ["concluida", "arquivada", "cancelada"]) {
     assert.throws(() => cancelarDemanda(montar(estado), AUDITOR, c), /já terminou/);
   }
+});
+
+test("cancelar e arquivar por ferramenta registram a ação externa, numerada; pela tela não", () => {
+  const cancelada = cancelarDemanda(montar("em_execucao"), AUDITOR_VIA_FERRAMENTA, c);
+  assert.deepEqual(cancelada.acoes_externas, [{ demanda_id: D, numero: 1, acao: "cancelar", ...VIA, em: t1 }]);
+  const reaberta = { demanda_id: D, numero: 1, acao: "reabrir" as const, ticket_id: 1, ...VIA, em: t0 };
+  const arquivada = arquivarDemanda(montar("concluida", { acoes_externas: [reaberta] }), AUDITOR_VIA_FERRAMENTA, c);
+  assert.deepEqual(arquivada.acoes_externas, [
+    reaberta,
+    { demanda_id: D, numero: 2, acao: "arquivar", ...VIA, em: t1 },
+  ]);
+  assert.equal(cancelarDemanda(montar("em_execucao"), AUDITOR, c).acoes_externas, undefined);
+  assert.equal(arquivarDemanda(montar("concluida"), AUDITOR, c).acoes_externas, undefined);
+});
+
+test("a ação externa de outra demanda é recusada", () => {
+  const alheia = { demanda_id: "I-2", numero: 1, acao: "cancelar", ...VIA, em: t0 };
+  assert.throws(() => montar("cancelada", { acoes_externas: [alheia] }), /outra demanda/);
 });
 
 test("CA-8: arquivar muda só estado e estado_alterado_em", () => {

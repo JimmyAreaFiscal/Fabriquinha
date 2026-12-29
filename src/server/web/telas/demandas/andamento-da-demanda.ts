@@ -152,9 +152,12 @@ const conferenciaDaDecisao = (conferencia: Pagina["decisoes"][number]["conferenc
         )
         .join("")}</ul></div>`;
 
+const origemDaFerramenta = ({ ferramenta, sessao }: NonNullable<Pagina["decisoes"][number]["via"]>): string =>
+  `, via ${escapar(ferramenta)} · sessão ${escapar(sessao)}`;
+
 /** A decisão do ticket: resultado, nota e motivo (CA-11), com defeitos e conferência da revisão integral (CA-9); o motivo longo fica recolhido em três linhas. */
 const decisao = (decisaoDoTicket: Pagina["decisoes"][number], contexto: ContextoDasEvidencias): string =>
-  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos, decisaoDoTicket.gate === "gate_revisao_rodada")}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
+  `<li class="dm-decisao dm-decisao-${decisaoDoTicket.resultado}"><div class="dm-recolhivel"><strong>${DECISAO[decisaoDoTicket.resultado][0]}</strong> por ${escapar(decisaoDoTicket.por.charAt(0).toUpperCase() + decisaoDoTicket.por.slice(1))}${decisaoDoTicket.via === undefined ? "" : origemDaFerramenta(decisaoDoTicket.via)}${decisaoDoTicket.por === "agente" || decisaoDoTicket.persona !== null ? ` ${selosDasPersonas([decisaoDoTicket.persona])}` : ""}${decisaoDoTicket.nota === undefined ? "" : ` · nota ${String(decisaoDoTicket.nota)}`}${decisaoDoTicket.motivo === undefined ? "" : `: ${escapar(decisaoDoTicket.motivo)}`}</div>${decisaoDoTicket.motivo === undefined ? "" : LER_TUDO}${defeitosDaDecisao(decisaoDoTicket.defeitos, decisaoDoTicket.gate === "gate_revisao_rodada")}${conferenciaDaDecisao(decisaoDoTicket.conferencia)}${feedbackDoArtefato("decisao", `${decisaoDoTicket.ticket}@${decisaoDoTicket.em}`, decisaoDoTicket.persona, contexto)}</li>`;
 
 const commitsDoTicket = (ref: string, paginaDaDemanda: Pagina, contexto: ContextoDasEvidencias): string => {
   const meus = paginaDaDemanda.commits.filter((commit) => commit.ticket === ref);
@@ -407,6 +410,22 @@ export function problemasDoEncerramento({ problemas }: Pick<Pagina, "problemas">
       `<li class="dm-passo"><span class="dm-passo-nome">${diaMes(em)} ${hora(em)}</span>${pilula([ORIGEM_DO_PROBLEMA[origem], "pill-neutro"])}<span class="dm-texto">${PASSO_DO_PROBLEMA[passo]}: ${escapar(descricao)}</span></li>`,
   );
   return `<section class="dm-problemas" aria-labelledby="titulo-problemas"><h2 id="titulo-problemas">Problemas do encerramento</h2><ul class="dm-passos">${itens.join("")}</ul></section>`;
+}
+
+const tituloDaAcaoExterna = ({ acao, ticket: ref = "" }: NonNullable<Pagina["acoes_externas"]>[number]): string =>
+  ({
+    cancelar: "Demanda cancelada",
+    arquivar: "Demanda arquivada",
+    reabrir: `Ticket ${escapar(ref)} reaberto`,
+  })[acao];
+
+export function acoesPorFerramenta({ acoes_externas: acoes = [] }: Pick<Pagina, "acoes_externas">): string {
+  if (acoes.length === 0) return "";
+  const itens = acoes.map(
+    (acaoExterna) =>
+      `<li class="dm-passo"><strong>${tituloDaAcaoExterna(acaoExterna)}</strong><span class="dm-texto">Auditor${origemDaFerramenta(acaoExterna)} · ${diaMes(acaoExterna.em)} ${hora(acaoExterna.em)}</span></li>`,
+  );
+  return `<section class="dm-acoes-externas" aria-labelledby="titulo-acoes-externas"><h2 id="titulo-acoes-externas">Ações por ferramenta</h2><ul class="dm-passos">${itens.join("")}</ul></section>`;
 }
 
 /** Os PRs finais da demanda reaberta por um problema (CA-6): os anteriores, integrados e com o SHA do merge, e o atual; sem anterior, nada. */

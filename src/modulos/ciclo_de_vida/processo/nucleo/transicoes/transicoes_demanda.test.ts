@@ -259,6 +259,19 @@ test("CA-13 a CA-15: só o Auditor reabre, com instrução; volta a aberto com a
   assert.equal(tk2(ag).estado, "falhou");
 });
 
+test("reabrir por ferramenta registra a ação externa com o ticket; pela tela não; fora de falha recusa", () => {
+  const via = { ferramenta: "claude-code", sessao: "S1" };
+  const porFerramenta: Ator = { tipo: "auditor", via };
+  const reabrir = (ag: AgregadoDemanda, ator: Ator) =>
+    reabrirTicket(ag, { ticket_id: 2, instrucao: "x" }, ator, { agora: t2 });
+  assert.deepEqual(reabrir(emExecucao("falhou"), porFerramenta).acoes_externas, [
+    { demanda_id: "I-1", numero: 1, acao: "reabrir", ticket_id: 2, ...via, em: t2 },
+  ]);
+  assert.equal(reabrir(emExecucao("falhou"), AUDITOR).acoes_externas, undefined);
+  const semFalha = emExecucao("aberto");
+  intacto(() => reabrir(semFalha, porFerramenta), semFalha);
+});
+
 test("retomada automática: só a Fabriquinha, só ticket falho e dentro da política; mantém instrução e histórico", () => {
   const retomar = (ag: AgregadoDemanda, entrada: object = {}, ator: Ator = FABRIQUINHA) =>
     retomarTicketFalhoPorInfraestrutura(ag, { ticket_id: 2, ...entrada }, ator, { agora: t2 });

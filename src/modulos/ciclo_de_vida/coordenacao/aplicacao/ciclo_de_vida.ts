@@ -21,7 +21,7 @@ import { existe } from "../../../../shared/nucleo/erros.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { type Ator, AUDITOR, Endereco } from "../../etapas/publico.ts";
+import { type Ator, Endereco } from "../../etapas/publico.ts";
 import {
   type AgregadoDemanda,
   arquivar,
@@ -171,8 +171,8 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   /** CA-2 e CA-3: o processo aceita o envio do pedido e vai ao Gate da demanda; roda na unidade de trabalho do envio. */
   enviar(demanda: string, autor: Ator): AgregadoDemanda;
   /** As 4 decisões do Auditor: o Gate da demanda (na transação do cancelamento), o do planejamento, o do PR e os ajustes. */
-  decidir(decisao: DecisaoDoGateDaDemanda): CascataDoCancelamento;
-  decidir(decisao: DecisaoComEfeitos): Promise<ResultadoDaDecisao>;
+  decidir(decisao: DecisaoDoGateDaDemanda, autor: Ator): CascataDoCancelamento;
+  decidir(decisao: DecisaoComEfeitos, autor: Ator): Promise<ResultadoDaDecisao>;
   /**
    * O "Executar agora": a mesma seleção, limite e reserva do ciclo; o que o Despacho recusa volta como motivo. No ticket
    * do encerramento à espera do merge humano volta a promessa da conferência do PR final, que rejeita com o erro da
@@ -180,7 +180,7 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
    */
   executarAgora(ticket: RefTicket): MotivoDeRecusa | Promise<void> | undefined;
   /** Só o Auditor reabre o ticket falho, com a instrução para a sessão que o retomar; devolve o ticket já aberto. */
-  reabrir(ticket: RefTicket, instrucao: string): TicketDemanda;
+  reabrir(ticket: RefTicket, instrucao: string, autor: Ator): TicketDemanda;
   /** A mensagem do Auditor à sessão do ticket; `false` se o id não é de uma sessão da demanda. */
   mandar(sessao: string, texto: string, modo: ModoDaMensagem): boolean;
   /** Abre a conversa do usuário com a persona, sem demanda nem ticket; persona que não existe é ErroDeInexistente. */
@@ -190,9 +190,9 @@ export interface CicloDeVida extends LeiturasDoCicloDeVida {
   /** Aborta a execução em andamento da sessão do ticket; `false` se o id não é de uma sessão da demanda. */
   abortar(sessao: string): boolean;
   /** CA-21 a CA-26: o Auditor cancela a demanda e os `dependentes`, que Demandas informa na transação do cancelamento. */
-  cancelar(demanda: string, dependentes: readonly string[]): CascataDoCancelamento;
+  cancelar(demanda: string, dependentes: readonly string[], autor: Ator): CascataDoCancelamento;
   /** O Auditor arquiva as demandas; `soAsConcluidas` pula as que não concluíram (o "arquivar concluídas" do projeto). */
-  arquivar(demandas: readonly string[], opcoes?: { soAsConcluidas?: boolean }): AgregadoDemanda[];
+  arquivar(demandas: readonly string[], autor: Ator, opcoes?: { soAsConcluidas?: boolean }): AgregadoDemanda[];
   /** A ferramenta externa submete a Evidência da demanda; os anexos só valem de dentro das `origens`. */
   submeterEvidenciaExterna(
     demanda: string,
@@ -305,9 +305,10 @@ function cicloDeVidaMontado(
   const cancelarEmCascata = (
     id: string,
     dependentes: readonly string[],
+    autor: Ator,
     transicao: (ag: AgregadoDemanda) => AgregadoDemanda,
   ): CascataDoCancelamento => {
-    const cascata = cancelarProcessosEmCascata(banco, id, dependentes, AUDITOR, contexto(), transicao);
+    const cascata = cancelarProcessosEmCascata(banco, id, dependentes, autor, contexto(), transicao);
     return {
       ...cascata,
       interromperExecucoes: () => {
@@ -315,26 +316,27 @@ function cicloDeVidaMontado(
       },
     };
   };
-  async function decidirComEfeitos(decisao: DecisaoComEfeitos): Promise<ResultadoDaDecisao> {
+  async function decidirComEfeitos(decisao: DecisaoComEfeitos, autor: Ator): Promise<ResultadoDaDecisao> {
     if (decisao.gate === "ajustes_concluidos") {
-      return { demanda: await concluirSessaoAjustes(modulos, decisao.rodada, AUDITOR, relogio) };
+      return { demanda: await concluirSessaoAjustes(modulos, decisao.rodada, autor, relogio) };
     }
     const endereco =
       decisao.gate === "gate_pr"
         ? Endereco.daRodada(decisao.rodada.demanda_id, decisao.rodada.rodada_id)
         : Endereco.daDemanda(decisao.demanda);
-    const { demanda, sessao } = await decidirGate(modulos, decisao.gate, endereco, decisao.entrada, AUDITOR, relogio);
+    const { demanda, sessao } = await decidirGate(modulos, decisao.gate, endereco, decisao.entrada, autor, relogio);
     return { demanda, ...(sessao !== undefined && { sessao }) };
   }
-  function decidir(decisao: DecisaoDoGateDaDemanda): CascataDoCancelamento;
-  function decidir(decisao: DecisaoComEfeitos): Promise<ResultadoDaDecisao>;
+  function decidir(decisao: DecisaoDoGateDaDemanda, autor: Ator): CascataDoCancelamento;
+  function decidir(decisao: DecisaoComEfeitos, autor: Ator): Promise<ResultadoDaDecisao>;
   function decidir(
     decisao: DecisaoDoGateDaDemanda | DecisaoComEfeitos,
+    autor: Ator,
   ): CascataDoCancelamento | Promise<ResultadoDaDecisao> {
-    if (decisao.gate !== "gate_demanda") return decidirComEfeitos(decisao);
+    if (decisao.gate !== "gate_demanda") return decidirComEfeitos(decisao, autor);
     const { demanda, entrada, dependentes } = decisao;
-    return cancelarEmCascata(demanda, dependentes, (ag) =>
-      GATE_DA_DEMANDA.decidir(ag, Endereco.daDemanda(demanda), entrada, AUDITOR, contexto()),
+    return cancelarEmCascata(demanda, dependentes, autor, (ag) =>
+      GATE_DA_DEMANDA.decidir(ag, Endereco.daDemanda(demanda), entrada, autor, contexto()),
     );
   }
   return {
@@ -361,19 +363,19 @@ function cicloDeVidaMontado(
         carregarDemanda(banco, ticket.demanda_id).encerramento?.aguardando_merge_humano === true;
       return aguardaOMergeHumano ? aceitoOuRecusa : undefined;
     },
-    reabrir: (ticket, instrucao) =>
-      reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, AUDITOR, relogio),
+    reabrir: (ticket, instrucao, autor) =>
+      reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, autor, relogio),
     mandar: (sessao, texto, modo) => enviarDemanda(modulos, sessao, texto, modo, undefined, relogio),
     conversarComPersona: (persona) => conversarComPersona(modulos, persona, relogio),
     responder: (sessao, dialogo, resposta) => responderDialogoDemanda(banco, sessao, dialogo, resposta),
     abortar: (sessao) => abortarDemanda(modulos, sessao),
-    cancelar: (demanda, dependentes) =>
+    cancelar: (demanda, dependentes, autor) =>
       comCampoInvalidoComoErroDeRegra(() =>
-        cancelarEmCascata(demanda, dependentes, (ag) => cancelarDemanda(ag, AUDITOR, contexto())),
+        cancelarEmCascata(demanda, dependentes, autor, (ag) => cancelarDemanda(ag, autor, contexto())),
       ),
-    arquivar(demandas, { soAsConcluidas = false } = {}) {
-      if (soAsConcluidas) return arquivarConcluidas(banco, demandas, relogio);
-      return demandas.map((id) => arquivar(banco, id, AUDITOR, contexto()));
+    arquivar(demandas, autor, { soAsConcluidas = false } = {}) {
+      if (soAsConcluidas) return arquivarConcluidas(banco, demandas, autor, relogio);
+      return demandas.map((id) => arquivar(banco, id, autor, contexto()));
     },
     submeterEvidenciaExterna: (demanda, entrada, autor, origens) =>
       submeterEvidenciaDaEntradaExterna(banco, demanda, entrada, autor, origens),

@@ -30,6 +30,7 @@ import { modulosDoCicloDeTeste } from "../apoio-testes/falsos/ambiente_falso.ts"
 import { liberacaoDasDemandas } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../apoio-testes/falsos/ambiente_falso.ts";
 import { cicloDeVidaNoContexto } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import { AUDITOR } from "../src/shared/nucleo/demanda/ator.ts";
 
 /** Diretório do arquivo de teste (git, pi e `gh` falsos); some ao fim dele. Os cenários têm a raiz própria. */
 export const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-integracao-")));
@@ -214,7 +215,13 @@ export function demandaEnviada(c: Cenario, dependencias?: string[], projeto = c.
 /** Demanda aprovada pelo Auditor: em `planejar`, com o ticket `planejar` aberto. */
 export function demandaAprovada(c: Cenario, dependencias?: string[], projeto = c.projeto): Promise<string> {
   const id = demandaEnviada(c, dependencias, projeto);
-  decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), id, { resultado: "aprovado" });
+  decidirGateDaDemanda(
+    cicloDeVidaDeTeste(c.banco),
+    montarDemandasDoBanco(c.banco),
+    id,
+    { resultado: "aprovado" },
+    AUDITOR,
+  );
   return Promise.resolve(id);
 }
 
