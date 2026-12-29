@@ -38,7 +38,7 @@ As métricas, o Início (`inicio ver`) e a página da demanda (`demanda pagina`)
 Não os imprima inteiros.
 
 - `--campos a,b.c` mantém só esses campos; em lista, vale para cada item. Só em consulta.
-- `--saida <arquivo>` grava a resposta e imprime o caminho e o tamanho; depois leia só o que precisar, com `jq`. Resposta que não é JSON (anexo, histórico da sessão, rosto) exige `--saida`.
+- `--saida <arquivo>` grava a resposta e imprime o caminho e o tamanho; depois leia só o que precisar, com `jq`. Só em consulta. Resposta que não é JSON (anexo, histórico da sessão, rosto) exige `--saida`.
 
 Para descobrir os campos de um nível, peça um que não existe (`--campos '?'`, `--campos 'total.?'`): o erro lista os disponíveis.
 

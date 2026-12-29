@@ -99,8 +99,7 @@ function comandoDaOperacao(operacao: Operacao, soSchema: boolean): Comando {
   const options: ParseArgsOptionsConfig = {
     ...IDENTIDADE,
     schema: { type: "boolean" },
-    saida: { type: "string" },
-    ...(operacao.metodo === "GET" && { campos: { type: "string" } }),
+    ...(operacao.metodo === "GET" && { campos: { type: "string" }, saida: { type: "string" } }),
     ...Object.fromEntries(filtros.map((filtro) => [filtro, { type: "string" as const }])),
     ...(corpo && { dados: { type: "string" } }),
     ...(exige_confirmacao && { confirmar: { type: "boolean" } }),

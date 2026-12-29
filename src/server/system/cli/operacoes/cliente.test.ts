@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -94,7 +94,7 @@ test("CA-11 e CA-12: remover sem --confirmar diz o que sairia e pede o aval; con
   assert.equal(await nomes(), 0);
 });
 
-test("a resposta sem corpo (204) não imprime nada, mesmo com --saida", async () => {
+test("a resposta sem corpo (204) não imprime nada", async () => {
   const { banco, raiz } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);
   gravarAgregadoPronto(banco, montarAgregadoDemanda("I-1", "planejar"));
@@ -108,12 +108,10 @@ test("a resposta sem corpo (204) não imprime nada, mesmo com --saida", async ()
     em: "2026-01-01T00:00:00.000Z",
   });
   await servir(banco);
-  const saida = join(raiz, "saida.json");
-  const apagar = ["feedback", "apagar", String(id), "--confirmar", "--saida", saida];
+  const apagar = ["feedback", "apagar", String(id), "--confirmar"];
   const identidade = ["--ferramenta", "claude", "--sessao", "S1"];
 
   assert.deepEqual(await cli({ FABRIQUINHA_ROOT: raiz }, [...apagar, ...identidade]), { codigo: 0, out: "", err: "" });
-  assert.equal(existsSync(saida), false);
 });
 
 test("uma identidade que não cabe num cabeçalho é recusada como tal, não como serviço parado", async () => {

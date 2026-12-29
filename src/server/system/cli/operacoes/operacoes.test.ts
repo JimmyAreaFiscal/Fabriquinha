@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -222,6 +222,18 @@ test("--campos é recusado em mutação, antes do pedido, e em resposta que não
     await cli(env, ["persona", "rosto", "1", "--campos", "x", "--saida", join(pasta, "nao.svg")]),
     "a resposta é image/svg+xml, não JSON: --campos não se aplica",
   );
+});
+
+test("--saida é recusado em mutação, antes do pedido", async () => {
+  const { env, tela } = await noAr();
+  const antes = await tela("/api/personas/1");
+  const saida = join(pasta, "mutacao.json");
+  const alterar = ["persona", "alterar", "1", "--dados", "-", "--saida", saida];
+  const recusado = await cli(env, alterar, '{"effort":"max"}');
+  assert.equal(recusado.codigo, 2);
+  assert.match(recusado.err, /^Unknown option '--saida'/);
+  assert.deepEqual(await tela("/api/personas/1"), antes);
+  assert.equal(existsSync(saida), false);
 });
 
 test("resposta que não é JSON exige --saida, que grava os bytes como vieram", async () => {
