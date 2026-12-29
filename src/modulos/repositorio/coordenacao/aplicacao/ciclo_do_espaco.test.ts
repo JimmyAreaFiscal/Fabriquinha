@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import {
   commitarArquivo,
   criarRepositorioDeTeste,
@@ -399,7 +399,7 @@ test("o ciclo expõe o Ambiente com que foi criado", () => {
 
 async function cenarioComContainer() {
   const { c, espacoDemanda, espacoRodada } = cenario();
-  const docker = instalarDockerFalso(join(temporario, `docker-${String(Math.random())}`));
+  const sbx = instalarSbxFalso(join(temporario, `sbx-${String(Math.random())}`));
   const banco = new DatabaseSync(":memory:");
   migrarBancoDaFabriquinha(banco);
   const montar = (tipo: string) =>
@@ -428,7 +428,7 @@ async function cenarioComContainer() {
   const projeto = { ...c.projeto, arquivos_de_dependencias: ["package.json"] };
   return {
     c,
-    docker,
+    sbx,
     banco,
     cicloDaDemanda: (projetoDoCiclo: typeof c.projeto & { arquivos_de_dependencias?: string[] } = projeto) =>
       new CicloDoEspacoDaDemanda(espacoDemanda, projetoDoCiclo, registro, ambiente, emContainer),
@@ -440,9 +440,9 @@ async function cenarioComContainer() {
 
 test(
   "com container e imagem, criar aloca o container ao Espaço e limpar o elimina",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
+    const { banco, sbx, cicloDaDemanda } = await cenarioComContainer();
     await cicloDaDemanda().criar();
     const [alocado] = listarAmbientes(banco);
     assert.equal(alocado?.estado, "alocado");
@@ -457,15 +457,15 @@ test(
     await cicloDaDemanda().limpar();
     assert.deepEqual(listarAmbientes(banco), []);
     assert.equal(banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(alocado.id)?.estado, "eliminado");
-    assert.deepEqual(docker.containers(), []);
+    assert.deepEqual(sbx.sandboxes(), []);
   },
 );
 
 test(
   "criar leva o .env do clone do Projeto para o container alocado",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { c, docker, cicloDaDemanda } = await cenarioComContainer();
+    const { c, sbx, cicloDaDemanda } = await cenarioComContainer();
     writeFileSync(join(c.projeto.raiz_git, ".env"), "DATABASE_URL=postgres://localhost/loja\n");
     const ciclo = cicloDaDemanda();
     await ciclo.criar();
@@ -476,23 +476,23 @@ test(
       env: {},
     });
     assert.match(saida, /^DATABASE_URL=postgres:\/\/localhost\/loja$/m);
-    assert.ok(docker.containers().length > 0);
+    assert.ok(sbx.sandboxes().length > 0);
   },
 );
 
-test("com container, criar da rodada também aloca", { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, async () => {
+test("com container, criar da rodada também aloca", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
   const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
   await cicloDaDemanda().criar();
   await cicloDaRodada().criar();
   assert.deepEqual(
     listarAmbientes(banco)
       .map((a) => a.alocado_para)
-      .sort(),
+      .sort((a, b) => String(a).localeCompare(String(b))),
     ["I-1", "I-1.R1"],
   );
 });
 
-test("limpar com pendência não devolve o container ao conjunto", { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, async () => {
+test("limpar com pendência não devolve o container ao conjunto", { skip: PULAR_SBX_FALSO_NO_WINDOWS }, async () => {
   const { banco, cicloDaDemanda } = await cenarioComContainer();
   await cicloDaDemanda().criar();
   const resultado = await cicloDaDemanda().limpar(["desconhecido:x"]);
@@ -501,26 +501,26 @@ test("limpar com pendência não devolve o container ao conjunto", { skip: PULAR
 });
 
 test(
-  "sem conjunto (host local) ou sem imagem no Projeto o docker nunca é chamado",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  "sem conjunto (host local) ou sem imagem no Projeto o sbx nunca é chamado",
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { c, docker, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
-    const chamadasDaSubida = docker.registro().length;
+    const { c, sbx, banco, cicloDaDemanda, cicloDaDemandaNoHostLocal } = await cenarioComContainer();
+    const chamadasDaSubida = sbx.registro().length;
     await cicloDaDemanda(c.projeto).criar();
     await cicloDaDemanda(c.projeto).limpar();
     const hostLocal = cicloDaDemandaNoHostLocal();
     await hostLocal.criar();
     await hostLocal.limpar();
-    assert.deepEqual(docker.registro().slice(chamadasDaSubida), []);
+    assert.deepEqual(sbx.registro().slice(chamadasDaSubida), []);
     assert.deepEqual(listarAmbientes(banco), []);
   },
 );
 
 test(
   "devolverAmbiente elimina o container, mantém a worktree intacta e a próxima alocação cria outro",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { c, banco, docker, cicloDaDemanda } = await cenarioComContainer();
+    const { c, banco, sbx, cicloDaDemanda } = await cenarioComContainer();
     const { pasta } = await cicloDaDemanda().criar();
     const [original] = listarAmbientes(banco);
     assert.ok(original);
@@ -535,7 +535,7 @@ test(
     const devolvido = banco.prepare("SELECT estado, alocado_para FROM ambiente WHERE id = ?").get(original.id);
     assert.equal(devolvido?.estado, "eliminado");
     assert.equal(devolvido.alocado_para, null);
-    assert.deepEqual(docker.containers(), []);
+    assert.deepEqual(sbx.sandboxes(), []);
     assert.ok(existsSync(pasta));
     for (const tipo of ["sessoes", "execucoes"]) {
       assert.equal(readFileSync(join(c.raiz, "espacos", "I-1", tipo, "processo-1", "registro"), "utf8"), tipo);
@@ -546,12 +546,12 @@ test(
     const [novo] = listarAmbientes(banco);
     assert.ok(novo);
     assert.equal(novo.estado, "alocado");
-    assert.notEqual(novo.container_id, original.container_id);
+    assert.notEqual(novo.id, original.id);
     assert.ok(novo.criado_em > original.criado_em);
     for (const tipo of ["sessoes", "execucoes"])
       assert.equal(existsSync(join(c.raiz, "ambientes", novo.id, tipo, "processo-1")), false);
     assert.deepEqual(
-      docker.containers().map(({ id }) => id),
+      sbx.sandboxes().map(({ nome }) => nome),
       [novo.container_id],
     );
   },
@@ -559,7 +559,7 @@ test(
 
 test(
   "devolver o Ambiente do Espaço da demanda não afeta o Ambiente da rodada em curso",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const { banco, cicloDaDemanda, cicloDaRodada } = await cenarioComContainer();
     await cicloDaDemanda().criar();
@@ -574,20 +574,20 @@ test(
 
 test(
   "limpar cria outro Ambiente quando o Espaço devolveu o dele e o elimina ao fim",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { banco, docker, cicloDaDemanda } = await cenarioComContainer();
+    const { banco, sbx, cicloDaDemanda } = await cenarioComContainer();
     await cicloDaDemanda().criar();
     await cicloDaDemanda().devolverAmbiente();
     await cicloDaDemanda().limpar();
     assert.deepEqual(listarAmbientes(banco), []);
-    const eliminados = banco.prepare("SELECT container_id, estado FROM ambiente ORDER BY rowid").all();
+    const eliminados = banco.prepare("SELECT id, estado FROM ambiente ORDER BY rowid").all();
     assert.equal(eliminados.length, 2);
-    assert.notEqual(eliminados[0]?.container_id, eliminados[1]?.container_id);
+    assert.notEqual(eliminados[0]?.id, eliminados[1]?.id);
     assert.deepEqual(
       eliminados.map(({ estado }) => estado),
       ["eliminado", "eliminado"],
     );
-    assert.deepEqual(docker.containers(), []);
+    assert.deepEqual(sbx.sandboxes(), []);
   },
 );

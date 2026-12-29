@@ -1,6 +1,6 @@
 import type { RegrasDoDominio } from "../motor.ts";
 
-/** O Ambiente em si: os adapters que executam no host e no container, e o gerador que cria e elimina os containers. */
+/** O Ambiente em si: os adapters que executam no host e na vaga, e o gerador que cria e elimina as vagas. */
 const PASTAS_DO_AMBIENTE_QUE_FALAM_COM_O_HOST = [
   "modulos/ambiente/execucao/infra/",
   "modulos/ambiente/sandboxes/infra/",
@@ -10,8 +10,7 @@ const PASTAS_DO_AMBIENTE_QUE_FALAM_COM_O_HOST = [
 export const REGRAS_DO_AMBIENTE: RegrasDoDominio = {
   dependeDe: [],
   subdominios: {
-    redes: [],
-    sandboxes: ["redes"],
+    sandboxes: [],
     execucao: ["sandboxes"],
     vez_do_e2e: [],
   },

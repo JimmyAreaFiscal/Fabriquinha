@@ -69,7 +69,7 @@ function recursoContraOLimite(
 
 function recursosMedidos({ medido }: ContainerEmUso, limite: LimiteDoContainer): string {
   if (medido === null)
-    return '<div class="recursos-do-slot"><p class="muted sem-medida">O docker não respondeu a medida agora.</p></div>';
+    return '<div class="recursos-do-slot"><p class="muted sem-medida">O sbx não respondeu a medida agora.</p></div>';
   const cpu = recursoContraOLimite("CPU", medido.cpus, limite.cpus, [
     FORMATO_DAS_CPUS.format(medido.cpus),
     `de ${limiteDeCpusLegivel(limite.cpus)}`,
@@ -114,13 +114,12 @@ function caixaDoContainer(container: ContainerEmUso, contexto: ContextoDosAmbien
   return `<article class="slot" data-container="${escapar(container.id)}"><div class="cabeca-do-slot"><h2>${nomeDaCaixa(container)}</h2>${chipDoEstado(container)}</div>${recursosMedidos(container, contexto.limite)}${rodapeDoSlot(container, contexto)}</article>`;
 }
 
-/** A imagem dos containers, uma vez no topo: a tag de hash longo sai encurtada, inteira no title. */
+/** A imagem dos containers, uma vez no topo: o hash longo do Kit sai encurtado, o caminho inteiro no title. */
 function imagemDosContainers(containers: readonly ContainerEmUso[]): string {
   const imagens = [...new Set(containers.map(({ imagem }) => imagem))];
   return imagens
     .map((imagem) => {
-      const tag = imagem.slice(imagem.lastIndexOf(":") + 1);
-      const nomeCurto = imagem.includes(":") && tag.length > 12 ? tag.slice(0, 8) : imagem;
+      const nomeCurto = /[0-9a-f]{64}$/.exec(imagem)?.[0].slice(0, 8) ?? imagem;
       return `<span class="imagem-dos-slots" title="${escapar(imagem)}">imagem ${escapar(nomeCurto)}</span>`;
     })
     .join("");

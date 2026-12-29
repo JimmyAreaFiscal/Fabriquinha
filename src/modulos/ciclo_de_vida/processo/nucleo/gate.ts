@@ -69,7 +69,7 @@ const Nota = z.number({ error: NOTA }).int(NOTA).min(1, NOTA).max(5, NOTA);
 const MOTIVO_OBRIGATORIO = "informe o motivo da reprovação";
 
 /** O que o decisor informa: o resultado, a nota e o motivo; as correções só a reprovação de uma revisão traz; defeitos e conferência, só a revisão integral e a da rodada. */
-const EntradaDoGate = z.discriminatedUnion("resultado", [
+export const EntradaDoGate = z.discriminatedUnion("resultado", [
   z.strictObject({
     resultado: z.literal("aprovado"),
     nota: Nota.optional(),

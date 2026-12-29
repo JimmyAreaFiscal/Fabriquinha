@@ -10,6 +10,8 @@ const DonoDoAnexo = z.object({
   ticket: IdDoCaminho.optional(),
 });
 
+const ConsultaDoAnexo = DonoDoAnexo.extend({ medir: z.string().optional(), baixar: z.string().optional() });
+
 /** RFC 5987: além do que o `encodeURIComponent` codifica, `'`, `(`, `)` e `*`, que não são attr-char. */
 const rfc5987 = (texto: string): string =>
   encodeURIComponent(texto).replaceAll(/['()*]/g, (c) => `%${Number(c.codePointAt(0)).toString(16).toUpperCase()}`);
@@ -44,6 +46,7 @@ export const ROTAS_DAS_DEMANDAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/demandas",
+    operacao: { nome: "demanda listar", descricao: "Quadro das demandas" },
     tratar: ({ banco, cicloDeVida, demandas, relogio }) =>
       consultarBoardDeDemandas(banco, cicloDeVida, demandas, relogio),
     resposta: BoardDeDemandas,
@@ -51,9 +54,16 @@ export const ROTAS_DAS_DEMANDAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/demandas/:id",
+    operacao: { nome: "demanda pagina", descricao: "Tudo sobre uma demanda, como a página dela mostra" },
     tratar: ({ banco, cicloDeVida, demandas, params, relogio }) =>
       consultarDemanda(banco, cicloDeVida, demandas, String(params.id), relogio),
     resposta: PaginaDaDemanda,
   },
-  { metodo: "GET", caminho: "/api/demandas/:id/anexos/:sha256", tratar: anexo, resposta: SemCorpoEmJson },
+  {
+    metodo: "GET",
+    caminho: "/api/demandas/:id/anexos/:sha256",
+    operacao: { nome: "demanda anexo", descricao: "Conteúdo de um anexo da demanda", consulta: ConsultaDoAnexo },
+    tratar: anexo,
+    resposta: SemCorpoEmJson,
+  },
 ];

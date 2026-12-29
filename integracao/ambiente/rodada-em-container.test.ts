@@ -4,20 +4,26 @@ import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer as createServidorHttp } from "node:http";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
+import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { servir } from "../../apoio-testes/servidor_web_de_teste.ts";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import {
   despachoDasEtapas,
-  ConducaoDePlanejar,
   enviarDemanda,
   Endereco,
   retomarFalhasDeInfraestrutura,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import type { GestaoDeAmbientes } from "../../src/modulos/ambiente/publico.ts";
 import { AmbienteContainer, modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
+import { pularSemSbx, sbxDaMaquina, vagaNoSbx } from "../../apoio-testes/falsos/sbx_que_cai.ts";
+import { AVISO_DE_LOGIN_LENTO_DO_SBX } from "./apoio-de-sbx.ts";
+import {
+  configuracaoDoAmbiente,
+  salvarConfiguracaoDoAmbiente,
+} from "../../src/shared/armazenamento/configuracao_do_ambiente.ts";
+import { interromperExecucaoDemanda } from "../../src/modulos/ciclo_de_vida/conducao/publico.ts";
 import {
   gravarTokenDaExecucao,
   carregarSessoesDoContexto,
@@ -26,7 +32,7 @@ import {
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
 import { dirDoPiDoAuditor, PACOTE } from "../../src/shared/infra/isolamento_do_ambiente.ts";
-import { anotar, noLog } from "../../src/shared/infra/registro.ts";
+import { noLog } from "../../src/shared/infra/registro.ts";
 import { relogioDoSistema, relogioFixo } from "../../src/shared/nucleo/relogio.ts";
 import {
   caminhoDaWorktreeRodada,
@@ -47,43 +53,49 @@ import {
   statusDe,
   ticketDe,
 } from "../apoio-execucao.ts";
-import { base, CTX, ciclo, criarCenario, demanda, demandaAprovada, esperar, git, type Cenario } from "../apoio.ts";
+import {
+  base,
+  CTX,
+  ciclo,
+  criarCenario,
+  demanda,
+  esperar,
+  git,
+  LIMITE_COM_A_VAGA_SUBINDO_MS,
+  type Cenario,
+} from "../apoio.ts";
 import {
   ghFalso,
   instalarSonarFalso,
   ligarContainerAoCenario,
   pastaDoPiFalsoNoContainer,
   projetoDeTesteEmContainer,
-  raizCompartilhadaComODocker,
+  raizMontavelNaVaga,
 } from "../falsos.ts";
+import { abrirSessaoDeAjustes } from "./sessao-de-ajustes.ts";
 import { cancelarDemandaEmCascata } from "../../src/server/system/api/demandas/cancelamento_em_cascata.ts";
-import { reservadoPeloDespacho } from "../../apoio-testes/reserva_do_despacho.ts";
 import { montarRepositorio } from "../../src/modulos/repositorio/publico.ts";
 import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
 const gh = ghFalso(base);
 await instalarSonarFalso(join(base, "bin"));
 
-const COM_DOCKER = {
-  skip: process.env.FABRIQUINHA_TESTE_DOCKER
-    ? false
-    : "defina FABRIQUINHA_TESTE_DOCKER=1 para rodar com o Docker de verdade",
-};
+const COM_SBX = pularSemSbx();
 
 /** O despacho que fecha o ticket com as Verificações de verdade: testes, e2e e fitness do projeto de teste rodam no container. */
 const implementacaoComVerificacoesReais = { opcoesSonar: { limiteMs: 60_000, intervaloMs: 1 } };
 const despachoComVerificacoesReais = despachoDasEtapas({ implementacao: implementacaoComVerificacoesReais });
 
-/** O cenário com o projeto de teste e o Ambiente `container` ligado, e o pi falso do harness dele. */
 /** A gestão de Ambientes do cenário em andamento: os testes deste arquivo rodam um por vez. */
 let gestaoDoCenario: GestaoDeAmbientes | undefined;
 
+/** O cenário com o projeto de teste e o Ambiente `container` ligado, e o pi falso do harness dele. */
 async function cenarioEmContainer(t: TestContext, portaDaApi?: number) {
-  const c = criarCenario(t, "loja", raizCompartilhadaComODocker());
+  const c = criarCenario(t, "loja", raizMontavelNaVaga());
   projetoDeTesteEmContainer(c);
-  const { pi, gestao, dockerQueCai, subirDeNovo } = await ligarContainerAoCenario(t, c, portaDaApi);
+  const { pi, gestao, sbxQueCai, subirDeNovo } = await ligarContainerAoCenario(t, c, portaDaApi);
   gestaoDoCenario = gestao;
-  return { c, pi, gestao, dockerQueCai, subirDeNovo };
+  return { c, pi, gestao, sbxQueCai, subirDeNovo };
 }
 
 /**
@@ -117,7 +129,7 @@ const SO_NO_CONTAINER = /pi_falso|--mode rpc|node --test src\/|npm (test|run e2e
 
 test(
   "CA-1: a Rodada inteira (implementar, revisar_rodada e encerrar_rodada) roda no container e o PR é aberto pelo core",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi } = await cenarioEmContainer(t);
     const processosDoHost = amostrarProcessosDoHost(t);
@@ -137,16 +149,16 @@ test(
     assert.equal(pr.head, rodadaDe(c, id, 1)?.branch);
 
     const rodada = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
-    assert.equal(git(rodada, "log", "-1", "--format=%an"), "Fabriquinha");
+    assert.equal(git(rodada, "log", "-1", "--format=%an"), "Johnny Dev");
 
     const amostras = processosDoHost.linhas();
-    const noDockerExec = amostras.filter((linha) => linha.includes("docker exec"));
+    const noSbxExec = amostras.filter((linha) => linha.includes("sbx exec"));
     assert.ok(
-      noDockerExec.some((linha) => linha.includes("'--mode' 'rpc'")),
-      "a amostra viu o pi no docker exec",
+      noSbxExec.some((linha) => linha.includes("'--mode' 'rpc'")),
+      "a amostra viu o pi no sbx exec",
     );
     assert.deepEqual(
-      amostras.filter((linha) => SO_NO_CONTAINER.test(linha) && !linha.includes("docker exec")),
+      amostras.filter((linha) => SO_NO_CONTAINER.test(linha) && !linha.includes("sbx exec")),
       [],
     );
   },
@@ -154,7 +166,7 @@ test(
 
 test(
   "I-376 CA-3: o agente no container lê o anexo da demanda na cópia da pasta da execução, sem <raiz>/arquivos montada",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi } = await cenarioEmContainer(t);
     const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
@@ -183,13 +195,29 @@ function ambienteAlocadoPara(c: Cenario, dono: string) {
   return ambiente;
 }
 
-const processosNoContainer = (container: string): string =>
-  execFileSync("docker", ["exec", container, "ps", "-eo", "args"], { encoding: "utf8" });
-
-/** O `ps -eo args` do container do Espaço da rodada 1, o único que ainda existe com o ticket implementado. */
-function processosNoContainerDaRodada(c: Cenario): string {
-  return processosNoContainer(ambienteAlocadoPara(c, "I-1.R1").container_id);
+async function alocarVagaDaRodada(c: Cenario, id: string) {
+  const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
+  const ocupante = ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto);
+  assert.ok(gestaoDoCenario);
+  const ambiente = await gestaoDoCenario.alocar(ocupante, projeto);
+  assert.ok(ambiente instanceof AmbienteContainer);
+  return ambiente;
 }
+
+async function demandaComVagaNaRodada(c: Cenario): Promise<string> {
+  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+  await alocarVagaDaRodada(c, id);
+  return id;
+}
+
+const montagensDaVaga = (vaga: string) =>
+  (
+    JSON.parse(sbxDaMaquina("inspect", vaga, "--json")) as {
+      host_mounts: { host_path: string; container_target: string; read_only: boolean }[];
+    }
+  ).host_mounts;
+
+const processosNoContainer = (container: string): string => sbxDaMaquina("exec", container, "ps", "-eo", "args");
 
 /** O motivo do hook de commit: o último estado do ticket `implementar` depois de um ciclo em que o hook se comporta como `caso`. */
 async function implementarComHook(
@@ -214,7 +242,7 @@ async function implementarComHook(
 
 test(
   "hook de commit que sai com código 1: o ticket registra Tentativa de reprovação com a saída do hook",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const cenario = await cenarioEmContainer(t);
     const tentativa = await implementarComHook(cenario, "reprova", 60_000);
@@ -225,12 +253,12 @@ test(
 
 test(
   "hook de commit que não termina no limite: o hook é morto no container e a Tentativa é falha de infraestrutura",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const cenario = await cenarioEmContainer(t);
     const tentativa = await implementarComHook(cenario, "trava", 5000);
     assert.equal(tentativa.resultado?.tipo, "falha_infraestrutura");
-    assert.doesNotMatch(processosNoContainerDaRodada(cenario.c), /sleep 3600/);
+    assert.deepEqual(cenario.c.banco.prepare("SELECT id FROM ambiente WHERE estado <> 'eliminado'").all(), []);
   },
 );
 
@@ -295,24 +323,6 @@ const PI_QUE_PERGUNTA: PassoPi = {
   custo: 0.5,
 };
 
-/**
- * O planejamento da demanda é interativo: o pi fica vivo conversando com o Auditor. Começa a execução e devolve a
- * sessão dele e o que o `fim` da condução espera.
- */
-async function iniciarConversaDoPlanejamento(c: Cenario) {
-  const id = await demandaAprovada(c);
-  const ticket = { demanda_id: id, ticket_id: 2 };
-  const fim = new ConducaoDePlanejar({
-    ...modulosDoCicloDeTeste(c.banco),
-    relogio: relogioDoSistema,
-    registro: anotar,
-  }).conduzir(reservadoPeloDespacho(c.banco, Endereco.doTicket(id, 2)));
-  await esperar(() => carregarSessoesDoContexto(c.banco, ticket).sessoes.length === 1, "a sessão do planejamento");
-  const [sessao] = carregarSessoesDoContexto(c.banco, ticket).sessoes;
-  assert.ok(sessao);
-  return { ticket, sessao: sessao.id, fim };
-}
-
 /** O pi vivo da sessão está ocioso, sem diálogo aberto: a conversa espera o Auditor. */
 const conversaOciosa = (c: Cenario, sessao: string): boolean => {
   const situacao = motorDoBanco(c.banco).situacao(sessao);
@@ -321,19 +331,22 @@ const conversaOciosa = (c: Cenario, sessao: string): boolean => {
 
 test(
   "CA-4: chat com o pi no container: mensagem e diálogo pelo SSE e retomada com o mesmo session-id",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi, gestao } = await cenarioEmContainer(t);
     const { porta, pedir } = await servir(c.banco, undefined, gestao);
-    pi.roteirizar([
+    const { ticket, sessao } = await abrirSessaoDeAjustes(c, pi, [
       PI_QUE_PERGUNTA,
       { resposta: "resposta à mensagem", modelo: MODELO_B, uso: null },
       { resposta: "voltei à conversa", modelo: MODELO_A, uso: null },
     ]);
-    const { ticket, sessao, fim } = await iniciarConversaDoPlanejamento(c);
     const eventos = await assinarOChat(t, c, porta, sessao);
 
-    await esperar(() => eventos.some((e) => e.type === "extension_ui_request" && e.id === "d1"), "o diálogo no SSE");
+    await esperar(
+      () => eventos.some((e) => e.type === "extension_ui_request" && e.id === "d1"),
+      "o diálogo no SSE",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
     assert.equal(
       (await pedir(`/api/sessoes/${sessao}/dialogos/d1`, { metodo: "POST", corpo: { valor: "A" } })).status,
       204,
@@ -348,14 +361,17 @@ test(
 
     const primeiraExecucao = execucoesDe(c, ticket).at(-1);
     assert.ok(primeiraExecucao);
-    motorDoBanco(c.banco).encerrar(primeiraExecucao.id);
-    await fim;
+    await montarSessoesDeAgente({ banco: c.banco }).encerrar(primeiraExecucao.id);
     const mensagemDaRetomada = { texto: "pode continuar?", modo: "prompt" };
     assert.equal(
       (await pedir(`/api/sessoes/${sessao}/mensagens`, { metodo: "POST", corpo: mensagemDaRetomada })).status,
       204,
     );
-    await esperar(() => mensagensDoSse(eventos).includes("assistant: voltei à conversa"), "a resposta do pi retomado");
+    await esperar(
+      () => mensagensDoSse(eventos).includes("assistant: voltei à conversa"),
+      "a resposta do pi retomado",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
 
     const inicios = pi.registro().filter((entrada) => entrada.evento === "inicio");
     assert.equal(inicios.length, 2);
@@ -389,7 +405,7 @@ test(
       (evento.execucoes as { id: string; fim: string | null }[] | undefined)?.some(
         (execucao) => execucao.id === segundaExecucao?.id && execucao.fim !== null,
       ) === true;
-    await esperar(() => eventos.some(encerrada), "o último estado do pi retomado");
+    await esperar(() => eventos.some(encerrada), "o último estado do pi retomado", LIMITE_COM_A_VAGA_SUBINDO_MS);
   },
 );
 
@@ -421,10 +437,10 @@ function usoDoJsonlPorModelo(arquivo: string) {
 
 test(
   "CA-5: o Uso gravado da execução no container é a soma, por modelo, das mensagens do JSONL da sessão",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c, pi } = await cenarioEmContainer(t);
-    pi.roteirizar([
+    const { ticket, sessao } = await abrirSessaoDeAjustes(c, pi, [
       PI_QUE_PERGUNTA,
       {
         resposta: "r2",
@@ -439,8 +455,11 @@ test(
         custo: 0.125,
       },
     ]);
-    const { ticket, sessao, fim } = await iniciarConversaDoPlanejamento(c);
-    await esperar(() => (motorDoBanco(c.banco).situacao(sessao)?.dialogos.length ?? 0) === 1, "o diálogo");
+    await esperar(
+      () => (motorDoBanco(c.banco).situacao(sessao)?.dialogos.length ?? 0) === 1,
+      "o diálogo",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
     motorDoBanco(c.banco).responder(execucoesDe(c, ticket).at(-1)?.id ?? "", "d1", { value: "A" });
     for (const mensagem of ["segunda mensagem", "terceira mensagem"]) {
       await esperar(() => conversaOciosa(c, sessao), "o pi ocioso");
@@ -449,8 +468,7 @@ test(
     await esperar(() => conversaOciosa(c, sessao) && pi.prompts().length === 3, "a terceira resposta");
     const execucao = execucoesDe(c, ticket).at(-1);
     assert.ok(execucao);
-    motorDoBanco(c.banco).encerrar(execucao.id);
-    await fim;
+    await montarSessoesDeAgente({ banco: c.banco }).encerrar(execucao.id);
 
     const arquivo = readdirSync(join(c.raiz, "sessoes", sessao)).find((nome) => nome.endsWith(`_${sessao}.jsonl`));
     assert.ok(arquivo);
@@ -473,22 +491,25 @@ test(
   },
 );
 
-/** Os nomes das variáveis que a imagem do container traz no `ENV` (`docker image inspect`). */
-function nomesDoEnvDaImagem(container: string): string[] {
-  const imagem = execFileSync("docker", ["inspect", "--format", "{{.Config.Image}}", container], { encoding: "utf8" });
-  const env = execFileSync("docker", ["image", "inspect", "--format", "{{json .Config.Env}}", imagem.trim()], {
-    encoding: "utf8",
-  });
-  return (JSON.parse(env) as string[]).map((variavel) => variavel.split("=")[0] ?? "");
-}
+const variaveisDe = (saidaDoEnv: string): Record<string, string> =>
+  Object.fromEntries(
+    saidaDoEnv
+      .split("\n")
+      .filter(Boolean)
+      .map((linha) => [linha.slice(0, linha.indexOf("=")), linha.slice(linha.indexOf("=") + 1)]),
+  );
+
+const envProprioDaVaga = (vaga: string): Record<string, string> => variaveisDe(sbxDaMaquina("exec", vaga, "env"));
+
+const TOKEN_FICTICIO_DO_SBX = "sbxproxymanaged";
 
 test(
   "CA-2: o env de um comando no container não leva o HOME do host nem variável de hospedagem, do Sonar ou do ssh-agent",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
     writeFileSync(join(c.repo, ".env"), "VARIAVEL_DO_ENV_DO_PROJETO=valor-do-projeto\n");
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const id = await demandaComVagaNaRodada(c);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const doHost = {
       SSH_AUTH_SOCK: "/tmp/ssh-agent.sock",
@@ -519,24 +540,21 @@ test(
     });
 
     assert.equal(codigo, 0);
-    const variaveis = Object.fromEntries(
-      saida
-        .split("\n")
-        .filter(Boolean)
-        .map((linha) => [linha.slice(0, linha.indexOf("=")), linha.slice(linha.indexOf("=") + 1)]),
-    );
+    const variaveis = variaveisDe(saida);
     const nomes = Object.keys(variaveis);
     assert.deepEqual(
-      nomes.filter((nome) => /^(SSH_AUTH_SOCK|GH_|AZURE_|SONAR_)/.test(nome)),
+      nomes.filter(
+        (nome) => /^(SSH_AUTH_SOCK|GH_|AZURE_|SONAR_)/.test(nome) && !variaveis[nome]?.includes(TOKEN_FICTICIO_DO_SBX),
+      ),
       [],
     );
     assert.notEqual(variaveis.HOME, process.env.HOME);
     assert.equal(variaveis.VARIAVEL_DO_ENV_DO_PROJETO, "valor-do-projeto");
     assert.doesNotMatch(saida, /segredo-/);
-    const doDocker = ["HOSTNAME", "HOME", "PWD", "PATH"];
+    const doShellDaVaga = ["HOSTNAME", "HOME", "PWD", "PATH"];
     const permitidas = [
-      ...nomesDoEnvDaImagem(ambiente.container_id),
-      ...doDocker,
+      ...Object.keys(envProprioDaVaga(ambiente.container_id)),
+      ...doShellDaVaga,
       "FABRIQUINHA_API",
       "PI_CODING_AGENT_DIR",
       "VARIAVEL_DO_ENV_DO_PROJETO",
@@ -559,7 +577,7 @@ test(
 
 test(
   "o container enxerga só as sessões e execuções do próprio Espaço, e recebe cópias do pi, do .claude e do .codex",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
     for (const [pasta, arquivo] of [
@@ -569,7 +587,7 @@ test(
       mkdirSync(join(c.raiz, pasta), { recursive: true });
       writeFileSync(join(c.raiz, pasta, arquivo), `copia de ${pasta}`);
     }
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const id = await demandaComVagaNaRodada(c);
     const espaco = Endereco.daRodada(id, 1).toString();
     const ambiente = ambienteAlocadoPara(c, espaco);
     mkdirSync(join(c.raiz, "sessoes", "sessao-de-outro-espaco"), { recursive: true });
@@ -592,30 +610,33 @@ test(
     assert.match(saida, /copia de \.claude/);
     assert.match(saida, /copia de \.codex/);
     assert.match(saida, /tem-auth/);
-    const binds = (
-      JSON.parse(execFileSync("docker", ["inspect", ambiente.container_id], { encoding: "utf8" })) as {
-        HostConfig: { Binds: string[] };
-      }[]
-    )[0]?.HostConfig.Binds;
-    const origens = (binds ?? []).map((bind) => bind.split(":")[0]);
+    const montagens = montagensDaVaga(ambiente.container_id);
+    const origens = montagens.map((montagem) => montagem.host_path);
     assert.ok(!origens.includes(join(c.raiz, "sessoes")) && !origens.includes(join(c.raiz, "execucoes")));
     const copiadas = [dirDoPiDoAuditor(), join(c.raiz, ".claude"), join(c.raiz, ".codex")];
     assert.ok(
-      !origens.some((origem) => copiadas.some((copiada) => origem === copiada || origem?.startsWith(`${copiada}/`))),
+      !origens.some((origem) => copiadas.some((copiada) => origem === copiada || origem.startsWith(`${copiada}/`))),
     );
     const pastaDoPi = pastaDoPiFalsoNoContainer(c.raiz);
-    assert.ok(binds?.includes(`${pastaDoPi}:${pastaDoPi}:ro`));
-    assert.equal(binds?.length, 10);
+    assert.deepEqual(
+      montagens.find((montagem) => montagem.host_path === pastaDoPi),
+      { host_path: pastaDoPi, container_target: pastaDoPi, read_only: true },
+    );
+    assert.equal(montagens.length, 10);
   },
 );
 
-test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_DOCKER, async (t) => {
+test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_SBX, async (t) => {
   const { c, pi } = await cenarioEmContainer(t);
-  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+  const id = await demandaComVagaNaRodada(c);
   const container = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString()).container_id;
   pi.roteirizar([{ termina: "nunca", uso: null }]);
   const fim = ciclo(c, despachoComVerificacoesReais);
-  await esperar(() => SO_NO_CONTAINER.test(processosNoContainer(container)), "o pi vivo no container");
+  await esperar(
+    () => SO_NO_CONTAINER.test(processosNoContainer(container)),
+    "o pi vivo no container",
+    LIMITE_COM_A_VAGA_SUBINDO_MS,
+  );
 
   cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), id);
   await fim;
@@ -624,28 +645,46 @@ test("CA-3: o cancelamento da demanda mata o pi dentro do container", COM_DOCKER
   assert.doesNotMatch(processosNoContainer(container), SO_NO_CONTAINER);
 });
 
-const containerExisteNoDocker = (containerId: string): boolean =>
-  execFileSync("docker", ["ps", "--all", "--quiet", "--filter", `id=${containerId}`], { encoding: "utf8" }) !== "";
+test(
+  "I-446 CA-9: o Auditor para o ticket com um bash em andamento: nenhum processo dele resta na vaga e o ticket fica parado",
+  COM_SBX,
+  async (t) => {
+    const { c, pi } = await cenarioEmContainer(t);
+    const id = await demandaComVagaNaRodada(c);
+    const vaga = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString()).container_id;
+    pi.roteirizar([{ shell: "sleep 3600", uso: null }]);
+    const fim = ciclo(c, despachoComVerificacoesReais);
+    await esperar(
+      () => processosNoContainer(vaga).includes("sleep 3600"),
+      "o bash em andamento na vaga",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
+
+    interromperExecucaoDemanda(modulosDoCicloDeTeste(c.banco), ticketDe(c, id, 1));
+    await fim;
+
+    assert.equal(statusDe(c, ticketDe(c, id, 1)), "falhou");
+    assert.equal(vagaNoSbx(vaga), undefined, "a vaga, com os processos do agente, foi eliminada");
+  },
+);
 
 test(
-  "CA-3: o reinício do serviço com o pi vivo no container falha o ticket por infraestrutura, o retoma e elimina o container",
-  COM_DOCKER,
+  "I-446 CA-10: o reinício do serviço com o pi vivo na vaga falha o ticket por infraestrutura, o retoma e elimina a vaga",
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const id = await demandaComVagaNaRodada(c);
     const ref = ticketDe(c, id, 1);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
 
-    await ambiente.executar({
-      programa: "touch /tmp/sobra /trabalho/sobra",
-      noShell: true,
-      argumentos: [],
-      cwd,
-      env: {},
-    });
+    const idDaVagaAntes = vagaNoSbx(ambiente.container_id)?.id;
     const pi = ambiente.lancar({ programa: "pi", argumentos: ["--mode", "rpc"], cwd, env: {} });
-    await esperar(() => SO_NO_CONTAINER.test(processosNoContainer(ambiente.container_id)), "o pi vivo no container");
+    await esperar(
+      () => SO_NO_CONTAINER.test(processosNoContainer(ambiente.container_id)),
+      "o pi vivo no container",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
     c.banco
       .prepare("UPDATE ticket_demanda SET estado = 'em_execucao' WHERE demanda_id = ? AND ticket_id = ?")
       .run(ref.demanda_id, ref.ticket_id);
@@ -681,7 +720,7 @@ test(
         servico.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(ambiente.id)?.estado,
         "eliminado",
       );
-      assert.equal(containerExisteNoDocker(ambiente.container_id), false);
+      assert.notEqual(vagaNoSbx(ambiente.container_id)?.id, idDaVagaAntes);
     } finally {
       if (portaAntes === undefined) Reflect.deleteProperty(process.env, "FABRIQUINHA_PORTA");
       else process.env.FABRIQUINHA_PORTA = portaAntes;
@@ -691,20 +730,25 @@ test(
 );
 
 test(
-  "I-315 CA-2, CA-1 e CA-5: o Docker cai com o pi no container, a Tentativa é falha de infraestrutura e, com o serviço subindo sem o Docker, o ticket volta sozinho num container novo quando ele responde",
-  COM_DOCKER,
+  "I-315 CA-2, CA-1 e CA-5: o sbx cai com o pi na vaga, a Tentativa é falha de infraestrutura e, com o serviço subindo sem o sbx, o ticket volta sozinho numa vaga nova quando ele responde",
+  COM_SBX,
   async (t) => {
-    const { c, pi, dockerQueCai, subirDeNovo } = await cenarioEmContainer(t);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const { c, pi, sbxQueCai, subirDeNovo } = await cenarioEmContainer(t);
+    const id = await demandaComVagaNaRodada(c);
     const ref = ticketDe(c, id, 1);
     const dono = Endereco.daRodada(id, 1).toString();
     const containerAntes = ambienteAlocadoPara(c, dono).container_id;
 
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, termina: "nunca", uso: null }]);
     const implementacao = ciclo(c, despachoComVerificacoesReais);
-    await esperar(() => SO_NO_CONTAINER.test(processosNoContainer(containerAntes)), "o pi vivo no container");
-    execFileSync("docker", ["stop", "--time", "1", containerAntes]);
-    dockerQueCai.parar();
+    await esperar(
+      () => SO_NO_CONTAINER.test(processosNoContainer(containerAntes)),
+      "o pi vivo no container",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
+    );
+    const idDaVagaAntes = vagaNoSbx(containerAntes)?.id;
+    sbxDaMaquina("stop", containerAntes);
+    sbxQueCai.parar();
     await implementacao;
     assert.partialDeepStrictEqual(c.banco.prepare("SELECT * FROM tentativa WHERE ticket_id = ?").get(ref.ticket_id), {
       resultado_tipo: "falha_infraestrutura",
@@ -717,13 +761,18 @@ test(
     const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
     const ocupante = ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto);
     await assert.rejects(gestaoDoCenario.alocar(ocupante, projeto), /ainda não foi conferido/);
-    dockerQueCai.religar();
+    sbxQueCai.religar();
     t.mock.timers.tick(60_000);
     await esperar(
-      () => c.banco.prepare("SELECT id FROM ambiente WHERE container_id = ?").get(containerAntes) === undefined,
-      "a conferência eliminou o container parado",
+      () => gestaoDoCenario?.conjuntoConferidoComODocker() === true,
+      "a conferência do conjunto",
+      LIMITE_COM_A_VAGA_SUBINDO_MS,
     );
     t.mock.timers.reset();
+    assert.equal(
+      c.banco.prepare("SELECT id FROM ambiente WHERE container_id = ? AND estado <> 'eliminado'").get(containerAntes),
+      undefined,
+    );
 
     const depoisDaEspera = new Date(Date.now() + 10 * 60_000).toISOString();
     assert.deepEqual(
@@ -733,58 +782,36 @@ test(
     pi.roteirizar([{ escreve: { "feature.txt": "linha\n" }, uso: null }]);
     await ciclo(c, despachoComVerificacoesReais);
     assert.equal(rodadaDe(c, id, 1)?.estado, "revisar_rodada");
-    const containerDepois = ambienteAlocadoPara(c, dono).container_id;
-    assert.notEqual(containerDepois, containerAntes);
-    assert.equal(
-      execFileSync("docker", ["inspect", "-f", "{{.State.Running}}", containerDepois], { encoding: "utf8" }).trim(),
-      "true",
-    );
+    const vagaDepois = vagaNoSbx(ambienteAlocadoPara(c, dono).container_id);
+    assert.notEqual(vagaDepois?.id, idDaVagaAntes);
+    assert.equal(vagaDepois?.status, "running");
   },
 );
 
 test(
-  "I-315 CA-4: o container parado e religado fora da Fabriquinha não é entregue de novo, e o sandbox entregue só alcança a porta da API do agente no host",
-  COM_DOCKER,
+  "I-315 CA-4: a vaga parada e religada fora da Fabriquinha continua alcançando só a porta da API do agente no host",
+  COM_SBX,
   async (t) => {
     const portaDaApi = await escutarNoHost(t);
     const outraPorta = await escutarNoHost(t);
-    const { c, gestao } = await cenarioEmContainer(t, portaDaApi);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const { c } = await cenarioEmContainer(t, portaDaApi);
+    const id = await demandaComVagaNaRodada(c);
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
-    const conectar = (ambiente: AmbienteContainer, porta: number) =>
-      ambiente.executar({ programa: "node", argumentos: ["-e", CONECTA_NO_HOST, String(porta)], cwd, env: {} });
+    const religada = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
 
-    const religado = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
-    execFileSync("docker", ["stop", "--time", "1", religado.container_id]);
-    execFileSync("docker", ["start", religado.container_id]);
-    assert.equal((await conectar(religado, outraPorta)).saida.trim(), "conectou", "o religado alcança qualquer porta");
+    sbxDaMaquina("stop", religada.container_id);
 
-    const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
-    const entregue = await gestao.alocar(
-      ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto),
-      projeto,
-    );
-    assert.ok(entregue instanceof AmbienteContainer);
-    assert.notEqual(entregue.container_id, religado.container_id);
-    assert.equal(containerExisteNoDocker(religado.container_id), false);
-    assert.equal((await conectar(entregue, portaDaApi)).saida.trim(), "conectou");
-    const aOutra = await conectar(entregue, outraPorta);
-    assert.notEqual(aOutra.codigo, 0);
-    assert.doesNotMatch(aOutra.saida, /conectou/);
+    assert.equal(await statusHttpDoHost(religada, cwd, portaDaApi), "200");
+    assert.equal(await statusHttpDoHost(religada, cwd, outraPorta), "403");
   },
 );
 
-const processoZumbiNoContainer = (containerId: string): boolean =>
-  execFileSync("docker", ["exec", containerId, "ps", "-eo", "stat="], { encoding: "utf8" })
-    .split("\n")
-    .some((estado) => estado.trim().startsWith("Z"));
-
 test(
-  "CA-1, CA-2 e CA-3: a liberação elimina o container, e a segunda demanda recebe um container novo, sem zumbis, com a worktree dela",
-  COM_DOCKER,
+  "CA-1, CA-2 e CA-3: a liberação elimina a vaga, e a segunda demanda recebe uma vaga nova, sem sobras, com a worktree dela",
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
-    await demandaEmExecucao(c, [{ tickets: 1 }]);
+    await demandaComVagaNaRodada(c);
     const alocados = c.banco.prepare("SELECT id, container_id FROM ambiente WHERE estado = 'alocado'").all() as {
       id: string;
       container_id: string;
@@ -792,74 +819,70 @@ test(
     assert.ok(alocados.length > 0);
     const [primeiro] = alocados;
     assert.ok(primeiro);
-    execFileSync("docker", ["exec", primeiro.container_id, "sh", "-c", "(sleep 1 &)"]);
-    await esperar(() => processoZumbiNoContainer(primeiro.container_id), "o zumbi no container");
+    sbxDaMaquina("exec", primeiro.container_id, "touch", "/tmp/sobra-da-primeira");
+    const idsDasVagasLiberadas = alocados.map(({ container_id }) => vagaNoSbx(container_id)?.id);
     const antesDaLiberacao = new Date().toISOString();
     for (const { id } of alocados) await gestaoDoCenario?.limpar(id);
 
     for (const { id, container_id } of alocados) {
       assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(id)?.estado, "eliminado");
-      assert.equal(containerExisteNoDocker(container_id), false);
+      assert.equal(vagaNoSbx(container_id), undefined);
     }
 
-    const segunda = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const segunda = await demandaComVagaNaRodada(c);
 
     const worktree = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: segunda, rodada_id: 1 });
     assert.ok(existsSync(worktree), "a worktree da rodada da segunda demanda existe");
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(segunda, 1).toString());
     assert.ok(
-      alocados.every(({ container_id }) => container_id !== ambiente.container_id),
-      "a segunda demanda recebeu um container novo",
+      !idsDasVagasLiberadas.includes(vagaNoSbx(ambiente.container_id)?.id),
+      "a segunda demanda recebeu uma vaga nova",
     );
     const { criado_em } = c.banco.prepare("SELECT criado_em FROM ambiente WHERE id = ?").get(ambiente.id) as {
       criado_em: string;
     };
     assert.ok(criado_em > antesDaLiberacao, "o container novo foi criado depois da liberação");
-    assert.equal(processoZumbiNoContainer(ambiente.container_id), false);
+    const sobra = await ambiente.executar({
+      programa: "ls",
+      argumentos: ["/tmp/sobra-da-primeira"],
+      cwd: "/",
+      env: {},
+    });
+    assert.notEqual(sobra.codigo, 0);
     const { codigo } = await ambiente.executar({ programa: "git", argumentos: ["status"], cwd: worktree, env: {} });
     assert.equal(codigo, 0);
   },
 );
 
-test(
-  "CA-5: o docker rm que falha na liberação deixa o ambiente sujo, e nenhum ocupante o recebe",
-  COM_DOCKER,
-  async (t) => {
-    const { c, gestao, dockerQueCai } = await cenarioEmContainer(t);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
-    const dono = Endereco.daRodada(id, 1).toString();
-    const liberado = ambienteAlocadoPara(c, dono);
+test("CA-5: o sbx rm que falha na liberação deixa o ambiente sujo, e nenhum ocupante o recebe", COM_SBX, async (t) => {
+  const { c, gestao, sbxQueCai } = await cenarioEmContainer(t);
+  const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+  const liberado = await alocarVagaDaRodada(c, id);
 
-    dockerQueCai.falharRemocao();
-    try {
-      await gestao.limpar(liberado.id);
-      assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
-      assert.equal(containerExisteNoDocker(liberado.container_id), true);
-      const projeto = montarDemandasDoBanco(c.banco).projeto(c.projeto);
+  const idDaVagaAntes = vagaNoSbx(liberado.container_id)?.id;
+  sbxQueCai.falharRemocao();
+  try {
+    await gestao.limpar(liberado.id);
+    assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
+    assert.equal(vagaNoSbx(liberado.container_id)?.id, idDaVagaAntes);
 
-      const entregue = await gestao.alocar(
-        ocupanteDoAmbiente(espacoDaRodada(projeto, id, 1, c.raiz), c.raiz, c.projeto),
-        projeto,
-      );
+    const entregue = await alocarVagaDaRodada(c, id);
 
-      assert.ok(entregue instanceof AmbienteContainer);
-      assert.notEqual(entregue.container_id, liberado.container_id);
-      assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
-    } finally {
-      dockerQueCai.religarRemocao();
-      execFileSync("docker", ["rm", "--force", liberado.container_id], { stdio: "ignore" }); // NOSONAR
-    }
-  },
-);
+    assert.notEqual(entregue.container_id, liberado.container_id);
+    assert.equal(c.banco.prepare("SELECT estado FROM ambiente WHERE id = ?").get(liberado.id)?.estado, "sujo");
+  } finally {
+    sbxQueCai.religarRemocao();
+  }
+});
 
 test(
   "o container não altera o que o git do host lê a partir do clone (commondir, config, hooks e worktrees do usuário), e o git do usuário e o push do core não executam nada",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
     const worktreeDoUsuario = join(c.dir, "worktree-do-usuario");
     git(c.repo, "worktree", "add", "-q", "-b", "do-usuario", worktreeDoUsuario);
-    await demandaEmExecucao(c, [{ tickets: 1 }]);
+    await demandaComVagaNaRodada(c);
     const ambiente = ambienteAlocadoPara(c, "I-1.R1");
     const worktreeCriadaDepois = join(c.dir, "worktree-criada-depois");
     git(c.repo, "worktree", "add", "-q", "-b", "criada-depois", worktreeCriadaDepois);
@@ -905,8 +928,8 @@ test(
 );
 
 test(
-  "o fabriquinha empacotado, num comando no container, anexa à evidência um arquivo de $FABRIQUINHA_SAIDA",
-  COM_DOCKER,
+  "I-446 CA-4: o fabriquinha de dentro da vaga anexa à evidência um arquivo de $FABRIQUINHA_SAIDA, e ela aparece na página do ticket",
+  COM_SBX,
   async (t) => {
     const apiDoAgente = createServidorHttp().listen(0, "0.0.0.0");
     await once(apiDoAgente, "listening");
@@ -979,27 +1002,79 @@ test(
         .map((a) => a.caminho),
       ["prova.png"],
     );
+    const token = new URL(readFileSync(join(c.raiz, "web.url"), "utf8")).searchParams.get("token");
+    const respostaDaPagina = await fetch(`http://127.0.0.1:${String(porta)}/api/demandas/${id}`, {
+      headers: { cookie: `fabriquinha=${String(token)}` },
+    });
+    const pagina = (await respostaDaPagina.json()) as { evidencias: { anexos: { nome: string }[] }[] };
+    assert.ok(pagina.evidencias.some(({ anexos }) => anexos.some(({ nome }) => nome === "prova.png")));
   },
 );
 
-/** Um servidor TCP que escuta em todas as interfaces, para o container tentar alcançá-lo pelo `host.docker.internal`. */
+test(
+  "I-446: na vaga, o node não escreve no stderr, alcança a API do agente e a api.anthropic.com, e o example.com segue recusado",
+  COM_SBX,
+  async (t) => {
+    const portaDaApi = await escutarNoHost(t);
+    const { c } = await cenarioEmContainer(t, portaDaApi);
+    salvarConfiguracaoDoAmbiente(c.banco, {
+      ...configuracaoDoAmbiente(c.banco),
+      destinos_de_rede: ["api.anthropic.com:443"],
+    });
+    const ambiente = await alocarVagaDaRodada(c, await demandaEmExecucao(c, [{ tickets: 1 }]));
+    const rodarNode = (script: string) =>
+      ambiente.executar({ programa: "node", argumentos: ["-e", script], cwd: "/", env: {}, limiteMs: 60_000 });
+    const statusPeloNode = async (url: string): Promise<string> =>
+      (
+        await rodarNode(
+          `fetch(${JSON.stringify(url)}).then((r) => console.log(r.status), () => console.log("sem conexão"))`,
+        )
+      ).saida.trim();
+
+    const soImprime = await rodarNode("console.log(1)");
+    assert.equal(soImprime.saida, "1\n");
+    assert.equal(soImprime.erro.replace(AVISO_DE_LOGIN_LENTO_DO_SBX, ""), "");
+
+    assert.equal(await statusPeloNode(`http://host.docker.internal:${String(portaDaApi)}/`), "200");
+    assert.equal(await statusPeloNode("https://api.anthropic.com/"), "404");
+    assert.match(await statusPeloNode("https://example.com/"), /^(403|sem conexão)$/);
+  },
+);
+
+/** Um servidor HTTP que escuta em todas as interfaces, para a vaga tentar alcançá-lo pelo `host.docker.internal`. */
 async function escutarNoHost(t: TestContext): Promise<number> {
-  const servidor = createServer((conexao) => conexao.destroy()).listen(0, "0.0.0.0");
+  const servidor = createServidorHttp((_, resposta) => resposta.end()).listen(0, "0.0.0.0");
   await once(servidor, "listening");
   t.after(() => {
+    servidor.closeAllConnections();
     servidor.close();
   });
   return (servidor.address() as AddressInfo).port;
 }
 
-const CONECTA_NO_HOST = `const s = require("net").connect(Number(process.argv[1]), "host.docker.internal");
-s.on("connect", () => { console.log("conectou"); process.exit(0); });
-s.on("error", (erro) => { console.log(erro.code); process.exit(1); });
-setTimeout(() => { console.log("sem resposta"); process.exit(2); }, 5000);`;
+/** O proxy da vaga aceita a conexão TCP de qualquer destino; só o status HTTP diz se ela saiu. */
+async function statusHttpDoHost(ambiente: AmbienteContainer, cwd: string, porta: number): Promise<string> {
+  const { saida } = await ambiente.executar({
+    programa: "curl",
+    argumentos: [
+      "-s",
+      "-m",
+      "10",
+      "-o",
+      "/dev/null",
+      "-w",
+      "%{http_code}",
+      `http://host.docker.internal:${String(porta)}/`,
+    ],
+    cwd,
+    env: {},
+  });
+  return saida.trim();
+}
 
 test(
   "container: FABRIQUINHA_SAIDA é gravável, ele não grava pre-push nos hooks do projeto e só a porta da API do host é alcançável",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const portaDaApi = await escutarNoHost(t);
     const outraPorta = await escutarNoHost(t);
@@ -1041,12 +1116,8 @@ test(
     await exigirGit(c.repo, "push", "origin", "nova");
     assert.equal(existsSync(marca), false, "o git do core não executou o pre-push");
 
-    const conectar = (porta: number) =>
-      ambiente.executar({ programa: "node", argumentos: ["-e", CONECTA_NO_HOST, String(porta)], cwd, env: {} });
-    assert.equal((await conectar(portaDaApi)).saida.trim(), "conectou");
-    const aOutra = await conectar(outraPorta);
-    assert.notEqual(aOutra.codigo, 0);
-    assert.doesNotMatch(aOutra.saida, /conectou/);
+    assert.equal(await statusHttpDoHost(ambiente, cwd, portaDaApi), "200");
+    assert.equal(await statusHttpDoHost(ambiente, cwd, outraPorta), "403");
   },
 );
 
@@ -1065,7 +1136,7 @@ function definirNoEnvDoCore(t: TestContext, variaveis: Record<string, string>): 
 
 test(
   "nenhum token do GitHub entra no container: nem no env, nem nas cópias do pi, do .claude e do .codex, nem nas montagens",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const { c } = await cenarioEmContainer(t);
     definirNoEnvDoCore(t, { GH_TOKEN: TOKEN_DO_GITHUB, GITHUB_TOKEN: TOKEN_DO_GITHUB });
@@ -1081,15 +1152,10 @@ test(
       writeFileSync(join(c.raiz, pasta, arquivo), `token = "${TOKEN_DO_GITHUB}"`);
     }
     writeFileSync(join(dirDoPiDoAuditor(), "settings.json"), `{"githubToken":"${TOKEN_DO_GITHUB}"}`);
-    const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
+    const id = await demandaComVagaNaRodada(c);
     const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
     const cwd = caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 });
-    const [inspecao] = JSON.parse(execFileSync("docker", ["inspect", ambiente.container_id], { encoding: "utf8" })) as {
-      Config: { Env: string[] };
-      HostConfig: { Binds: string[] };
-    }[];
-    assert.ok(inspecao);
-    const montagens = inspecao.HostConfig.Binds.map((bind) => bind.split(":")[1] ?? "");
+    const montagens = montagensDaVaga(ambiente.container_id).map((montagem) => montagem.container_target);
 
     const { saida: envDoComando } = await ambiente.executar({
       programa: "env",
@@ -1098,10 +1164,10 @@ test(
       env: { ...process.env } as Record<string, string>,
     });
     assert.doesNotMatch(envDoComando, /ghp_/);
-    assert.doesNotMatch(inspecao.Config.Env.join("\n"), /ghp_/);
+    assert.doesNotMatch(Object.values(envProprioDaVaga(ambiente.container_id)).join("\n"), /ghp_/);
 
     const { codigo, saida } = await ambiente.executar({
-      programa: `grep -rIl 'ghp_' "$HOME" ${montagens.join(" ")} /tmp /trabalho`,
+      programa: `grep -rIl 'ghp_' "$HOME" ${montagens.join(" ")} /tmp`,
       argumentos: [],
       cwd,
       env: {},
@@ -1112,23 +1178,23 @@ test(
   },
 );
 
-/** Põe na frente do PATH um `docker` que anota cada chamada em `registro` e chama o de verdade. */
-function registrarChamadasAoDocker(t: TestContext, dir: string): string {
-  const registro = join(dir, "chamadas-ao-docker");
-  const docker = execFileSync("sh", ["-c", "command -v docker"], { encoding: "utf8" }).trim();
-  mkdirSync(join(dir, "docker-que-registra"), { recursive: true });
+/** Põe na frente do PATH um `sbx` que anota cada chamada em `registro` e chama o de verdade. */
+function registrarChamadasAoSbx(t: TestContext, dir: string): string {
+  const registro = join(dir, "chamadas-ao-sbx");
+  const sbx = execFileSync("sh", ["-c", "command -v sbx"], { encoding: "utf8" }).trim();
+  mkdirSync(join(dir, "sbx-que-registra"), { recursive: true });
   writeFileSync(
-    join(dir, "docker-que-registra", "docker"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${registro}'\nexec '${docker}' "$@"\n`,
+    join(dir, "sbx-que-registra", "sbx"),
+    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${registro}'\nexec '${sbx}' "$@"\n`,
     { mode: 0o755 },
   );
-  definirNoEnvDoCore(t, { PATH: `${join(dir, "docker-que-registra")}:${process.env.PATH ?? ""}` });
+  definirNoEnvDoCore(t, { PATH: `${join(dir, "sbx-que-registra")}:${process.env.PATH ?? ""}` });
   return registro;
 }
 
 test(
   "o push da Rodada é feito pelo core, fora do container, e de dentro do container um git push falha por falta de credencial",
-  COM_DOCKER,
+  COM_SBX,
   async (t) => {
     const credenciaisApresentadas: (string | undefined)[] = [];
     const hospedagemQueExigeLogin = createServidorHttp((pedido, resposta) => {
@@ -1140,7 +1206,7 @@ test(
       hospedagemQueExigeLogin.close();
     });
     const portaDaApi = (hospedagemQueExigeLogin.address() as AddressInfo).port;
-    const registroDoDocker = registrarChamadasAoDocker(t, join(base, "docker-do-push"));
+    const registroDoSbx = registrarChamadasAoSbx(t, join(base, "sbx-do-push"));
     const { c, pi } = await cenarioEmContainer(t, portaDaApi);
 
     const id = await demandaEmExecucao(c, [{ tickets: 1 }]);
@@ -1155,7 +1221,7 @@ test(
       git(c.bare, "rev-parse", `refs/heads/${branch}`),
       git(caminhoDaWorktreeRodada(c.raiz, c.projeto, { demanda_id: id, rodada_id: 1 }), "rev-parse", "HEAD"),
     );
-    const chamadas = readFileSync(registroDoDocker, "utf8").split("\n");
+    const chamadas = readFileSync(registroDoSbx, "utf8").split("\n");
     assert.ok(
       chamadas.some((chamada) => chamada.startsWith("exec ") && chamada.includes("git")),
       "o git do commit rodou no container",
@@ -1165,7 +1231,7 @@ test(
       [],
     );
 
-    const ambiente = ambienteAlocadoPara(c, Endereco.daRodada(id, 1).toString());
+    const ambiente = await alocarVagaDaRodada(c, id);
     const push = await ambiente.executar({
       programa: "git",
       argumentos: [

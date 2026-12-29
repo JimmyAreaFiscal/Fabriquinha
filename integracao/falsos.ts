@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { once } from "node:events";
@@ -7,14 +6,18 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { after, type TestContext } from "node:test";
 import { hospedagemFalsa } from "../apoio-testes/falsos/hospedagem_falsa.ts";
-import { instalarDockerQueCai } from "../apoio-testes/falsos/docker_que_cai.ts";
+import {
+  eliminarSandboxesDaInstancia,
+  instalarSbxQueCai,
+  nomearInstanciaDeTeste,
+} from "../apoio-testes/falsos/sbx_que_cai.ts";
 import { type GestaoDeAmbientes, montarGestaoDeAmbientes } from "../src/modulos/ambiente/publico.ts";
 import { noLog } from "../src/shared/infra/registro.ts";
 import {
   configuracaoDoAmbiente,
   salvarConfiguracaoDoAmbiente,
 } from "../src/shared/armazenamento/configuracao_do_ambiente.ts";
-import { AmbienteContainer, ligarGestaoDeAmbientesNosModulos } from "../apoio-testes/falsos/ambiente_falso.ts";
+import { ligarGestaoDeAmbientesNosModulos } from "../apoio-testes/falsos/ambiente_falso.ts";
 import { Projeto } from "../src/modulos/demandas/publico.ts";
 import { dirDoPiDoAuditor, type InstalacaoDoHarness, PACOTE } from "../src/shared/infra/isolamento_do_ambiente.ts";
 import { levarPiFalsoParaOContainer } from "./apoio-execucao.ts";
@@ -93,21 +96,23 @@ export function projetoDeTesteEmContainer(c: Cenario): void {
  * Liga o Ambiente `container` do serviço: a gestão de Ambientes do cenário, montada como a composição a monta (com a
  * Configuração lida do banco), o `auth.json` do pi que o container recebe e o pi falso do harness, que devolve com a
  * gestão. Ao fim do teste, elimina os containers que o cenário criou. `portaDaApi` é a única porta do host que o
- * container alcança; só o teste da rede põe um servidor nela. O docker que o serviço chama é o `dockerQueCai`, que o
- * teste derruba e religa; `subirDeNovo` para a gestão e monta outra sobre o mesmo banco, como o serviço que sobe depois.
+ * container alcança; só o teste da rede põe um servidor nela. O sbx que o serviço chama é o `sbxQueCai`, que o teste
+ * derruba e religa; `subirDeNovo` para a gestão e monta outra sobre o mesmo banco, como o serviço que sobe depois. As
+ * vagas levam o nome de uma instância de teste, e só elas são eliminadas.
  */
 export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaDaApi = 1) {
   writeFileSync(join(dirDoPiDoAuditor(), "auth.json"), "{}");
   const instalacaoDoPi = instalarPiFalsoNoContainer(c.raiz);
-  const dockerQueCai = instalarDockerQueCai(mkdtempSync(join(tmpdir(), "docker-que-cai-")));
+  const instancia = nomearInstanciaDeTeste(c.banco);
+  const sbxQueCai = instalarSbxQueCai(mkdtempSync(join(tmpdir(), "sbx-que-cai-")));
   salvarConfiguracaoDoAmbiente(c.banco, {
     tipo: "container",
     memoria_maxima_mb: 1024,
     cpus: 1,
     capacidade_do_conjunto: null,
+    destinos_de_rede: [],
   });
   const montadas: GestaoDeAmbientes[] = [];
-  const containersDoCenario = new Set<string>();
   const montarGestao = async (): Promise<GestaoDeAmbientes> => {
     const montada = await montarGestaoDeAmbientes({
       banco: c.banco,
@@ -123,23 +128,7 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
       registrarErro: noLog,
     });
     montadas.push(montada);
-    return {
-      listar: () => montada.listar(),
-      async alocar(ocupante, projeto) {
-        const ambiente = await montada.alocar(ocupante, projeto);
-        if (ambiente instanceof AmbienteContainer) {
-          containersDoCenario.add(ambiente.container_id);
-          dockerQueCai.incluir(ambiente.container_id);
-        }
-        return ambiente;
-      },
-      conjuntoConferidoComODocker: () => montada.conjuntoConferidoComODocker(),
-      ocupantesNaFilaDeEspera: () => montada.ocupantesNaFilaDeEspera(),
-      ambienteDo: (ocupante) => montada.ambienteDo(ocupante),
-      limpar: (id) => montada.limpar(id),
-      deletar: (id) => montada.deletar(id),
-      parar: () => montada.parar(),
-    };
+    return montada;
   };
   let gestao = await montarGestao();
   ligarGestaoDeAmbientesNosModulos(gestao);
@@ -147,15 +136,14 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
   t.after(async () => {
     ligarGestaoDeAmbientesNosModulos();
     for (const montada of montadas) await montada.parar();
-    dockerQueCai.religar();
-    for (const containerId of containersDoCenario)
-      execFileSync("docker", ["rm", "--force", containerId], { stdio: "ignore" }); // NOSONAR
-    dockerQueCai.desinstalar();
+    sbxQueCai.religar();
+    eliminarSandboxesDaInstancia(instancia);
+    sbxQueCai.desinstalar();
   });
   return {
     pi: piDoContainer,
     gestao,
-    dockerQueCai,
+    sbxQueCai,
     subirDeNovo: async (): Promise<GestaoDeAmbientes> => {
       await gestao.parar();
       gestao = await montarGestao();
@@ -166,14 +154,14 @@ export async function ligarContainerAoCenario(t: TestContext, c: Cenario, portaD
 }
 
 /**
- * Uma raiz nova para o cenário, na home: o Docker Desktop só compartilha com o container as pastas dela, e o cenário
- * monta a worktree, o `.git` e as sessões. `criarCenario` a apaga ao fim do teste. O home vem do sistema, e não do
- * `HOME`, que o harness dos testes troca por uma pasta temporária.
+ * Uma raiz nova para o cenário, na home, como a do serviço: a vaga monta a worktree, o `.git` e as sessões dela.
+ * `criarCenario` a apaga ao fim do teste. O home vem do sistema, e não do `HOME`, que o harness dos testes troca por uma
+ * pasta temporária.
  */
-export function raizCompartilhadaComODocker(): string {
+export function raizMontavelNaVaga(): string {
   const pasta = join(userInfo().homedir, ".cache");
   mkdirSync(pasta, { recursive: true });
-  return mkdtempSync(join(pasta, "teste-com-docker-"));
+  return mkdtempSync(join(pasta, "teste-com-sbx-"));
 }
 
 /** O `sonar-scanner` falso (na frente do PATH, em `bin`) e o SonarQube falso: o scanner informa a tarefa e o servidor não acusa issue. */

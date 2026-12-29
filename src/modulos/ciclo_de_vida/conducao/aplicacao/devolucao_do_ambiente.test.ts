@@ -11,7 +11,7 @@ import { ConfiguracaoDoAmbiente } from "../../../../shared/nucleo/configuracao_d
 import { PACOTE } from "../../../../shared/infra/isolamento_do_ambiente.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { instalarDockerFalso, PULAR_DOCKER_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
   AmbienteFalso,
@@ -36,7 +36,7 @@ import { devolverAmbienteDoEspaco, devolverAmbienteSeOTicketEsperaOHumano } from
 import { projetosCadastrados } from "./projetos_cadastrados.ts";
 
 const test = (nome: string, corpo: (t: TestContext) => void | Promise<void>) => {
-  void testeDoNode(nome, { skip: PULAR_DOCKER_FALSO_NO_WINDOWS }, corpo);
+  void testeDoNode(nome, { skip: PULAR_SBX_FALSO_NO_WINDOWS }, corpo);
 };
 
 /** A demanda I-1 com imagem do Ambiente no projeto e o conjunto com capacidade de `capacidade` containers ligado aos módulos. */
@@ -50,7 +50,7 @@ async function cenarioComConjunto(
   commitarArquivo(c.repo, "requirements.txt", "requests\n");
   rodarGit(c.repo, "push", "-q", "origin", c.projeto.branch_base);
   banco.prepare("UPDATE projeto SET arquivos_de_dependencias = '[\"requirements.txt\"]' WHERE nome = 'loja'").run();
-  const docker = instalarDockerFalso(join(c.raiz, "docker"));
+  const sbx = instalarSbxFalso(join(c.raiz, "sbx"));
   const configuracao = ConfiguracaoDoAmbiente.parse({
     tipo: "container",
     capacidade_do_conjunto: capacidade,
@@ -67,7 +67,7 @@ async function cenarioComConjunto(
     dir_do_harness_do_auditor: piDoAuditor,
   };
   await ligarGestaoDeAmbientesDoTeste(t, { banco, configuracao: () => configuracao, servico });
-  return { ...cenario, docker };
+  return { ...cenario, sbx };
 }
 
 const noGateDoPlano = { estado: "gate_planejamento", estadoDoTicket: "em_execucao", comPlano: true } as const;
@@ -139,29 +139,29 @@ test("o ticket da demanda que termina com ela em em_execucao (a revisão reprovo
 });
 
 test("o git do Espaço que devolveu o Ambiente roda num sandbox novo, nunca no host, e o elimina ao fim", async (t) => {
-  const { banco, docker } = await cenarioComConjunto(t, 1, noGateDoPlano);
+  const { banco, sbx } = await cenarioComConjunto(t, 1, noGateDoPlano);
   const { espaco } = await prepararEspacoDoTicket(banco, {});
   const modulos = modulosDoCicloDeTeste(banco);
   await devolverAmbienteDoEspaco(modulos, { demanda_id: "I-1" });
-  const chamadasAntesDoGit = docker.registro().length;
+  const chamadasAntesDoGit = sbx.registro().length;
   const projeto = projetosCadastrados().carregarProjeto(banco, "loja");
   await modulos.repositorio.gitNoEspaco(projeto, espaco, "rev-parse", "HEAD");
-  const gitNoSandbox = docker
+  const gitNoSandbox = sbx
     .registro()
     .slice(chamadasAntesDoGit)
     .filter((argumentos) => argumentos[0] === "exec" && JSON.stringify(argumentos).includes("rev-parse"));
-  assert.equal(gitNoSandbox.length, 1, "o rev-parse rodou pelo docker exec, no sandbox");
+  assert.equal(gitNoSandbox.length, 1, "o rev-parse rodou pelo sbx exec, no sandbox");
   conferirConjuntoEliminado(banco);
 });
 
 test("CA-9: o sandbox sem resposta cuja eliminação falha sai sujo e a Tentativa seguinte roda noutro", async (t) => {
-  const { banco, c, docker } = await cenarioComConjunto(t, 2, { estado: "planejar", estadoDoTicket: "em_execucao" });
+  const { banco, c, sbx } = await cenarioComConjunto(t, 2, { estado: "planejar", estadoDoTicket: "em_execucao" });
   await prepararEspacoDoTicket(banco, {});
   const [semResposta] = listarAmbientes(banco);
   assert.equal(semResposta?.estado, "alocado");
-  const falhaDoExec = join(c.raiz, "docker", "falhas", "exec");
-  docker.falharComando("exec", "container sem resposta");
-  docker.falharComando("rm", "docker não conseguiu eliminar o container");
+  const falhaDoExec = join(c.raiz, "sbx", "falhas", "exec");
+  sbx.falharComando("exec", "container sem resposta");
+  sbx.falharComando("rm", "sbx não conseguiu eliminar o container");
   await devolverAmbienteSeOTicketEsperaOHumano(modulosDoCicloDeTeste(banco), { demanda_id: "I-1", ticket_id: 1 });
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "sujo", alocado_para: null }]);
   assert.match(
@@ -169,7 +169,7 @@ test("CA-9: o sandbox sem resposta cuja eliminação falha sai sujo e a Tentativ
     /o sandbox do Espaço não responde/,
   );
   rmSync(falhaDoExec);
-  rmSync(join(c.raiz, "docker", "falhas", "rm"));
+  rmSync(join(c.raiz, "sbx", "falhas", "rm"));
   await prepararEspacoDoTicket(banco, {});
   const alocado = listarAmbientes(banco).find((ambiente) => ambiente.estado === "alocado");
   assert.equal(alocado?.alocado_para, "I-1");
@@ -274,12 +274,12 @@ test("a falha ao devolver só vai ao log e o Ambiente segue alocado", async (t) 
   const modulos = modulosDoCicloDeTeste(banco);
   const repositorio = {
     ...modulos.repositorio,
-    devolverAmbiente: () => Promise.reject(new Error("docker fora do ar")),
+    devolverAmbiente: () => Promise.reject(new Error("sbx fora do ar")),
   };
   await devolverAmbienteDoEspaco({ ...modulos, repositorio }, { demanda_id: "I-1" });
   assert.match(
     readFileSync(join(c.raiz, "execucoes", "devolucao-I-1.log"), "utf8"),
-    /devolver o Ambiente falhou: docker fora do ar/,
+    /devolver o Ambiente falhou: sbx fora do ar/,
   );
   assert.deepEqual(situacaoDoConjunto(banco), [{ estado: "alocado", alocado_para: "I-1" }]);
 });

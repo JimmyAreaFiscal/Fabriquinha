@@ -1,6 +1,8 @@
-// O resultado de uma Tentativa (cada execução de uma Etapa de um ticket): o sucesso, a reprovação que o agente corrige
-// ou a falha (de infraestrutura, ou a interrupção que pede o Auditor). É vocabulário de todo o serviço: o condutor e as
-// verificações também o devolvem.
+/**
+ * O resultado de uma Tentativa (cada execução de uma Etapa de um ticket): o sucesso, a reprovação que o agente corrige
+ * ou a falha (de infraestrutura, ou a interrupção que pede o Auditor). É vocabulário de todo o serviço: o condutor e as
+ * verificações também o devolvem.
+ */
 import { z } from "zod";
 import { AUDITOR, Ator, FABRIQUINHA } from "../../../../../shared/nucleo/demanda/ator.ts";
 import {
@@ -83,8 +85,9 @@ export const falhaQueExigeOAuditor = (texto: string): FalhaDaTentativa => ({
   motivo: motivo(texto),
 });
 
-/** O que o Ambiente relata quando o docker parou ou o container sumiu ou parou: o sandbox caiu, o que se retoma. */
-const RELATO_DE_SANDBOX_CAIDO = /Cannot connect to the Docker daemon|container \S+ is not running|No such container/i;
+/** O que o Ambiente relata quando o sbx parou, perdeu o login ou a vaga sumiu ou parou: o sandbox caiu, o que se retoma. */
+const RELATO_DE_SANDBOX_CAIDO =
+  /daemon is not running|sandbox '[^']*' not found|sandbox is not running|cannot start sandbox|run 'sbx login'|no signed-in Docker account/i;
 
 /** O erro de uma etapa que não tem reprovação: o externo e o sandbox caído são infraestrutura, o resto pede o Auditor. */
 export function falhaDoErro(erro: unknown): FalhaDaTentativa {

@@ -1,6 +1,8 @@
-// As credenciais dos agentes nos containers do conjunto (CONCEITOS.md §7): só o host renova, e cada container recebe a
-// cópia enxuta dele (`credenciaisParaOContainer`) quando é alocado, antes de cada comando e, de minuto em minuto, quando a
-// do host muda. A Gestão de Ambientes chama a manutenção em segundo plano, então a renovação nunca segura o agendador.
+/**
+ * As credenciais dos agentes nos containers do conjunto (CONCEITOS.md §7): só o host renova, e cada container recebe a
+ * cópia enxuta dele (`credenciaisParaOContainer`) quando é alocado, antes de cada comando e, de minuto em minuto, quando
+ * a do host muda. A Gestão de Ambientes chama a manutenção em segundo plano, então a renovação nunca segura o agendador.
+ */
 import { createHash } from "node:crypto";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
@@ -12,6 +14,7 @@ import {
   renovarNoHost,
 } from "../infra/credenciais_dos_agentes.ts";
 import type { GeradorDeAmbientes } from "../infra/gerador_de_ambientes.ts";
+import type { AmbienteGravado } from "../armazenamento/ambientes.ts";
 
 /** Depois de uma renovação que falhou, quanto o host espera para tentar de novo o mesmo token. */
 const ESPERA_DEPOIS_DA_FALHA_MS = 30 * 60_000;
@@ -20,13 +23,16 @@ type RenovarNoHost = (agente: AgenteComCredencial, provedor: string, host: HostD
 
 const resumoDoConteudo = (conteudo: string) => createHash("sha256").update(conteudo).digest("hex");
 
+/** O `id` é novo a cada criação da vaga; o `container_id` é o nome dela, que se repete. */
+type VagaComCredencial = Pick<AmbienteGravado, "id" | "container_id">;
+
 export class CredenciaisDosContainers {
   readonly #gerador: Pick<GeradorDeAmbientes, "gravarCredencial">;
   readonly #host: HostDasCredenciais;
   readonly #relogio: Relogio;
   readonly #renovarNoHost: RenovarNoHost;
-  /** O resumo do que cada container recebeu, por caminho: só o que mudou no host é copiado de novo. */
-  readonly #copiadoPorContainer = new Map<string, Map<string, string>>();
+  /** O resumo do que cada ambiente recebeu, por caminho: só o que mudou no host é copiado de novo. */
+  readonly #copiadoPorAmbiente = new Map<string, Map<string, string>>();
   /** Quando cada token (`<agente>/<provedor>`) cuja renovação falhou pode ser tentado de novo. */
   readonly #proximaTentativaPorToken = new Map<string, number>();
   /** Os tokens cuja falha de renovação já foi registrada: o mesmo token falhando de novo não enche o log. */
@@ -49,13 +55,13 @@ export class CredenciaisDosContainers {
   }
 
   /** Grava no container a credencial do host que ele ainda não tem, ou que mudou desde a última cópia. */
-  async levarAoContainer(containerId: string): Promise<void> {
-    const resumoCopiadoPorCaminho = this.#copiadoPorContainer.get(containerId) ?? new Map<string, string>();
-    this.#copiadoPorContainer.set(containerId, resumoCopiadoPorCaminho);
+  async levarAoContainer({ id, container_id }: VagaComCredencial): Promise<void> {
+    const resumoCopiadoPorCaminho = this.#copiadoPorAmbiente.get(id) ?? new Map<string, string>();
+    this.#copiadoPorAmbiente.set(id, resumoCopiadoPorCaminho);
     for (const { caminho_no_home, conteudo } of credenciaisParaOContainer(this.#host.copias)) {
       const resumoDaCredencial = resumoDoConteudo(conteudo);
       if (resumoCopiadoPorCaminho.get(caminho_no_home) === resumoDaCredencial) continue;
-      await this.#gerador.gravarCredencial(containerId, caminho_no_home, conteudo);
+      await this.#gerador.gravarCredencial(container_id, caminho_no_home, conteudo);
       resumoCopiadoPorCaminho.set(caminho_no_home, resumoDaCredencial);
     }
   }
@@ -76,12 +82,12 @@ export class CredenciaisDosContainers {
     );
   }
 
-  /** Renova no host o que está para vencer e leva a credencial que mudou aos `containersAlocados`; as falhas vão a `registrarErro`. */
-  async manter(containersAlocados: readonly string[], registrarErro: (erro: unknown) => void): Promise<void> {
+  /** Renova no host o que está para vencer e leva a credencial que mudou aos `ambientesAlocados`; as falhas vão a `registrarErro`. */
+  async manter(ambientesAlocados: readonly VagaComCredencial[], registrarErro: (erro: unknown) => void): Promise<void> {
     await this.#renovarNoHostOQueVence(registrarErro);
-    for (const containerId of this.#copiadoPorContainer.keys())
-      if (!containersAlocados.includes(containerId)) this.#copiadoPorContainer.delete(containerId);
-    for (const containerId of containersAlocados) await this.levarAoContainer(containerId).catch(registrarErro);
+    const idsAlocados = new Set(ambientesAlocados.map(({ id }) => id));
+    for (const id of this.#copiadoPorAmbiente.keys()) if (!idsAlocados.has(id)) this.#copiadoPorAmbiente.delete(id);
+    for (const ambiente of ambientesAlocados) await this.levarAoContainer(ambiente).catch(registrarErro);
   }
 
   async #renovarNoHostOQueVence(registrarErro: (erro: unknown) => void): Promise<void> {

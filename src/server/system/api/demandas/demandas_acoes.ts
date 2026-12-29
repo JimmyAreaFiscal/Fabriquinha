@@ -5,6 +5,7 @@ import {
   Endereco,
   descartarRespostaReprovada,
   devolverRodadaPelaRespostaReprovada,
+  EntradaDoGate,
   pedirReescritaDaResposta,
   type RefRodada,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
@@ -113,46 +114,137 @@ async function executar(pedido: Pedido): Promise<unknown> {
   return recusa && recusaEmJson(recusa);
 }
 
+function textoDoCancelamento({ demandas, params }: Pedido): string {
+  const id = String(params.id);
+  const dependentes = demandas.pedido(id).dependentesPendentes.join(", ") || "nenhuma";
+  return `a demanda ${id} será cancelada, junto com estas dependentes: ${dependentes}`;
+}
+
+const confirmacaoDaDecisao = (pedido: Pedido): string | undefined =>
+  (pedido.corpo as { resultado?: unknown } | null | undefined)?.resultado === "reprovado"
+    ? textoDoCancelamento(pedido)
+    : undefined;
+
 const cancelamento = ({ cicloDeVida, demandas, params }: Pedido) =>
   cancelarDemandaEmCascata(cicloDeVida, demandas, String(params.id));
 const arquivamento = ({ cicloDeVida, params }: Pedido) => ({ demanda: cicloDeVida.arquivar([String(params.id)])[0] });
 
 export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
-  { metodo: "POST", caminho: "/api/demandas/:id/decisao", tratar: decisaoDaDemanda, resposta: DemandaComCanceladas },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/decisao",
+    operacao: {
+      nome: "demanda decidir",
+      descricao: "Aprova ou reprova a demanda; reprovar a cancela",
+      corpo: EntradaDoGate,
+      confirmacao: confirmacaoDaDecisao,
+    },
+    tratar: decisaoDaDemanda,
+    resposta: DemandaComCanceladas,
+  },
   {
     metodo: "POST",
     caminho: "/api/demandas/:id/planejamento/decisao",
+    operacao: {
+      nome: "demanda decidir-planejamento",
+      descricao: "Aprova ou reprova o plano da demanda",
+      corpo: EntradaDoGate,
+    },
     tratar: decisaoDoPlanejamento,
     resposta: DemandaEmJson,
   },
-  { metodo: "POST", caminho: "/api/demandas/rodadas/:ref/pr", tratar: decisaoDoPR, resposta: DecisaoDoPR },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/rodadas/:ref/pr",
+    operacao: { nome: "rodada decidir-pr", descricao: "Decide o PR da rodada", corpo: EntradaDoGate },
+    tratar: decisaoDoPR,
+    resposta: DecisaoDoPR,
+  },
   {
     metodo: "POST",
     caminho: "/api/demandas/rodadas/:ref/ajustes/concluir",
+    operacao: { nome: "rodada concluir-ajustes", descricao: "Conclui os ajustes da rodada" },
     tratar: concluir,
     resposta: DemandaEmJson,
   },
-  { metodo: "POST", caminho: "/api/demandas/tickets/:ref/reabrir", tratar: reabertura, resposta: TicketReaberto },
-  { metodo: "POST", caminho: "/api/demandas/tickets/:ref/executar", tratar: executar, resposta: MotivoDeRecusaEmJson },
-  { metodo: "POST", caminho: "/api/demandas/:id/problemas", tratar: registroDoProblema, resposta: ProblemaRegistrado },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/tickets/:ref/reabrir",
+    operacao: { nome: "ticket reabrir", descricao: "Reabre um ticket que falhou", corpo: ReaberturaDoTicket },
+    tratar: reabertura,
+    resposta: TicketReaberto,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/tickets/:ref/executar",
+    operacao: { nome: "ticket executar", descricao: "Executa o ticket agora ou diz por que não pode" },
+    tratar: executar,
+    resposta: MotivoDeRecusaEmJson,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/problemas",
+    operacao: {
+      nome: "demanda registrar-problema",
+      descricao: "Registra um problema no encerramento da demanda",
+      corpo: RegistroDoProblema,
+    },
+    tratar: registroDoProblema,
+    resposta: ProblemaRegistrado,
+  },
   {
     metodo: "POST",
     caminho: "/api/demandas/:id/comentarios/:pr/:thread/concordar",
+    operacao: {
+      nome: "comentario concordar",
+      descricao: "Concorda com a resposta proposta a um comentário do PR",
+      corpo: ConcordanciaComAResposta,
+    },
     tratar: concordancia,
     resposta: SemCorpoEmJson,
   },
   {
     metodo: "POST",
     caminho: "/api/demandas/:id/comentarios/:pr/:thread/reescrever",
+    operacao: {
+      nome: "comentario reescrever",
+      descricao: "Pede outra redação da resposta a um comentário do PR",
+      corpo: ReescritaDaResposta,
+    },
     tratar: reescrita,
     resposta: SemCorpoEmJson,
   },
   {
     metodo: "POST",
     caminho: "/api/demandas/:id/comentarios/:pr/:thread/reprovar",
+    operacao: {
+      nome: "comentario reprovar",
+      descricao: "Reprova a resposta proposta a um comentário do PR",
+      corpo: ReprovacaoDaResposta,
+    },
     tratar: reprovacao,
     resposta: ProblemaRegistrado.optional(),
   },
-  { metodo: "POST", caminho: "/api/demandas/:id/cancelar", tratar: cancelamento, resposta: DemandaComCanceladas },
-  { metodo: "POST", caminho: "/api/demandas/:id/arquivar", tratar: arquivamento, resposta: DemandaArquivada },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/cancelar",
+    operacao: {
+      nome: "demanda cancelar",
+      descricao: "Cancela a demanda e as dependentes",
+      confirmacao: textoDoCancelamento,
+    },
+    tratar: cancelamento,
+    resposta: DemandaComCanceladas,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/demandas/:id/arquivar",
+    operacao: {
+      nome: "demanda arquivar",
+      descricao: "Arquiva a demanda",
+      confirmacao: ({ params }) => `a demanda ${String(params.id)} será arquivada`,
+    },
+    tratar: arquivamento,
+    resposta: DemandaArquivada,
+  },
 ];

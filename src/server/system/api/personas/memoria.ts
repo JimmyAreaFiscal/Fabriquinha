@@ -53,30 +53,35 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas/:id/memoria",
+    operacao: { nome: "persona memoria", descricao: "Arquivos da memória da persona" },
     tratar: ({ banco, params }) => listarMemoriaDaPersona(banco, IdDoCaminho.parse(params.id)),
     resposta: ListaDaMemoriaDaPersona,
   },
   {
     metodo: "POST",
     caminho: "/api/personas/:id/memoria",
+    operacao: { foraDoCatalogo: "sempre responde 400: a memória não ganha arquivo novo" },
     tratar: responder400PorqueAMemoriaSoTemOMemoriaMd,
     resposta: VersaoDoArquivoDaMemoria,
   },
   {
     metodo: "GET",
     caminho: "/api/personas/:id/memoria/entradas",
+    operacao: { nome: "persona entradas-da-memoria", descricao: "Entradas que alimentam a memória da persona" },
     tratar: ({ banco, params }) => listarEntradasDaPersona(banco, IdDoCaminho.parse(params.id)),
     resposta: ListaDeEntradasDaMemoria,
   },
   {
     metodo: "GET",
     caminho: "/api/personas/:id/memoria/reprocessamentos",
+    operacao: { nome: "persona reprocessamentos", descricao: "Reprocessamentos da memória da persona" },
     tratar: ({ banco, params }) => listarReprocessamentosDaPersona(banco, IdDoCaminho.parse(params.id)),
     resposta: ListaDeReprocessamentosDaMemoria,
   },
   {
     metodo: "GET",
     caminho: "/api/personas/:id/memoria/:arquivo",
+    operacao: { nome: "persona ler-memoria", descricao: "Conteúdo de um arquivo da memória" },
     tratar: ({ banco, params }) =>
       lerArquivoDaMemoria(banco, IdDoCaminho.parse(params.id), nomeDoArquivoDoCaminho(params.arquivo)),
     resposta: VersaoDoArquivoDaMemoria,
@@ -84,6 +89,11 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "PUT",
     caminho: "/api/personas/:id/memoria/:arquivo",
+    operacao: {
+      nome: "persona editar-memoria",
+      descricao: "Grava o conteúdo de um arquivo da memória",
+      corpo: EdicaoDoArquivoDaMemoria,
+    },
     tratar: ({ banco, params, corpo, relogio }) =>
       responder400ParaNomeOuCorpoInvalido(() =>
         editarArquivoDaMemoria(
@@ -99,12 +109,14 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "DELETE",
     caminho: "/api/personas/:id/memoria/:arquivo",
+    operacao: { foraDoCatalogo: "sempre responde 400: a memória não perde arquivo" },
     tratar: responder400PorqueAMemoriaSoTemOMemoriaMd,
     resposta: VersaoDoArquivoDaMemoria,
   },
   {
     metodo: "GET",
     caminho: "/api/personas/:id/memoria/:arquivo/historico",
+    operacao: { nome: "persona historico-da-memoria", descricao: "Versões de um arquivo da memória" },
     tratar: ({ banco, params }) =>
       lerHistoricoDoArquivoDaMemoria(banco, IdDoCaminho.parse(params.id), nomeDoArquivoDoCaminho(params.arquivo)),
     resposta: HistoricoDoArquivoDaMemoria,
@@ -112,6 +124,11 @@ export const ROTAS_DA_MEMORIA_DAS_PERSONAS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/personas/:id/memoria/:arquivo/reverter",
+    operacao: {
+      nome: "persona reverter-memoria",
+      descricao: "Volta um arquivo da memória a uma versão anterior",
+      corpo: ReversaoDoArquivoDaMemoria,
+    },
     tratar: ({ banco, params, corpo, relogio }) =>
       responder400ParaNomeOuCorpoInvalido(() =>
         reverterArquivoDaMemoria(

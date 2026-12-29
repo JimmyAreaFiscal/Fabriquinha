@@ -9,10 +9,7 @@ import { after, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
-import {
-  instalarDockerFalso,
-  PULAR_DOCKER_FALSO_NO_WINDOWS,
-} from "../../../../../../apoio-testes/falsos/docker_falso.ts";
+import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { instalarPiFalso, type PassoPi } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
   AmbienteContainer,
@@ -757,17 +754,17 @@ function ticketComProcessoAberto(banco: DatabaseSync, ambienteId: string, grupoP
 
 test(
   "recuperarNaSubida não sinaliza o pi que rodou num container, que a montagem da gestão de Ambientes já limpou, e fecha o ticket como serviço reiniciado",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const dir = mkdtempSync(join(base, "recuperacao-"));
-    const docker = instalarDockerFalso(join(dir, "docker"));
+    const sbx = instalarSbxFalso(join(dir, "sbx"));
     const { banco, fechar } = abrirBancoTemporario();
     try {
       ticketComProcessoAberto(banco, "amb-1", 4321);
 
       await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
 
-      assert.deepEqual(docker.registro(), []);
+      assert.deepEqual(sbx.registro(), []);
       assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM processo_do_trabalho").get(), { falha: 1 });
       assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM tentativa").get(), {
         resultado_tipo: "falha_infraestrutura",
@@ -819,9 +816,9 @@ test("consultar repassa a resposta e o Uso da consulta, e o undefined do pi que 
 /** Um pi falso em `[ao vivo]` (que não termina sozinho) lançado pelo AmbienteContainer, com o condutor acompanhando-o. */
 async function lancarPiNoContainer() {
   const dir = mkdtempSync(join(base, "container-"));
-  const dirDoDockerFalso = join(dir, "docker");
-  const docker = instalarDockerFalso(dirDoDockerFalso);
-  const { id: container_id } = docker.semearContainer({});
+  const dirDoSbxFalso = join(dir, "sbx");
+  const sbx = instalarSbxFalso(dirDoSbxFalso);
+  const { nome: container_id } = sbx.semearSandbox({ nome: "fab-condutor-slot-1" });
   const ambienteContainer = new AmbienteContainer({
     id: "amb-1",
     container_id,
@@ -847,14 +844,14 @@ async function lancarPiNoContainer() {
       },
     }),
   );
-  const arquivoDoPid = () => join(dirDoDockerFalso, "pids", container_id, String(grupoDoPi));
+  const arquivoDoPid = () => join(dirDoSbxFalso, "pids", container_id, String(grupoDoPi));
   await ate(
     () => grupoDoPi !== 0 && existsSync(arquivoDoPid()) && readFileSync(arquivoDoPid(), "utf8").trim() !== "",
     "o pi no container",
   );
   const grupoNoHost = Number(readFileSync(arquivoDoPid(), "utf8"));
-  const sinaisPeloDocker = () =>
-    docker
+  const sinaisPeloSbx = () =>
+    sbx
       .registro()
       .filter(
         ([comando, alvo, , , roteiro]) =>
@@ -869,12 +866,12 @@ async function lancarPiNoContainer() {
       return false;
     }
   };
-  return { id, fim, sinaisPeloDocker, piEstaVivo, grupoNoHost, ambienteDoPiGravado: () => ambienteDoPiGravado };
+  return { id, fim, sinaisPeloSbx, piEstaVivo, grupoNoHost, ambienteDoPiGravado: () => ambienteDoPiGravado };
 }
 
 test(
   "o pi no container avisa o Ambiente que o lançou; morto por sinal lá dentro sai com 137 e exige o Auditor, sem virar reinício",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
     const { id, fim, grupoNoHost, ambienteDoPiGravado } = await lancarPiNoContainer();
     assert.equal(ambienteDoPiGravado(), "amb-1");
@@ -887,28 +884,28 @@ test(
 );
 
 test(
-  "interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por docker exec dentro do container",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  "interromper sinaliza o pi pelo Ambiente que o lançou: SIGTERM por sbx exec dentro do container",
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
+    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNoContainer();
     assert.equal(piEstaVivo(), true);
     assert.equal(condutor.interromper(id), true);
     await fim;
     condutor.deixarDeAcompanhar(id);
-    assert.equal(sinaisPeloDocker()[0], "-TERM");
+    assert.equal(sinaisPeloSbx()[0], "-TERM");
     assert.equal(piEstaVivo(), false);
   },
 );
 
 test(
-  "a parada do serviço passado o limite mata o pi pelo Ambiente que o lançou: SIGKILL por docker exec",
-  { skip: PULAR_DOCKER_FALSO_NO_WINDOWS },
+  "a parada do serviço passado o limite mata o pi pelo Ambiente que o lançou: SIGKILL por sbx exec",
+  { skip: PULAR_SBX_FALSO_NO_WINDOWS },
   async () => {
-    const { id, fim, sinaisPeloDocker, piEstaVivo } = await lancarPiNoContainer();
+    const { id, fim, sinaisPeloSbx, piEstaVivo } = await lancarPiNoContainer();
     await condutor.aguardarTodos(50);
     await fim;
     condutor.deixarDeAcompanhar(id);
-    assert.equal(sinaisPeloDocker()[0], "-KILL");
+    assert.equal(sinaisPeloSbx()[0], "-KILL");
     assert.equal(piEstaVivo(), false);
   },
 );
