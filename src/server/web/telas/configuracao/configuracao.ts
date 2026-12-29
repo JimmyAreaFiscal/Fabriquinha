@@ -22,8 +22,8 @@ type ConfiguracoesPorEtapa = Pick<ProjetoCadastrado, "configuracoes">;
 
 type Alocacao = NonNullable<ProjetoCadastrado["configuracoes"][EtapaTicket]>;
 
-/** A persona como o seletor da grade a lê. */
-export type PersonaDaGrade = Pick<Persona, "id" | "nome">;
+/** A persona como o seletor da grade a lê, com as linhas de que ela é a padrão. */
+export type PersonaDaGrade = Pick<Persona, "id" | "nome"> & { padrao_de: readonly string[] };
 
 /** `GET /api/projetos`: os projetos cadastrados. */
 export type ProjetoListado = Projeto;
@@ -366,19 +366,56 @@ function lista(
   return `<div class="campo${m.classe}" data-lista="${campo}">${rotulo} <span class="ajuda">${ajuda}</span><div class="lista">${linhas.join("")}${m.msg}<button type="button" class="link" data-adicionar="${campo}">${botaoDeAdicionar}</button></div></div>`;
 }
 
+const temPersonaPadraoAtiva = (personas: readonly PersonaDaGrade[], etapaOuAuditor: string): boolean =>
+  personas.some(({ padrao_de }) => padrao_de.includes(etapaOuAuditor));
+
+interface LinhaDaGrade {
+  etapaOuAuditor: string;
+  caminho: string;
+  rotulo: string;
+  alocacao: Alocacao | undefined;
+}
+
+/** Uma linha por etapa com agente e uma do Auditor automático; as etapas sem agente ficam de fora. */
+const linhasDaGrade = (projeto: Rascunho): LinhaDaGrade[] => [
+  ...etapasDoFormulario().map(([etapa, rotulo]) => ({
+    etapaOuAuditor: etapa,
+    caminho: `configuracoes.${etapa}`,
+    rotulo,
+    alocacao: projeto.configuracoes[etapa],
+  })),
+  {
+    etapaOuAuditor: "auditor_automatico",
+    caminho: "auditor_automatico",
+    rotulo: "Auditor automático",
+    alocacao: projeto.auditor_automatico,
+  },
+];
+
+/** Os erros das linhas sem persona escolhida e sem persona padrão ativa, que a tela marca antes de salvar. */
+export const errosDasLinhasSemPersona = (projeto: Rascunho, personas: readonly PersonaDaGrade[]): Erros =>
+  new Map(
+    linhasDaGrade(projeto)
+      .filter(
+        ({ etapaOuAuditor, alocacao }) => !alocacao?.persona_id && !temPersonaPadraoAtiva(personas, etapaOuAuditor),
+      )
+      .map(({ caminho }) => [`${caminho}.persona_id`, ["escolha uma persona"]]),
+  );
+
 /** Uma linha da grade: o rótulo, o seletor de persona (vazio = a persona padrão), o de effort (vazio = o da persona) e o de provedor e modelo (vazio = o da persona). */
 function linhaDeAlocacao(
   erros: Erros,
   { personas, modelos }: { personas: readonly PersonaDaGrade[]; modelos: readonly Modelo[] | undefined },
-  { caminho, rotulo, alocacao }: { caminho: string; rotulo: string; alocacao: Alocacao | undefined },
+  { etapaOuAuditor, caminho, rotulo, alocacao }: LinhaDaGrade,
 ): string {
+  const opcaoVazia = temPersonaPadraoAtiva(personas, etapaOuAuditor) ? "persona padrão" : "escolha uma persona";
   const caminhoDaPersona = `${caminho}.persona_id`;
   const mp = marca(erros, caminhoDaPersona);
   const opcoesDePersona = personas.map(
     (persona) =>
       `<option value="${String(persona.id)}"${persona.id === alocacao?.persona_id ? " selected" : ""}>${escapar(persona.nome)}</option>`,
   );
-  const persona = `<div class="celula${mp.classe}"><select id="${idDe(caminhoDaPersona)}" name="${caminhoDaPersona}" aria-label="Persona de ${rotulo}"${alocacao?.persona_id ? "" : ' class="padrao"'}${mp.aria}><option value="">persona padrão</option>${opcoesDePersona.join("")}</select>${mp.msg}</div>`;
+  const persona = `<div class="celula${mp.classe}"><select id="${idDe(caminhoDaPersona)}" name="${caminhoDaPersona}" aria-label="Persona de ${rotulo}"${alocacao?.persona_id ? "" : ' class="padrao"'}${mp.aria}><option value="">${opcaoVazia}</option>${opcoesDePersona.join("")}</select>${mp.msg}</div>`;
   const caminhoDoEffort = `${caminho}.effort`;
   const me = marca(erros, caminhoDoEffort);
   const opcoesDeEffort = EFFORTS.map(
@@ -393,25 +430,13 @@ function linhaDeAlocacao(
   return `<label for="${idDe(caminhoDaPersona)}">${rotulo}</label>${persona}${effort}${modelo}`;
 }
 
-/** Uma linha por etapa com agente e uma do Auditor automático; as etapas sem agente ficam de fora. */
 function alocacaoDePersonas(
   erros: Erros,
   p: Rascunho,
   escolhas: { personas: readonly PersonaDaGrade[]; modelos: readonly Modelo[] | undefined },
 ): string {
-  const linhasDasEtapas = etapasDoFormulario().map(([etapa, rotulo]) =>
-    linhaDeAlocacao(erros, escolhas, {
-      caminho: `configuracoes.${etapa}`,
-      rotulo,
-      alocacao: p.configuracoes[etapa],
-    }),
-  );
-  const linhaDoAuditorAutomatico = linhaDeAlocacao(erros, escolhas, {
-    caminho: "auditor_automatico",
-    rotulo: "Auditor automático",
-    alocacao: p.auditor_automatico,
-  });
-  return `<div class="grupo"><h3>Persona, effort e modelo por etapa <span class="nota">· a persona traz o modelo e o effort; o effort e o modelo da etapa, se escolhidos, valem no lugar dos dela; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Persona</span><span class="modelos-cab" aria-hidden="true">Effort</span><span class="modelos-cab" aria-hidden="true">Provedor</span><span class="modelos-cab" aria-hidden="true">Modelo</span>${linhasDasEtapas.join("")}${linhaDoAuditorAutomatico}</div></div>`;
+  const linhas = linhasDaGrade(p).map((linha) => linhaDeAlocacao(erros, escolhas, linha));
+  return `<div class="grupo"><h3>Persona, effort e modelo por etapa <span class="nota">· a persona traz o modelo e o effort; o effort e o modelo da etapa, se escolhidos, valem no lugar dos dela; o ticket pode sobrescrever</span></h3><div class="modelos-grade"><span class="modelos-cab" aria-hidden="true">Etapa</span><span class="modelos-cab" aria-hidden="true">Persona</span><span class="modelos-cab" aria-hidden="true">Effort</span><span class="modelos-cab" aria-hidden="true">Provedor</span><span class="modelos-cab" aria-hidden="true">Modelo</span>${linhas.join("")}</div></div>`;
 }
 
 const plural = (n: number, um: string, varios: string): string => `${String(n)} ${n === 1 ? um : varios}`;

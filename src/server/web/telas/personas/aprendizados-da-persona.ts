@@ -4,6 +4,7 @@
  */
 import type { ListaDaMemoriaDaPersona, PaginaDeAprendizadosDaPersona } from "../../../system/api/contrato/personas.ts";
 import { caminhoDaDemanda, caminhoDaSessao, diaMes, escapar, hora } from "../../apresentacao/render.ts";
+import type { ModoDaAba } from "./memoria-da-persona.ts";
 
 type ItemDeAprendizado = PaginaDeAprendizadosDaPersona["itens"][number];
 
@@ -47,9 +48,13 @@ function diferencaDaMemoria(anterior: string, atual: string): string {
   return `<details><summary>Diferença para a versão anterior do ${ARQUIVO_DA_MEMORIA}</summary><pre>${linhas.join("\n")}</pre></details>`;
 }
 
-function itemDeAprender(item: Extract<ItemDeAprendizado, { tipo: "aprender" }>, versaoAtual: number | undefined) {
+function itemDeAprender(
+  item: Extract<ItemDeAprendizado, { tipo: "aprender" }>,
+  versaoAtual: number | undefined,
+  modo: ModoDaAba,
+) {
   const desfazer =
-    item.versao === versaoAtual && item.conteudo_anterior !== undefined
+    modo === "edicao" && item.versao === versaoAtual && item.conteudo_anterior !== undefined
       ? `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-aprendizado" data-id="${String(item.versao)}">Desfazer</button>`
       : "";
   const diferenca = item.conteudo === undefined ? "" : diferencaDaMemoria(item.conteudo_anterior ?? "", item.conteudo);
@@ -62,27 +67,34 @@ const QUEM_ARQUIVOU_O_FATO: Record<string, string> = {
   consolidacao: "pela consolidação",
 };
 
-function marcaDoFatoArquivado(arquivadoPor: string | undefined, id: number): string {
+function marcaDoFatoArquivado(arquivadoPor: string | undefined, id: number, modo: ModoDaAba): string {
   if (arquivadoPor === undefined)
-    return `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-fato" data-id="${String(id)}">Desfazer</button>`;
+    return modo === "somente-leitura"
+      ? ""
+      : `<button type="button" class="btn btn-pequeno" data-aprendizado="desfazer-fato" data-id="${String(id)}">Desfazer</button>`;
   return `<span class="pill pill-neutro">arquivado ${String(QUEM_ARQUIVOU_O_FATO[arquivadoPor])}</span>`;
 }
 
-function itemDeRefletir(item: Extract<ItemDeAprendizado, { tipo: "refletir" }>) {
+function itemDeRefletir(item: Extract<ItemDeAprendizado, { tipo: "refletir" }>, modo: ModoDaAba) {
   const vezes = item.lembrancas === 1 ? "vez" : "vezes";
-  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Refletir</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Fato:</strong> ${escapar(item.fato)}</p><p><strong>Resultado:</strong> ${escapar(item.resultado)}</p><p><strong>Conclusão:</strong> ${escapar(item.conclusao)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p><p class="muted">Lembrado ${String(item.lembrancas)} ${vezes}</p>${marcaDoFatoArquivado(item.arquivado_por, item.id)}</li>`;
+  return `<li class="aprendizado-da-persona"><span class="pill pill-neutro">Refletir</span> ${instanteDoAprendizado(item.em)} ${origemDoAprendizado(item)}<p><strong>Fato:</strong> ${escapar(item.fato)}</p><p><strong>Resultado:</strong> ${escapar(item.resultado)}</p><p><strong>Conclusão:</strong> ${escapar(item.conclusao)}</p><p><strong>Justificativa:</strong> ${escapar(item.justificativa)}</p><p class="muted">Lembrado ${String(item.lembrancas)} ${vezes}</p>${marcaDoFatoArquivado(item.arquivado_por, item.id, modo)}</li>`;
 }
 
 /** A aba Aprendizados: a lista, o erro da última ação e o botão Mostrar mais. */
-export function abaDeAprendizados(aprendizados: AprendizadosCarregados, memoria: ListaDaMemoriaDaPersona): string {
+export function abaDeAprendizados(
+  aprendizados: AprendizadosCarregados,
+  memoria: ListaDaMemoriaDaPersona,
+  modo: ModoDaAba = "edicao",
+): string {
   const versaoAtual = memoria.find(({ arquivo }) => arquivo === ARQUIVO_DA_MEMORIA)?.versao;
-  const explicacao =
-    '<p class="explicacao-da-aba">O que a persona aprendeu ao fechar as demandas, com a origem e a justificativa; desfazer arquiva o fato ou reverte o último aprendizado do memoria.md</p>';
+  const sobreODesfazer =
+    modo === "edicao" ? "; desfazer arquiva o fato ou reverte o último aprendizado do memoria.md" : "";
+  const explicacao = `<p class="explicacao-da-aba">O que a persona aprendeu ao fechar as demandas, com a origem e a justificativa${sobreODesfazer}</p>`;
   const erro =
     aprendizados.erro === undefined ? "" : `<p class="msg-erro" role="alert">${escapar(aprendizados.erro)}</p>`;
   if (aprendizados.itens.length === 0) return `${explicacao}${erro}<p class="muted">Nenhum aprendizado ainda.</p>`;
   const itens = aprendizados.itens.map((item) =>
-    item.tipo === "aprender" ? itemDeAprender(item, versaoAtual) : itemDeRefletir(item),
+    item.tipo === "aprender" ? itemDeAprender(item, versaoAtual, modo) : itemDeRefletir(item, modo),
   );
   const maisItens = aprendizados.tem_mais
     ? '<button type="button" class="btn" data-aprendizado="mais">Mostrar mais</button>'

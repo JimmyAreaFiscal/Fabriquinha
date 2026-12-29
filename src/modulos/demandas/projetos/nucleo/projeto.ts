@@ -61,8 +61,10 @@ export const PERSONA_PADRAO_DA_ETAPA: Record<EtapaComAgente, number> = {
 export const nomeDaEtapa = (etapa: string): string =>
   etapa.charAt(0).toUpperCase() + etapa.slice(1).replaceAll("_", " ");
 
-export const etapasDeQueAPersonaEhPadrao = (personaId: number): EtapaComAgente[] =>
-  ETAPAS_COM_AGENTE.filter((etapa) => PERSONA_PADRAO_DA_ETAPA[etapa] === personaId);
+export const etapasDeQueAPersonaEhPadrao = (personaId: number): string[] => [
+  ...ETAPAS_COM_AGENTE.filter((etapa) => PERSONA_PADRAO_DA_ETAPA[etapa] === personaId),
+  ...(personaId === PERSONA_DESENVOLVIMENTO ? ["auditor_automatico"] : []),
+];
 
 /** A persona alocada à Etapa, com a sobreposição do effort e do modelo dela; sem `effort` ou `modelo`, vale o da persona. */
 const AlocacaoDaEtapa = z.strictObject({

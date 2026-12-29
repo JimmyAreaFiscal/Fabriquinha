@@ -199,3 +199,25 @@ test("o rascunho do formulário lê cada campo e trata o ausente como vazio", ()
   assert.deepEqual(rascunhoDoFormulario(dados), { ...RASCUNHO_VAZIO, nome: "Arquiteta", effort: "high" });
   assert.equal(rascunhoDoFormulario(dados).papel, "");
 });
+
+const revisaoDeletada: Persona = { ...revisao, deletada_em: "2026-12-29T12:00:00.000Z" };
+
+test("a lista das ativas oferece ver as deletadas (CA-9)", () => {
+  const html = paginaDePersonas([desenvolvimento], NOVA, MODELOS);
+  assert.match(html, /<a class="btn" href="\/personas\?situacao=deletadas">Ver Personas Deletadas<\/a>/);
+  assert.doesNotMatch(html, /Deletada em|Ver Personas Ativas/);
+});
+
+test("a lista das deletadas mostra a data de cada uma e oferece voltar às ativas (CA-9, CA-11)", () => {
+  const html = paginaDePersonas([revisaoDeletada], undefined, undefined, "deletadas");
+  assert.match(html, /<h1>Personas deletadas<\/h1>/);
+  assert.match(html, /<a class="btn" href="\/personas">Ver Personas Ativas<\/a>/);
+  assert.match(texto(html), /Revisão Deletada em 29\/12/);
+  assert.doesNotMatch(html, /Ver Personas Deletadas|papel-da-persona/);
+});
+
+test("sem persona deletada, a página diz que não há e não mostra painel (CA-10)", () => {
+  const html = paginaDePersonas([], undefined, undefined, "deletadas");
+  assert.match(html, /Nenhuma persona deletada\./);
+  assert.doesNotMatch(html, /painel-da-persona|Nenhuma persona cadastrada/);
+});

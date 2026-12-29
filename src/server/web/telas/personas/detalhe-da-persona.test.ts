@@ -5,7 +5,7 @@ import type { MetricasPorPersona } from "../../../system/api/contrato/metricas.t
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 import type { ListaDeEntradasDaMemoria } from "../../../system/api/contrato/personas.ts";
-import { type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
+import { ABAS_DA_PERSONA, confirmacaoDeDeletar, type DadosDaPersona, detalheDaPersona } from "./detalhe-da-persona.ts";
 
 import { MEMORIA_SEM_EDICAO } from "./memoria-da-persona.ts";
 
@@ -91,7 +91,7 @@ test("o cabeçalho traz o rosto, o nome, o papel, o modelo, o esforço, o autor 
   assert.match(html, /<button type="button" class="btn" data-gerar-rosto="1">Gerar outro rosto<\/button>/);
   assert.match(
     texto(html),
-    /Desenvolvimento Planeja e implementa Gerar outro rosto Editar Conversar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
+    /Desenvolvimento Planeja e implementa Deletar Gerar outro rosto Editar Conversar Modelo claude-sonnet-5-5 Esforço medium Autor Git desenvolvimento@fabriquinha.local Memória/,
   );
   assert.match(html, /<dd title="claude-bridge\/claude-sonnet-5-5">/);
   assert.match(html, /<dd class="mono" title="Desenvolvimento &lt;desenvolvimento@fabriquinha.local&gt;">/);
@@ -264,4 +264,98 @@ test("a aba Aprendizados usa a versão atual do memoria.md e, sem carga, diz que
     "aprendizados",
   );
   assert.match(html, /data-aprendizado="desfazer-aprendizado" data-id="4"/);
+});
+
+const deletada: DadosDaPersona = {
+  ...comEntradas([feedbackPendente, { ...feedbackIncorporado, id: 8 }]),
+  persona: { ...dadosDaPersona.persona, deletada_em: "2026-12-29T12:00:00.000Z" },
+  aprendizados: {
+    itens: [
+      {
+        tipo: "refletir",
+        id: 7,
+        fato: "o teste travou",
+        resultado: "falhou",
+        conclusao: "rodar isolado",
+        justificativa: "evita repetir",
+        demanda_id: "I-10",
+        lembrancas: 0,
+        em: "2026-12-14T10:00:00.000Z",
+      },
+    ],
+    pagina: 0,
+    tem_mais: true,
+  },
+};
+
+test("a persona deletada leva o selo com a data e só o botão Restaurar (CA-12, CA-14)", () => {
+  const html = detalheDaPersona(deletada, "memoria");
+  assert.match(html, /<span class="pill pill-neutro">Deletada em 29\/12<\/span>/);
+  assert.match(html, /<button type="button" class="btn btn-primario" data-restaurar="1">Restaurar<\/button>/);
+  assert.doesNotMatch(html, /data-gerar-rosto|data-editar|data-conversar|data-deletar/);
+});
+
+test("a persona ativa tem o botão Deletar (CA-1)", () => {
+  assert.match(
+    detalheDaPersona(dadosDaPersona, "memoria"),
+    /<button type="button" class="btn btn-perigo" data-deletar="1">Deletar<\/button>/,
+  );
+});
+
+const ativas = [
+  { id: 1, nome: "Desenvolvimento" },
+  { id: 2, nome: "Revisão" },
+  { id: 9, nome: "Zé <1>" },
+];
+
+test("a confirmação diz o nome e, sem alocação, não pede substituta (CA-1, CA-3)", () => {
+  const html = confirmacaoDeDeletar({ id: 9, nome: "Zé <1>" }, dadosDaPersona.projetos, ativas);
+  assert.match(
+    texto(html),
+    /Deletar Zé &#60;1&#62;\? Ela sai da equipe\. O que fez nas demandas continua no histórico, e você pode restaurá-la\. Cancelar Deletar persona/,
+  );
+  assert.doesNotMatch(html, /<select|disabled/);
+});
+
+test("a confirmação da persona alocada lista cada projeto com as etapas e pede a substituta entre as outras ativas (CA-4)", () => {
+  const vitrine = {
+    nome: "vitrine",
+    etapas: [{ etapa: "implementar" as const, persona_id: 1 }],
+    persona_auditor_automatico: 2,
+  };
+  const html = confirmacaoDeDeletar({ id: 1, nome: "Desenvolvimento" }, [...dadosDaPersona.projetos, vitrine], ativas);
+  assert.match(
+    texto(html),
+    /loja Planejar, Implementar, Auditor automático auditor Auditor automático vitrine Implementar Quem/,
+  );
+  assert.match(html, /<label for="campo-substituta">Quem assume essas etapas<\/label>/);
+  assert.match(
+    html,
+    /<option value="">escolha uma persona<\/option><option value="2">Revisão<\/option><option value="9">Zé &#60;1&#62;<\/option><\/select>/,
+  );
+  assert.doesNotMatch(html, /disabled/);
+});
+
+test("sem outra persona ativa, a confirmação manda cadastrar outra e desabilita o confirmar (CA-7)", () => {
+  const html = confirmacaoDeDeletar({ id: 1, nome: "Desenvolvimento" }, dadosDaPersona.projetos, ativas.slice(0, 1));
+  assert.match(texto(html), /É preciso cadastrar outra persona antes de deletar esta\./);
+  assert.doesNotMatch(html, /<select/);
+  assert.match(html, /data-confirmar-delecao disabled>Deletar persona<\/button>/);
+});
+
+test("a persona ativa não tem selo nem Restaurar", () => {
+  assert.doesNotMatch(detalheDaPersona(dadosDaPersona, "memoria"), /Deletada em|data-restaurar/);
+});
+
+test("nenhuma aba da persona deletada tem ação (CA-12)", () => {
+  for (const aba of ABAS_DA_PERSONA) {
+    assert.doesNotMatch(
+      detalheDaPersona(deletada, aba),
+      /data-feedback|data-reverter|data-memoria-editar|data-aprendizado="desfazer|<textarea|data-aba="memoria">Memória<\/button><\/p>/,
+      aba,
+    );
+  }
+  assert.doesNotMatch(detalheDaPersona(deletada, "feedbacks"), /para mudar|ainda se edita/);
+  assert.match(detalheDaPersona(deletada, "feedbacks"), /mensagens de commit[\s\S]*Incorporado/);
+  assert.match(detalheDaPersona(deletada, "aprendizados"), /o teste travou[\s\S]*data-aprendizado="mais"/);
 });

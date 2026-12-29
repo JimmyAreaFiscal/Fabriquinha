@@ -132,3 +132,13 @@ test("o refletir da conversa mostra a origem conversa e o id da sessão com link
   assert.match(html, /<a href="\/sessions\/S-9">conversa S-9<\/a>/);
   assert.doesNotMatch(html, /\/demandas\//);
 });
+
+test("em leitura, os aprendizados não têm Desfazer e mantêm o Mostrar mais (CA-12)", () => {
+  const html = abaDeAprendizados(
+    { itens: [aprender(4), refletir(7)], pagina: 0, tem_mais: true },
+    memoriaNaVersao(4),
+    "somente-leitura",
+  );
+  assert.doesNotMatch(html, /data-aprendizado="desfazer|desfazer arquiva/);
+  assert.match(html, /data-aprendizado="mais">Mostrar mais</);
+});
