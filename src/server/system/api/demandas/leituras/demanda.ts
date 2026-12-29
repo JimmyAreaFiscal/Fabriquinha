@@ -198,10 +198,20 @@ export function consultarDemanda(
       }),
       tempo_por_etapa: andamento.tempos.porEtapa,
       ...(previsaoDaDemanda && { previsao: previsaoAteOGate(previsaoDaDemanda) }),
+      ...(ag.acoes_externas && {
+        acoes_externas: ag.acoes_externas.map(({ acao, ticket_id, ferramenta, sessao, em }) => ({
+          acao,
+          ...(ticket_id !== undefined && { ticket: ticket(ticket_id) }),
+          ferramenta,
+          sessao,
+          em,
+        })),
+      }),
       decisoes: ag.decisoes.map(({ ticket_id, decisao_id: _, demanda_id: __, por, ...d }) => ({
         ticket: ticket(ticket_id),
         ...d,
         por: por.tipo,
+        ...(por.tipo === "auditor" && por.via && { via: por.via }),
         persona: personaDoAtor(por),
       })),
       execucoes: execucoes.map((e) => ({

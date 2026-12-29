@@ -1,5 +1,7 @@
-// Quem age: o Ator é o único tipo de autoria da Fabriquinha (CONCEITOS.md §15); as transições da demanda recebem o
-// ator e checam se ele pode agir. É também o autor das evidências, o criador de um ticket e quem decide.
+/**
+ * Quem age: o Ator é o único tipo de autoria da Fabriquinha (CONCEITOS.md §15); as transições da demanda recebem o
+ * ator e checam se ele pode agir. É também o autor das evidências, o criador de um ticket e quem decide.
+ */
 import { z } from "zod";
 import { ErroDeEscopo } from "../erros.ts";
 import { Slug } from "../primitivos.ts";
@@ -11,7 +13,7 @@ const TrabalhoNaoGerenciado = z.object({ ferramenta: Slug, sessao: z.string().mi
 export const AtorExterno = z.object({ tipo: z.literal("externo"), ...TrabalhoNaoGerenciado.shape });
 
 export const Ator = z.discriminatedUnion("tipo", [
-  z.object({ tipo: z.literal("auditor") }),
+  z.object({ tipo: z.literal("auditor"), via: TrabalhoNaoGerenciado.optional() }),
   // shortcut: o trabalho é o `processo_do_trabalho.id`; a 12 troca pelo Id do trabalho inteiro.
   z.object({ tipo: z.literal("agente"), trabalho_id: z.string().min(1) }),
   AtorExterno,

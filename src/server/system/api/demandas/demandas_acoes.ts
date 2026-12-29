@@ -10,7 +10,7 @@ import {
   type RefRodada,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
+import { Ator, AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
 import { cancelarDemandaEmCascata, decidirGateDaDemanda } from "./cancelamento_em_cascata.ts";
 import {
   ConcordanciaComAResposta,
@@ -37,26 +37,43 @@ function refDaRodada({ params }: Pedido): RefRodada {
   return { demanda_id, rodada_id };
 }
 
-/** O corpo é a entrada do gate (`resultado`, `nota` e `motivo`): quem valida é o gate. */
-const decisaoDaDemanda = ({ cicloDeVida, demandas, params, corpo }: Pedido) =>
-  decidirGateDaDemanda(cicloDeVida, demandas, String(params.id), corpo);
+export function auditorDoPedido({ cabecalhos }: Pedido): Ator {
+  if (!cabecalhos.authorization?.startsWith("Bearer")) return AUDITOR;
+  const via = { ferramenta: cabecalhos["x-fabriquinha-ferramenta"], sessao: cabecalhos["x-fabriquinha-sessao"] };
+  return Ator.parse({ tipo: "auditor", via });
+}
 
-async function decisaoDoPlanejamento({ cicloDeVida, params, corpo }: Pedido) {
-  const decidida = await cicloDeVida.decidir({ gate: "gate_planejamento", demanda: String(params.id), entrada: corpo });
+/** O corpo é a entrada do gate (`resultado`, `nota` e `motivo`): quem valida é o gate. */
+const decisaoDaDemanda = (pedido: Pedido) =>
+  decidirGateDaDemanda(
+    pedido.cicloDeVida,
+    pedido.demandas,
+    String(pedido.params.id),
+    pedido.corpo,
+    auditorDoPedido(pedido),
+  );
+
+async function decisaoDoPlanejamento(pedido: Pedido) {
+  const decidida = await pedido.cicloDeVida.decidir(
+    { gate: "gate_planejamento", demanda: String(pedido.params.id), entrada: pedido.corpo },
+    auditorDoPedido(pedido),
+  );
   return decidida.demanda;
 }
 
 const decisaoDoPR = async (pedido: Pedido) => {
-  const decidida = await pedido.cicloDeVida.decidir({
-    gate: "gate_pr",
-    rodada: refDaRodada(pedido),
-    entrada: pedido.corpo,
-  });
+  const decidida = await pedido.cicloDeVida.decidir(
+    { gate: "gate_pr", rodada: refDaRodada(pedido), entrada: pedido.corpo },
+    auditorDoPedido(pedido),
+  );
   return decidida.sessao === undefined ? decidida.demanda : { sessao: decidida.sessao };
 };
 
 const concluir = async (pedido: Pedido) => {
-  const decidida = await pedido.cicloDeVida.decidir({ gate: "ajustes_concluidos", rodada: refDaRodada(pedido) });
+  const decidida = await pedido.cicloDeVida.decidir(
+    { gate: "ajustes_concluidos", rodada: refDaRodada(pedido) },
+    auditorDoPedido(pedido),
+  );
   return decidida.demanda;
 };
 
@@ -70,7 +87,7 @@ function refDoTicket({ params }: Pedido) {
 
 function reabertura(pedido: Pedido) {
   const { instrucao } = ReaberturaDoTicket.parse(pedido.corpo);
-  return { ticket: pedido.cicloDeVida.reabrir(refDoTicket(pedido), instrucao) };
+  return { ticket: pedido.cicloDeVida.reabrir(refDoTicket(pedido), instrucao, auditorDoPedido(pedido)) };
 }
 
 async function registroDoProblema({ cicloDeVida, params, corpo }: Pedido) {
@@ -125,9 +142,11 @@ const confirmacaoDaDecisao = (pedido: Pedido): string | undefined =>
     ? textoDoCancelamento(pedido)
     : undefined;
 
-const cancelamento = ({ cicloDeVida, demandas, params }: Pedido) =>
-  cancelarDemandaEmCascata(cicloDeVida, demandas, String(params.id));
-const arquivamento = ({ cicloDeVida, params }: Pedido) => ({ demanda: cicloDeVida.arquivar([String(params.id)])[0] });
+const cancelamento = (pedido: Pedido) =>
+  cancelarDemandaEmCascata(pedido.cicloDeVida, pedido.demandas, String(pedido.params.id), auditorDoPedido(pedido));
+const arquivamento = (pedido: Pedido) => ({
+  demanda: pedido.cicloDeVida.arquivar([String(pedido.params.id)], auditorDoPedido(pedido))[0],
+});
 
 export const ROTAS_DAS_ACOES_DE_DEMANDA: Rota[] = [
   {

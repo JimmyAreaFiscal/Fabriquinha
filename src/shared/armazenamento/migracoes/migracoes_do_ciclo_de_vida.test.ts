@@ -11,6 +11,7 @@ import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriq
 import { EstadoDemanda } from "../../../modulos/ciclo_de_vida/publico.ts";
 import {
   MIGRACOES_DO_CICLO_DE_VIDA,
+  VERSAO_DAS_ACOES_EXTERNAS,
   VERSAO_DOS_COMENTARIOS_DA_RODADA,
   VERSAO_DOS_COMENTARIOS_DO_PR,
 } from "./migracoes_do_ciclo_de_vida.ts";
@@ -47,7 +48,7 @@ test("a 52 copia o estado, o instante da mudança e a branch de cada demanda par
   assert.deepEqual(linhas(banco, "demanda"), demandasAntes);
   assert.deepEqual(
     MIGRACOES_DO_CICLO_DE_VIDA.migracoes.map(({ versao }) => versao),
-    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94, 95, 96],
+    [52, 66, 71, 73, 74, 75, 79, 84, 92, 94, 95, 96, 102],
   );
   banco.close();
 });
@@ -97,6 +98,32 @@ test("a 96 preserva os comentários gravados e passa a exigir ou o problema, ou 
   ] as const) {
     assert.throws(() => inserir(problema, rodada_id, ticket_id), /CHECK/);
   }
+  banco.close();
+});
+
+test("a 102 preserva as decisões gravadas, sem origem, e cria acao_externa_demanda vazia", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_ACOES_EXTERNAS - 1);
+  cadastrarProjetoLoja(banco);
+  banco.exec(`
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch, situacao)
+      VALUES ('I-1', 'loja', 't', 'problema', 'd', 'planejar', '2026-01-01T00:00:00.000Z', 'f', 's', 1, 'b', 'enviado');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 1, 'planejar', 'aberto', '2026-01-01T00:00:00.000Z');
+    INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, por_tipo, nota, motivo, em)
+      VALUES ('I-1', 1, 1, 'gate_planejamento', 'reprovado', 'auditor', 3, 'falta teste', '2026-01-01T00:00:00.000Z');
+  `);
+  const antes = linhas(banco, "decisao_ticket") as object[];
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DAS_ACOES_EXTERNAS);
+
+  assert.deepEqual(
+    linhas(banco, "decisao_ticket"),
+    antes.map((linha) => ({ ...linha, por_ferramenta: null, por_sessao: null })),
+  );
+  assert.deepEqual(linhas(banco, "acao_externa_demanda"), []);
   banco.close();
 });
 

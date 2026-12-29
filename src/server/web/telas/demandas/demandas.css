@@ -538,6 +538,7 @@
   flex-direction: column;
   gap: var(--s-1);
   max-width: 90ch;
+  overflow-wrap: anywhere;
   color: var(--texto-2);
 }
 .dm-decisao-aprovado > .dm-recolhivel > strong {
@@ -674,6 +675,8 @@
 }
 .dm-passo .dm-texto {
   flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--mudo);
 }
 

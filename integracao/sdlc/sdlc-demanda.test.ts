@@ -29,6 +29,7 @@ import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.t
 import { liberacaoDasDemandas } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import { AUDITOR } from "../../src/shared/nucleo/demanda/ator.ts";
 
 const pi = instalarPiFalso(base);
 
@@ -69,7 +70,13 @@ test("CA-SDLC-01: envio externo incompleto não congela nem abre o gate; o compl
   assert.equal(demanda(c, id).tickets[0]?.estado, "em_execucao");
   assert.throws(
     () =>
-      decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), id, { resultado: "aprovado" }),
+      decidirGateDaDemanda(
+        cicloDeVidaDeTeste(c.banco),
+        montarDemandasDoBanco(c.banco),
+        id,
+        { resultado: "aprovado" },
+        AUDITOR,
+      ),
     /não espera decisão/,
   );
   assert.equal(montarDemandasDoBanco(c.banco).editar(id, { titulo: "Corrigido" }, AUTOR).titulo, "Corrigido");
@@ -102,10 +109,13 @@ test("CA-SDLC-02: aprovar disponibiliza o planejamento; reprovar cancela o percu
   pi.roteirizar();
 
   const reprovada = demandaEnviada(c);
-  const { demanda: r } = decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), reprovada, {
-    resultado: "reprovado",
-    motivo: "fora do escopo",
-  });
+  const { demanda: r } = decidirGateDaDemanda(
+    cicloDeVidaDeTeste(c.banco),
+    montarDemandasDoBanco(c.banco),
+    reprovada,
+    { resultado: "reprovado", motivo: "fora do escopo" },
+    AUDITOR,
+  );
   assert.equal(r.demanda.estado, "cancelada");
   assert.deepEqual([r.decisoes[0]?.resultado, r.decisoes[0]?.motivo], ["reprovado", "fora do escopo"]);
   assert.deepEqual(
@@ -120,9 +130,13 @@ test("CA-SDLC-02: aprovar disponibiliza o planejamento; reprovar cancela o percu
   assert.equal(pi.prompts().length, 0);
 
   const aprovada = demandaEnviada(c);
-  const { demanda: a } = decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), aprovada, {
-    resultado: "aprovado",
-  });
+  const { demanda: a } = decidirGateDaDemanda(
+    cicloDeVidaDeTeste(c.banco),
+    montarDemandasDoBanco(c.banco),
+    aprovada,
+    { resultado: "aprovado" },
+    AUDITOR,
+  );
   assert.equal(a.demanda.estado, "planejar");
   assert.equal(a.decisoes[0]?.resultado, "aprovado");
   assert.deepEqual(

@@ -137,6 +137,8 @@ const Anexo = z.object({
 /** A persona que fez o trabalho; `null` no que é anterior à atribuição por persona ou não foi de um agente. */
 const PersonaDoTrabalho = z.object({ id: Id, nome: z.string() }).nullable();
 
+const OrigemDaFerramenta = z.object({ ferramenta: z.string(), sessao: z.string() });
+
 /** O início do trabalho e, quando terminou, o fim; sem `fim`, segue em andamento ou o fim não foi registrado. */
 const TempoDoTrabalho = z.object({ inicio: Instante, fim: Instante.optional() });
 
@@ -198,6 +200,16 @@ export const PaginaDaDemanda = z.object({
   tempo_por_etapa: z.array(z.object({ etapa: EtapaTicket, duracao_ms: z.number().nonnegative() })),
   /** Ausente quando a demanda está parada num gate humano ou terminou: não há o que prever. */
   previsao: PrevisaoAteOGate.optional(),
+  acoes_externas: z
+    .array(
+      z.object({
+        acao: z.enum(["cancelar", "reabrir", "arquivar"]),
+        ticket: z.string().optional(),
+        ...OrigemDaFerramenta.shape,
+        em: Instante,
+      }),
+    )
+    .optional(),
   decisoes: z.array(
     z.object({
       ticket: z.string(),
@@ -209,6 +221,7 @@ export const PaginaDaDemanda = z.object({
       conferencia: Decisao.shape.conferencia,
       /** O tipo do Ator: a tela mostra o texto. */
       por: z.string(),
+      via: OrigemDaFerramenta.optional(),
       persona: PersonaDoTrabalho,
       em: Instante,
     }),
