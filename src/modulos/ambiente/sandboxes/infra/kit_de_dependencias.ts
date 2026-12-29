@@ -170,6 +170,7 @@ async function copiarDependencias(projeto: ProjetoComDependencias, pasta: string
 export async function gravarKitNaPastaDoHash(
   pastaDosKits: string,
   montar: (pasta: string) => Promise<void> | void,
+  prefixoDaPasta = "",
 ): Promise<string> {
   mkdirSync(pastaDosKits, { recursive: true });
   const rascunho = mkdtempSync(join(pastaDosKits, "rascunho-"));
@@ -178,7 +179,7 @@ export async function gravarKitNaPastaDoHash(
     const hash = createHash("sha256");
     for (const arquivo of readdirSync(rascunho).sort((a, b) => a.localeCompare(b)))
       hash.update(`${arquivo}\0`).update(readFileSync(join(rascunho, arquivo)));
-    const pastaDoKit = join(pastaDosKits, hash.digest("hex"));
+    const pastaDoKit = join(pastaDosKits, `${prefixoDaPasta}${hash.digest("hex")}`);
     if (!existsSync(pastaDoKit)) renameSync(rascunho, pastaDoKit);
     return pastaDoKit;
   } finally {

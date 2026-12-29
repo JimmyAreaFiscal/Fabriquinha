@@ -19,6 +19,7 @@ export class AmbienteHostLocal implements Ambiente {
   readonly isolaAsVariaveisDoServico = false;
   readonly escreveEmTodoOGitDoClone = true;
   readonly trazDependenciasInstaladas: boolean = false;
+  readonly temDockerProprio: boolean = false;
   readonly #plataformaInjetada: Plataforma | undefined;
   readonly #lancadosQueAindaNaoSairam = new Set<number>();
 
