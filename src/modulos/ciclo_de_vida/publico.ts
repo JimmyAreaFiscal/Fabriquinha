@@ -63,7 +63,8 @@ export {
   devolverRodadaPelaRespostaReprovada,
   pedirReescritaDaResposta,
 } from "./processo/publico.ts";
-export type { MotivoDeRecusa } from "./despacho/publico.ts";
+export { Configuracao, type MotivoDeRecusa } from "./despacho/publico.ts";
+export { EntradaDoGate } from "./processo/publico.ts";
 export {
   CLASSES_DE_ARTEFATO,
   classificarRespostaAPergunta,

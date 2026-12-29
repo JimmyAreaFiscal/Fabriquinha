@@ -9,6 +9,7 @@ export const ROTAS_DAS_CONVERSAS_COM_PERSONAS: Rota[] = [
   {
     metodo: "POST",
     caminho: "/api/personas/:id/conversas",
+    operacao: { nome: "persona conversar", descricao: "Abre uma conversa com a persona" },
     tratar: ({ cicloDeVida, params }) => {
       const { sessao_id } = cicloDeVida.conversarComPersona(IdDoCaminho.parse(params.id));
       return { sessao_id };

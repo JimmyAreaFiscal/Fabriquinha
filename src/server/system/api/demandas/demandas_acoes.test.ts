@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { setTimeout as dormir } from "node:timers/promises";
+import type { DatabaseSync } from "node:sqlite";
 import {
   Endereco,
   carregarDemanda,
@@ -26,6 +27,7 @@ import {
 import { registrarEsperaDoAvalDoAuditor } from "../../../../modulos/ciclo_de_vida/processo/aplicacao/transicoes/transicoes_pedidas.ts";
 import { FABRIQUINHA } from "../../../../modulos/ciclo_de_vida/etapas/publico.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
+import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import {
   criarRepositorioDeTeste,
   commitarArquivo,
@@ -218,6 +220,10 @@ async function cenario(gate: "demanda" | "planejamento" | "pr", recusa?: MotivoD
 }
 
 type Cenario = Awaited<ReturnType<typeof cenario>>;
+interface OpcoesDeAutenticacao {
+  cookie?: boolean;
+  headers?: Record<string, string>;
+}
 const erro = (r: { json: () => Record<string, string> }) => String(r.json().erro);
 /** O gate recusa a entrada inválida (D03) como qualquer erro de regra. */
 const STATUS_DA_ENTRADA_INVALIDA = 409;
@@ -366,11 +372,12 @@ async function concluirSessao({ pedir, banco }: Cenario, ticket_id: number) {
 }
 
 /** A sessão de ajustes aberta pela reprovação do PR; o ticket dela é o 9. `execucao` é a execução que a abriu. */
-async function comSessao() {
+async function comSessao(autenticacaoDe: (banco: DatabaseSync) => OpcoesDeAutenticacao = () => ({})) {
   const c = await cenario("pr");
   const r = await c.pedir(PR, {
     metodo: "POST",
     corpo: { resultado: "reprovado", motivo: "cobertura abaixo do combinado" },
+    ...autenticacaoDe(c.banco),
   });
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(DecisaoDoPR.parse(r.json())), ["sessao"]);
@@ -401,6 +408,25 @@ test("CA-22: reprovar o PR com motivo e sem nota abre a sessão de ajustes na ho
     c.ag().decisoes.map((d) => [d.resultado, d.motivo, d.nota]),
     [["reprovado", "cobertura abaixo do combinado", undefined]],
   );
+  await concluirSessao(c, 9);
+});
+
+const autenticacaoDaFerramenta = (banco: DatabaseSync): OpcoesDeAutenticacao => {
+  const url = new URL(readFileSync(join(raizDo(banco), "web.url"), "utf8"));
+  return {
+    cookie: false,
+    headers: {
+      authorization: `Bearer ${String(url.searchParams.get("token"))}`,
+      "sec-fetch-site": "cross-site",
+      "x-fabriquinha-ferramenta": "claude",
+      "x-fabriquinha-sessao": "s1",
+    },
+  };
+};
+
+test("I-453 CA-7: a ferramenta reprova o PR por Bearer e a rodada passa a ajustar_resultado", async () => {
+  const c = await comSessao(autenticacaoDaFerramenta);
+  assert.equal(rodada(c)?.estado, "ajustar_resultado");
   await concluirSessao(c, 9);
 });
 

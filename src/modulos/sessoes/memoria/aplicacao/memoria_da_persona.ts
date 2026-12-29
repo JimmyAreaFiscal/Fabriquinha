@@ -19,7 +19,7 @@ import {
   versaoAtualDoArquivo,
   versaoExistenteDoArquivo,
   type ArquivoAtualDaMemoria,
-  textoDentroDoLimiteDeLinhas,
+  textoDentroDosLimitesDaMemoria,
   type VersaoDaMemoria,
 } from "../nucleo/memoria.ts";
 
@@ -55,7 +55,7 @@ function versaoAtivaDoArquivo(versoes: readonly VersaoDaMemoria[], arquivo: stri
   return atual;
 }
 
-/** Troca o conteúdo do `memoria.md` numa versão nova; a primeira edição cria o arquivo. Outro arquivo é ErroDeRegra. */
+/** Troca o conteúdo do `memoria.md` numa versão nova; a primeira edição cria o arquivo. Outro arquivo ou texto fora dos limites é ErroDeRegra. */
 /** @testes a produção chega com a API e a entrega ao agente nos próximos tickets; os testes exercitam o caso de uso direto */
 export function editarArquivoDaMemoria(
   banco: DatabaseSync,
@@ -68,6 +68,7 @@ export function editarArquivoDaMemoria(
   return escrever(banco, () => {
     recusarPersonaInexistente(banco, personaId);
     recusarArquivoQueNaoEOMemoria(arquivo);
+    textoDentroDosLimitesDaMemoria(texto);
     return inserirVersaoDaMemoria(banco, {
       persona_id: personaId,
       arquivo,
@@ -92,8 +93,8 @@ type PedidoDeAprendizadoDaConversa = PedidoDeAprendizado & { sessao_da_conversa:
 
 /**
  * Publica o `texto` como a versão nova do `memoria.md`, com o aprendizado, a justificativa e a origem: `reprocessamento`
- * com a demanda, ou `conversa` com a sessão. Passou de 100 linhas é ErroDeRegra, sem gravar; a versão atual maior não
- * barra o texto novo de até 100.
+ * com a demanda, ou `conversa` com a sessão. Texto fora dos limites é ErroDeRegra, sem gravar; a versão atual fora deles
+ * não barra o texto novo dentro deles.
  * @testes o canal do agente que chama o aprenderNaMemoria chega na rodada seguinte
  */
 export function aprenderNaMemoria(
@@ -101,7 +102,7 @@ export function aprenderNaMemoria(
   pedido: PedidoDeAprendizadoDaDemanda | PedidoDeAprendizadoDaConversa,
 ): VersaoDaMemoria {
   const { aprendizado, justificativa, texto } = NovoAprendizado.parse(pedido);
-  textoDentroDoLimiteDeLinhas(texto);
+  textoDentroDosLimitesDaMemoria(texto);
   const [origem, referencia] =
     "sessao_da_conversa" in pedido
       ? (["conversa", pedido.sessao_da_conversa] as const)

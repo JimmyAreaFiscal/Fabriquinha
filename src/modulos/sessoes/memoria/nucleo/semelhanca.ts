@@ -10,7 +10,8 @@ export const MODELO_INDISPONIVEL: ModeloDeSemelhanca = {
   vetorizar: () => Promise.reject(new Error("este processo não tem modelo de semelhança")),
 };
 
-const CORTE_DE_SEMELHANCA = 0.34;
+export const CORTE_DA_LEMBRANCA = 0.34;
+export const CORTE_DO_FATO_REPETIDO = 0.7;
 
 function cosseno(um: Float32Array, outro: Float32Array): number {
   let produto = 0;
@@ -28,11 +29,12 @@ function cosseno(um: Float32Array, outro: Float32Array): number {
 export const maisSemelhantes = <Candidato extends { vetor: Float32Array }>(
   situacao: Float32Array,
   candidatos: readonly Candidato[],
+  corte: number,
   limite: number,
 ): Candidato[] =>
   candidatos
     .map((candidato) => ({ candidato, semelhanca: cosseno(situacao, candidato.vetor) }))
-    .filter(({ semelhanca }) => semelhanca >= CORTE_DE_SEMELHANCA)
+    .filter(({ semelhanca }) => semelhanca >= corte)
     .sort((um, outro) => outro.semelhanca - um.semelhanca)
     .slice(0, limite)
     .map(({ candidato }) => candidato);

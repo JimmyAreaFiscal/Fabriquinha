@@ -25,12 +25,18 @@ export const ROTAS_DA_CONFIGURACAO_SDLC: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/projetos/:nome/configuracao-sdlc",
+    operacao: { nome: "projeto ver-sdlc", descricao: "Configuração do SDLC de um projeto" },
     tratar: ({ banco, demandas, params }) => consultarConfiguracaoSdlc(banco, demandas, String(params.nome)),
     resposta: ConfiguracaoSdlcDoProjeto,
   },
   {
     metodo: "POST",
     caminho: "/api/projetos/:nome/configuracao-sdlc",
+    operacao: {
+      nome: "projeto configurar-sdlc",
+      descricao: "Grava a configuração do SDLC de um projeto",
+      corpo: ProjetoConfigurado.omit({ nome: true }),
+    },
     tratar: ({ demandas, params, corpo }) => {
       const nome = String(params.nome);
       demandas.projeto(nome);

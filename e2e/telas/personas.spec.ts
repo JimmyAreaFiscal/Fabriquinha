@@ -140,12 +140,14 @@ const configurarEtapaDeImplementar = (raiz: string): void => {
 };
 
 const rostoCarregado = (rosto: Locator) =>
-  rosto.evaluate(
-    (img: HTMLImageElement) => img.complete && img.naturalWidth > 0 && img.naturalWidth === img.naturalHeight,
-  );
+  rosto.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    return img.naturalWidth > 0 && img.naturalWidth === img.naturalHeight;
+  });
 
 const impressaoDoRosto = (rosto: Locator): Promise<string> =>
-  rosto.evaluate((img: HTMLImageElement) => {
+  rosto.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
     const quadro = document.createElement("canvas");
     quadro.width = 64;
     quadro.height = 64;

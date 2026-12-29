@@ -3,6 +3,7 @@ import type { Ambiente, GestaoDeAmbientes } from "../../../ambiente/publico.ts";
 import {
   atualizarWorktreeDemandaComBase,
   atualizarWorktreeRodada,
+  avancarWorktreeDemanda,
   espacoDaDemanda,
   type EspacoDeTrabalho,
   garantirWorktreeDemandaDizendoSeBuscouBase,
@@ -13,7 +14,7 @@ import {
   pendenciasDoEspaco,
   type ResultadoAtualizacao,
 } from "../../worktree/publico.ts";
-import { exigirGit, exigirGitNoAmbiente, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
+import { exigirGit, naFilaDoProjeto, type ProjetoDoRepositorio } from "../../git/publico.ts";
 import { integrarPR } from "../../pull_request/publico.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import { plataformaNaFila } from "./plataforma_na_fila.ts";
@@ -140,7 +141,7 @@ export class CicloDoEspacoDaRodada extends CicloDoEspaco {
       const mergeDoPR = (
         await exigirGit(this.projeto.raiz_git, "rev-parse", "--verify", `${refRemota}^{commit}`)
       ).trim();
-      await exigirGitNoAmbiente(this.ambiente, demanda, "merge", "--ff-only", mergeDoPR);
+      await avancarWorktreeDemanda(this.ambiente, demanda, mergeDoPR);
     });
   }
 }

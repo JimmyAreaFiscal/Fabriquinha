@@ -5,6 +5,7 @@ import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fab
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { modeloFalso } from "../../../../../apoio-testes/falsos/modelo_falso.ts";
 import { refletirFato } from "./fatos_da_persona.ts";
+import { MODELO_INDISPONIVEL } from "../nucleo/semelhanca.ts";
 import { inserirVersaoDaMemoria } from "../armazenamento/memoria.ts";
 import { aprenderNaMemoria, editarArquivoDaMemoria, lerArquivoDaMemoria } from "./memoria_da_persona.ts";
 import {
@@ -69,7 +70,7 @@ test("paginação devolve 50 itens e sinaliza se há mais", async () => {
   const banco = bancoEmMemoria();
   for (let numero = 0; numero < 51; numero++) {
     const em = new Date(Date.UTC(2026, 9, 1 + numero)).toISOString();
-    await refletirFato(banco, modeloFalso(), { ...fato(em), fato: `fato ${String(numero)}` });
+    await refletirFato(banco, MODELO_INDISPONIVEL, { ...fato(em), fato: `fato ${String(numero)}` });
   }
   const primeira = listarAprendizadosDaPersona(banco, 1);
   const segunda = listarAprendizadosDaPersona(banco, 1, 1);

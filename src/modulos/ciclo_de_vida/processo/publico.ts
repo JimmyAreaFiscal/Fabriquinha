@@ -29,7 +29,7 @@ export {
 } from "./nucleo/tentativa.ts";
 export { tempoDoProcesso, type TempoDoProcesso } from "./nucleo/tempo_do_processo.ts";
 export { ProgressoEncerramento } from "./nucleo/progresso_do_encerramento.ts";
-export { Decisao, type EntradaDoGate, type EntradaReprovada } from "./nucleo/gate.ts";
+export { Decisao, EntradaDoGate, type EntradaReprovada } from "./nucleo/gate.ts";
 export {
   AgregadoDemanda,
   Demanda,
