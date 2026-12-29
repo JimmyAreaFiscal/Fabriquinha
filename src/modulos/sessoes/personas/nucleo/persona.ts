@@ -23,7 +23,7 @@ const CamposAlteraveis = {
 
 /** A persona a cadastrar: o nome é único e fica como foi cadastrado. */
 export const NovaPersona = z.object({ nome: z.string().trim().min(1).max(100), ...CamposAlteraveis });
-export const Persona = NovaPersona.extend({ id: Id });
+export const Persona = NovaPersona.extend({ id: Id, deletada_em: z.string().optional() });
 /** As trocas de uma persona que já existe: só os campos enviados mudam, e o nome não está entre eles. */
 export const AlteracaoDaPersona = z.object(CamposAlteraveis).partial().strict();
 
@@ -62,9 +62,12 @@ export function diferencasDaAlteracao(atual: Persona, alteracao: AlteracaoDaPers
 
 const semDiferencaDeCaixa = (nome: string): string => nome.toLocaleLowerCase("pt-BR");
 
-/** Recusa o `nome` que já é de uma das personas `existentes`, sem distinguir maiúsculas de minúsculas. */
-export function recusarNomeRepetido(nome: string, existentes: readonly Pick<Persona, "nome">[]): void {
-  if (existentes.some((persona) => semDiferencaDeCaixa(persona.nome) === semDiferencaDeCaixa(nome))) {
-    throw new ErroDeRegra(`já existe a persona ${nome}: o nome repetido não é aceito`, "escolha outro nome para ela");
+/** Recusa o `nome` que já é de uma das personas `existentes`, deletadas inclusive, sem distinguir maiúsculas de minúsculas. */
+export function recusarNomeRepetido(nome: string, existentes: readonly Pick<Persona, "nome" | "deletada_em">[]): void {
+  const repetida = existentes.find((persona) => semDiferencaDeCaixa(persona.nome) === semDiferencaDeCaixa(nome));
+  if (repetida === undefined) return;
+  if (repetida.deletada_em !== undefined) {
+    throw new ErroDeRegra(`o nome ${nome} é de uma persona deletada`, "restaure essa persona ou escolha outro nome");
   }
+  throw new ErroDeRegra(`já existe a persona ${nome}: o nome repetido não é aceito`, "escolha outro nome para ela");
 }

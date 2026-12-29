@@ -6,8 +6,10 @@ export { AlteracaoDaPersona, NovaPersona, Persona } from "./nucleo/persona.ts";
 export {
   alterarPersona,
   criarPersona,
+  deletarPersona,
   gerarOutroRostoDaPersona,
   lerPersona,
+  restaurarPersona,
   sementeDoRostoDaPersona,
 } from "./aplicacao/cadastro_de_personas.ts";
 export { svgDoRostoDaPersona } from "./aplicacao/rosto_da_persona.ts";

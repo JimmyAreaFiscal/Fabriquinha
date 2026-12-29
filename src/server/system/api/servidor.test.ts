@@ -445,12 +445,12 @@ const mutacaoDaFerramenta = (corpo?: unknown, headers: Record<string, string> = 
   headers: { ...IDENTIDADE, ...headers },
 });
 
-test("CA-1: a ferramenta com Bearer, sem cookie, recebe o catálogo com as 78 operações", async () => {
+test("CA-1: a ferramenta com Bearer, sem cookie, recebe o catálogo com as 80 operações", async () => {
   const { comoFerramenta } = await cenarioDaFerramenta();
   const r = await comoFerramenta("/api/operacoes");
   assert.equal(r.status, 200);
   const operacoes = r.json<Record<string, string>[]>();
-  assert.equal(operacoes.length, 78);
+  assert.equal(operacoes.length, 80);
   assert.ok(operacoes.every((o) => o.nome && o.descricao && o.metodo && o.caminho));
 });
 

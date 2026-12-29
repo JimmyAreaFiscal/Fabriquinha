@@ -1,22 +1,25 @@
 /**
- * As rotas das personas: listar, criar, ver com o histórico, alterar por PATCH e o rosto ilustrado. A regra é do cadastro de Sessões; a
- * rota só traduz o corpo inválido em 400.
+ * As rotas das personas: listar por situação, criar, ver com o histórico, alterar por PATCH, deletar, restaurar e o rosto
+ * ilustrado. A regra é do cadastro de Sessões e a das alocações é de Demandas; a rota só as junta numa transação.
  */
 import { z } from "zod";
+import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import {
   AlteracaoDaPersona,
   alterarPersona,
   criarPersona,
+  deletarPersona,
   gerarOutroRostoDaPersona,
   lerPersona,
   listarPersonas,
   Modelo,
   NovaPersona,
   Persona,
+  restaurarPersona,
   sementeDoRostoDaPersona,
   svgDoRostoDaPersona,
 } from "../../../../modulos/sessoes/publico.ts";
-import { ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
+import { ConsultaDasPersonas, DelecaoDaPersona, ListaDePersonas, PersonaComHistorico } from "../contrato/personas.ts";
 import { ErroHttp } from "../erros.ts";
 import { recusarModeloForaDoPi } from "../modelo_do_pi.ts";
 import { IdDoCaminho, type Pedido, type Rota, SemCorpoEmJson } from "../rotas.ts";
@@ -47,12 +50,44 @@ function rostoDaPersona({ banco, params, cabecalhos, resposta }: Parameters<Rota
       .end(svgDoRostoDaPersona(semente));
 }
 
+function personasDaSituacao({ banco, demandas, query }: Pedido): ListaDePersonas {
+  const { situacao } = responderCorpoInvalidoCom400(() =>
+    ConsultaDasPersonas.parse({ situacao: query.get("situacao") ?? undefined }),
+  );
+  return listarPersonas(banco)
+    .filter(({ deletada_em }) => (deletada_em !== undefined) === (situacao === "deletadas"))
+    .map((persona) => ({ ...persona, padrao_de: demandas.etapasDeQueAPersonaEhPadrao(persona.id) }));
+}
+
+function deletarESubstituirNasAlocacoes({ banco, demandas, params, corpo, relogio }: Pedido): void {
+  const id = IdDoCaminho.parse(params.id);
+  const { substituta_id } = responderCorpoInvalidoCom400(() => DelecaoDaPersona.parse(corpo ?? {}));
+  escrever(banco, () => {
+    deletarPersona(banco, id, relogio.agora(), substituta_id);
+    demandas.substituirPersona(id, substituta_id);
+  });
+}
+
+function avisoDaDelecao({ banco, demandas, params }: Pedido): string {
+  const id = IdDoCaminho.parse(params.id);
+  const { nome } = lerPersona(banco, id);
+  const onde = demandas
+    .alocacoesDaPersona(id)
+    .map(({ projeto, lugares }) => `projeto ${projeto} (${lugares.join(", ")})`)
+    .join("; ");
+  return `a persona ${nome} será deletada; ${onde ? `alocada em: ${onde}` : "não está alocada"}`;
+}
+
 export const ROTAS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
     caminho: "/api/personas",
-    operacao: { nome: "persona listar", descricao: "Personas cadastradas" },
-    tratar: ({ banco }) => listarPersonas(banco),
+    operacao: {
+      nome: "persona listar",
+      descricao: "Personas ativas ou deletadas, com as etapas de que cada uma é a padrão",
+      consulta: ConsultaDasPersonas,
+    },
+    tratar: personasDaSituacao,
     resposta: ListaDePersonas,
   },
   {
@@ -87,6 +122,27 @@ export const ROTAS_DAS_PERSONAS: Rota[] = [
       );
     },
     resposta: Persona,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/personas/:id/deletar",
+    operacao: {
+      nome: "persona deletar",
+      descricao: "Deleta a persona e passa as alocações dela à substituta",
+      corpo: DelecaoDaPersona,
+      confirmacao: avisoDaDelecao,
+    },
+    tratar: deletarESubstituirNasAlocacoes,
+    resposta: SemCorpoEmJson,
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/personas/:id/restaurar",
+    operacao: { nome: "persona restaurar", descricao: "Restaura uma persona deletada" },
+    tratar: ({ banco, params }) => {
+      restaurarPersona(banco, IdDoCaminho.parse(params.id));
+    },
+    resposta: SemCorpoEmJson,
   },
   {
     metodo: "GET",

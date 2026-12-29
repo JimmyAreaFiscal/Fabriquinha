@@ -21,6 +21,7 @@ interface LinhaDaPersona {
   modelo_provedor: string;
   modelo_nome: string;
   effort: Persona["effort"];
+  deletada_em: string | null;
 }
 
 const personaDaLinha = (linha: LinhaDaPersona): Persona => ({
@@ -31,6 +32,7 @@ const personaDaLinha = (linha: LinhaDaPersona): Persona => ({
   prompt_base: linha.prompt_base,
   modelo: { provedor: linha.modelo_provedor, nome: linha.modelo_nome },
   effort: linha.effort,
+  ...(linha.deletada_em !== null && { deletada_em: linha.deletada_em }),
 });
 
 /** Grava a persona nova, com a `semente` do rosto dela, e a devolve com o id que o banco deu a ela. */
@@ -72,7 +74,12 @@ export function gravarSementeDoRosto(banco: DatabaseSync, id: number, semente: s
   banco.prepare("UPDATE persona SET semente_do_rosto = ? WHERE id = ?").run(semente, id);
 }
 
-/** Todas as personas, na ordem em que foram cadastradas. */
+/** Marca a persona `id` como deletada em `deletada_em`, ou como ativa com `null`. */
+export function gravarDelecaoDaPersona(banco: DatabaseSync, id: number, deletada_em: string | null): void {
+  banco.prepare("UPDATE persona SET deletada_em = ? WHERE id = ?").run(deletada_em, id);
+}
+
+/** Todas as personas, deletadas inclusive, na ordem em que foram cadastradas. */
 export const listarPersonas = (banco: DatabaseSync): Persona[] =>
   (instrucaoPreparada(banco, "SELECT * FROM persona ORDER BY id").all() as unknown as LinhaDaPersona[]).map(
     personaDaLinha,

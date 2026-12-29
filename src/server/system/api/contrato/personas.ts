@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Id } from "../../../../shared/nucleo/primitivos.ts";
 import { OrigemDaMemoria, Persona } from "../../../../modulos/sessoes/publico.ts";
 
 const AlteracaoDaPersonaRegistrada = z.object({
@@ -8,8 +9,12 @@ const AlteracaoDaPersonaRegistrada = z.object({
   alterada_em: z.string(),
 });
 
-export const ListaDePersonas = z.array(Persona);
+export const ListaDePersonas = z.array(Persona.extend({ padrao_de: z.array(z.string()) }));
 export type ListaDePersonas = z.infer<typeof ListaDePersonas>;
+
+export const ConsultaDasPersonas = z.object({ situacao: z.enum(["ativas", "deletadas"]).default("ativas") });
+
+export const DelecaoDaPersona = z.strictObject({ substituta_id: Id.optional() });
 
 export const PersonaComHistorico = Persona.extend({ historico: z.array(AlteracaoDaPersonaRegistrada) });
 export type PersonaComHistorico = z.infer<typeof PersonaComHistorico>;
