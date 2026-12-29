@@ -295,6 +295,17 @@ async function prepararSeAindaNaoPreparada(
   });
 }
 
+/** A marca sai antes do merge: se o serviço cair entre os dois, sobra no máximo uma reinstalação a mais. */
+export async function avancarWorktreeDemanda(
+  ambiente: Ambiente,
+  caminho: string,
+  commitDoMerge: string,
+): Promise<void> {
+  if ((await exigirGitNoAmbiente(ambiente, caminho, "rev-parse", "HEAD")).trim() === commitDoMerge) return;
+  rmSync(await marcaPreparacao(ambiente, caminho), { force: true });
+  await exigirGitNoAmbiente(ambiente, caminho, "merge", "--ff-only", commitDoMerge);
+}
+
 async function validarDemanda(
   ambiente: Ambiente,
   raiz: string,
