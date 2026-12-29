@@ -183,6 +183,55 @@ test("cadastra um projeto com um campo inválido, corrige, salva e liga o agenda
   }
 });
 
+test("com a padrão de Planejar deletada, o projeto novo exige a escolha e não é gravado sem ela (CA-15, CA-16)", async ({
+  pagina,
+  fabriquinha,
+}, info: TestInfo) => {
+  const repo = clone(fabriquinha.raiz);
+  const statusDaDelecaoDaRuth = await pagina.evaluate(async () => {
+    const resposta = await fetch("/api/personas/5/deletar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ substituta_id: 4 }),
+    });
+    return resposta.status;
+  });
+  expect(statusDaDelecaoDaRuth).toBe(204);
+
+  await pagina.goto(`${fabriquinha.base}/config?novo`);
+  const planejar = pagina.getByLabel("Persona de Planejar");
+  await expect(planejar.locator("option").first()).toHaveText("escolha uma persona");
+  for (const linha of ["Implementar", "Auditor automático"]) {
+    await expect(pagina.getByLabel(`Persona de ${linha}`).locator("option").first()).toHaveText("persona padrão");
+  }
+  await pagina.getByLabel("Nome", { exact: true }).fill("loja");
+  await pagina.getByLabel("Caminho do repositório").fill(repo);
+  const pedidosDeGravacao: string[] = [];
+  pagina.on("request", (pedido) => {
+    if (pedido.method() === "POST" && pedido.url().includes("/api/projetos")) pedidosDeGravacao.push(pedido.url());
+  });
+  await pagina.getByRole("button", { name: "Cadastrar projeto" }).click();
+
+  await expect(planejar).toHaveAttribute("aria-invalid", "true");
+  await expect(pagina.locator(".celula", { has: planejar }).locator(".msg-erro")).toHaveText("escolha uma persona");
+  await expect(pagina.locator(".rodape-form")).toContainText("1 campo com erro");
+  await expect(pagina.getByLabel("Nome", { exact: true })).toHaveValue("loja");
+  expect(pedidosDeGravacao).toEqual([]);
+  expect(await (await pagina.request.get(`${fabriquinha.base}/api/projetos`)).json()).toEqual([]);
+  for (const largura of [1440, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await selectsDaGradeComTextoCortado(pagina)).toEqual([]);
+    expect(await gradeDeAlocacaoEstourada(pagina)).toBe(false);
+    await fotografar(pagina, info, `configuracao-sem-padrao-${String(largura)}`);
+  }
+
+  await planejar.selectOption({ label: "Johnny Dev" });
+  await pagina.getByRole("button", { name: "Cadastrar projeto" }).click();
+  await expect(pagina).toHaveURL(`${fabriquinha.base}/config?projeto=loja`);
+  await expect(planejar).toHaveValue("4");
+});
+
 test("a Configuração não tem mais Avaliações nem o link do produto e os usuários simulados da Simulação (ticket 02)", async ({
   pagina,
   fabriquinha,

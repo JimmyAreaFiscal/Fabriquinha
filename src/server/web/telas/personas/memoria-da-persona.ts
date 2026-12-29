@@ -27,6 +27,8 @@ export interface EdicaoDaMemoria {
   aberto?: ArquivoAbertoDaMemoria;
 }
 
+export type ModoDaAba = "edicao" | "somente-leitura";
+
 export const MEMORIA_SEM_EDICAO: EdicaoDaMemoria = {
   entradas: [],
   reprocessamentos: [],
@@ -64,27 +66,37 @@ function listaDeArquivosDaMemoria(arquivos: ListaDaMemoriaDaPersona): string {
   return `<div class="rola"><table class="tabela tabela-memoria"><thead><tr><th>Arquivo</th><th>Primeira linha</th><th>Versão</th><th>Origem</th><th>Última mudança</th></tr></thead><tbody>${arquivos.map(linhaDoArquivoDaMemoria).join("")}</tbody></table></div>`;
 }
 
-function versaoDoHistoricoDaMemoria(versao: VersaoDoArquivoDaMemoria, atual: number): string {
+function versaoDoHistoricoDaMemoria(versao: VersaoDoArquivoDaMemoria, atual: number, modo: ModoDaAba): string {
   const reverter =
-    versao.versao === atual
+    versao.versao === atual || modo === "somente-leitura"
       ? ""
       : `<button type="button" class="btn" data-reverter="${String(versao.versao)}">Reverter</button>`;
   const conteudo = versao.conteudo === undefined ? "apagado" : escapar(versao.conteudo);
   return `<li><div class="versao-da-memoria"><strong>versão ${String(versao.versao)}</strong><span>${origemDaVersao(versao)}</span>${instanteDaMemoria(versao.em)}${reverter}</div><details><summary>Conteúdo</summary><pre>${conteudo}</pre></details></li>`;
 }
 
-function editorDoArquivoDaMemoria(aberto: ArquivoAbertoDaMemoria | undefined): string {
-  if (aberto === undefined) return "";
-  const { arquivo, historico, conteudo, erro, erroDaReversao } = aberto;
+function formularioDoArquivoDaMemoria({ arquivo, conteudo, erro }: ArquivoAbertoDaMemoria): string {
   const campo = marca(errosDoCampo("conteudo", erro), "conteudo", "memoria-editar");
-  const atual = Math.max(...historico.map((versao) => versao.versao));
-  const versoes = [...historico].reverse().map((versao) => versaoDoHistoricoDaMemoria(versao, atual));
-  const falhaDaReversao = marca(errosDoCampo("reversao", erroDaReversao), "reversao", "memoria-editar");
   return `<form class="form" data-memoria-editar="${escapar(arquivo)}" novalidate>
     <h3 class="mono">${escapar(arquivo)}</h3>
     <div class="campo largo${campo.classe}"><label for="${idDe("conteudo", "memoria-editar")}">Conteúdo de ${escapar(arquivo)}</label><textarea id="${idDe("conteudo", "memoria-editar")}" name="conteudo" rows="10"${campo.aria}>${escapar(conteudo)}</textarea>${campo.msg}</div>
     <div class="rodape-form"><button type="submit" class="btn btn-primario">Salvar</button></div>
-  </form>
+  </form>`;
+}
+
+function conteudoDoArquivoDaMemoria({ arquivo, conteudo }: ArquivoAbertoDaMemoria): string {
+  return `<h3 class="mono">${escapar(arquivo)}</h3><pre class="prompt-da-persona">${escapar(conteudo)}</pre>`;
+}
+
+function arquivoAbertoDaMemoria(aberto: ArquivoAbertoDaMemoria | undefined, modo: ModoDaAba): string {
+  if (aberto === undefined) return "";
+  const { arquivo, historico, erroDaReversao } = aberto;
+  const atual = Math.max(...historico.map((versao) => versao.versao));
+  const versoes = [...historico].reverse().map((versao) => versaoDoHistoricoDaMemoria(versao, atual, modo));
+  const falhaDaReversao = marca(errosDoCampo("reversao", erroDaReversao), "reversao", "memoria-editar");
+  const conteudoAberto =
+    modo === "somente-leitura" ? conteudoDoArquivoDaMemoria(aberto) : formularioDoArquivoDaMemoria(aberto);
+  return `${conteudoAberto}
   <h3>Histórico de ${escapar(arquivo)}</h3>${falhaDaReversao.msg}<ol class="historico-da-memoria">${versoes.join("")}</ol>`;
 }
 
@@ -122,11 +134,17 @@ function reprocessamentosDaMemoria(persona: string, reprocessamentos: ListaDeRep
 }
 
 /** A aba Memória: o `memoria.md` com o editor e o histórico, as entradas e os reprocessamentos. */
-export function abaDaMemoria(persona: string, arquivos: ListaDaMemoriaDaPersona, edicao: EdicaoDaMemoria): string {
+export function abaDaMemoria(
+  persona: string,
+  arquivos: ListaDaMemoriaDaPersona,
+  edicao: EdicaoDaMemoria,
+  modo: ModoDaAba = "edicao",
+): string {
   const explicacao =
     '<p class="explicacao-da-aba">Arquivo único, atualizado no fim de cada demanda e entregue em toda execução desta persona, em qualquer projeto</p>';
-  const aberto = edicao.aberto ?? (arquivos.length === 0 ? MEMORIA_AINDA_SEM_VERSAO : undefined);
-  return `${explicacao}${listaDeArquivosDaMemoria(arquivos)}${editorDoArquivoDaMemoria(aberto)}
+  const memoriaNova = arquivos.length === 0 && modo === "edicao" ? MEMORIA_AINDA_SEM_VERSAO : undefined;
+  const aberto = edicao.aberto ?? memoriaNova;
+  return `${explicacao}${listaDeArquivosDaMemoria(arquivos)}${arquivoAbertoDaMemoria(aberto, modo)}
   <h3>Entradas pendentes</h3>${entradasDaMemoria(edicao.entradas)}
   <h3>Reprocessamentos</h3>${reprocessamentosDaMemoria(persona, edicao.reprocessamentos)}`;
 }

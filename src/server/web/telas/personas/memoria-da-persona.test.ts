@@ -162,3 +162,27 @@ test("os reprocessamentos mostram persona, resultado, demanda e o motivo da falh
   );
   assert.match(html, /<a href="\/demandas\/I-8">I-8<\/a>/);
 });
+
+test("em leitura, o arquivo aberto mostra o conteúdo e o histórico, sem editor nem Reverter (CA-12)", () => {
+  const aberto = {
+    arquivo: "memoria.md",
+    historico: [versao(1), versao(2)],
+    conteudo: "texto <2>",
+  };
+  const html = abaDaMemoria(
+    "Desenvolvimento",
+    [versao(2)],
+    { entradas: [], reprocessamentos: [], aberto },
+    "somente-leitura",
+  );
+  assert.match(html, /<pre class="prompt-da-persona">texto &#60;2&#62;<\/pre>/);
+  assert.match(html, /data-abrir="memoria.md"/);
+  assert.match(html, /Histórico de memoria\.md[\s\S]*versão 1/);
+  assert.doesNotMatch(html, /<textarea|data-memoria-editar|data-reverter|type="submit"/);
+});
+
+test("em leitura, sem arquivo não há editor de memoria.md novo (CA-12)", () => {
+  const html = abaDaMemoria("Desenvolvimento", [], { entradas: [], reprocessamentos: [] }, "somente-leitura");
+  assert.match(html, /Nenhum arquivo na memória\./);
+  assert.doesNotMatch(html, /<textarea|data-memoria-editar/);
+});

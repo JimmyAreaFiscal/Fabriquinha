@@ -216,6 +216,7 @@ test("CA-11, CA-12: o rosto da persona 999 é 404 'não existe a persona 999' e 
   assert.equal((await pedir("/api/personas/1/rosto.svg", { cookie: false })).status, 401);
 });
 
+const DESENVOLVIMENTO = 1;
 const REVISAO = 2;
 const JOHNNY_DEV = 4;
 const RUTH = 5;
@@ -255,6 +256,8 @@ test("CA-1, CA-2: a persona deletada sai das ativas e entra nas deletadas com a 
   const johnny = (await listar()).find(({ id }) => id === JOHNNY_DEV);
   assert.deepEqual(johnny?.padrao_de, ["ajustar_resultado", "implementar", "resolver_conflito"]);
   assert.equal(johnny.deletada_em, undefined);
+  const desenvolvimento = (await listar()).find(({ id }) => id === DESENVOLVIMENTO);
+  assert.deepEqual(desenvolvimento?.padrao_de, ["auditor_automatico"]);
   assert.equal((await pedir("/api/personas?situacao=todas")).status, 400);
 });
 

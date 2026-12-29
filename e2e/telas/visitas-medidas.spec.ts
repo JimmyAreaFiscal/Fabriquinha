@@ -47,7 +47,7 @@ test("CA-1, CA-2, CA-3, CA-9: navegar, trocar de aba e voltar grava as visitas e
   await expect.poll(() => visitasComFim(eventos)).toContain(visitaDaPagina(eventos, "heatmap"));
   await pagina.goBack();
   await expect(pagina).toHaveURL(/\/projects\/loja$/);
-  await expect(pagina.getByRole("heading", { level: 1 })).toHaveText("loja");
+  await expect(abas.getByRole("link", { name: "Demandas" })).toHaveAttribute("aria-current", "page");
   await menu.getByRole("link", { name: "Uso da Fabriquinha" }).click();
   await expect(pagina).toHaveURL(`${fabriquinha.base}/uso`);
   await abrirTelasVisitadas(pagina);

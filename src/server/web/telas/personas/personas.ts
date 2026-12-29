@@ -3,11 +3,13 @@
  * formulário de criar e editar. O detalhe e as abas ficam em detalhe-da-persona.ts; o DOM e a rede, em personas-montar.ts.
  */
 import type { Modelo, Persona } from "../../../../modulos/sessoes/publico.ts";
-import { escapar } from "../../apresentacao/render.ts";
+import { diaMes, escapar } from "../../apresentacao/render.ts";
 import { rostoDaPersona } from "../../apresentacao/rosto_da_persona.ts";
 import { seletorDeModelo } from "../../apresentacao/seletor_de_modelo.ts";
 import { EFFORTS, type Erros, idDe, marca } from "../configuracao/configuracao.ts";
 import { type DadosDaPersona, detalheDaPersona, type AbaDaPersona } from "./detalhe-da-persona.ts";
+
+export type SituacaoDasPersonas = "ativas" | "deletadas";
 
 const CAMPOS_DO_RASCUNHO = [
   "nome",
@@ -122,30 +124,54 @@ function formularioDePersona(
 
 function itemDaLista(persona: Persona, escolhida: number | undefined): string {
   const atual = persona.id === escolhida ? ' aria-current="true"' : "";
-  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${rostoDaPersona(persona.id, persona.nome, "na-lista")}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span><span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span></span></a></li>`;
+  const segundaLinha =
+    persona.deletada_em === undefined
+      ? `<span class="papel-do-item" title="${escapar(persona.papel)}">${escapar(persona.papel)}</span>`
+      : `<span class="papel-do-item">Deletada em ${diaMes(persona.deletada_em)}</span>`;
+  return `<li><a class="item-da-persona" href="/personas/${String(persona.id)}"${atual}>${rostoDaPersona(persona.id, persona.nome, "na-lista")}<span class="identificacao-do-item"><span class="nome-do-item">${escapar(persona.nome)}</span>${segundaLinha}</span></a></li>`;
 }
 
 /** A persona marcada na lista: a do detalhe, a que se edita ou, ao cadastrar uma nova, nenhuma. */
-function personaEscolhida(painelEscolhido: PainelDePersonas): number | undefined {
-  if (painelEscolhido.modo === "detalhe") return painelEscolhido.dados.persona.id;
-  return painelEscolhido.editando?.id;
+function personaEscolhida(painelEscolhido: PainelDePersonas | undefined): number | undefined {
+  if (painelEscolhido?.modo === "detalhe") return painelEscolhido.dados.persona.id;
+  return painelEscolhido?.editando?.id;
 }
+
+function conteudoDoPainel(
+  painelEscolhido: PainelDePersonas | undefined,
+  modelos: readonly Modelo[] | undefined,
+): string {
+  if (painelEscolhido === undefined) return "";
+  if (painelEscolhido.modo === "detalhe") return detalheDaPersona(painelEscolhido.dados, painelEscolhido.aba);
+  return formularioDePersona(painelEscolhido, modelos);
+}
+
+const TELA_DA_SITUACAO = {
+  ativas: {
+    titulo: "Personas",
+    listaVazia: "Nenhuma persona cadastrada.",
+    outraLista: '<a class="btn" href="/personas?situacao=deletadas">Ver Personas Deletadas</a>',
+  },
+  deletadas: {
+    titulo: "Personas deletadas",
+    listaVazia: "Nenhuma persona deletada.",
+    outraLista: '<a class="btn" href="/personas">Ver Personas Ativas</a>',
+  },
+} as const;
 
 /** As páginas `/personas` e `/personas/:id`: as personas à esquerda e o painel à direita; sem `modelos`, o formulário não salva. */
 export function paginaDePersonas(
   personas: readonly Persona[],
-  painelEscolhido: PainelDePersonas,
+  painelEscolhido: PainelDePersonas | undefined,
   modelos: readonly Modelo[] | undefined,
+  situacao: SituacaoDasPersonas = "ativas",
 ): string {
   const escolhida = personaEscolhida(painelEscolhido);
+  const { titulo, listaVazia, outraLista } = TELA_DA_SITUACAO[situacao];
   const listaDePersonas =
     personas.length > 0
       ? `<ul class="lista-de-personas" aria-label="Personas">${personas.map((persona) => itemDaLista(persona, escolhida)).join("")}</ul>`
-      : '<p class="muted lista-de-personas">Nenhuma persona cadastrada.</p>';
-  const conteudoDoPainel =
-    painelEscolhido.modo === "detalhe"
-      ? detalheDaPersona(painelEscolhido.dados, painelEscolhido.aba)
-      : formularioDePersona(painelEscolhido, modelos);
-  return `<div class="cabeca-pagina cabeca-de-personas"><div class="titulo-de-personas"><h1>Personas</h1><p class="muted">Quem trabalha nas demandas, com o que sabe e como se sai</p></div><span class="acoes"><button type="button" class="btn btn-primario" data-nova-persona>Nova persona</button></span></div>
-  <div class="personas">${listaDePersonas}${conteudoDoPainel}</div>`;
+      : `<p class="muted lista-de-personas">${listaVazia}</p>`;
+  return `<div class="cabeca-pagina cabeca-de-personas"><div class="titulo-de-personas"><h1>${titulo}</h1><p class="muted">Quem trabalha nas demandas, com o que sabe e como se sai</p></div><span class="acoes">${outraLista}<button type="button" class="btn btn-primario" data-nova-persona>Nova persona</button></span></div>
+  <div class="personas">${listaDePersonas}${conteudoDoPainel(painelEscolhido, modelos)}</div>`;
 }

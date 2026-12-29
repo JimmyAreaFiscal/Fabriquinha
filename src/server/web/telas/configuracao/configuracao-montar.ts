@@ -20,6 +20,7 @@ import {
   conteudoDasPastas,
   dialogoDePastas,
   type Erros,
+  errosDasLinhasSemPersona,
   errosDoZod,
   etapasDoFormulario,
   formularioDeProjeto,
@@ -301,6 +302,11 @@ function montarProjeto(
     form.addEventListener("submit", (evento) => {
       evento.preventDefault();
       const p = lerProjeto(form, inicial.hospedagem);
+      const errosDePersona = errosDasLinhasSemPersona(p, personas);
+      if (errosDePersona.size > 0) {
+        desenhar(p, errosDePersona);
+        return;
+      }
       ocupar(form, "Conferindo…");
       const caminho = salvo ? `/api/projetos/${encodeURIComponent(salvo.nome)}` : "/api/projetos";
       api<ProjetoListado>(caminho, postar(p))
