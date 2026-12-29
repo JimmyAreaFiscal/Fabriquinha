@@ -630,11 +630,11 @@ test("CA-10: o problema com o PR final mergeado na plataforma, antes da integra�
   assert.deepEqual(carregarDemanda(banco, id), antes);
 });
 
-test("CA-17: decidir, cancelar e arquivar não existem", async () => {
+test("CA-17: decidir, cancelar e arquivar só existem na API: com o serviço parado, orientam a subi-lo", async () => {
   const env = novaRaiz();
   const id = await registrar(env);
   for (const c of ["decidir", "cancelar", "arquivar"]) {
-    falha(await cli(env, ["demanda", c, id]), 2, /^comando desconhecido: demanda /);
+    falha(await cli(env, ["demanda", c, id]), 1, /suba-o com fabriquinha servidor/);
   }
   assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "entender_e_desenhar");
 });

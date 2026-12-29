@@ -17,7 +17,7 @@ import {
 } from "../comando.ts";
 import { demandaParaCli } from "../../api/contrato/agente/demanda_para_cli.ts";
 
-const IDENTIDADE: ParseArgsOptionsConfig = { ferramenta: { type: "string" }, sessao: { type: "string" } };
+export const IDENTIDADE: ParseArgsOptionsConfig = { ferramenta: { type: "string" }, sessao: { type: "string" } };
 const USO_IDENTIDADE = "[--ferramenta <f>] [--sessao <s>]";
 
 /** `I-12` ou `12` viram `I-12`; o endereço de rodada ou de ticket não é de demanda. */
@@ -30,7 +30,7 @@ function idDe(texto: string): string {
 }
 
 /** O Ator externo: a ferramenta e a sessão de origem, da opção ou, sem ela, de `FABRIQUINHA_FERRAMENTA` e `FABRIQUINHA_SESSAO`. */
-function autorDe({ opcoes }: EntradaDoComando, { env }: DepsDoCli): Ator {
+export function autorDe({ opcoes }: EntradaDoComando, { env }: DepsDoCli): Extract<Ator, { tipo: "externo" }> {
   const ferramenta = (opcoes.ferramenta as string | undefined) ?? env.FABRIQUINHA_FERRAMENTA;
   const sessao = (opcoes.sessao as string | undefined) ?? env.FABRIQUINHA_SESSAO;
   if (ferramenta && sessao) return { tipo: "externo", ferramenta, sessao };

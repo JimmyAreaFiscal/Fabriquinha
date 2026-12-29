@@ -69,7 +69,7 @@ test("foto servidor: sobe o serviço e escreve a porta; porta ocupada é recusad
   foto(await cli({ FABRIQUINHA_ROOT: raiz }, ["servidor", "a-mais"]), {
     codigo: 2,
     out: "",
-    err: "argumento a mais: a-mais\n\nUso:\n\nServiço:\n  fabriquinha servidor\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
+    err: "argumento a mais: a-mais\n\nUso:\n\nServiço:\n  fabriquinha servidor\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, os do serviço, os de demanda, as operações da API e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
   });
 });
 
@@ -94,6 +94,6 @@ test("foto abrir: abre o navegador na URL de web.url; sem o arquivo é recusado;
   foto(await cli(env, ["abrir", "--porta", "1"]), {
     codigo: 2,
     out: "",
-    err: "Unknown option '--porta'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--porta\"\n\nUso:\n\nServiço:\n  fabriquinha abrir\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, só servidor, abrir, demanda e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
+    err: "Unknown option '--porta'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--porta\"\n\nUso:\n\nServiço:\n  fabriquinha abrir\n\nCom FABRIQUINHA_EXECUCAO, só os comandos do agente; sem ela, os do serviço, os de demanda, as operações da API e --help.\nIDs aceitam I-12 ou 12; --descricao e --dados leem de um arquivo, ou do stdin com -.\n",
   });
 });

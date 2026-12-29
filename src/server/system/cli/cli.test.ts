@@ -9,6 +9,7 @@ import { Readable } from "node:stream";
 import { after, test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../apoio-testes/banco/banco_temporario.ts";
+import { servir } from "../../../../apoio-testes/servidor_web_de_teste.ts";
 import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
 import { executarFabriquinha } from "../executar_fabriquinha.ts";
 
@@ -97,9 +98,15 @@ const LEGADOS: readonly string[][] = [
   ["necessidade", "ver", "I-1"],
 ];
 
-test("CA-1: sem FABRIQUINHA_EXECUCAO, o grupo do fluxo antigo, ticket e necessidade são comando desconhecido; a ajuda lista só servidor, abrir e demanda", async () => {
-  const raiz = mkdtempSync(join(base, "sem-agente-"));
-  const env = { FABRIQUINHA_ROOT: raiz };
+/** Uma raiz temporária com o serviço no ar, para o nome fora das tabelas locais ser procurado no catálogo dele. */
+async function comServicoNoAr(): Promise<NodeJS.ProcessEnv> {
+  const { raiz, banco } = novoBancoTemporario();
+  await servir(banco);
+  return { FABRIQUINHA_ROOT: raiz };
+}
+
+test("CA-1: sem FABRIQUINHA_EXECUCAO, o grupo do fluxo antigo, ticket e necessidade são comando desconhecido; a ajuda lista servidor, abrir, demanda e a API", async () => {
+  const env = await comServicoNoAr();
   for (const args of [...LEGADOS, ["ticket", "ver", "T-1"], ["ticket", "criar", "I-1", "--titulo", "Cache"]]) {
     desconhecido(await cli(env, args), args);
   }
@@ -107,7 +114,8 @@ test("CA-1: sem FABRIQUINHA_EXECUCAO, o grupo do fluxo antigo, ticket e necessid
   assert.deepEqual([ajuda.codigo, ajuda.err], [0, ""]);
   const usos = ajuda.out.split("\n").filter((l) => l.startsWith("  fabriquinha "));
   assert.ok(usos.length > 2);
-  for (const linha of usos) assert.match(linha, /^ {2}fabriquinha (servidor|abrir|demanda )/);
+  for (const linha of usos) assert.match(linha, /^ {2}fabriquinha (servidor|abrir|demanda |operacoes |<assunto> )/);
+  assert.match(ajuda.out, /^ {2}fabriquinha operacoes \[assunto\]$/m);
   assert.match(ajuda.out, /^ {2}fabriquinha servidor$/m);
   assert.match(ajuda.out, /^ {2}fabriquinha abrir$/m);
   for (const args of [[], ["tick"]]) {
@@ -151,7 +159,7 @@ test("CA-5: com FABRIQUINHA_TOKEN, o comando do agente é recusado com a orienta
 
 test("CA-6: sem FABRIQUINHA_TOKEN, o comando do agente segue como comando desconhecido, com a ajuda e código 2", async () => {
   const args = ["evidencia", "add", "I-1.T1", "mensagem_pr", "--dados", "m.json"];
-  desconhecido(await cli({}, args), args);
+  desconhecido(await cli(await comServicoNoAr(), args), args);
 });
 
 test("argumento que falta é uso inválido, com a ajuda do grupo", async () => {

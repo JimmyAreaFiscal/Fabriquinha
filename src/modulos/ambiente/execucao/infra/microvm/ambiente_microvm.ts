@@ -67,6 +67,7 @@ export class AmbienteMicrovm implements Ambiente {
   /** A vaga monta o `.git` do clone só para leitura, menos as pastas que o `GeradorDeAmbientes` libera. */
   readonly escreveEmTodoOGitDoClone = false;
   readonly trazDependenciasInstaladas = true;
+  readonly temDockerProprio = true;
   /** O nome da vaga no sbx; o teste o confere com o do conjunto. */
   readonly nome_da_vaga: string;
   readonly #binDoPacote: string;
