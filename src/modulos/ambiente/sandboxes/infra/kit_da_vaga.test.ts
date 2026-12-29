@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { after, test } from "node:test";
 import { garantirKitDaImagemBase, garantirKitDaVaga } from "./kit_da_vaga.ts";
 
@@ -35,7 +35,7 @@ test("o Kit da vaga guarda o Docker interno num volume, que mantém as imagens e
   ]);
 });
 
-test("o Kit da imagem base é um workload local com a shell do sbx fixada por digest e sem o aviso de versão do npm", async () => {
+test("o Kit da imagem base é um workload local com a shell do sbx fixada por digest, sem o aviso de versão do npm e com o Docker no armazenamento clássico", async () => {
   const kit = await garantirKitDaImagemBase(pastaDosKits);
   const descritor = readFileSync(join(kit, "kit.yaml"), "utf8").split("\n");
   assert.equal(descritor[0], "# syntax=docker/sandbox-kit:3");
@@ -44,9 +44,13 @@ test("o Kit da imagem base é um workload local com a shell do sbx fixada por di
   assert.deepEqual(readFileSync(join(kit, "imagem.dockerfile"), "utf8").split("\n"), [
     "FROM docker.io/sbx/shell@sha256:8c717c549fb6290283d8544d972d7ebe0b846293a44a9beb33028703a9bc8f0e",
     "ENV NPM_CONFIG_UPDATE_NOTIFIER=false",
+    "USER root",
+    `RUN mkdir -p /etc/docker && echo '{"features":{"containerd-snapshotter":false}}' > /etc/docker/daemon.json`,
+    "USER agent",
     "",
   ]);
   assert.equal(await garantirKitDaImagemBase(pastaDosKits), kit);
+  assert.match(basename(kit), /^imagem-da-vaga-[0-9a-f]{64}$/);
 });
 
 test("a mesma política devolve o mesmo Kit, e a que muda devolve outro", async () => {

@@ -32,14 +32,27 @@ const LIMITE_DA_MEDICAO_MS = 10_000;
 /** Os núcleos, duas amostras da CPU com 1 s entre elas e a memória, lidos do `/proc` de dentro da vaga. */
 const ROTEIRO_QUE_LE_O_USO_NO_PROC =
   "nproc && head -n 1 /proc/stat && sleep 1 && head -n 1 /proc/stat && grep -E '^Mem(Total|Available):' /proc/meminfo";
+const ESPERA_O_DOCKER_DA_VAGA = "for tentativa in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done";
 /** O volume do Docker interno passa de uma demanda do slot para a outra: ficam as imagens e o cache de build. */
 const ROTEIRO_QUE_LIMPA_O_DOCKER_DA_VAGA = [
-  "for tentativa in $(seq 30); do docker info >/dev/null 2>&1 && break; sleep 1; done",
+  ESPERA_O_DOCKER_DA_VAGA,
   "set -e",
   "ids=$(docker ps -aq)",
   'if [ -n "$ids" ]; then docker rm --force $ids; fi',
   "docker volume prune --all --force",
   "docker network prune --force",
+].join("\n");
+/**
+ * A imagem de `FROM` usada só em build fica no cache sem tag, e o build da demanda seguinte perguntaria a tag ao
+ * registro. O dockerd que a baixou a marca pelo digest sem consultar o registro, o que o de uma vaga nova não faz.
+ */
+const ROTEIRO_QUE_MARCA_AS_IMAGENS_DE_FROM = [
+  ESPERA_O_DOCKER_DA_VAGA,
+  "docker buildx du --verbose |",
+  String.raw`sed -n 's|^Description:[[:space:]]*pulled from \(.*:[^/@]*\)@\(sha256:[0-9a-f]*\)$|\1 \2|p' |`,
+  "while read -r imagem digest; do",
+  '  docker image inspect "$imagem" >/dev/null 2>&1 || echo "FROM $imagem@$digest" | docker build --quiet --tag "$imagem" - >/dev/null || true',
+  "done",
 ].join("\n");
 
 /** Onde, em relação ao `HOME` da vaga, mora a cópia do pi do Auditor. */
@@ -381,8 +394,12 @@ export class GeradorDeAmbientes {
     return sandboxEstaRodando(nome_da_vaga, this.#limiteDoComandoMs);
   }
 
-  /** Remove a vaga; uma que já não existe está eliminada. */
+  /** Remove a vaga; uma que já não existe está eliminada. A falha em marcar as imagens não impede a remoção. */
   async eliminar({ nome_da_vaga }: SandboxDoAmbiente): Promise<void> {
+    await rodarSbx(
+      ["exec", "-u", "0", nome_da_vaga, "sh", "-c", ROTEIRO_QUE_MARCA_AS_IMAGENS_DE_FROM],
+      this.#limiteDoComandoMs,
+    ).catch(() => undefined);
     try {
       await rodarSbx(["rm", "--force", nome_da_vaga], this.#limiteDoComandoMs);
     } catch (erro) {

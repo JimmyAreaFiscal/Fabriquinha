@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   linkSync,
@@ -109,7 +110,37 @@ test("criar sobe a vaga <instância>-slot-<n> com CPUs, memória e os três Kits
   assert.match(roteiro, /docker rm --force \$ids/);
   assert.match(roteiro, /docker volume prune --all --force/);
   assert.match(roteiro, /docker network prune --force/);
-  assert.doesNotMatch(roteiro, /rmi|image|system|builder/);
+  assert.doesNotMatch(roteiro, /rmi|image (rm|prune)|system|builder prune/);
+});
+
+const DOCKER_FALSO_COM_CACHE_DE_TRES_IMAGENS = `docker() {
+  case "$1 $2" in
+    "buildx du") printf 'Description:  %s\\n' \\
+      'pulled from docker.io/library/alpine:3.21@sha256:a1' \\
+      'pulled from docker.io/library/python:3.12-slim@sha256:b2' \\
+      'pulled from registro:5000/sem-tag@sha256:c3' \\
+      '[2/3] RUN echo ok' \\
+      'pulled from docker.io/library/redis:7@sha256:d4' ;;
+    "image inspect") [ "$3" = docker.io/library/python:3.12-slim ] ;;
+    "build --quiet") read -r receita; echo "$4 <- $receita" >&2; return 1 ;;
+  esac
+}
+`;
+
+test("eliminar marca, pelo digest do cache de build, cada imagem de FROM sem tag no Docker interno, antes de remover a vaga", async () => {
+  const criado = await gerador.criar(kitDeDependencias, limites, PORTA_DA_API, 6);
+  const antes = sbx.registro().length;
+  await gerador.eliminar(criado);
+  const [marcacao, remocao] = sbx.registro().slice(antes);
+  assert.deepEqual(marcacao?.slice(0, -1), ["exec", "-u", "0", "fab-3f9a-slot-6", "sh", "-c"]);
+  assert.deepEqual(remocao, ["rm", "--force", "fab-3f9a-slot-6"]);
+  const roteiro = marcacao.at(-1) ?? "";
+  const execucao = spawnSync("sh", ["-c", DOCKER_FALSO_COM_CACHE_DE_TRES_IMAGENS + roteiro], { encoding: "utf8" });
+  assert.equal(execucao.status, 0, execucao.stderr);
+  assert.deepEqual(execucao.stderr.trim().split("\n"), [
+    "docker.io/library/alpine:3.21 <- FROM docker.io/library/alpine:3.21@sha256:a1",
+    "docker.io/library/redis:7 <- FROM docker.io/library/redis:7@sha256:d4",
+  ]);
 });
 
 test("criar elimina a vaga quando a limpeza do Docker interno falha", async (t) => {
