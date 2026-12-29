@@ -100,11 +100,12 @@ export const arquivar = (banco: DatabaseSync, id: string, ator: Ator, ctx: Conte
 export const arquivarConcluidas = (
   banco: DatabaseSync,
   demandas: readonly string[],
+  autor: Ator,
   relogio: Relogio,
 ): AgregadoDemanda[] =>
   situacaoDasDemandas(banco, demandas)
     .filter((d) => d.estado === "concluida")
-    .map(({ id }) => arquivar(banco, id, AUDITOR, { agora: relogio.agora() }));
+    .map(({ id }) => arquivar(banco, id, autor, { agora: relogio.agora() }));
 
 /** Só o Auditor reabre o ticket falho, com a instrução para a sessão que o retomar; devolve o ticket já aberto. */
 export const reabrir = (

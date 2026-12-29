@@ -1,11 +1,14 @@
-// Rotas da página do projeto (F7 §4.2), as demandas, o Arquivar concluídas e o heatmap, chamadas como o servidor as
-// chama, contra um banco de verdade.
+/**
+ * Rotas da página do projeto (F7 §4.2), as demandas, o Arquivar concluídas e o heatmap, chamadas como o servidor as
+ * chama, contra um banco de verdade.
+ */
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import type { AmbientesDoServico } from "../rotas.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import type { ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, ServerResponse } from "node:http";
+import { carregarDemanda } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
@@ -41,7 +44,7 @@ beforeEach(() => {
 });
 
 /** Chama a rota como o servidor: o valor devolvido, ou `[status, mensagem]` do erro traduzido. */
-async function chamar(metodo: string, endereco: string): Promise<unknown> {
+async function chamar(metodo: string, endereco: string, cabecalhos: IncomingHttpHeaders = {}): Promise<unknown> {
   const url = new URL(endereco, "http://x");
   for (const rota of ROTAS) {
     const params = rota.metodo === metodo ? casar(rota.caminho, url.pathname) : undefined;
@@ -58,13 +61,12 @@ async function chamar(metodo: string, endereco: string): Promise<unknown> {
         params,
         query: url.searchParams,
         corpo: undefined,
-        cabecalhos: {},
+        cabecalhos,
         resposta: undefined as unknown as ServerResponse,
       });
     } catch (erro) {
       return traduzir(erro);
     }
-    // CA-3: o corpo 2xx em JSON passa pelo schema do contrato da rota; sem schema, o teste nomeia a rota.
     assert.ok(rota.resposta, `${rota.metodo} ${rota.caminho} sem schema de resposta em contrato/`);
     rota.resposta.parse(valor);
     return valor;
@@ -139,7 +141,6 @@ test("Arquivar concluídas: arquiva as concluídas do projeto e só elas", async
   assert.deepEqual(await chamar("POST", "/api/projetos/loja/arquivar"), { arquivadas: 1 });
   const { contagem } = (await chamar("GET", "/api/projetos/loja/demandas")) as ListaDoProjeto;
   assert.deepEqual(contagem, { andamento: 1, concluidas: 0, arquivadas: 2, canceladas: 1 });
-  // O site, sem configuração do SDLC, segue com a concluída dele.
   const site = (await chamar("GET", "/api/projetos/site/demandas?concluidas=true")) as ListaDoProjeto;
   assert.deepEqual(
     site.demandas.map((d) => [d.id, d.estado]),
@@ -148,6 +149,19 @@ test("Arquivar concluídas: arquiva as concluídas do projeto e só elas", async
   assert.deepEqual(await chamar("POST", "/api/projetos/loja/arquivar"), { arquivadas: 0 });
   const [status] = (await chamar("POST", "/api/projetos/nao/arquivar")) as [number, string];
   assert.equal(status, 404);
+});
+
+test("I-454 CA-5: Arquivar concluídas por Bearer guarda a ferramenta e a sessão", async () => {
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-204", "concluida"));
+  await chamar("POST", "/api/projetos/loja/arquivar", {
+    authorization: "Bearer t",
+    "x-fabriquinha-ferramenta": "claude-code",
+    "x-fabriquinha-sessao": "S1",
+  });
+  assert.deepEqual(
+    carregarDemanda(banco, "I-204").acoes_externas?.map(({ acao, ferramenta, sessao }) => [acao, ferramenta, sessao]),
+    [["arquivar", "claude-code", "S1"]],
+  );
 });
 
 test("os cards do mês do projeto vêm de /api/metricas com o mesmo texto do custo, só do projeto", async () => {

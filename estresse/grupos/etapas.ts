@@ -204,7 +204,13 @@ function demandaAprovada(c: Cenario): Promise<string> {
   submeter("criterios_aceite", criterios);
   submeter("desenho_solucao", desenho, [join(pasta, "d.html")]);
   enviarAoDesenvolvimento(cicloDeVidaNoContexto(c.banco, ctx), montarDemandasDoBanco(c.banco), id, AUTOR);
-  decidirGateDaDemanda(cicloDeVidaDeTeste(c.banco), montarDemandasDoBanco(c.banco), id, { resultado: "aprovado" });
+  decidirGateDaDemanda(
+    cicloDeVidaDeTeste(c.banco),
+    montarDemandasDoBanco(c.banco),
+    id,
+    { resultado: "aprovado" },
+    AUDITOR,
+  );
   return Promise.resolve(id);
 }
 

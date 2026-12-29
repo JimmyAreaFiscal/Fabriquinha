@@ -7,6 +7,7 @@ import { montarRepositorio } from "../../../../modulos/repositorio/publico.ts";
 import { consultarProjeto, idsDasDemandasDoProjeto, ORIENTACAO_PROJETO_INEXISTENTE } from "./consulta_projeto.ts";
 import { DemandasArquivadas, FiltroDoProjeto, Heatmap, ListaDoProjeto } from "../contrato/projeto.ts";
 import type { Rota } from "../rotas.ts";
+import { auditorDoPedido } from "../demandas/demandas_acoes.ts";
 
 export const ROTAS_DO_PROJETO: Rota[] = [
   {
@@ -38,9 +39,11 @@ export const ROTAS_DO_PROJETO: Rota[] = [
         return `serão arquivadas as concluídas do projeto ${nome}: ${concluidas.join(", ") || "nenhuma"}`;
       },
     },
-    tratar: ({ cicloDeVida, demandas, params }) => {
+    tratar: (pedido) => {
+      const { cicloDeVida, demandas, params } = pedido;
       const { nome } = demandas.projeto(String(params.nome), ORIENTACAO_PROJETO_INEXISTENTE);
-      const arquivadas = cicloDeVida.arquivar(idsDasDemandasDoProjeto(demandas, nome), { soAsConcluidas: true });
+      const autor = auditorDoPedido(pedido);
+      const arquivadas = cicloDeVida.arquivar(idsDasDemandasDoProjeto(demandas, nome), autor, { soAsConcluidas: true });
       return { arquivadas: arquivadas.length };
     },
     resposta: DemandasArquivadas,
