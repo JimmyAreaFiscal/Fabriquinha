@@ -1,16 +1,17 @@
 import type { DatabaseSync, SQLOutputValue } from "node:sqlite";
 import { instrucaoPreparada, novoId } from "../../../../shared/armazenamento/banco.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
+import { ItensDoBoardsDoPedido } from "../../../../shared/nucleo/primitivos.ts";
 import { type Pedido, SituacaoDoPedido } from "../nucleo/pedido.ts";
 
 /** O ID do pedido novo, da sequência das demandas; só dentro da unidade de trabalho que grava o pedido. */
 export const alocarIdDoPedido = (banco: DatabaseSync): string => `I-${String(novoId(banco, "demanda"))}`;
 
 const COLUNAS_DO_PEDIDO =
-  "id, projeto, titulo, tipo, descricao, objetivo, criada_por_ferramenta, criada_por_sessao, enviada, situacao";
+  "id, projeto, titulo, tipo, descricao, objetivo, itens_do_boards, criada_por_ferramenta, criada_por_sessao, enviada, situacao";
 /** As mesmas colunas, da `demanda d` da consulta que junta o histórico e a origem. */
 const COLUNAS_DO_PEDIDO_NA_CONSULTA =
-  "d.id, d.projeto, d.titulo, d.tipo, d.descricao, d.objetivo, d.criada_por_ferramenta, d.criada_por_sessao, d.enviada, d.situacao";
+  "d.id, d.projeto, d.titulo, d.tipo, d.descricao, d.objetivo, d.itens_do_boards, d.criada_por_ferramenta, d.criada_por_sessao, d.enviada, d.situacao";
 
 const pedidoDaLinha = (linha: Record<string, SQLOutputValue>): Pedido => ({
   id: String(linha.id),
@@ -19,6 +20,9 @@ const pedidoDaLinha = (linha: Record<string, SQLOutputValue>): Pedido => ({
   tipo: linha.tipo as Pedido["tipo"],
   descricao: String(linha.descricao),
   ...(linha.objetivo === null ? {} : { objetivo: String(linha.objetivo) }),
+  ...(linha.itens_do_boards === null
+    ? {}
+    : { itens_do_boards: ItensDoBoardsDoPedido.parse(JSON.parse(String(linha.itens_do_boards))) }),
   criada_por: {
     tipo: "externo",
     ferramenta: String(linha.criada_por_ferramenta),
@@ -38,10 +42,13 @@ export const lerPedido = (banco: DatabaseSync, id: string): Pedido =>
     ),
   );
 
+const itensNaColuna = ({ itens_do_boards }: Pedido): string | null =>
+  itens_do_boards === undefined ? null : JSON.stringify(itens_do_boards);
+
 /** Grava o pedido novo, com o ID que a sequência alocou. */
 export const gravarPedidoNovo = (banco: DatabaseSync, pedido: Pedido): void => {
   banco
-    .prepare(`INSERT INTO demanda (${COLUNAS_DO_PEDIDO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .prepare(`INSERT INTO demanda (${COLUNAS_DO_PEDIDO}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(
       pedido.id,
       pedido.projeto,
@@ -49,6 +56,7 @@ export const gravarPedidoNovo = (banco: DatabaseSync, pedido: Pedido): void => {
       pedido.tipo,
       pedido.descricao,
       pedido.objetivo ?? null,
+      itensNaColuna(pedido),
       pedido.criada_por.ferramenta,
       pedido.criada_por.sessao,
       Number(pedido.enviada),
@@ -109,13 +117,11 @@ export const lerPedidosDoFiltro = (banco: DatabaseSync, { ids, projeto }: Filtro
           }),
     }));
 
-export const gravarConteudoDoPedido = (
-  banco: DatabaseSync,
-  { id, titulo, tipo, descricao, objetivo }: Pedido,
-): void => {
+export const gravarConteudoDoPedido = (banco: DatabaseSync, pedido: Pedido): void => {
+  const { id, titulo, tipo, descricao, objetivo } = pedido;
   banco
-    .prepare("UPDATE demanda SET titulo = ?, tipo = ?, descricao = ?, objetivo = ? WHERE id = ?")
-    .run(titulo, tipo, descricao, objetivo ?? null, id);
+    .prepare("UPDATE demanda SET titulo = ?, tipo = ?, descricao = ?, objetivo = ?, itens_do_boards = ? WHERE id = ?")
+    .run(titulo, tipo, descricao, objetivo ?? null, itensNaColuna(pedido), id);
 };
 
 export const gravarSituacaoDoPedido = (banco: DatabaseSync, { id, situacao }: Pedido): void => {

@@ -3,11 +3,16 @@ import { test } from "node:test";
 import {
   AUTORA_DOS_PEDIDOS,
   bancoComProjeto,
+  CONTEXTO_DOS_PEDIDOS,
   OUTRA_SESSAO,
   pedidoEnviadoDeTeste,
   registrarPedidoDeTeste,
   situacaoGravada,
 } from "../../../../../apoio-testes/cenarios/pedidos_de_teste.ts";
+import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import { carregarDemanda } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
+import { montarDemandasDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { registrarPedidoComProcesso } from "../../../../server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { ErroDeEscopo, ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
 import { lerPedido } from "../armazenamento/pedidos.ts";
 import {
@@ -67,6 +72,50 @@ test("CA-6: outra sessão não edita e o erro nomeia a sessão autora; o pedido 
   );
   assert.equal(lerPedido(banco, id).titulo, "Titulo");
   assert.throws(() => editarPedido(banco, "I-999", { titulo: "X" }, AUTORA_DOS_PEDIDOS), ErroDeInexistente);
+});
+
+const ITENS_DO_BOARDS = [
+  { numero: 12, tipo: "Task", titulo: "Gravar o item", link: "https://dev.azure.com/o/p/_workitems/edit/12" },
+  { numero: 7, tipo: "Bug", titulo: "Corrigir a tela", link: "https://dev.azure.com/o/p/_workitems/edit/7" },
+];
+
+test("CA-12: o registro grava os itens do Boards na ordem, e a demanda relida os tem", () => {
+  const banco = bancoComProjeto();
+  const conteudo = { projeto: "fabriquinha", titulo: "T", tipo: "problema", descricao: "D", objetivo: "O" };
+  const { id } = registrarPedidoComProcesso(
+    cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
+    montarDemandasDoBanco(banco),
+    { ...conteudo, itens_do_boards: ITENS_DO_BOARDS },
+    AUTORA_DOS_PEDIDOS,
+  ).demanda;
+  assert.deepEqual(lerPedido(banco, id).itens_do_boards, ITENS_DO_BOARDS);
+  assert.deepEqual(carregarDemanda(banco, id).demanda.itens_do_boards, ITENS_DO_BOARDS);
+});
+
+test("a edição troca a lista inteira dos itens do Boards; a demanda sem itens segue sem o campo", () => {
+  const banco = bancoComProjeto();
+  const id = registrarPedidoDeTeste(banco);
+  assert.equal("itens_do_boards" in lerPedido(banco, id), false);
+  assert.equal("itens_do_boards" in editarPedido(banco, id, { titulo: "Outro" }, AUTORA_DOS_PEDIDOS), false);
+  editarPedido(banco, id, { itens_do_boards: ITENS_DO_BOARDS }, AUTORA_DOS_PEDIDOS);
+  assert.deepEqual(lerPedido(banco, id).itens_do_boards, ITENS_DO_BOARDS);
+  editarPedido(banco, id, { titulo: "Mais um" }, AUTORA_DOS_PEDIDOS);
+  assert.deepEqual(lerPedido(banco, id).itens_do_boards, ITENS_DO_BOARDS);
+  editarPedido(banco, id, { itens_do_boards: ITENS_DO_BOARDS.slice(1) }, AUTORA_DOS_PEDIDOS);
+  assert.deepEqual(lerPedido(banco, id).itens_do_boards, ITENS_DO_BOARDS.slice(1));
+});
+
+test("lista vazia, número não positivo ou link sem https são recusados, sem gravar", () => {
+  const banco = bancoComProjeto();
+  const id = registrarPedidoDeTeste(banco);
+  const [item] = ITENS_DO_BOARDS;
+  for (const itens of [[], [{ ...item, numero: 0 }], [{ ...item, link: "javascript:alert(1)" }]]) {
+    assert.throws(
+      () => editarPedido(banco, id, { itens_do_boards: itens }, AUTORA_DOS_PEDIDOS),
+      /^ErroDeRegra: itens_do_boards/,
+    );
+  }
+  assert.equal("itens_do_boards" in lerPedido(banco, id), false);
 });
 
 test("a situação vai de rascunho a enviado e a concluído; pedir a mesma situação não muda nada", () => {
