@@ -41,6 +41,13 @@ export function autorDe({ opcoes }: EntradaDoComando, { env }: DepsDoCli): Extra
   throw new ErroDeUso(`falta ${faltam.join(" e ")}`);
 }
 
+function lerNumerosDosItens({ opcoes }: EntradaDoComando): number[] {
+  return ((opcoes.item ?? []) as string[]).map((texto) => {
+    if (!/^[1-9]\d*$/.test(texto)) throw new ErroDeUso(`--item ${texto} não é um número de item do Azure Boards`);
+    return Number(texto);
+  });
+}
+
 /** Texto longo de um arquivo, ou do stdin com `-`. */
 const ler = (arquivo: string, stdin: NodeJS.ReadableStream): Promise<string> =>
   arquivo === "-" ? text(stdin) : Promise.resolve(readFileSync(arquivo, "utf8"));
@@ -71,7 +78,7 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
   {
     nome: "demanda registrar",
     posicionais: [],
-    opcoesDeUso: `--projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... ${USO_IDENTIDADE}`,
+    opcoesDeUso: `--projeto <p> --titulo <t> --tipo <funcionalidade|problema> --descricao <arquivo|-> --objetivo <o> [--dep I-<m>]... [--item <n>]... ${USO_IDENTIDADE}`,
     argumentos: {
       options: {
         ...IDENTIDADE,
@@ -81,6 +88,7 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         descricao: { type: "string" },
         objetivo: { type: "string" },
         dep: { type: "string", multiple: true },
+        item: { type: "string", multiple: true },
       },
     },
     async executar(entrada, deps) {
@@ -88,6 +96,7 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
       const faltando = ["projeto", "titulo", "tipo", "descricao", "objetivo"].find((o) => opcoes[o] === undefined);
       if (faltando !== undefined) throw new ErroDeUso(`falta --${faltando}`);
       const autor = autorDe(entrada, deps);
+      const numerosDoBoards = lerNumerosDosItens(entrada);
       const { projeto, titulo, tipo, objetivo } = opcoes;
       const dados = {
         projeto,
@@ -97,19 +106,22 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         descricao: await ler(opcoes.descricao as string, deps.stdin),
         dependencias: ((opcoes.dep ?? []) as string[]).map(idDe),
       };
-      return deps.comBanco((_banco, gestaoDeDemandas, cicloDeVida) =>
-        visao(
+      return deps.comBanco(async (_banco, gestaoDeDemandas, cicloDeVida) => {
+        const { demanda } = await registrarPedidoComProcesso(
           cicloDeVida,
           gestaoDeDemandas,
-          registrarPedidoComProcesso(cicloDeVida, gestaoDeDemandas, dados, autor).demanda.id,
-        ),
-      );
+          dados,
+          autor,
+          numerosDoBoards,
+        );
+        return visao(cicloDeVida, gestaoDeDemandas, demanda.id);
+      });
     },
   },
   {
     nome: "demanda editar",
     posicionais: ["I-<n>"],
-    opcoesDeUso: `[--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] ${USO_IDENTIDADE}`,
+    opcoesDeUso: `[--titulo <t>] [--tipo <funcionalidade|problema>] [--descricao <arquivo|->] [--objetivo <o>] [--item <n>]... ${USO_IDENTIDADE}`,
     argumentos: {
       options: {
         ...IDENTIDADE,
@@ -117,12 +129,14 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         tipo: { type: "string" },
         descricao: { type: "string" },
         objetivo: { type: "string" },
+        item: { type: "string", multiple: true },
       },
     },
     async executar(entrada, deps) {
       const { posicionais, opcoes } = entrada;
       const id = idDe(String(posicionais[0]));
       const autor = autorDe(entrada, deps);
+      const numerosDoBoards = lerNumerosDosItens(entrada);
       const arquivo = opcoes.descricao as string | undefined;
       const dados = {
         titulo: opcoes.titulo,
@@ -130,8 +144,12 @@ export const COMANDOS_DEMANDA_EXTERNA: readonly Comando[] = [
         objetivo: opcoes.objetivo,
         descricao: arquivo === undefined ? undefined : await ler(arquivo, deps.stdin),
       };
-      return deps.comBanco((_banco, gestaoDeDemandas, cicloDeVida) => {
-        gestaoDeDemandas.editar(id, dados, autor);
+      return deps.comBanco(async (_banco, gestaoDeDemandas, cicloDeVida) => {
+        const itens =
+          numerosDoBoards.length === 0
+            ? {}
+            : await gestaoDeDemandas.conferirItensDoBoards(gestaoDeDemandas.pedido(id).projeto, numerosDoBoards);
+        gestaoDeDemandas.editar(id, { ...dados, ...itens }, autor);
         return visao(cicloDeVida, gestaoDeDemandas, id);
       });
     },

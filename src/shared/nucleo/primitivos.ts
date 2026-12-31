@@ -35,5 +35,13 @@ export const Slug = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "use letras minúsculas, números e hífen, começando por letra ou número (até 64)");
 
+const ItemDoBoardsDoPedido = z.strictObject({
+  numero: Id,
+  tipo: z.string().min(1),
+  titulo: z.string().min(1),
+  link: z.url({ protocol: /^https$/ }),
+});
+export const ItensDoBoardsDoPedido = z.array(ItemDoBoardsDoPedido).min(1);
+
 export type Id = z.infer<typeof Id>;
 export type Instante = z.infer<typeof Instante>;

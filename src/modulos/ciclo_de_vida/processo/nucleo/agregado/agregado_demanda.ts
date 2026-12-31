@@ -16,7 +16,14 @@ import { Decisao } from "../gate.ts";
 import { donoDe, EvidenciaDemanda } from "../../../evidencias/publico.ts";
 import { OrigemDaVersao } from "../plano.ts";
 import { GrafoDeDependencias } from "../../../../../shared/nucleo/demanda/grafo_de_dependencias.ts";
-import { Id, Instante, Markdown, Slug, Titulo } from "../../../../../shared/nucleo/primitivos.ts";
+import {
+  Id,
+  Instante,
+  ItensDoBoardsDoPedido,
+  Markdown,
+  Slug,
+  Titulo,
+} from "../../../../../shared/nucleo/primitivos.ts";
 import { Tentativa } from "../tentativa.ts";
 
 export const TicketDemanda = z.object({
@@ -106,6 +113,7 @@ export const Demanda = z
     tipo: TipoDemanda,
     descricao: Markdown,
     objetivo: z.string().min(1).optional(),
+    itens_do_boards: ItensDoBoardsDoPedido.optional(),
     estado: EstadoDemanda,
     estado_alterado_em: Instante,
     criada_por: AtorExterno,

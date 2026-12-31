@@ -252,6 +252,24 @@ test("Sobre a demanda mostra o objetivo, escapado, acima do resumo, e nada quand
   assert.doesNotMatch(sobre(), /dm-sobre-objetivo/);
 });
 
+test("I-478 CA-12: Sobre a demanda mostra tipo, número e título de cada item do Boards, com link, escapados", () => {
+  const sobre = (itens_do_boards?: PaginaDaDemanda["demanda"]["itens_do_boards"]) =>
+    trecho(
+      pagina(dadosDaPagina({ demanda: demandaNoEstado("em_execucao", itens_do_boards ? { itens_do_boards } : {}) })),
+      'class="dm-sobre"',
+    );
+  const comItens = sobre([
+    { numero: 7, tipo: "Bug", titulo: "Boot <morre>", link: "https://dev.azure.com/o/p/_workitems/edit/7?a=1&b=2" },
+    { numero: 8, tipo: "<Task>", titulo: "Trocar a chave", link: "https://dev.azure.com/o/p/_workitems/edit/8" },
+  ]);
+  assert.match(
+    comItens,
+    /<li><a class="link" href="https:\/\/dev\.azure\.com\/o\/p\/_workitems\/edit\/7\?a=1&#38;b=2" target="_blank" rel="noopener">Bug 7 ↗<\/a> · Boot &#60;morre&#62;<\/li>/,
+  );
+  assert.match(comItens, />&#60;Task&#62; 8 ↗<\/a> · Trocar a chave<\/li>/);
+  assert.doesNotMatch(sobre(), /dm-sobre-itens/);
+});
+
 test("Aguarda você mostra as Pendências fora dos painéis e liga cada uma ao lugar onde o Auditor resolve", () => {
   const html = pagina(
     dadosDaPagina({

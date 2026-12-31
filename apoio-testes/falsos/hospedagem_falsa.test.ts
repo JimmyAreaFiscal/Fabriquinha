@@ -4,6 +4,27 @@ import { test } from "node:test";
 import { abrirBancoTemporario } from "../banco/banco_temporario.ts";
 import { hospedagemFalsa } from "./hospedagem_falsa.ts";
 
+test("az falso: o item semeado sai como o az real o mostra, sem _links, e o inexistente é recusado", () => {
+  const banco = abrirBancoTemporario();
+  try {
+    const h = hospedagemFalsa(banco.raiz);
+    h.zerar();
+    h.semearItem(42, { tipo: "Task", titulo: "t", estado: "Done" });
+    const mostrar = (id: string) =>
+      execFileSync("az", ["boards", "work-item", "show", "--id", id], { stdio: "pipe" }).toString();
+    assert.deepEqual(JSON.parse(mostrar("42")), {
+      fields: { "System.WorkItemType": "Task", "System.Title": "t", "System.State": "Done" },
+      id: 42,
+      relations: null,
+      rev: 1,
+      url: "https://dev.azure.com/org/loja/_apis/wit/workItems/42",
+    });
+    assert.throws(() => mostrar("43"), /TF401232/);
+  } finally {
+    banco.fechar();
+  }
+});
+
 test("gh e az falsos: o mesmo PR no formato de cada CLI, e PR fechado não é editado", () => {
   const banco = abrirBancoTemporario();
   try {

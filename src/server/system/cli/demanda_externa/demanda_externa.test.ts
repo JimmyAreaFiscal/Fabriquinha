@@ -46,10 +46,10 @@ arquivo("desenho.json", DESENHO);
 arquivo("desenho.html", HTML);
 
 const bancoDaRaiz = new Map<string | undefined, DatabaseSync>();
-const novaRaiz = (): NodeJS.ProcessEnv => {
+const novaRaiz = (hospedagemDoProjeto = "github"): NodeJS.ProcessEnv => {
   const { raiz, banco: b } = novoBancoTemporario();
   b.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
-    VALUES ('fabriquinha', '${pasta}', 'main', 'github', 'k')`);
+    VALUES ('fabriquinha', '${pasta}', 'main', '${hospedagemDoProjeto}', 'k')`);
   bancoDaRaiz.set(raiz, b);
   return { FABRIQUINHA_ROOT: raiz, FABRIQUINHA_FERRAMENTA: "claude", FABRIQUINHA_SESSAO: "S1" };
 };
@@ -77,6 +77,7 @@ interface Visao {
   enviada: boolean;
   dependencias: string[];
   avisos: string[];
+  itens_do_boards?: unknown;
   evidencias: { tipo: string; arquivos: { nome: string; sha256: string }[] }[];
 }
 interface Schema {
@@ -637,6 +638,111 @@ test("CA-17: decidir, cancelar e arquivar só existem na API: com o serviço par
     falha(await cli(env, ["demanda", c, id]), 1, /suba-o com fabriquinha servidor/);
   }
   assert.equal(json(await cli(env, ["demanda", "ver", id])).estado, "entender_e_desenhar");
+});
+
+const itemGravado = (numero: number, tipo: string, titulo: string) => ({
+  numero,
+  tipo,
+  titulo,
+  link: `https://dev.azure.com/org/loja/_workitems/edit/${String(numero)}`,
+});
+const BUG = itemGravado(11, "Bug", "Total errado");
+const TASK = itemGravado(12, "Task", "Gravar o item");
+const PBI_PRONTO = itemGravado(13, "Product Backlog Item", "Exportar");
+
+function semearBoards(): void {
+  hospedagem.zerar();
+  hospedagem.semearItem(11, { tipo: "Bug", titulo: "Total errado", estado: "New" });
+  hospedagem.semearItem(12, { tipo: "Task", titulo: "Gravar o item", estado: "In Progress" });
+  hospedagem.semearItem(13, { tipo: "Product Backlog Item", titulo: "Exportar", estado: "Done" });
+  hospedagem.semearItem(21, { tipo: "Epic", titulo: "E", estado: "New" });
+  hospedagem.semearItem(22, { tipo: "Feature", titulo: "F", estado: "New" });
+  hospedagem.semearItem(23, { tipo: "Product Backlog Item", titulo: "R", estado: "Removed" });
+}
+
+const opcoesDeItem = (numeros: readonly string[]) => numeros.flatMap((numero) => ["--item", numero]);
+const pedirRegistro = (env: NodeJS.ProcessEnv, ...numeros: string[]) =>
+  cli(env, [...REGISTRAR, "--descricao", "desc.md", ...opcoesDeItem(numeros)]);
+
+test("CA-2, CA-3 e CA-7: no azure-devops a demanda nasce com os itens na ordem informada, sem repetir", async () => {
+  semearBoards();
+  const env = novaRaiz("azure-devops");
+  assert.deepEqual(json(await pedirRegistro(env, "11")).itens_do_boards, [BUG]);
+  assert.deepEqual(json(await pedirRegistro(env, "13", "12", "13")).itens_do_boards, [PBI_PRONTO, TASK]);
+});
+
+const RECUSAS_NO_AZURE: [string, string[], RegExp][] = [
+  ["CA-1: sem --item", [], /^informe ao menos um item do Azure Boards \(Task, PBI ou Bug\) com --item\n$/],
+  ["CA-4: número inexistente depois de um aceito", ["11", "999"], /item 999 do Azure Boards: .*TF401232/],
+  ["CA-5: Epic", ["21"], /item 21 do Azure Boards é do tipo Epic .*Task, Product Backlog Item ou Bug/],
+  ["CA-5: Feature", ["22"], /item 22 do Azure Boards é do tipo Feature .*Task, Product Backlog Item ou Bug/],
+  ["CA-6: PBI em Removed", ["23"], /item 23 foi removido do Boards/],
+];
+for (const [caso, numeros, recusa] of RECUSAS_NO_AZURE) {
+  test(`${caso} é recusado sem criar a demanda nem gastar o ID`, async () => {
+    semearBoards();
+    const env = novaRaiz("azure-devops");
+    falha(await pedirRegistro(env, ...numeros), 1, recusa);
+    falha(await cli(env, ["demanda", "ver", "I-1"]), 1, /I-1/);
+    assert.equal(json(await pedirRegistro(env, "11")).id, "I-1");
+  });
+}
+
+test("CA-8: o az sem acesso recusa o registro com o erro dele e a orientação, sem criar a demanda", async () => {
+  semearBoards();
+  const env = novaRaiz("azure-devops");
+  hospedagem.falhar("boards work-item show", "TF400813: The user is not authorized to access this resource.");
+  falha(await pedirRegistro(env, "11"), 1, /TF400813: .*confira o acesso do az/);
+  hospedagem.voltarAAceitarTudo();
+  assert.equal(json(await pedirRegistro(env, "11")).id, "I-1");
+});
+
+test("CA-9 e CA-10: no github a demanda nasce sem item, e --item é recusado no registro e na edição", async () => {
+  semearBoards();
+  const env = novaRaiz();
+  const recusa = /só projeto no Azure DevOps aceita item do Boards/;
+  falha(await pedirRegistro(env, "11"), 1, recusa);
+  const registrada = json(await pedirRegistro(env));
+  assert.deepEqual([registrada.id, "itens_do_boards" in registrada], ["I-1", false]);
+  falha(await cli(env, ["demanda", "editar", "I-1", "--item", "11"]), 1, recusa);
+  assert.deepEqual(hospedagem.chamadas(), []);
+});
+
+test("--item que não é número inteiro positivo é uso inválido, e o projeto inexistente é recusado antes do az", async () => {
+  semearBoards();
+  const env = novaRaiz("azure-devops");
+  for (const numero of ["abc", "0", "1.5", "-3", ""]) {
+    falha(await cli(env, [...REGISTRAR, "--descricao", "desc.md", `--item=${numero}`]), 2, /não é um número de item/);
+  }
+  falha(await cli(env, ["demanda", "editar", "I-1", "--item", "abc"]), 2, /não é um número de item/);
+  const emProjetoInexistente = [...REGISTRAR, "--descricao", "desc.md", "--item", "11"];
+  emProjetoInexistente[3] = "nao-existe";
+  falha(await cli(env, emProjetoInexistente), 1, /projeto nao-existe não existe/);
+  assert.deepEqual(hospedagem.chamadas(), []);
+});
+
+test("CA-11: editar --item troca a lista; a recusa a mantém e editar sem --item não consulta o az", async () => {
+  semearBoards();
+  const env = novaRaiz("azure-devops");
+  const { id } = json(await pedirRegistro(env, "11", "13"));
+  const editar = (quem: NodeJS.ProcessEnv, ...opcoes: string[]) => cli(quem, ["demanda", "editar", id, ...opcoes]);
+  assert.deepEqual(json(await editar(env, "--item", "12")).itens_do_boards, [TASK]);
+  falha(await editar(env, "--item", "23"), 1, /foi removido do Boards/);
+  falha(await editar(outra(env), "--item", "11"), 1, /só a ferramenta claude da sessão S1 pode editar/);
+  hospedagem.falhar("boards work-item show", "TF400813: sem acesso");
+  assert.deepEqual(json(await editar(env, "--titulo", "Outro")).itens_do_boards, [TASK]);
+  assert.deepEqual(json(await cli(env, ["demanda", "ver", id])).itens_do_boards, [TASK]);
+});
+
+test("CA-13: o rascunho de projeto azure-devops registrado antes, sem item, é enviado sem consultar o az", async () => {
+  semearBoards();
+  const env = novaRaiz();
+  const id = await registrar(env);
+  await completar(env, id);
+  bancoDaRaiz.get(env.FABRIQUINHA_ROOT)?.exec("UPDATE projeto SET hospedagem = 'azure-devops'");
+  const enviada = json(await cli(env, ["demanda", "enviar", id]));
+  assert.deepEqual([enviada.enviada, "itens_do_boards" in enviada], [true, false]);
+  assert.deepEqual(hospedagem.chamadas(), []);
 });
 
 test("com FABRIQUINHA_EXECUCAO a tabela externa não vale", async () => {

@@ -697,6 +697,31 @@ const DIFERENCAS_INTENCIONAIS: readonly DiferencaIntencional[] = [
     para: "arquivos previstos de outros tickets, salvo para corrigir a causa de uma falha que impede os testes de passar, e não mude",
     motivo: MOTIVO_FATOS_DAS_SKILLS,
   })),
+  ...(
+    [
+      [
+        "textos/skills/registrar-necessidade/SKILL.md.txt",
+        'e só registre depois do "sim" dele.\n',
+        'e só registre depois do "sim" dele.\nEm projeto `azure-devops`, pergunte ao usuário, antes de registrar, qual Task, PBI ou Bug do Azure Boards a demanda resolve, e passe cada número em um `--item <n>`: sem item o registro é recusado.\nProjeto `github` recusa `--item`.\n',
+      ],
+      ["textos/skills/registrar-necessidade/SKILL.md.txt", "[--dep I-<m>]...", "[--dep I-<m>]... [--item <n>]..."],
+      [
+        "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+        "diz o efeito que a demanda quer alcançar):",
+        "diz o efeito que a demanda quer alcançar; `--item <n>` é o número de uma Task, um PBI ou um Bug do Azure Boards, repete, é obrigatório em projeto `azure-devops` e recusado em projeto `github`):",
+      ],
+      [
+        "textos/pacote-pi/skills/demanda-externa/SKILL.md.txt",
+        "(título, tipo, descrição e/ou objetivo)",
+        "(título, tipo, descrição, objetivo e/ou `--item <n>`, que repete e troca a lista inteira de itens do Boards)",
+      ],
+    ] as const
+  ).map(([arquivo, de, para]) => ({
+    arquivo,
+    de,
+    para,
+    motivo: "I-478: o registro e a edição da demanda ganham `--item`, obrigatório no Azure DevOps e recusado no github",
+  })),
 ];
 
 function listarArquivos(pasta: string): string[] {

@@ -39,7 +39,6 @@ import { registrarCorrecoesSessao } from "../../src/modulos/ciclo_de_vida/proces
 import { comEvidencia, comPlanoSubmetido } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { verificacaoDeTeste } from "../../apoio-testes/verificacoes_de_teste.ts";
 import * as gestao from "../../src/modulos/ciclo_de_vida/processo/aplicacao/gestao_do_processo.ts";
-import { registrarPedidoComProcesso } from "../../src/server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { enviarAoDesenvolvimento } from "../../src/server/system/cli/demanda_externa/envio_ao_desenvolvimento.ts";
 import { decidirGateDaDemanda } from "../../src/server/system/api/demandas/cancelamento_em_cascata.ts";
 import { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
@@ -184,11 +183,10 @@ const desenho = { resumo: "r", arquivosPrevistos: [{ caminho: "src/a.ts", acao: 
 /** Demanda registrada, enviada e aprovada pelo Auditor: em `planejar`, com o `planejar` (ticket 2) aberto. */
 function demandaAprovada(c: Cenario): Promise<string> {
   const ctx = { agora: agora() };
-  const id = registrarPedidoComProcesso(
-    cicloDeVidaNoContexto(c.banco, ctx),
-    montarDemandasDoBanco(c.banco),
+  const id = montarDemandasDoBanco(c.banco).registrar(
     { projeto: c.projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj" },
     AUTOR,
+    (pedido) => cicloDeVidaNoContexto(c.banco, ctx).iniciar(pedido),
   ).demanda.id;
   const pasta = realpathSync(c.dir);
   const origens = { worktree: pasta, saida: pasta, fora: "da pasta do cenário", copie: "a pasta do cenário" };

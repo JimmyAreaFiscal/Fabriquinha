@@ -16,7 +16,7 @@ import {
   ComentarioDoPR,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { Effort } from "../../../../modulos/sessoes/publico.ts";
-import { Id, Instante } from "../../../../shared/nucleo/primitivos.ts";
+import { Id, Instante, ItensDoBoardsDoPedido } from "../../../../shared/nucleo/primitivos.ts";
 
 const TIPOS_DE_PENDENCIA = [
   "gate_humano",
@@ -155,6 +155,7 @@ export const PaginaDaDemanda = z.object({
     tipo: TipoDemanda,
     descricao: z.string(),
     objetivo: z.string().optional(),
+    itens_do_boards: ItensDoBoardsDoPedido.optional(),
     estado: EstadoDemanda,
     terminal: z.boolean(),
     arquivavel: z.boolean(),

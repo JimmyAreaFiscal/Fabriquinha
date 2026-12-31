@@ -72,3 +72,19 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
   assert.equal(await naFilaDoProjeto(raiz, projeto.nome, () => Promise.resolve("livre")), "livre");
   assert.equal((await plataforma.listar(repo, "feature")).length, 1);
 });
+
+test("a leitura do item do Boards espera a fila git, e só a plataforma do Azure DevOps a oferece", async () => {
+  const { projeto, raiz, repo } = criarRepositorioDeTeste();
+  hospedagem.semearItem(42, { tipo: "Bug", titulo: "t", estado: "New" });
+  assert.equal(plataformaNaFila(raiz, projeto).itemDoBoards, undefined);
+  const { itemDoBoards } = plataformaNaFila(raiz, { ...projeto, hospedagem: "azure-devops" });
+  assert(itemDoBoards !== undefined);
+  const liberar = await ocuparAFilaDoProjeto(raiz, projeto.nome);
+
+  const leitura = itemDoBoards(repo, 42);
+  await esperarOsComandosQueEscaparem();
+  assert.deepEqual(hospedagem.chamadas(), []);
+
+  await liberar();
+  assert.equal((await leitura).numero, 42);
+});

@@ -11,7 +11,6 @@ import { lerArquivo } from "../../../../shared/armazenamento/arquivos.ts";
 import { carregarDemanda } from "../armazenamento/agregado_da_demanda.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import * as gestao from "./gestao_do_processo.ts";
-import { registrarPedidoComProcesso } from "../../../../server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { enviarAoDesenvolvimento } from "../../../../server/system/cli/demanda_externa/envio_ao_desenvolvimento.ts";
 import { montarDemandasDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -30,11 +29,10 @@ const novoBanco = () => {
 };
 
 const registrar = (b: DatabaseSync) =>
-  registrarPedidoComProcesso(
-    cicloDeVidaNoContexto(b, ctx),
-    montarDemandasDoBanco(b),
+  montarDemandasDoBanco(b).registrar(
     { projeto: "fabriquinha", titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj" },
     autor,
+    (pedido) => cicloDeVidaNoContexto(b, ctx).iniciar(pedido),
   ).demanda.id;
 
 const criterios = {

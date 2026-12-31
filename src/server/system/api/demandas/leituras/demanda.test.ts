@@ -139,6 +139,28 @@ test("a página traz o objetivo da demanda quando ela tem e o omite quando não 
   assert.equal("objetivo" in consultar("I-2").demanda, false);
 });
 
+test("I-478 CA-12: a página traz os itens do Boards da demanda e os omite quando não há", () => {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-1", "entender_e_desenhar"));
+  gravarAgregadoPronto(banco, montarAgregadoDemanda("I-2", "entender_e_desenhar"));
+  const itens = [{ numero: 7, tipo: "Bug", titulo: "Boot morre", link: "https://dev.azure.com/o/p/_workitems/edit/7" }];
+  banco.prepare("UPDATE demanda SET itens_do_boards = ? WHERE id = 'I-1'").run(JSON.stringify(itens));
+  const consultar = (id: string) =>
+    PaginaDaDemanda.parse(
+      consultarDemanda(
+        banco,
+        montarCicloDeVidaDoBanco(banco),
+        montarDemandasDoBanco(banco),
+        id,
+        relogio,
+        semSessaoViva,
+      ),
+    );
+  assert.deepEqual(consultar("I-1").demanda.itens_do_boards, itens);
+  assert.equal("itens_do_boards" in consultar("I-2").demanda, false);
+});
+
 test("a demanda encaminhada de um achado de avaliação, da Avaliação que saiu (ticket 02), abre com a origem legível", () => {
   const { banco } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);

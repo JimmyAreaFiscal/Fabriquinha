@@ -4,7 +4,6 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after } from "node:test";
 import { fabricaDeBancosTemporarios } from "../banco/banco_temporario.ts";
-import { registrarPedidoComProcesso } from "../../src/server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { enviarAoDesenvolvimento } from "../../src/server/system/cli/demanda_externa/envio_ao_desenvolvimento.ts";
 import { submeterEvidenciaDaEntradaExterna } from "../ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -47,11 +46,10 @@ export const registrarPedidoDeTeste = (
   dependencias?: string[],
   { autor = AUTORA_DOS_PEDIDOS, projeto = "fabriquinha" } = {},
 ): string =>
-  registrarPedidoComProcesso(
-    cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
-    montarDemandasDoBanco(banco),
+  montarDemandasDoBanco(banco).registrar(
     { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj", dependencias },
     autor,
+    (pedido) => cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS).iniciar(pedido),
   ).demanda.id;
 
 /** Submete as evidências obrigatórias da definição, como a autora do pedido. */
