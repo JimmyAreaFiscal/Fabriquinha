@@ -338,22 +338,18 @@ const itemDaListaDeArtefatos = (evidencia: Evidencia, contexto: ContextoDasEvide
   `<li>${abridorDaEvidencia(evidencia, contexto, "dm-chip dm-artefato", `${ICONE_DO_ARQUIVO}<span class="dm-artefato-nome">${escapar(tipoDaEvidencia(evidencia.tipo))}</span><span class="dm-artefato-detalhe">${escapar(detalheDoArtefato(evidencia))}</span>`)}</li>`;
 
 /**
- * Os artefatos na coluna da direita, em dois grupos: os da demanda (dela e dos tickets fora das rodadas) e os da última
- * rodada. De cada tipo, o último.
+ * Os artefatos na coluna da direita: os da demanda (dela e dos tickets fora das rodadas) e os de cada rodada que já tem
+ * algum, da mais recente para a primeira. De cada tipo, o último do grupo.
  */
 export function listaDeArtefatos(paginaDaDemanda: Pagina): string {
   const contexto = contextoDasEvidencias(paginaDaDemanda);
-  const ultimaRodada = paginaDaDemanda.rodadas.at(-1)?.ref;
+  const artefatosDaRodada = (rodada: string | undefined): Evidencia[] =>
+    paginaDaDemanda.evidencias.filter((evidencia) => contexto.rodadaDe(evidencia) === rodada);
   const grupos: [titulo: string, evidencias: Evidencia[]][] = [
-    ["Da demanda", paginaDaDemanda.evidencias.filter((evidencia) => contexto.rodadaDe(evidencia) === undefined)],
-    ...(ultimaRodada === undefined
-      ? []
-      : [
-          [
-            `Da rodada ${refCurta(ultimaRodada)}`,
-            paginaDaDemanda.evidencias.filter((evidencia) => contexto.rodadaDe(evidencia) === ultimaRodada),
-          ] as [string, Evidencia[]],
-        ]),
+    ["Da demanda", artefatosDaRodada(undefined)],
+    ...paginaDaDemanda.rodadas
+      .map(({ ref }): [string, Evidencia[]] => [`Da rodada ${refCurta(ref)}`, artefatosDaRodada(ref)])
+      .reverse(),
   ];
   const html = grupos
     .filter(([, evidencias]) => evidencias.length > 0)

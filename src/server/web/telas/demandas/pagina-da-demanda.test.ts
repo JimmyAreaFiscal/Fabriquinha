@@ -1152,6 +1152,7 @@ test("o painel do PR: a origem, os indicadores da rodada, a nota, o motivo e Apr
         evidenciaDe("matriz_fitness", { linhas: [{ codigoSaida: 0 }, { codigoSaida: 1 }] }, { ticket: "I-206.T2" }),
         evidenciaDe("relatorio_sonar", { issues: [] }, { ticket: "I-206.T2" }),
         evidenciaDe("arquivos_alterados", { arquivos: [{ adicionadas: 3, removidas: null }] }, { rodada: "I-206.R2" }),
+        evidenciaDe("aula_codigo", {}, { ticket: "I-206.T3" }),
       ],
     }),
   );
@@ -1171,6 +1172,7 @@ test("o painel do PR: a origem, os indicadores da rodada, a nota, o motivo e Apr
     "Fitness: 1 de 2 (falha)",
     "SonarQube: 0 issues (ok)",
     "Arquivos: 1 · +3 −0 (neutro)",
+    "Aula: abrir (neutro)",
   ]);
   assert.match(
     painelDoPr,
@@ -1288,10 +1290,14 @@ test("a evidência com HTML abre como documento: o endereço, a origem e o artef
   );
 });
 
-test("os artefatos da direita: os da demanda e os da última rodada, o último de cada tipo", () => {
+test("os artefatos da direita: os da demanda e os de cada rodada que já tem algum, da mais recente para a primeira, o último de cada tipo", () => {
   const html = pagina(
     dadosDaPagina({
-      rodadas: [rodadaDe("I-206.R1", "concluida"), rodadaDe("I-206.R2", "implementar")],
+      rodadas: [
+        rodadaDe("I-206.R1", "concluida"),
+        rodadaDe("I-206.R2", "gate_pr"),
+        rodadaDe("I-206.R3", "implementar"),
+      ],
       tickets: [
         ticketDe("I-206.T1", "planejar"),
         ticketDe("I-206.T2", "revisar_rodada", { rodada: "I-206.R1" }),
@@ -1311,10 +1317,13 @@ test("os artefatos da direita: os da demanda e os da última rodada, o último d
     artefatos,
     /<h3>Da demanda<\/h3><ul><li>[\s\S]*Plano<\/span><span class="dm-artefato-detalhe">1 rodada<\/span>/,
   );
-  const daRodada = artefatos.slice(artefatos.indexOf("<h3>Da rodada R2</h3>"));
-  assert.match(daRodada, /SonarQube<\/span><span class="dm-artefato-detalhe">3 issues</);
-  assert.match(daRodada, /PR aberto<\/span><span class="dm-artefato-detalhe">PR #9</);
-  assert.doesNotMatch(artefatos, /1 issue<|2 issues</);
+  const titulos = [...artefatos.matchAll(/<h3>([^<]*)<\/h3>/g)].map(([, titulo]) => titulo);
+  assert.deepEqual(titulos, ["Da demanda", "Da rodada R2", "Da rodada R1"]);
+  const [, daSegundaRodada = "", daPrimeiraRodada = ""] = artefatos.split("<h3>Da rodada");
+  assert.match(daSegundaRodada, /SonarQube<\/span><span class="dm-artefato-detalhe">3 issues</);
+  assert.match(daSegundaRodada, /PR aberto<\/span><span class="dm-artefato-detalhe">PR #9</);
+  assert.doesNotMatch(daSegundaRodada, /2 issues</);
+  assert.match(daPrimeiraRodada, /SonarQube<\/span><span class="dm-artefato-detalhe">1 issue</);
   const soDaRodada = pagina(
     dadosDaPagina({
       rodadas: [rodadaDe("I-206.R1", "implementar")],

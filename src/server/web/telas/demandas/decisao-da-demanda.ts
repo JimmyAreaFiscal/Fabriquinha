@@ -79,6 +79,7 @@ const INDICADORES_DO_PR = [
   ["matriz_fitness", "Fitness"],
   ["relatorio_sonar", "SonarQube"],
   ["arquivos_alterados", "Arquivos"],
+  ["aula_codigo", "Aula"],
 ] as const;
 
 interface DecisaoDoPlano {
