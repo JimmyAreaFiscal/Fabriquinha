@@ -24,6 +24,7 @@ import {
   acoesPorFerramenta,
   blocoDeAcao,
   encerramento,
+  linkExterno,
   pilula,
   problemasDoEncerramento,
   prsFinais,
@@ -173,11 +174,22 @@ export function resumoDaDescricao(descricao: string): string {
     .join("");
 }
 
-/** "Sobre a demanda": o resumo e, quando a descrição diz mais que ele, o botão que a mostra inteira no lugar. */
-function sobreADemanda({ demanda: { descricao, objetivo } }: Pagina): string {
+/** Os itens do Azure Boards que a demanda resolve; vazio quando ela não indica nenhum. */
+function itensDoBoards({ demanda: { itens_do_boards } }: Pagina): string {
+  if (itens_do_boards === undefined) return "";
+  const linhas = itens_do_boards.map(
+    ({ numero, tipo, titulo, link }) =>
+      `<li>${linkExterno(link, `${escapar(tipo)} ${escapar(numero)}`)} · ${escapar(titulo)}</li>`,
+  );
+  return `<div class="md dm-sobre-itens"><ul>${linhas.join("")}</ul></div>`;
+}
+
+/** "Sobre a demanda": os itens do Boards, o resumo e, quando a descrição diz mais que ele, o botão que a mostra inteira no lugar. */
+function sobreADemanda(paginaDaDemanda: Pagina): string {
+  const { descricao, objetivo } = paginaDaDemanda.demanda;
   const resumo = resumoDaDescricao(descricao);
   const temMais = resumo !== descricao.trim();
-  return `<section class="dm-sobre" aria-labelledby="titulo-sobre"><h2 id="titulo-sobre">Sobre a demanda</h2>${objetivo === undefined ? "" : `<p class="dm-sobre-objetivo"><strong>Objetivo:</strong> ${escapar(objetivo)}</p>`}<div class="md dm-sobre-resumo">${markdown(resumo)}</div>${
+  return `<section class="dm-sobre" aria-labelledby="titulo-sobre"><h2 id="titulo-sobre">Sobre a demanda</h2>${objetivo === undefined ? "" : `<p class="dm-sobre-objetivo"><strong>Objetivo:</strong> ${escapar(objetivo)}</p>`}${itensDoBoards(paginaDaDemanda)}<div class="md dm-sobre-resumo">${markdown(resumo)}</div>${
     temMais
       ? `<div class="md dm-sobre-completa" hidden>${markdown(descricao)}</div><button type="button" class="link dm-sobre-alternar" data-sobre aria-expanded="false">Ler a descrição completa</button>`
       : ""
