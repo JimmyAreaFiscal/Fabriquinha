@@ -64,7 +64,7 @@ type ProjetoDoAmbienteDoEspaco = Pick<
   "nome" | "raiz_git" | "branch_base" | "arquivos_de_dependencias"
 >;
 
-/** O que o PR leva: título e corpo já no limite da hospedagem, os PRs já registrados e a marca que adota o perdido. */
+/** O que o PR leva: título e corpo já no limite da hospedagem, os PRs registrados, a marca e os itens a vincular. */
 interface PedidoDePR {
   titulo: string;
   corpo: string;
@@ -73,6 +73,7 @@ interface PedidoDePR {
   /** Os ids dos PRs finais integrados de encerramentos anteriores da demanda: a plataforma os lista na mesma branch. */
   anteriores?: readonly string[];
   marca: string;
+  itens?: readonly number[];
   /** Os tickets cujos commits registrados sobem no PR: só eles. */
   tickets: readonly number[];
   /** A recusa do commit da branch que nenhum ticket registrou (um agente commitou fora do desenvolvimento). */
@@ -404,6 +405,7 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
           conhecidos: pedido.conhecidos,
           anteriores: pedido.anteriores,
           marca: pedido.marca,
+          itens: pedido.itens,
         },
         conferirCommits,
       );

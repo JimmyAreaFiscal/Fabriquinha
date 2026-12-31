@@ -108,6 +108,10 @@ function criarPlataformaEmMemoria() {
       registrar("logDoCheckFalho", argumentos);
       return Promise.resolve(estado.logDoCheck);
     },
+    vincularItens(...argumentos) {
+      registrar("vincularItens", argumentos);
+      return Promise.resolve();
+    },
   };
   return { plataforma, estado, chamadas };
 }
@@ -144,13 +148,19 @@ function cenario() {
     origin,
     noRemoto: (branch = BRANCH) =>
       executarGit(origin, "for-each-ref", "--format=%(objectname)", `refs/heads/${branch}`),
-    publicar: (corpo: string, conhecidos: string[] = [], conferir = conferirCommits, anteriores?: string[]) =>
+    publicar: (
+      corpo: string,
+      conhecidos: string[] = [],
+      conferir = conferirCommits,
+      anteriores?: string[],
+      itens?: number[],
+    ) =>
       publicarPRDe(
         falsa.plataforma,
         raiz,
         projeto,
         { branch: BRANCH, base: "main", publicarBase: false },
-        { titulo: TITULO, corpo: `${MARCA}\n${corpo}`, conhecidos, marca: MARCA, anteriores },
+        { titulo: TITULO, corpo: `${MARCA}\n${corpo}`, conhecidos, marca: MARCA, anteriores, itens },
         conferir,
       ),
   };
@@ -298,6 +308,36 @@ test("retomada adota o PR criado sem evidência e o reabre se fechado", async ()
     contexto.chamadas.map(({ metodo }) => metodo),
     ["listar", "criar", "listar", "atualizar", "listar", "reabrir", "atualizar"],
   );
+});
+
+test("os itens do pedido são vinculados ao PR criado e ao atualizado", async () => {
+  const contexto = cenario();
+  await contexto.publicar("novo", [], undefined, undefined, [42, 43]);
+  await contexto.publicar("de novo", ["1"], undefined, undefined, [42, 43]);
+
+  assert.deepEqual(
+    contexto.chamadas.map(({ metodo }) => metodo),
+    ["listar", "criar", "vincularItens", "listar", "atualizar", "vincularItens"],
+  );
+  assert.deepEqual(
+    contexto.chamadas.filter(({ metodo }) => metodo === "vincularItens").map(({ argumentos }) => argumentos),
+    [
+      [contexto.repo, "1", [42, 43]],
+      [contexto.repo, "1", [42, 43]],
+    ],
+  );
+});
+
+test("vínculo recusado falha a publicação, e a nova execução vincula o mesmo PR sem criar outro", async () => {
+  const contexto = cenario();
+  const recusa = new ErroExterno("TF401232");
+  contexto.estado.falhas.vincularItens = recusa;
+  await assert.rejects(contexto.publicar("corpo", [], undefined, undefined, [42]), recusa);
+  delete contexto.estado.falhas.vincularItens;
+
+  assert.equal((await contexto.publicar("corpo", [], undefined, undefined, [42])).id, "1");
+  assert.equal(contexto.chamadas.filter(({ metodo }) => metodo === "criar").length, 1);
+  assert.deepEqual(contexto.chamadas.at(-1), { metodo: "vincularItens", argumentos: [contexto.repo, "1", [42]] });
 });
 
 const RODADA = "fabriquinha/I-206-2";

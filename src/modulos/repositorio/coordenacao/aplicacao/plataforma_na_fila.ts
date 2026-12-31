@@ -12,9 +12,10 @@ export function plataformaNaFila(
 ): ReturnType<typeof plataformaDaHospedagem> {
   const plataforma = plataformaDaHospedagem(projeto.hospedagem);
   const naFila = <T>(chamadaDaPlataforma: () => Promise<T>) => naFilaDoProjeto(raiz, projeto.nome, chamadaDaPlataforma);
-  const { itemDoBoards } = plataforma;
+  const { itemDoBoards, vincularItens } = plataforma;
   return {
     ...(itemDoBoards && { itemDoBoards: (repo, numero) => naFila(() => itemDoBoards(repo, numero)) }),
+    ...(vincularItens && { vincularItens: (repo, id, numeros) => naFila(() => vincularItens(repo, id, numeros)) }),
     listar: (repo, branch) => naFila(() => plataforma.listar(repo, branch)),
     criar: (repo, base, branch, titulo, corpo) => naFila(() => plataforma.criar(repo, base, branch, titulo, corpo)),
     atualizar: (repo, pr, titulo, corpo) => naFila(() => plataforma.atualizar(repo, pr, titulo, corpo)),

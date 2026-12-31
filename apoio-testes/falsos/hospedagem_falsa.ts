@@ -34,6 +34,7 @@ export interface PRFalso {
   checks?: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string; buildId?: number }[];
   /** Padrão: nenhum comentário aberto. */
   comentarios?: ComentarioFalso[];
+  itens?: number[];
 }
 
 /** Um item do Boards guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
@@ -263,6 +264,18 @@ switch (comando) {
       rev: 1,
       url: "https://dev.azure.com/org/loja/_apis/wit/workItems/" + id,
     });
+    break;
+  }
+  case "repos pr work-item list":
+    resposta = JSON.stringify((pr(opcao("--id")).itens ?? []).map((id) => ({ id })));
+    break;
+  case "repos pr work-item add": {
+    const alvo = pr(opcao("--id"));
+    const aposOsItens = args.slice(args.indexOf("--work-items") + 1);
+    const proximaOpcao = aposOsItens.findIndex((a) => a.startsWith("--"));
+    const novos = aposOsItens.slice(0, proximaOpcao === -1 ? aposOsItens.length : proximaOpcao).map(Number);
+    alvo.itens = [...(alvo.itens ?? []), ...novos];
+    resposta = JSON.stringify(alvo.itens.map((id) => ({ id })));
     break;
   }
   case "repos pr list":
