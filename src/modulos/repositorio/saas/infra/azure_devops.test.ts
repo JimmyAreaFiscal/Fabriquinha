@@ -624,6 +624,49 @@ test("responderThread e resolverThread: comenta a thread e muda o status para fi
   assert.equal(existsSync(existe(comentario.args[13])), false);
 });
 
+async function lerItem(numero: number) {
+  return existe(azureDevops.itemDoBoards)(repositorio, numero);
+}
+
+test("itemDoBoards: lê tipo, título e estado e deriva o link da página da url da API", async () => {
+  hospedagem.semearItem(42, { tipo: "Bug", titulo: "Total errado", estado: "New" });
+  assert.deepEqual(await lerItem(42), {
+    numero: 42,
+    tipo: "Bug",
+    titulo: "Total errado",
+    estado: "New",
+    link: "https://dev.azure.com/org/loja/_workitems/edit/42",
+  });
+  const chamada = existe(hospedagem.chamadas()[0]);
+  assert.deepEqual(chamada.args, ["boards", "work-item", "show", "--id", "42", "--detect", "true", "--output", "json"]);
+  assert.equal(chamada.cwd, repositorio);
+});
+
+test("itemDoBoards: item inexistente e organização sem acesso citam o item, o erro do az e o que fazer", async () => {
+  await recusar(
+    lerItem(999),
+    "item 999 do Azure Boards: az boards work-item show saiu com código 1: TF401232: Work item 999 does not exist, or you do not have permissions to read it. (confira o acesso do az à hospedagem e repita o comando)",
+  );
+  hospedagem.falhar("boards work-item show", "TF400813: The user is not authorized to access this resource.");
+  await recusar(
+    lerItem(7),
+    "item 7 do Azure Boards: az boards work-item show saiu com código 1: TF400813: The user is not authorized to access this resource. (confira o acesso do az à hospedagem e repita o comando)",
+  );
+});
+
+test("itemDoBoards: saída inesperada é erro externo, também quando a url não é a de um item", async () => {
+  const semUrlDeItem = JSON.stringify({
+    id: 7,
+    url: "https://dev.azure.com/org/loja",
+    fields: { "System.WorkItemType": "Bug", "System.Title": "t", "System.State": "New" },
+  });
+  hospedagem.responder("boards work-item show", semUrlDeItem);
+  await recusar(
+    lerItem(7),
+    `item 7 do Azure Boards: saída inesperada de az boards work-item show: ${semUrlDeItem} (confira a versão do CLI e o acesso do az ao Boards, e repita o comando)`,
+  );
+});
+
 test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
   abrirPrComDuasThreads();
   hospedagem.falhar("devops invoke pullRequestThreadComments", "Please run 'az login'");

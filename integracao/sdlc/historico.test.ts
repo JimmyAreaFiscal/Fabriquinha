@@ -30,7 +30,6 @@ import {
   ORIGENS_DOS_ANEXOS,
   registrarExterna,
 } from "../apoio.ts";
-import { registrarPedidoComProcesso } from "../../src/server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { enviarAoDesenvolvimento } from "../../src/server/system/cli/demanda_externa/envio_ao_desenvolvimento.ts";
 import {
   cancelarDemandaEmCascata,
@@ -143,9 +142,7 @@ test("CA-SDLC-25 (ticket 02): a demanda encaminhada de um achado antes da retira
       "INSERT INTO achado_avaliacao (avaliacao_id, achado_id, titulo, descricao, evidencia) VALUES (?, 1, ?, ?, ?)",
     )
     .run(avaliacao, "Achado 1", "desc 1", "ev 1");
-  const { demanda: nova } = registrarPedidoComProcesso(
-    cicloDeVidaNoContexto(c.banco, CTX),
-    montarDemandasDoBanco(c.banco),
+  const { demanda: nova } = montarDemandasDoBanco(c.banco).registrar(
     {
       projeto: c.projeto,
       titulo: "Achado 1",
@@ -154,6 +151,7 @@ test("CA-SDLC-25 (ticket 02): a demanda encaminhada de um achado antes da retira
       objetivo: "Tratar o achado 1",
     },
     autor,
+    (pedido) => cicloDeVidaNoContexto(c.banco, CTX).iniciar(pedido),
   );
   c.banco.prepare("UPDATE achado_avaliacao SET demanda_id = ? WHERE avaliacao_id = ?").run(nova.id, avaliacao);
 

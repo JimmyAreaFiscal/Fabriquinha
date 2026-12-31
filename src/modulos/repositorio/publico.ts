@@ -6,6 +6,7 @@ export type {
   PedidoDeCommit,
 } from "./commits/publico.ts";
 export { montarRepositorio, type RepositorioDoProjeto } from "./coordenacao/publico.ts";
+export type { ItemDoBoards } from "./saas/publico.ts";
 export {
   branchDemanda,
   branchRodada,

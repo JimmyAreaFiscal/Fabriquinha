@@ -23,6 +23,15 @@ export interface SituacaoDoPR {
   checks: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string }[];
 }
 
+/** Um item do Azure Boards como está agora; `link` é a página dele. */
+export interface ItemDoBoards {
+  numero: number;
+  tipo: string;
+  titulo: string;
+  estado: string;
+  link: string;
+}
+
 /** Como a thread foi tratada: a plataforma a marca como corrigida ou como não corrigida. */
 export type DesfechoDaThread = "corrigido" | "nao_corrigido";
 
@@ -54,4 +63,6 @@ export interface PlataformaDePR {
   responderThread(repo: string, id: string, thread: string, texto: string): Promise<void>;
   /** Resolve a thread `thread` do PR `id` com o `desfecho`. */
   resolverThread(repo: string, id: string, thread: string, desfecho: DesfechoDaThread): Promise<void>;
+  /** O item `numero` do Azure Boards; só a plataforma do Azure DevOps tem a operação. */
+  itemDoBoards?: (repo: string, numero: number) => Promise<ItemDoBoards>;
 }

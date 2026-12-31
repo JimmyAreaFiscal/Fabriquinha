@@ -21,7 +21,6 @@ import { ErroDeRegra } from "../src/shared/nucleo/erros.ts";
 import * as gestao from "../src/modulos/ciclo_de_vida/processo/aplicacao/gestao_do_processo.ts";
 import { Projeto } from "../src/modulos/demandas/publico.ts";
 import { gravarUsoDeclarado } from "../apoio-testes/sessoes_de_teste.ts";
-import { registrarPedidoComProcesso } from "../src/server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { enviarAoDesenvolvimento } from "../src/server/system/cli/demanda_externa/envio_ao_desenvolvimento.ts";
 import { decidirGateDaDemanda } from "../src/server/system/api/demandas/cancelamento_em_cascata.ts";
 import { montarDemandasDoBanco } from "../src/server/system/banco_da_fabriquinha.ts";
@@ -183,11 +182,10 @@ export function declararUso(c: Cenario, demanda_id: string, sessao: string, cust
 }
 
 export const registrarExterna = (c: Cenario, dependencias?: string[], projeto = c.projeto): string =>
-  registrarPedidoComProcesso(
-    cicloDeVidaNoContexto(c.banco, CTX),
-    montarDemandasDoBanco(c.banco),
+  montarDemandasDoBanco(c.banco).registrar(
     { projeto, titulo: "Titulo", tipo: "funcionalidade", descricao: "Desc", objetivo: "Obj", dependencias },
     AUTOR,
+    (pedido) => cicloDeVidaNoContexto(c.banco, CTX).iniciar(pedido),
   ).demanda.id;
 
 /** Submete as evidências obrigatórias, como a IA externa as enviaria. */

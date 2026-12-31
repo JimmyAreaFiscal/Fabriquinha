@@ -182,6 +182,26 @@ test("conferir, publicar e ler o PR esperam a fila git do projeto: sem chamada d
   assert.ok(hospedagem.chamadas().length > 0);
 });
 
+test("itemDoBoards lê o item no Azure DevOps e recusa projeto de outra hospedagem", async (t) => {
+  const raizGit = mkdtempSync(join(tmpdir(), "fabriquinha-item-"));
+  const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-"));
+  t.after(() => {
+    rmSync(pastaDaHospedagem, { recursive: true, force: true });
+    rmSync(raizGit, { recursive: true, force: true });
+  });
+  const hospedagem = hospedagemFalsa(pastaDaHospedagem);
+  hospedagem.zerar();
+  hospedagem.semearItem(42, { tipo: "Product Backlog Item", titulo: "Exportar", estado: "Committed" });
+  const repositorio = montarRepositorio({ banco: new DatabaseSync(":memory:") });
+  const projeto = { nome: "loja", raiz_git: raizGit, hospedagem: "azure-devops" } as const;
+
+  assert.equal((await repositorio.itemDoBoards(projeto, 42)).titulo, "Exportar");
+  await assert.rejects(repositorio.itemDoBoards({ ...projeto, hospedagem: "github" }, 42), {
+    name: "ErroDeRegra",
+    message: "o projeto loja não está no Azure DevOps (só projeto no Azure DevOps tem item do Boards)",
+  });
+});
+
 test("responderThreadDoPR posta a resposta e resolverThreadDoPR resolve a thread na hospedagem do projeto", async (t) => {
   const raizGit = mkdtempSync(join(tmpdir(), "fabriquinha-responder-"));
   const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-"));

@@ -51,7 +51,7 @@ import {
   publicarPRDe,
   verificarPR,
 } from "../../pull_request/publico.ts";
-import { conferirProjeto, type DesfechoDaThread } from "../../saas/publico.ts";
+import { conferirProjeto, type DesfechoDaThread, type ItemDoBoards } from "../../saas/publico.ts";
 import { cicloDoEspaco } from "./ciclo_do_espaco.ts";
 import { plataformaNaFila } from "./plataforma_na_fila.ts";
 
@@ -196,6 +196,14 @@ export interface RepositorioDoProjeto {
     numero: string,
     check: ProblemasDoPR["checksFalhos"][number],
   ): Promise<string>;
+  /**
+   * O item `numero` do Azure Boards, lido agora. ErroExterno quando o az falha; ErroDeRegra em projeto fora do Azure
+   * DevOps.
+   */
+  itemDoBoards(
+    projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
+    numero: number,
+  ): Promise<ItemDoBoards>;
   /** Posta `texto` na thread `thread` do PR `numero`. ErroExterno quando o CLI não está autenticado ou a hospedagem recusa. */
   responderThreadDoPR(
     projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git" | "hospedagem">,
@@ -411,6 +419,14 @@ export function montarRepositorio({ banco, ambientes, varredura }: MontagemDoRep
           )) as RepositorioDoProjeto["situacaoDoPR"],
     logDoCheckFalho: (projeto, numero, check) =>
       lerLogDoCheckFalho(plataformaNaFila(raiz, projeto), projeto, numero, check),
+    async itemDoBoards(projeto, numero) {
+      const lerItem = existe(
+        plataformaNaFila(raiz, projeto).itemDoBoards,
+        `o projeto ${projeto.nome} não está no Azure DevOps`,
+        "só projeto no Azure DevOps tem item do Boards",
+      );
+      return lerItem(projeto.raiz_git, numero);
+    },
     responderThreadDoPR: (projeto, numero, thread, texto) =>
       plataformaNaFila(raiz, projeto).responderThread(projeto.raiz_git, numero, thread, texto),
     resolverThreadDoPR: (projeto, numero, thread, desfecho) =>

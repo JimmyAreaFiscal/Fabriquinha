@@ -15,7 +15,6 @@ import {
   iniciarExecucao,
   comSessoesDoContexto,
 } from "../../apoio-testes/sessoes_de_teste.ts";
-import { registrarPedidoComProcesso } from "../../src/server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { escrever, novoId } from "../../src/shared/armazenamento/banco.ts";
 import { abrirBancoDaFabriquinha, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { criarDemandaNova } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -207,11 +206,8 @@ export function acoesCli(amb: Ambiente): AcaoCli[] {
       };
       const autor = { tipo: "externo", ferramenta: "estresse", sessao: "s-estresse" } as const;
       rascunhos.push(
-        registrarPedidoComProcesso(
-          cicloDeVidaNoContexto(banco, { agora: em }),
-          montarDemandasDoBanco(banco),
-          entrada,
-          autor,
+        montarDemandasDoBanco(banco).registrar(entrada, autor, (pedido) =>
+          cicloDeVidaNoContexto(banco, { agora: em }).iniciar(pedido),
         ).demanda.id,
       );
     }

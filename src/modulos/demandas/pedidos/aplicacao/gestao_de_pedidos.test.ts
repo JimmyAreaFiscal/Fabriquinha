@@ -79,15 +79,16 @@ const ITENS_DO_BOARDS = [
   { numero: 7, tipo: "Bug", titulo: "Corrigir a tela", link: "https://dev.azure.com/o/p/_workitems/edit/7" },
 ];
 
-test("CA-12: o registro grava os itens do Boards na ordem, e a demanda relida os tem", () => {
+test("CA-12: o registro grava os itens do Boards na ordem, e a demanda relida os tem", async () => {
   const banco = bancoComProjeto();
   const conteudo = { projeto: "fabriquinha", titulo: "T", tipo: "problema", descricao: "D", objetivo: "O" };
-  const { id } = registrarPedidoComProcesso(
+  const { demanda } = await registrarPedidoComProcesso(
     cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
     montarDemandasDoBanco(banco),
     { ...conteudo, itens_do_boards: ITENS_DO_BOARDS },
     AUTORA_DOS_PEDIDOS,
-  ).demanda;
+  );
+  const { id } = demanda;
   assert.deepEqual(lerPedido(banco, id).itens_do_boards, ITENS_DO_BOARDS);
   assert.deepEqual(carregarDemanda(banco, id).demanda.itens_do_boards, ITENS_DO_BOARDS);
 });

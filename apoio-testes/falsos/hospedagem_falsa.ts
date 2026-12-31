@@ -36,8 +36,16 @@ export interface PRFalso {
   comentarios?: ComentarioFalso[];
 }
 
+/** Um item do Boards guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
+interface ItemFalso {
+  tipo: string;
+  titulo: string;
+  estado: string;
+}
+
 interface Estado {
   prs: PRFalso[];
+  itens: Record<number, ItemFalso>;
   chamadas: { cli: string; args: string[]; cwd: string; token: string | null }[];
   /**
    * Comando (`pr create`, `repos pr list`…, e `run view <job>`, `devops invoke <recurso>`, `api graphql <cursor>` da
@@ -241,6 +249,22 @@ switch (comando) {
     pr(args[2]).estado = "aberto";
     resposta = "";
     break;
+  case "boards work-item show": {
+    const id = Number(opcao("--id"));
+    const item = estado.itens[id];
+    if (item === undefined) {
+      process.stderr.write("TF401232: Work item " + id + " does not exist, or you do not have permissions to read it.");
+      process.exit(1);
+    }
+    resposta = JSON.stringify({
+      fields: { "System.WorkItemType": item.tipo, "System.Title": item.titulo, "System.State": item.estado },
+      id,
+      relations: null,
+      rev: 1,
+      url: "https://dev.azure.com/org/loja/_apis/wit/workItems/" + id,
+    });
+    break;
+  }
   case "repos pr list":
     resposta = JSON.stringify(estado.prs.filter((p) => p.head === opcao("--source-branch")).map(azNaLista));
     break;
@@ -294,7 +318,7 @@ export function hospedagemFalsa(dir: string) {
     /** Esvazia a hospedagem e passa a usá-la: o arquivo de estado vem pelo ambiente, que o CLI herda. */
     zerar() {
       process.env.FALSO_HOSPEDAGEM = arquivo;
-      gravar({ prs: [], chamadas: [], falha: {}, saida: {}, saidasEmFila: {} });
+      gravar({ prs: [], itens: {}, chamadas: [], falha: {}, saida: {}, saidasEmFila: {} });
     },
     prs: () => ler().prs,
     chamadas: () => ler().chamadas,
@@ -302,6 +326,12 @@ export function hospedagemFalsa(dir: string) {
     abrirPr(pr: Omit<PRFalso, "id">) {
       const estado = ler();
       estado.prs.push({ ...pr, id: estado.prs.length + 1 });
+      gravar(estado);
+    },
+    /** Cria o item `numero` no Boards, ou o substitui. */
+    semearItem(numero: number, item: ItemFalso) {
+      const estado = ler();
+      estado.itens[numero] = item;
       gravar(estado);
     },
     mudar(id: number, mudanca: Partial<PRFalso>) {

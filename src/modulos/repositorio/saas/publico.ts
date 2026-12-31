@@ -3,7 +3,7 @@ import { azureDevops } from "./infra/azure_devops.ts";
 import { github } from "./infra/github.ts";
 import type { PlataformaDePR } from "./nucleo/plataforma.ts";
 
-export type { DesfechoDaThread } from "./nucleo/plataforma.ts";
+export type { DesfechoDaThread, ItemDoBoards } from "./nucleo/plataforma.ts";
 
 export { conferirProjeto } from "./infra/conferencia_do_projeto.ts";
 

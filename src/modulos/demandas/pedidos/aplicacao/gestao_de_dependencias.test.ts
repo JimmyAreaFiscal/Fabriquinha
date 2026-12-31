@@ -5,7 +5,6 @@ import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_te
 import { abrirBancoDaFabriquinha, montarDemandasDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { ErroDeInexistente } from "../../../../shared/nucleo/erros.ts";
-import { registrarPedidoComProcesso } from "../../../../server/system/cli/demanda_externa/registro_do_pedido.ts";
 import { registrarDependencia } from "./gestao_de_dependencias.ts";
 import { registrarConclusaoDoPedido, registrarReaberturaDoPedido } from "./gestao_de_pedidos.ts";
 import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -82,8 +81,9 @@ test("dependentesNaoConcluidosDoPedido dentro de escrever não fecha a transaç�
   const ctx = { agora: "2026-01-01T00:00:00.000Z" };
   const [a, b] = [1, 2].map(
     () =>
-      registrarPedidoComProcesso(cicloDeVidaNoContexto(banco, ctx), montarDemandasDoBanco(banco), conteudo, autor)
-        .demanda.id,
+      montarDemandasDoBanco(banco).registrar(conteudo, autor, (pedido) =>
+        cicloDeVidaNoContexto(banco, ctx).iniciar(pedido),
+      ).demanda.id,
   ) as [string, string];
   const outra = abrirBancoDaFabriquinha(raiz);
   try {
