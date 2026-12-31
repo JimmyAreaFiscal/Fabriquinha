@@ -170,6 +170,93 @@ async function abrirAbaDoAnexo(pagina: Page, nomeDoChip: string, nomeDoAnexo: st
   return aba;
 }
 
+const HTML_DA_AULA_DA_RODADA = (rodada_id: number) =>
+  `<!doctype html><html><body><h1>Aula da rodada ${String(rodada_id)}</h1></body></html>`;
+
+function semearDemandaComRodadasPorComecar(raiz: string): void {
+  const banco = abrirBancoDaFabriquinha(raiz);
+  const em = new Date().toISOString();
+  const rodadas = (["concluida", "gate_pr", "implementar", "implementar"] as const).map((estado, indice) => ({
+    demanda_id: "I-302",
+    rodada_id: indice + 1,
+    titulo: `rodada ${String(indice + 1)}`,
+    estado,
+    estado_alterado_em: em,
+    e2e: false,
+    branch: `fabriquinha/I-302-${String(indice + 1)}`,
+  }));
+  const encerramentos = [
+    { rodada_id: 1, estado: "concluido" },
+    { rodada_id: 2, estado: "em_execucao" },
+  ];
+  gravarAgregadoPronto(
+    banco,
+    agregadoSemeado("I-302", {
+      rodadas,
+      tickets: encerramentos.map(({ rodada_id, estado }) => ({
+        demanda_id: "I-302",
+        ticket_id: rodada_id,
+        etapa: "encerrar_rodada",
+        estado,
+        estado_alterado_em: em,
+        criado_por: AUTOR,
+        rodada_id,
+      })),
+      evidencias: encerramentos.flatMap(({ rodada_id }) =>
+        [
+          { tipo: "comprovacao_criterios", dados: { criterios: [{ id: "CA-1", atendido: true }] } },
+          { tipo: "execucao_testes", dados: { comandos: [{ codigoSaida: 0 }] } },
+          { tipo: "matriz_fitness", dados: { linhas: [{ codigoSaida: 0 }] } },
+          { tipo: "relatorio_sonar", dados: { issues: [] } },
+          { tipo: "arquivos_alterados", dados: { arquivos: [{ adicionadas: 1259, removidas: 1187 }] } },
+          { tipo: "aula_codigo", dados: { resumo: `Aula da rodada ${String(rodada_id)}` } },
+        ].map((evidencia) => ({ ...evidencia, demanda_id: "I-302", ticket_id: rodada_id, autor: AUTOR, em })),
+      ),
+    }),
+  );
+  for (const { rodada_id } of encerramentos) {
+    const guardado = guardarBytes(banco, Buffer.from(HTML_DA_AULA_DA_RODADA(rodada_id)));
+    gravarAnexos(banco, { demanda_id: "I-302", ticket_id: rodada_id, tipo: "aula_codigo" }, [
+      { caminho: "aula.html", mime: "text/html; charset=utf-8", ...guardado },
+    ]);
+  }
+  banco.close();
+}
+
+test("a aula do código aparece no painel do PR e nos artefatos de cada rodada que já a entregou, com rodadas ainda por começar", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  semearDemandaComRodadasPorComecar(fabriquinha.raiz);
+  await pagina.goto(`${fabriquinha.base}/demandas/I-302`);
+  await expect(pagina.locator("#pr-I-302\\.R2")).toBeVisible();
+  await info.attach("aula-1440", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
+
+  const caixa = pagina.locator("dialog[open]");
+  await pagina.locator("#pr-I-302\\.R2 .dm-indicador", { hasText: "Aula" }).click();
+  await expect(caixa.frameLocator("iframe").getByRole("heading", { name: "Aula da rodada 2" })).toBeVisible();
+  await pagina.keyboard.press("Escape");
+  await expect(caixa).toHaveCount(0);
+
+  await expect(pagina.locator(".dm-grupo-de-artefatos h3")).toHaveText(["Da rodada R2", "Da rodada R1"]);
+  for (const rodada_id of [2, 1]) {
+    await pagina
+      .locator(".dm-grupo-de-artefatos", { hasText: `Da rodada R${String(rodada_id)}` })
+      .locator('button[data-titulo="Aula do código"]')
+      .click();
+    await expect(
+      caixa.frameLocator("iframe").getByRole("heading", { name: `Aula da rodada ${String(rodada_id)}` }),
+    ).toBeVisible();
+    await pagina.keyboard.press("Escape");
+    await expect(caixa).toHaveCount(0);
+  }
+
+  await pagina.setViewportSize({ width: 375, height: 900 });
+  expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await info.attach("aula-375", { body: await pagina.screenshot({ fullPage: true }), contentType: "image/png" });
+});
+
 test("CA-1 a CA-3: o HTML do desenho abre na caixa; só rolar até o fim marca a leitura", async ({
   pagina,
   fabriquinha,
