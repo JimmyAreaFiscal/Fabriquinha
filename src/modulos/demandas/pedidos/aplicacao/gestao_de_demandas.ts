@@ -28,6 +28,7 @@ import {
 } from "../../projetos/publico.ts";
 import type { RelacoesDoPedido } from "../nucleo/dependencia.ts";
 import type { Pedido } from "../nucleo/pedido.ts";
+import { exigirItemDoBoardsAceito, exigirNumerosDoBoards } from "../nucleo/item_do_boards.ts";
 import { apagarDependenciasDosPedidos } from "../armazenamento/dependencias.ts";
 import {
   apagarPedidosDoProjeto,
@@ -49,8 +50,11 @@ interface MontagemDaGestaoDeDemandas {
   banco: DatabaseSync;
   /** A persona alocada a cada etapa do projeto só é gravada depois de existir: o cadastro delas é de Sessões. */
   conferirPersonaExistente: ConferirPersonaExistente;
-  /** Confere o repositório do projeto, fixa o cursor da varredura no cadastro e apaga os Espaços na remoção. */
-  repositorio: Pick<RepositorioDoProjeto, "conferir" | "varrerBase">;
+  /**
+   * Confere o repositório do projeto, fixa o cursor da varredura no cadastro, apaga os Espaços na remoção e lê os
+   * itens do Azure Boards.
+   */
+  repositorio: Pick<RepositorioDoProjeto, "conferir" | "varrerBase" | "itemDoBoards">;
 }
 
 /** O pedido como a consulta o lê: o conteúdo, a situação, o histórico, a origem e as relações com os outros pedidos. */
@@ -93,6 +97,11 @@ export interface GestaoDeDemandas {
   pedidos(filtro?: FiltroDePedidos): PedidoConsultado[];
   /** O pedido `id`, ou `ErroDeInexistente`. */
   pedido(id: string): PedidoConsultado;
+  /**
+   * Confere no Azure Boards os itens `numeros` de uma demanda do `projeto` e devolve o que o pedido grava deles; nada no
+   * projeto fora do Azure DevOps sem item.
+   */
+  conferirItensDoBoards(projeto: string, numeros: readonly number[]): Promise<Pick<Pedido, "itens_do_boards">>;
   /**
    * CA-1 e CA-2: o rascunho novo, com o ID da sequência, o processo que `criarProcessoDoPedido` cria e as dependências,
    * numa unidade de trabalho: qualquer erro desfaz tudo, ID incluído. Devolve o processo.
@@ -158,6 +167,14 @@ export function montarGestaoDeDemandas({
     pedidos: (filtro = {}) => pedidosConsultados(filtro),
     pedido: (id) =>
       encontrado(pedidosConsultados({ ids: [id] })[0], `a demanda ${id} não existe`, "confira o id da demanda"),
+    conferirItensDoBoards: async (nome, numeros) => {
+      const projeto = projetoExistente(banco, nome);
+      const itens = [];
+      for (const numero of exigirNumerosDoBoards(projeto.hospedagem, numeros)) {
+        itens.push(exigirItemDoBoardsAceito(await repositorio.itemDoBoards(projeto, numero)));
+      }
+      return itens.length === 0 ? {} : { itens_do_boards: itens };
+    },
     registrar: ({ dependencias = [], ...conteudo }, autor, criarProcessoDoPedido) =>
       registrarPedido(banco, conteudo, autor, (pedido) => {
         const processo = criarProcessoDoPedido(pedido);

@@ -16,9 +16,9 @@ import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida
 const contarLinhas = (banco: ReturnType<typeof bancoComProjeto>, tabela: string): unknown =>
   banco.prepare(`SELECT count(*) AS n FROM ${tabela}`).get()?.n;
 
-test("CA-1: registra o pedido I-n em rascunho e o processo no estado da primeira Etapa, com a autora e sem evidência", () => {
+test("CA-1: registra o pedido I-n em rascunho e o processo no estado da primeira Etapa, com a autora e sem evidência", async () => {
   const banco = bancoComProjeto();
-  const processo = registrarPedidoComProcesso(
+  const processo = await registrarPedidoComProcesso(
     cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
     montarDemandasDoBanco(banco),
     { projeto: "fabriquinha", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
@@ -51,26 +51,24 @@ test("CA-1: registra o pedido I-n em rascunho e o processo no estado da primeira
   });
 });
 
-test("registrar recusa projeto inexistente e campo inválido com campo e correção", () => {
+test("registrar recusa projeto inexistente e campo inválido com campo e correção", async () => {
   const banco = bancoComProjeto();
-  assert.throws(
-    () =>
-      registrarPedidoComProcesso(
-        cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
-        montarDemandasDoBanco(banco),
-        { projeto: "x", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
-        AUTORA_DOS_PEDIDOS,
-      ),
+  await assert.rejects(
+    registrarPedidoComProcesso(
+      cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
+      montarDemandasDoBanco(banco),
+      { projeto: "x", titulo: "T", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
+      AUTORA_DOS_PEDIDOS,
+    ),
     ErroDeInexistente,
   );
-  assert.throws(
-    () =>
-      registrarPedidoComProcesso(
-        cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
-        montarDemandasDoBanco(banco),
-        { projeto: "fabriquinha", titulo: "", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
-        AUTORA_DOS_PEDIDOS,
-      ),
+  await assert.rejects(
+    registrarPedidoComProcesso(
+      cicloDeVidaNoContexto(banco, CONTEXTO_DOS_PEDIDOS),
+      montarDemandasDoBanco(banco),
+      { projeto: "fabriquinha", titulo: "", tipo: "funcionalidade", descricao: "D", objetivo: "O" },
+      AUTORA_DOS_PEDIDOS,
+    ),
     (erro: Error) =>
       erro instanceof ErroDeRegra && erro.message.startsWith("titulo:") && erro.message.includes("corrija"),
   );
