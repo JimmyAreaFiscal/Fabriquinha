@@ -265,6 +265,55 @@ test("CA-3: PR aberto fora da Fabriquinha: nenhum push, o erro aponta o PR e o t
   assert.equal(c.ag().demanda.estado, "encerrar_demanda");
 });
 
+async function cenarioComDoisItensDoBoards() {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
+  const itens = [
+    { numero: 512, tipo: "Bug", titulo: "Total errado no carrinho" },
+    { numero: 513, tipo: "User Story", titulo: "Cupom no carrinho" },
+  ];
+  for (const { numero, tipo, titulo } of itens) hospedagem.semearItem(numero, { tipo, titulo, estado: "New" });
+  const comLink = itens.map((item) => ({
+    ...item,
+    link: `https://dev.azure.com/org/loja/_workitems/edit/${String(item.numero)}`,
+  }));
+  c.banco.prepare("UPDATE demanda SET itens_do_boards = ? WHERE id = ?").run(JSON.stringify(comLink), D);
+  return c;
+}
+
+test("CA-1: o PR final no Azure DevOps sai vinculado aos dois itens do Boards e os cita no corpo", async () => {
+  const c = await cenarioComDoisItensDoBoards();
+
+  await conduzir(c.banco);
+
+  const [pr] = hospedagem.prs();
+  assert.deepEqual(pr?.itens, [512, 513]);
+  assert.ok(
+    pr.corpo.endsWith(
+      "## Itens do Azure Boards\n\n- #512 Bug: Total errado no carrinho\n- #513 User Story: Cupom no carrinho\n",
+    ),
+  );
+});
+
+test("CA-4 e CA-5: o vínculo recusado falha o ticket com o erro do Azure, e a nova execução vincula no mesmo PR", async () => {
+  const c = await cenarioComDoisItensDoBoards();
+  hospedagem.falhar("repos pr work-item add", "TF401232: sem permissão no item");
+
+  await assert.rejects(conduzir(c.banco), /TF401232: sem permissão no item/);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.match(c.motivo() ?? "", /TF401232: sem permissão no item/);
+  assert.equal(hospedagem.prs().length, 1);
+  assert.equal(hospedagem.prs()[0]?.itens, undefined);
+
+  hospedagem.voltarAAceitarTudo();
+  c.reabrir();
+  const retomada = await conduzir(c.banco);
+
+  assert.equal(retomada.encerramento?.aguardando_merge_humano, true);
+  assert.equal(hospedagem.prs().length, 1);
+  assert.deepEqual(hospedagem.prs()[0]?.itens, [512, 513]);
+});
+
 test("commit de agente fora do desenvolvimento não sobe: o ticket falha antes da tentativa", async () => {
   const c = await cenario();
   c.commitar("intruso.txt");

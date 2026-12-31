@@ -65,4 +65,6 @@ export interface PlataformaDePR {
   resolverThread(repo: string, id: string, thread: string, desfecho: DesfechoDaThread): Promise<void>;
   /** O item `numero` do Azure Boards; só a plataforma do Azure DevOps tem a operação. */
   itemDoBoards?: (repo: string, numero: number) => Promise<ItemDoBoards>;
+  /** Vincula ao PR `id` os itens `numeros` que faltam, sem mudar o estado deles; só a do Azure DevOps tem a operação. */
+  vincularItens?: (repo: string, id: string, numeros: readonly number[]) => Promise<void>;
 }

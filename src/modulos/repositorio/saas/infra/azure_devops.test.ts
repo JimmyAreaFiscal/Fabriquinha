@@ -667,6 +667,57 @@ test("itemDoBoards: saída inesperada é erro externo, também quando a url não
   );
 });
 
+async function vincular(numeros: number[]) {
+  return existe(azureDevops.vincularItens)(repositorio, "1", numeros);
+}
+
+const chamadasDeWorkItemDoPr = () =>
+  hospedagem.chamadas().flatMap(({ args }) => (args[2] === "work-item" ? [args] : []));
+
+test("vincularItens: vincula ao PR os dois itens, sem mudar o estado deles", async () => {
+  hospedagem.semearItem(42, { tipo: "Bug", titulo: "t", estado: "New" });
+  abrirPr();
+  await vincular([42, 43]);
+  assert.deepEqual(existe(hospedagem.prs()[0]).itens, [42, 43]);
+  assert.deepEqual(chamadasDeWorkItemDoPr(), [
+    ["repos", "pr", "work-item", "list", "--id", "1", "--detect", "true", "--output", "json"],
+    [
+      "repos",
+      "pr",
+      "work-item",
+      "add",
+      "--id",
+      "1",
+      "--work-items",
+      "42",
+      "43",
+      "--detect",
+      "true",
+      "--output",
+      "json",
+    ],
+  ]);
+  assert.equal((await lerItem(42)).estado, "New");
+});
+
+test("vincularItens: vincula só os que faltam e não chama o add quando todos já estão vinculados", async () => {
+  abrirPr();
+  hospedagem.mudar(1, { itens: [42] });
+  await vincular([42, 43]);
+  await vincular([42, 43]);
+  assert.deepEqual(existe(hospedagem.prs()[0]).itens, [42, 43]);
+  assert.equal(chamadasDeWorkItemDoPr().filter((args) => args[3] === "add").length, 1);
+});
+
+test("vincularItens: recusa do Azure ao vincular é erro externo com o stderr do az", async () => {
+  abrirPr();
+  hospedagem.falhar("repos pr work-item add", "TF401232: Work item 42 does not exist.");
+  await recusar(
+    vincular([42]),
+    "az repos pr work-item add saiu com código 1: TF401232: Work item 42 does not exist. (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+});
+
 test("responderThread: recusa do CLI chega como erro e não resolve a thread", async () => {
   abrirPrComDuasThreads();
   hospedagem.falhar("devops invoke pullRequestThreadComments", "Please run 'az login'");

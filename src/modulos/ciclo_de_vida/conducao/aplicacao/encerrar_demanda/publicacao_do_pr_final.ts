@@ -24,6 +24,7 @@ export function publicarPRFinal(
       conhecidos: prFinal ? [String(prFinal.numero)] : [],
       anteriores: ag.encerramentos_anteriores.map(({ pr }) => String(pr.numero)),
       marca: marcaDoPRFinal(demanda.id),
+      itens: demanda.itens_do_boards?.map(({ numero }) => numero),
       tickets: ag.tickets.map((t) => t.ticket_id),
       recusarCommitOrfao: (orfao) =>
         new ErroDeRegra(

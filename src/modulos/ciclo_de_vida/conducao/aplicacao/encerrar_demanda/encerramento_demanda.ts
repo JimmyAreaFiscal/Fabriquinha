@@ -1,5 +1,3 @@
-// Evidências do encerramento final da demanda e texto do PR final (comparacao-sdlc-implementacao.md §5, CA-14 e CA-15).
-// Só endereços públicos (D09): `I-206`, `I-206.R2`, `I-206.T3`.
 import { Uso, type UsoPorContexto } from "../../../../sessoes/publico.ts";
 import { type AgregadoDemanda, prDaDemanda } from "../../../processo/publico.ts";
 import { formatarRodadaRef, formatarTicketRef } from "../../../etapas/publico.ts";
@@ -18,7 +16,6 @@ function idEUrlDoPrDaRodada(ag: AgregadoDemanda, rodada: number): { id: string; 
 /** A árvore da demanda com o Uso dela (`metricas` de Sessões, sem período): o das execuções e o das sessões externas. */
 export function montarArvorePRs(ag: AgregadoDemanda, usoDaDemanda: UsoPorContexto): ArvorePRsCriteriosCustos {
   const relatorio = produtividadeDaRodada(usoDaDemanda, ag.tickets);
-  // Ticket conduzido sem agente (sem execução) não consumiu nada: custo zero conhecido, não incompleto.
   const comSessao = new Set(
     usoDaDemanda.execucoes
       .filter((e) => e.demanda_id === ag.demanda.id)
@@ -41,11 +38,9 @@ export function montarArvorePRs(ag: AgregadoDemanda, usoDaDemanda: UsoPorContext
   const externos = usoDaDemanda.declarados.filter(({ demanda_id }) => demanda_id === ag.demanda.id);
   const custoExterno = (uso: Uso) => {
     const { conhecido, trabalhosSemCusto } = uso.custo();
-    // Linha sem custo (null) é desconhecida, nunca zero.
     return { valor: conhecido, situacao: situacao(trabalhosSemCusto > 0) };
   };
   const prFinal = prDaDemanda(ag);
-  // Sem parse: quem submete a evidência a valida pelo schema, e a recusa falha a Tentativa.
   return {
     demanda: ag.demanda.id,
     base: ag.encerramento?.base ?? null,
@@ -91,10 +86,16 @@ export const tituloDoPRFinal = (ag: AgregadoDemanda): string =>
 /** A marca invisível que reconhece o PR final depois de uma queda. */
 export const marcaDoPRFinal = (demanda: string): string => `<!-- fabriquinha ${demanda} -->`;
 
+function secaoDosItensDoBoards({ demanda: { itens_do_boards } }: AgregadoDemanda): string {
+  if (itens_do_boards === undefined) return "";
+  const linhas = itens_do_boards.map(({ numero, tipo, titulo }) => `#${String(numero)} ${tipo}: ${titulo}`);
+  return `\n## Itens do Azure Boards\n\n${lista(linhas, "")}\n`;
+}
+
 export function corpoDoPRFinal(ag: AgregadoDemanda): string {
   const rodadas = ag.rodadas.map((r) => {
     const pr = idEUrlDoPrDaRodada(ag, r.rodada_id);
     return `${formatarRodadaRef(r)}: ${neutro(r.titulo)}${pr ? ` (${pr.url})` : ""}`;
   });
-  return `${marcaDoPRFinal(ag.demanda.id)}\n\n## ${neutro(ag.demanda.titulo)} (${ag.demanda.id})\n\n## PRs das rodadas\n\n${lista(rodadas, "Nenhuma.")}\n`;
+  return `${marcaDoPRFinal(ag.demanda.id)}\n\n## ${neutro(ag.demanda.titulo)} (${ag.demanda.id})\n\n## PRs das rodadas\n\n${lista(rodadas, "Nenhuma.")}\n${secaoDosItensDoBoards(ag)}`;
 }

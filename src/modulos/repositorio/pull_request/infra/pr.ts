@@ -74,6 +74,7 @@ interface PlataformaDoPR {
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
   comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+  vincularItens?(repo: string, id: string, numeros: readonly number[]): Promise<void>;
 }
 
 /** O ticket falha, e a próxima execução tenta de novo; o gate do PR lê de novo. */
@@ -104,6 +105,8 @@ interface AlvoDoPR {
  *    (da base também, com `publicarBase`).
  * 3. Atualiza o PR conhecido mais recente ou, sem ele, o adotável, reabrindo-o antes se estiver fechado; sem nenhum,
  *    cria.
+ * 4. Com `itens`, vincula ao PR, novo ou atualizado, esses itens do Boards. A falha do vínculo propaga, e a próxima
+ *    execução reencontra o PR e o vincula.
  *
  * Retomada: se o PR saiu, mas o registro de `pr_aberto` falhou, o PR fica fora dos conhecidos. A marca o identifica na
  * próxima execução do mesmo ticket, que o adota em vez de barrar o encerramento para sempre.
@@ -115,7 +118,14 @@ export async function publicarPRDe(
   raiz: string,
   projeto: Pick<ProjetoDoRepositorio, "nome" | "raiz_git">,
   alvo: AlvoDoPR,
-  pr: { titulo: string; corpo: string; conhecidos: readonly string[]; marca: string; anteriores?: readonly string[] },
+  pr: {
+    titulo: string;
+    corpo: string;
+    conhecidos: readonly string[];
+    marca: string;
+    anteriores?: readonly string[];
+    itens?: readonly number[];
+  },
   conferirCommits: (head: string) => void | Promise<void>,
 ): Promise<{ id: string; url: string; branch: string; head: string }> {
   const repo = projeto.raiz_git;
@@ -145,9 +155,12 @@ export async function publicarPRDe(
   });
 
   const existente = existentes.find((p) => p.id === pr.conhecidos.at(-1)) ?? existentes.find(adotavel);
-  if (!existente) return { ...(await plataforma.criar(repo, base, branch, pr.titulo, pr.corpo)), branch, head };
-  if (existente.estado === "fechado") await plataforma.reabrir(repo, existente.id);
-  return { ...(await plataforma.atualizar(repo, existente, pr.titulo, pr.corpo)), branch, head };
+  if (existente?.estado === "fechado") await plataforma.reabrir(repo, existente.id);
+  const publicado = existente
+    ? await plataforma.atualizar(repo, existente, pr.titulo, pr.corpo)
+    : await plataforma.criar(repo, base, branch, pr.titulo, pr.corpo);
+  if (pr.itens?.length) await plataforma.vincularItens?.(repo, publicado.id, pr.itens);
+  return { ...publicado, branch, head };
 }
 
 /** O estado do PR `id`, lido agora na plataforma. */
