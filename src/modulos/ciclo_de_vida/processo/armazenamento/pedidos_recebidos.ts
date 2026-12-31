@@ -1,5 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { z } from "zod";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
+import type { ItensDoBoardsDoPedido } from "../../../../shared/nucleo/primitivos.ts";
 
 /**
  * O pedido como o Processo o lê: o conteúdo, o Ator externo que o registrou, se ele já foi enviado e as predecessoras
@@ -12,6 +14,7 @@ export interface PedidoRecebido {
   readonly tipo: string;
   readonly descricao: string;
   readonly objetivo?: string;
+  readonly itens_do_boards?: z.infer<typeof ItensDoBoardsDoPedido>;
   readonly criada_por: { readonly tipo: "externo"; readonly ferramenta: string; readonly sessao: string };
   readonly enviada: boolean;
   readonly predecessorasPendentes?: readonly string[];

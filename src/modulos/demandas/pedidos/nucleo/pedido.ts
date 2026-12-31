@@ -2,7 +2,7 @@ import { z } from "zod";
 import { type Ator, AtorExterno, exigirAutoria } from "../../../../shared/nucleo/demanda/ator.ts";
 import { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { Markdown, Slug, Titulo } from "../../../../shared/nucleo/primitivos.ts";
+import { ItensDoBoardsDoPedido, Markdown, Slug, Titulo } from "../../../../shared/nucleo/primitivos.ts";
 
 export const SituacaoDoPedido = z.enum(["rascunho", "enviado", "cancelado", "concluido"]);
 export type SituacaoDoPedido = z.infer<typeof SituacaoDoPedido>;
@@ -17,6 +17,7 @@ const ConteudoDoPedido = z.strictObject({
   tipo: TipoDoPedido,
   descricao: Markdown,
   objetivo: Objetivo,
+  itens_do_boards: ItensDoBoardsDoPedido.optional(),
 });
 const EdicaoDoConteudo = z
   .strictObject({
@@ -24,9 +25,10 @@ const EdicaoDoConteudo = z
     tipo: TipoDoPedido.optional(),
     descricao: Markdown.optional(),
     objetivo: Objetivo.optional(),
+    itens_do_boards: ItensDoBoardsDoPedido.optional(),
   })
   .refine(
-    (e) => (e.titulo ?? e.tipo ?? e.descricao ?? e.objetivo) !== undefined,
+    (e) => (e.titulo ?? e.tipo ?? e.descricao ?? e.objetivo ?? e.itens_do_boards) !== undefined,
     "informe ao menos um campo para editar",
   );
 
@@ -61,7 +63,7 @@ export const pedidoRegistrado = (entrada: unknown, autor: Ator): Pedido => ({
   situacao: "rascunho",
 });
 
-/** Título, tipo, descrição ou objetivo mudam só antes do envio e só pelo Ator externo que registrou o pedido. */
+/** O conteúdo muda só antes do envio e só pelo Ator externo que registrou o pedido. */
 export function pedidoComConteudoEditado(pedido: Pedido, entrada: unknown, autor: Ator): Pedido {
   const edicao = EdicaoDoConteudo.parse(entrada);
   if (pedido.enviada) {
@@ -77,6 +79,7 @@ export function pedidoComConteudoEditado(pedido: Pedido, entrada: unknown, autor
     tipo: edicao.tipo ?? pedido.tipo,
     descricao: edicao.descricao ?? pedido.descricao,
     ...objetivoDoPedido(edicao.objetivo ?? pedido.objetivo),
+    ...(edicao.itens_do_boards && { itens_do_boards: edicao.itens_do_boards }),
   };
 }
 

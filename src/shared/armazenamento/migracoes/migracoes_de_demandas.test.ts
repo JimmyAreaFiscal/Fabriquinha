@@ -184,11 +184,28 @@ test("a migração 89 acrescenta o objetivo nulo à demanda, sem mudar linha nem
   banco.close();
 });
 
-test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65, a 88, a 89 e a 91 de Demandas, e o pedido novo nasce em rascunho", () => {
+test("a migração 104 acrescenta os itens do Boards nulos à demanda, sem mudar linha nem quebrar chave estrangeira", () => {
+  const banco = new DatabaseSync(":memory:");
+  banco.exec("PRAGMA foreign_keys = ON");
+  migrarBancoDaFabriquinha(banco, 103);
+  cadastrarProjetoLoja(banco);
+  banco.exec(`INSERT INTO demanda (id, projeto, titulo, tipo, descricao, criada_por_ferramenta, criada_por_sessao, enviada, situacao)
+    VALUES ('I-1', 'loja', 'T', 'problema', 'd', 'f', 's', 0, 'rascunho')`);
+  const antes = linhasDeTodasAsTabelas(banco);
+
+  migrarBancoDaFabriquinha(banco, 104);
+
+  assert.equal(banco.prepare("SELECT itens_do_boards FROM demanda WHERE id = 'I-1'").get()?.itens_do_boards, null);
+  assert.deepEqual(linhasDeTodasAsTabelas(banco, ["itens_do_boards"]), antes);
+  assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
+  banco.close();
+});
+
+test("o banco aberto pela Fabriquinha registra a 51, a 53, a 58, a 59, a 65, a 88, a 89, a 91 e a 104 de Demandas, e o pedido novo nasce em rascunho", () => {
   const { banco, fechar } = abrirBancoTemporario();
   assert.deepEqual(
     MIGRACOES_DE_DEMANDAS.migracoes.map(({ versao }) => versao),
-    [51, 53, 58, 59, 65, 88, 89, 91],
+    [51, 53, 58, 59, 65, 88, 89, 91, 104],
   );
   cadastrarProjetoLoja(banco);
   const autor = { tipo: "externo", ferramenta: "claude", sessao: "s1" } as const;

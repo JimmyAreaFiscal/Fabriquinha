@@ -141,6 +141,11 @@ ALTER TABLE projeto ADD COLUMN modelo_provedor_auditor_automatico TEXT CHECK (mo
 ALTER TABLE projeto ADD COLUMN modelo_nome_auditor_automatico TEXT CHECK (modelo_nome_auditor_automatico IS NULL OR length(modelo_nome_auditor_automatico) > 0);
 `;
 
+/** A migração 104, de Demandas: a demanda ganha os itens do Azure Boards, em JSON, nulos nas já registradas. */
+const MIGRACAO_104_ITENS_DO_BOARDS_DA_DEMANDA = `
+ALTER TABLE demanda ADD COLUMN itens_do_boards TEXT;
+`;
+
 /**
  * As migrações de Demandas, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. Moram
  * no histórico do esquema, e não na fachada de Demandas, que só expõe a GestaoDeDemandas.
@@ -156,5 +161,6 @@ export const MIGRACOES_DE_DEMANDAS = {
     { versao: 88, migracao: MIGRACAO_88_HARNESS_DO_PROJETO },
     { versao: 89, migracao: MIGRACAO_89_OBJETIVO_DA_DEMANDA },
     { versao: 91, migracao: MIGRACAO_91_MODELO_DA_ETAPA },
+    { versao: 104, migracao: MIGRACAO_104_ITENS_DO_BOARDS_DA_DEMANDA },
   ],
 };
