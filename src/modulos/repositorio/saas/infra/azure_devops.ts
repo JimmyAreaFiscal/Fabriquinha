@@ -51,6 +51,7 @@ const ItemAz = z.object({
   url: z.string().includes("/_apis/wit/workItems/"),
   fields: z.object({ "System.WorkItemType": z.string(), "System.Title": z.string(), "System.State": z.string() }),
 });
+const ItensDoPrAz = z.array(z.object({ id: z.number() }));
 /** As políticas do Azure DevOps que são de CI: build e status externo. Revisores e afins ficam de fora. */
 const POLITICAS_DE_CI = new Set(["Build", "Status"]);
 
@@ -219,8 +220,20 @@ async function lerItemDoBoards(repo: string, numero: number): Promise<ItemDoBoar
   }
 }
 
+async function vincularItensAoPr(repo: string, id: string, numeros: readonly number[]): Promise<void> {
+  const emJson = ["--detect", "true", "--output", "json"];
+  const listar = ["repos", "pr", "work-item", "list", "--id", id, ...emJson];
+  const saida = await rodarCliDaPlataforma("az", listar, repo);
+  const vinculados = new Set(lerJson(saida, ItensDoPrAz, "az repos pr work-item list").map((item) => item.id));
+  const faltam = numeros.filter((numero) => !vinculados.has(numero)).map(String);
+  if (faltam.length === 0) return;
+  const vincular = ["repos", "pr", "work-item", "add", "--id", id, "--work-items", ...faltam, ...emJson];
+  await rodarCliDaPlataforma("az", vincular, repo);
+}
+
 export const azureDevops: PlataformaDePR = {
   itemDoBoards: lerItemDoBoards,
+  vincularItens: vincularItensAoPr,
   async listar(repo, branch) {
     const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
     return lerJson(

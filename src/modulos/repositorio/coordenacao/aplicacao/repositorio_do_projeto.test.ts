@@ -182,6 +182,44 @@ test("conferir, publicar e ler o PR esperam a fila git do projeto: sem chamada d
   assert.ok(hospedagem.chamadas().length > 0);
 });
 
+test("publicarPR vincula ao PR os itens do pedido; sem itens, nenhum comando de work-item roda", async (t) => {
+  const c = criarRepositorioDeTeste();
+  const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-itens-"));
+  t.after(() => {
+    rmSync(pastaDaHospedagem, { recursive: true, force: true });
+  });
+  const hospedagem = hospedagemFalsa(pastaDaHospedagem);
+  hospedagem.zerar();
+  const banco = new DatabaseSync(join(c.raiz, "fabriquinha.db"));
+  t.after(() => {
+    banco.close();
+  });
+  const repositorio = montarRepositorio({ banco, ambientes: gestaoQueSoUsa(new AmbienteHostLocal()) });
+  const projeto = { ...c.projeto, hospedagem: "azure-devops" } as const;
+  const espaco = espacoDaDemanda(projeto, "I-1", c.raiz);
+  await repositorio.prepararEspaco(projeto, espaco, c.log);
+  const pedido = {
+    titulo: "t",
+    corpo: "marca",
+    conhecidos: [],
+    marca: "marca",
+    tickets: [],
+    recusarCommitOrfao: (sha: string) => new Error(sha) as never,
+  };
+
+  await repositorio.publicarPR(projeto, espaco, pedido, c.log);
+  assert.deepEqual(
+    hospedagem.chamadas().filter(({ args }) => args.includes("work-item")),
+    [],
+  );
+
+  await repositorio.publicarPR(projeto, espaco, { ...pedido, itens: [42, 43] }, c.log);
+  assert.deepEqual(
+    hospedagem.prs().map(({ itens }) => itens),
+    [[42, 43]],
+  );
+});
+
 test("itemDoBoards lê o item no Azure DevOps e recusa projeto de outra hospedagem", async (t) => {
   const raizGit = mkdtempSync(join(tmpdir(), "fabriquinha-item-"));
   const pastaDaHospedagem = mkdtempSync(join(tmpdir(), "fabriquinha-hospedagem-"));
