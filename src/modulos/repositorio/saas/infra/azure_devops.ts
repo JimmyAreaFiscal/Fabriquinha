@@ -3,10 +3,11 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
+import { ErroExterno, mensagem } from "../../../../shared/nucleo/erros.ts";
 import type {
   ComentarioAberto,
   DesfechoDaThread,
+  ItemDoBoards,
   PlataformaDePR,
   PRNaPlataforma,
   SituacaoDoPR,
@@ -45,6 +46,11 @@ const CHECK_AZ = new Map<string, EstadoDoCheck>([
   ["rejected", "falho"],
   ["broken", "falho"],
 ]);
+const ItemAz = z.object({
+  id: z.number(),
+  url: z.string().includes("/_apis/wit/workItems/"),
+  fields: z.object({ "System.WorkItemType": z.string(), "System.Title": z.string(), "System.State": z.string() }),
+});
 /** As políticas do Azure DevOps que são de CI: build e status externo. Revisores e afins ficam de fora. */
 const POLITICAS_DE_CI = new Set(["Build", "Status"]);
 
@@ -195,7 +201,26 @@ async function enviarNaThread(
   );
 }
 
+async function lerItemDoBoards(repo: string, numero: number): Promise<ItemDoBoards> {
+  const args = ["boards", "work-item", "show", "--id", String(numero), "--detect", "true", "--output", "json"];
+  try {
+    const saida = await rodarCliDaPlataforma("az", args, repo, "repita o comando");
+    const deNovo = "o acesso do az ao Boards, e repita o comando";
+    const { id, url, fields } = lerJson(saida, ItemAz, "az boards work-item show", deNovo);
+    return {
+      numero: id,
+      tipo: fields["System.WorkItemType"],
+      titulo: fields["System.Title"],
+      estado: fields["System.State"],
+      link: url.replace("/_apis/wit/workItems/", "/_workitems/edit/"),
+    };
+  } catch (erro) {
+    throw new ErroExterno(`item ${String(numero)} do Azure Boards: ${mensagem(erro)}`);
+  }
+}
+
 export const azureDevops: PlataformaDePR = {
+  itemDoBoards: lerItemDoBoards,
   async listar(repo, branch) {
     const args = ["repos", "pr", "list", "--detect", "true", "--source-branch", branch, "--status", "all"];
     return lerJson(
