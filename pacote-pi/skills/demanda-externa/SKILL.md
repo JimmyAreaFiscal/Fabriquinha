@@ -19,13 +19,13 @@ Ou passe `--ferramenta <f> --sessao <s>` em cada comando. Cada comando imprime u
 
 ## Fluxo
 
-1. Registrar (o `id` `I-<n>` sai no JSON; `--dep` repete; `--descricao` lê um arquivo ou `-`; `--objetivo` é obrigatório e diz o efeito que a demanda quer alcançar):
+1. Registrar (o `id` `I-<n>` sai no JSON; `--dep` repete; `--descricao` lê um arquivo ou `-`; `--objetivo` é obrigatório e diz o efeito que a demanda quer alcançar; `--item <n>` é o número de uma Task, um PBI ou um Bug do Azure Boards, repete, é obrigatório em projeto `azure-devops` e recusado em projeto `github`):
 
 ```
 fabriquinha demanda registrar --projeto fabriquinha --titulo "CLI externo" --tipo funcionalidade --descricao descricao.md --objetivo "Agentes registram demandas sem abrir a interface" --dep I-12
 ```
 
-2. Editar, antes do envio (título, tipo, descrição e/ou objetivo):
+2. Editar, antes do envio (título, tipo, descrição, objetivo e/ou `--item <n>`, que repete e troca a lista inteira de itens do Boards):
 
 ```
 fabriquinha demanda editar I-30 --titulo "Novo título"
