@@ -192,3 +192,20 @@ test("título, marca e corpo do PR final", () => {
   assert.ok(corpo.includes("- I-206.R3: R3\n"));
   assert.ok(corpoDoPRFinal({ ...agregado(), rodadas: [] }).includes("Nenhuma."));
 });
+
+const corpoSemItensDoBoards =
+  "<!-- fabriquinha I-206 -->\n\n## Encerrar (I-206)\n\n## PRs das rodadas\n\n- I-206.R2: R2 (http://pr/41)\n- I-206.R3: R3\n";
+
+test("CA-8: sem item do Boards, o corpo do PR final não tem a seção dos itens", () => {
+  assert.equal(corpoDoPRFinal(agregado()), corpoSemItensDoBoards);
+});
+
+test("CA-2: o corpo do PR final cita o Bug do Boards com número, tipo e título", () => {
+  const ag = agregado("problema");
+  const link = "https://dev.azure.com/org/loja/_workitems/edit/512";
+  const itens_do_boards = [{ numero: 512, tipo: "Bug", titulo: "Total errado no carrinho", link }];
+
+  const corpo = corpoDoPRFinal({ ...ag, demanda: { ...ag.demanda, itens_do_boards } });
+
+  assert.equal(corpo, `${corpoSemItensDoBoards}\n## Itens do Azure Boards\n\n- #512 Bug: Total errado no carrinho\n`);
+});
