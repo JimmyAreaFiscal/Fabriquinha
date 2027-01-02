@@ -59,6 +59,8 @@ const EntradaProblema = z.strictObject({
   demanda_id: DemandaId,
   passo: ProblemaDaDemanda.shape.passo,
   descricao: ProblemaDaDemanda.shape.descricao,
+  checks_falhos: ProblemaDaDemanda.shape.checks_falhos,
+  comentarios_abertos: ProblemaDaDemanda.shape.comentarios_abertos,
 });
 const EntradaSolicitacao = z.strictObject({ demanda_id: DemandaId });
 const EntradaBaseAtualizada = z.strictObject({ demanda_id: DemandaId, sha: Texto });
@@ -320,9 +322,25 @@ const semEsperaConflitoNemFalha = ({
 
 export const LIMITE_DE_REABERTURAS_AUTOMATICAS = 2;
 
-/** As reaberturas automáticas mais recentes, uma atrás da outra: o problema do Auditor ou da ferramenta externa interrompe a conta. */
-export const reaberturasAutomaticasSeguidas = (ag: Pick<AgregadoDemanda, "problemas">): number =>
-  ag.problemas.length - (ag.problemas.findLastIndex((p) => p.origem !== "fabriquinha") + 1);
+export type TipoDeReabertura = "check" | "comentario";
+
+function problemaContaNoTipo(problema: ProblemaDaDemanda, tipo: TipoDeReabertura): boolean {
+  const { checks_falhos, comentarios_abertos } = problema;
+  if (checks_falhos === undefined && comentarios_abertos === undefined) return true;
+  return tipo === "check" ? (checks_falhos?.length ?? 0) > 0 : (comentarios_abertos ?? 0) > 0;
+}
+
+/**
+ * As reaberturas automáticas do tipo desde o último problema do Auditor ou da ferramenta externa, que interrompe a conta;
+ * um tipo não interrompe o outro. O problema sem `checks_falhos` nem `comentarios_abertos` conta nos dois.
+ */
+export const reaberturasAutomaticasSeguidas = (
+  ag: Pick<AgregadoDemanda, "problemas">,
+  tipo: TipoDeReabertura,
+): number =>
+  ag.problemas
+    .slice(ag.problemas.findLastIndex((p) => p.origem !== "fabriquinha") + 1)
+    .filter((p) => problemaContaNoTipo(p, tipo)).length;
 
 type EntradaDoProblema = z.infer<typeof EntradaProblema>;
 
@@ -334,6 +352,7 @@ function abrirRevisaoDoProblema(
   ctx: ContextoDemanda,
 ): AgregadoDemanda {
   const etapaDaRevisao = etapaDoPapel("revisa_a_demanda");
+  const { demanda_id: _, ...camposDaEntrada } = e;
   const revisao = {
     ...criarTicket(ag, { etapa: etapaDaRevisao, criado_por: FABRIQUINHA, agora: ctx.agora }),
     titulo: "Revisar o problema do encerramento",
@@ -349,8 +368,7 @@ function abrirRevisaoDoProblema(
         demanda_id: ag.demanda.id,
         numero: ag.problemas.length + 1,
         origem: ProblemaDaDemanda.shape.origem.parse(ator.tipo),
-        passo: e.passo,
-        descricao: e.descricao,
+        ...camposDaEntrada,
         registrado_em: ctx.agora,
         ticket_id: revisao.ticket_id,
       },

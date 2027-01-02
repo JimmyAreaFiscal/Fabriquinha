@@ -16,6 +16,7 @@ import {
   LIMITE_DE_REABERTURAS_AUTOMATICAS,
   prDaDemanda,
   type ProblemaDaDemanda,
+  type TipoDeReabertura,
   reaberturasAutomaticasSeguidas,
   registrarBaseAtualizadaDoEncerramento,
   registrarConflitoDoEncerramento,
@@ -268,7 +269,8 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
   /**
    * Check final falho ou comentário aberto: registra um só problema e devolve a demanda a `revisar_demanda`, com o
    * nome, o link e as linhas de falha do log de cada check (sem o log, só o nome e o link) e o autor, o local, o link e
-   * o texto de cada comentário, que fica gravado na demanda. Na terceira vez seguida, falha o ticket.
+   * o texto de cada comentário, que fica gravado na demanda. Falha o ticket na terceira devolução seguida por check
+   * falho, ou por comentário aberto, contados em separado.
    */
   private async devolverProblemasDoPRARevisao(
     endereco: Endereco,
@@ -280,7 +282,9 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
   ): Promise<void> {
     const { banco, relogio, repositorio } = this.deps;
     const { demanda_id } = endereco;
-    if (reaberturasAutomaticasSeguidas(ag) >= LIMITE_DE_REABERTURAS_AUTOMATICAS) {
+    const atingiuOLimite = (tipo: TipoDeReabertura, devolvidos: readonly unknown[]) =>
+      devolvidos.length > 0 && reaberturasAutomaticasSeguidas(ag, tipo) >= LIMITE_DE_REABERTURAS_AUTOMATICAS;
+    if (atingiuOLimite("check", checksFalhos) || atingiuOLimite("comentario", comentariosAbertos)) {
       const falhos = checksFalhos.map((c) => [c.nome, c.url].filter(Boolean).join(" "));
       const motivos = [
         ...(falhos.length > 0 ? [`check final falho no PR ${publicado.url}: ${falhos.join(", ")}`] : []),
@@ -310,7 +314,12 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
       const comProblema = registrarProblemaDaDemanda(
         banco,
         demanda_id,
-        { passo: "check_final", descricao },
+        {
+          passo: "check_final",
+          descricao,
+          checks_falhos: checksFalhos.map((c) => c.url ?? c.nome),
+          comentarios_abertos: comentariosAbertos.length,
+        },
         FABRIQUINHA,
         relogio,
       );

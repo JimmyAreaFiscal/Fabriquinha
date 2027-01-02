@@ -132,7 +132,7 @@ export const reabrir = (
 export const registrarProblemaDaDemanda = (
   banco: DatabaseSync,
   demandaId: string,
-  entrada: { passo: ProblemaDaDemanda["passo"]; descricao: string },
+  entrada: Pick<ProblemaDaDemanda, "passo" | "descricao" | "checks_falhos" | "comentarios_abertos">,
   ator: Ator,
   relogio: Relogio,
 ): AgregadoDemanda =>

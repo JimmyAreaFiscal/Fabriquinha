@@ -643,7 +643,7 @@ test("CA-3: a espera do aval devolve o ticket sem problema, sem reabertura e sem
   assert.deepEqual(esperando.problemas, ag.problemas);
   assert.equal(esperando.demanda.estado, "encerrar_demanda");
   assert.equal(esperando.encerramento?.aguardando_merge_humano, undefined);
-  assert.equal(reaberturasAutomaticasSeguidas(esperando), 0);
+  assert.equal(reaberturasAutomaticasSeguidas(esperando, "check"), 0);
   assert.deepEqual(esperar(esperando), esperando);
   regra(() => esperar(integrada()));
   regra(() => esperar(comProgresso({}, "falhou")));
@@ -830,24 +830,38 @@ test("a demanda concluída só reabre pelo Auditor ou pela ferramenta externa e 
   assert.throws(() => registrarProblemaNoEncerramento(concluida(), problema({ descricao: " " }), AUDITOR, c));
 });
 
+const problemaGravado = (numero: number, campos: Record<string, unknown> = {}) => ({
+  demanda_id: D,
+  numero,
+  origem: "fabriquinha",
+  passo: "check_final",
+  descricao: "d",
+  registrado_em: t0,
+  ticket_id: 1,
+  ...campos,
+});
+
 test("CA-5: as reaberturas automáticas seguidas contam só as da Fabriquinha depois da última à mão", () => {
   const deOrigem = (...origens: string[]) =>
-    montar({
-      problemas: origens.map((origem, i) => ({
-        demanda_id: D,
-        numero: i + 1,
-        origem,
-        passo: origem === "fabriquinha" ? "check_final" : "manual",
-        descricao: "d",
-        registrado_em: t0,
-        ticket_id: 1,
-      })),
-    });
-  assert.equal(reaberturasAutomaticasSeguidas(deOrigem()), 0);
-  assert.equal(
-    reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "fabriquinha")),
-    LIMITE_DE_REABERTURAS_AUTOMATICAS,
-  );
-  assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "auditor", "fabriquinha")), 1);
-  assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "externo")), 0);
+    montar({ problemas: origens.map((origem, i) => problemaGravado(i + 1, { origem })) });
+  for (const tipo of ["check", "comentario"] as const) {
+    assert.equal(reaberturasAutomaticasSeguidas(deOrigem(), tipo), 0);
+    assert.equal(
+      reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "fabriquinha"), tipo),
+      LIMITE_DE_REABERTURAS_AUTOMATICAS,
+    );
+    assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "auditor", "fabriquinha"), tipo), 1);
+    assert.equal(reaberturasAutomaticasSeguidas(deOrigem("fabriquinha", "externo"), tipo), 0);
+  }
+});
+
+test("CA-12: a conta das reaberturas é por tipo, um tipo não interrompe o outro e o problema com os dois conta nos dois", () => {
+  const porCheck = { checks_falhos: ["u"], comentarios_abertos: 0 };
+  const porComentario = { checks_falhos: [], comentarios_abertos: 2 };
+  const porOsDois = { checks_falhos: ["u"], comentarios_abertos: 1 };
+  const ag = montar({
+    problemas: [porCheck, porComentario, porCheck, porOsDois].map((campos, i) => problemaGravado(i + 1, campos)),
+  });
+  assert.equal(reaberturasAutomaticasSeguidas(ag, "check"), 3);
+  assert.equal(reaberturasAutomaticasSeguidas(ag, "comentario"), 2);
 });

@@ -79,7 +79,11 @@ const VersaoPlano = z.object({
   dados: z.record(z.string(), z.json()),
 });
 
-/** Um problema registrado no encerramento: de quem veio, em que passo, o que é e o ticket `revisar_demanda` que abriu. */
+/**
+ * Um problema registrado no encerramento: de quem veio, em que passo, o que é e o ticket `revisar_demanda` que abriu.
+ * `checks_falhos` (a URL, ou o nome, de cada check) e `comentarios_abertos` dizem o que a devolução automática trouxe;
+ * o problema registrado à mão e o anterior à migração 105 não os têm.
+ */
 export const ProblemaDaDemanda = z.object({
   demanda_id: DemandaId,
   numero: Id,
@@ -88,6 +92,8 @@ export const ProblemaDaDemanda = z.object({
   descricao: Markdown.refine((t) => t.trim() !== "", "descreva o problema"),
   registrado_em: Instante,
   ticket_id: Id,
+  checks_falhos: z.array(z.string()).optional(),
+  comentarios_abertos: z.int().nonnegative().optional(),
 });
 
 /** O que uma ferramenta externa fez em nome do Auditor, fora as Decisões, que guardam a origem no Ator. */

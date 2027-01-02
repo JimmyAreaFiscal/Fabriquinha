@@ -6,7 +6,12 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { migrarBancoDaFabriquinha } from "../../../server/system/banco_da_fabriquinha.ts";
-import { VERSAO_DO_PROBLEMA_DA_DEMANDA } from "./migracoes_do_ciclo_de_vida.ts";
+import { VERSAO_DO_PROBLEMA_DA_DEMANDA, VERSAO_DOS_TIPOS_DO_PROBLEMA } from "./migracoes_do_ciclo_de_vida.ts";
+import {
+  LIMITE_DE_REABERTURAS_AUTOMATICAS,
+  problemasEmLote,
+  reaberturasAutomaticasSeguidas,
+} from "../../../modulos/ciclo_de_vida/processo/publico.ts";
 
 const EM = "2026-01-01T00:00:00.000Z";
 
@@ -50,6 +55,29 @@ test("a 92 cria problema_demanda vazia sem perder as demandas que existem", () =
   assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
   assert.deepEqual(banco.prepare("SELECT * FROM processo_demanda").all(), antes);
   assert.deepEqual(banco.prepare("SELECT * FROM problema_demanda").all(), []);
+  banco.close();
+});
+
+test("a 105 preserva o problema antigo, sem os checks e os comentários, e ele conta nos dois tipos", () => {
+  const banco = bancoNaVersaoAnterior();
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_TIPOS_DO_PROBLEMA - 1);
+  inserir(banco, { origem: "'fabriquinha'" });
+  inserir(banco, { numero: "2", origem: "'fabriquinha'" });
+  const antes = banco.prepare("SELECT * FROM problema_demanda").all();
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DOS_TIPOS_DO_PROBLEMA);
+
+  assert.deepEqual(
+    banco
+      .prepare("SELECT * FROM problema_demanda")
+      .all()
+      .map((linha) => ({ ...linha })),
+    antes.map((linha) => ({ ...linha, checks_falhos: null, comentarios_abertos: null })),
+  );
+  const problemas = problemasEmLote(banco, { demandas: ["I-1"] });
+  for (const tipo of ["check", "comentario"] as const) {
+    assert.equal(reaberturasAutomaticasSeguidas({ problemas }, tipo), LIMITE_DE_REABERTURAS_AUTOMATICAS);
+  }
   banco.close();
 });
 

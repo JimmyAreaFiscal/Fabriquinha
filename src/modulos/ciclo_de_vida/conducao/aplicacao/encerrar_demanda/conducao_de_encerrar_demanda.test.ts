@@ -367,6 +367,8 @@ test("CA-1 e CA-2: check final falho devolve a demanda a revisar_demanda com o n
       descricao: revisao.descricao,
       registrado_em: em,
       ticket_id: revisao.ticket_id,
+      checks_falhos: [URL_DO_JOB_WINDOWS, URL_DO_CHECK_SEM_LOG, "https://ci.exemplo.com/sonar"],
+      comentarios_abertos: 0,
     },
   ]);
   const pastaDosLogs = join(c.raiz, "devolucoes", D, `T${String(revisao.ticket_id)}`);
