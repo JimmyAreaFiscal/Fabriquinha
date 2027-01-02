@@ -13,6 +13,7 @@ type DemandaDoBoard = BoardDeDemandas["demandas"][number];
 const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_esperada"]> = {
   gate_humano: "decidir_gate",
   item_bloqueado: "reabrir_com_instrucao",
+  retomada_automatica: "reabrir_com_instrucao",
   dialogo_do_agente: "responder",
   revisao_parada: "reabrir_com_instrucao",
   acao_externa: "integrar_na_plataforma",

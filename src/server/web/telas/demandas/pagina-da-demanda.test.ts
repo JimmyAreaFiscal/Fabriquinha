@@ -27,6 +27,7 @@ const medido = (artefato: ArtefatoMedido): string => `data-artefato="${escapar(J
 const ACAO_DO_TIPO: Record<PendenciaDoInicio["tipo"], PendenciaDoInicio["acao_esperada"]> = {
   gate_humano: "decidir_gate",
   item_bloqueado: "reabrir_com_instrucao",
+  retomada_automatica: "reabrir_com_instrucao",
   dialogo_do_agente: "responder",
   revisao_parada: "reabrir_com_instrucao",
   acao_externa: "integrar_na_plataforma",
@@ -297,6 +298,20 @@ test("Aguarda você mostra as Pendências fora dos painéis e liga cada uma ao l
   assert.match(aguarda, /<li>Ver a demanda I-206: A revisão integral não começou<\/li>/);
   assert.match(aguarda, /href="#titulo-encerramento">Integrar o PR I-206: Integrar o PR final #9 na plataforma ↓/);
   assert.doesNotMatch(pagina(dadosDaPagina({ pendencias: [pendencia("gate_humano", "I-206")] })), /dm-aguarda/);
+});
+
+test("Aguarda você diz quando o ticket volta sozinho, com o motivo, e leva ao ticket", () => {
+  const voltaEm = "2026-11-05T14:32:00.000Z";
+  const html = pagina(
+    dadosDaPagina({
+      pendencias: [{ ...pendencia("retomada_automatica", "I-206.T1", "serviço fora"), volta_em: voltaEm }],
+    }),
+  );
+  assert.ok(
+    trecho(html, "dm-aguarda").includes(
+      `href="#I-206.T1">Reabrir o ticket I-206.T1: Volta sozinho às ${hora(voltaEm)} · serviço fora ↓`,
+    ),
+  );
 });
 
 test("os fatos trazem os critérios comprovados, que abrem a lista na janela, e as dependências com o estado", () => {

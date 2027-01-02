@@ -33,6 +33,7 @@ export {
 } from "./etapas/publico.ts";
 export {
   type AcaoEsperada,
+  type CondicaoDeRetomada,
   Decisao,
   Demanda,
   EstadoDemanda,

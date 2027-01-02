@@ -8,6 +8,7 @@ import {
   EstadoRodada,
   EtapaTicket,
   type AcaoEsperada,
+  type CondicaoDeRetomada,
   type FasePendencia,
   type TipoPendencia,
   Demanda,
@@ -21,6 +22,7 @@ import { Id, Instante, ItensDoBoardsDoPedido } from "../../../../shared/nucleo/p
 const TIPOS_DE_PENDENCIA = [
   "gate_humano",
   "item_bloqueado",
+  "retomada_automatica",
   "dialogo_do_agente",
   "revisao_parada",
   "acao_externa",
@@ -40,6 +42,12 @@ const FASES_DE_PENDENCIA = [
   "desenvolvimento",
   "encerramento",
 ] as const satisfies readonly FasePendencia[];
+export const CondicaoDaRetomada = z.enum([
+  "proximo_ciclo",
+  "proximo_ciclo_com_outro_provedor",
+  "conjunto_do_docker",
+  "despacho_religado",
+] as const satisfies readonly CondicaoDeRetomada[]);
 
 /**
  * Uma Pendência como as telas a mostram: `item` pelo endereço público, a demanda e a rodada (quando o item é de uma) que o
@@ -52,6 +60,8 @@ export const PendenciaDoInicio = z.object({
   acao_esperada: z.enum(ACOES_ESPERADAS),
   fase: z.enum(FASES_DE_PENDENCIA),
   desde: Instante,
+  volta_em: Instante.optional(),
+  condicao: CondicaoDaRetomada.optional(),
   demanda: z.string(),
   rodada: z.string().optional(),
   projeto: z.string(),

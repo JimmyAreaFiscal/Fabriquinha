@@ -6,7 +6,13 @@ import type { TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts
 import type { PendenciaDoInicio } from "../../../system/api/contrato/demanda.ts";
 import type { CartaoDoBoard, DadosDoInicio, SessaoRodando } from "../../../system/api/contrato/inicio.ts";
 import type { MotivoDeRecusaEmJson } from "../../../system/api/contrato/despacho.ts";
-import { corDaPendencia, inicio, ROTULO_DO_TIPO_DE_PENDENCIA, textoDoMotivoDeRecusa } from "./inicio.ts";
+import {
+  corDaPendencia,
+  inicio,
+  ROTULO_DO_TIPO_DE_PENDENCIA,
+  textoDaRetomada,
+  textoDoMotivoDeRecusa,
+} from "./inicio.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
 import { hora } from "../../apresentacao/render.ts";
@@ -293,10 +299,54 @@ test("a cor da Pendência segue a fase; erros e o encerramento da demanda ficam 
   }
 });
 
-test("os rótulos cobrem os sete tipos de Pendência, sem repetir título", () => {
+test("os rótulos cobrem os oito tipos de Pendência, sem repetir título", () => {
   const rotulos = Object.values(ROTULO_DO_TIPO_DE_PENDENCIA);
-  assert.equal(rotulos.length, 7);
-  assert.equal(new Set(rotulos.map((r) => r.titulo)).size, 7);
+  assert.equal(rotulos.length, 8);
+  assert.equal(new Set(rotulos.map((r) => r.titulo)).size, 8);
+});
+
+test("o texto da retomada diz o horário ou a condição", () => {
+  const voltaEm = "2026-10-28T14:32:00.000Z";
+  assert.equal(textoDaRetomada({ volta_em: voltaEm }), `Volta sozinho às ${hora(voltaEm)}`);
+  assert.deepEqual(
+    (["proximo_ciclo", "proximo_ciclo_com_outro_provedor", "conjunto_do_docker", "despacho_religado"] as const).map(
+      (condicao) => textoDaRetomada({ condicao }),
+    ),
+    [
+      "Volta sozinho no próximo ciclo",
+      "Volta sozinho no próximo ciclo, com outro provedor",
+      "Volta sozinho quando o conjunto do Docker for conferido",
+      "Volta sozinho quando o despacho for religado",
+    ],
+  );
+});
+
+test("a linha de quem volta sozinho mostra quando e o motivo, sem vermelho nem Bloqueado", () => {
+  const html = inicio(
+    dados({
+      aguarda: [
+        pendencia("retomada_automatica", {
+          item: "I-206.T3",
+          motivo: "serviço <fora>",
+          condicao: "proximo_ciclo",
+        }),
+      ],
+    }),
+    agora,
+    [],
+  );
+  assert.match(html, /class="linha-da-lista pendencia amarela"/);
+  assert.match(html, /loja · Volta sozinho no próximo ciclo · serviço &#60;fora&#62; · há 45 min</);
+  assert.match(html, /class="pendencia-acao">Reabrir o ticket</);
+  assert.doesNotMatch(html, /Bloqueado|vermelha/);
+  for (const [fase, cor] of [
+    ["demanda", "verde"],
+    ["planejamento", "verde"],
+    ["desenvolvimento", "amarela"],
+    ["encerramento", "amarela"],
+  ] as const) {
+    assert.equal(corDaPendencia(pendencia("retomada_automatica", { fase })), cor);
+  }
 });
 
 test("agentes trabalhando: a linha da sessão com o ticket, o título, a etapa e o que o agente faz no title", () => {
@@ -330,6 +380,11 @@ const MOTIVOS_E_TEXTOS: [MotivoDeRecusaEmJson, string][] = [
   [{ tipo: "ocupado", por: "I-3.T2" }, "Ocupado por I-3.T2"],
   [{ tipo: "bloqueado", motivo: "Tentativas esgotadas" }, "Bloqueado: Tentativas esgotadas"],
   [{ tipo: "aguarda_acao_externa" }, "Aguarda o merge do PR na plataforma"],
+  [
+    { tipo: "retomada_automatica", condicao: "despacho_religado", motivo: "serviço fora do ar" },
+    "Volta sozinho quando o despacho for religado · serviço fora do ar",
+  ],
+  [{ tipo: "retomada_automatica", condicao: "proximo_ciclo" }, "Volta sozinho no próximo ciclo"],
   [{ tipo: "aguarda_sandbox_livre", posicao_na_fila: 1 }, "Aguarda sandbox livre: 1.º na fila"],
   [{ tipo: "gate_aguardando", gate: "gate_demanda" }, "Aguarda a aprovação da demanda"],
   [{ tipo: "gate_aguardando", gate: "gate_planejamento" }, "Aguarda a aprovação do planejamento"],

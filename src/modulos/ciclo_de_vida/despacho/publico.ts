@@ -9,7 +9,7 @@ export {
   reservarTicketParaAFabriquinha,
   ultimasRecusas,
 } from "./aplicacao/despacho.ts";
-export { retomarFalhasDeInfraestrutura } from "./aplicacao/retomada_infraestrutura.ts";
+export { leitorDoModeloDoTicket, retomarFalhasDeInfraestrutura } from "./aplicacao/retomada_infraestrutura.ts";
 export {
   apagarPassosDaFaxinaDasDemandas,
   demandasSemOPassoDaFaxina,
@@ -22,5 +22,11 @@ export {
   salvarConfiguracao,
 } from "./armazenamento/configuracao_do_servico.ts";
 export { validarESalvarConfiguracao } from "./aplicacao/configuracao_do_servico.ts";
-export { Despacho, MotivoDeRecusa, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./nucleo/despacho.ts";
+export {
+  Despacho,
+  MotivoDeRecusa,
+  prontosParaExecutarAgora,
+  retomadasPrevistas,
+  situacaoDeUmaDemanda,
+} from "./nucleo/despacho.ts";
 export { pendenciasDaDemanda } from "./nucleo/pendencias_da_demanda.ts";

@@ -4,11 +4,12 @@
  * execução, por estado da rodada; prints a 1440 e 375 px, sem rolagem horizontal da página (o board, mais largo que a
  * página de 1180 px, rola dentro dele). As Pendências têm a cor da fase ou do erro, com contraste legível nos dois temas.
  */
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import { gravarAgregadoPronto, montarAgregadoDemanda } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { Endereco } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoDaFabriquinha } from "../../src/server/system/banco_da_fabriquinha.ts";
+import { hora } from "../../src/server/web/apresentacao/render.ts";
 import { fotografar, projeto, expect, test } from "../apoio.ts";
 import {
   semearDemandaConcluida,
@@ -545,6 +546,125 @@ for (const largura of [1440, 375]) {
     if (largura === 375) expect(medidas.sobraDoTextoNaLinha, "o texto não ocupa a largura da linha").toEqual([0, 0]);
   });
 }
+
+const MOTIVO_LONGO_DA_FALHA =
+  "o registro de pacotes interno não respondeu depois de três tentativas seguidas, com tempo esgotado em https://registro.exemplo.interno/pacotes/loja";
+
+function semearTicketQueVoltaSozinho(raiz: string): string {
+  const agora = new Date().toISOString();
+  const banco = abrirBancoDaFabriquinha(raiz);
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-488", "em_execucao", {
+      rodadas: [
+        {
+          demanda_id: "I-488",
+          rodada_id: 1,
+          titulo: "rodada 1",
+          estado: "implementar",
+          estado_alterado_em: agora,
+          e2e: false,
+          branch: "fabriquinha/I-488-1",
+        },
+      ],
+      tickets: [
+        {
+          demanda_id: "I-488",
+          ticket_id: 1,
+          rodada_id: 1,
+          etapa: "implementar",
+          estado: "falhou",
+          estado_alterado_em: agora,
+          criado_por: { tipo: "fabriquinha" },
+        },
+      ],
+      tentativas: [
+        {
+          ticket: Endereco.doTicket("I-488", 1),
+          numero: 1,
+          processo_id: "x488",
+          inicio: agora,
+          fim: agora,
+          resultado: {
+            tipo: "falha_infraestrutura",
+            causa: "servico_externo_inacessivel",
+            motivo: MOTIVO_LONGO_DA_FALHA,
+          },
+        },
+      ],
+    }),
+  );
+  banco.exec(`
+    INSERT INTO trabalho_agentico VALUES ('s-i488-t1', 'I-488', 1, 'autonomo', 'c488');
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('x488', 's-i488-t1', '${agora}', '${agora}', 1);
+  `);
+  banco.close();
+  return new Date(Date.parse(agora) + 120_000).toISOString();
+}
+
+async function fotografarSemRolagemHorizontal(pagina: Page, info: TestInfo, nome: string): Promise<void> {
+  for (const largura of [1440, 375]) {
+    await pagina.setViewportSize({ width: largura, height: 900 });
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth), nome).toBe(true);
+    await fotografar(pagina, info, `${nome}-${String(largura)}`);
+  }
+}
+
+test("I-488: o ticket que volta sozinho diz quando no Início e na demanda, conta em Para você e sai ao ser reaberto", async ({
+  pagina,
+  fabriquinha,
+}, info) => {
+  projeto(fabriquinha.raiz);
+  const voltaEm = semearTicketQueVoltaSozinho(fabriquinha.raiz);
+  const aguarda = pagina.getByRole("region", { name: "Itens que esperam você" });
+  const contador = pagina
+    .getByRole("navigation", { name: "Páginas" })
+    .getByRole("link", { name: /^Para você/ })
+    .locator(".contador");
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await expect(aguarda.locator(".pendencia")).toContainText("Volta sozinho quando o despacho for religado");
+  await expect(aguarda.locator(".pendencia")).not.toContainText("Bloqueado");
+  await expect(aguarda.locator(".pendencia")).not.toHaveClass(/vermelha/);
+  await expect(contador).toHaveText("1");
+
+  const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
+  banco.exec("UPDATE configuracao SET agendador_ativo = 1");
+  banco.close();
+  const quandoVolta = `Volta sozinho às ${hora(voltaEm)}`;
+  await expect(aguarda.locator(".pendencia")).toContainText(`${quandoVolta} · ${MOTIVO_LONGO_DA_FALHA}`, {
+    timeout: 15_000,
+  });
+  await fotografarSemRolagemHorizontal(pagina, info, "inicio-volta-sozinho");
+
+  await pagina.goto(`${fabriquinha.base}/sessions/s-i488-t1`);
+  const pilula = pagina.locator(".identificacao-da-sessao .pill");
+  await expect(pilula).toHaveText(`aguarda você · volta sozinho às ${hora(voltaEm)}`);
+  await expect(pilula).toHaveClass(/pill-aguarda/);
+  const cabeComOTextoMaisLongo = await pilula.evaluate((no) => {
+    no.textContent = "aguarda você · volta sozinho quando o conjunto do Docker for conferido";
+    return document.documentElement.scrollWidth <= innerWidth;
+  });
+  expect(cabeComOTextoMaisLongo).toBe(true);
+  await pagina.getByRole("button", { name: "Detalhes da sessão" }).click();
+  await expect(pagina.locator(".pendencias-da-sessao")).toContainText(`${quandoVolta} · ${MOTIVO_LONGO_DA_FALHA}`);
+  await fotografar(pagina, info, "chat-volta-sozinho-375");
+
+  await pagina.goto(`${fabriquinha.base}/demandas/I-488`);
+  const link = pagina
+    .getByRole("region", { name: "Aguarda você" })
+    .getByRole("link", { name: /Reabrir o ticket I-488\.T1: Volta sozinho às / });
+  await expect(link).toContainText(`${quandoVolta} · ${MOTIVO_LONGO_DA_FALHA}`);
+  await fotografarSemRolagemHorizontal(pagina, info, "demanda-volta-sozinho");
+  await link.click();
+  await expect(pagina.locator("#I-488\\.T1")).toBeInViewport();
+  await pagina.getByLabel(/Instrução/).fill("tente de novo");
+  await pagina.getByRole("button", { name: "Reabrir" }).click();
+  await expect(pagina.getByRole("region", { name: "Aguarda você" })).toHaveCount(0);
+
+  await pagina.goto(`${fabriquinha.base}/home`);
+  await expect(pagina.locator(".inicio-espera")).toBeVisible();
+  await expect(aguarda.getByText("Volta sozinho")).toHaveCount(0);
+});
 
 test("CA-8: sem demanda reaberta nem travada no encerramento, o Início não mostra o bloco de problemas", async ({
   pagina,

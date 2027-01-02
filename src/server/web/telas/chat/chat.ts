@@ -84,13 +84,16 @@ export function linhasDaExecucao(e: ExecucaoDoChat): (Item & { em: string })[] {
   return [inicio, { chave: `fim-${n}`, em: e.fim, html: sistema(fim) }];
 }
 
+const esperaOTicketFalho = ({ pendencia }: Cabecalho["sessao"]): boolean =>
+  pendencia?.tipo === "item_bloqueado" || pendencia?.tipo === "retomada_automatica";
+
 /**
  * O erro da falha em destaque no fim da conversa (F7 §4.4, item 3): a última execução, o erro do ticket (C8) e o que
  * ficou. Nada fora da falha.
  */
 export function erroDaFalha(c: Cabecalho): Item[] {
   const { sessao } = c;
-  if (c.origem === "persona" || sessao.pendencia?.tipo !== "item_bloqueado") return [];
+  if (c.origem === "persona" || !esperaOTicketFalho(sessao)) return [];
   const e = rotuloDaExecucao(sessao.execucao);
   const { erro, ticket } = c;
   return [
@@ -432,7 +435,7 @@ export function envio(c: Cabecalho, modo: ModoEnvio): Envio {
   if (pendente) return { html: dialogo(pendente) };
   if (sessao.estado === "terminada")
     return { html: avisoDaSessao("Sessão terminada. A conversa fica só para leitura.") };
-  if (sessao.pendencia?.tipo === "item_bloqueado") {
+  if (esperaOTicketFalho(sessao)) {
     return {
       html: avisoDaSessao("O ticket falhou; reabra-o na página da demanda, com a instrução para a próxima tentativa."),
     };

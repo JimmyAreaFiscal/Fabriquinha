@@ -16,6 +16,7 @@ import {
   motivoDaFalhaDoTicket,
   PoliticaDeTentativas,
   POLITICA_DE_TENTATIVAS,
+  retomadaPrevista,
   retornoAoAgenteDoTicket,
   Tentativa as TentativaSchema,
   type Tentativa,
@@ -253,6 +254,68 @@ test("a Tentativa interrompida reabre o ticket com a instrução do Auditor, ou 
 test("a Tentativa sem resultado e sem instrução não tem como reabrir", () => {
   const semInstrucao: Tentativa = { ticket, numero: 2, inicio: "2026-01-01T00:00:00.000Z" };
   assert.throws(() => montarRetornoAoAgente(semInstrucao), /a Tentativa 2 de I-1\.T3 não tem instrução para reabrir/);
+});
+
+const ticketFalho = {
+  demanda_id: "I-1",
+  ticket_id: 3,
+  estado: "falhou" as "falhou" | "aberto",
+  etapa: "implementar" as const,
+  estado_alterado_em: agora,
+};
+const depoisDaFalha = (minutos: number) => new Date(Date.parse(agora) + minutos * MINUTO).toISOString();
+const previstaPara = (
+  tentativas: Tentativa[],
+  { minutos = 0, provedor = "claude-bridge", despachoLigado = true, estado = ticketFalho.estado } = {},
+) =>
+  retomadaPrevista(
+    tentativas,
+    { ...ticketFalho, estado },
+    {
+      modeloDoTicket: () => ({ provedor, nome: "claude-opus-5-5" }),
+      despachoLigado,
+      agora: depoisDaFalha(minutos),
+    },
+  );
+const falhas = (quantas: number, causa: CausaDeInfraestrutura = "tempo_limite") =>
+  Array.from({ length: quantas }, () => falhaDeInfraestrutura(causa));
+
+test("a retomada prevista diz o instante até o horário vencer e depois o próximo ciclo", () => {
+  for (const [quantas, espera] of [
+    [1, 2],
+    [2, 8],
+    [3, 32],
+  ] as const) {
+    assert.deepEqual(previstaPara(falhas(quantas)), { volta_em: depoisDaFalha(espera) });
+    assert.deepEqual(previstaPara(falhas(quantas), { minutos: espera }), { condicao: "proximo_ciclo" });
+  }
+  assert.deepEqual(previstaPara(falhas(1, "servico_reiniciado")), { condicao: "proximo_ciclo" });
+});
+
+test("não há retomada fora de falhou, depois da 4ª falha, com as correções esgotadas nem sem histórico", () => {
+  assert.equal(previstaPara(falhas(1), { estado: "aberto" }), undefined);
+  assert.equal(previstaPara(falhas(4)), undefined);
+  assert.equal(previstaPara([reprovada(), reprovada(), reprovada()]), undefined);
+  assert.equal(previstaPara([]), undefined);
+  assert.deepEqual(previstaPara([...falhas(4), reabertura(), ...falhas(1)]), { volta_em: depoisDaFalha(2) });
+});
+
+test("a retomada só lê as Tentativas do próprio ticket", () => {
+  const deOutroTicket = falhas(4).map((tentativa) => ({ ...tentativa, ticket: Endereco.doTicket("I-1", 4) }));
+  assert.deepEqual(previstaPara([...falhas(1), ...deOutroTicket]), { volta_em: depoisDaFalha(2) });
+});
+
+test("a cota só volta com modelo reserva: claude-bridge com outro provedor, github-copilot não volta", () => {
+  assert.deepEqual(previstaPara(falhas(1, "cota")), { condicao: "proximo_ciclo_com_outro_provedor" });
+  assert.equal(previstaPara(falhas(1, "cota"), { provedor: "github-copilot" }), undefined);
+  assert.equal(previstaPara(falhas(1, "cota"), { provedor: "github-copilot", despachoLigado: false }), undefined);
+});
+
+test("o conjunto não conferido e o despacho desligado viram a condição da retomada", () => {
+  assert.deepEqual(previstaPara(falhas(1, "conjunto_nao_conferido")), { condicao: "conjunto_do_docker" });
+  for (const causa of ["tempo_limite", "cota", "conjunto_nao_conferido"] as const) {
+    assert.deepEqual(previstaPara(falhas(1, causa), { despachoLigado: false }), { condicao: "despacho_religado" });
+  }
 });
 
 test("o retorno ao agente vem da última reprovação ou reabertura, e a falha de infraestrutura no meio não o troca", () => {

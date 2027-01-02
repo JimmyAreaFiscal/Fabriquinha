@@ -9,7 +9,12 @@ import {
 } from "../../../etapas/publico.ts";
 import type { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
-import { motivoDaFalhaDoTicket, tentativasDoTicket } from "../tentativa.ts";
+import {
+  type CondicaoDeRetomada,
+  motivoDaFalhaDoTicket,
+  type RetomadaPrevista,
+  tentativasDoTicket,
+} from "../tentativa.ts";
 import { exigirSemPendencias } from "../transicoes/transicoes_demanda.ts";
 
 /** Por que o Auditor é esperado. */
@@ -17,6 +22,7 @@ import { exigirSemPendencias } from "../transicoes/transicoes_demanda.ts";
 export type TipoPendencia =
   | "gate_humano"
   | "item_bloqueado"
+  | "retomada_automatica"
   | "dialogo_do_agente"
   | "revisao_parada"
   | "acao_externa"
@@ -35,7 +41,10 @@ export type FasePendencia = FaseDaEtapa;
 /** A fase do ticket, pela Etapa dele. */
 export const faseDaEtapa = (etapa: EtapaTicket): FasePendencia => CATALOGO_DE_ETAPAS[etapa].fase;
 
-/** `motivo` é o texto pronto para exibição; `desde` é quando a espera começou. */
+/**
+ * `motivo` é o texto pronto para exibição; `desde` é quando a espera começou; `volta_em` ou `condicao` dizem quando o
+ * ticket da `retomada_automatica` volta.
+ */
 /** @testes o teste confere o valor devolvido por `pendenciasDaDemanda` */
 export interface Pendencia {
   tipo: TipoPendencia;
@@ -44,6 +53,8 @@ export interface Pendencia {
   acao_esperada: AcaoEsperada;
   fase: FasePendencia;
   desde: Instante;
+  volta_em?: Instante;
+  condicao?: CondicaoDeRetomada;
 }
 
 /**
@@ -102,6 +113,7 @@ export function pendenciasDoProcesso(
   vivos: readonly TrabalhoVivo[],
   prs: readonly PullRequestDoEspaco[],
   agora: Instante = relogioDoSistema.agora(),
+  retomadas: ReadonlyMap<number, RetomadaPrevista> = new Map(),
 ): Pendencia[] {
   const { id: demandaId, estado, estado_alterado_em } = ag.demanda;
   const daDemanda = Endereco.daDemanda(demandaId);
@@ -171,10 +183,15 @@ export function pendenciasDoProcesso(
   }
   for (const t of ag.tickets.filter((ticket) => ticket.estado === "falhou")) {
     const motivo = motivoDaFalhaDoTicket(ag.tentativas, t);
+    const retomada = retomadas.get(t.ticket_id);
     pendencias.push({
-      tipo: "item_bloqueado",
+      ...(retomada
+        ? { tipo: "retomada_automatica", motivo: motivo ?? "Falha de infraestrutura", ...retomada }
+        : {
+            tipo: "item_bloqueado",
+            motivo: motivo === undefined ? "Tentativas esgotadas" : `Tentativas esgotadas: ${motivo}`,
+          }),
       item: Endereco.doTicket(demandaId, t.ticket_id),
-      motivo: motivo === undefined ? "Tentativas esgotadas" : `Tentativas esgotadas: ${motivo}`,
       acao_esperada: "reabrir_com_instrucao",
       fase: faseDaEtapa(t.etapa),
       desde: tentativasDoTicket(ag.tentativas, t.ticket_id).at(-1)?.fim ?? t.estado_alterado_em,

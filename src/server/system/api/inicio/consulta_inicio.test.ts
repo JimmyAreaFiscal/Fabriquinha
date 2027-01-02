@@ -23,6 +23,8 @@ import type { SessaoDeDemanda } from "../sessoes/historico_demanda.ts";
 import { consultarInicio } from "./consulta_inicio.ts";
 import { trabalhoVivoDaSessao } from "../demandas/leituras/pendencias.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
+import { configuracao, salvarConfiguracao } from "../../../../modulos/ciclo_de_vida/despacho/publico.ts";
+import { AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -50,6 +52,41 @@ const viva = (atividade?: string) => ({
   desde: em(31),
   dialogos: [],
   ...(atividade && { atividade }),
+});
+
+test("I-488: o ticket que volta sozinho leva volta_em ao Início, e reaberto antes do horário deixa de esperar", () => {
+  const banco = cenario();
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-330", "em_execucao", {
+      rodadas: [rodada("I-330", 1, "implementar")],
+      tickets: [ticket("I-330", 1, "implementar", "falhou", { rodada_id: 1, estado_alterado_em: em(0) })],
+      tentativas: [
+        {
+          ticket: Endereco.doTicket("I-330", 1),
+          numero: 1,
+          inicio: em(0),
+          fim: em(0),
+          processo_id: "x330",
+          resultado: { tipo: "falha_infraestrutura", causa: "servico_externo_inacessivel", motivo: "sem registro" },
+        },
+      ],
+    }),
+  );
+  salvarConfiguracao(banco, { ...configuracao(banco), agendadorAtivo: true });
+  const relogio = relogioFixo(em(1));
+  const cicloDeVida = montarCicloDeVidaDoBanco(banco, { relogio });
+  const doTicket = () =>
+    DadosDoInicio.parse(
+      consultarInicio(banco, cicloDeVida, montarDemandasDoBanco(banco), relogio, () => undefined),
+    ).aguarda.filter((pendencia) => pendencia.item === "I-330.T1");
+  assert.deepEqual(
+    doTicket().map((p) => [p.tipo, p.motivo, p.volta_em, p.condicao]),
+    [["retomada_automatica", "sem registro", em(2), undefined]],
+  );
+  const reaberto = cicloDeVida.reabrir({ demanda_id: "I-330", ticket_id: 1 }, "tente de novo", AUDITOR);
+  assert.equal(reaberto.estado, "aberto");
+  assert.deepEqual(doTicket(), []);
 });
 
 test("aguarda: as Pendências da regra única, das que destravam mais demandas e, no empate, da mais antiga", () => {

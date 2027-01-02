@@ -9,6 +9,7 @@ import {
   MotivoDeRecusa,
   prontosParaExecutarAgora,
   type ResultadoDoDespacho,
+  retomadasPrevistas,
   situacaoDeUmaDemanda,
 } from "./despacho.ts";
 import { GATES } from "../../conducao/publico.ts";
@@ -159,6 +160,30 @@ test("na mesma demanda, tickets globais saem por id", () => {
     tickets: [tk(5, undefined, "aberto", "resolver_conflito"), tk(2, undefined, "aberto", "encerrar_demanda")],
   };
   assert.deepEqual(ids(extra, "encerrar_demanda"), [2, 5]);
+});
+
+test("a retomada prevista por ticket só existe em demanda nos estados despachados", () => {
+  const extra = {
+    rodadas: [rd(1)],
+    tickets: [tk(1, 1, "falhou"), tk(2, 1)],
+    tentativas: [
+      {
+        ticket: Endereco.doTicket("I-1", 1),
+        numero: 1,
+        inicio: t0,
+        fim: t0,
+        resultado: { tipo: "falha_infraestrutura", causa: "servico_reiniciado", motivo: "reiniciou" },
+      },
+    ],
+  };
+  const previstas = (estado: string) =>
+    retomadasPrevistas(montar(extra, estado), {
+      modeloDoTicket: () => undefined,
+      despachoLigado: true,
+      agora: t1,
+    });
+  assert.deepEqual([...previstas("em_execucao")], [[1, { condicao: "proximo_ciclo" }]]);
+  assert.deepEqual([...previstas("gate_planejamento")], []);
 });
 
 test("demanda não sai fora dos estados com etapa automática", () => {
@@ -432,6 +457,21 @@ test("CA-2 (3): bloqueado leva o motivo da última Tentativa, ou só as tentativ
   assert.deepEqual(semMotivo.recusas, recusasDe([ticketDe(2), { tipo: "bloqueado", motivo: "Tentativas esgotadas" }]));
 });
 
+test("CA-14: o ticket falho com retomada prevista é recusado por retomada_automatica, sem ela por bloqueado", () => {
+  const agregado = montar({ rodadas: [rd(1), rd(2)], tickets: [tk(2, 1, "falhou"), tk(3, 2, "falhou")] });
+  const { recusas } = new Despacho().selecionar({
+    demandas: [{ agregado, predecessoras_pendentes: [], retomadas: new Map([[2, { volta_em: t1 }]]) }],
+    vivos: [],
+  });
+  assert.deepEqual(
+    recusas,
+    recusasDe(
+      [ticketDe(2), { tipo: "retomada_automatica", volta_em: t1 }],
+      [ticketDe(3), { tipo: "bloqueado", motivo: "Tentativas esgotadas" }],
+    ),
+  );
+});
+
 test("CA-2 (3): aguarda_acao_externa no encerrar_demanda à espera do merge; o ciclo ainda o lê, o Auditor não o executa", () => {
   const resultado = selecao(encerrando("concluido", false, true), "encerrar_demanda");
   assert.deepEqual(
@@ -530,6 +570,8 @@ test("o motivo de recusa é validado pelo esquema, com endereços como instânci
     { tipo: "gate_aguardando", gate: "gate_pr" },
     { tipo: "ocupado", por: ticketDe(1) },
     { tipo: "bloqueado", motivo: "Tentativas esgotadas" },
+    { tipo: "retomada_automatica", volta_em: t1, motivo: "aguarde" },
+    { tipo: "retomada_automatica", condicao: "despacho_religado" },
     { tipo: "aguarda_acao_externa" },
   ];
   for (const m of motivos) assert.deepEqual(MotivoDeRecusa.parse(m), m);

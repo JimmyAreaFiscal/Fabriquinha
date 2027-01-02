@@ -5,6 +5,7 @@ import {
   type AcaoEsperada,
   type FasePendencia,
   type Pendencia,
+  pendenciasDoProcesso,
   type TipoPendencia,
   type TrabalhoVivo,
 } from "../../processo/publico.ts";
@@ -467,6 +468,71 @@ test("a fase das Pendências que vêm da etapa do ticket segue a etapa dele", ()
   assert.deepEqual(
     pendenciasDaDemanda(revisaoBloqueada, [], [], true).map((p) => p.fase),
     ["encerramento"],
+  );
+});
+
+const falhaDoServicoExterno = (minuto: number, motivo = "o registro não respondeu") => ({
+  ticket: Endereco.doTicket("I-1", 1),
+  numero: 1,
+  inicio: t0,
+  fim: instante(minuto),
+  resultado: { tipo: "falha_infraestrutura", causa: "servico_externo_inacessivel", motivo },
+});
+const comTicketFalho = (estado: string, tentativa: ReturnType<typeof falhaDoServicoExterno>) =>
+  agregado(estado, {
+    rodadas: [rodada(1)],
+    tickets: [ticket(1, 1, "falhou")],
+    tentativas: [tentativa],
+  });
+
+test("o ticket que volta sozinho é retomada_automatica, com o instante ou a condição", () => {
+  const ag = comTicketFalho("em_execucao", falhaDoServicoExterno(0));
+  const comum = {
+    tipo: "retomada_automatica",
+    item: Endereco.doTicket("I-1", 1),
+    motivo: "o registro não respondeu",
+    acao_esperada: "reabrir_com_instrucao",
+    fase: "desenvolvimento",
+    desde: t0,
+  };
+  assert.deepEqual(pendenciasDaDemanda(ag, [], [], true, { agora: instante(1) }), [
+    { ...comum, volta_em: instante(2) },
+  ]);
+  assert.deepEqual(pendenciasDaDemanda(ag, [], [], true, { agora: instante(2) }), [
+    { ...comum, condicao: "proximo_ciclo" },
+  ]);
+  assert.deepEqual(pendenciasDaDemanda(ag, [], [], false, { agora: instante(1) }), [
+    { ...comum, condicao: "despacho_religado" },
+  ]);
+});
+
+test("sem motivo, a retomada fala em falha de infraestrutura; fora dos estados despachados, segue bloqueado", () => {
+  const semTentativa = agregado("em_execucao", { rodadas: [rodada(1)], tickets: [ticket(1, 1, "falhou")] });
+  assert.deepEqual(
+    pendenciasDoProcesso(semTentativa, [], [], t0, new Map([[1, { condicao: "proximo_ciclo" }]])).map((p) => p.motivo),
+    ["Falha de infraestrutura"],
+  );
+  assert.deepEqual(
+    pendenciasDaDemanda(comTicketFalho("gate_demanda", falhaDoServicoExterno(0)), [], [], true, { agora: t0 }).map(
+      (p) => p.tipo,
+    ),
+    ["gate_humano", "item_bloqueado"],
+  );
+});
+
+test("a cota volta com o outro provedor só quando o modelo do ticket tem reserva", () => {
+  const cota = falhaDoServicoExterno(0);
+  const ag = comTicketFalho("em_execucao", { ...cota, resultado: { ...cota.resultado, causa: "cota" } });
+  const comProvedor = (provedor: string) =>
+    pendenciasDaDemanda(ag, [], [], true, {
+      agora: t0,
+      modeloDoTicket: () => ({ provedor, nome: "claude-opus-5-5" }),
+    }).map((p) => [p.tipo, p.condicao]);
+  assert.deepEqual(comProvedor("claude-bridge"), [["retomada_automatica", "proximo_ciclo_com_outro_provedor"]]);
+  assert.deepEqual(comProvedor("github-copilot"), [["item_bloqueado", undefined]]);
+  assert.deepEqual(
+    pendenciasDaDemanda(ag, [], [], true, { agora: t0 }).map((p) => p.tipo),
+    ["item_bloqueado"],
   );
 });
 
