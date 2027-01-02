@@ -330,7 +330,7 @@ test("autônoma: a resposta do Auditor automático é gravada com a execução q
       undefined,
       undefined,
       (execucao) => {
-        banco.exec(`INSERT INTO trabalho_agentico VALUES ('t-${execucao}', 'I-7', 3, 'autonomo', 'c');
+        banco.exec(`INSERT INTO trabalho_agentico VALUES ('t-${execucao}', 'ticket', 'I-7.T3', 'I-7', 'autonomo', 'c');
           INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('${execucao}', 't-${execucao}', '${instante}', 0)`);
         return { banco, personaDoAuditorId: 2 };
       },
@@ -696,7 +696,7 @@ test("recuperarNaSubida mata o grupo órfão do ticket e fecha o que dependia de
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
       INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
         VALUES ('I-1', 1, 'implementar', 'em_execucao', '2026-10-11T12:00:00.000Z');
-      INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 's1');
+      INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 's1');
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, grupo_processo) VALUES ('e1', 's1', '2026-10-11T12:00:00.000Z', 0, ${String(daTicket.pgid)})`);
 
     await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
@@ -720,10 +720,25 @@ test("recuperarNaSubida ignora o processo que nunca chegou a lançar o pi", asyn
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
       INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
         VALUES ('I-1', 1, 'implementar', 'em_execucao', '2026-10-11T12:00:00.000Z');
-      INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 's1');
+      INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 's1');
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('e1', 's1', '2026-10-11T12:00:00.000Z', 0)`);
     await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
     assert.equal(banco.prepare("SELECT estado FROM ticket_demanda").get()?.estado, "falhou");
+  } finally {
+    fechar();
+  }
+});
+
+test("recuperarNaSubida encerra a conversa com a persona que ficou aberta, sem falhar ticket nenhum", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  try {
+    ticketComProcessoAberto(banco, "host_local", 4321);
+    banco.exec(`UPDATE trabalho_agentico SET dono_tipo = 'persona', dono_id = '1', dono_grupo = NULL;
+      UPDATE processo_do_trabalho SET grupo_processo = NULL;
+      UPDATE ticket_demanda SET estado = 'aberto'`);
+    await recuperarAposReinicio(banco, { ambientes: gestaoLigadaNosModulos() });
+    assert.partialDeepStrictEqual(banco.prepare("SELECT * FROM processo_do_trabalho").get(), { falha: 1 });
+    assert.equal(banco.prepare("SELECT estado FROM ticket_demanda").get()?.estado, "aberto");
   } finally {
     fechar();
   }
@@ -739,7 +754,7 @@ function ticketComProcessoAberto(banco: DatabaseSync, ambienteId: string, grupoP
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-1', 1, 'implementar', 'em_execucao', '${EM}');
-    INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 's1')`);
+    INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 's1')`);
   banco
     .prepare(
       "INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, grupo_processo, ambiente_id) VALUES ('e1', 's1', ?, 0, ?, ?)",

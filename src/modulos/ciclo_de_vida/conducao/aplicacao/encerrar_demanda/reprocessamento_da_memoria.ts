@@ -12,7 +12,12 @@ import {
   reprocessarMemoriasDaDemanda,
 } from "../../../../sessoes/publico.ts";
 import type { Endereco } from "../../../etapas/publico.ts";
-import { carregarDemanda } from "../../../processo/publico.ts";
+import {
+  carregarDemanda,
+  donoDoTicket,
+  listarSessoesDosTickets,
+  metricasDosTickets,
+} from "../../../processo/publico.ts";
 import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
@@ -73,7 +78,7 @@ async function executarAPersonaSobreAMemoria(
       "confira a entrega da memória",
     ).conteudo;
     const arquivoDaDemanda = join(dir, "demanda.md");
-    const metricas = sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} });
+    const metricas = metricasDosTickets(sessoes, { demandas: [ticket.demanda_id], periodo: {} });
     const conversaPorExecucao = new Map(
       metricas.execucoes
         .filter((e) => e.persona_id === persona.id && e.ticket_id !== ticketId)
@@ -107,7 +112,7 @@ async function executarAPersonaSobreAMemoria(
     });
   };
   const lancada = sessoes.lancar({
-    contexto: { demanda_id: ticket.demanda_id, ticket_id: ticketId },
+    dono: donoDoTicket({ demanda_id: ticket.demanda_id, ticket_id: ticketId }),
     modo: "autonomo",
     conversa: "nova",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },
@@ -134,8 +139,7 @@ export function reprocessarMemoriaDasPersonasDaDemanda(
   projeto: ProjetoConduzido,
 ): Promise<void> {
   const { banco, sessoes, relogio } = deps;
-  const personasQueAtuaram = sessoes
-    .listar({ demandas: [ticket.demanda_id] })
+  const personasQueAtuaram = listarSessoesDosTickets(sessoes, { demandas: [ticket.demanda_id] })
     .flatMap(({ execucoes }) => execucoes.map(({ persona_id }) => persona_id))
     .filter((personaId) => personaId !== undefined);
   return reprocessarMemoriasDaDemanda(banco, {

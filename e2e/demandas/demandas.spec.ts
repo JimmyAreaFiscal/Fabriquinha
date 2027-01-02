@@ -23,7 +23,7 @@ import {
   semearTemposDaDemanda,
   semearTicketAberto,
 } from "../demandas-apoio.ts";
-import { execucoesAbertas } from "../../apoio-testes/sessoes_de_teste.ts";
+import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
 
 test("o quadro do projeto mostra só as demandas dele", async ({ pagina, fabriquinha }) => {
   projeto(fabriquinha.raiz);
@@ -502,9 +502,9 @@ test.describe("I-281 CA-3", () => {
     await expect(pagina.getByRole("button", { name: "Executar agora" })).toHaveCount(1);
     const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
     expect(
-      execucoesAbertas(banco).map((aberta) =>
-        "demanda_id" in aberta ? `${aberta.demanda_id}.T${String(aberta.ticket_id)}` : "conversa",
-      ),
+      montarSessoesDeAgente({ banco })
+        .listar({ abertas: true })
+        .map(({ dono }) => dono.id),
     ).toEqual(["I-230.T1"]);
     banco.close();
   });

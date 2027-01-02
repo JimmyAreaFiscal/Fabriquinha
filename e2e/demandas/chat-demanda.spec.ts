@@ -138,7 +138,7 @@ function semearUmaSessaoPorDemanda(raiz: string): Map<string, string> {
     sessaoDe.set(demanda, sessao);
     banco
       .prepare(
-        "INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES (?, ?, 1, ?, 'c1')",
+        "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES (?1, 'ticket', ?2 || '.T1', ?2, ?3, 'c1')",
       )
       .run(sessao, demanda, demanda === "I-301" ? "interativo" : "autonomo");
     banco

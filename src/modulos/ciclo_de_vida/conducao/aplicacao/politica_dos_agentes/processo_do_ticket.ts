@@ -5,15 +5,14 @@
 import type { DatabaseSync } from "node:sqlite";
 import { CATALOGO_DE_ETAPAS, type FalhaDaTentativa, falhaPorServicoReiniciado } from "../../../etapas/publico.ts";
 import { type Relogio, relogioDoSistema } from "../../../../../shared/nucleo/relogio.ts";
-import type { Execucao, Sessao, SessoesDeAgente } from "../../../../sessoes/publico.ts";
-import { ticketsEmExecucaoDasEtapas } from "../../../processo/publico.ts";
+import type { Execucao, SessoesDeAgente } from "../../../../sessoes/publico.ts";
+import { ticketsEmExecucaoDasEtapas, listarSessoesDosTickets, type TicketDaSessao } from "../../../processo/publico.ts";
 
-export type TicketRef = Pick<Sessao, "demanda_id" | "ticket_id">;
+export type TicketRef = TicketDaSessao;
 
 /** As execuções das sessões do ticket, sessão a sessão na ordem em que foram criadas. */
 export const execucoesDoTicket = (sessoes: Pick<SessoesDeAgente, "listar">, ticket: TicketRef): Execucao[] =>
-  sessoes
-    .listar({ demandas: [ticket.demanda_id] })
+  listarSessoesDosTickets(sessoes, { demandas: [ticket.demanda_id] })
     .filter((s) => s.ticket_id === ticket.ticket_id)
     .flatMap((s) => s.execucoes);
 

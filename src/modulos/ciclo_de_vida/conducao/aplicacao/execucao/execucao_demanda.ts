@@ -19,6 +19,8 @@ import {
   pedidosRecebidosEmLote,
   registrarPartidaDaDemanda,
   type TicketDemanda,
+  donoDoTicket,
+  listarSessoesDosTickets,
 } from "../../../processo/publico.ts";
 import { branchDemanda, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
@@ -134,7 +136,7 @@ function perguntasDosTicketsReprovadosDaRodada({
   ag,
   ticket,
 }: Conducao): ContextoDoPrompt["perguntasDasRevisoesAnteriores"] {
-  const sessoesDaDemanda = sessoes.listar({ demandas: [ag.demanda.id] });
+  const sessoesDaDemanda = listarSessoesDosTickets(sessoes, { demandas: [ag.demanda.id] });
   const idsDaRodada = new Set(ag.tickets.filter((t) => t.rodada_id === ticket.rodada_id).map((t) => t.ticket_id));
   return new Map(
     ag.decisoes
@@ -293,7 +295,7 @@ export function iniciarExecucaoDemanda(
   const personaDaEtapa = projeto.etapas.find((e) => e.etapa === ticket.etapa)?.persona_id;
   const c: Conducao = { ...modulos, ref, ag, ticket, projeto, opcoes, relogio };
   const lancada = modulos.sessoes.lancar({
-    contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
+    dono: donoDoTicket(ref),
     modo: opcoes.modo ?? "autonomo",
     conversa: opcoes.iniciarEmSessaoNova ? "nova" : "retomar_a_mais_recente",
     configuracao_agente: configuracaoDoAgenteDoTicket(ticket, projeto.etapas),
@@ -350,7 +352,7 @@ export function interromperExecucoesDasDemandas(
   modulos: Pick<ModulosDoCiclo, "banco" | "ambientes" | "sessoes">,
   canceladas: readonly string[],
 ): void {
-  const abertas = modulos.sessoes.listar({ demandas: canceladas, abertas: true });
+  const abertas = listarSessoesDosTickets(modulos.sessoes, { demandas: canceladas, abertas: true });
   const tickets = new Map(
     abertas.map(({ demanda_id, ticket_id }) => [`${demanda_id}.${String(ticket_id)}`, { demanda_id, ticket_id }]),
   );

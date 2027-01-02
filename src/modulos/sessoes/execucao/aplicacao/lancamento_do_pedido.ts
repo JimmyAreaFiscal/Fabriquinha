@@ -27,20 +27,20 @@ import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.t
 import type { FalhaDaExecucao } from "../nucleo/falha_da_execucao.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import {
-  type ContextoDeTicketOuDeConversa,
+  type DonoDaSessao,
   criarSessao,
   type Execucao,
   iniciarExecucao,
   retomarSessao,
-  type SessaoDeTicketOuDeConversa,
+  type Sessao,
 } from "../nucleo/sessao.ts";
 import { encerrarExecucaoComUso } from "./encerramento.ts";
 import type { MotorDasSessoes } from "./motor_das_sessoes.ts";
-import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
+import { comSessoesDoDono } from "./sessoes_do_dono.ts";
 
 /** A execução que o lançamento abriu, com a sessão dela e as pastas fora do banco: `dir` para o prompt e a saída, e o `log`. */
 export interface ExecucaoAberta {
-  sessao: SessaoDeTicketOuDeConversa;
+  sessao: Sessao;
   execucao: Execucao;
   dir: string;
   log: string;
@@ -59,12 +59,12 @@ export interface PreparoDoLancamento {
 }
 
 export interface PedidoDeSessao {
-  /** A correlação de quem pede. */
-  contexto: ContextoDeTicketOuDeConversa;
+  /** De quem é a sessão, nas palavras de quem pede. */
+  dono: DonoDaSessao;
   /** O modo da sessão nova; a retomada segue no da sessão. */
   modo: ModoTrabalho;
   /**
-   * `retomar_a_mais_recente` abre outra execução na última sessão do contexto, ou a primeira sessão se não há nenhuma;
+   * `retomar_a_mais_recente` abre outra execução na última sessão do dono, ou a primeira sessão se não há nenhuma;
    * `nova` sempre abre sessão.
    */
   conversa: "nova" | "retomar_a_mais_recente";
@@ -91,7 +91,7 @@ function abrirExecucao(
   banco: DatabaseSync,
   pedido: PedidoDeSessao,
   relogio: Relogio,
-): { sessao: SessaoDeTicketOuDeConversa; execucao: Execucao } {
+): { sessao: Sessao; execucao: Execucao } {
   const abrirNaSessao = (trabalho_id: string): Execucao => ({
     id: randomUUID(),
     trabalho_id,
@@ -100,9 +100,9 @@ function abrirExecucao(
     ...(pedido.configuracao_agente && { configuracao_agente: pedido.configuracao_agente }),
     ...(pedido.persona_id !== undefined && { persona_id: pedido.persona_id }),
   });
-  let sessao!: SessaoDeTicketOuDeConversa;
+  let sessao!: Sessao;
   let execucao!: Execucao;
-  comSessoesDoContexto(banco, pedido.contexto, (estado) => {
+  comSessoesDoDono(banco, pedido.dono, (estado) => {
     const existente = pedido.conversa === "nova" ? undefined : estado.sessoes.at(-1);
     if (existente) {
       sessao = existente;
@@ -110,7 +110,7 @@ function abrirExecucao(
       return { ...estado, execucoes: retomarSessao(estado.sessoes, estado.execucoes, execucao) };
     }
     const id = randomUUID();
-    sessao = { ...pedido.contexto, id, modo: pedido.modo, conversa_referencia: id };
+    sessao = { id, dono: pedido.dono, modo: pedido.modo, conversa_referencia: id };
     execucao = abrirNaSessao(id);
     const sessoes = criarSessao(estado.sessoes, sessao);
     return { ...estado, sessoes, execucoes: iniciarExecucao(sessoes, estado.execucoes, execucao) };
@@ -125,7 +125,7 @@ function gravarGrupo(
   pgid: number,
   ambienteId: string,
 ): void {
-  comSessoesDoContexto(banco, sessao, (estado) => ({
+  comSessoesDoDono(banco, sessao.dono, (estado) => ({
     ...estado,
     execucoes: estado.execucoes.map((e) => (e.id === execucao.id ? { ...e, grupo_processo: pgid } : e)),
   }));
@@ -221,7 +221,13 @@ async function conduzir(
   if (motor.foiInterrompido(execucao.id)) falha = { tipo: "interrompida" };
   else if (motor.emParada()) falha = { tipo: "servico_reiniciado" };
   motor.deixarDeAcompanhar(execucao.id);
-  encerrarExecucaoComUso({ banco, ref: sessao, sessao, execucao }, falha !== undefined, log, motor.harness, relogio);
+  encerrarExecucaoComUso(
+    { banco, dono: sessao.dono, sessao, execucao },
+    falha !== undefined,
+    log,
+    motor.harness,
+    relogio,
+  );
   await pedido.aoEncerrar(aberta, falha);
   motor.avisar(sessao.id, log);
   return falha;

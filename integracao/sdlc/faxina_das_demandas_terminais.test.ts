@@ -19,7 +19,7 @@ import {
   montarRodada,
   montarTicket,
 } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { comSessoesDoContexto, pastasDoProcesso } from "../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, pastasDoProcesso, donoDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { montarCicloDeVida } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { submeterEvidencia } from "../../src/modulos/ciclo_de_vida/processo/aplicacao/submissao_de_evidencia.ts";
@@ -38,9 +38,9 @@ const WEBM = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]);
 
 function abrirExecucao(banco: DatabaseSync, demanda: string, execucao: string): void {
   const ref = { demanda_id: demanda, ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
-    sessoes: [{ id: `s-${execucao}`, ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    sessoes: [{ id: `s-${execucao}`, dono: donoDoTicket(ref), modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [{ id: execucao, trabalho_id: `s-${execucao}`, inicio: INICIO, fim: INICIO, falha: false }],
   }));
 }

@@ -195,3 +195,10 @@ test("o token da execução de ticket segue resolvendo o escopo do ticket", () =
   gravarTokenDaExecucao(banco, execucao, "token-do-ticket");
   assert.equal(resolverEscopoDoToken(banco, "token-do-ticket")?.ator.trabalho_id, execucao);
 });
+
+test("o token da sessão de outro tipo de dono não dá escopo de ticket nem de conversa", () => {
+  const { banco, execucao } = cenario();
+  gravarTokenDaExecucao(banco, execucao, "token-de-outro-dono");
+  banco.exec("UPDATE trabalho_agentico SET dono_tipo = 'plantao', dono_id = 'I-206', dono_grupo = NULL");
+  assert.equal(resolverEscopoDoToken(banco, "token-de-outro-dono"), undefined);
+});

@@ -13,7 +13,7 @@ import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { montarSessoesDeAgente, motorDoBanco } from "./montagem_das_sessoes.ts";
 
 const T = "2026-01-01T00:00:00.000Z";
-const CONTEXTO = { demanda_id: "I-1", ticket_id: 1 };
+const TICKET = { tipo: "ticket", id: "I-1.T1", grupo: "I-1" };
 
 const ambienteDoConjunto = (id: string) =>
   ({ id, processosMorremComOServico: false, abrigarProcesso: () => undefined }) as unknown as Ambiente;
@@ -55,7 +55,7 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
   const alocacoes: string[] = [];
   const pedirExecucaoNoAmbiente = (ambienteId: string) =>
     sessoes.lancar({
-      contexto: CONTEXTO,
+      dono: TICKET,
       conversa: "retomar_a_mais_recente",
       modo: "interativo",
       limiteMin: 30,
@@ -107,7 +107,7 @@ test("CA-3: a allowlist com um nome vazio recusa a montagem do lançamento com e
   const { harness, lancamentos } = harnessQueRegistraOsLancamentos();
   const sessoes = montarSessoesDeAgente({ banco, harness });
   const lancada = sessoes.lancar({
-    contexto: CONTEXTO,
+    dono: TICKET,
     conversa: "retomar_a_mais_recente",
     modo: "autonomo",
     limiteMin: 30,

@@ -25,7 +25,7 @@ import { decidirGateDaDemanda } from "../../src/server/system/api/demandas/cance
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { registrarDependencia } from "../../apoio-testes/demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
-import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -45,7 +45,7 @@ async function planejamentoIniciaETermina(c: Cenario, id: string): Promise<void>
   await esperar(() => pi.prompts().length === 1, `o pi receber o prompt do planejamento de ${id}`);
   const ref = { demanda_id: id, ticket_id: 2 };
   await Promise.all(fins);
-  assert.equal(carregarSessoesDoContexto(c.banco, ref).execucoes.length, 1);
+  assert.equal(carregarSessoesDoTicket(c.banco, ref).execucoes.length, 1);
 }
 
 test("CA-SDLC-01: envio externo incompleto não congela nem abre o gate; o completo congela a definição e registra a origem", (t) => {

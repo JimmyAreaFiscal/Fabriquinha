@@ -1,4 +1,4 @@
-/** O lançamento grava a sessão do ticket com a demanda e o ticket, e a conversa com a persona sem eles, sempre nova. */
+/** O lançamento grava a sessão com o dono de quem a pediu, e retoma ou abre outra como o pedido diz. */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -13,7 +13,7 @@ import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { lerSessoesEExecucoes } from "../armazenamento/sessoes_e_execucoes.ts";
-import type { ContextoDeTicketOuDeConversa } from "../nucleo/sessao.ts";
+import type { DonoDaSessao } from "../nucleo/sessao.ts";
 import type { PedidoDeSessao } from "./lancamento_do_pedido.ts";
 import { montarSessoesDeAgente } from "./montagem_das_sessoes.ts";
 
@@ -37,7 +37,10 @@ const harnessQueViveAteSerParado = (lancamentos: string[]) =>
     lerUsoDaSessao: () => [],
   }) as unknown as Harness;
 
-function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa, conversa: PedidoDeSessao["conversa"]) {
+const TICKET: DonoDaSessao = { tipo: "ticket", id: "I-1.T1", grupo: "I-1" };
+const PERSONA: DonoDaSessao = { tipo: "persona", id: "2" };
+
+function pedirNoBanco(dono: DonoDaSessao, conversa: PedidoDeSessao["conversa"]) {
   const { banco, fechar } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);
   gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "em_execucao"));
@@ -45,7 +48,7 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa, conversa: PedidoDe
   const sessoes = montarSessoesDeAgente({ banco, harness: harnessQueViveAteSerParado(lancamentos) });
   const pedir = (persona_id?: number) =>
     sessoes.lancar({
-      contexto,
+      dono,
       conversa,
       modo: "interativo",
       ...(persona_id !== undefined && { persona_id }),
@@ -75,27 +78,29 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa, conversa: PedidoDe
   return { banco, fechar, pedir, encerrar };
 }
 
-test("CA-8: a sessão do ticket é gravada com a demanda e o ticket, e o pedido seguinte a retoma", async () => {
-  const contexto = { demanda_id: "I-1", ticket_id: 1 };
-  const { banco, fechar, pedir, encerrar } = pedirNoBanco(contexto, "retomar_a_mais_recente");
+test("CA-8: a sessão é gravada com o dono do pedido, e o pedido seguinte dele a retoma", async () => {
+  const { banco, fechar, pedir, encerrar } = pedirNoBanco(TICKET, "retomar_a_mais_recente");
   const primeira = pedir();
   await encerrar(primeira);
   const segunda = pedir();
   await encerrar(segunda);
 
   assert.equal(segunda.sessao.id, primeira.sessao.id);
-  assert.partialDeepStrictEqual(primeira.sessao, { ...contexto, id: primeira.sessao.id, modo: "interativo" });
+  assert.partialDeepStrictEqual(primeira.sessao, { dono: TICKET, id: primeira.sessao.id, modo: "interativo" });
   assert.deepEqual(
-    { ...banco.prepare("SELECT demanda_id, ticket_id FROM trabalho_agentico WHERE id = ?").get(primeira.sessao.id) },
-    { demanda_id: "I-1", ticket_id: 1 },
+    {
+      ...banco
+        .prepare("SELECT dono_tipo, dono_id, dono_grupo FROM trabalho_agentico WHERE id = ?")
+        .get(primeira.sessao.id),
+    },
+    { dono_tipo: "ticket", dono_id: "I-1.T1", dono_grupo: "I-1" },
   );
-  assert.equal(banco.prepare("SELECT count(*) AS n FROM conversa_com_persona").get()?.n, 0);
-  assert.equal(lerSessoesEExecucoes(banco, contexto).execucoes.length, 2);
+  assert.equal(lerSessoesEExecucoes(banco, TICKET).execucoes.length, 2);
   fechar();
 });
 
-test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem ticket, com a persona da execução", async () => {
-  const { banco, fechar, pedir, encerrar } = pedirNoBanco({ persona_id: 2 }, "nova");
+test("o pedido de conversa nova abre outra sessão do mesmo dono, sem grupo, com a persona da execução", async () => {
+  const { banco, fechar, pedir, encerrar } = pedirNoBanco(PERSONA, "nova");
   const primeira = pedir(2);
   await encerrar(primeira);
   const segunda = pedir(2);
@@ -103,39 +108,38 @@ test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem 
 
   assert.notEqual(segunda.sessao.id, primeira.sessao.id);
   assert.deepEqual(primeira.sessao, {
-    persona_id: 2,
+    dono: PERSONA,
     id: primeira.sessao.id,
     modo: "interativo",
     conversa_referencia: primeira.sessao.id,
   });
   assert.deepEqual(
     banco
-      .prepare(
-        "SELECT t.id, t.demanda_id, t.ticket_id, c.persona_id FROM trabalho_agentico t JOIN conversa_com_persona c ON c.trabalho_id = t.id ORDER BY t.rowid",
-      )
+      .prepare("SELECT id, dono_tipo, dono_id, dono_grupo FROM trabalho_agentico ORDER BY rowid")
       .all()
       .map((linha) => ({ ...linha })),
-    [primeira, segunda].map(({ sessao }) => ({ id: sessao.id, demanda_id: null, ticket_id: null, persona_id: 2 })),
+    [primeira, segunda].map(({ sessao }) => ({
+      id: sessao.id,
+      dono_tipo: "persona",
+      dono_id: "2",
+      dono_grupo: null,
+    })),
   );
   assert.deepEqual(
-    lerSessoesEExecucoes(banco, { persona_id: 2 }).execucoes.map((e) => [
-      e.trabalho_id,
-      e.persona_id,
-      e.fim !== undefined,
-    ]),
+    lerSessoesEExecucoes(banco, PERSONA).execucoes.map((e) => [e.trabalho_id, e.persona_id, e.fim !== undefined]),
     [
       [primeira.sessao.id, 2, true],
       [segunda.sessao.id, 2, true],
     ],
   );
-  assert.deepEqual(lerSessoesEExecucoes(banco, { demanda_id: "I-1", ticket_id: null }).sessoes, []);
+  assert.deepEqual(lerSessoesEExecucoes(banco, TICKET).sessoes, []);
   fechar();
 });
 
-test("retomar ou abrir sessão nova é de quem pede, seja qual for o contexto dele", async () => {
-  for (const contexto of [{ demanda_id: "I-1", ticket_id: 1 }, { persona_id: 2 }]) {
+test("retomar ou abrir sessão nova é de quem pede, seja qual for o dono", async () => {
+  for (const dono of [TICKET, PERSONA]) {
     for (const conversa of ["nova", "retomar_a_mais_recente"] as const) {
-      const { fechar, pedir, encerrar } = pedirNoBanco(contexto, conversa);
+      const { fechar, pedir, encerrar } = pedirNoBanco(dono, conversa);
       const primeira = pedir();
       await encerrar(primeira);
       const segunda = pedir();
@@ -161,7 +165,7 @@ test("o agente declarado chega ao harness com a sessão, a pasta e o modelo da e
   } as unknown as Harness;
   const agente = { skills: ["s"], extensoes: ["pergunta.ts"], ferramentas: ["read"], repositorio: "/repo" };
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
-    contexto: { persona_id: 2 },
+    dono: PERSONA,
     conversa: "nova",
     modo: "interativo",
     configuracao_agente,
@@ -192,7 +196,7 @@ test("o erro de quem prepara vira a falha da execução, com o motivo no log del
   const erro = new Error("sem memória da persona");
   const harness = { lerUsoDaSessao: () => [] } as unknown as Harness;
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
-    contexto: { persona_id: 2 },
+    dono: PERSONA,
     conversa: "nova",
     modo: "interativo",
     limiteMin: 30,
@@ -213,7 +217,7 @@ test("a extensão que não existe no pacote do pi falha a preparação, e o agen
     lerUsoDaSessao: () => [],
   } as unknown as Harness;
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
-    contexto: { persona_id: 2 },
+    dono: PERSONA,
     conversa: "nova",
     modo: "interativo",
     limiteMin: 30,

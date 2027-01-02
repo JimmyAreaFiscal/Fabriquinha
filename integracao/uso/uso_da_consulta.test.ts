@@ -5,8 +5,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { metricasDosTickets } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { cicloDoDespacho, produtividadeDaRodada } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
-import { gravarCatalogoDePrecos, HarnessPi, carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { gravarCatalogoDePrecos, HarnessPi, carregarSessoesDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { alterarPersona, montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import {
@@ -73,7 +74,7 @@ test("CA-4: o Uso da consulta do Auditor automático conta para o ticket que per
   pi.roteirizar(agenteQuePergunta);
   await ciclo(c, despacho());
 
-  const { execucoes, usos } = carregarSessoesDoContexto(c.banco, ticket);
+  const { execucoes, usos } = carregarSessoesDoTicket(c.banco, ticket);
   assert.deepEqual(usos, [
     {
       execucao_id: execucoes.at(-1)?.id,
@@ -113,15 +114,17 @@ test("CA-4: o Uso da consulta do resumo do PR conta para a Rodada", async (t) =>
   abrirPortao();
   await Promise.all(fins);
 
-  const { usos } = carregarSessoesDoContexto(c.banco, { demanda_id: id, ticket_id: null });
+  const usos = demanda(c, id).tickets.flatMap(
+    ({ ticket_id }) => carregarSessoesDoTicket(c.banco, { demanda_id: id, ticket_id }).usos,
+  );
   const daRodada = demanda(c, id).tickets.filter((x) => x.rodada_id === 1);
-  const usoDaDemanda = montarSessoesDeAgente({ banco: c.banco }).metricas({ demandas: [id], periodo: {} });
+  const usoDaDemanda = metricasDosTickets(montarSessoesDeAgente({ banco: c.banco }), { demandas: [id], periodo: {} });
   const { total } = produtividadeDaRodada(usoDaDemanda, daRodada);
   assert.equal(total.tokensEntrada, 7000);
   assert.equal(total.tokensSaida, 300);
   assert.equal(total.custo, 0.5);
   assert.equal(total.custoIncompleto, true, "os tickets da rodada sem Uso medido seguem sem custo");
-  assert.deepEqual(carregarSessoesDoContexto(c.banco, encerramento).usos, usos);
+  assert.deepEqual(carregarSessoesDoTicket(c.banco, encerramento).usos, usos);
   assert.equal(usos.length, 1);
 });
 
@@ -141,7 +144,7 @@ test("ticket 27: a execução cujo pi não informa o custo tem o custo estimado 
   pi.roteirizar([{ agente, custo: null, uso: { input: 1_000_000, output: 100_000 } }]);
   await ciclo(c, despacho());
 
-  const { execucoes, usos } = carregarSessoesDoContexto(c.banco, ticket);
+  const { execucoes, usos } = carregarSessoesDoTicket(c.banco, ticket);
   const precoDoOpus = c.banco
     .prepare("SELECT id FROM preco_do_modelo WHERE modelo_nome = 'claude-opus-5-5' AND vigente_ate IS NULL")
     .get()?.id;

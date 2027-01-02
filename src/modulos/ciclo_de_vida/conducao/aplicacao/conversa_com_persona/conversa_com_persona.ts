@@ -12,6 +12,7 @@ import {
 } from "../../../../sessoes/publico.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
+import { donoDaConversa } from "./dono_da_conversa.ts";
 import { montarPromptDaConversa } from "./prompt_da_conversa.ts";
 
 function prepararConversa(modulos: ModulosDoCiclo, persona: Persona, { dir }: ExecucaoAberta) {
@@ -48,7 +49,7 @@ export function conversarComPersona(
   const { banco, sessoes } = modulos;
   const persona = encontrado(buscarPersona(banco, personaId), "a persona não existe", "confira a persona");
   const lancada = sessoes.lancar({
-    contexto: { persona_id: persona.id },
+    dono: donoDaConversa(persona.id),
     conversa: "nova",
     modo: "interativo",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },

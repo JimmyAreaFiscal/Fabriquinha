@@ -1,19 +1,19 @@
-/** O Uso em lote (por sessão, contexto e período) e o resumo da sessão, lidos só do banco, sem a conversa. */
+/** O Uso em lote (por sessão, dono e período) e o resumo da sessão, lidos só do banco, sem a conversa. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { registrarUso, type UsoDaExecucao } from "../../metricas_de_execucao/publico.ts";
 import { execucoesEmLote, resumosDasSessoesEmLote } from "../armazenamento/sessoes_e_execucoes.ts";
-import { type ContextoDeTicketOuDeConversa, type Execucao, type Sessao } from "../nucleo/sessao.ts";
-import { carregarSessoesDoContexto, comSessoesDoContexto, usoEmLote } from "./sessoes_do_contexto.ts";
+import type { Execucao, Sessao } from "../nucleo/sessao.ts";
+import { carregarSessoesDoDono, comSessoesDoDono, usoEmLote } from "./sessoes_do_dono.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 const T = "'2026-01-01T00:00:00.000Z'";
 
+const ticket = (ticket_id: number) => ({ tipo: "ticket", id: `I-1.T${String(ticket_id)}`, grupo: "I-1" });
 const sessao = (id: string, ticket_id: number): Sessao => ({
   id,
-  demanda_id: "I-1",
-  ticket_id,
+  dono: ticket(ticket_id),
   modo: "autonomo",
   conversa_referencia: `c-${id}`,
 });
@@ -43,7 +43,7 @@ function bancoComDuasSessoes() {
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-1', 1, 'implementar', 'aberto', ${T}), ('I-1', 2, 'implementar', 'aberto', ${T});`);
   const gravar = (ticket_id: number, s: Sessao, execucoes: Execucao[]) =>
-    comSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id }, (estado) => ({
+    comSessoesDoDono(banco, ticket(ticket_id), (estado) => ({
       sessoes: [...estado.sessoes, s],
       execucoes: [...estado.execucoes, ...execucoes.map((e) => ({ ...e, fim: e.inicio }))],
       usos: execucoes.map((e) => uso(e.id)).reduce(registrarUso, estado.usos),
@@ -58,34 +58,31 @@ function bancoComDuasSessoes() {
 
 const execucoesDoUso = (usos: UsoDaExecucao[]) => usos.map(({ execucao_id }) => execucao_id);
 
-test("o Uso em lote filtra por sessão, contexto e período, e os filtros se somam", () => {
+test("o Uso em lote filtra por sessão, dono e período, e os filtros se somam", () => {
   const banco = bancoComDuasSessoes();
   assert.deepEqual(execucoesDoUso(usoEmLote(banco, {})), ["e1", "e2", "e3"]);
   assert.deepEqual(execucoesDoUso(usoEmLote(banco, { sessoes: ["s2"] })), ["e3"]);
   assert.deepEqual(execucoesDoUso(usoEmLote(banco, { sessoes: [] })), []);
-  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { contexto: { demanda_id: "I-1" } })), ["e1", "e2", "e3"]);
-  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { contexto: { demanda_id: "I-1", ticket_id: 1 } })), ["e1", "e2"]);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { tipo: "ticket" } })), ["e1", "e2", "e3"]);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { ids: ["I-1.T1"] } })), ["e1", "e2"]);
   const fevereiro = { inicio: "2026-02-01T00:00:00.000Z", fim: "2026-03-01T00:00:00.000Z" };
   assert.deepEqual(execucoesDoUso(usoEmLote(banco, { periodo: fevereiro })), ["e2", "e3"]);
-  assert.deepEqual(
-    execucoesDoUso(usoEmLote(banco, { contexto: { demanda_id: "I-1", ticket_id: 1 }, periodo: fevereiro })),
-    ["e2"],
-  );
-  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { demandas: ["I-1"], periodo: fevereiro })), ["e2", "e3"]);
-  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { demandas: ["I-2"] })), []);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { ids: ["I-1.T1"] }, periodo: fevereiro })), ["e2"]);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { grupos: ["I-1"] }, periodo: fevereiro })), ["e2", "e3"]);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { grupos: ["I-2"] } })), []);
+  assert.deepEqual(execucoesDoUso(usoEmLote(banco, { donos: { tipo: "persona", grupos: ["I-1"] } })), []);
 });
 
-test("as execuções em lote vêm com o contexto e a duração, na ordem do início, e um fim antes do início dura 0", () => {
+test("as execuções em lote vêm com o dono e a duração, na ordem do início, e um fim antes do início dura 0", () => {
   const banco = bancoComDuasSessoes();
   banco.exec(`UPDATE processo_do_trabalho SET fim = '2026-01-10T00:00:01.500Z', persona_id = 2 WHERE id = 'e1';
     UPDATE processo_do_trabalho SET fim = '2026-02-09T00:00:00.000Z', falha = 1 WHERE id = 'e2';
     UPDATE processo_do_trabalho SET fim = NULL WHERE id = 'e3';`);
-  assert.deepEqual(execucoesEmLote(banco, { demandas: ["I-1"] }), [
+  assert.deepEqual(execucoesEmLote(banco, { donos: { grupos: ["I-1"] } }), [
     {
       id: "e1",
       sessao: "s1",
-      demanda_id: "I-1",
-      ticket_id: 1,
+      dono: ticket(1),
       inicio: "2026-01-10T00:00:00.000Z",
       falha: false,
       persona_id: 2,
@@ -94,8 +91,7 @@ test("as execuções em lote vêm com o contexto e a duração, na ordem do iní
     {
       id: "e2",
       sessao: "s1",
-      demanda_id: "I-1",
-      ticket_id: 1,
+      dono: ticket(1),
       inicio: "2026-02-10T00:00:00.000Z",
       falha: true,
       persona_id: null,
@@ -104,20 +100,22 @@ test("as execuções em lote vêm com o contexto e a duração, na ordem do iní
     {
       id: "e3",
       sessao: "s2",
-      demanda_id: "I-1",
-      ticket_id: 2,
+      dono: ticket(2),
       inicio: "2026-02-11T00:00:00.000Z",
       falha: false,
       persona_id: null,
       duracaoMs: 0,
     },
   ]);
-  const deFevereiro = execucoesEmLote(banco, { demandas: ["I-1"], periodo: { inicio: "2026-02-01T00:00:00.000Z" } });
+  const deFevereiro = execucoesEmLote(banco, {
+    donos: { grupos: ["I-1"] },
+    periodo: { inicio: "2026-02-01T00:00:00.000Z" },
+  });
   assert.deepEqual(
     deFevereiro.map(({ id }) => id),
     ["e2", "e3"],
   );
-  assert.deepEqual(execucoesEmLote(banco, { demandas: [] }), []);
+  assert.deepEqual(execucoesEmLote(banco, { donos: { grupos: [] } }), []);
 });
 
 test("os resumos em lote filtram pelas sessões e pelas que têm execução aberta; id desconhecido não traz resumo", () => {
@@ -136,14 +134,14 @@ test("os resumos em lote filtram pelas sessões e pelas que têm execução aber
   assert.deepEqual(abertas({ abertas: true, sessoes: ["s1"] }), []);
 });
 
-test("os resumos em lote trazem as sessões das demandas pedidas, ou de todas, cada uma com as execuções dela", () => {
+test("os resumos em lote trazem as sessões dos grupos pedidos, ou de todos, cada uma com as execuções dela", () => {
   const banco = bancoComDuasSessoes();
-  comSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 2 }, (estado) => ({
+  comSessoesDoDono(banco, ticket(2), (estado) => ({
     ...estado,
     sessoes: [...estado.sessoes, sessao("s3", 2)],
   }));
-  const execucoesDeCadaSessao = (demandas?: readonly string[]) =>
-    resumosDasSessoesEmLote(banco, demandas === undefined ? {} : { demandas }).map(({ id, execucoes }) => [
+  const execucoesDeCadaSessao = (grupos?: readonly string[]) =>
+    resumosDasSessoesEmLote(banco, grupos === undefined ? {} : { donos: { grupos } }).map(({ id, execucoes }) => [
       id,
       execucoes.map((e) => e.id),
     ]);
@@ -156,46 +154,34 @@ test("os resumos em lote trazem as sessões das demandas pedidas, ou de todas, c
   assert.deepEqual(execucoesDeCadaSessao(["I-1"]), todas);
   assert.deepEqual(execucoesDeCadaSessao(["I-2"]), []);
   assert.deepEqual(
-    resumosDasSessoesEmLote(banco, { demandas: ["I-1"] })[0],
+    resumosDasSessoesEmLote(banco, { donos: { grupos: ["I-1"] } })[0],
     resumosDasSessoesEmLote(banco, { sessoes: ["s1"] })[0],
   );
 });
 
-test("o contexto da conversa só aceita sessões da persona dela, e o do ticket só as do ticket", () => {
+test("só entra a sessão do dono pedido, e donos de tipos diferentes com o mesmo id não se confundem", () => {
   const banco = bancoComDuasSessoes();
-  const conversa = (id: string, persona_id: number) => ({
+  const persona = { tipo: "persona", id: "2" };
+  const conversa = (id: string, dono = persona): Sessao => ({
     id,
-    persona_id,
-    modo: "interativo" as const,
+    dono,
+    modo: "interativo",
     conversa_referencia: id,
   });
-  const gravada = comSessoesDoContexto(banco, { persona_id: 2 }, (estado) => ({
-    ...estado,
-    sessoes: [conversa("c1", 2)],
-  }));
-  assert.deepEqual(gravada.sessoes, [conversa("c1", 2)]);
-  assert.deepEqual(carregarSessoesDoContexto(banco, { persona_id: 2 }).sessoes, [conversa("c1", 2)]);
-  assert.deepEqual(carregarSessoesDoContexto(banco, { persona_id: 3 }).sessoes, []);
+  const gravada = comSessoesDoDono(banco, persona, (estado) => ({ ...estado, sessoes: [conversa("c1")] }));
+  assert.deepEqual(gravada.sessoes, [conversa("c1")]);
+  assert.deepEqual(carregarSessoesDoDono(banco, persona).sessoes, [conversa("c1")]);
+  assert.deepEqual(carregarSessoesDoDono(banco, { ...persona, tipo: "equipe" }).sessoes, []);
+  assert.deepEqual(carregarSessoesDoDono(banco, { ...persona, id: "3" }).sessoes, []);
 
-  assert.throws(
-    () => comSessoesDoContexto(banco, { persona_id: 3 }, (estado) => ({ ...estado, sessoes: [conversa("c2", 2)] })),
-    /sessão c2 não é da conversa com a persona 3/,
-  );
-  assert.throws(
-    () =>
-      comSessoesDoContexto<ContextoDeTicketOuDeConversa>(banco, { persona_id: 2 }, (estado) => ({
-        ...estado,
-        sessoes: [sessao("s9", 1)],
-      })),
-    /sessão s9 não é da conversa com a persona 2/,
-  );
-  assert.throws(
-    () =>
-      comSessoesDoContexto<ContextoDeTicketOuDeConversa>(banco, { demanda_id: "I-1", ticket_id: 1 }, (estado) => ({
-        ...estado,
-        sessoes: [conversa("c3", 2)],
-      })),
-    /sessão c3 não é do ticket I-1\/1/,
-  );
+  for (const outroDono of [
+    { ...persona, id: "3" },
+    { ...persona, tipo: "equipe" },
+  ]) {
+    assert.throws(
+      () => comSessoesDoDono(banco, outroDono, (estado) => ({ ...estado, sessoes: [conversa("c2")] })),
+      new RegExp(`sessão c2 não é de ${outroDono.tipo} ${outroDono.id}`),
+    );
+  }
   banco.close();
 });

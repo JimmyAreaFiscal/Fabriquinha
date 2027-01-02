@@ -1,13 +1,4 @@
 import {
-  cicloDeVidaDeTeste,
-  ligarGestaoDeAmbientesNosModulos,
-  modulosDoCicloDeTeste,
-} from "../../apoio-testes/falsos/ambiente_falso.ts";
-import {
-  cicloDeVidaNoContexto,
-  liberacaoDasDemandas,
-} from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
-import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
@@ -19,6 +10,15 @@ import {
 } from "node:fs";
 import { basename, join } from "node:path";
 import { setTimeout as dormir } from "node:timers/promises";
+import {
+  cicloDeVidaDeTeste,
+  ligarGestaoDeAmbientesNosModulos,
+  modulosDoCicloDeTeste,
+} from "../../apoio-testes/falsos/ambiente_falso.ts";
+import {
+  cicloDeVidaNoContexto,
+  liberacaoDasDemandas,
+} from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
 import {
   prDaDemanda,
@@ -47,7 +47,7 @@ import { instalarPiFalso, type PiFalso } from "../../apoio-testes/falsos/pi_fals
 import { ghFalso } from "../../integracao/falsos.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
-import { carregarSessoesDoContexto, motorDoBanco } from "../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket, motorDoBanco } from "../../apoio-testes/sessoes_de_teste.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
 
 /** Execuções por etapa e quantas ao mesmo tempo: git e worktree são caros, então uma onda só, de 5 simultâneas. */
@@ -273,7 +273,7 @@ function comoAgente(c: Cenario, id: string, ticket_id: number, evidencias: [stri
 
 /** O Agente da execução aberta do ticket: o `trabalho_id` é o `processo_do_trabalho.id` dela. */
 function agenteDaExecucaoAberta(c: Cenario, demanda_id: string, ticket_id: number): Ator {
-  const aberta = carregarSessoesDoContexto(c.banco, { demanda_id, ticket_id }).execucoes.find((e) => !e.fim);
+  const aberta = carregarSessoesDoTicket(c.banco, { demanda_id, ticket_id }).execucoes.find((e) => !e.fim);
   if (!aberta) throw new Error(`o ticket ${String(ticket_id)} não tem execução aberta`);
   return { tipo: "agente", trabalho_id: aberta.id };
 }
@@ -469,7 +469,7 @@ const ETAPAS: Record<string, Preparar> = {
         );
         await esperar(() => {
           const { ticket_id } = ticket(c, id, "ajustar_resultado");
-          const sessao = carregarSessoesDoContexto(c.banco, { demanda_id: id, ticket_id }).sessoes[0];
+          const sessao = carregarSessoesDoTicket(c.banco, { demanda_id: id, ticket_id }).sessoes[0];
           return (
             chamadas(c) > antes && sessao !== undefined && motorDoBanco(c.banco).situacao(sessao.id)?.ocupado === false
           );

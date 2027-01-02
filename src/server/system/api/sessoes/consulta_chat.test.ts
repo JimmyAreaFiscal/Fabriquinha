@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
+import { listarSessoesDosTickets } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { setTimeout as dormir } from "node:timers/promises";
@@ -30,10 +31,11 @@ import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
   PREFIXO_DA_RESPOSTA_AUTOMATICA,
   motorDoBanco,
+  donoDoTicket,
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 
 /** O cabeçalho da sessão, como o chat o abre; `undefined` se o id não é de uma sessão da demanda. */
@@ -155,9 +157,16 @@ function cenario() {
   );
   const semear = (demanda_id: string, ticket_id: number, modo: Sessao["modo"], execucao: Partial<Execucao> | null) => {
     const id = `s${String(ticket_id)}`;
-    comSessoesDoContexto(banco, { demanda_id, ticket_id }, (e) => ({
+    comSessoesDoTicket(banco, { demanda_id, ticket_id }, (e) => ({
       ...e,
-      sessoes: [{ demanda_id, ticket_id, id: demanda_id === "I-301" ? "s301" : id, modo, conversa_referencia: id }],
+      sessoes: [
+        {
+          dono: donoDoTicket({ demanda_id, ticket_id }),
+          id: demanda_id === "I-301" ? "s301" : id,
+          modo,
+          conversa_referencia: id,
+        },
+      ],
       execucoes: execucao
         ? [
             {
@@ -229,12 +238,10 @@ test("CA-2 a CA-6: o estado e o cabeçalho de cada sessão, com os endereços p�
 test("o diálogo pendente e o pi ocioso decidem o estado antes do ticket", () => {
   const { banco } = cenario();
   const carregada = (id: string): SessaoDoTicket => {
-    const ref = banco.prepare("SELECT demanda_id, ticket_id FROM trabalho_agentico WHERE id = ?").get(id) as {
-      demanda_id: string;
-      ticket_id: number;
-    };
+    const [resumo] = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { sessoes: [id] });
+    const ref = encontrado(resumo, "sem sessão", "x");
     const ag = carregarDemanda(banco, ref.demanda_id);
-    const { sessoes, execucoes } = carregarSessoesDoContexto(banco, ref);
+    const { execucoes } = ref;
     return {
       ag,
       ticket: encontrado(
@@ -242,7 +249,7 @@ test("o diálogo pendente e o pi ocioso decidem o estado antes do ticket", () =>
         "sem ticket",
         "x",
       ),
-      sessao: encontrado(sessoes[0], "sem sessão", "x"),
+      sessao: ref,
       execucoes,
     };
   };
@@ -423,7 +430,7 @@ test("I-266.T29: as linhas livres do condutor que citam o prefixo da resposta au
 test("CA-13: o histórico em Markdown segue a ordem da conversa, com o nome do ticket", () => {
   const { banco, c } = cenario();
   conversaDoPlanejamento(c.raiz);
-  comSessoesDoContexto(banco, { demanda_id: "I-300", ticket_id: 1 }, (e) => ({
+  comSessoesDoTicket(banco, { demanda_id: "I-300", ticket_id: 1 }, (e) => ({
     ...e,
     execucoes: [
       ...e.execucoes,
@@ -475,7 +482,7 @@ test("CA-3 e CA-15: o planejamento com o pi falso pergunta, o chat mostra o diá
     modo: "interativo",
     fechar: () => Promise.resolve(),
   });
-  const sessao = String(carregarSessoesDoContexto(banco, ref).sessoes[0]?.id);
+  const sessao = String(carregarSessoesDoTicket(banco, ref).sessoes[0]?.id);
   const ao_vivo: Record<string, unknown>[] = [];
   const chat = abrirChatDemanda(banco, montarCicloDeVidaDoBanco(banco), montarDemandasDoBanco(banco), sessao);
   assert.equal(chat?.cabecalho.sessao.estado, "rodando");
@@ -524,7 +531,7 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
     modo: "interativo",
     fechar: () => Promise.resolve(),
   });
-  const sessao = String(carregarSessoesDoContexto(banco, ref).sessoes[0]?.id);
+  const sessao = String(carregarSessoesDoTicket(banco, ref).sessoes[0]?.id);
 
   await ate(() => motorDoBanco(banco).situacao(sessao)?.dialogos.length === 1);
   assert.throws(
@@ -544,7 +551,7 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
     /não recebe steer.*envie com prompt/,
   );
   assert.equal(enviarDemanda(modulosDoCicloDeTeste(banco), sessao, "pergunte perguntar de novo", "prompt", 5), true);
-  assert.equal(carregarSessoesDoContexto(banco, ref).execucoes.length, 1);
+  assert.equal(carregarSessoesDoTicket(banco, ref).execucoes.length, 1);
   await ate(() => motorDoBanco(banco).situacao(sessao)?.dialogos.length === 1);
   assert.equal(abortarDemanda(modulosDoCicloDeTeste(banco), sessao), true);
   await ate(
@@ -557,12 +564,12 @@ test("CA-8, CA-10, CA-11 e CA-12: responder o diálogo, enviar na conversa e abo
   await fim;
 
   assert.equal(enviarDemanda(modulosDoCicloDeTeste(banco), sessao, "retoma", "prompt", 5), true);
-  const execucoes = carregarSessoesDoContexto(banco, ref).execucoes;
+  const execucoes = carregarSessoesDoTicket(banco, ref).execucoes;
   assert.equal(execucoes.length, 2);
   assert.equal(execucoes.at(-1)?.trabalho_id, sessao);
   await ate(() => motorDoBanco(banco).situacao(sessao)?.ocupado === false);
   interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref);
-  await ate(() => carregarSessoesDoContexto(banco, ref).execucoes.at(-1)?.fim != null);
+  await ate(() => carregarSessoesDoTicket(banco, ref).execucoes.at(-1)?.fim != null);
 });
 
 test("I-355.T3 e CA-6: a leitura para a medição traz o diálogo pendente sem ler a conversa", async (t) => {
@@ -578,7 +585,7 @@ test("I-355.T3 e CA-6: a leitura para a medição traz o diálogo pendente sem l
     modo: "interativo",
     fechar: () => Promise.resolve(),
   });
-  const sessao = String(carregarSessoesDoContexto(banco, ref).sessoes[0]?.id);
+  const sessao = String(carregarSessoesDoTicket(banco, ref).sessoes[0]?.id);
   await ate(() => motorDoBanco(banco).situacao(sessao)?.dialogos.length === 1);
 
   const leituraDaConversa = t.mock.method(motorDoBanco(banco).harness, "arquivoDaSessao");
@@ -606,7 +613,7 @@ test("sessão autônoma trabalhando recebe steer e follow_up sem abrir outra exe
     { demanda_id: "I-304", ticket_id: 1 },
     { montarPrompt: montarPromptDemanda, limiteMin: 1 },
   );
-  const sessaoDoTicket = carregarSessoesDoContexto(banco, { demanda_id: "I-304", ticket_id: 1 }).sessoes.at(-1);
+  const sessaoDoTicket = carregarSessoesDoTicket(banco, { demanda_id: "I-304", ticket_id: 1 }).sessoes.at(-1);
   assert.ok(sessaoDoTicket);
   const sessao = sessaoDoTicket.id;
   await ate(() => motorDoBanco(banco).situacao(sessao)?.ocupado === true);

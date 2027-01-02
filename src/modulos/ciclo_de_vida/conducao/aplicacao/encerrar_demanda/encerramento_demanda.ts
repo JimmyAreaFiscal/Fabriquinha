@@ -1,5 +1,5 @@
-import { Uso, type UsoPorContexto } from "../../../../sessoes/publico.ts";
-import { type AgregadoDemanda, prDaDemanda } from "../../../processo/publico.ts";
+import { Uso } from "../../../../sessoes/publico.ts";
+import { type AgregadoDemanda, prDaDemanda, type UsoDosTickets } from "../../../processo/publico.ts";
 import { formatarRodadaRef, formatarTicketRef } from "../../../etapas/publico.ts";
 import { prDoEspaco } from "../../../../repositorio/publico.ts";
 import { lista, neutro } from "../encerrar_rodada/documentacao_do_pr/corpo_do_pr.ts";
@@ -14,7 +14,7 @@ function idEUrlDoPrDaRodada(ag: AgregadoDemanda, rodada: number): { id: string; 
 }
 
 /** A árvore da demanda com o Uso dela (`metricas` de Sessões, sem período): o das execuções e o das sessões externas. */
-export function montarArvorePRs(ag: AgregadoDemanda, usoDaDemanda: UsoPorContexto): ArvorePRsCriteriosCustos {
+export function montarArvorePRs(ag: AgregadoDemanda, usoDaDemanda: UsoDosTickets): ArvorePRsCriteriosCustos {
   const relatorio = produtividadeDaRodada(usoDaDemanda, ag.tickets);
   const comSessao = new Set(
     usoDaDemanda.execucoes

@@ -18,7 +18,7 @@ import { ConducaoDeEncerrarRodada } from "./conducao_de_encerrar_rodada.ts";
 import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do_despacho.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { PULAR_CONSULTA_DO_PI_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
-import { carregarSessoesDoContexto } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 
 type Banco = Parameters<typeof carregarDemanda>[0];
 const ENCERRAR = Endereco.doTicket(DEMANDA, 8);
@@ -54,7 +54,7 @@ test("concluir: reserva o ticket aberto, roda o pi na worktree da rodada, public
   assert.ok(hospedagem.prs()[0]?.corpo.startsWith(MARCA));
   assert.ok(evidencia("relatorio_produtividade"));
   assert.ok(evidencia("pr_aberto"));
-  const { sessoes, execucoes } = carregarSessoesDoContexto(banco, { demanda_id: DEMANDA, ticket_id: 8 });
+  const { sessoes, execucoes } = carregarSessoesDoTicket(banco, { demanda_id: DEMANDA, ticket_id: 8 });
   assert.equal(sessoes.length, 1);
   assert.equal(execucoes[0]?.falha, false);
   assert.match(prompt(), /refaça a aula/);
@@ -76,7 +76,7 @@ test(
 
     await conduzir(banco);
 
-    const { usos, execucoes } = carregarSessoesDoContexto(banco, { demanda_id: DEMANDA, ticket_id: 8 });
+    const { usos, execucoes } = carregarSessoesDoTicket(banco, { demanda_id: DEMANDA, ticket_id: 8 });
     assert.equal(
       usos.reduce((n, u) => n + u.tokens_entrada, 0),
       100 + 3000,

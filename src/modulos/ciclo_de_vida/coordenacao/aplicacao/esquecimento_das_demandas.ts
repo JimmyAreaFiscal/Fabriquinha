@@ -7,7 +7,11 @@ import type { SessoesDeAgente } from "../../../sessoes/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { apagarPassosDaFaxinaDasDemandas } from "../../despacho/publico.ts";
 import { formatarTicketRef } from "../../etapas/publico.ts";
-import { apagarDesenvolvimentoDasDemandas, ticketsDasDemandas } from "../../processo/publico.ts";
+import {
+  apagarDesenvolvimentoDasDemandas,
+  ticketsDasDemandas,
+  listarSessoesDosTickets,
+} from "../../processo/publico.ts";
 
 /** Recusa se um ticket das `demandas` está em execução ou tem execução de sessão aberta; devolve a remoção adiada. */
 export function esquecimentoDasDemandas(
@@ -17,9 +21,9 @@ export function esquecimentoDasDemandas(
   demandas: readonly string[],
 ): () => string[] {
   const comExecucaoAberta = new Set(
-    sessoes
-      .listar({ demandas, abertas: true })
-      .map(({ demanda_id, ticket_id }) => `${demanda_id}.${String(ticket_id)}`),
+    listarSessoesDosTickets(sessoes, { demandas, abertas: true }).map(
+      ({ demanda_id, ticket_id }) => `${demanda_id}.${String(ticket_id)}`,
+    ),
   );
   const ticketEmAndamento = ticketsDasDemandas(banco, demandas).find(
     (ticket) =>
