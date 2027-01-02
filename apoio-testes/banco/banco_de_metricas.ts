@@ -74,7 +74,9 @@ export function bancoDoPeriodo(): DatabaseSync {
   ticket("I-1", 3, "implementar", "2", "aberto", em("2026-03"));
   ticket("I-3", 1, "implementar", "NULL", "concluido", em("2026-03"));
   const sessao = (id: string, d: string, t: number) => {
-    b.exec(`INSERT INTO trabalho_agentico VALUES ('${id}', '${d}', ${String(t)}, 'autonomo', 'conv')`);
+    b.exec(
+      `INSERT INTO trabalho_agentico VALUES ('${id}', 'ticket', '${d}.T${String(t)}', '${d}', 'autonomo', 'conv')`,
+    );
   };
   sessao("s1", "I-1", 1);
   sessao("s2", "I-1", 3);
@@ -162,10 +164,9 @@ export const gravarExecucao = (
   falha: 0 | 1,
   usos: [string, number, number, number, number, number | null][] = [],
 ) => {
-  b.prepare("INSERT OR IGNORE INTO trabalho_agentico VALUES (?, 'I-1', ?, 'autonomo', 'conv')").run(
-    `s${String(ticket)}`,
-    ticket,
-  );
+  b.prepare(
+    "INSERT OR IGNORE INTO trabalho_agentico VALUES (?, 'ticket', 'I-1.T' || CAST(? AS INTEGER), 'I-1', 'autonomo', 'conv')",
+  ).run(`s${String(ticket)}`, ticket);
   b.prepare("INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES (?, ?, ?, ?, ?)").run(
     id,
     `s${String(ticket)}`,

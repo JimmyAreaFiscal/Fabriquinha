@@ -109,7 +109,7 @@ interface AlvoDoPR {
  * 2. Na fila git do projeto, `conferirCommits(head)` recusa com ErroDeRegra o commit que não deve subir; depois, o push
  *    (da base também, com `publicarBase`).
  * 3. Atualiza o PR conhecido mais recente ou, sem ele, o adotável, reabrindo-o antes se estiver fechado; sem nenhum,
- *    cria.
+ *    cria. O PR conhecido já mergeado fica como está.
  * 4. Com `itens`, vincula ao PR, novo ou atualizado, esses itens do Boards. A falha do vínculo propaga, e a próxima
  *    execução reencontra o PR e o vincula.
  *
@@ -161,11 +161,22 @@ export async function publicarPRDe(
 
   const existente = existentes.find((p) => p.id === pr.conhecidos.at(-1)) ?? existentes.find(adotavel);
   if (existente?.estado === "fechado") await plataforma.reabrir(repo, existente.id);
-  const publicado = existente
-    ? await plataforma.atualizar(repo, existente, pr.titulo, pr.corpo)
-    : await plataforma.criar(repo, base, branch, pr.titulo, pr.corpo);
+  const publicado = await publicarTituloECorpo(plataforma, repo, alvo, pr, existente);
   if (pr.itens?.length) await plataforma.vincularItens?.(repo, publicado.id, pr.itens);
   return { ...publicado, branch, head };
+}
+
+/** Cria o PR ou atualiza o `existente`; o já mergeado volta intacto, porque o Azure DevOps recusa editar PR encerrado. */
+async function publicarTituloECorpo(
+  plataforma: PlataformaDoPR,
+  repo: string,
+  { base, branch }: AlvoDoPR,
+  { titulo, corpo }: { titulo: string; corpo: string },
+  existente: PRNaPlataforma | undefined,
+): Promise<{ id: string; url: string }> {
+  if (existente === undefined) return plataforma.criar(repo, base, branch, titulo, corpo);
+  if (existente.estado === "mergeado") return { id: existente.id, url: existente.url };
+  return plataforma.atualizar(repo, existente, titulo, corpo);
 }
 
 /** O estado do PR `id`, lido agora na plataforma. */

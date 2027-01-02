@@ -1,4 +1,7 @@
-// Auditor automático: o prompt da triagem, a leitura da decisão e a chamada ao pi, com o `executar` do harness trocado.
+/**
+ * Auditor automático: o prompt da triagem, a leitura da decisão e a chamada ao pi, com o `executar` do harness
+ * trocado.
+ */
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -6,8 +9,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   HarnessPi,
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
+  donoDoTicket,
 } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import type { executar } from "../../../../../shared/infra/processo.ts";
 import { lerDecisao, promptDaTriagem, RESPOSTA_FORA_DA_REVISAO, triarPergunta } from "./auditor_automatico.ts";
@@ -91,7 +95,6 @@ test("lê a última decisão válida da saída; escalar, rótulo fora das opçõ
     justificativa: "regra",
   });
   assert.equal(lerDecisao(responder("Talvez"), comOpcoes, "implementar"), undefined);
-  // Oferta de credencial, acesso ou deploy de teste escala, mesmo com a decisão "responder" e o rótulo válido.
   const ofertas = { pergunta: "Como confiro?", opcoes: ["Executar deploy de teste", "Usar a verificação anterior"] };
   assert.equal(lerDecisao(responder("Executar deploy de teste"), ofertas, "revisar_rodada"), undefined);
   assert.deepEqual(lerDecisao(responder("Usar a verificação anterior"), ofertas, "revisar_rodada"), {
@@ -114,7 +117,6 @@ test("lê a última decisão válida da saída; escalar, rótulo fora das opçõ
   ]) {
     assert.equal(lerDecisao(responder(oferta), livre, "implementar"), undefined, oferta);
   }
-  // "Sim" e a instrução de chave só escalam pelo contexto: pergunta, detalhes ou descrição da opção que ofereçam acesso.
   const sim = (extra: object, resposta = "Sim") =>
     lerDecisao(responder(resposta), { pergunta: "Posso seguir?", opcoes: ["Sim", "Não"], ...extra }, "implementar");
   assert.equal(sim({ pergunta: "Posso usar o acesso ao Sonar?" }), undefined);
@@ -161,7 +163,6 @@ test("chama o pi uma vez, sem ferramentas e com o modelo do ticket; código dife
     resposta: "Sim",
     justificativa: "Sonar se corrige",
   });
-  // O 3º argumento é o diretório temporário da sessão, que muda a cada chamada.
   assert.deepEqual(chamadas[0]?.toSpliced(2, 1).slice(0, 11), [
     "-p",
     "--session-dir",
@@ -193,13 +194,12 @@ test("o Uso da consulta é somado à execução do ticket que perguntou, e a con
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-7', 3, 'implementar', 'em_execucao', ${T});`);
   const ticket = { demanda_id: "I-7", ticket_id: 3 };
-  comSessoesDoContexto(banco, ticket, (estado) => ({
+  comSessoesDoTicket(banco, ticket, (estado) => ({
     ...estado,
-    sessoes: [{ ...ticket, id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
+    sessoes: [{ dono: donoDoTicket(ticket), id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
     execucoes: [{ id: "e1", trabalho_id: "s1", inicio: "2026-01-01T00:00:00.000Z", falha: false }],
   }));
   const decisao = '{"decisao":"responder","resposta":"Sim","justificativa":"Sonar se corrige"}';
-  // Como o pi real, grava a sessão no `--session-dir` com o `usage` da resposta.
   const pi =
     (codigo: number): typeof executar =>
     (_comando, args) => {
@@ -214,11 +214,11 @@ test("o Uso da consulta é somado à execução do ticket que perguntou, e a con
       return Promise.resolve({ codigo, saida: decisao, erro: "", limiteEstourado: false });
     };
   assert.equal(await triarNoBanco(banco, pi(1), AUDITOR, contexto, comOpcoes, "e1"), undefined);
-  assert.deepEqual(carregarSessoesDoContexto(banco, ticket).usos, []);
+  assert.deepEqual(carregarSessoesDoTicket(banco, ticket).usos, []);
 
   await triarNoBanco(banco, pi(0), AUDITOR, contexto, comOpcoes, "e1");
   await triarNoBanco(banco, pi(0), AUDITOR, contexto, comOpcoes, "e1");
-  assert.deepEqual(carregarSessoesDoContexto(banco, ticket).usos, [
+  assert.deepEqual(carregarSessoesDoTicket(banco, ticket).usos, [
     {
       execucao_id: "e1",
       modelo_provedor: "p",

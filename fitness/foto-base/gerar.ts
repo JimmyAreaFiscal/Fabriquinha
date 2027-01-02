@@ -27,9 +27,10 @@ import {
 import { relogioDoSistema } from "../../src/shared/nucleo/relogio.ts";
 import {
   gravarTokenDaExecucao,
-  comSessoesDoContexto,
+  comSessoesDoTicket,
   criarSessao,
   iniciarExecucao,
+  donoDoTicket,
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import { promptDaEtapa } from "../../apoio-testes/prompt_da_etapa.ts";
 import { lerArquivo } from "../../src/shared/armazenamento/arquivos.ts";
@@ -242,11 +243,10 @@ async function montarCenarioDaAula(comRevisaoConcluida: boolean) {
         : []),
     ],
   } as unknown as AgregadoDemanda);
-  comSessoesDoContexto(banco, { demanda_id: "I-206", ticket_id: 7 }, (e) => {
+  comSessoesDoTicket(banco, { demanda_id: "I-206", ticket_id: 7 }, (e) => {
     const sessoes = criarSessao(e.sessoes, {
       id: "s-exec-7",
-      demanda_id: "I-206",
-      ticket_id: 7,
+      dono: donoDoTicket({ demanda_id: "I-206", ticket_id: 7 }),
       modo: "autonomo",
       conversa_referencia: "s-exec-7",
     });

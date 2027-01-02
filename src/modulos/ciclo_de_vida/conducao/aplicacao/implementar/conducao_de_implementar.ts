@@ -18,6 +18,7 @@ import {
   concluirTicketDeImplementacao,
   submeterEvidencia,
   type TicketDemanda,
+  listarSessoesDosTickets,
 } from "../../../processo/publico.ts";
 import { type EspacoDeTrabalho, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import { evidenciasPendentes } from "../../../evidencias/publico.ts";
@@ -240,8 +241,7 @@ export class ConducaoDeImplementar extends ConducaoAgentica {
   private autoriaDaUltimaExecucao(ticket: TicketDemanda): AutoriaDoCommit | undefined {
     const { banco, sessoes } = this.deps;
     const execucao = encontrado(
-      sessoes
-        .listar({ demandas: [ticket.demanda_id] })
+      listarSessoesDosTickets(sessoes, { demandas: [ticket.demanda_id] })
         .filter((sessao) => sessao.ticket_id === ticket.ticket_id)
         .flatMap((sessao) => sessao.execucoes)
         .at(-1),

@@ -1,7 +1,7 @@
-import { CATALOGO_DO_CICLO_DE_VIDA } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import assert from "node:assert/strict";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { CATALOGO_DO_CICLO_DE_VIDA } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
   gravarAgregadoPronto,
@@ -118,7 +118,7 @@ function semearDemandas(banco: DatabaseSync): void {
     }),
   );
   banco.exec(
-    `INSERT INTO trabalho_agentico VALUES ('s-antiga', 'I-206', 4, 'autonomo', 'c1'), ('s-nova', 'I-206', 4, 'autonomo', 'c2');
+    `INSERT INTO trabalho_agentico VALUES ('s-antiga', 'ticket', 'I-206.T4', 'I-206', 'autonomo', 'c1'), ('s-nova', 'ticket', 'I-206.T4', 'I-206', 'autonomo', 'c2');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, grupo_processo) VALUES
       ('e-antiga', 's-antiga', '${INSTANTE_DO_CENARIO}', '${INSTANTE_DO_CENARIO}', 0, 4241),
       ('e-nova', 's-nova', '${INSTANTE_DO_CENARIO}', NULL, 0, 4242)`,

@@ -68,7 +68,7 @@ function novoCenario() {
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda;
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-1', 1, 'implementar', 'em_execucao', '2026-10-11T12:00:00.000Z');
-    INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 's1')`);
+    INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 's1')`);
   for (let numero = 1; numero <= 6; numero++) {
     banco.exec(
       `INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('E-${String(numero)}', 's1', '2026-10-11T12:00:00.000Z', 0)`,

@@ -17,7 +17,7 @@ import {
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { registrarDependencia } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
-import { comSessoesDoContexto, motorDoBanco } from "../../../../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, motorDoBanco, donoDoTicket } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { recuperarAposReinicio } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { demandasDoCicloDeVida, montarCicloDeVidaDoBanco } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
@@ -71,9 +71,9 @@ test("sem a gestão de Ambientes, a montagem recusa interromper a execução abe
   cadastrarProjetoLoja(banco);
   gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "planejar"));
   const ref = { demanda_id: "I-1", ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
-    sessoes: [{ id: "s1", ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    sessoes: [{ id: "s1", dono: donoDoTicket(ref), modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [{ id: "e-s1", trabalho_id: "s1", inicio: "2026-01-01T00:00:00.000Z", falha: false }],
   }));
   const cascata = montarCicloDeVidaDoBanco(banco).cancelar("I-1", [], AUDITOR);
@@ -114,9 +114,9 @@ test("os estados vêm na ordem pedida, sem as demandas que não têm processo", 
 function saidaDaDemandaConcluida(banco: DatabaseSync, raiz: string): string {
   gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "concluida"));
   const ref = { demanda_id: "I-1", ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
-    sessoes: [{ id: "s1", ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    sessoes: [{ id: "s1", dono: donoDoTicket(ref), modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [
       {
         id: "e1",

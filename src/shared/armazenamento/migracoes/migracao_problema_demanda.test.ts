@@ -58,7 +58,7 @@ test("a 92 cria problema_demanda vazia sem perder as demandas que existem", () =
   banco.close();
 });
 
-test("a 105 preserva o problema antigo, sem os checks e os comentários, e ele conta nos dois tipos", () => {
+test("a 106 preserva o problema antigo, sem os checks e os comentários, e ele conta nos dois tipos", () => {
   const banco = bancoNaVersaoAnterior();
   migrarBancoDaFabriquinha(banco, VERSAO_DOS_TIPOS_DO_PROBLEMA - 1);
   inserir(banco, { origem: "'fabriquinha'" });

@@ -21,8 +21,8 @@ test("a reprovação do gate do planejamento decidida pelo ciclo grava a entrada
     estadoDoTicket: "em_execucao",
     comPlano: true,
   });
-  banco.exec(`INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia)
-    VALUES ('s-1', 'I-1', 1, 'autonomo', 'c')`);
+  banco.exec(`INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia)
+    VALUES ('s-1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'c')`);
   banco.exec(`INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, persona_id)
     VALUES ('e-1', 's-1', '2026-01-01T00:00:00.000Z', 0, 1)`);
 

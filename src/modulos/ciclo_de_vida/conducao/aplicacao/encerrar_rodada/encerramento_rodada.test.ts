@@ -528,6 +528,57 @@ test("CA-10: a hospedagem recusa o PR, o erro traz a saída do comando e o pr_ab
   assert.equal(estado(), "encerrar_rodada");
 });
 
+async function cenarioComDoisItensDoBoards() {
+  const c = await cenario({ hospedagem: "azure-devops" });
+  const itens = [
+    {
+      numero: 512,
+      tipo: "Bug",
+      titulo: "Total errado no carrinho",
+      link: "https://dev.azure.com/org/loja/_workitems/edit/512",
+    },
+    {
+      numero: 513,
+      tipo: "Task",
+      titulo: "Cupom no carrinho",
+      link: "https://dev.azure.com/org/loja/_workitems/edit/513",
+    },
+  ];
+  c.banco.prepare("UPDATE demanda SET itens_do_boards = ? WHERE id = ?").run(JSON.stringify(itens), DEMANDA);
+  return c;
+}
+
+test("o PR da rodada no Azure DevOps sai vinculado aos dois itens do Boards da demanda", async () => {
+  const { banco, estado } = await cenarioComDoisItensDoBoards();
+
+  await conferir(banco, REF);
+
+  assert.deepEqual(
+    hospedagem.prs().map(({ base, itens }) => ({ base, itens })),
+    [{ base: BRANCH_DEMANDA, itens: [512, 513] }],
+  );
+  assert.equal(estado(), "gate_pr");
+});
+
+test("o vínculo recusado no PR da rodada sobe com o erro do Azure, e a nova conferência vincula no mesmo PR", async () => {
+  const { banco, evidencia, estado } = await cenarioComDoisItensDoBoards();
+  hospedagem.falhar("repos pr work-item add", "TF401232: sem permissão no item");
+
+  await assert.rejects(conferir(banco, REF), /TF401232: sem permissão no item/);
+
+  assert.equal(evidencia("pr_aberto"), undefined);
+  assert.equal(estado(), "encerrar_rodada");
+
+  hospedagem.voltarAAceitarTudo();
+  await conferir(banco, REF);
+
+  assert.deepEqual(
+    hospedagem.prs().map(({ itens }) => itens),
+    [[512, 513]],
+  );
+  assert.equal(estado(), "gate_pr");
+});
+
 test("CA-11: sem a documentação do agente o domínio recusa a conferência; o ticket segue em execução e nada é publicado", async () => {
   const { banco, ticket, evidencia } = await cenario({ documentacao: false });
 

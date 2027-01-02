@@ -1,15 +1,14 @@
 export {
   compactarConversasDasSessoes,
   comprimirLogsEPromptsDasExecucoes,
-  type ContextoDaSessao,
-  contextoDaExecucao,
   type ConversaDaSessao,
+  DonoDaSessao,
+  donoDaExecucao,
   Execucao,
   type ExecucaoAberta,
-  type ExecucaoDaConversa,
-  execucaoDaConversaComPersona,
   type ExecucaoLancada,
   type FalhaDaExecucao,
+  type FiltroDeDonos,
   type FiltroDeSessoes,
   type IdDaExecucao,
   type IdDaSessao,
@@ -19,15 +18,15 @@ export {
   type PedidoDasMetricasDeUso,
   type PedidoDeSessao,
   type PreparoDoLancamento,
-  type RespostaAutomaticaDaDemanda,
+  type RespostaAutomaticaDoDono,
   type RespostaAoDialogo,
   type ResumoDaSessaoComSituacao as ResumoDaSessao,
   Sessao,
   type SessoesDeAgente,
   type SubidaDasSessoes,
-  type UsoPorContexto,
+  type UsoPorDono,
 } from "./execucao/publico.ts";
-export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
+export { type AgenteDeclarado, type Harness, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
   aprenderNaMemoria,
   arquivarFatoPeloUsuario,

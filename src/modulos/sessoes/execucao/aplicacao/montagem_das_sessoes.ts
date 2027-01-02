@@ -7,7 +7,6 @@
  * anterior são internos: a montagem do serviço os liga, e `parar` espera o que ficou em curso.
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { DemandaId } from "../../../../shared/nucleo/demanda/demanda_id.ts";
 import { existe } from "../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
@@ -18,29 +17,25 @@ import type { Harness } from "../../harness/publico.ts";
 import { type ConversaDaSessao, conversaDaSessao } from "./conversa_da_sessao.ts";
 import { gravarUsoDeclarado, type UsoDeclarado } from "../../metricas_de_execucao/publico.ts";
 import { type Effort, gravarCatalogoDePrecos, type Modelo } from "../../modelos/publico.ts";
+import { type RespostaAutomaticaDoDono, respostasAutomaticasDosDonos } from "../armazenamento/respostas_automaticas.ts";
 import {
-  type RespostaAutomaticaDaDemanda,
-  respostasAutomaticasDaDemanda,
-} from "../armazenamento/respostas_automaticas.ts";
-import {
-  apagarSessoesDasDemandas,
+  apagarSessoesDosGrupos,
   imagensCitadasPorConversas,
-  contextoDaExecucao,
+  donoDaExecucao,
   execucoesAbertas,
+  type FiltroDeDonos,
   type FiltroDeSessoes,
-  type ResumoDaConversaComPersona,
   type ResumoDaSessao,
-  resumoDaConversaComPersona,
   resumosDasSessoesEmLote,
 } from "../armazenamento/sessoes_e_execucoes.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
-import { type ContextoDaSessao, ehConversaComPersona, type IdDaExecucao, type IdDaSessao } from "../nucleo/sessao.ts";
+import type { DonoDaSessao, IdDaExecucao, IdDaSessao } from "../nucleo/sessao.ts";
 import { encerrarExecucaoOrfa, registrarUsoDaConsulta } from "./encerramento.ts";
 import { type ExecucaoLancada, lancarExecucaoDoPedido, type PedidoDeSessao } from "./lancamento_do_pedido.ts";
 import { MotorDasSessoes, type RespostaAoDialogo } from "./motor_das_sessoes.ts";
 import { precoDeSaidaDasExecucoes } from "./preco_de_saida_das_execucoes.ts";
-import { carregarSessoesDoContexto } from "./sessoes_do_contexto.ts";
-import { type PedidoDasMetricasDeUso, usoDasMetricas, type UsoPorContexto } from "./uso_das_metricas.ts";
+import { carregarSessoesDoDono } from "./sessoes_do_dono.ts";
+import { type PedidoDasMetricasDeUso, usoDasMetricas, type UsoPorDono } from "./uso_das_metricas.ts";
 
 /** Os motores, um por arquivo do banco: os pi vivos das sessões gravadas nele, de qualquer conexão a ele. */
 const motoresPorArquivo = new Map<string, MotorDasSessoes>();
@@ -67,9 +62,6 @@ const LIMITE_PARADA_MS = 10_000;
 /** O resumo da sessão com o processo vivo dela neste serviço, se há um. */
 export type ResumoDaSessaoComSituacao = ResumoDaSessao & { situacao?: Situacao };
 
-/** O resumo da conversa com a persona com o processo vivo dela neste serviço, se há um. */
-type ResumoDaConversaComSituacao = ResumoDaConversaComPersona & { situacao?: Situacao };
-
 /** Um comando de conversa ao pi vivo: `prompt` acorda a sessão ociosa; `steer` e `follow_up` entram no passo atual. */
 interface MensagemAoAgente {
   type: "prompt" | "steer" | "follow_up";
@@ -90,7 +82,7 @@ interface InterrupcaoDaOrfa {
   /** O Ambiente onde o pi dela rodou; só é pedido se a execução gravou o grupo do processo. */
   ambiente(): Ambiente;
   /** Depois de a execução ser encerrada com falha e antes de o chat saber que o estado mudou. */
-  aoEncerrar(contexto: ContextoDaSessao): void;
+  aoEncerrar(dono: DonoDaSessao): void;
   relogio: Relogio;
 }
 
@@ -110,8 +102,6 @@ export interface SessoesDeAgente {
   consultar(pedido: PedidoDeConsulta): Promise<string | undefined>;
   /** As sessões do filtro, sem a conversa, com o processo vivo de cada uma. */
   listar(filtro?: FiltroDeSessoes): ResumoDaSessaoComSituacao[];
-  /** A sessão `id`, se é uma conversa com a persona (que `listar` não traz), com o processo vivo dela. */
-  conversaComPersona(id: IdDaSessao): ResumoDaConversaComSituacao | undefined;
   /** Os eventos do pi da sessão e `{ type: "estado" }` quando o estado dela pode ter mudado; devolve quem cancela. */
   assinar(sessao: IdDaSessao, ouvinte: (evento: EventoDaSessao) => void): () => void;
   mandar(execucao: IdDaExecucao, mensagem: MensagemAoAgente): void;
@@ -123,20 +113,20 @@ export interface SessoesDeAgente {
   modelos(): Promise<Modelo[]>;
   /** Guarda o Uso que uma sessão externa declara; a sessão já declarada por outra demanda fica com a dona. */
   declararUso(uso: UsoDeclarado): { demandaDona: string };
-  /** As respostas que o Auditor automático deu aos agentes da demanda, com a persona que respondeu. */
-  respostasAutomaticas(demanda: DemandaId): RespostaAutomaticaDaDemanda[];
-  /** A métrica "uso": o Uso de cada execução do período e de cada sessão externa declarada das demandas. */
-  metricas(pedido: PedidoDasMetricasDeUso): UsoPorContexto;
+  /** As respostas que o Auditor automático deu aos agentes dos `donos`, com a persona que respondeu. */
+  respostasAutomaticas(donos: FiltroDeDonos): RespostaAutomaticaDoDono[];
+  /** A métrica "uso": o Uso de cada execução do período e de cada sessão externa declarada dos grupos. */
+  metricas(pedido: PedidoDasMetricasDeUso): UsoPorDono;
   /**
    * O preço de saída, em dólares por milhão de tokens, do modelo de cada execução, vigente quando ela começou; a
    * execução sem modelo conhecido ou sem preço no catálogo fica de fora.
    */
   precoDeSaidaDasExecucoes(execucoes: readonly IdDaExecucao[]): ReadonlyMap<IdDaExecucao, number>;
   /**
-   * Apaga as sessões das `demandas`, as execuções e o Uso; devolve o que sobra no disco: as execuções, as conversas e as
-   * imagens que elas citavam (que outra conversa ainda pode citar: veja `imagensCitadas`).
+   * Apaga as sessões dos `grupos`, de qualquer tipo de dono, as execuções e o Uso; devolve o que sobra no disco: as
+   * execuções, as conversas e as imagens que elas citavam (que outra conversa ainda pode citar: veja `imagensCitadas`).
    */
-  esquecer(demandas: readonly DemandaId[]): { execucoes: IdDaExecucao[]; sessoes: string[]; imagens: string[] };
+  esquecer(grupos: readonly string[]): { execucoes: IdDaExecucao[]; sessoes: string[]; imagens: string[] };
   /** Dos `sha256s`, as imagens que alguma conversa guardada ainda cita. */
   imagensCitadas(sha256s: readonly string[]): Set<string>;
   /** A parada do serviço: não lança pi novo, espera as execuções em curso e mata as que passam do limite. */
@@ -157,16 +147,16 @@ export interface MontagemDasSessoesDeAgente {
 
 /** A subida do serviço: toda execução aberta é de uma instância anterior. */
 export interface SubidaDasSessoes {
-  /** Cada execução órfã encerrada, com o contexto dela: o que isso significa para quem a pediu é de quem pediu. */
-  aoEncerrarExecucaoOrfa(contexto: ContextoDaSessao): void;
+  /** Cada execução órfã encerrada, com o dono dela: o que isso significa para quem a pediu é de quem pediu. */
+  aoEncerrarExecucaoOrfa(dono: DonoDaSessao): void;
 }
 
 /** Encerra com falha a execução aberta sem pi vivo, depois de matar o pi dela pelo Ambiente em que rodou. */
 function interromperOrfa(banco: DatabaseSync, motor: MotorDasSessoes, execucao: IdDaExecucao, orfa: InterrupcaoDaOrfa) {
   const naoEstaAberta = [`a execução ${execucao} não está aberta`, "só se interrompe uma execução aberta"] as const;
-  const contexto = existe(contextoDaExecucao(banco, execucao), ...naoEstaAberta);
+  const dono = existe(donoDaExecucao(banco, execucao), ...naoEstaAberta);
   const aberta = existe(
-    carregarSessoesDoContexto(banco, contexto).execucoes.find((e) => e.id === execucao && e.fim == null),
+    carregarSessoesDoDono(banco, dono).execucoes.find((e) => e.id === execucao && e.fim == null),
     ...naoEstaAberta,
   );
   if (aberta.grupo_processo !== undefined) {
@@ -174,8 +164,8 @@ function interromperOrfa(banco: DatabaseSync, motor: MotorDasSessoes, execucao: 
     ambiente.sinalizar({ ambiente_id: ambiente.id, grupo_processo: aberta.grupo_processo }, "SIGKILL").catch(noLog);
   }
   const { log } = pastasDoProcesso(raizDo(banco), execucao);
-  const sessao = encerrarExecucaoOrfa(banco, contexto, execucao, log, motor.harness, orfa.relogio);
-  if (!ehConversaComPersona(contexto)) orfa.aoEncerrar(contexto);
+  const sessao = encerrarExecucaoOrfa(banco, dono, execucao, log, motor.harness, orfa.relogio);
+  orfa.aoEncerrar(dono);
   motor.avisar(sessao, log);
 }
 
@@ -196,12 +186,8 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     async consultar({ prompt, modelo, effort, limiteMs, execucao }) {
       const resposta = await motor().consultar(prompt, modelo, limiteMs, effort);
       if (resposta && execucao !== undefined) {
-        const contexto = existe(
-          contextoDaExecucao(banco, execucao),
-          `a execução ${execucao} não existe`,
-          "confira o banco",
-        );
-        registrarUsoDaConsulta(banco, contexto, execucao, resposta.uso);
+        const dono = existe(donoDaExecucao(banco, execucao), `a execução ${execucao} não existe`, "confira o banco");
+        registrarUsoDaConsulta(banco, dono, execucao, resposta.uso);
       }
       return resposta?.saida;
     },
@@ -210,11 +196,6 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
         const situacao = motor().situacao(resumo.id);
         return situacao ? { ...resumo, situacao } : resumo;
       }),
-    conversaComPersona(id) {
-      const resumo = resumoDaConversaComPersona(banco, id);
-      const situacao = resumo && motor().situacao(id);
-      return situacao ? { ...resumo, situacao } : resumo;
-    },
     assinar: (sessao, ouvinte) => motor().assinar(sessao, ouvinte),
     mandar: (execucao, mensagem) => {
       motor().mandar(execucao, mensagem);
@@ -224,8 +205,7 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     },
     conversa: (sessao) => {
       const raiz = raizDo(banco);
-      const resumo =
-        resumosDasSessoesEmLote(banco, { sessoes: [sessao] })[0] ?? resumoDaConversaComPersona(banco, sessao);
+      const [resumo] = resumosDasSessoesEmLote(banco, { sessoes: [sessao] });
       return conversaDaSessao({
         modo: resumo?.modo ?? "autonomo",
         arquivo: motor().harness.arquivoDaSessao(raiz, sessao),
@@ -234,10 +214,10 @@ function sessoesDoBanco(banco: DatabaseSync, gravacaoDoCatalogo: Promise<void>):
     },
     modelos: () => motor().harness.listarModelos(),
     declararUso: (uso) => gravarUsoDeclarado(banco, uso),
-    respostasAutomaticas: (demanda) => respostasAutomaticasDaDemanda(banco, demanda),
+    respostasAutomaticas: (donos) => respostasAutomaticasDosDonos(banco, donos),
     metricas: (pedido) => usoDasMetricas(banco, pedido),
     precoDeSaidaDasExecucoes: (execucoes) => precoDeSaidaDasExecucoes(banco, execucoes),
-    esquecer: (demandas) => apagarSessoesDasDemandas(banco, demandas),
+    esquecer: (grupos) => apagarSessoesDosGrupos(banco, grupos),
     imagensCitadas: (sha256s) => imagensCitadasPorConversas(banco, sha256s),
     async parar() {
       motor().marcarParada();
@@ -256,10 +236,10 @@ async function recuperarExecucoesDaInstanciaAnterior(banco: DatabaseSync, subida
   const motor = motorDoBanco(banco);
   await motor.matarProcessosDaInstanciaAnterior(banco);
   for (const { id } of execucoesAbertas(banco)) {
-    const contexto = existe(contextoDaExecucao(banco, id), `a execução ${id} não existe`, "confira o banco");
+    const dono = existe(donoDaExecucao(banco, id), `a execução ${id} não existe`, "confira o banco");
     const { log } = pastasDoProcesso(raizDo(banco), id);
-    const sessao = encerrarExecucaoOrfa(banco, contexto, id, log, motor.harness);
-    if (!ehConversaComPersona(contexto)) subida.aoEncerrarExecucaoOrfa(contexto);
+    const sessao = encerrarExecucaoOrfa(banco, dono, id, log, motor.harness);
+    subida.aoEncerrarExecucaoOrfa(dono);
     motor.avisar(sessao, log);
   }
 }
@@ -284,8 +264,7 @@ export function montarSessoesDeAgente({
   if (harness) motor.montarHarness(harness);
   if (ambientes) motor.montarAmbientes(ambientes);
   if (urlDaApi !== undefined) motor.urlDaApi = urlDaApi;
-  // ponytail: o preço que o harness passa a declarar depois da subida só entra na subida seguinte; reler na batida do
-  // relógio se o catálogo mudar com o serviço no ar.
+  // ponytail: o preço que o harness passa a declarar depois da subida só entra na subida seguinte.
   const gravacaoDoCatalogo = catalogo
     ? motor.harness
         .precosDosModelos()

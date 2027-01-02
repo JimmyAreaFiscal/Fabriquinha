@@ -25,7 +25,7 @@ import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.
 import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { AmbienteHostLocal, modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { reservadoPeloDespacho } from "../../../../../apoio-testes/reserva_do_despacho.ts";
-import { carregarSessoesDoContexto } from "../../../../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { iniciarExecucaoDemanda } from "../../conducao/aplicacao/execucao/execucao_demanda.ts";
 
 import { comandoQueSaiComCodigo } from "../../../comandos_de_shell_para_teste.ts";
@@ -189,7 +189,7 @@ test("a execução da retomada por cota segue com a mesma persona e registra o m
       espaco: { pasta, ambiente: new AmbienteHostLocal() },
     },
   ).fim;
-  const [execucao] = carregarSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 1 }).execucoes;
+  const [execucao] = carregarSessoesDoTicket(banco, { demanda_id: "I-1", ticket_id: 1 }).execucoes;
   assert.equal(ticket(1)?.configuracao_agente?.modelo?.provedor, "openai-codex");
   assert.deepEqual(
     [execucao?.persona_id, execucao?.configuracao_agente?.modelo],

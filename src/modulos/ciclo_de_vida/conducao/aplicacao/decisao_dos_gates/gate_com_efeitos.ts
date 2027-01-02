@@ -11,6 +11,7 @@ import {
   decidirGateNaDemanda,
   type Gate,
   type TicketDemanda,
+  listarSessoesDosTickets,
 } from "../../../processo/publico.ts";
 import type { Ator, Endereco } from "../../../etapas/publico.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
@@ -64,8 +65,7 @@ const personasQueExecutaramOsTickets = (
   tickets: readonly TicketDemanda[],
 ): number[] => {
   const ticketsProcurados = new Set(tickets.map((ticket) => ticket.ticket_id));
-  const personas = sessoes
-    .listar({ demandas: [demandaId] })
+  const personas = listarSessoesDosTickets(sessoes, { demandas: [demandaId] })
     .filter((sessao) => ticketsProcurados.has(sessao.ticket_id))
     .flatMap((sessao) => sessao.execucoes)
     .flatMap((execucao) => (execucao.persona_id === undefined ? [] : [execucao.persona_id]));

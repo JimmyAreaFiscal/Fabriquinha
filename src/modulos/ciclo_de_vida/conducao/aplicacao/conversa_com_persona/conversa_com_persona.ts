@@ -1,6 +1,4 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { encontrado, existe } from "../../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import {
@@ -8,36 +6,25 @@ import {
   buscarPersona,
   entregarMemoriaDaPersona,
   type ExecucaoAberta,
+  FERRAMENTAS_DE_LEITURA_E_EDICAO,
   type Persona,
   type PreparoDoLancamento,
 } from "../../../../sessoes/publico.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
+import { donoDaConversa } from "./dono_da_conversa.ts";
 import { montarPromptDaConversa } from "./prompt_da_conversa.ts";
 
-function prepararConversa(modulos: ModulosDoCiclo, persona: Persona, { dir, sessao }: ExecucaoAberta) {
+function prepararConversa(modulos: ModulosDoCiclo, persona: Persona, { dir }: ExecucaoAberta) {
   const { banco, ambientes } = modulos;
-  for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
   const memoriaMd = existe(
     entregarMemoriaDaPersona(banco, persona.id, dir, true).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA),
     "a memória da persona veio sem o memoria.md",
     "confira a entrega da memória",
   ).conteudo;
   const ambiente = ambientes.ambienteDo();
-  ambiente.abrigarProcesso(dir, sessao.id);
   const preparo: PreparoDoLancamento = {
-    lancamento: {
-      tipo: "ticket",
-      raiz: raizDo(banco),
-      sessao: sessao.id,
-      dir,
-      skills: [],
-      ferramentas: ["read", "bash", "edit", "write"],
-      modelo: persona.modelo,
-      effort: persona.effort,
-      modo: "interativo",
-      repositorio: dir,
-    },
+    agente: { skills: [], extensoes: [], ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO, repositorio: dir },
     cwd: dir,
     ambiente,
     prompt: montarPromptDaConversa({
@@ -62,7 +49,8 @@ export function conversarComPersona(
   const { banco, sessoes } = modulos;
   const persona = encontrado(buscarPersona(banco, personaId), "a persona não existe", "confira a persona");
   const lancada = sessoes.lancar({
-    contexto: { persona_id: persona.id },
+    dono: donoDaConversa(persona.id),
+    conversa: "nova",
     modo: "interativo",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },
     persona_id: persona.id,

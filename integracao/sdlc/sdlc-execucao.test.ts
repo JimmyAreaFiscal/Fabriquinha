@@ -1,3 +1,8 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
 import {
   cicloDoDespacho,
   configuracao,
@@ -11,11 +16,6 @@ import {
   tentativasDoTicket,
   reabrirTicket,
 } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
-import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { test } from "node:test";
 import { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
 import { caminhoDaWorktreeRodada } from "../../apoio-testes/repositorio_de_teste.ts";
 import {
@@ -36,8 +36,8 @@ import { modulosDoCicloDeTeste, gestaoLigadaNosModulos } from "../../apoio-teste
 import {
   criarSessao,
   iniciarExecucao,
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import {
   liberacaoDasDemandas,
@@ -203,7 +203,7 @@ test("CA-SDLC-09: o agente termina sem submeter; a aplicação verifica, coleta 
   assert.equal(statusDe(c, ref), "concluido");
   assert.equal(rodadaDe(c, id, 1)?.estado, "revisar_rodada");
   assert.equal(execucoesDe(c, ref).length, 2);
-  assert.equal(carregarSessoesDoContexto(c.banco, ref).sessoes.length, 1);
+  assert.equal(carregarSessoesDoTicket(c.banco, ref).sessoes.length, 1);
   const evidencias = ag.evidencias.filter((e) => e.ticket_id === ref.ticket_id);
   assert.deepEqual(
     evidencias.map((e) => e.tipo).sort(),
@@ -269,11 +269,11 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
   assert.equal(historico.length, 2);
   assert.match(motivoDaExecucao(c, id, historico[0]?.id) ?? "", /1|falha do pi falso/);
   assert.match(motivoDaExecucao(c, id, historico[1]?.id) ?? "", /tempo limite/);
-  assert.equal(carregarSessoesDoContexto(c.banco, t1).sessoes.length, 1);
+  assert.equal(carregarSessoesDoTicket(c.banco, t1).sessoes.length, 1);
   bloqueado();
 
   reabrir(c, t1, "mais uma vez");
-  const sessao = carregarSessoesDoContexto(c.banco, t1).sessoes[0];
+  const sessao = carregarSessoesDoTicket(c.banco, t1).sessoes[0];
   assert.ok(sessao);
   const execucao = { id: randomUUID(), trabalho_id: sessao.id, inicio: new Date().toISOString(), falha: false };
   comDemanda(c.banco, id, (ag) => ({
@@ -286,7 +286,7 @@ test("CA-SDLC-10: falha e timeout bloqueiam o escopo, o reinício volta sozinho,
       execucao.inicio,
     ),
   }));
-  comSessoesDoContexto(c.banco, t1, (estado) => ({
+  comSessoesDoTicket(c.banco, t1, (estado) => ({
     ...estado,
     execucoes: iniciarExecucao(criarSessao([], sessao), estado.execucoes, execucao),
   }));

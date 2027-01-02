@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
+import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { encerrarExecucao, iniciarExecucao, type Execucao, type Sessao } from "../nucleo/sessao.ts";
 import { registrarUso, type UsoDaExecucao } from "../../metricas_de_execucao/publico.ts";
 import { ticketsComPiAtivo } from "../../../../server/system/api/sessoes/historico_demanda.ts";
-import { carregarSessoesDoContexto, comSessoesDoContexto } from "../aplicacao/sessoes_do_contexto.ts";
+import { carregarSessoesDoDono, comSessoesDoDono } from "../aplicacao/sessoes_do_dono.ts";
 import {
   gravarAmbienteDaExecucao,
   gravarTokenDaExecucao,
@@ -16,11 +17,11 @@ import {
 /** A execução aberta que tem o token, pela lista das sessões filtrada por ele. */
 const execucaoVivaDoToken = (b: DatabaseSync, token: string): string | undefined =>
   resumosDasSessoesEmLote(b, { token })[0]?.execucoes.find((e) => e.fim == null)?.id;
-import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
 
 const T = "'2026-01-01T00:00:00.000Z'";
 const em = "2026-01-01T00:00:00.000Z";
-const ref = { demanda_id: "I-1", ticket_id: 1 };
+const ticket = (ticket_id: number) => ({ tipo: "ticket", id: `I-1.T${String(ticket_id)}`, grupo: "I-1" });
+const ref = ticket(1);
 
 const banco = (): DatabaseSync => {
   const b = new DatabaseSync(":memory:");
@@ -37,8 +38,7 @@ const banco = (): DatabaseSync => {
 
 const sessao = (id = "s1", ticket_id = 1): Sessao => ({
   id,
-  demanda_id: "I-1",
-  ticket_id,
+  dono: ticket(ticket_id),
   modo: "autonomo",
   conversa_referencia: "c",
 });
@@ -54,7 +54,7 @@ const uso = (extra: Partial<UsoDaExecucao> = {}): UsoDaExecucao => ({
   ...extra,
 });
 const gravar = (b: DatabaseSync, s: Sessao[], e: Execucao[], u: UsoDaExecucao[], r = ref) =>
-  comSessoesDoContexto(b, r, (x) => ({
+  comSessoesDoDono(b, r, (x) => ({
     sessoes: [...x.sessoes, ...s],
     execucoes: [...x.execucoes, ...e],
     usos: u.reduce(registrarUso, x.usos),
@@ -63,7 +63,7 @@ const gravar = (b: DatabaseSync, s: Sessao[], e: Execucao[], u: UsoDaExecucao[],
 test("CA-8, CA-9, CA-12: ida e volta; execução sem fim volta nula e custo ausente não vira zero", () => {
   const b = banco();
   gravar(b, [sessao()], [execucao()], [uso()]);
-  const lido = carregarSessoesDoContexto(b, ref);
+  const lido = carregarSessoesDoDono(b, ref);
   assert.deepEqual(lido, { sessoes: [sessao()], execucoes: [{ ...execucao(), fim: null }], usos: [uso()] });
   assert.equal(b.prepare("SELECT fim FROM processo_do_trabalho").get()?.fim, null);
   assert.equal("custo" in (lido.usos[0] ?? {}), false);
@@ -72,8 +72,8 @@ test("CA-8, CA-9, CA-12: ida e volta; execução sem fim volta nula e custo ause
 test("encerrar a execução e registrar custo atualizam a linha existente", () => {
   const b = banco();
   gravar(b, [sessao()], [execucao()], [uso({ custo: 0.5 })]);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, true) }));
-  const lido = carregarSessoesDoContexto(b, ref);
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, true) }));
+  const lido = carregarSessoesDoDono(b, ref);
   assert.deepEqual(lido.execucoes, [{ ...execucao(), fim: em, falha: true }]);
   assert.equal(lido.usos[0]?.custo, 0.5);
 });
@@ -81,29 +81,23 @@ test("encerrar a execução e registrar custo atualizam a linha existente", () =
 test("CA-11: registrar de novo o mesmo uso substitui, não soma", () => {
   const b = banco();
   gravar(b, [sessao()], [execucao()], [uso()]);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, usos: registrarUso(x.usos, uso({ tokens_entrada: 40 })) }));
-  const { usos } = carregarSessoesDoContexto(b, ref);
+  comSessoesDoDono(b, ref, (x) => ({ ...x, usos: registrarUso(x.usos, uso({ tokens_entrada: 40 })) }));
+  const { usos } = carregarSessoesDoDono(b, ref);
   assert.equal(usos.length, 1);
   assert.equal(usos[0]?.tokens_entrada, 40);
 });
 
-test("CA-10, CA-13, CA-14: FK ou CHECK desfazem a gravação inteira", () => {
+test("CA-10, CA-13, CA-14: o uso sem execução e a CHECK desfazem a gravação inteira", () => {
   const b = banco();
   const recusa = (f: () => unknown, padrao: RegExp) => {
     assert.throws(f, padrao);
-    assert.deepEqual(carregarSessoesDoContexto(b, { demanda_id: "I-1", ticket_id: null }), {
-      sessoes: [],
-      execucoes: [],
-      usos: [],
-    });
+    assert.deepEqual(carregarSessoesDoDono(b, ref), { sessoes: [], execucoes: [], usos: [] });
     assert.equal(b.isTransaction, false);
   };
-  recusa(() => gravar(b, [sessao("s2", 99)], [], [], { demanda_id: "I-1", ticket_id: 99 }), /FOREIGN KEY/);
   recusa(() => gravar(b, [sessao()], [execucao()], [uso({ execucao_id: "inexistente" })]), /não é de uma execução/);
-  // sem passar por registrarUso: a CHECK do banco recusa depois de sessão e execução já inseridas
   recusa(
     () =>
-      comSessoesDoContexto(b, ref, () => ({
+      comSessoesDoDono(b, ref, () => ({
         sessoes: [sessao()],
         execucoes: [execucao()],
         usos: [uso({ tokens_saida: -1 })],
@@ -112,20 +106,23 @@ test("CA-10, CA-13, CA-14: FK ou CHECK desfazem a gravação inteira", () => {
   );
 });
 
-test("CA-15: carregar por demanda e o ticket sobre o que foi lido", () => {
+test("CA-15: carregar o dono traz só o dele, e o grupo lê os donos juntos", () => {
   const b = banco();
-  const ref2 = { demanda_id: "I-1", ticket_id: 2 };
+  const ref2 = ticket(2);
   const u = [uso({ custo: 1 }), uso({ execucao_id: "e2", tokens_entrada: 7 })];
   gravar(b, [sessao()], [execucao()], [u[0] as never]);
   gravar(b, [sessao("s2", 2)], [execucao("e2", "s2")], [u[1] as never], ref2);
-  const ticket = carregarSessoesDoContexto(b, ref);
-  assert.equal(ticket.sessoes.length, 1);
-  assert.deepEqual(ticket.usos, [u[0]]);
-  assert.equal(carregarSessoesDoContexto(b, { demanda_id: "I-1", ticket_id: null }).usos.length, 2);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: [...x.execucoes] }));
+  const doTicket = carregarSessoesDoDono(b, ref);
+  assert.equal(doTicket.sessoes.length, 1);
+  assert.deepEqual(doTicket.usos, [u[0]]);
+  assert.deepEqual(
+    resumosDasSessoesEmLote(b, { donos: { grupos: ["I-1"] } }).map(({ id }) => id),
+    ["s1", "s2"],
+  );
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: [...x.execucoes] }));
   assert.throws(
     () =>
-      comSessoesDoContexto(b, ref, (x) => ({
+      comSessoesDoDono(b, ref, (x) => ({
         ...x,
         execucoes: iniciarExecucao(x.sessoes, x.execucoes, execucao("e3")),
       })),
@@ -133,46 +130,46 @@ test("CA-15: carregar por demanda e o ticket sobre o que foi lido", () => {
   );
 });
 
-const noTicket2 = { demanda_id: "I-1", ticket_id: 2 };
+const noTicket2 = ticket(2);
 const comEncerrada = () => {
   const b = banco();
   gravar(b, [sessao()], [execucao()], [uso()]);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
-  return { b, antes: carregarSessoesDoContexto(b, ref) };
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
+  return { b, antes: carregarSessoesDoDono(b, ref) };
 };
 
 test("id de sessão repetido em outro ticket falha e o ticket original não muda", () => {
   const { b, antes } = comEncerrada();
-  assert.throws(() => comSessoesDoContexto(b, noTicket2, (x) => ({ ...x, sessoes: [...x.sessoes, sessao("s1", 2)] })));
-  assert.deepEqual(carregarSessoesDoContexto(b, ref), antes);
+  assert.throws(() => comSessoesDoDono(b, noTicket2, (x) => ({ ...x, sessoes: [...x.sessoes, sessao("s1", 2)] })));
+  assert.deepEqual(carregarSessoesDoDono(b, ref), antes);
 });
 
 test("id de execução repetido em outro ticket falha e o fim da original fica", () => {
   const { b, antes } = comEncerrada();
   assert.throws(() =>
-    comSessoesDoContexto(b, noTicket2, (x) => {
+    comSessoesDoDono(b, noTicket2, (x) => {
       const sessoes = [...x.sessoes, sessao("s9", 2)];
       return { ...x, sessoes, execucoes: iniciarExecucao(sessoes, x.execucoes, execucao("e1", "s9")) };
     }),
   );
-  assert.deepEqual(carregarSessoesDoContexto(b, ref), antes);
+  assert.deepEqual(carregarSessoesDoDono(b, ref), antes);
 });
 
 test("uso de execução de outro ticket é rejeitado sem alterar o uso original", () => {
   const { b, antes } = comEncerrada();
   assert.throws(() =>
-    comSessoesDoContexto(b, noTicket2, (x) => ({ ...x, usos: registrarUso(x.usos, uso({ tokens_entrada: 1 })) })),
+    comSessoesDoDono(b, noTicket2, (x) => ({ ...x, usos: registrarUso(x.usos, uso({ tokens_entrada: 1 })) })),
   );
-  assert.deepEqual(carregarSessoesDoContexto(b, ref), antes);
+  assert.deepEqual(carregarSessoesDoDono(b, ref), antes);
 });
 
 test("sessão de outro ticket e execução de sessão fora do resultado são rejeitadas", () => {
   const b = banco();
-  assert.throws(() => comSessoesDoContexto(b, ref, (x) => ({ ...x, sessoes: [sessao("s2", 2)] })), /não é do ticket/);
   assert.throws(
-    () => comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: [execucao("e2", "s7")] })),
-    /sessão do ticket/,
+    () => comSessoesDoDono(b, ref, (x) => ({ ...x, sessoes: [sessao("s2", 2)] })),
+    /não é de ticket I-1\.T1/,
   );
+  assert.throws(() => comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: [execucao("e2", "s7")] })), /sessão do dono/);
 });
 
 test("CA-1, CA-2: controle da execução volta igual; ausente volta sem a chave", () => {
@@ -183,7 +180,7 @@ test("CA-1, CA-2: controle da execução volta igual; ausente volta sem a chave"
     configuracao_agente: { modelo: { provedor: "claude-bridge", nome: "claude-sonnet-5-5" }, effort: "high" },
   };
   gravar(b, [sessao()], [completa, execucao("e2")], []);
-  const { execucoes } = carregarSessoesDoContexto(b, ref);
+  const { execucoes } = carregarSessoesDoDono(b, ref);
   assert.deepEqual(execucoes[0], { ...completa, fim: null });
   const nua = execucoes[1] ?? {};
   for (const c of ["grupo_processo", "configuracao_agente", "modelo_provedor", "modelo_nome", "effort"])
@@ -207,33 +204,33 @@ test("CA-10: execuções abertas de qualquer ticket, com grupo de processo nulo 
   assert.deepEqual(ticketsComPiAtivo(b), new Set());
   gravar(b, [sessao("s1")], [execucao("e1"), { ...execucao("e2"), grupo_processo: 4321 }], []);
   gravar(b, [sessao("s2", 2)], [execucao("e3", "s2")], [], noTicket2);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
   assert.deepEqual(ticketsComPiAtivo(b), new Set(["I-1.T1"]));
   assert.deepEqual(execucoesAbertas(b), [
-    { id: "e2", trabalho_id: "s1", demanda_id: "I-1", ticket_id: 1, grupo_processo: 4321, ambiente_id: "host_local" },
-    { id: "e3", trabalho_id: "s2", demanda_id: "I-1", ticket_id: 2, grupo_processo: null, ambiente_id: "host_local" },
+    { id: "e2", trabalho_id: "s1", grupo_processo: 4321, ambiente_id: "host_local" },
+    { id: "e3", trabalho_id: "s2", grupo_processo: null, ambiente_id: "host_local" },
   ]);
 });
 
-test("o Ambiente gravado no processo aberto volta em processosAbertos, para a recuperação da subida", () => {
+test("o Ambiente gravado no processo aberto volta nas execuções abertas, e regravar o processo não o apaga", () => {
   const b = banco();
   gravar(b, [sessao("s1")], [{ ...execucao("e1"), grupo_processo: 77 }], []);
   gravarAmbienteDaExecucao(b, "e1", "amb-9");
   assert.equal(execucoesAbertas(b)[0]?.ambiente_id, "amb-9");
-  comSessoesDoContexto(b, ref, (x) => ({
+  comSessoesDoDono(b, ref, (x) => ({
     ...x,
     execucoes: x.execucoes.map((e) => ({ ...e, grupo_processo: 78 })),
   }));
-  assert.equal(execucoesAbertas(b)[0]?.ambiente_id, "amb-9"); // o upsert do processo não o apaga
+  assert.equal(execucoesAbertas(b)[0]?.ambiente_id, "amb-9");
 });
 
 test("a lista pelas sessões e pelas execuções traz a sessão dona; id desconhecido não traz nenhuma", () => {
   const b = banco();
   gravar(b, [sessao("s1")], [execucao("e1")], []);
   gravar(b, [sessao("s2", 2)], [], [], noTicket2);
-  assert.partialDeepStrictEqual(resumosDasSessoesEmLote(b, { sessoes: ["s2"] }), [{ id: "s2", ...noTicket2 }]);
+  assert.partialDeepStrictEqual(resumosDasSessoesEmLote(b, { sessoes: ["s2"] }), [{ id: "s2", dono: noTicket2 }]);
   assert.deepEqual(resumosDasSessoesEmLote(b, { sessoes: ["nao-existe"] }), []);
-  assert.partialDeepStrictEqual(resumosDasSessoesEmLote(b, { execucoes: ["e1"] }), [{ id: "s1", ...ref }]);
+  assert.partialDeepStrictEqual(resumosDasSessoesEmLote(b, { execucoes: ["e1"] }), [{ id: "s1", dono: ref }]);
   assert.deepEqual(resumosDasSessoesEmLote(b, { execucoes: ["nao-existe"] }), []);
 });
 
@@ -248,8 +245,7 @@ test("o token resolve só o processo vivo dono dele; encerrado, de outro e desco
   assert.equal(execucaoVivaDoToken(b, "desconhecido"), undefined);
   assert.equal(execucaoVivaDoToken(b, ""), undefined);
 
-  // o upsert do ticket (encerrar) não apaga o hash, mas o processo terminado deixa de resolver
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
   assert.equal(execucaoVivaDoToken(b, "token-1"), undefined);
   assert.equal(execucaoVivaDoToken(b, "token-2"), "e2");
 });
@@ -265,7 +261,7 @@ test("o banco guarda só o hash do token, e processo inexistente ou terminado n�
   assert.throws(() => {
     gravarTokenDaExecucao(b, "inexistente", "t");
   }, ErroDeRegra);
-  comSessoesDoContexto(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
+  comSessoesDoDono(b, ref, (x) => ({ ...x, execucoes: encerrarExecucao(x.execucoes, "e1", em, false) }));
   assert.throws(() => {
     gravarTokenDaExecucao(b, "e1", "outro");
   }, /já terminou/);

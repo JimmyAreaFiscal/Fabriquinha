@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import { ErroDeInexistente, ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
-import { contextoDaExecucao } from "../../execucao/publico.ts";
+import { type DonoDaSessao, donoDaExecucao } from "../../execucao/publico.ts";
 import { buscarPersona } from "../../personas/publico.ts";
 import { arquivarFato, buscarEstadoDoFato, listarFatosDaPersona } from "../armazenamento/fatos.ts";
 import { listarVersoesDoArquivoDaMemoria } from "../armazenamento/memoria.ts";
@@ -19,7 +19,8 @@ interface AprendizadoDaPersona {
   justificativa: string;
   demanda_id?: string;
   sessao_da_conversa?: string;
-  ticket_id?: number;
+  /** O dono da sessão que aprendeu; quem o interpreta é quem pede. */
+  dono_da_execucao?: DonoDaSessao;
   execucao_id?: string;
   em: string;
   conteudo?: string;
@@ -63,8 +64,8 @@ export function listarAprendizadosDaPersona(
     if (versao.aprendizado === undefined || versao.justificativa === undefined || versao.referencia === undefined)
       return [];
     const anterior = versoes[indice - 1];
-    const contextoDaExecucaoDoAprender =
-      versao.execucao_id === undefined ? undefined : contextoDaExecucao(banco, versao.execucao_id);
+    const donoDaExecucaoDoAprender =
+      versao.execucao_id === undefined ? undefined : donoDaExecucao(banco, versao.execucao_id);
     return [
       {
         tipo: "aprender",
@@ -76,9 +77,7 @@ export function listarAprendizadosDaPersona(
           ? { sessao_da_conversa: versao.referencia }
           : { demanda_id: versao.referencia }),
         ...(versao.execucao_id === undefined ? {} : { execucao_id: versao.execucao_id }),
-        ...(contextoDaExecucaoDoAprender !== undefined && "ticket_id" in contextoDaExecucaoDoAprender
-          ? { ticket_id: contextoDaExecucaoDoAprender.ticket_id }
-          : {}),
+        ...(donoDaExecucaoDoAprender && { dono_da_execucao: donoDaExecucaoDoAprender }),
         em: versao.em,
         ...(versao.conteudo === undefined ? {} : { conteudo: versao.conteudo }),
         ...(anterior?.conteudo === undefined ? {} : { conteudo_anterior: anterior.conteudo }),

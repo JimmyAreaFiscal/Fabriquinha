@@ -1,11 +1,8 @@
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  resolverConfiguracaoAgente,
   formatarTicketRef,
   type FalhaDaTentativa,
-  falhaDoErro,
   falhaInterrompidaPeloAuditor,
   falhaQueExigeOAuditor,
   CATALOGO_DE_ETAPAS,
@@ -22,6 +19,8 @@ import {
   pedidosRecebidosEmLote,
   registrarPartidaDaDemanda,
   type TicketDemanda,
+  donoDoTicket,
+  listarSessoesDosTickets,
 } from "../../../processo/publico.ts";
 import { branchDemanda, espacoDoTicket, ocupanteDoDono } from "../../../../repositorio/publico.ts";
 import type { Ambiente } from "../../../../ambiente/publico.ts";
@@ -44,7 +43,7 @@ import { anotar } from "../../../../../shared/infra/registro.ts";
 import { triarPergunta } from "../politica_dos_agentes/auditor_automatico.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
 import { execucoesDoTicket, type TicketRef } from "../politica_dos_agentes/processo_do_ticket.ts";
-import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
+import { agenteDoTicket, configuracaoDoAgenteDoTicket } from "./agente_do_ticket.ts";
 import { devolverAmbienteSeOTicketEsperaOHumano } from "../devolucao_do_ambiente.ts";
 import { copiarLogsDaDevolucaoParaExecucao } from "../implementar/logs_da_devolucao.ts";
 import type { ContextoDoPrompt } from "../prompt/contexto_do_prompt.ts";
@@ -54,7 +53,7 @@ import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
 interface OpcoesComunsDaExecucao {
   limiteMin: number;
-  modo?: Exclude<ModoTrabalho, "consulta">;
+  modo?: ModoTrabalho;
   /** Devolução ou reabertura do Auditor: o motivo vai ao prompt. */
   retomada?: ContextoDoPrompt["retomada"];
   /** Abre sessão nova mesmo com sessão no ticket: a conversa anterior foi descartada (plano aprovado e reaberto). */
@@ -92,13 +91,18 @@ interface Conducao extends ModulosDoCiclo {
 
 /**
  * A branch da predecessora de que a worktree da demanda deve nascer: só o ticket da demanda sem partida gravada, com
- * exatamente uma predecessora não concluída (a liberada pela revisão integral dela). Sem ela, a demanda parte da base.
+ * exatamente uma predecessora não concluída (a liberada pela revisão integral dela), do mesmo projeto: a de outro não
+ * tem a branch neste repositório. Sem ela, a demanda parte da base.
  */
 function branchDaPredecessoraLiberadora({ banco, ag, ticket }: Conducao): string | undefined {
-  const { id, partida } = ag.demanda;
+  const { id, partida, projeto } = ag.demanda;
   if (ticket.rodada_id !== undefined || partida !== undefined) return undefined;
   const naoConcluidas = pedidosRecebidosEmLote(banco, [id]).get(id)?.predecessorasPendentes;
-  return (naoConcluidas?.length === 1 ? naoConcluidas : []).map((liberadora) => branchDemanda(liberadora)).at(0);
+  if (naoConcluidas?.length !== 1) return undefined;
+  const liberadorasDoProjeto = [...pedidosRecebidosEmLote(banco, naoConcluidas).values()].filter(
+    (liberadora) => liberadora.projeto === projeto,
+  );
+  return liberadorasDoProjeto.map((liberadora) => branchDemanda(liberadora.id)).at(0);
 }
 
 /**
@@ -132,7 +136,7 @@ function perguntasDosTicketsReprovadosDaRodada({
   ag,
   ticket,
 }: Conducao): ContextoDoPrompt["perguntasDasRevisoesAnteriores"] {
-  const sessoesDaDemanda = sessoes.listar({ demandas: [ag.demanda.id] });
+  const sessoesDaDemanda = listarSessoesDosTickets(sessoes, { demandas: [ag.demanda.id] });
   const idsDaRodada = new Set(ag.tickets.filter((t) => t.rodada_id === ticket.rodada_id).map((t) => t.ticket_id));
   return new Map(
     ag.decisoes
@@ -170,7 +174,6 @@ async function prepararOAgente(
 ): Promise<PreparoDoLancamento> {
   const raiz = raizDo(c.banco);
   const { projeto, opcoes } = c;
-  for (const sub of ["saida", "vazio"]) mkdirSync(join(dir, sub), { recursive: true });
   anotar(log, `E-${execucao.id} iniciada: ${c.ref.demanda_id}.T${String(c.ref.ticket_id)}, sessão ${sessao.id}`);
   const skillsEntregues = await entregarSkillsDaExecucao({
     banco: c.banco,
@@ -190,7 +193,6 @@ async function prepararOAgente(
     ),
   );
   const logsCopiadosParaAExecucao = copiarLogsDaDevolucaoParaExecucao(raiz, c.ref, dir);
-  ambiente.abrigarProcesso(dir, sessao.id);
   const caminhoNoAmbiente = (caminhoNoHost: string): string => ambiente.caminhoNoAmbiente(caminhoNoHost);
   const personaDoAuditor = encontrado(
     buscarPersona(c.banco, projeto.persona_auditor_automatico),
@@ -225,17 +227,9 @@ async function prepararOAgente(
     })),
   }));
   return {
-    lancamento: lancamentoDoTicket({
+    agente: agenteDoTicket(c.ticket, projeto, {
       instrucoesDeSistema,
-      raiz,
-      sessao: sessao.id,
-      dir,
-      repositorio: projeto.raiz_git,
-      harness: projeto.harness,
-      modo: sessao.modo,
       skills: skillsEntregues.map(({ nome }) => nome),
-      ticket: c.ticket,
-      etapasDoProjeto: projeto.etapas,
     }),
     cwd: worktree,
     ambiente,
@@ -255,16 +249,6 @@ async function prepararOAgente(
         execucao.id,
       ),
   };
-}
-
-/** A preparação que falha anota o motivo no log da execução, e o erro segue para Sessões encerrá-la. */
-async function prepararOAgenteAnotandoAFalha(c: Conducao, aberta: ExecucaoAberta): Promise<PreparoDoLancamento> {
-  try {
-    return await prepararOAgente(c, aberta);
-  } catch (erro) {
-    anotar(aberta.log, `preparação falhou: ${falhaDoErro(erro).motivo}`);
-    throw erro;
-  }
 }
 
 /** Depois do fim gravado: o que fazer com o ticket; a falha do fechamento falha o ticket, sem derrubar a condução. */
@@ -308,25 +292,20 @@ export function iniciarExecucaoDemanda(
     "confira o endereço do ticket",
   );
   const projeto = projetosCadastrados().carregarProjeto(banco, ag.demanda.projeto);
-  const configuracaoAgente = resolverConfiguracaoAgente({
-    ticket: ticket.configuracao_agente,
-    etapaDoProjeto: projeto.etapas.find((e) => e.etapa === ticket.etapa)?.configuracao_agente,
-    padrao: {},
-  });
   const personaDaEtapa = projeto.etapas.find((e) => e.etapa === ticket.etapa)?.persona_id;
   const c: Conducao = { ...modulos, ref, ag, ticket, projeto, opcoes, relogio };
   const lancada = modulos.sessoes.lancar({
-    contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
+    dono: donoDoTicket(ref),
     modo: opcoes.modo ?? "autonomo",
-    ...(opcoes.iniciarEmSessaoNova && { sessaoNova: true }),
-    configuracao_agente: configuracaoAgente,
+    conversa: opcoes.iniciarEmSessaoNova ? "nova" : "retomar_a_mais_recente",
+    configuracao_agente: configuracaoDoAgenteDoTicket(ticket, projeto.etapas),
     persona_id: personaDaEtapa,
     limiteMin: opcoes.limiteMin,
     relogio,
     aoAbrir: (aberta) => {
       abrirTentativaDoTicket(banco, ref, aberta.execucao);
     },
-    preparar: (aberta) => prepararOAgenteAnotandoAFalha(c, aberta),
+    preparar: (aberta) => prepararOAgente(c, aberta),
     aoEncerrar: async (aberta, falha) => {
       await fecharOTicket(c, aberta.log, daTentativa(falha));
       await devolverAmbienteSeOTicketEsperaOHumano(modulos, ref);
@@ -373,7 +352,7 @@ export function interromperExecucoesDasDemandas(
   modulos: Pick<ModulosDoCiclo, "banco" | "ambientes" | "sessoes">,
   canceladas: readonly string[],
 ): void {
-  const abertas = modulos.sessoes.listar({ demandas: canceladas, abertas: true });
+  const abertas = listarSessoesDosTickets(modulos.sessoes, { demandas: canceladas, abertas: true });
   const tickets = new Map(
     abertas.map(({ demanda_id, ticket_id }) => [`${demanda_id}.${String(ticket_id)}`, { demanda_id, ticket_id }]),
   );
