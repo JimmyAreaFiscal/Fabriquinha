@@ -17,6 +17,7 @@ import { caminhoDaDemanda, caminhoDaSessao, escapar, hora, nomeDoEstadoDoTicket 
 import {
   frasePrevisaoAteOGate,
   frasePrevisaoDoFim,
+  motivoDaPendencia,
   ROTULO_DO_TIPO_DE_PENDENCIA,
   textoDaPrevisao,
 } from "../inicio/inicio.ts";
@@ -209,6 +210,7 @@ function alvoDaPendencia(
     case "dialogo_do_agente":
       return itemDaPendencia.includes(".R") ? `ajustes-${itemDaPendencia}` : itemDaPendencia;
     case "item_bloqueado":
+    case "retomada_automatica":
     case "despacho_parado":
       return itemDaPendencia;
     case "revisao_parada":
@@ -221,10 +223,11 @@ function alvoDaPendencia(
  * já tem o painel dele logo abaixo.
  */
 function aguardaVoce({ pendencias }: Pagina): string {
-  const itens = pendencias.flatMap(({ tipo, item: itemDaPendencia, motivo }) => {
+  const itens = pendencias.flatMap((pendencia) => {
+    const { tipo, item: itemDaPendencia } = pendencia;
     if (tipo === "gate_humano") return [];
     const alvo = alvoDaPendencia(tipo, itemDaPendencia);
-    const texto = `${escapar(ROTULO_DO_TIPO_DE_PENDENCIA[tipo].acao)} ${escapar(itemDaPendencia)}: ${escapar(motivo)}`;
+    const texto = `${escapar(ROTULO_DO_TIPO_DE_PENDENCIA[tipo].acao)} ${escapar(itemDaPendencia)}: ${escapar(motivoDaPendencia(pendencia))}`;
     return [
       alvo === undefined ? `<li>${texto}</li>` : `<li><a class="link" href="#${escapar(alvo)}">${texto} ↓</a></li>`,
     ];

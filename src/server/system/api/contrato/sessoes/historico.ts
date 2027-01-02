@@ -24,6 +24,7 @@ const PendenciaDaSessao = z.object({
   tipo: z.enum([
     "gate_humano",
     "item_bloqueado",
+    "retomada_automatica",
     "dialogo_do_agente",
     "revisao_parada",
     "acao_externa",

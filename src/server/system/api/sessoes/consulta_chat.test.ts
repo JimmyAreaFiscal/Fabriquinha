@@ -26,6 +26,7 @@ import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import { gravarAgregadoPronto } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { criarRepositorioDeTeste } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { abrirChatDemanda, exportarHistoricoDemanda, lerSessaoParaMedicao } from "./consulta_chat.ts";
+import { DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
@@ -615,6 +616,23 @@ test("sessão autônoma trabalhando recebe steer e follow_up sem abrir outra exe
   motorDoBanco(banco).encerrar(execucao.id);
   await execucao.fim;
   instalarPiFalso(temporario).roteirizar([{ marcas: true }]);
+});
+
+test("I-488: a sessão do ticket que volta sozinho diz quando, com o erro, e não recebe prompt", () => {
+  const { banco } = cenario();
+  banco.exec(`UPDATE tentativa SET resultado_tipo = 'falha_infraestrutura', causa = 'servico_externo_inacessivel',
+    motivo = 'sem registro' WHERE demanda_id = 'I-300' AND ticket_id = 3`);
+  const cab = cabecalhoDaSessao(banco, "s3");
+  assert.ok(cab);
+  const sessaoNoContrato = DadosDoChatDemanda.shape.sessao.parse(cab.sessao);
+  assert.deepEqual(
+    [sessaoNoContrato.pendencia?.tipo, sessaoNoContrato.pendencia?.condicao, cab.erro],
+    ["retomada_automatica", "despacho_religado", "sem registro"],
+  );
+  assert.throws(
+    () => montarCicloDeVidaDoBanco(banco).mandar("s3", "x", "prompt"),
+    /aguardando_humano: retomada_automatica e não recebe prompt/,
+  );
 });
 
 test("CA-12: abortar sem execução em andamento avisa; órfã é interrompida; outros estados recusam o envio", () => {

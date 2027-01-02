@@ -134,7 +134,9 @@ export function montarCabecalhoDaSessao(c: SessaoNoCicloDeVida): CabecalhoDaSess
     }),
     ticket: Endereco.doTicket(ag.demanda.id, ticket.ticket_id).toString(),
     etapa: ticket.etapa,
-    ...(pendencia?.tipo === "item_bloqueado" && { erro: c.motivoDaFalha }),
+    ...((pendencia?.tipo === "item_bloqueado" || pendencia?.tipo === "retomada_automatica") && {
+      erro: c.motivoDaFalha,
+    }),
     execucoes: execucoes.map((e) => {
       const resultado = ag.tentativas.find((t) => t.processo_id === e.id)?.resultado;
       return resultado && "motivo" in resultado && resultado.motivo !== undefined

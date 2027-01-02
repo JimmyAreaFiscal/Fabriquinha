@@ -1,4 +1,4 @@
-import type { EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import type { CondicaoDeRetomada, EtapaTicket, TipoPendencia } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type {
   CartaoDoBoard,
   DadosDoInicio,
@@ -30,10 +30,11 @@ import {
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 
 /** Cada tipo de Pendência: o título do cartão, a marca no board e o botão que leva aonde se resolve. */
-/** @testes o teste confere os sete tipos; as outras telas das Pendências o importam */
+/** @testes o teste confere os oito tipos; as outras telas das Pendências o importam */
 export const ROTULO_DO_TIPO_DE_PENDENCIA: Record<TipoPendencia, { titulo: string; marca: string; acao: string }> = {
   gate_humano: { titulo: "Gate", marca: "gate", acao: "Decidir" },
   item_bloqueado: { titulo: "Bloqueado", marca: "bloqueado", acao: "Reabrir o ticket" },
+  retomada_automatica: { titulo: "Volta sozinho", marca: "volta sozinho", acao: "Reabrir o ticket" },
   dialogo_do_agente: { titulo: "Diálogo do agente", marca: "diálogo", acao: "Responder" },
   revisao_parada: { titulo: "Revisão parada", marca: "revisão parada", acao: "Ver a demanda" },
   acao_externa: { titulo: "Ação externa", marca: "ação externa", acao: "Integrar o PR" },
@@ -52,13 +53,33 @@ const COR_DA_FASE: Record<PendenciaDoInicio["fase"], CorDaPendencia> = {
   encerramento: "vermelha",
 };
 
-/** A cor da Pendência em toda tela: vermelho para erro e encerramento da demanda; senão, a da fase em que ela está. */
+/**
+ * A cor da Pendência em toda tela: vermelho para erro e encerramento da demanda; senão, a da fase em que ela está. O que
+ * volta sozinho não é erro: no encerramento fica amarelo.
+ */
 /** @testes o teste confere a cor de cada tipo e fase; a produção a usa pelo cartão e por `pilulaDaPendencia` */
-export const corDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): CorDaPendencia =>
-  TIPOS_DE_ERRO.has(p.tipo) ? "vermelha" : COR_DA_FASE[p.fase];
+export const corDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): CorDaPendencia => {
+  if (p.tipo === "retomada_automatica" && p.fase === "encerramento") return "amarela";
+  return TIPOS_DE_ERRO.has(p.tipo) ? "vermelha" : COR_DA_FASE[p.fase];
+};
 
 /** A classe da marca "aguarda você · …" da Pendência, com a cor dela. */
 export const pilulaDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "fase">): string => `pill-${corDaPendencia(p)}`;
+
+const QUANDO_VOLTA: Record<CondicaoDeRetomada, string> = {
+  proximo_ciclo: "no próximo ciclo",
+  proximo_ciclo_com_outro_provedor: "no próximo ciclo, com outro provedor",
+  conjunto_do_docker: "quando o conjunto do Docker for conferido",
+  despacho_religado: "quando o despacho for religado",
+};
+
+/** Quando o ticket falho volta sozinho: o horário previsto ou a condição que falta. */
+export const textoDaRetomada = ({ volta_em, condicao }: Pick<PendenciaDoInicio, "volta_em" | "condicao">): string =>
+  `Volta sozinho ${volta_em === undefined ? QUANDO_VOLTA[condicao ?? "proximo_ciclo"] : `às ${hora(volta_em)}`}`;
+
+/** O motivo da Pendência em texto puro, com quando o ticket volta antes dele. */
+export const motivoDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "motivo" | "volta_em" | "condicao">): string =>
+  p.tipo === "retomada_automatica" ? `${textoDaRetomada(p)} · ${p.motivo}` : p.motivo;
 
 /** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os oito tipos. */
 const ROTULO_DO_MOTIVO_DE_RECUSA: {
@@ -117,6 +138,7 @@ function oQueFaltaFazer(pendencia: PendenciaDoInicio): string {
 /** Os tipos cujo motivo diz algo que a ação não diz (a pergunta do agente, a falha, a revisão rejeitada). */
 const TIPOS_COM_MOTIVO_A_LER: ReadonlySet<TipoPendencia> = new Set([
   "item_bloqueado",
+  "retomada_automatica",
   "dialogo_do_agente",
   "revisao_parada",
 ]);
@@ -140,7 +162,7 @@ function linhaDaPendencia(pendencia: PendenciaDoInicio, agora: number): string {
     pendencia.sessao === undefined ? caminhoDaDemanda(pendencia.demanda) : caminhoDaSessao(pendencia.sessao);
   const contexto = [
     escapar(pendencia.projeto),
-    ...(TIPOS_COM_MOTIVO_A_LER.has(pendencia.tipo) ? [escapar(pendencia.motivo)] : []),
+    ...(TIPOS_COM_MOTIVO_A_LER.has(pendencia.tipo) ? [escapar(motivoDaPendencia(pendencia))] : []),
     ...(pendencia.destrava > 0 ? [`destrava ${String(pendencia.destrava)}`] : []),
     esperaDesde(pendencia.desde, agora),
   ].join(" · ");

@@ -5,11 +5,13 @@ import {
   type Pendencia,
   pendenciasDoProcesso,
   type PullRequestDoEspaco,
+  type TicketDemanda,
   type TrabalhoVivo,
 } from "../../processo/publico.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { Despacho, prontosParaExecutarAgora, situacaoDeUmaDemanda } from "./despacho.ts";
+import type { Modelo } from "../../../sessoes/publico.ts";
+import { Despacho, prontosParaExecutarAgora, retomadasPrevistas, situacaoDeUmaDemanda } from "./despacho.ts";
 
 /**
  * Tudo o que a demanda tem parado esperando o Auditor: as Pendências do Processo e, por último, os despachos parados.
@@ -29,15 +31,18 @@ export function pendenciasDaDemanda(
     porIntegrar = [],
     haRespostaProposta = false,
     rodadasComRespostaProposta = [],
+    modeloDoTicket = () => undefined,
   }: {
     agora?: Instante;
     predecessorasSatisfeitas?: boolean;
     porIntegrar?: readonly string[];
     haRespostaProposta?: boolean;
     rodadasComRespostaProposta?: readonly number[];
+    modeloDoTicket?: (ticket: TicketDemanda) => Modelo | undefined;
   } = {},
 ): Pendencia[] {
-  const pendencias = pendenciasDoProcesso(ag, vivos, prs, agora);
+  const retomadas = retomadasPrevistas(ag, { modeloDoTicket, despachoLigado: agendadorLigado, agora });
+  const pendencias = pendenciasDoProcesso(ag, vivos, prs, agora, retomadas);
   const integracao = etapaDoPapel("integra_a_demanda");
   const publicacao = etapaDoPapel("publica_o_pr_da_rodada");
   const esperaAvalDaResposta = haRespostaProposta && ag.demanda.estado === integracao;

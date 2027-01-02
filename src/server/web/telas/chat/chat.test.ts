@@ -29,6 +29,7 @@ import {
 } from "./chat.ts";
 import type { DadosDoChatDaPersona } from "../../../system/api/contrato/sessoes/chat.ts";
 import { detalhesDaSessao, etiquetaDoEstado, topoDaSessao } from "./chat-topo.ts";
+import { hora } from "../../apresentacao/render.ts";
 import { gruposDaMensagem, type ParteDaMensagem, type PassoDaAtividade, resumoDaAtividade } from "./chat-atividade.ts";
 import { descreverEtapasDoSdlc } from "../../../system/api/configuracao/consulta_etapas.ts";
 import { definirEtapasDoSdlc } from "../../apresentacao/etapas.ts";
@@ -187,6 +188,23 @@ test("detalhes: as Pendências do cabeçalho com rótulo do tipo, item e motivo 
     html,
     /data-tipo="despacho_parado" data-item="I-239.T2"><span class="tag">Despacho parado<\/span> <span class="id">I-239.T2<\/span> <span class="muted">&#60;sem&#62; agendador/,
   );
+});
+
+test("ticket que volta sozinho: o topo e os detalhes dizem quando, e a falha segue igual à do bloqueado", () => {
+  const retomada = { ...pendencia("retomada_automatica", "serviço fora"), volta_em: T0 } as NonNullable<
+    Cabecalho["sessao"]["pendencia"]
+  >;
+  const falha = cabecalho({ estado: "aguardando_humano", pendencia: retomada }, { erro: "serviço fora" });
+  assert.equal(
+    etiquetaDoEstado(falha.sessao),
+    `<span class="pill pill-aguarda">aguarda você · volta sozinho às ${hora(T0)}</span>`,
+  );
+  assert.match(
+    detalhesDaSessao(cabecalho({}, { pendencias: [retomada] as Cabecalho["pendencias"] }), "m"),
+    new RegExp(`<span class="muted">Volta sozinho às ${hora(T0)} · serviço fora</span>`),
+  );
+  assert.equal(erroDaFalha(falha).length, 1);
+  assert.match(htmlDe(envio(falha, "steer")), /O ticket falhou; reabra-o na página da demanda/);
 });
 
 test("linhas da execução: o início e, terminada, o fim com a duração ou a falha, sem link de log nem de prompt", () => {

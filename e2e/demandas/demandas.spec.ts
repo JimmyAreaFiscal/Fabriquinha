@@ -679,6 +679,7 @@ test("o quadro mostra as oito Pendências, cada uma na cor da fase ou do erro, a
   const marcas = {
     gate_humano: "gate",
     item_bloqueado: "bloqueado",
+    retomada_automatica: "volta sozinho",
     dialogo_do_agente: "diálogo",
     revisao_parada: "revisão parada",
     acao_externa: "ação externa",

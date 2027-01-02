@@ -11,17 +11,21 @@ import { noLog } from "../../../../shared/infra/registro.ts";
 import { agregadosParaDespacho } from "../armazenamento/despacho_demanda.ts";
 import { ESTADOS_DESPACHADOS, retomadasPrevistas } from "../nucleo/despacho.ts";
 import type { Modelo } from "../../../sessoes/publico.ts";
-import { projetosCadastrados } from "../../conducao/publico.ts";
+import { type ProjetoConduzido, projetosCadastrados } from "../../conducao/publico.ts";
 
-function modeloDoTicket(banco: DatabaseSync, projeto: string, ticket: TicketDemanda): Modelo | undefined {
-  const etapa = projetosCadastrados()
-    .projetoExistente(banco, projeto)
-    .etapas.find((e) => e.etapa === ticket.etapa);
-  return resolverConfiguracaoAgente({
-    ticket: ticket.configuracao_agente,
-    etapaDoProjeto: etapa?.configuracao_agente,
-    padrao: {},
-  }).modelo;
+/** O modelo que o ticket roda (o dele, o da etapa no projeto ou nenhum), lendo cada projeto uma vez por leitor. */
+export function leitorDoModeloDoTicket(banco: DatabaseSync) {
+  const etapasPorProjeto = new Map<string, ProjetoConduzido["etapas"]>();
+  return (projeto: string) =>
+    (ticket: TicketDemanda): Modelo | undefined => {
+      const etapas = etapasPorProjeto.get(projeto) ?? projetosCadastrados().projetoExistente(banco, projeto).etapas;
+      etapasPorProjeto.set(projeto, etapas);
+      return resolverConfiguracaoAgente({
+        ticket: ticket.configuracao_agente,
+        etapaDoProjeto: etapas.find((e) => e.etapa === ticket.etapa)?.configuracao_agente,
+        padrao: {},
+      }).modelo;
+    };
 }
 
 const podeRetomarNesteCiclo = (condicao: CondicaoDeRetomada, conjuntoConferidoComODocker: () => boolean): boolean =>
@@ -39,8 +43,9 @@ export function retomarFalhasDeInfraestrutura(
   const agora = relogio.agora();
   const relogioDoComecoDaVarredura = relogioFixo(agora);
   const retomados: string[] = [];
+  const modelosDoProjeto = leitorDoModeloDoTicket(banco);
   for (const ag of agregadosParaDespacho(banco, ESTADOS_DESPACHADOS)) {
-    const modeloNoProjeto = (ticket: TicketDemanda) => modeloDoTicket(banco, ag.demanda.projeto, ticket);
+    const modeloNoProjeto = modelosDoProjeto(ag.demanda.projeto);
     const previstas = retomadasPrevistas(ag, { modeloDoTicket: modeloNoProjeto, despachoLigado: true, agora });
     for (const t of ag.tickets) {
       const prevista = previstas.get(t.ticket_id);

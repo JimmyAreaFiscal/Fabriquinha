@@ -76,7 +76,7 @@ import {
 import { montarPrevisaoDosGates, type PrevisaoDosGates } from "../../previsao/publico.ts";
 import { ligarAgendadorDoDespacho } from "./agendador_do_despacho.ts";
 import { type CicloDeVidaDoAgente, cicloDeVidaDoAgente } from "./ciclo_de_vida_do_agente.ts";
-import { type LeiturasDoCicloDeVida, leiturasDoCicloDeVida } from "./leituras_do_ciclo_de_vida.ts";
+import { type LeiturasDoCicloDeVida, leiturasDoCicloDeVida, retomadasDaDemanda } from "./leituras_do_ciclo_de_vida.ts";
 import { esquecimentoDasDemandas } from "./esquecimento_das_demandas.ts";
 import { faxinaDasDemandasTerminais } from "./faxina_das_demandas_terminais.ts";
 
@@ -365,7 +365,10 @@ function cicloDeVidaMontado(
     },
     reabrir: (ticket, instrucao, autor) =>
       reabrir(banco, ticket.demanda_id, { ticket_id: ticket.ticket_id, instrucao }, autor, relogio),
-    mandar: (sessao, texto, modo) => enviarDemanda(modulos, sessao, texto, modo, undefined, relogio),
+    mandar: (sessao, texto, modo) =>
+      enviarDemanda(modulos, sessao, texto, modo, undefined, relogio, (demanda) =>
+        retomadasDaDemanda(banco, demanda, relogio.agora()),
+      ),
     conversarComPersona: (persona) => conversarComPersona(modulos, persona, relogio),
     responder: (sessao, dialogo, resposta) => responderDialogoDemanda(banco, sessao, dialogo, resposta),
     abortar: (sessao) => abortarDemanda(modulos, sessao),

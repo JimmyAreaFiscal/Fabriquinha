@@ -1,6 +1,6 @@
 import { rotuloDaEtapa } from "../../apresentacao/etapas.ts";
 import { diaMes, duracao, escapar, hora, MODO_DA_SESSAO, rotuloDoModelo } from "../../apresentacao/render.ts";
-import { ROTULO_DO_TIPO_DE_PENDENCIA } from "../inicio/inicio.ts";
+import { motivoDaPendencia, ROTULO_DO_TIPO_DE_PENDENCIA, textoDaRetomada } from "../inicio/inicio.ts";
 import { type Cabecalho, type CabecalhoDaDemanda, caminhoDaPaginaDaDemanda, rotuloDaExecucao } from "./chat.ts";
 
 /** O estado da sessão (F4 §5.2) como etiqueta: azul rodando, âmbar aguardando, vermelho na falha. */
@@ -16,7 +16,13 @@ export function etiquetaDoEstado({
   const classe = tipo === "item_bloqueado" ? "pill-falha" : "pill-aguarda";
   const marcaDaConversa = dialogos.length > 0 ? "diálogo" : "conversa";
   const marcaDoTipo = tipo ? ROTULO_DO_TIPO_DE_PENDENCIA[tipo].marca : "";
-  const marcas: Record<string, string> = { item_bloqueado: "falha", dialogo_do_agente: marcaDaConversa };
+  const marcas: Record<string, string> = {
+    item_bloqueado: "falha",
+    dialogo_do_agente: marcaDaConversa,
+    ...(pendencia?.tipo === "retomada_automatica" && {
+      retomada_automatica: textoDaRetomada(pendencia).replace("Volta", "volta"),
+    }),
+  };
   return `<span class="pill ${classe}">aguarda você · ${marcas[String(tipo)] ?? marcaDoTipo}</span>`;
 }
 
@@ -62,7 +68,7 @@ function pendenciasDaDemanda({ pendencias }: Pick<CabecalhoDaDemanda, "pendencia
     (pendencia) =>
       `<li class="pendencia-do-chat" data-tipo="${pendencia.tipo}" data-item="${escapar(pendencia.item)}">` +
       `<span class="tag">${ROTULO_DO_TIPO_DE_PENDENCIA[pendencia.tipo].titulo}</span> <span class="id">${escapar(pendencia.item)}</span> ` +
-      `<span class="muted">${escapar(pendencia.motivo)}</span></li>`,
+      `<span class="muted">${escapar(motivoDaPendencia(pendencia))}</span></li>`,
   );
   return `<section class="pendencias-da-sessao"><h2>Aguarda você</h2><ul>${itens.join("")}</ul></section>`;
 }

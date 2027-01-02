@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Instante } from "../../../../../shared/nucleo/primitivos.ts";
 import { EtapaTicket } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { Modelo, ModoTrabalho, Execucao } from "../../../../../modulos/sessoes/publico.ts";
+import { CondicaoDaRetomada } from "../demanda.ts";
 
 const Texto = z.string();
 
@@ -20,6 +21,7 @@ const PendenciaDoChat = z.object({
   tipo: z.enum([
     "gate_humano",
     "item_bloqueado",
+    "retomada_automatica",
     "dialogo_do_agente",
     "revisao_parada",
     "acao_externa",
@@ -30,6 +32,8 @@ const PendenciaDoChat = z.object({
   motivo: Texto,
   acao_esperada: z.enum(["decidir_gate", "reabrir_com_instrucao", "responder", "integrar_na_plataforma", "executar"]),
   desde: Instante,
+  volta_em: Instante.optional(),
+  condicao: CondicaoDaRetomada.optional(),
 });
 
 const SessaoDoChat = z.object({

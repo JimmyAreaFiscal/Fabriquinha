@@ -59,6 +59,8 @@ import {
   Despacho,
   type MotivoDeRecusa,
   pendenciasDaDemanda,
+  leitorDoModeloDoTicket,
+  retomadasPrevistas,
   prontosParaExecutarAgora,
   ultimasRecusas,
 } from "../../despacho/publico.ts";
@@ -219,6 +221,14 @@ const respostasPropostas = (banco: DatabaseSync, demanda: ResumoDaDemanda) => {
   };
 };
 
+/** Quando cada ticket falho da `demanda` volta sozinho, como o agendador decidiria agora. */
+export const retomadasDaDemanda = (banco: DatabaseSync, demanda: ResumoDaDemanda, agora: Instante) =>
+  retomadasPrevistas(demanda, {
+    modeloDoTicket: leitorDoModeloDoTicket(banco)(demanda.demanda.projeto),
+    despachoLigado: configuracao(banco).agendadorAtivo,
+    agora,
+  });
+
 /** As leituras do Ciclo de Vida sobre o `banco`. */
 export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVida {
   return {
@@ -270,11 +280,13 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
     },
     pendencias(demandas, { vivos, agora, predecessorasSatisfeitas, porIntegrar }) {
       const agendadorLigado = configuracao(banco).agendadorAtivo;
+      const modelosDoProjeto = leitorDoModeloDoTicket(banco);
       return demandas.flatMap((demanda) =>
         pendenciasDaDemanda(demanda, vivos, demanda.pull_requests, agendadorLigado, {
           agora,
           predecessorasSatisfeitas: predecessorasSatisfeitas(demanda.demanda.id),
           porIntegrar: porIntegrar(demanda.demanda.id),
+          modeloDoTicket: modelosDoProjeto(demanda.demanda.projeto),
           ...respostasPropostas(banco, demanda),
         }),
       );
@@ -294,7 +306,14 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
         ...(situacao && { viva: situacao }),
         estado: estadoEDesde[0],
         desde: estadoEDesde[1],
-        pendencia: () => pendenciaDaSessao(doTicket, situacao, estadoEDesde, relogio),
+        pendencia: () =>
+          pendenciaDaSessao(
+            doTicket,
+            situacao,
+            estadoEDesde,
+            relogio,
+            ticket.estado === "falhou" ? retomadasDaDemanda(banco, demanda, relogio.agora()) : new Map(),
+          ),
         ...(trabalhoVivo && { trabalhoVivo }),
         ...(motivoDaFalha !== undefined && { motivoDaFalha }),
         primeira: execucaoDaSessao(doTicket, "primeira"),

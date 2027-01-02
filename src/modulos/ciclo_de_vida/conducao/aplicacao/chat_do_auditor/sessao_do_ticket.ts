@@ -9,6 +9,7 @@ import {
   CICLO_DA_DEMANDA,
   type Pendencia,
   pendenciasDoProcesso,
+  type RetomadaPrevista,
   type TicketDemanda,
   type TrabalhoVivo,
 } from "../../../processo/publico.ts";
@@ -114,10 +115,11 @@ export function pendenciaDaSessao(
   viva: Situacao | undefined,
   estadoEDesde: [EstadoDaSessao, Instante],
   relogio: Relogio,
+  retomadas: ReadonlyMap<number, RetomadaPrevista>,
 ): PendenciaDoChat | undefined {
   if (estadoEDesde[0] !== "aguardando_humano") return undefined;
   const vivo = trabalhoVivoDaSessao(c, viva, estadoEDesde);
-  const pendencias = pendenciasDoProcesso(c.ag, vivo ? [vivo] : [], c.ag.pull_requests, relogio.agora());
+  const pendencias = pendenciasDoProcesso(c.ag, vivo ? [vivo] : [], c.ag.pull_requests, relogio.agora(), retomadas);
   const daSessao = pendencias.find((p) => p.item.ticket_id === c.ticket.ticket_id);
   return pendenciaDoChat(encontrado(daSessao, `a sessão ${c.sessao.id} espera sem Pendência`, "confira o banco"));
 }
