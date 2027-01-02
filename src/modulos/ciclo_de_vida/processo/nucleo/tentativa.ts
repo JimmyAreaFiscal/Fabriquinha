@@ -1,9 +1,8 @@
-// A Tentativa: cada execução de uma Etapa de um ticket, com o resultado tipado; a política que decide o que vem depois
-// dela (devolver ao agente, retomar sozinha ou bloquear) e o retorno ao agente que a segue.
 import { z } from "zod";
 import { AUDITOR, CATALOGO_DE_ETAPAS, Endereco, type EtapaTicket, ResultadoDaTentativa } from "../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { Id, Instante, Markdown } from "../../../../shared/nucleo/primitivos.ts";
+import { instanteDepois } from "../../../../shared/nucleo/relogio.ts";
 import type { Modelo } from "../../../sessoes/publico.ts";
 import type { EstadoTicket } from "./ciclos/ciclos.ts";
 
@@ -115,6 +114,35 @@ export class PoliticaDeTentativas {
 
 export const POLITICA_DE_TENTATIVAS = new PoliticaDeTentativas({ reprovacoes: 2, falhasDeInfraestrutura: 3 });
 
+export type CondicaoDeRetomada =
+  "proximo_ciclo" | "proximo_ciclo_com_outro_provedor" | "conjunto_do_docker" | "despacho_religado";
+
+export type RetomadaPrevista = { volta_em: string } | { condicao: CondicaoDeRetomada };
+
+export interface ContextoDaRetomada<Ticket> {
+  modeloDoTicket: (ticket: Ticket) => Modelo | undefined;
+  despachoLigado: boolean;
+  agora: string;
+}
+
+/** Se e quando o ticket falho volta sozinho; `undefined` quando só volta pela mão do Auditor. */
+export function retomadaPrevista<Ticket extends TicketDaRetomada>(
+  tentativas: readonly Tentativa[],
+  ticket: Ticket,
+  { modeloDoTicket, despachoLigado, agora }: ContextoDaRetomada<Ticket>,
+): RetomadaPrevista | undefined {
+  if (ticket.estado !== "falhou") return undefined;
+  const historico = desdeAReabertura(tentativasDoTicket(tentativas, ticket.ticket_id));
+  const passo = POLITICA_DE_TENTATIVAS.proximoPasso(ticket.etapa, historico);
+  if (passo.tipo !== "retomar_automaticamente") return undefined;
+  if (passo.trocarProvedor && !POLITICA_DE_TENTATIVAS.modeloReserva(modeloDoTicket(ticket))) return undefined;
+  if (!despachoLigado) return { condicao: "despacho_religado" };
+  if (passo.aguardaAConferenciaDoConjunto) return { condicao: "conjunto_do_docker" };
+  if (passo.trocarProvedor) return { condicao: "proximo_ciclo_com_outro_provedor" };
+  const voltaEm = instanteDepois(ticket.estado_alterado_em, passo.esperaMs);
+  return Date.parse(voltaEm) > Date.parse(agora) ? { volta_em: voltaEm } : { condicao: "proximo_ciclo" };
+}
+
 /** As Tentativas do ticket, na ordem em que aconteceram. */
 export const tentativasDoTicket = (tentativas: readonly Tentativa[], ticket_id: number): Tentativa[] =>
   tentativas.filter((t) => t.ticket.ticket_id === ticket_id);
@@ -128,6 +156,11 @@ interface TicketDaTentativa {
   readonly demanda_id: string;
   readonly ticket_id: number;
   readonly estado_alterado_em: string;
+}
+
+interface TicketDaRetomada extends TicketDaTentativa {
+  readonly estado: EstadoTicket;
+  readonly etapa: EtapaTicket;
 }
 
 const emAberto = (tentativa: Tentativa): boolean => tentativa.fim === undefined;

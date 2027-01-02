@@ -1,26 +1,35 @@
-// Retomada automática do ticket que falhou por infraestrutura: o reinício do serviço, a falha transitória (rede, tempo,
-// SonarQube fora do ar) e a cota estourada do provedor não são culpa do ticket nem decisão do Auditor. A cada ciclo do
-// agendador, a Fabriquinha devolve esses tickets a `aberto`, se a política das Tentativas manda; a seleção global os
-// escolhe como os demais.
 import type { DatabaseSync } from "node:sqlite";
 import { formatarTicketRef, resolverConfiguracaoAgente } from "../../etapas/publico.ts";
 import {
-  desdeAReabertura,
+  type CondicaoDeRetomada,
   POLITICA_DE_TENTATIVAS,
   retomarFalhaDeInfraestruturaDoTicket,
-  tentativasDoTicket,
+  type TicketDemanda,
 } from "../../processo/publico.ts";
 import { type Relogio, relogioDoSistema, relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 import { noLog } from "../../../../shared/infra/registro.ts";
 import { agregadosParaDespacho } from "../armazenamento/despacho_demanda.ts";
-import { ESTADOS_DESPACHADOS } from "../nucleo/despacho.ts";
+import { ESTADOS_DESPACHADOS, retomadasPrevistas } from "../nucleo/despacho.ts";
 import type { Modelo } from "../../../sessoes/publico.ts";
 import { projetosCadastrados } from "../../conducao/publico.ts";
 
+function modeloDoTicket(banco: DatabaseSync, projeto: string, ticket: TicketDemanda): Modelo | undefined {
+  const etapa = projetosCadastrados()
+    .projetoExistente(banco, projeto)
+    .etapas.find((e) => e.etapa === ticket.etapa);
+  return resolverConfiguracaoAgente({
+    ticket: ticket.configuracao_agente,
+    etapaDoProjeto: etapa?.configuracao_agente,
+    padrao: {},
+  }).modelo;
+}
+
+const podeRetomarNesteCiclo = (condicao: CondicaoDeRetomada, conjuntoConferidoComODocker: () => boolean): boolean =>
+  condicao !== "conjunto_do_docker" || conjuntoConferidoComODocker();
+
 /**
- * Devolve a `aberto` os tickets falhos das demandas em andamento cuja política manda retomar: o do reinício sempre e na
- * hora; o da recusa por conjunto não conferido na hora, depois que o conjunto é conferido; o transitório depois da espera; o da cota com o modelo reserva. Os que passaram do limite de falhas seguidas, e
- * os que pedem o Auditor, ficam para ele. Devolve os endereços retomados; o erro de um não para os outros.
+ * Devolve a `aberto` os tickets falhos cuja retomada prevista já venceu; a recusa por conjunto não conferido espera a
+ * conferência e a da cota troca para o modelo reserva. Devolve os endereços retomados; o erro de um não para os outros.
  */
 export function retomarFalhasDeInfraestrutura(
   banco: DatabaseSync,
@@ -28,31 +37,21 @@ export function retomarFalhasDeInfraestrutura(
   relogio: Relogio = relogioDoSistema,
 ): string[] {
   const agora = relogio.agora();
+  const relogioDoComecoDaVarredura = relogioFixo(agora);
   const retomados: string[] = [];
   for (const ag of agregadosParaDespacho(banco, ESTADOS_DESPACHADOS)) {
+    const modeloNoProjeto = (ticket: TicketDemanda) => modeloDoTicket(banco, ag.demanda.projeto, ticket);
+    const previstas = retomadasPrevistas(ag, { modeloDoTicket: modeloNoProjeto, despachoLigado: true, agora });
     for (const t of ag.tickets) {
-      if (t.estado !== "falhou") continue;
-      const historico = desdeAReabertura(tentativasDoTicket(ag.tentativas, t.ticket_id));
-      const passo = POLITICA_DE_TENTATIVAS.proximoPasso(t.etapa, historico);
-      if (passo.tipo !== "retomar_automaticamente") continue;
-      if (passo.aguardaAConferenciaDoConjunto && !conjuntoConferidoComODocker()) continue;
-      if (Date.parse(agora) - Date.parse(t.estado_alterado_em) < passo.esperaMs) continue;
-      let modelo: Modelo | undefined;
-      if (passo.trocarProvedor) {
-        const etapa = projetosCadastrados()
-          .projetoExistente(banco, ag.demanda.projeto)
-          .etapas.find((e) => e.etapa === t.etapa);
-        const { modelo: modeloResolvido } = resolverConfiguracaoAgente({
-          ticket: t.configuracao_agente,
-          etapaDoProjeto: etapa?.configuracao_agente,
-          padrao: {},
-        });
-        modelo = POLITICA_DE_TENTATIVAS.modeloReserva(modeloResolvido);
-        if (!modelo) continue;
-      }
+      const prevista = previstas.get(t.ticket_id);
+      if (!prevista || "volta_em" in prevista) continue;
+      if (!podeRetomarNesteCiclo(prevista.condicao, conjuntoConferidoComODocker)) continue;
+      const modelo =
+        prevista.condicao === "proximo_ciclo_com_outro_provedor"
+          ? POLITICA_DE_TENTATIVAS.modeloReserva(modeloNoProjeto(t))
+          : undefined;
       try {
-        // Todas as retomadas do ciclo no mesmo instante, o do começo da varredura.
-        retomarFalhaDeInfraestruturaDoTicket(banco, t, modelo, relogioFixo(agora));
+        retomarFalhaDeInfraestruturaDoTicket(banco, t, modelo, relogioDoComecoDaVarredura);
         retomados.push(formatarTicketRef(t));
       } catch (erro) {
         noLog(erro);

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CICLO_DA_DEMANDA,
+  type ContextoDaRetomada,
   EstadoDemanda,
   estaOcupado,
   etapaDoEstado,
@@ -8,6 +9,8 @@ import {
   motivoDaFalhaDoTicket,
   podeTentarEncerramento,
   type ResumoDaDemanda,
+  retomadaPrevista,
+  type RetomadaPrevista,
   tentativasDoTicket,
   type TicketDemanda,
 } from "../../processo/publico.ts";
@@ -32,6 +35,20 @@ export const ESTADOS_DESPACHADOS = EstadoDemanda.options.filter(
     !ehDaEtapaExterna(estado) &&
     (etapaDoEstado(estado) ?? estado) === estado,
 );
+
+/** As retomadas previstas por `ticket_id`; vazio em demanda que o agendador não retoma. */
+export function retomadasPrevistas(
+  agregado: ResumoDaDemanda,
+  contexto: ContextoDaRetomada<TicketDemanda>,
+): Map<number, RetomadaPrevista> {
+  const tickets = ESTADOS_DESPACHADOS.includes(agregado.demanda.estado) ? agregado.tickets : [];
+  return new Map(
+    tickets.flatMap((ticket) => {
+      const prevista = retomadaPrevista(agregado.tentativas, ticket, contexto);
+      return prevista ? [[ticket.ticket_id, prevista] as const] : [];
+    }),
+  );
+}
 
 /** Por que um item não foi despachado; o Auditor o vê, em vez de só o log do serviço. */
 /** @testes o teste confere cada motivo; a produção o usa pelo tipo `MotivoDeRecusa` */

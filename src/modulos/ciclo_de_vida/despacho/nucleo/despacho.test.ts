@@ -9,6 +9,7 @@ import {
   MotivoDeRecusa,
   prontosParaExecutarAgora,
   type ResultadoDoDespacho,
+  retomadasPrevistas,
   situacaoDeUmaDemanda,
 } from "./despacho.ts";
 import { GATES } from "../../conducao/publico.ts";
@@ -159,6 +160,30 @@ test("na mesma demanda, tickets globais saem por id", () => {
     tickets: [tk(5, undefined, "aberto", "resolver_conflito"), tk(2, undefined, "aberto", "encerrar_demanda")],
   };
   assert.deepEqual(ids(extra, "encerrar_demanda"), [2, 5]);
+});
+
+test("a retomada prevista por ticket só existe em demanda nos estados despachados", () => {
+  const extra = {
+    rodadas: [rd(1)],
+    tickets: [tk(1, 1, "falhou"), tk(2, 1)],
+    tentativas: [
+      {
+        ticket: Endereco.doTicket("I-1", 1),
+        numero: 1,
+        inicio: t0,
+        fim: t0,
+        resultado: { tipo: "falha_infraestrutura", causa: "servico_reiniciado", motivo: "reiniciou" },
+      },
+    ],
+  };
+  const previstas = (estado: string) =>
+    retomadasPrevistas(montar(extra, estado), {
+      modeloDoTicket: () => undefined,
+      despachoLigado: true,
+      agora: t1,
+    });
+  assert.deepEqual([...previstas("em_execucao")], [[1, { condicao: "proximo_ciclo" }]]);
+  assert.deepEqual([...previstas("gate_planejamento")], []);
 });
 
 test("demanda não sai fora dos estados com etapa automática", () => {
