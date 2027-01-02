@@ -40,6 +40,9 @@ interface ComentarioAberto {
 
 type ChecksFalhos = readonly { nome: string; url?: string }[];
 
+type CausaDoCheckFalho =
+  { tipo: "defeito" } | { tipo: "cancelado" } | { tipo: "servico_externo"; servico: string; mensagem: string };
+
 /** O conflito do PR com a base e os checks de CI, como a plataforma os informa agora (F5 §5.1, passo 4). */
 interface SituacaoDoPR {
   conflito: "sim" | "nao" | "calculando";
@@ -74,6 +77,8 @@ interface PlataformaDoPR {
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
   comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+  causaDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<CausaDoCheckFalho>;
+  repetirChecks(repo: string, id: string, checks: ChecksFalhos): Promise<ChecksFalhos>;
   vincularItens?(repo: string, id: string, numeros: readonly number[]): Promise<void>;
 }
 
@@ -247,6 +252,46 @@ export interface OpcoesVerificacao {
   carenciaMs?: number;
   /** Só o PR final lê os comentários abertos; sem isto a lista volta vazia. */
   lerComentariosAbertos?: boolean;
+  /** As URLs de checks que já viraram problema: o mesmo resultado, visto de novo, é repetido. */
+  urlsJaRegistradas?: readonly string[];
+}
+
+/** Pede de novo os checks falhos, se nenhum for defeito ainda não registrado, e devolve os repetidos. */
+async function repetirSeNaoHouverDefeitoNovo(
+  plataforma: PlataformaDoPR,
+  repo: string,
+  id: string,
+  checksFalhos: ChecksFalhos,
+  urlsJaRegistradas: readonly string[],
+): Promise<ChecksFalhos> {
+  for (const check of checksFalhos) {
+    if (check.url !== undefined && urlsJaRegistradas.includes(check.url)) continue;
+    if ((await plataforma.causaDoCheckFalho(repo, id, check)).tipo === "defeito") return [];
+  }
+  return plataforma.repetirChecks(repo, id, checksFalhos);
+}
+
+/** Lança ErroDeRegra quando todos os `falhos` já foram repetidos e seguem cancelados ou com o serviço externo fora. */
+async function recusarSegundaFalhaSemDefeito(
+  plataforma: PlataformaDoPR,
+  repo: string,
+  id: string,
+  falhos: ChecksFalhos,
+  repetidos: ChecksFalhos,
+): Promise<void> {
+  if (!falhos.every((falho) => repetidos.some((repetido) => repetido.nome === falho.nome))) return;
+  const motivos: string[] = [];
+  for (const check of falhos) {
+    const causa = await plataforma.causaDoCheckFalho(repo, id, check);
+    if (causa.tipo === "defeito") return;
+    const url = String(check.url);
+    motivos.push(
+      causa.tipo === "cancelado"
+        ? `a build do check ${check.nome} foi cancelada duas vezes: ${url}`
+        : `${causa.servico} falhou duas vezes no check ${check.nome}: ${causa.mensagem} (${url})`,
+    );
+  }
+  throw new ErroDeRegra(motivos.join("; "), "corrija a causa e reabra o ticket");
 }
 
 /**
@@ -254,6 +299,10 @@ export interface OpcoesVerificacao {
  * devolve os problemas. Conflito volta na hora. Sem conflito, a leitura só vale sem check em andamento e com algum
  * check: a lista vazia é a CI que ainda não registrou, e só passada a `carenciaMs` vale como PR sem CI. Cada espera vai
  * para o `log`; passado o limite, lança ErroExterno com o que ainda espera.
+ *
+ * Checks falhos só por cancelamento, serviço externo ou build já registrada são repetidos uma vez, com o prazo
+ * renovado; até a build nova aparecer, o resultado antigo conta como andamento. A segunda falha por cancelamento ou
+ * serviço externo lança ErroDeRegra.
  */
 export async function verificarPR(
   plataforma: PlataformaDoPR,
@@ -265,19 +314,36 @@ export async function verificarPR(
     intervaloMs = PADROES_DA_ESPERA_DO_PR.intervaloMs,
     carenciaMs = PADROES_DA_ESPERA_DO_PR.carenciaMs,
     lerComentariosAbertos = false,
+    urlsJaRegistradas = [],
   }: OpcoesVerificacao = {},
 ): Promise<ProblemasDoPR> {
-  const inicio = Date.now();
+  let inicio = Date.now();
+  let repetidos: ChecksFalhos | undefined;
   for (;;) {
     const { conflito, checks } = await plataforma.situacao(projeto.raiz_git, id);
     if (conflito === "sim") return { conflito: true, checksFalhos: [], comentariosAbertos: [] };
-    const andamento = checks.filter((c) => c.estado === "andamento").map((c) => c.nome);
+    const urlsRepetidas = new Set(repetidos?.map((c) => c.url));
+    const andamento = checks
+      .filter((c) => c.estado === "andamento" || (c.estado === "falho" && urlsRepetidas.has(c.url)))
+      .map((c) => c.nome);
     const decidido =
       conflito === "nao" && andamento.length === 0 && (checks.length > 0 || Date.now() - inicio >= carenciaMs);
     if (decidido) {
       const checksFalhos = checks
         .filter((c) => c.estado === "falho")
         .map(({ nome, url }) => ({ nome, ...comUrl(url) }));
+      if (checksFalhos.length > 0 && repetidos !== undefined) {
+        await recusarSegundaFalhaSemDefeito(plataforma, projeto.raiz_git, id, checksFalhos, repetidos);
+      } else if (checksFalhos.length > 0) {
+        const repo = projeto.raiz_git;
+        repetidos = await repetirSeNaoHouverDefeitoNovo(plataforma, repo, id, checksFalhos, urlsJaRegistradas);
+        if (repetidos.length > 0) {
+          anotar(log, `PR ${id}: repete a build dos checks ${repetidos.map((c) => c.nome).join(", ")}`);
+          inicio = Date.now();
+          await esperar(intervaloMs);
+          continue;
+        }
+      }
       const comentariosAbertos = lerComentariosAbertos ? await plataforma.comentariosAbertos(projeto.raiz_git, id) : [];
       return { conflito: false, checksFalhos, comentariosAbertos };
     }

@@ -16,6 +16,7 @@ import {
   rodarGit,
 } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { comDemanda } from "../../../processo/armazenamento/agregado_da_demanda.ts";
+import { leiturasDoCicloDeVida } from "../../../coordenacao/aplicacao/leituras_do_ciclo_de_vida.ts";
 import {
   abrirPRFinalComChecks,
   ambiente,
@@ -367,6 +368,8 @@ test("CA-1 e CA-2: check final falho devolve a demanda a revisar_demanda com o n
       descricao: revisao.descricao,
       registrado_em: em,
       ticket_id: revisao.ticket_id,
+      checks_falhos: [URL_DO_JOB_WINDOWS, URL_DO_CHECK_SEM_LOG, "https://ci.exemplo.com/sonar"],
+      comentarios_abertos: 0,
     },
   ]);
   const pastaDosLogs = join(c.raiz, "devolucoes", D, `T${String(revisao.ticket_id)}`);
@@ -1062,4 +1065,169 @@ test("CA-10: o merge da plataforma sem a ponta da branch da demanda falha a inte
   assert.equal(rodarGit(c.repo, "rev-parse", BRANCH_DEMANDA), correcao);
   assert.equal(c.noRemoto(BRANCH_DEMANDA), BRANCH_DEMANDA);
   assert.equal(existsSync(c.demanda), true);
+});
+
+const urlDaBuild = (numero: number) => `https://dev.azure.com/org/loja/_build/results?buildId=${String(numero)}`;
+const PASSA_NA_BUILD_NOVA = { buildId: 589, estado: "aprovado" as const, cancelado: false };
+const PR_NAO_ENCONTRADO = "##[error]Could not find the pullrequest with key '1'";
+const buildFalha = { nome: "build", estado: "falho" as const, buildId: 588 };
+const buildCancelada = { ...buildFalha, cancelado: true };
+
+const conduzirRepetindo = (banco: DatabaseSync) => conduzir(banco, { verificacao: { intervaloMs: 0 } });
+
+const buildsRepetidas = () =>
+  hospedagem.chamadas().filter(({ args }) => args.slice(0, 4).join(" ") === "repos pr policy queue").length;
+
+function falharNasTarefas(log: string, ...nomes: string[]) {
+  const records = nomes.map((name) => ({ name, type: "Task", result: "failed", log: { id: 5 } }));
+  hospedagem.responder("devops invoke timeline", JSON.stringify({ records }));
+  hospedagem.responder("devops invoke logs", `${log}\n`);
+}
+
+async function cenarioNoAzure(check: Parameters<typeof abrirPRFinalComChecks>[0], opcoes: OpcoesDoCenario = {}) {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops", ...opcoes });
+  abrirPRFinalComChecks(check);
+  return c;
+}
+
+function motivosDasPendencias(banco: DatabaseSync) {
+  const leituras = leiturasDoCicloDeVida(banco);
+  return leituras
+    .pendencias(leituras.andamentos({ demandas: [D] }), {
+      vivos: [],
+      agora: em,
+      predecessorasSatisfeitas: () => true,
+      porIntegrar: () => [],
+    })
+    .map((p) => p.motivo);
+}
+
+const abriuRevisao = (ag: Awaited<ReturnType<typeof conduzir>>) =>
+  ag.tickets.some((t) => t.etapa === "revisar_demanda");
+
+test("CA-1 e CA-2: a build cancelada é repetida sem problema novo, e a que passa deixa só integrar o PR final", async () => {
+  const c = await cenarioNoAzure([{ ...buildCancelada, aoRepetir: PASSA_NA_BUILD_NOVA }]);
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 1);
+  assert.equal(ag.demanda.estado, "encerrar_demanda");
+  assert.deepEqual(ag.problemas, []);
+  assert.deepEqual(motivosDasPendencias(c.banco), ["Integrar o PR final #1 na plataforma"]);
+});
+
+test("CA-3: a build nova também cancelada falha o ticket com o motivo e o link dela", async () => {
+  const c = await cenarioNoAzure([{ ...buildCancelada, aoRepetir: { buildId: 589 } }]);
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 1);
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.ok(c.motivo()?.includes(`a build do check build foi cancelada duas vezes: ${urlDaBuild(589)}`));
+  assert.deepEqual(ag.problemas, []);
+});
+
+test("CA-4: a falha conhecida do SonarCloud repete a build uma vez, sem abrir a revisão", async () => {
+  const c = await cenarioNoAzure([{ ...buildFalha, aoRepetir: PASSA_NA_BUILD_NOVA }]);
+  falharNasTarefas(PR_NAO_ENCONTRADO, "SonarCloudAnalyze");
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 1);
+  assert.equal(abriuRevisao(ag), false);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, true);
+});
+
+test("CA-5, CA-6 e CA-7: o SonarCloud que falha duas vezes para o ticket sem problema, e reaberto repete a build", async () => {
+  const c = await cenarioNoAzure([{ ...buildFalha, aoRepetir: { buildId: 589 } }]);
+  falharNasTarefas(PR_NAO_ENCONTRADO, "SonarCloudAnalyze");
+
+  const parado = await conduzirRepetindo(c.banco);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.ok(
+    c.motivo()?.includes(`SonarCloud falhou duas vezes no check build: ${PR_NAO_ENCONTRADO} (${urlDaBuild(589)})`),
+  );
+  assert.equal(abriuRevisao(parado), false);
+  assert.deepEqual(parado.problemas, []);
+
+  hospedagem.mudar(1, {
+    checks: [{ ...buildFalha, buildId: 589, aoRepetir: { buildId: 590, estado: "aprovado" } }],
+  });
+  c.reabrir();
+  const reaberto = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 2);
+  assert.equal(reaberto.encerramento?.aguardando_merge_humano, true);
+});
+
+for (const [caso, log, tarefas] of [
+  ["CA-8: o quality gate reprovado", "##[error]The SonarQube Quality Gate has failed", ["SonarCloudPublish"]],
+  ["CA-9: o SonarCloud fora junto de outra etapa falha", PR_NAO_ENCONTRADO, ["SonarCloudAnalyze", "Types"]],
+] as const) {
+  test(`${caso} volta a demanda à revisão com o log`, async () => {
+    const c = await cenarioNoAzure([buildFalha]);
+    falharNasTarefas(log, ...tarefas);
+
+    const ag = await conduzirRepetindo(c.banco);
+
+    assert.equal(buildsRepetidas(), 0);
+    assert.equal(ag.demanda.estado, "revisar_demanda");
+    assert.ok(ag.problemas[0]?.descricao.includes(log.replace("##[error]", "")));
+  });
+}
+
+test("CA-10: a build cujo log não baixa volta à revisão só com o nome e o link", async () => {
+  const c = await cenarioNoAzure([buildFalha]);
+  falharNasTarefas(PR_NAO_ENCONTRADO, "SonarCloudAnalyze");
+  hospedagem.falhar("devops invoke logs", "TF401444: faça login");
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 0);
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(
+    ag.problemas[0]?.descricao,
+    `Checks que falharam no PR ${URL_PR_AZURE}:\n\n- build (${urlDaBuild(588)})`,
+  );
+});
+
+test("CA-11: a build já registrada num problema é repetida em vez de gerar outro", async () => {
+  const registrado = { ...problemaAutomatico(1), checks_falhos: [urlDaBuild(588)], comentarios_abertos: 0 };
+  const c = await cenarioNoAzure([{ ...buildFalha, aoRepetir: PASSA_NA_BUILD_NOVA }], { problemas: [registrado] });
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.equal(buildsRepetidas(), 1);
+  assert.equal(ag.problemas.length, 1);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, true);
+});
+
+test("CA-14: a repetição recusada falha o ticket como infraestrutura, e a retomada repete a build", async () => {
+  const c = await cenarioNoAzure([{ ...buildCancelada, aoRepetir: PASSA_NA_BUILD_NOVA }]);
+  hospedagem.falhar("repos pr policy queue", "TF400813: pedido recusado");
+
+  const recusado = await conduzirRepetindo(c.banco);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.match(c.motivo() ?? "", /TF400813: pedido recusado/);
+  assert.equal(recusado.tentativas.at(-1)?.resultado?.tipo, "falha_infraestrutura");
+
+  hospedagem.voltarAAceitarTudo();
+  c.reabrir();
+  const retomado = await conduzirRepetindo(c.banco);
+
+  assert.equal(retomado.encerramento?.aguardando_merge_humano, true);
+});
+
+test("CA-16: no GitHub, o job cancelado do Actions é repetido sem registrar problema", async () => {
+  const c = await cenario();
+  const url = "https://github.com/org/loja/actions/runs/1/job/10";
+  abrirPRFinalComChecks([{ nome: "ci", estado: "falho", url, cancelado: true, aoRepetir: { estado: "aprovado" } }]);
+
+  const ag = await conduzirRepetindo(c.banco);
+
+  assert.ok(hospedagem.chamadas().some(({ args }) => args.join(" ") === "run rerun --job 10"));
+  assert.deepEqual(ag.problemas, []);
+  assert.equal(ag.encerramento?.aguardando_merge_humano, true);
 });

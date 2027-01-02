@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
-import type { ComentarioAberto, PlataformaDePR, PRNaPlataforma, SituacaoDoPR } from "../nucleo/plataforma.ts";
+import type {
+  ChecksFalhos,
+  ComentarioAberto,
+  PlataformaDePR,
+  PRNaPlataforma,
+  SituacaoDoPR,
+} from "../nucleo/plataforma.ts";
 import {
   BAIXAR_DE_NOVO,
   comCorpoDoPrEmArquivo,
   comUrl,
   DataDaPlataforma,
+  defeitoSeALeituraFalhar,
   estadoDe,
   LER_DE_NOVO,
   lerJson,
@@ -116,6 +123,28 @@ const ThreadsGh = z.object({
 
 type ThreadsDoPR = z.infer<typeof ThreadsGh>["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"];
 
+function jobDoActions(url: string | undefined) {
+  const [, run, job] = /\/actions\/runs\/(\d+)\/job\/(\d+)/.exec(url ?? "") ?? [];
+  return run === undefined || job === undefined ? undefined : { run, job };
+}
+
+async function lerRollup(repo: string, id: string) {
+  const args = ["pr", "view", id, "--json", "mergeable,statusCheckRollup"];
+  return lerJson(await rodarCliDaPlataforma("gh", args, repo), SituacaoGh, "gh pr view");
+}
+
+async function repetirJobs(repo: string, _id: string, checks: ChecksFalhos) {
+  const doActions = checks.flatMap((check) => {
+    const alvo = jobDoActions(check.url);
+    return alvo ? [{ check, ...alvo }] : [];
+  });
+  for (const [run, jobs] of Map.groupBy(doActions, (alvo) => alvo.run)) {
+    const alvo = jobs.length === 1 ? jobs.flatMap(({ job }) => ["--job", job]) : [run, "--failed"];
+    await rodarCliDaPlataforma("gh", ["run", "rerun", ...alvo], repo);
+  }
+  return doActions.map(({ check }) => check);
+}
+
 async function lerThreadsDesdeOCursor(repo: string, id: string, cursor?: string): Promise<ThreadsDoPR> {
   const args = ["api", "graphql", "-F", "owner={owner}", "-F", "name={repo}", "-F", `numero=${id}`];
   const argsDoCursor = cursor === undefined ? [] : ["-f", `cursor=${cursor}`];
@@ -186,8 +215,7 @@ export const github: PlataformaDePR = {
     await rodarCliDaPlataforma("gh", ["pr", "merge", id, "--merge"], repo);
   },
   async situacao(repo, id) {
-    const args = ["pr", "view", id, "--json", "mergeable,statusCheckRollup"];
-    const p = lerJson(await rodarCliDaPlataforma("gh", args, repo), SituacaoGh, "gh pr view");
+    const p = await lerRollup(repo, id);
     const checks = p.statusCheckRollup.map((c): SituacaoDoPR["checks"][number] => {
       if (c.__typename === "StatusContext") {
         return { nome: c.context, estado: ESTADO_STATUS_GH.get(c.state) ?? "falho", ...comUrl(c.targetUrl) };
@@ -215,10 +243,19 @@ export const github: PlataformaDePR = {
     );
   },
   async logDoCheckFalho(repo, _id, { nome, url }) {
-    const job = /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1];
+    const job = jobDoActions(url)?.job;
     if (job === undefined) {
       throw new ErroExterno(`o check ${nome} não é de um job do GitHub Actions: ${url ?? "sem link"}`, BAIXAR_DE_NOVO);
     }
     return rodarCliDaPlataforma("gh", ["run", "view", "--job", job, "--log-failed"], repo, BAIXAR_DE_NOVO);
   },
+  causaDoCheckFalho: (repo, id, { nome, url }) =>
+    defeitoSeALeituraFalhar(async () => {
+      const { statusCheckRollup } = await lerRollup(repo, id);
+      const cancelado = statusCheckRollup.some(
+        (c) => c.__typename === "CheckRun" && c.name === nome && c.detailsUrl === url && c.conclusion === "CANCELLED",
+      );
+      return { tipo: cancelado ? "cancelado" : "defeito" };
+    }),
+  repetirChecks: repetirJobs,
 };

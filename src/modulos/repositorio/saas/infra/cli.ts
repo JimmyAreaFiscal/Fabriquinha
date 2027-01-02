@@ -7,7 +7,7 @@ import { ErroExterno } from "../../../../shared/nucleo/erros.ts";
 import { comoInstante } from "../../../../shared/nucleo/relogio.ts";
 import { executar } from "../../../../shared/infra/processo.ts";
 import { LIMITE_COMANDO_MS } from "../../../../shared/nucleo/primitivos.ts";
-import type { PRNaPlataforma } from "../nucleo/plataforma.ts";
+import type { CausaDoCheckFalho, PRNaPlataforma } from "../nucleo/plataforma.ts";
 
 const DE_NOVO = "execute o ticket de novo";
 export const BAIXAR_DE_NOVO = "baixe o log do check pela plataforma";
@@ -46,6 +46,18 @@ export function lerJson<T>(saida: string, schema: z.ZodType<T>, comando: string,
     );
   }
   return r.data;
+}
+
+/** A classificação que não consegue ler a plataforma trata o check como defeito. */
+export async function defeitoSeALeituraFalhar(
+  classificar: () => Promise<CausaDoCheckFalho>,
+): Promise<CausaDoCheckFalho> {
+  try {
+    return await classificar();
+  } catch (erro) {
+    if (erro instanceof ErroExterno) return { tipo: "defeito" };
+    throw erro;
+  }
 }
 
 /**

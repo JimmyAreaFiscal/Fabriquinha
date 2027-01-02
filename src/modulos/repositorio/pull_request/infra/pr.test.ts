@@ -51,6 +51,8 @@ function criarPlataformaEmMemoria() {
     situacoes: [] as SituacaoDaPlataforma[],
     comentarios: [] as Awaited<ReturnType<PlataformaDoPR["comentariosAbertos"]>>,
     logDoCheck: "passo dos testes: falhou\n",
+    causas: [] as Awaited<ReturnType<PlataformaDoPR["causaDoCheckFalho"]>>[],
+    repetiveis: undefined as string[] | undefined,
     falhas: {} as Partial<Record<keyof PlataformaDoPR, Error>>,
   };
   const chamadas: { metodo: keyof PlataformaDoPR; argumentos: unknown[] }[] = [];
@@ -111,6 +113,16 @@ function criarPlataformaEmMemoria() {
     vincularItens(...argumentos) {
       registrar("vincularItens", argumentos);
       return Promise.resolve();
+    },
+    causaDoCheckFalho(...argumentos) {
+      registrar("causaDoCheckFalho", argumentos);
+      const causa = estado.causas.length > 1 ? estado.causas.shift() : estado.causas[0];
+      return Promise.resolve(causa ?? { tipo: "defeito" });
+    },
+    repetirChecks(...argumentos) {
+      registrar("repetirChecks", argumentos);
+      const [, , checks] = argumentos;
+      return Promise.resolve(checks.filter((c) => estado.repetiveis?.includes(c.nome) ?? true));
     },
   };
   return { plataforma, estado, chamadas };
@@ -682,7 +694,7 @@ test("verificarPR lê os comentários abertos uma vez, só depois de decidir o c
   );
   assert.deepEqual(
     contexto.chamadas.map(({ metodo }) => metodo),
-    ["situacao", "situacao", "situacao", "comentariosAbertos"],
+    ["situacao", "situacao", "situacao", "causaDoCheckFalho", "comentariosAbertos"],
   );
   assert.deepEqual(contexto.chamadas.at(-1)?.argumentos, [pastaDosTestes, "7"]);
 });
@@ -724,7 +736,7 @@ test("verificarPR espera cálculo e checks em andamento, registra cada espera e 
     checksFalhos: [{ nome: "testes" }],
     comentariosAbertos: [],
   });
-  assert.equal(contexto.chamadas.length, 3);
+  assert.equal(contexto.chamadas.filter((c) => c.metodo === "situacao").length, 3);
   const anotacoes = readFileSync(contexto.log, "utf8");
   assert.match(anotacoes, /PR 7: espera a plataforma ainda calcula o PR/);
   assert.match(anotacoes, /PR 7: espera os checks em andamento: testes, lint/);
@@ -776,6 +788,98 @@ test("verificarPR passado o limite recusa com ErroExterno e informa o que ainda 
     );
     assert.equal(contexto.chamadas.length, 1);
     assert.equal(existsSync(contexto.log), false);
+  }
+});
+
+const falhouNaBuild = (numero: number, nome = "ci") => ({
+  nome,
+  estado: "falho" as const,
+  url: `https://plataforma.exemplo/build/${String(numero)}`,
+});
+const comChecks = (...checks: SituacaoDaPlataforma["checks"]): SituacaoDaPlataforma => ({ conflito: "nao", checks });
+const CANCELADO = { tipo: "cancelado" } as const;
+const SONAR_FORA = { tipo: "servico_externo", servico: "SonarCloud", mensagem: "PR não encontrado" } as const;
+const repeticoes = (contexto: ReturnType<typeof cenarioDeVerificacao>) =>
+  contexto.chamadas.filter((c) => c.metodo === "repetirChecks").map((c) => c.argumentos[2]);
+const checksFalhosDe = async (contexto: ReturnType<typeof cenarioDeVerificacao>, urlsJaRegistradas?: string[]) => {
+  const opcoes = { intervaloMs: 0, urlsJaRegistradas };
+  return (await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, opcoes)).checksFalhos;
+};
+
+test("verificarPR repete o check cancelado uma vez, sem parar no resultado antigo ainda visível", async () => {
+  const contexto = cenarioDeVerificacao(
+    comChecks(falhouNaBuild(1)),
+    comChecks(falhouNaBuild(1)),
+    comChecks({ nome: "ci", estado: "andamento" }),
+    comChecks({ nome: "ci", estado: "aprovado" }),
+  );
+  contexto.estado.causas.push(CANCELADO);
+
+  assert.deepEqual(await checksFalhosDe(contexto), []);
+  assert.deepEqual(repeticoes(contexto), [[{ nome: "ci", url: falhouNaBuild(1).url }]]);
+  assert.match(readFileSync(contexto.log, "utf8"), /PR 7: repete a build dos checks ci/);
+});
+
+test("verificarPR renova o prazo da espera depois de repetir", async (teste) => {
+  const contexto = cenarioDeVerificacao(
+    comChecks(falhouNaBuild(1)),
+    comChecks({ nome: "ci", estado: "andamento" }),
+    comChecks({ nome: "ci", estado: "aprovado" }),
+  );
+  contexto.estado.causas.push(CANCELADO);
+  let instante = 0;
+  teste.mock.method(Date, "now", () => (instante += 60));
+
+  await verificarPR(contexto.plataforma, projetoDeLeitura, "7", contexto.log, { intervaloMs: 0, limiteMs: 100 });
+});
+
+test("verificarPR recusa com ErroDeRegra a segunda falha por cancelamento ou serviço externo", async () => {
+  for (const [causa, motivo] of [
+    [CANCELADO, `a build do check ci foi cancelada duas vezes: ${falhouNaBuild(2).url}`],
+    [SONAR_FORA, `SonarCloud falhou duas vezes no check ci: PR não encontrado (${falhouNaBuild(2).url})`],
+  ] as const) {
+    const contexto = cenarioDeVerificacao(comChecks(falhouNaBuild(1)), comChecks(falhouNaBuild(2)));
+    contexto.estado.causas.push(causa);
+
+    await assert.rejects(checksFalhosDe(contexto), (erro: unknown) => {
+      assert.ok(erro instanceof ErroDeRegra);
+      assert.equal(erro.message, `${motivo} (corrija a causa e reabra o ticket)`);
+      return true;
+    });
+    assert.equal(repeticoes(contexto).length, 1);
+  }
+});
+
+test("verificarPR repete a build já registrada sem classificar e devolve o defeito da build nova", async () => {
+  const contexto = cenarioDeVerificacao(comChecks(falhouNaBuild(1)), comChecks(falhouNaBuild(2)));
+
+  assert.deepEqual(await checksFalhosDe(contexto, [falhouNaBuild(1).url]), [{ nome: "ci", url: falhouNaBuild(2).url }]);
+  assert.equal(repeticoes(contexto).length, 1);
+  assert.deepEqual(
+    contexto.chamadas.filter((c) => c.metodo === "causaDoCheckFalho").map((c) => c.argumentos[2]),
+    [{ nome: "ci", url: falhouNaBuild(2).url }],
+  );
+});
+
+test("verificarPR não repete quando há um defeito novo entre os checks falhos", async () => {
+  const contexto = cenarioDeVerificacao(comChecks(falhouNaBuild(1), falhouNaBuild(2, "lint")));
+  contexto.estado.causas.push(CANCELADO, { tipo: "defeito" });
+
+  assert.equal((await checksFalhosDe(contexto)).length, 2);
+  assert.deepEqual(repeticoes(contexto), []);
+});
+
+test("verificarPR devolve os checks quando a plataforma não consegue repetir algum deles", async () => {
+  for (const repetiveis of [[], ["ci"]]) {
+    const contexto = cenarioDeVerificacao(
+      comChecks(falhouNaBuild(1), falhouNaBuild(2, "lint")),
+      comChecks(falhouNaBuild(3), falhouNaBuild(2, "lint")),
+    );
+    contexto.estado.causas.push(CANCELADO);
+    contexto.estado.repetiveis = repetiveis;
+
+    assert.equal((await checksFalhosDe(contexto)).length, 2);
+    assert.equal(repeticoes(contexto).length, 1);
   }
 });
 

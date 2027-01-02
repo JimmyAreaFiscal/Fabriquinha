@@ -44,6 +44,8 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
     plataforma.situacao(repo, "1"),
     plataforma.comentariosAbertos(repo, "1"),
     plataforma.logDoCheckFalho(repo, "1", check),
+    plataforma.causaDoCheckFalho(repo, "1", check),
+    plataforma.repetirChecks(repo, "1", [check]),
     plataforma.responderThread(repo, "1", "T1", "Corrigido no commit abc1234"),
     plataforma.resolverThread(repo, "1", "T1", "corrigido"),
   ]);
@@ -52,7 +54,7 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
 
   await liberar();
   const resultados = await chamadas;
-  assert.equal(resultados.length, 11);
+  assert.equal(resultados.length, 13);
   assert.deepEqual(
     hospedagem.chamadas().map(({ args }) => args.slice(0, 2).join(" ")),
     [
@@ -65,6 +67,8 @@ test("nenhuma chamada da plataforma sai com a fila git ocupada; liberada, todas 
       "pr view",
       "api graphql",
       "run view",
+      "pr view",
+      "run rerun",
       "api graphql",
       "api graphql",
     ],

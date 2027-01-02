@@ -716,7 +716,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO arquivo_evidencia VALUES ('${d}e', 1, 'a', '${sha3}', 'text/plain', 1);
     INSERT INTO encerramento_demanda (demanda_id, branch, base) VALUES ('${d}', 'b', 'main');
     INSERT INTO limpeza_pendente_encerramento VALUES ('${d}', 'x');
-    INSERT INTO problema_demanda VALUES ('${d}', 1, 'auditor', 'manual', 'd', 't', 1);
+    INSERT INTO problema_demanda VALUES ('${d}', 1, 'auditor', 'manual', 'd', 't', 1, NULL, NULL);
     INSERT INTO encerramento_anterior_demanda VALUES ('${d}', 1, 'main', 'i', 1, 'u', 'h', 'integrado', 't');
     INSERT INTO trabalho_agentico VALUES ('${d}s', '${d}', 1, 'autonomo', 'c');
     INSERT INTO uso_declarado VALUES ('pi', '${d}x', '${d}', '[]');

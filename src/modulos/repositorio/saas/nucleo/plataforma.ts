@@ -7,7 +7,10 @@ export interface PRNaPlataforma {
   deFork: boolean;
 }
 
-type ChecksFalhos = readonly { nome: string; url?: string }[];
+export type ChecksFalhos = readonly { nome: string; url?: string }[];
+
+export type CausaDoCheckFalho =
+  { tipo: "defeito" } | { tipo: "cancelado" } | { tipo: "servico_externo"; servico: string; mensagem: string };
 
 export interface ComentarioAberto {
   id: string;
@@ -59,6 +62,9 @@ export interface PlataformaDePR {
   situacao(repo: string, id: string): Promise<SituacaoDoPR>;
   comentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]>;
   logDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<string>;
+  causaDoCheckFalho(repo: string, id: string, check: ChecksFalhos[number]): Promise<CausaDoCheckFalho>;
+  /** Pede a execução dos `checks` de novo e devolve os que a plataforma permite identificar e repetiu. */
+  repetirChecks(repo: string, id: string, checks: ChecksFalhos): Promise<ChecksFalhos>;
   /** Posta `texto` na thread `thread` do PR `id`. */
   responderThread(repo: string, id: string, thread: string, texto: string): Promise<void>;
   /** Resolve a thread `thread` do PR `id` com o `desfecho`. */
