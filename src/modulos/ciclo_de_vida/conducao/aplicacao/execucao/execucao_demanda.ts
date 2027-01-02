@@ -92,13 +92,18 @@ interface Conducao extends ModulosDoCiclo {
 
 /**
  * A branch da predecessora de que a worktree da demanda deve nascer: só o ticket da demanda sem partida gravada, com
- * exatamente uma predecessora não concluída (a liberada pela revisão integral dela). Sem ela, a demanda parte da base.
+ * exatamente uma predecessora não concluída (a liberada pela revisão integral dela), do mesmo projeto: a de outro não
+ * tem a branch neste repositório. Sem ela, a demanda parte da base.
  */
 function branchDaPredecessoraLiberadora({ banco, ag, ticket }: Conducao): string | undefined {
-  const { id, partida } = ag.demanda;
+  const { id, partida, projeto } = ag.demanda;
   if (ticket.rodada_id !== undefined || partida !== undefined) return undefined;
   const naoConcluidas = pedidosRecebidosEmLote(banco, [id]).get(id)?.predecessorasPendentes;
-  return (naoConcluidas?.length === 1 ? naoConcluidas : []).map((liberadora) => branchDemanda(liberadora)).at(0);
+  if (naoConcluidas?.length !== 1) return undefined;
+  const liberadorasDoProjeto = [...pedidosRecebidosEmLote(banco, naoConcluidas).values()].filter(
+    (liberadora) => liberadora.projeto === projeto,
+  );
+  return liberadorasDoProjeto.map((liberadora) => branchDemanda(liberadora.id)).at(0);
 }
 
 /**

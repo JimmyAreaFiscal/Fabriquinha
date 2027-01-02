@@ -704,6 +704,40 @@ test("I-364 CA-10: sem predecessora pendente, a branch parte da base e o prompt 
   assert.doesNotMatch(prompt ?? "", /parte de fabriquinha\//);
 });
 
+test("predecessora de outro projeto: a branch dela não existe neste repositório, e a demanda parte da base do próprio projeto", async () => {
+  const { c, banco, registro } = await cenarioDeDependente();
+  const repoDaVitrine = join(c.raiz, "..", "vitrine");
+  rodarGit(c.repo, "clone", "-q", "--branch", "integracao", c.bare, repoDaVitrine);
+  registrarProjeto(banco, {
+    nome: "vitrine",
+    branch_base: "integracao",
+    chave_sonarqube: "k",
+    raiz_git: repoDaVitrine,
+    hospedagem: "github",
+    etapas: [],
+    verificacoes: {
+      preparacao: [],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
+    },
+  });
+  banco.exec("UPDATE demanda SET projeto = 'vitrine' WHERE id = 'I-2'");
+
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+
+  assert.equal(
+    rodarGit(repoDaVitrine, "rev-parse", "fabriquinha/I-2"),
+    rodarGit(repoDaVitrine, "rev-parse", "origin/integracao"),
+  );
+  assert.equal(carregarDemanda(banco, "I-2").demanda.partida, undefined);
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.ok(prompt);
+  assert.doesNotMatch(prompt, /parte de fabriquinha\//);
+});
+
 test("CA-7: devolução e reabertura levam o motivo ao prompt", async () => {
   const { banco, registro } = await cenario();
   await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), { montarPrompt: promptDaEtapa, limiteMin: 1 }).fim;
