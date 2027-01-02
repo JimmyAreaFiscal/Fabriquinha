@@ -1,8 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
+import promessasComPrazo from "node:timers/promises";
 import {
   BRANCH_DEMANDA,
   BRANCH_RODADA,
@@ -355,6 +357,31 @@ test("CA-1 e CA-4: cada ticket corretivo recebe só o log dos passos falhos do s
   assert.doesNotMatch(windows?.descricao ?? "", /lint quebrou/);
   assert.match(linux?.descricao ?? "", /```\nlint quebrou\n```/);
   assert.doesNotMatch(linux?.descricao ?? "", /TS2322/);
+});
+
+test("CA-15: o PR da rodada que falha duas vezes só pelo SonarCloud falha com o nome do serviço, sem corretivo", async (teste) => {
+  teste.mock.method(promessasComPrazo, "setTimeout", () => Promise.resolve());
+  syncBuiltinESMExports();
+  teste.after(() => {
+    teste.mock.restoreAll();
+    syncBuiltinESMExports();
+  });
+  const { banco, ag, estado } = await cenario({ hospedagem: "azure-devops" });
+  abrirPRDaRodada({ checks: [{ nome: "build", estado: "falho", buildId: 77, aoRepetir: { buildId: 78 } }] });
+  hospedagem.responder(
+    "devops invoke timeline",
+    JSON.stringify({ records: [{ name: "SonarCloudAnalyze", type: "Task", result: "failed", log: { id: 5 } }] }),
+  );
+  hospedagem.responder("devops invoke logs", "##[error]Could not find the pullrequest with key '1'\n");
+  const ticketsAntes = ag().tickets.length;
+
+  await assert.rejects(
+    conferir(banco, REF),
+    (erro: unknown) => erro instanceof ErroDeRegra && erro.message.startsWith("SonarCloud falhou duas vezes"),
+  );
+
+  assert.equal(ag().tickets.length, ticketsAntes);
+  assert.equal(estado(), "encerrar_rodada");
 });
 
 test("CA-2: no Azure DevOps o log vem dos passos falhos do build da política, e a descrição traz as linhas das falhas", async () => {

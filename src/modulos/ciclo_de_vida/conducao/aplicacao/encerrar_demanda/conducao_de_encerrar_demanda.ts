@@ -224,6 +224,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
           new ConferenciaDoPR(this.deps.repositorio, projeto, publicado.id, log, {
             ...this.opcoes.verificacao,
             lerComentariosAbertos: true,
+            urlsJaRegistradas: ag.problemas.flatMap((problema) => problema.checks_falhos ?? []),
           }),
       });
       const prJaIntegrado =
