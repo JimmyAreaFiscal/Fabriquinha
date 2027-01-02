@@ -865,3 +865,11 @@ test("CA-12: a conta das reaberturas é por tipo, um tipo não interrompe o outr
   assert.equal(reaberturasAutomaticasSeguidas(ag, "check"), 3);
   assert.equal(reaberturasAutomaticasSeguidas(ag, "comentario"), 2);
 });
+
+test("CA-12: o problema com só um dos dois campos conta apenas no tipo dele", () => {
+  const ag = montar({
+    problemas: [problemaGravado(1, { checks_falhos: ["u"] }), problemaGravado(2, { comentarios_abertos: 1 })],
+  });
+  assert.equal(reaberturasAutomaticasSeguidas(ag, "check"), 1);
+  assert.equal(reaberturasAutomaticasSeguidas(ag, "comentario"), 1);
+});

@@ -426,6 +426,80 @@ test("logDoCheckFalho: job do Actions, saída literal e erros externos", async (
   );
 });
 
+const jobDaRun = (run: number, job: number) =>
+  `https://github.com/org/loja/actions/runs/${String(run)}/job/${String(job)}`;
+
+function abrirPrComChecksFalhos(...jobs: { nome: string; run: number; job: number; cancelado?: boolean }[]) {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "título",
+    corpo: "corpo",
+    estado: "aberto",
+    checks: jobs.map(({ nome, run, job, cancelado }) => ({
+      nome,
+      estado: "falho",
+      url: jobDaRun(run, job),
+      cancelado,
+      aoRepetir: { estado: "andamento" },
+    })),
+  });
+}
+
+const checksDoPr = async () => (await github.situacao(repositorio, "1")).checks;
+const reexecucoes = () =>
+  hospedagem
+    .chamadas()
+    .map(({ args }) => args)
+    .filter((args) => args[1] === "rerun");
+
+test("causaDoCheckFalho: CANCELLED é cancelado; FAILURE, StatusContext e leitura recusada são defeito", async () => {
+  abrirPrComChecksFalhos({ nome: "windows", run: 1, job: 10, cancelado: true }, { nome: "linux", run: 1, job: 11 });
+  const causas = [];
+  for (const check of await checksDoPr()) causas.push(await github.causaDoCheckFalho(repositorio, "1", check));
+  assert.deepEqual(causas, [{ tipo: "cancelado" }, { tipo: "defeito" }]);
+  const externo = { nome: "ci/externo", url: "https://ci.exemplo.com/ci/externo" };
+  hospedagem.mudar(1, { checks: [{ ...externo, estado: "falho", cancelado: true }] });
+  assert.deepEqual(await github.causaDoCheckFalho(repositorio, "1", externo), { tipo: "defeito" });
+  hospedagem.falhar("pr view", "HTTP 502");
+  assert.deepEqual(await github.causaDoCheckFalho(repositorio, "1", externo), { tipo: "defeito" });
+});
+
+test("repetirChecks: um job na run repete o job", async () => {
+  abrirPrComChecksFalhos({ nome: "windows", run: 1, job: 10, cancelado: true });
+  const checks = await checksDoPr();
+  assert.deepEqual(await github.repetirChecks(repositorio, "1", checks), checks);
+  assert.deepEqual(reexecucoes(), [["run", "rerun", "--job", "10"]]);
+  assert.equal(existe((await checksDoPr())[0]).estado, "andamento");
+});
+
+test("repetirChecks: dois jobs da mesma run repetem os falhos dela; link fora do Actions não é repetido", async () => {
+  abrirPrComChecksFalhos(
+    { nome: "windows", run: 1, job: 10, cancelado: true },
+    { nome: "linux", run: 1, job: 11, cancelado: true },
+    { nome: "mac", run: 2, job: 20, cancelado: true },
+  );
+  const checks = await checksDoPr();
+  const externos = [{ nome: "ci/externo", url: "https://ci.exemplo.com/ci/externo" }, { nome: "sem link" }];
+  assert.deepEqual(await github.repetirChecks(repositorio, "1", [...externos, ...checks]), checks);
+  assert.deepEqual(reexecucoes(), [
+    ["run", "rerun", "1", "--failed"],
+    ["run", "rerun", "--job", "20"],
+  ]);
+  assert.deepEqual(
+    (await checksDoPr()).map((check) => check.estado),
+    ["andamento", "andamento", "andamento"],
+  );
+});
+
+test("repetirChecks: recusa do gh é erro externo", async () => {
+  hospedagem.falhar("run rerun 10", "run 1 cannot be rerun");
+  await recusar(
+    github.repetirChecks(repositorio, "1", [{ nome: "windows", url: jobDaRun(1, 10) }]),
+    "gh run rerun saiu com código 1: run 1 cannot be rerun (confira o acesso do gh à hospedagem e execute o ticket de novo)",
+  );
+});
+
 function abrirPrComUmaThread() {
   hospedagem.abrirPr({
     head: branch,
