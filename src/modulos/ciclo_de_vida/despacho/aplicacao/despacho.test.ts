@@ -49,8 +49,9 @@ import { registrarProjeto, registrarDependencia } from "../../../../../apoio-tes
 import {
   criarSessao,
   iniciarExecucao,
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
+  donoDoTicket,
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
@@ -205,18 +206,18 @@ const implementar = (rodada: number, id?: number): TicketSpec => ({ etapa: "impl
 const estadoDoTicket = (banco: DatabaseSync, n: number, ticket_id: number) =>
   carregarDemanda(banco, `I-${String(n)}`).tickets.find((t) => t.ticket_id === ticket_id)?.estado;
 const aberta = (banco: DatabaseSync, n: number, ticket_id: number) =>
-  carregarSessoesDoContexto(banco, { demanda_id: `I-${String(n)}`, ticket_id }).execucoes.filter((e) => e.fim == null)
+  carregarSessoesDoTicket(banco, { demanda_id: `I-${String(n)}`, ticket_id }).execucoes.filter((e) => e.fim == null)
     .length;
 const execucoes = (banco: DatabaseSync, n: number, ticket_id: number) =>
-  carregarSessoesDoContexto(banco, { demanda_id: `I-${String(n)}`, ticket_id }).execucoes.length;
+  carregarSessoesDoTicket(banco, { demanda_id: `I-${String(n)}`, ticket_id }).execucoes.length;
 
 type ConduzirFalso = (banco: DatabaseSync, endereco: Endereco) => Promise<void>;
 /** Abre sessão e execução no ticket que o Despacho reservou, como a condução do `implementar`, sem subir o pi nem o git. */
 const conduzirFalso: ConduzirFalso = (banco, endereco) => {
   const ref = { demanda_id: endereco.demanda_id, ticket_id: Number(endereco.ticket_id) };
   const id = randomUUID();
-  const sessao = { ...ref, id: randomUUID(), modo: "autonomo" as const, conversa_referencia: "c" };
-  comSessoesDoContexto(banco, ref, (estado) => {
+  const sessao = { dono: donoDoTicket(ref), id: randomUUID(), modo: "autonomo" as const, conversa_referencia: "c" };
+  comSessoesDoTicket(banco, ref, (estado) => {
     const sessoes = criarSessao(estado.sessoes, sessao);
     return {
       ...estado,
@@ -864,7 +865,7 @@ test("CA-2: planejar reprovado com execução aberta (pi vivo) não é retomado"
   demanda(banco, 1, { estado: "planejar", tickets: [{ etapa: "planejar", estado: "em_execucao" }] });
   banco.exec(`INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, motivo, por_tipo, em)
     VALUES ('I-1', 1, 1, 'gate_planejamento', 'reprovado', 'refaça o plano', 'auditor', '${em}')`);
-  banco.exec("INSERT INTO trabalho_agentico VALUES ('S-1', 'I-1', 1, 'interativo', 'ref')");
+  banco.exec("INSERT INTO trabalho_agentico VALUES ('S-1', 'ticket', 'I-1.T1', 'I-1', 'interativo', 'ref')");
   banco.exec(
     `INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 'S-1', '${em}', NULL, 0)`,
   );

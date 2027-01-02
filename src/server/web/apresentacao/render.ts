@@ -45,7 +45,6 @@ export const pilulaDoEstadoDoTicket = (estado: EstadoTicket, piAtivo = false): s
 export const MODO_DA_SESSAO: Record<ModoTrabalho, string> = {
   autonomo: "autônoma",
   interativo: "interativa",
-  consulta: "consulta",
 };
 
 export const escapar = (texto: unknown): string =>

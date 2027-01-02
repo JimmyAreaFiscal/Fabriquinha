@@ -34,7 +34,7 @@ import {
 function sessaoRodando(raiz: string): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-i206-t3', 'I-206', 3, 'autonomo', 'c1');
+    INSERT INTO trabalho_agentico VALUES ('s-i206-t3', 'ticket', 'I-206.T3', 'I-206', 'autonomo', 'c1');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, grupo_processo) VALUES ('x1', 's-i206-t3', '${new Date().toISOString()}', NULL, 0, 4242);
   `);
   banco.close();
@@ -155,7 +155,7 @@ test("o mês numa linha mostra o custo com ≥ e o aviso quando uma sessão não
   const agora = new Date().toISOString();
   const banco = abrirBancoDaFabriquinha(fabriquinha.raiz);
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-com-custo', 'I-206', 1, 'autonomo', 'c1'), ('s-sem-custo', 'I-206', 2, 'autonomo', 'c2');
+    INSERT INTO trabalho_agentico VALUES ('s-com-custo', 'ticket', 'I-206.T1', 'I-206', 'autonomo', 'c1'), ('s-sem-custo', 'ticket', 'I-206.T2', 'I-206', 'autonomo', 'c2');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
       ('xc', 's-com-custo', '${agora}', '${agora}', 0), ('xs', 's-sem-custo', '${agora}', '${agora}', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES
@@ -595,7 +595,7 @@ function semearTicketQueVoltaSozinho(raiz: string): string {
     }),
   );
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-i488-t1', 'I-488', 1, 'autonomo', 'c488');
+    INSERT INTO trabalho_agentico VALUES ('s-i488-t1', 'ticket', 'I-488.T1', 'I-488', 'autonomo', 'c488');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('x488', 's-i488-t1', '${agora}', '${agora}', 1);
   `);
   banco.close();

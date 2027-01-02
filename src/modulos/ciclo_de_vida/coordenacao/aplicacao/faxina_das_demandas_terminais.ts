@@ -7,7 +7,7 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { demandasSemOPassoDaFaxina, registrarPassoDaFaxina } from "../../despacho/publico.ts";
-import { demandasNosEstados, type EstadoDemanda } from "../../processo/publico.ts";
+import { demandasNosEstados, type EstadoDemanda, listarSessoesDosTickets } from "../../processo/publico.ts";
 import {
   compactarConversasDasSessoes,
   comprimirLogsEPromptsDasExecucoes,
@@ -77,8 +77,13 @@ export async function faxinaDasDemandasTerminais(
   const pendentes = terminais.filter((id) => demandasPorPasso.some((p) => p.pendentes.has(id)));
   const resultado: ResultadoDaFaxina = { demandasLimpas: [], bytesLiberados: 0 };
   if (pendentes.length === 0) return resultado;
-  const comExecucaoAberta = new Set(sessoes.listar({ demandas: pendentes, abertas: true }).map((s) => s.demanda_id));
-  const sessoesPorDemanda = Object.groupBy(sessoes.listar({ demandas: pendentes }), (sessao) => sessao.demanda_id);
+  const comExecucaoAberta = new Set(
+    listarSessoesDosTickets(sessoes, { demandas: pendentes, abertas: true }).map((s) => s.demanda_id),
+  );
+  const sessoesPorDemanda = Object.groupBy(
+    listarSessoesDosTickets(sessoes, { demandas: pendentes }),
+    (sessao) => sessao.demanda_id,
+  );
   const raiz = raizDo(banco);
   for (const demanda of pendentes.filter((id) => !comExecucaoAberta.has(id))) {
     const sessoesDaDemanda = sessoesPorDemanda[demanda] ?? [];

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ticketDoDono } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   arquivarFatoPeloUsuario,
   desfazerAprendizadoDaPersona,
@@ -17,6 +18,17 @@ function paginaDaConsulta(valor: string | null): number {
   return resultado.data;
 }
 
+/** A página como as telas a leem: o ticket em que a persona aprendeu, no lugar do dono da sessão. */
+const comTicketNoLugarDoDono = (pagina: ReturnType<typeof listarAprendizadosDaPersona>) => ({
+  ...pagina,
+  itens: pagina.itens.map((item) => {
+    if (item.tipo !== "aprender" || item.dono_da_execucao === undefined) return item;
+    const { dono_da_execucao, ...aprendizado } = item;
+    const ticket = ticketDoDono(dono_da_execucao);
+    return { ...aprendizado, ...(ticket && { ticket_id: ticket.ticket_id }) };
+  }),
+});
+
 export const ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS: Rota[] = [
   {
     metodo: "GET",
@@ -27,7 +39,9 @@ export const ROTAS_DOS_APRENDIZADOS_DAS_PERSONAS: Rota[] = [
       consulta: ConsultaDosAprendizados,
     },
     tratar: ({ banco, params, query }) =>
-      listarAprendizadosDaPersona(banco, IdDoCaminho.parse(params.id), paginaDaConsulta(query.get("pagina"))),
+      comTicketNoLugarDoDono(
+        listarAprendizadosDaPersona(banco, IdDoCaminho.parse(params.id), paginaDaConsulta(query.get("pagina"))),
+      ),
     resposta: PaginaDeAprendizadosDaPersona,
   },
   {

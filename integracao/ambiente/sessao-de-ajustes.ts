@@ -1,7 +1,7 @@
 import { AUDITOR, decidirGate, Endereco } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import type { PassoPi, PiFalso } from "../../apoio-testes/falsos/pi_falso.ts";
-import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { atual, demandaEmExecucao, despacho, encerrar, revisar } from "../apoio-execucao.ts";
 import { ciclo, esperar } from "../apoio.ts";
 import type { Cenario } from "../apoio.ts";
@@ -22,8 +22,8 @@ export async function abrirSessaoDeAjustes(c: Cenario, pi: PiFalso, passos: Pass
     AUDITOR,
   );
   const ticket = { demanda_id: id, ticket_id: atual(c, id, "ajustar_resultado").ticket_id };
-  await esperar(() => carregarSessoesDoContexto(c.banco, ticket).sessoes.length === 1, "a sessão de ajustes");
-  const [sessao] = carregarSessoesDoContexto(c.banco, ticket).sessoes;
+  await esperar(() => carregarSessoesDoTicket(c.banco, ticket).sessoes.length === 1, "a sessão de ajustes");
+  const [sessao] = carregarSessoesDoTicket(c.banco, ticket).sessoes;
   if (!sessao) throw new Error("a sessão de ajustes não abriu");
   return { id, ticket, sessao: sessao.id };
 }

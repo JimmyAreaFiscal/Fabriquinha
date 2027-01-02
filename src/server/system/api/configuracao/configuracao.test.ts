@@ -500,7 +500,7 @@ const demandaComExecucao = (andamento: boolean) => `
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
   INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
     VALUES ('I-1', 1, 'implementar', '${andamento ? "em_execucao" : "concluido"}', '2026-10-12T14:00:00.000Z');
-  INSERT INTO trabalho_agentico VALUES ('s', 'I-1', 1, 'autonomo', 's');
+  INSERT INTO trabalho_agentico VALUES ('s', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 's');
   INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha)
     VALUES ('e', 's', '2026-10-12T14:20:00.000Z', ${andamento ? "NULL" : "'2026-10-12T15:00:00.000Z'"}, 0);`;
 

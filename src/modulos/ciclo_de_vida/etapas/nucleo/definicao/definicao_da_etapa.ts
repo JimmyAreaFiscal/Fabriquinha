@@ -101,5 +101,5 @@ export const evidenciasDeVerificacao = <NomeDaEtapa extends string>(
 ];
 
 export const VERIFICACOES_DE_CODIGO: readonly TipoVerificacao[] = ["testes", "fitness", "sonar", "hooks_do_commit"];
-export const EXTENSOES_DO_AGENTE: readonly string[] = ["guarda.ts", "pergunta.ts"];
+export const EXTENSOES_DO_AGENTE: readonly string[] = ["pergunta.ts"];
 export const SEM_CAPACIDADES = { skills: [], extensoes: [], ferramentas: [] };

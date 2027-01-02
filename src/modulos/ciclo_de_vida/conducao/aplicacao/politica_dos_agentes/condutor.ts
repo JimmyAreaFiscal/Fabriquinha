@@ -1,6 +1,9 @@
-// A política do ticket sobre as execuções que Sessões conduz: o que cada falha técnica da execução significa para a
-// Tentativa e, na subida do serviço, os tickets que ficaram sem processo.
+/**
+ * A política do ticket sobre as execuções que Sessões conduz: o que cada falha técnica da execução significa para a
+ * Tentativa e, na subida do serviço, os tickets que ficaram sem processo.
+ */
 import type { DatabaseSync } from "node:sqlite";
+import { ticketDoDono } from "../../../processo/publico.ts";
 import {
   AUDITOR,
   type FalhaDaTentativa,
@@ -49,8 +52,9 @@ export function recuperacaoDosTicketsNaSubida(
   relogio: Relogio = relogioDoSistema,
 ): SubidaDasSessoes & { falharTicketsPresos(): void } {
   return {
-    aoEncerrarExecucaoOrfa: (ref) => {
-      falharTicket(banco, ref, falhaPorServicoReiniciado, relogio);
+    aoEncerrarExecucaoOrfa: (dono) => {
+      const ref = ticketDoDono(dono);
+      if (ref) falharTicket(banco, ref, falhaPorServicoReiniciado, relogio);
     },
     falharTicketsPresos: () => {
       falharTicketsPresosNaSubida(banco, falharTicket, relogio);

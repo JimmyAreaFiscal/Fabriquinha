@@ -13,7 +13,7 @@ import { exigirGit } from "../../apoio-testes/repositorio_de_teste.ts";
 import { ROTAS } from "../../src/server/system/api/servidor.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
-import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, donoDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { SKILL_DE_CONTEUDO, semearSkillsDeLeitura } from "./skills_do_estresse.ts";
 
 /** Uma rota HTTP medida: `chamar` faz uma chamada e devolve o tempo em ms, ou lança quando o resultado é inesperado. */
@@ -136,9 +136,16 @@ function semearDemanda(raiz: string, banco: ReturnType<typeof abrirBancoDaFabriq
     { caminho: "desenho.html", mime: "text/html; charset=utf-8", sha256, bytes },
   ]);
 
-  comSessoesDoContexto(banco, { demanda_id: DEMANDA, ticket_id: 2 }, (e) => ({
+  comSessoesDoTicket(banco, { demanda_id: DEMANDA, ticket_id: 2 }, (e) => ({
     ...e,
-    sessoes: [{ demanda_id: DEMANDA, ticket_id: 2, id: SESSAO, modo: "interativo", conversa_referencia: SESSAO }],
+    sessoes: [
+      {
+        dono: donoDoTicket({ demanda_id: DEMANDA, ticket_id: 2 }),
+        id: SESSAO,
+        modo: "interativo",
+        conversa_referencia: SESSAO,
+      },
+    ],
     execucoes: [{ id: "ed-1", trabalho_id: SESSAO, inicio: em, fim: em, falha: false }],
   }));
   mkdirSync(join(raiz, "sessoes"), { recursive: true });

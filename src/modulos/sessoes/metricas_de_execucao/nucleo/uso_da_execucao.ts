@@ -1,6 +1,8 @@
-// O Uso medido de cada execução, por modelo (MELHORIAS §9, Métricas de Execução): tokens e custo pertencem à execução,
-// nunca à sessão. O custo é informado pelo harness, estimado pelo catálogo de preços (com a referência do preço usado)
-// ou desconhecido. Funções puras sobre arrays: quem chama persiste o resultado.
+/**
+ * O Uso medido de cada execução, por modelo (MELHORIAS §9, Métricas de Execução): tokens e custo pertencem à execução,
+ * nunca à sessão. O custo é informado pelo harness, estimado pelo catálogo de preços (com a referência do preço usado)
+ * ou desconhecido. Funções puras sobre arrays: quem chama persiste o resultado.
+ */
 import { z } from "zod";
 import { colunasDoModelo, type LinhaDeUso } from "../../harness/publico.ts";
 import { custoPeloPreco, type PrecoDoCatalogo } from "../../modelos/publico.ts";
@@ -44,7 +46,6 @@ export const acumularUso = (usos: readonly UsoDaExecucao[], uso: UsoDaExecucao):
   const anterior = usos.find((u) => mesmaChave(u, novo));
   if (!anterior) return [...usos, novo];
   const { custo: custoAnterior, preco_id: precoAnterior, ...tokensAnteriores } = anterior;
-  // A soma com uma parcela estimada é estimada: guarda a referência do preço dela (a mais nova, se as duas forem).
   const precoDaParcelaEstimada = novo.preco_id ?? precoAnterior;
   return registrarUso(usos, {
     ...tokensAnteriores,
@@ -59,6 +60,22 @@ export const acumularUso = (usos: readonly UsoDaExecucao[], uso: UsoDaExecucao):
       }),
   });
 };
+
+/** O harness informou custo 0 para um Uso com tokens: o gasto existiu e não foi contabilizado. */
+class ErroDeCustoNaoContabilizado extends Error {
+  override name = "ErroDeCustoNaoContabilizado";
+  constructor({ execucao_id, modelo_provedor, modelo_nome }: UsoDaExecucao, tokens: number) {
+    super(
+      `o ${modelo_provedor}/${modelo_nome} gastou ${String(tokens)} tokens na execução ${execucao_id}, mas o custo veio 0 (confira o preço do modelo no models.json do pi)`,
+    );
+  }
+}
+
+/** Lança `ErroDeCustoNaoContabilizado` se o `uso` tem tokens e o custo informado é 0. */
+export function exigirCustoContabilizado(uso: UsoDaExecucao): void {
+  const tokens = uso.tokens_entrada + uso.tokens_saida + uso.tokens_cache_leitura + uso.tokens_cache_escrita;
+  if (uso.custo === 0 && tokens > 0) throw new ErroDeCustoNaoContabilizado(uso, tokens);
+}
 
 /**
  * O Uso sem custo informado recebe o custo pelo `preco` vigente do catálogo, com a referência dele; o custo informado

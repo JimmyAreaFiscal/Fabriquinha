@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AgregadoDemanda } from "../../../processo/publico.ts";
-import { Uso, type UsoPorContexto } from "../../../../sessoes/publico.ts";
+import { Uso } from "../../../../sessoes/publico.ts";
+import type { UsoDosTickets } from "../../../processo/publico.ts";
 import {
   corpoDoPRFinal,
   marcaDoPRFinal,
@@ -97,7 +98,7 @@ const agregado = (tipo = "funcionalidade", comEncerramento = true) =>
 const usoDaDemanda = (
   execucoes: [number, number | null][],
   declarados: { ferramenta: string; sessao: string; custos: (number | null)[] }[] = [],
-): UsoPorContexto => ({
+): UsoDosTickets => ({
   execucoes: execucoes.map(([n]) => ({
     id: `e${String(n)}`,
     sessao: `s${String(n)}`,

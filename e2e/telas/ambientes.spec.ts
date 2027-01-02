@@ -52,7 +52,7 @@ test("pelo menu, a caixa da vaga ocupada traz o nome da vaga, o estado, o uso co
   liberarAmbiente(banco, "amb-2", "sujo", "2026-11-09T13:00:00.000Z");
   salvarConfiguracaoDoAmbiente(banco, ConfiguracaoDoAmbiente.parse({ tipo: "microvm" }));
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-i12-t3', 'I-12', 3, 'autonomo', 'c1');
+    INSERT INTO trabalho_agentico VALUES ('s-i12-t3', 'ticket', 'I-12.T3', 'I-12', 'autonomo', 'c1');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, grupo_processo) VALUES ('x1', 's-i12-t3', '${new Date(Date.now() - 15 * 60_000).toISOString()}', NULL, 0, 4242);
   `);
   banco.close();

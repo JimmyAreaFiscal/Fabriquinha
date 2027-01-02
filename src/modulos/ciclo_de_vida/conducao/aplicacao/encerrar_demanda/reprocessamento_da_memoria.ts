@@ -1,6 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import {
   ARQUIVO_DA_MEMORIA,
@@ -13,7 +12,12 @@ import {
   reprocessarMemoriasDaDemanda,
 } from "../../../../sessoes/publico.ts";
 import type { Endereco } from "../../../etapas/publico.ts";
-import { carregarDemanda } from "../../../processo/publico.ts";
+import {
+  carregarDemanda,
+  donoDoTicket,
+  listarSessoesDosTickets,
+  metricasDosTickets,
+} from "../../../processo/publico.ts";
 import type { DepsDaConducao } from "../conducao_de_etapa/conducao_de_etapa.ts";
 import { limitesDasSessoes } from "../limites_das_sessoes.ts";
 import { falhaDaTentativaDaExecucao } from "../politica_dos_agentes/condutor.ts";
@@ -67,15 +71,14 @@ async function executarAPersonaSobreAMemoria(
 ): Promise<ExecucaoDoReprocessamento> {
   const { banco, sessoes, ambientes, relogio } = deps;
   const ticketId = existe(ticket.ticket_id, `${ticket.toString()} não é um ticket`, "use I-n.Tm, como I-206.T3");
-  const preparar = ({ dir, sessao }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
-    for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
+  const preparar = ({ dir }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
     const memoriaMd = existe(
       entregarMemoriaDaPersona(banco, persona.id, dir, true).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA),
       "a memória da persona veio sem o memoria.md",
       "confira a entrega da memória",
     ).conteudo;
     const arquivoDaDemanda = join(dir, "demanda.md");
-    const metricas = sessoes.metricas({ demandas: [ticket.demanda_id], periodo: {} });
+    const metricas = metricasDosTickets(sessoes, { demandas: [ticket.demanda_id], periodo: {} });
     const conversaPorExecucao = new Map(
       metricas.execucoes
         .filter((e) => e.persona_id === persona.id && e.ticket_id !== ticketId)
@@ -90,18 +93,11 @@ async function executarAPersonaSobreAMemoria(
       ),
     );
     const ambiente = ambientes.ambienteDo();
-    ambiente.abrigarProcesso(dir, sessao.id);
     return Promise.resolve({
-      lancamento: {
-        tipo: "ticket",
-        raiz: raizDo(banco),
-        sessao: sessao.id,
-        dir,
+      agente: {
         skills: [],
+        extensoes: [],
         ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO,
-        modelo: persona.modelo,
-        effort: persona.effort,
-        modo: "autonomo",
         repositorio: projeto.raiz_git,
       },
       cwd: dir,
@@ -116,9 +112,9 @@ async function executarAPersonaSobreAMemoria(
     });
   };
   const lancada = sessoes.lancar({
-    contexto: { demanda_id: ticket.demanda_id, ticket_id: ticketId },
+    dono: donoDoTicket({ demanda_id: ticket.demanda_id, ticket_id: ticketId }),
     modo: "autonomo",
-    sessaoNova: true,
+    conversa: "nova",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },
     persona_id: persona.id,
     limiteMin: deps.limiteMin ?? limitesDasSessoes().timeoutMin(banco),
@@ -143,8 +139,7 @@ export function reprocessarMemoriaDasPersonasDaDemanda(
   projeto: ProjetoConduzido,
 ): Promise<void> {
   const { banco, sessoes, relogio } = deps;
-  const personasQueAtuaram = sessoes
-    .listar({ demandas: [ticket.demanda_id] })
+  const personasQueAtuaram = listarSessoesDosTickets(sessoes, { demandas: [ticket.demanda_id] })
     .flatMap(({ execucoes }) => execucoes.map(({ persona_id }) => persona_id))
     .filter((personaId) => personaId !== undefined);
   return reprocessarMemoriasDaDemanda(banco, {

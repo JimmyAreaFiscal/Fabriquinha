@@ -88,7 +88,7 @@ async function cenario(estado: string, rodadas: object[], tickets: object[]) {
 }
 
 function abrirExecucao(banco: ReturnType<typeof abrirBancoTemporario>["banco"], id: string, ticket_id: number): void {
-  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-${id}', 'I-206', ${String(ticket_id)}, 'autonomo', 's-${id}');
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-${id}', 'ticket', 'I-206.T${String(ticket_id)}', 'I-206', 'autonomo', 's-${id}');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('${id}', 's-${id}', '${em}', 0)`);
 }
 

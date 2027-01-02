@@ -23,17 +23,10 @@ test("CA-1: POST /api/personas/:id/conversas abre uma sessão nova da persona, s
 
   assert.equal(resposta.status, 200);
   const { sessao_id } = ConversaComPersonaAberta.parse(resposta.json());
-  const sessoes = banco.prepare("SELECT id, demanda_id, ticket_id FROM trabalho_agentico").all();
+  const sessoes = banco.prepare("SELECT id, dono_tipo, dono_id, dono_grupo FROM trabalho_agentico").all();
   assert.deepEqual(
-    sessoes.map(({ id, demanda_id, ticket_id }) => [id, demanda_id, ticket_id]),
-    [[sessao_id, null, null]],
-  );
-  assert.deepEqual(
-    banco
-      .prepare("SELECT persona_id FROM conversa_com_persona WHERE trabalho_id = ?")
-      .all(sessao_id)
-      .map((l) => l.persona_id),
-    [DESENVOLVIMENTO],
+    sessoes.map(({ id, dono_tipo, dono_id, dono_grupo }) => [id, dono_tipo, dono_id, dono_grupo]),
+    [[sessao_id, "persona", String(DESENVOLVIMENTO), null]],
   );
   while (piFalso.prompts().length === 0) await dormir(20);
   const execucao = String(banco.prepare("SELECT id FROM processo_do_trabalho").get()?.id);

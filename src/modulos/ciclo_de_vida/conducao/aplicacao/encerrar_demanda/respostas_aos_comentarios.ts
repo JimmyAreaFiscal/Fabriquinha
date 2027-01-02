@@ -9,6 +9,7 @@ import {
   type ComentarioDoPR,
   gravarComentarioDoPR,
   lerComentariosDoPR,
+  listarSessoesDosTickets,
 } from "../../../processo/publico.ts";
 import { ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { passosDaConversa } from "../../../../sessoes/publico.ts";
@@ -41,8 +42,7 @@ export function ultimaFalaDoTicket(
   demanda_id: string,
   ticket_id: number | undefined,
 ) {
-  const sessao = sessoes
-    .listar({ demandas: [demanda_id] })
+  const sessao = listarSessoesDosTickets(sessoes, { demandas: [demanda_id] })
     .filter((s) => s.ticket_id === ticket_id)
     .at(-1);
   const mensagem =

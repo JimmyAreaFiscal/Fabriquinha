@@ -146,7 +146,7 @@ function executarComPersona(banco: Banco, demanda: string, ticket: number, perso
   const id = `e-${demanda}-T${String(ticket)}-${String(persona)}`;
   banco
     .prepare(
-      "INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES (?, ?, ?, 'autonomo', 'c')",
+      "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES (?1, 'ticket', ?2 || '.T' || CAST(?3 AS INTEGER), ?2, 'autonomo', 'c')",
     )
     .run(`s-${id}`, demanda, ticket);
   banco
