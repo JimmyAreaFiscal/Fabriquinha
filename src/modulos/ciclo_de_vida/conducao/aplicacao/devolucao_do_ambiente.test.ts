@@ -32,6 +32,7 @@ import { ConducaoDePlanejar } from "./planejar/conducao_de_planejar.ts";
 import { reservadoPeloDespacho } from "../../../../../apoio-testes/reserva_do_despacho.ts";
 import { commitarArquivo, rodarGit } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { limitarTempoDoPi } from "../../../../../apoio-testes/falsos/limite_do_pi.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { devolverAmbienteDoEspaco, devolverAmbienteSeOTicketEsperaOHumano } from "./devolucao_do_ambiente.ts";
 import { projetosCadastrados } from "./projetos_cadastrados.ts";
 
@@ -306,7 +307,7 @@ test("o planejar autônomo que submete o plano termina sozinho e o Espaço devol
   const { banco, prompts, piFalso } = cenarioDePlanejamento({ estadoDoTicket: "em_execucao" });
   piFalso.roteirizar([{ eventos: [{ pausaMs: 300 }] }]);
   const { modulos, repositorio, devolvidos, fim } = planejarComEspiaDaDevolucao(banco, 0.5);
-  while (prompts().length === 0) await new Promise((acordar) => setTimeout(acordar, 20));
+  await esperarCondicaoOuFalhar(() => prompts().length > 0, "o prompt do planejar chegar ao pi");
   await devolverAmbienteDoEspaco({ ...modulos, repositorio }, { demanda_id: "I-1" });
   assert.deepEqual(devolvidos, [], "com o pi vivo, a devolução não toca o Ambiente");
   proporPlanoDoAgente(banco, "I-1", plano());

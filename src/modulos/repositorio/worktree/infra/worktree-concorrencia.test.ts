@@ -19,6 +19,7 @@ import {
 } from "./worktree-demanda.ts";
 import { exigirGit, naFilaDoProjeto } from "../../git/publico.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { comandoQueExecutaScriptEmNode } from "../../../comandos_de_shell_para_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
@@ -156,15 +157,22 @@ function preparacaoComBarreira(c: Cenario) {
     script,
     `import { existsSync, writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(inicio)}, "ok\\n");\nwhile (!existsSync(${JSON.stringify(libera)})) await new Promise((pronto) => setTimeout(pronto, 10));\n`,
   );
+  const liberar = () => writeFile(libera, "x\n");
+  const liberarEDarTempoDeOScriptSair = async () => {
+    await liberar();
+    await dormir(200);
+  };
   return {
     projeto: {
       ...c.projeto,
       verificacoes: { ...c.projeto.verificacoes, preparacao: [comandoQueExecutaScriptEmNode(script)] },
     },
-    comecou: async () => {
-      while (!existsSync(inicio)) await dormir(10);
-    },
-    liberar: () => writeFile(libera, "x\n"),
+    comecou: () =>
+      esperarCondicaoOuFalhar(() => existsSync(inicio), "a preparação começar").catch(async (falha: unknown) => {
+        await liberarEDarTempoDeOScriptSair();
+        throw falha;
+      }),
+    liberar,
   };
 }
 const mutacaoLivre = (c: Cenario) =>

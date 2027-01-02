@@ -21,6 +21,7 @@ import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { ConducaoDePlanejar } from "./conducao_de_planejar.ts";
 import { conferirPromptComFoto } from "../prompt/fotos_retorno/conferir_foto.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../../apoio-testes/espera_de_condicao.ts";
 
 const PAUSA_DO_PI_MS = 300;
 
@@ -31,7 +32,7 @@ async function planejarSubmetendoOPlano({
 }: Pick<ReturnType<typeof cenarioDePlanejamento>, "banco" | "piFalso" | "prompts">): Promise<void> {
   piFalso.roteirizar([{ eventos: [{ pausaMs: PAUSA_DO_PI_MS }] }]);
   const fim = planejar(banco, 0.2);
-  while (prompts().length === 0) await new Promise((r) => setTimeout(r, 20));
+  await esperarCondicaoOuFalhar(() => prompts().length > 0, "o prompt do planejar chegar ao pi");
   proporPlanoDoAgente(banco, "I-1", plano());
   await fim;
 }

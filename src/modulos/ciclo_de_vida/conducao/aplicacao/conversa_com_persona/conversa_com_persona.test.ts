@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { INSTANTE_DO_CENARIO } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../../apoio-testes/espera_de_condicao.ts";
 import { carregarSessoesDoContexto, pastasDoProcesso } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, editarArquivoDaMemoria } from "../../../../sessoes/publico.ts";
@@ -27,7 +27,7 @@ test("CA-2: lança a sessão interativa nova da persona, sem demanda, ticket nem
   const persona = buscarPersona(banco, DESENVOLVIMENTO);
 
   const { sessao_id, fim } = conversarComPersona(modulos, DESENVOLVIMENTO, relogio);
-  while (piFalso.prompts().length === 0) await dormir(20);
+  await esperarCondicaoOuFalhar(() => piFalso.prompts().length > 0, "o prompt da conversa chegar ao pi");
 
   const { sessoes, execucoes } = carregarSessoesDoContexto(banco, { persona_id: DESENVOLVIMENTO });
   assert.deepEqual(

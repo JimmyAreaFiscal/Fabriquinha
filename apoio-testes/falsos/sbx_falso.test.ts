@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "./sbx_falso.ts";
+import { esperarCondicaoOuFalhar } from "../espera_de_condicao.ts";
 
 const base = mkdtempSync(join(tmpdir(), "fabriquinha-sbx-falso-"));
 const falso = instalarSbxFalso(join(base, "estado"));
@@ -104,7 +105,7 @@ test("exec -i entrega o stdin ao roteiro, e o kill no grupo gravado alcança o p
   const roteiro = "echo $$ > /fabriquinha/pids/9; sleep 30 & exec sleep 31";
   const processo = spawn("sbx", ["exec", "sinal", "sh", "-c", roteiro], { stdio: "ignore" });
   const arquivoDePid = join(base, "estado", "pids", "sinal", "9");
-  while (!existsSync(arquivoDePid)) await new Promise((resolve) => setTimeout(resolve, 20));
+  await esperarCondicaoOuFalhar(() => existsSync(arquivoDePid), "o arquivo de pid 9 do comando no sandbox");
   assert.equal(sbx("exec", "sinal", "sh", "-c", 'kill -KILL -"$(cat /fabriquinha/pids/9)"').status, 0);
   const [codigo] = (await once(processo, "close")) as [number];
   assert.equal(codigo, 137);

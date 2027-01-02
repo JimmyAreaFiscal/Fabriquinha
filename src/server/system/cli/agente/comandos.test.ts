@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { setImmediate as proximaVolta } from "node:timers/promises";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { after, test } from "node:test";
 import { principal } from "./principal.ts";
 
@@ -50,8 +51,11 @@ function rodarE2e(comando: string | string[], { respostasDaVez, chamadasQueFalha
   return { eventos, execucao };
 }
 
-async function ate(condicao: () => boolean): Promise<void> {
-  while (!condicao()) await proximaVolta();
+async function ate(condicao: () => boolean, oQueSeEspera: string): Promise<void> {
+  await esperarCondicaoOuFalhar(condicao, oQueSeEspera).catch((falha: unknown) => {
+    process.emit("SIGINT");
+    throw falha;
+  });
   await proximaVolta();
 }
 
@@ -63,7 +67,7 @@ test("e2e rodar espera a vez dizendo quem a ocupa, roda o comando e libera a vez
     respostasDaVez: [OCUPADA_POR_OUTRA_DEMANDA, OCUPADA_POR_OUTRA_DEMANDA, OCUPADA_POR_OUTRO_TICKET, LIVRE],
   });
   for (const pedidos of [1, 2, 3]) {
-    await ate(() => quantas(eventos, "vez") === pedidos);
+    await ate(() => quantas(eventos, "vez") === pedidos, `o pedido ${String(pedidos)} da vez`);
     t.mock.timers.tick(2000);
   }
   assert.equal(await execucao, 0);
@@ -85,7 +89,7 @@ test("e2e rodar renova a vez enquanto o comando roda, e a falha da Fabriquinha n
     respostasDaVez: [LIVRE],
     chamadasQueFalham: 1,
   });
-  await ate(() => quantas(eventos, "vez") === 1);
+  await ate(() => quantas(eventos, "vez") === 1, "o pedido 1 da vez");
   t.mock.timers.tick(30_000);
   assert.equal(await execucao, 0);
   assert.deepEqual(
@@ -107,7 +111,7 @@ test("e2e rodar encerra o comando e libera a vez quando um sinal chega", async (
     comandoDoNode("longo", "console.log('iniciou'); setTimeout(() => {}, 3000);"),
     { respostasDaVez: [LIVRE] },
   );
-  await ate(() => eventos.includes("saida:iniciou\n"));
+  await ate(() => eventos.includes("saida:iniciou\n"), 'a saída "iniciou" do comando');
   process.emit("SIGTERM");
   assert.equal(await execucao, 1);
   assert.deepEqual(eventos.slice(-2), [
@@ -119,7 +123,7 @@ test("e2e rodar encerra o comando e libera a vez quando um sinal chega", async (
 
 test("e2e rodar sai da fila quando um sinal chega enquanto espera a vez", async () => {
   const { eventos, execucao } = rodarE2e("nao deve rodar", { respostasDaVez: [OCUPADA_POR_OUTRA_DEMANDA] });
-  await ate(() => eventos.includes("saida:aguardando e2e de I-9.T1\n"));
+  await ate(() => eventos.includes("saida:aguardando e2e de I-9.T1\n"), "o aviso de espera pela vez de I-9.T1");
   process.emit("SIGINT");
   assert.equal(await execucao, 1);
   assert.deepEqual(eventos, [
