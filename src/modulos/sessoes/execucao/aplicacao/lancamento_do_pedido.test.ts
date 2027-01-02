@@ -14,6 +14,7 @@ import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { lerSessoesEExecucoes } from "../armazenamento/sessoes_e_execucoes.ts";
 import type { ContextoDeTicketOuDeConversa } from "../nucleo/sessao.ts";
+import type { PedidoDeSessao } from "./lancamento_do_pedido.ts";
 import { montarSessoesDeAgente } from "./montagem_das_sessoes.ts";
 
 const harnessQueViveAteSerParado = (lancamentos: string[]) =>
@@ -36,7 +37,7 @@ const harnessQueViveAteSerParado = (lancamentos: string[]) =>
     lerUsoDaSessao: () => [],
   }) as unknown as Harness;
 
-function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
+function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa, conversa: PedidoDeSessao["conversa"]) {
   const { banco, fechar } = abrirBancoTemporario();
   cadastrarProjetoLoja(banco);
   gravarAgregadoPronto(banco, agregadoNoEstado("I-1", "em_execucao"));
@@ -45,6 +46,7 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
   const pedir = (persona_id?: number) =>
     sessoes.lancar({
       contexto,
+      conversa,
       modo: "interativo",
       ...(persona_id !== undefined && { persona_id }),
       limiteMin: 30,
@@ -75,7 +77,7 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
 
 test("CA-8: a sessão do ticket é gravada com a demanda e o ticket, e o pedido seguinte a retoma", async () => {
   const contexto = { demanda_id: "I-1", ticket_id: 1 };
-  const { banco, fechar, pedir, encerrar } = pedirNoBanco(contexto);
+  const { banco, fechar, pedir, encerrar } = pedirNoBanco(contexto, "retomar_a_mais_recente");
   const primeira = pedir();
   await encerrar(primeira);
   const segunda = pedir();
@@ -93,7 +95,7 @@ test("CA-8: a sessão do ticket é gravada com a demanda e o ticket, e o pedido 
 });
 
 test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem ticket, com a persona da execução", async () => {
-  const { banco, fechar, pedir, encerrar } = pedirNoBanco({ persona_id: 2 });
+  const { banco, fechar, pedir, encerrar } = pedirNoBanco({ persona_id: 2 }, "nova");
   const primeira = pedir(2);
   await encerrar(primeira);
   const segunda = pedir(2);
@@ -130,6 +132,20 @@ test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem 
   fechar();
 });
 
+test("retomar ou abrir sessão nova é de quem pede, seja qual for o contexto dele", async () => {
+  for (const contexto of [{ demanda_id: "I-1", ticket_id: 1 }, { persona_id: 2 }]) {
+    for (const conversa of ["nova", "retomar_a_mais_recente"] as const) {
+      const { fechar, pedir, encerrar } = pedirNoBanco(contexto, conversa);
+      const primeira = pedir();
+      await encerrar(primeira);
+      const segunda = pedir();
+      await encerrar(segunda);
+      assert.equal(segunda.sessao.id === primeira.sessao.id, conversa === "retomar_a_mais_recente");
+      fechar();
+    }
+  }
+});
+
 test("o agente declarado chega ao harness com a sessão, a pasta e o modelo da execução, já abrigada no Ambiente", async () => {
   const { banco, fechar } = abrirBancoTemporario();
   const lancamentos: LancamentoDoAgente[] = [];
@@ -146,6 +162,7 @@ test("o agente declarado chega ao harness com a sessão, a pasta e o modelo da e
   const agente = { skills: ["s"], extensoes: ["pergunta.ts"], ferramentas: ["read"], repositorio: "/repo" };
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
     contexto: { persona_id: 2 },
+    conversa: "nova",
     modo: "interativo",
     configuracao_agente,
     limiteMin: 30,
@@ -176,6 +193,7 @@ test("o erro de quem prepara vira a falha da execução, com o motivo no log del
   const harness = { lerUsoDaSessao: () => [] } as unknown as Harness;
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
     contexto: { persona_id: 2 },
+    conversa: "nova",
     modo: "interativo",
     limiteMin: 30,
     relogio: relogioDoSistema,
@@ -196,6 +214,7 @@ test("a extensão que não existe no pacote do pi falha a preparação, e o agen
   } as unknown as Harness;
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
     contexto: { persona_id: 2 },
+    conversa: "nova",
     modo: "interativo",
     limiteMin: 30,
     relogio: relogioDoSistema,

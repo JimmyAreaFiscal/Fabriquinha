@@ -28,7 +28,6 @@ import type { FalhaDaExecucao } from "../nucleo/falha_da_execucao.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import {
   type ContextoDeTicketOuDeConversa,
-  ehConversaComPersona,
   criarSessao,
   type Execucao,
   iniciarExecucao,
@@ -60,12 +59,15 @@ export interface PreparoDoLancamento {
 }
 
 export interface PedidoDeSessao {
-  /** A correlação de quem pede; a execução retoma a sessão mais recente dele, se há uma. */
+  /** A correlação de quem pede. */
   contexto: ContextoDeTicketOuDeConversa;
   /** O modo da sessão nova; a retomada segue no da sessão. */
   modo: ModoTrabalho;
-  /** Abre sessão nova mesmo com sessão no contexto: a conversa anterior foi descartada. */
-  sessaoNova?: boolean;
+  /**
+   * `retomar_a_mais_recente` abre outra execução na última sessão do contexto, ou a primeira sessão se não há nenhuma;
+   * `nova` sempre abre sessão.
+   */
+  conversa: "nova" | "retomar_a_mais_recente";
   configuracao_agente?: ConfiguracaoDoModelo;
   /** A persona que faz a execução, gravada com o modelo e o effort que ela usa. */
   persona_id?: number;
@@ -84,7 +86,7 @@ export interface ExecucaoLancada extends ExecucaoAberta {
   fim: Promise<FalhaDaExecucao | undefined>;
 }
 
-/** Abre a execução do pedido: retoma a sessão mais recente do contexto, ou cria a sessão no modo do pedido. */
+/** Abre a execução do pedido na conversa que ele declara; a sessão nova nasce no modo do pedido. */
 function abrirExecucao(
   banco: DatabaseSync,
   pedido: PedidoDeSessao,
@@ -101,7 +103,7 @@ function abrirExecucao(
   let sessao!: SessaoDeTicketOuDeConversa;
   let execucao!: Execucao;
   comSessoesDoContexto(banco, pedido.contexto, (estado) => {
-    const existente = pedido.sessaoNova || ehConversaComPersona(pedido.contexto) ? undefined : estado.sessoes.at(-1);
+    const existente = pedido.conversa === "nova" ? undefined : estado.sessoes.at(-1);
     if (existente) {
       sessao = existente;
       execucao = abrirNaSessao(sessao.id);

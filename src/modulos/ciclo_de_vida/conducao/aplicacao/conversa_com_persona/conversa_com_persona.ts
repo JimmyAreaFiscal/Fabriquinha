@@ -49,6 +49,7 @@ export function conversarComPersona(
   const persona = encontrado(buscarPersona(banco, personaId), "a persona não existe", "confira a persona");
   const lancada = sessoes.lancar({
     contexto: { persona_id: persona.id },
+    conversa: "nova",
     modo: "interativo",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },
     persona_id: persona.id,

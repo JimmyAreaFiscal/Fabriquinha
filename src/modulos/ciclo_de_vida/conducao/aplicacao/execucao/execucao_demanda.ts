@@ -295,7 +295,7 @@ export function iniciarExecucaoDemanda(
   const lancada = modulos.sessoes.lancar({
     contexto: { demanda_id: ref.demanda_id, ticket_id: ref.ticket_id },
     modo: opcoes.modo ?? "autonomo",
-    ...(opcoes.iniciarEmSessaoNova && { sessaoNova: true }),
+    conversa: opcoes.iniciarEmSessaoNova ? "nova" : "retomar_a_mais_recente",
     configuracao_agente: configuracaoDoAgenteDoTicket(ticket, projeto.etapas),
     persona_id: personaDaEtapa,
     limiteMin: opcoes.limiteMin,

@@ -109,7 +109,7 @@ async function executarAPersonaSobreAMemoria(
   const lancada = sessoes.lancar({
     contexto: { demanda_id: ticket.demanda_id, ticket_id: ticketId },
     modo: "autonomo",
-    sessaoNova: true,
+    conversa: "nova",
     configuracao_agente: { modelo: persona.modelo, effort: persona.effort },
     persona_id: persona.id,
     limiteMin: deps.limiteMin ?? limitesDasSessoes().timeoutMin(banco),

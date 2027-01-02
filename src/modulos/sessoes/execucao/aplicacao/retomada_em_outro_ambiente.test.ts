@@ -56,6 +56,7 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
   const pedirExecucaoNoAmbiente = (ambienteId: string) =>
     sessoes.lancar({
       contexto: CONTEXTO,
+      conversa: "retomar_a_mais_recente",
       modo: "interativo",
       limiteMin: 30,
       relogio: relogioDoSistema,
@@ -107,6 +108,7 @@ test("CA-3: a allowlist com um nome vazio recusa a montagem do lançamento com e
   const sessoes = montarSessoesDeAgente({ banco, harness });
   const lancada = sessoes.lancar({
     contexto: CONTEXTO,
+    conversa: "retomar_a_mais_recente",
     modo: "autonomo",
     limiteMin: 30,
     relogio: relogioDoSistema,
