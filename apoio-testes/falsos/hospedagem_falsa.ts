@@ -16,6 +16,16 @@ export interface ComentarioFalso {
   resolvido?: boolean;
 }
 
+/** Um check do PR; `aoRepetir` é o que muda nele quando a sua execução é pedida de novo. */
+interface CheckFalso {
+  nome: string;
+  estado: "aprovado" | "falho" | "andamento";
+  url?: string;
+  buildId?: number;
+  cancelado?: boolean;
+  aoRepetir?: Partial<CheckFalso>;
+}
+
 /** Um PR guardado pela hospedagem falsa, no vocabulário da Fabriquinha. */
 export interface PRFalso {
   id: number;
@@ -31,7 +41,7 @@ export interface PRFalso {
   /** Padrão: sem conflito. */
   conflito?: boolean | "calculando";
   /** Padrão: um check `ci` aprovado. */
-  checks?: { nome: string; estado: "aprovado" | "falho" | "andamento"; url?: string; buildId?: number }[];
+  checks?: CheckFalso[];
   /** Padrão: nenhum comentário aberto. */
   comentarios?: ComentarioFalso[];
   itens?: number[];
@@ -157,7 +167,7 @@ const rollup = (p) =>
           __typename: "CheckRun",
           name: c.nome,
           status: c.estado === "andamento" ? "IN_PROGRESS" : "COMPLETED",
-          conclusion: { aprovado: "SUCCESS", falho: "FAILURE", andamento: "" }[c.estado],
+          conclusion: { aprovado: "SUCCESS", falho: c.cancelado ? "CANCELLED" : "FAILURE", andamento: "" }[c.estado],
           detailsUrl: c.url ?? "https://ci.exemplo.com/" + c.nome,
         },
   );
@@ -168,8 +178,10 @@ const politicas = (p) => [
     status: { aprovado: "approved", falho: "rejected", andamento: "running" }[c.estado],
     configuration: { type: { displayName: "Build" }, settings: { displayName: c.nome } },
     context: c.buildId === undefined ? null : { buildId: c.buildId },
+    evaluationId: "avaliacao-" + c.nome,
   })),
 ];
+const repetir = (check) => Object.assign(check, check.aoRepetir);
 const pr = (id) => estado.prs.find((p) => p.id === Number(id));
 /** Quando o PR mergeado foi mergeado, como o gh o mostra. */
 const MERGE = "2026-10-11T13:00:00Z";
@@ -302,6 +314,26 @@ switch (comando) {
   case "repos pr policy list":
     resposta = JSON.stringify(politicas(pr(opcao("--id"))));
     break;
+  case "repos pr policy queue":
+    repetir(checks(pr(opcao("--id"))).find((c) => "avaliacao-" + c.nome === opcao("--evaluation-id")));
+    resposta = "{}";
+    break;
+  case "pipelines build show": {
+    const build = estado.prs.flatMap(checks).find((c) => c.buildId === Number(opcao("--id")));
+    resposta = JSON.stringify({ id: build.buildId, result: build.cancelado ? "canceled" : "failed" });
+    break;
+  }
+  case "devops invoke timeline":
+    resposta = JSON.stringify({ records: [] });
+    break;
+  case "run rerun":
+  case "run rerun " + opcao("--job"): {
+    const pedido = args.includes("--job") ? "/job/" + opcao("--job") + "/" : "/runs/" + args[2] + "/job/";
+    const pedidos = (c) => c.estado === "falho" && (c.url + "/").includes(pedido);
+    estado.prs.flatMap(checks).filter(pedidos).forEach(repetir);
+    resposta = "";
+    break;
+  }
   case "repos pr update":
     if (opcao("--status") === "active") pr(opcao("--id")).estado = "aberto";
     else if (opcao("--status") === "completed") integrar(pr(opcao("--id")));

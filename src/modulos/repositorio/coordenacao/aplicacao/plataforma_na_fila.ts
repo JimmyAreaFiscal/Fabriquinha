@@ -25,6 +25,8 @@ export function plataformaNaFila(
     situacao: (repo, id) => naFila(() => plataforma.situacao(repo, id)),
     comentariosAbertos: (repo, id) => naFila(() => plataforma.comentariosAbertos(repo, id)),
     logDoCheckFalho: (repo, id, check) => naFila(() => plataforma.logDoCheckFalho(repo, id, check)),
+    causaDoCheckFalho: (repo, id, check) => naFila(() => plataforma.causaDoCheckFalho(repo, id, check)),
+    repetirChecks: (repo, id, checks) => naFila(() => plataforma.repetirChecks(repo, id, checks)),
     responderThread: (repo, id, thread, texto) => naFila(() => plataforma.responderThread(repo, id, thread, texto)),
     resolverThread: (repo, id, thread, desfecho) => naFila(() => plataforma.resolverThread(repo, id, thread, desfecho)),
   };

@@ -167,7 +167,12 @@ const TABELAS_DO_PROCESSO: readonly TabelaDoAgregado<EstadoDoProcesso>[] = [
   {
     nome: "problema_demanda",
     chave: ["demanda_id", "numero"],
-    linhas: (estado) => estado.problemas.map((problema) => ({ ...problema })),
+    linhas: (estado) =>
+      estado.problemas.map((problema) => ({
+        ...problema,
+        checks_falhos: problema.checks_falhos === undefined ? null : JSON.stringify(problema.checks_falhos),
+        comentarios_abertos: problema.comentarios_abertos ?? null,
+      })),
   },
   {
     nome: "acao_externa_demanda",
@@ -229,7 +234,9 @@ export function carregarEstadoDoProcesso(linhasDaDemanda: LinhasDoAgregado, dema
         falha: grupo({ etapa: encerramento.falha_etapa, motivo: encerramento.falha_motivo }),
       }),
     }),
-    problemas: linhasDaDemanda("problema_demanda"),
+    problemas: linhasDaDemanda("problema_demanda").map((problema) =>
+      semNulos({ ...problema, checks_falhos: lerJsonDaColuna(problema.checks_falhos) }),
+    ),
     tentativas: linhasDaDemanda("tentativa").map(tentativaDaLinha),
     decisoes: linhasDaDemanda("decisao_ticket").map(({ por_ferramenta, por_sessao, ...decisao }) =>
       semNulos(

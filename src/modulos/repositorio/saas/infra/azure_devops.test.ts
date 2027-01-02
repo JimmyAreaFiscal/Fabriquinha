@@ -571,6 +571,122 @@ test("logDoCheckFalho: falha ao baixar trecho também limpa a pasta temporária"
   assert.equal(existsSync(dirname(existe(argumentos.at(-1)))), false);
 });
 
+const checkDaBuild = { nome: "build", url: "https://dev.azure.com/org/loja/_build/results?buildId=77" };
+const causaDoBuild = () => azureDevops.causaDoCheckFalho(repositorio, "1", checkDaBuild);
+
+function prepararCausa(tarefas: object[], log = "", resultado = "failed") {
+  prepararLog();
+  hospedagem.responder("devops invoke timeline", JSON.stringify({ records: tarefas }));
+  hospedagem.responder("devops invoke logs", log);
+  hospedagem.responder("pipelines build show", JSON.stringify({ id: 77, result: resultado }));
+}
+
+const tarefaFalha = (name: string, task?: string) => ({
+  name,
+  type: "Task",
+  result: "failed",
+  log: { id: 5 },
+  ...(task && { task: { name: task } }),
+});
+const prSemChave = "##[error]Could not find the pullrequest with key '7'";
+
+test("causaDoCheckFalho: build cancelada sem tarefa falha é cancelado; sem cancelamento é defeito", async () => {
+  prepararCausa([{ name: "Testes", type: "Task", result: "canceled", log: { id: 5 } }], "", "canceled");
+  assert.deepEqual(await causaDoBuild(), { tipo: "cancelado" });
+  assert.deepEqual(existe(hospedagem.chamadas().at(-1)).args, [
+    ...["pipelines", "build", "show", "--id", "77", "--project", "loja"],
+    ...["--detect", "true", "--output", "json"],
+  ]);
+  prepararCausa([]);
+  assert.deepEqual(await causaDoBuild(), { tipo: "defeito" });
+});
+
+test("causaDoCheckFalho: erro de acesso conhecido do SonarCloud é serviço externo, com a linha sem data", async () => {
+  const erros = [
+    prSemChave,
+    "ERROR: Error status returned by url: HTTP 401",
+    "##[error]GET https://sonarcloud.io/api failed with HTTP 403",
+    "##[error]HTTP code 502",
+    "ERROR HTTP 503 Service Unavailable",
+    "##[error]HTTP 504",
+  ];
+  for (const erro of erros) {
+    for (const tarefa of [tarefaFalha("SonarCloudPublish"), tarefaFalha("Análise", "SonarCloudAnalyze")]) {
+      prepararCausa([tarefa], `2026-10-11T13:00:00.1234567Z início\r\n2026-10-11T13:00:01.1234567Z ${erro}\r\n`);
+      assert.deepEqual(await causaDoBuild(), { tipo: "servico_externo", servico: "SonarCloud", mensagem: erro });
+    }
+  }
+});
+
+test("causaDoCheckFalho: quality gate, erro fora de linha de erro e outra tarefa falha são defeito", async () => {
+  const sonar = tarefaFalha("SonarCloudPublish");
+  for (const [tarefas, log] of [
+    [[sonar], "##[error]Quality Gate failed"],
+    [[sonar], "teste espera HTTP 503 e passou"],
+    [[sonar], "##[error]esperado 200, veio 503"],
+    [[sonar, tarefaFalha("Testes")], prSemChave],
+    [[sonar, { name: "Sem log", type: "Task", result: "failed" }], prSemChave],
+    [[{ name: "SonarCloudPublish", type: "Task", result: "failed" }], prSemChave],
+  ] as const) {
+    prepararCausa([...tarefas], log);
+    assert.deepEqual(await causaDoBuild(), { tipo: "defeito" }, log);
+  }
+});
+
+test("causaDoCheckFalho: leitura que falha é defeito, e check sem build nem consulta a plataforma", async () => {
+  for (const comando of ["repos pr show", "devops invoke timeline", "devops invoke logs", "pipelines build show"]) {
+    hospedagem.zerar();
+    prepararCausa(comando === "pipelines build show" ? [] : [tarefaFalha("SonarCloudPublish")], prSemChave);
+    hospedagem.falhar(comando, "indisponível");
+    assert.deepEqual(await causaDoBuild(), { tipo: "defeito" }, comando);
+  }
+  hospedagem.zerar();
+  for (const url of [undefined, "https://ci.exemplo.com/lint"]) {
+    const check = { nome: "lint", url };
+    assert.deepEqual(await azureDevops.causaDoCheckFalho(repositorio, "1", check), { tipo: "defeito" });
+  }
+  assert.deepEqual(hospedagem.chamadas(), []);
+});
+
+function abrirPrComBuildCancelada() {
+  hospedagem.abrirPr({
+    head: branch,
+    base: "main",
+    titulo: "título",
+    corpo: "corpo",
+    estado: "aberto",
+    checks: [{ nome: "build", estado: "falho", buildId: 77, cancelado: true, aoRepetir: { buildId: 78 } }],
+  });
+}
+
+test("repetirChecks: enfileira a avaliação da política e devolve só os checks repetidos", async () => {
+  abrirPrComBuildCancelada();
+  const check = existe((await azureDevops.situacao(repositorio, "1")).checks[0]);
+  assert.deepEqual(await azureDevops.causaDoCheckFalho(repositorio, "1", check), { tipo: "cancelado" });
+  const semBuild = { nome: "build", url: "https://ci.exemplo.com/build" };
+  const semPolitica = { nome: "outro", url: checkDaBuild.url };
+  assert.deepEqual(await azureDevops.repetirChecks(repositorio, "1", [semBuild, semPolitica, check]), [check]);
+  assert.deepEqual(existe(hospedagem.chamadas().at(-1)).args, [
+    ...["repos", "pr", "policy", "queue", "--id", "1", "--evaluation-id", "avaliacao-build"],
+    ...["--detect", "true", "--output", "json"],
+  ]);
+  assert.equal(existe((await azureDevops.situacao(repositorio, "1")).checks[0]).url?.endsWith("buildId=78"), true);
+});
+
+test("repetirChecks: sem build identificável não consulta a plataforma", async () => {
+  assert.deepEqual(await azureDevops.repetirChecks(repositorio, "1", [{ nome: "build" }]), []);
+  assert.deepEqual(hospedagem.chamadas(), []);
+});
+
+test("repetirChecks: recusa da plataforma ao enfileirar é erro externo", async () => {
+  abrirPrComBuildCancelada();
+  hospedagem.falhar("repos pr policy queue", "TF401027: sem permissão");
+  await recusar(
+    azureDevops.repetirChecks(repositorio, "1", [checkDaBuild]),
+    "az repos pr policy queue saiu com código 1: TF401027: sem permissão (confira o acesso do az à hospedagem e execute o ticket de novo)",
+  );
+});
+
 function abrirPrComDuasThreads() {
   hospedagem.abrirPr({
     head: branch,

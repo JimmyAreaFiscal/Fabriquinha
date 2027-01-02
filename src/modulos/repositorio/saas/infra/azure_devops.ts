@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { z } from "zod";
 import { ErroExterno, mensagem } from "../../../../shared/nucleo/erros.ts";
 import type {
+  CausaDoCheckFalho,
+  ChecksFalhos,
   ComentarioAberto,
   DesfechoDaThread,
   ItemDoBoards,
@@ -16,6 +18,7 @@ import {
   BAIXAR_DE_NOVO,
   comCorpoDoPrEmArquivo,
   DataDaPlataforma,
+  defeitoSeALeituraFalhar,
   estadoDe,
   LER_DE_NOVO,
   lerJson,
@@ -120,12 +123,16 @@ const LinhaDoTempoAz = z.object({
       type: z.string(),
       result: z.string().nullish(),
       log: z.object({ id: z.number() }).nullish(),
+      task: z.object({ name: z.string() }).nullish(),
     }),
   ),
 });
+type RegistroDaBuild = z.infer<typeof LinhaDoTempoAz>["records"][number];
+const BuildAz = z.object({ result: z.string().nullish() });
 const PoliticasAz = z.array(
   z.object({
     status: z.string(),
+    evaluationId: z.string().optional(),
     /** Na política de build, o build que a avaliou. */
     context: z.object({ buildId: z.number().nullish() }).nullish(),
     configuration: z.object({
@@ -138,6 +145,107 @@ const PoliticasAz = z.array(
 /** O nome com que o check aparece: o da configuração da política, ou o do tipo dela. */
 const nomeDaPolitica = (p: z.infer<typeof PoliticasAz>[number]) =>
   p.configuration.settings?.displayName ?? p.configuration.type.displayName;
+
+const ERROS_DE_ACESSO_DO_SONAR = [
+  /Could not find the pullrequest with key/,
+  /\bHTTP(?: code)? (?:401|403|502|503|504)\b/,
+];
+const LINHA_DE_ERRO = /##\[error\]|\bERROR\b/;
+const DATA_DA_LINHA_DO_LOG = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z /;
+
+const buildDaUrl = (url: string | undefined) => /[?&]buildId=(\d+)/.exec(url ?? "")?.[1];
+
+const ehDoSonar = (tarefa: RegistroDaBuild) =>
+  [tarefa.name, tarefa.task?.name].some((nome) => nome?.startsWith("Sonar"));
+
+const erroDeAcessoNoLog = (log: string) =>
+  log
+    .split(/\r?\n/)
+    .find((linha) => LINHA_DE_ERRO.test(linha) && ERROS_DE_ACESSO_DO_SONAR.some((erro) => erro.test(linha)))
+    ?.replace(DATA_DA_LINHA_DO_LOG, "");
+
+async function lerProjetoDoPr(repo: string, id: string): Promise<string> {
+  const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
+  const saida = await rodarCliDaPlataforma("az", mostrar, repo, BAIXAR_DE_NOVO);
+  return lerJson(saida, PrAzComProjeto, "az repos pr show", BAIXAR_DE_NOVO).repository.project.name;
+}
+
+async function lerPoliticaFalha(repo: string, id: string, deNovo?: string) {
+  const listar = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
+  const saida = await rodarCliDaPlataforma("az", listar, repo, deNovo);
+  const politicas = lerJson(saida, PoliticasAz, "az repos pr policy list", deNovo);
+  return (nome: string) =>
+    politicas.find(
+      (p) =>
+        POLITICAS_DE_CI.has(p.configuration.type.displayName) &&
+        nomeDaPolitica(p) === nome &&
+        CHECK_AZ.get(p.status) === "falho",
+    );
+}
+
+const invocarNaBuild = (repo: string, projeto: string, build: string, recurso: string, resto: string[]) =>
+  rodarCliDaPlataforma(
+    "az",
+    ["devops", "invoke", "--area", "build", "--resource", recurso, "--api-version", "7.1", "--detect", "true"]
+      .concat(["--route-parameters", `project=${projeto}`, `buildId=${build}`])
+      .concat(resto),
+    repo,
+    BAIXAR_DE_NOVO,
+  );
+
+async function lerTarefasFalhas(repo: string, projeto: string, build: string): Promise<RegistroDaBuild[]> {
+  const saida = await invocarNaBuild(repo, projeto, build, "timeline", ["--output", "json"]);
+  const { records } = lerJson(saida, LinhaDoTempoAz, "az devops invoke timeline", BAIXAR_DE_NOVO);
+  return records.filter((r) => r.type === "Task" && r.result === "failed");
+}
+
+async function baixarLogs(repo: string, projeto: string, build: string, tarefas: readonly RegistroDaBuild[]) {
+  const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-log-"));
+  try {
+    const logs: { nome: string; texto: string }[] = [];
+    for (const { name, log } of tarefas) {
+      if (!log) continue;
+      const arquivo = join(pasta, `${String(logs.length)}.log`);
+      const resto = [`logId=${String(log.id)}`, "--accept-media-type", "text/plain", "--out-file", arquivo];
+      await invocarNaBuild(repo, projeto, build, "logs", resto);
+      logs.push({ nome: name, texto: readFileSync(arquivo, "utf8") });
+    }
+    return logs;
+  } finally {
+    await rm(pasta, { recursive: true, force: true });
+  }
+}
+
+async function classificarBuildFalha(repo: string, projeto: string, build: string): Promise<CausaDoCheckFalho> {
+  const tarefas = await lerTarefasFalhas(repo, projeto, build);
+  if (tarefas.length === 0) {
+    const args = ["pipelines", "build", "show", "--id", build, "--project", projeto];
+    const saida = await rodarCliDaPlataforma("az", [...args, "--detect", "true", "--output", "json"], repo);
+    const { result } = lerJson(saida, BuildAz, "az pipelines build show");
+    return { tipo: result === "canceled" ? "cancelado" : "defeito" };
+  }
+  if (!tarefas.every(ehDoSonar)) return { tipo: "defeito" };
+  const logs = await baixarLogs(repo, projeto, build, tarefas);
+  const erros = logs.flatMap(({ texto }) => erroDeAcessoNoLog(texto) ?? []);
+  const [mensagemDoErro] = erros;
+  if (mensagemDoErro === undefined || erros.length < tarefas.length) return { tipo: "defeito" };
+  return { tipo: "servico_externo", servico: "SonarCloud", mensagem: mensagemDoErro };
+}
+
+async function repetirPoliticasDeBuild(repo: string, id: string, checks: ChecksFalhos) {
+  const comBuild = checks.filter((check) => buildDaUrl(check.url) !== undefined);
+  if (comBuild.length === 0) return [];
+  const politicaFalha = await lerPoliticaFalha(repo, id);
+  const repetidos: typeof comBuild = [];
+  for (const check of comBuild) {
+    const avaliacao = politicaFalha(check.nome)?.evaluationId;
+    if (avaliacao === undefined) continue;
+    const args = ["repos", "pr", "policy", "queue", "--id", id, "--evaluation-id", avaliacao];
+    await rodarCliDaPlataforma("az", [...args, "--detect", "true", "--output", "json"], repo);
+    repetidos.push(check);
+  }
+  return repetidos;
+}
 
 async function lerComentariosAbertos(repo: string, id: string): Promise<ComentarioAberto[]> {
   const pr = await rodarCliDaPlataforma("az", ["repos", "pr", "show", "--id", id, "--output", "json"], repo);
@@ -312,55 +420,19 @@ export const azureDevops: PlataformaDePR = {
   resolverThread: (repo, id, thread, desfecho) =>
     enviarNaThread(repo, id, thread, "pullRequestThreads", "PATCH", { status: STATUS_DA_THREAD_AZ[desfecho] }),
   async logDoCheckFalho(repo, id, { nome }) {
-    const mostrar = ["repos", "pr", "show", "--id", id, "--output", "json"];
-    const { repository } = lerJson(
-      await rodarCliDaPlataforma("az", mostrar, repo, BAIXAR_DE_NOVO),
-      PrAzComProjeto,
-      "az repos pr show",
-      BAIXAR_DE_NOVO,
-    );
-    const listar = ["repos", "pr", "policy", "list", "--id", id, "--detect", "true", "--output", "json"];
-    const politicas = lerJson(
-      await rodarCliDaPlataforma("az", listar, repo, BAIXAR_DE_NOVO),
-      PoliticasAz,
-      "az repos pr policy list",
-      BAIXAR_DE_NOVO,
-    );
-    const build = politicas.find(
-      (p) =>
-        POLITICAS_DE_CI.has(p.configuration.type.displayName) &&
-        nomeDaPolitica(p) === nome &&
-        CHECK_AZ.get(p.status) === "falho",
-    )?.context?.buildId;
+    const projeto = await lerProjetoDoPr(repo, id);
+    const build = (await lerPoliticaFalha(repo, id, BAIXAR_DE_NOVO))(nome)?.context?.buildId;
     if (build == null) {
       throw new ErroExterno(`a política ${nome} do PR ${id} não aponta o build que falhou`, BAIXAR_DE_NOVO);
     }
-    const invocar = (recurso: string, rota: string[], saida: string[]) =>
-      rodarCliDaPlataforma(
-        "az",
-        ["devops", "invoke", "--area", "build", "--resource", recurso, "--api-version", "7.1", "--detect", "true"]
-          .concat(["--route-parameters", `project=${repository.project.name}`, `buildId=${String(build)}`, ...rota])
-          .concat(saida),
-        repo,
-        BAIXAR_DE_NOVO,
-      );
-    const linha = await invocar("timeline", [], ["--output", "json"]);
-    const { records } = lerJson(linha, LinhaDoTempoAz, "az devops invoke timeline", BAIXAR_DE_NOVO);
-    const passosQueFalharam = records.flatMap((r) =>
-      r.type === "Task" && r.result === "failed" && r.log ? [{ nome: r.name, idDoLog: r.log.id }] : [],
-    );
-    const pasta = mkdtempSync(join(tmpdir(), "fabriquinha-log-"));
-    try {
-      const trechos: string[] = [];
-      for (const [i, passo] of passosQueFalharam.entries()) {
-        const arquivo = join(pasta, `${String(i)}.log`);
-        const rota = [`logId=${String(passo.idDoLog)}`];
-        await invocar("logs", rota, ["--accept-media-type", "text/plain", "--out-file", arquivo]);
-        trechos.push(`### ${passo.nome}\n${readFileSync(arquivo, "utf8")}`);
-      }
-      return trechos.join("\n");
-    } finally {
-      await rm(pasta, { recursive: true, force: true });
-    }
+    const tarefas = await lerTarefasFalhas(repo, projeto, String(build));
+    const logs = await baixarLogs(repo, projeto, String(build), tarefas);
+    return logs.map(({ nome: tarefa, texto }) => `### ${tarefa}\n${texto}`).join("\n");
   },
+  async causaDoCheckFalho(repo, id, { url }) {
+    const build = buildDaUrl(url);
+    if (build === undefined) return { tipo: "defeito" };
+    return defeitoSeALeituraFalhar(async () => classificarBuildFalha(repo, await lerProjetoDoPr(repo, id), build));
+  },
+  repetirChecks: repetirPoliticasDeBuild,
 };

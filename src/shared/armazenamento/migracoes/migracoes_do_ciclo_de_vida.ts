@@ -339,6 +339,18 @@ CREATE TABLE acao_externa_demanda (
   );
 `;
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DOS_TIPOS_DO_PROBLEMA = 106;
+
+/**
+ * A migração 106, do Ciclo de Vida: `problema_demanda` guarda os checks falhos (JSON) e a quantidade de comentários
+ * abertos de cada devolução automática. Os problemas que existem ficam sem os dois.
+ */
+const MIGRACAO_DOS_TIPOS_DO_PROBLEMA = `
+ALTER TABLE problema_demanda ADD COLUMN checks_falhos TEXT;
+ALTER TABLE problema_demanda ADD COLUMN comentarios_abertos INTEGER;
+`;
+
 /** As migrações do Ciclo de Vida, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DO_CICLO_DE_VIDA = {
   dominio: "ciclo_de_vida",
@@ -356,5 +368,6 @@ export const MIGRACOES_DO_CICLO_DE_VIDA = {
     { versao: VERSAO_DOS_COMENTARIOS_DO_PR, migracao: MIGRACAO_DOS_COMENTARIOS_DO_PR },
     { versao: VERSAO_DOS_COMENTARIOS_DA_RODADA, migracao: MIGRACAO_DOS_COMENTARIOS_DA_RODADA },
     { versao: VERSAO_DAS_ACOES_EXTERNAS, migracao: MIGRACAO_DAS_ACOES_EXTERNAS },
+    { versao: VERSAO_DOS_TIPOS_DO_PROBLEMA, migracao: MIGRACAO_DOS_TIPOS_DO_PROBLEMA },
   ],
 };

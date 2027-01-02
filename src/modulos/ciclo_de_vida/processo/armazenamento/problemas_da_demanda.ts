@@ -9,7 +9,8 @@ export const problemasEmLote = (
 ): ProblemaDaDemanda[] =>
   instrucaoPreparada(
     banco,
-    `SELECT demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id FROM problema_demanda
+    `SELECT demanda_id, numero, origem, passo, descricao, registrado_em, ticket_id, checks_falhos, comentarios_abertos
+       FROM problema_demanda
        WHERE demanda_id IN (SELECT value FROM json_each($demandas))
          AND ($inicio IS NULL OR registrado_em >= $inicio) AND ($fim IS NULL OR registrado_em < $fim)
        ORDER BY rowid`,
@@ -27,4 +28,6 @@ export const problemasEmLote = (
       descricao: linha.descricao as string,
       registrado_em: linha.registrado_em as string,
       ticket_id: linha.ticket_id as number,
+      ...(typeof linha.checks_falhos === "string" && { checks_falhos: JSON.parse(linha.checks_falhos) as string[] }),
+      ...(typeof linha.comentarios_abertos === "number" && { comentarios_abertos: linha.comentarios_abertos }),
     }));

@@ -22,6 +22,7 @@ import {
   comEvidencia,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { migrarBancoDaFabriquinha } from "../../../../server/system/banco_da_fabriquinha.ts";
+import { problemasEmLote } from "./problemas_da_demanda.ts";
 
 const em = "2026-01-01T00:00:00.000Z";
 const ticket = (ticket_id: number, rodada_id?: number) => ({
@@ -587,13 +588,29 @@ test("problema_demanda: os problemas voltam iguais, o novo entra por INSERT e o 
     }, esperado);
     assert.deepEqual(carregarDemanda(b, "I-1"), antes);
   };
-  const valores = (m: string) => `('I-1', ${m}, 'auditor', 'manual', 'd', 't', 1)`;
+  const valores = (m: string) => `('I-1', ${m}, 'auditor', 'manual', 'd', 't', 1, NULL, NULL)`;
   recusaGravar(/constraint/i, `INSERT INTO problema_demanda VALUES ${valores("1")}`);
-  recusaGravar(/FOREIGN KEY/, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'manual', 'd', 't', 99)");
-  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'agente', 'manual', 'd', 't', 1)");
-  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'outro', 'd', 't', 1)");
-  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 9, 'auditor', 'manual', '', 't', 1)");
-  recusaGravar(/constraint/i, "INSERT INTO problema_demanda VALUES ('I-1', 0, 'auditor', 'manual', 'd', 't', 1)");
+  const recusaValores = (esperado: RegExp, sql: string) => {
+    recusaGravar(esperado, `INSERT INTO problema_demanda VALUES (${sql}, NULL, NULL)`);
+  };
+  recusaValores(/FOREIGN KEY/, "'I-1', 9, 'auditor', 'manual', 'd', 't', 99");
+  recusaValores(/constraint/i, "'I-1', 9, 'agente', 'manual', 'd', 't', 1");
+  recusaValores(/constraint/i, "'I-1', 9, 'auditor', 'outro', 'd', 't', 1");
+  recusaValores(/constraint/i, "'I-1', 9, 'auditor', 'manual', '', 't', 1");
+  recusaValores(/constraint/i, "'I-1', 0, 'auditor', 'manual', 'd', 't', 1");
+});
+
+test("problema_demanda: os checks falhos e os comentários abertos voltam iguais, e o problema sem eles volta sem os campos", () => {
+  const b = comBase();
+  const [primeiro] = carregarDemanda(b, "I-1").problemas;
+  const novos = [
+    { ...primeiro, numero: 3, checks_falhos: ["https://build/1", "ci/lint"], comentarios_abertos: 0 },
+    { ...primeiro, numero: 4, checks_falhos: [], comentarios_abertos: 2 },
+    { ...primeiro, numero: 5 },
+  ] as ProblemaDaDemanda[];
+  comDemanda(b, "I-1", (ag) => ({ ...ag, problemas: [...ag.problemas, ...novos] }));
+  assert.deepEqual(carregarDemanda(b, "I-1").problemas.slice(2), novos);
+  assert.deepEqual(problemasEmLote(b, { demandas: ["I-1"] }).slice(2), novos);
 });
 
 test("encerramento_anterior_demanda: voltam iguais, o novo entra por INSERT, saem quando somem e o banco recusa repetido e valor inválido", () => {

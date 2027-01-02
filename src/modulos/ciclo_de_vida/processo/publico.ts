@@ -78,6 +78,7 @@ export {
   LIMITE_DE_REABERTURAS_AUTOMATICAS,
   podeTentarEncerramento,
   reaberturasAutomaticasSeguidas,
+  type TipoDeReabertura,
 } from "./nucleo/transicoes/transicoes_encerramento.ts";
 export {
   abrirTentativaDoTicket,

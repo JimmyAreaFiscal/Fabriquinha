@@ -147,6 +147,59 @@ test("CA-6: o limite com check falho e comentário aberto cita os dois no motivo
   );
 });
 
+const problemaDeCheck = (numero: number, url: string) => ({
+  ...problemaAutomatico(numero),
+  checks_falhos: [url],
+  comentarios_abertos: 0,
+});
+
+test("CA-12: um problema por comentário e um por check falho não atingem o limite, e a build nova volta à revisão", async () => {
+  const porComentario = { ...problemaAutomatico(1), checks_falhos: [], comentarios_abertos: 1 };
+  const c = await cenario({ problemas: [porComentario, problemaDeCheck(2, "https://build/1")] });
+  abrirPRFinalComChecks([{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(ag.demanda.estado, "revisar_demanda");
+  assert.equal(ag.encerramento?.falha, undefined);
+  assert.deepEqual(
+    ag.problemas.map((p) => [p.checks_falhos, p.comentarios_abertos]),
+    [
+      [[], 1],
+      [["https://build/1"], 0],
+      [[URL_DO_CHECK_SEM_LOG], 0],
+    ],
+  );
+});
+
+test("o check falho sem link é gravado no problema pelo nome", async () => {
+  const c = await cenario({ hospedagemDoProjeto: "azure-devops" });
+  abrirPRFinalComChecks([{ nome: "politica-sem-build", estado: "falho" }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.deepEqual(
+    ag.problemas.map((p) => p.checks_falhos),
+    [["politica-sem-build"]],
+  );
+});
+
+test("CA-13: depois de dois problemas seguidos por check falho, a terceira build falha o ticket com o limite", async () => {
+  const c = await cenario({
+    problemas: [problemaDeCheck(1, "https://build/1"), problemaDeCheck(2, "https://build/2")],
+  });
+  abrirPRFinalComChecks([{ nome: "ci/lint", estado: "falho", url: URL_DO_CHECK_SEM_LOG }]);
+
+  const ag = await conduzir(c.banco);
+
+  assert.equal(c.ticket()?.estado, "falhou");
+  assert.equal(
+    ag.encerramento?.falha?.motivo,
+    `limite de 2 reaberturas automáticas atingido: check final falho no PR ${URL_PR}: ci/lint ${URL_DO_CHECK_SEM_LOG}`,
+  );
+  assert.equal(ag.problemas.length, 2);
+});
+
 for (const [hospedagemDoProjeto, comando] of [
   ["github", "api graphql"],
   ["azure-devops", "devops invoke pullRequestThreads"],
