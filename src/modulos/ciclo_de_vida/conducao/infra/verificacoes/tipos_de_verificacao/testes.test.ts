@@ -18,6 +18,7 @@ import {
   comandoQueSaiComCodigo,
 } from "../../../../../comandos_de_shell_para_teste.ts";
 import { comAVezDoE2E, VezDoE2E } from "../../../../../ambiente/publico.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../../../apoio-testes/espera_de_condicao.ts";
 import { migrarBancoDaFabriquinha } from "../../../../../../server/system/banco_da_fabriquinha.ts";
 import { classificarSaidaDeComando } from "../../../nucleo/verificacoes/verificacao.ts";
 import { type EntradaDeTestes, VerificacaoDeTestes } from "./testes.ts";
@@ -277,21 +278,29 @@ const TEMPOS_DA_VEZ = { esperaMs: 10, renovacaoMs: 1000 };
 const registroDeEventos = join(worktree, "eventos-e2e.log");
 let scriptsDeEvento = 0;
 
-function comandoQueRegistraEvento(rotulo: string, duracaoMs: number, codigoDeSaida = 0): string {
+const linhaQueRegistra = (evento: string) => `appendFileSync(${JSON.stringify(registroDeEventos)}, "${evento}\\n");`;
+
+function comandoDeScriptDeEvento(codigo: string): string {
   const script = join(worktree, `evento-${String(++scriptsDeEvento)}.cjs`);
-  const registrar = (fase: string) => `appendFileSync(${JSON.stringify(registroDeEventos)}, "${rotulo}:${fase}\\n");`;
-  writeFileSync(
-    script,
-    `const { appendFileSync } = require("node:fs");\n${registrar("inicio")}\nsetTimeout(() => {\n${registrar("fim")}\nprocess.exit(${String(codigoDeSaida)});\n}, ${String(duracaoMs)});`,
-  );
+  writeFileSync(script, `const { appendFileSync, existsSync } = require("node:fs");\n${codigo}`);
   return comandoQueExecutaScriptEmNode(script);
 }
 
-const eventosRegistrados = () => readFileSync(registroDeEventos, "utf8").split("\n").filter(Boolean);
+const comandoQueRegistraEvento = (rotulo: string, duracaoMs: number, codigoDeSaida = 0) =>
+  comandoDeScriptDeEvento(
+    `${linhaQueRegistra(`${rotulo}:inicio`)}\nsetTimeout(() => {\n${linhaQueRegistra(`${rotulo}:fim`)}\nprocess.exit(${String(codigoDeSaida)});\n}, ${String(duracaoMs)});`,
+  );
 
-async function esperarEvento(evento: string): Promise<void> {
-  while (!eventosRegistrados().includes(evento)) await esperar(10);
-}
+const comandoQueEsperaSerLiberado = (rotulo: string, arquivoDeLiberacao: string) =>
+  comandoDeScriptDeEvento(
+    `${linhaQueRegistra(`${rotulo}:inicio`)}\nconst consulta = setInterval(() => {\nif (!existsSync(${JSON.stringify(arquivoDeLiberacao)})) return;\nclearInterval(consulta);\n${linhaQueRegistra(`${rotulo}:fim`)}\n}, 10);`,
+  );
+
+const eventosRegistrados = () => readFileSync(registroDeEventos, "utf8").split("\n").filter(Boolean);
+const aconteceu = (evento: string) => eventosRegistrados().includes(evento);
+
+const esperarEvento = (evento: string, oQueSeEspera = evento) =>
+  esperarCondicaoOuFalhar(() => aconteceu(evento), oQueSeEspera);
 
 function bancoComAVezDoE2E(): VezDoE2E {
   const banco = new DatabaseSync(":memory:");
@@ -315,26 +324,53 @@ const verificarE2EComAVez = (
     entrada(config, { ...rodada, ocuparVezDoE2E: esperandoAVez(vez, nomeDoProjeto, ocupante), ...resto }),
   );
 
-test("CA-1 e CA-2: no mesmo projeto o build da segunda espera a execução da primeira; em projetos diferentes rodam juntos", async () => {
-  const vez = bancoComAVezDoE2E();
-  const e2eDe = (rotulo: string) =>
-    comE2E(comandoQueRegistraEvento(`${rotulo}-build`, 0), comandoQueRegistraEvento(`${rotulo}-execucao`, 6000));
-
+async function verificarASegundaComAPrimeiraPresa(
+  vez: VezDoE2E,
+  projetoDaSegunda: string,
+  conferirComAPrimeiraPresa: () => Promise<void>,
+): Promise<string[]> {
+  const arquivoDeLiberacao = join(worktree, `liberar-a-primeira-com-a-segunda-em-${projetoDaSegunda}`);
   writeFileSync(registroDeEventos, "");
-  const primeira = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
-  await esperarEvento("A-execucao:inicio");
-  const segunda = verificarE2EComAVez(vez, "loja", "I-2.T1", e2eDe("B"));
-  await Promise.all([primeira, segunda]);
-  const mesmoProjeto = eventosRegistrados();
+  const verificacoes = [
+    verificarE2EComAVez(
+      vez,
+      "loja",
+      "I-1.T1",
+      comE2E(comandoQueRegistraEvento("A-build", 0), comandoQueEsperaSerLiberado("A-execucao", arquivoDeLiberacao)),
+    ),
+  ];
+  try {
+    await esperarEvento("A-execucao:inicio");
+    const e2eDaSegunda = comE2E(comandoQueRegistraEvento("B-build", 0), comandoQueRegistraEvento("B-execucao", 0));
+    verificacoes.push(verificarE2EComAVez(vez, projetoDaSegunda, "I-2.T1", e2eDaSegunda));
+    await conferirComAPrimeiraPresa();
+  } finally {
+    writeFileSync(arquivoDeLiberacao, "");
+    await Promise.all(verificacoes);
+  }
+  return eventosRegistrados();
+}
+
+test("CA-1 e CA-2: no mesmo projeto o build da segunda espera a execução da primeira; em projetos diferentes rodam juntos", async (t) => {
+  const vez = bancoComAVezDoE2E();
+  const pedidosDaVez = t.mock.method(vez, "pedir");
+  const aVezFoiRecusadaASegunda = () =>
+    pedidosDaVez.mock.calls.some(
+      ({ arguments: [, quem], result }) => quem.ocupante === "I-2.T1" && result?.temAVez === false,
+    );
+
+  const mesmoProjeto = await verificarASegundaComAPrimeiraPresa(vez, "loja", async () => {
+    await esperarCondicaoOuFalhar(
+      () => aVezFoiRecusadaASegunda() || aconteceu("B-build:inicio"),
+      "a segunda verificação do mesmo projeto esperar a vez",
+    );
+    assert.equal(aconteceu("B-build:inicio"), false, "o build da segunda começou com a primeira em execução");
+  });
   assert.ok(mesmoProjeto.indexOf("A-execucao:fim") < mesmoProjeto.indexOf("B-build:inicio"));
 
-  writeFileSync(registroDeEventos, "");
-  const naLoja = verificarE2EComAVez(vez, "loja", "I-1.T1", e2eDe("A"));
-  await esperarEvento("A-execucao:inicio");
-  const noutroProjeto = verificarE2EComAVez(vez, "outra", "I-2.T1", e2eDe("B"));
-  await Promise.all([naLoja, noutroProjeto]);
-  const projetosDiferentes = eventosRegistrados();
-  assert.ok(projetosDiferentes.indexOf("B-build:inicio") < projetosDiferentes.indexOf("A-execucao:fim"));
+  await verificarASegundaComAPrimeiraPresa(vez, "outra", () =>
+    esperarEvento("B-build:inicio", "o build do outro projeto começar (B-build:inicio)"),
+  );
 });
 
 test("CA-1: os comandos registrados mostram o fim da execução da primeira antes do início do build da segunda", async () => {
