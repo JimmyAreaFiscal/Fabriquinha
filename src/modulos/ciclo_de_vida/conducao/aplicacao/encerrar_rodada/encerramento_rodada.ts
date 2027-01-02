@@ -167,7 +167,8 @@ function conferir(
  * 1. Sem `mensagem_pr` e `aula_codigo` do ticket, o domínio recusa a conferência e o ticket segue em execução.
  * 2. Grava o `relatorio_produtividade`.
  * 3. Incorpora a ponta da demanda (D04); conflito volta a `implementar` com uma correção para o merge, sem PR.
- * 4. Publica (ou atualiza, pela marca do ticket) o PR da branch da rodada para a da demanda e grava o `pr_aberto`.
+ * 4. Publica (ou atualiza, pela marca do ticket) o PR da branch da rodada para a da demanda, vinculado aos
+ *    itens do Boards da demanda, e grava o `pr_aberto`.
  * 5. Confere conflito, checks e comentários abertos do PR. A thread já tratada ganha resposta proposta.
  * 6. Com problema ou thread nova volta a `implementar`. Sem eles: com resposta sem o aval do Auditor, o ticket volta a
  *    `aberto`; aceitas, são postadas e resolvidas e o PR é conferido de novo; sem resposta a dar, vai ao gate.
@@ -287,6 +288,7 @@ async function publicarEConferir(
       corpo: pr.publicado,
       conhecidos,
       marca: marcaDoPRRodada(demanda.id, ticket.ticket_id),
+      itens: demanda.itens_do_boards?.map(({ numero }) => numero),
       tickets: doRodada.filter((t) => t.etapa === "implementar").map((t) => t.ticket_id),
       recusarCommitOrfao,
     },
