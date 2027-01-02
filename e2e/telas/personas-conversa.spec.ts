@@ -32,12 +32,10 @@ const cadastrarArquiteta = (pagina: Page): Promise<number> =>
 const sessoesDeConversa = (raiz: string) => {
   const banco = abrirBancoDaFabriquinha(raiz);
   const linhas = banco
-    .prepare(
-      "SELECT s.id, s.demanda_id, s.ticket_id, c.persona_id FROM trabalho_agentico s JOIN conversa_com_persona c ON c.trabalho_id = s.id",
-    )
+    .prepare("SELECT id, dono_id, dono_grupo FROM trabalho_agentico WHERE dono_tipo = 'persona'")
     .all();
   banco.close();
-  return linhas.map(({ id, demanda_id, ticket_id, persona_id }) => ({ id, demanda_id, ticket_id, persona_id }));
+  return linhas.map(({ id, dono_id, dono_grupo }) => ({ id, dono_id, dono_grupo }));
 };
 
 test("CA-1: Conversar na página da persona abre o chat com uma sessão nova, sem demanda, com o nome dela no topo", async ({
@@ -53,9 +51,8 @@ test("CA-1: Conversar na página da persona abre o chat com uma sessão nova, se
   expect(outras).toEqual([]);
   expect(sessao).toEqual({
     id: decodeURIComponent(new URL(pagina.url()).pathname.slice("/sessions/".length)),
-    demanda_id: null,
-    ticket_id: null,
-    persona_id: DESENVOLVIMENTO,
+    dono_id: String(DESENVOLVIMENTO),
+    dono_grupo: null,
   });
   await expect(pagina.getByRole("link", { name: "Abrir a persona" })).toHaveAttribute(
     "href",

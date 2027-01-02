@@ -134,9 +134,9 @@ async function delegarAoSubagente(tipo: TipoDeSubagente, comando: object) {
     sessao: SESSAO,
     skills: [],
     ferramentas: CATALOGO_DE_ETAPAS.implementar.capacidades.ferramentas,
+    extensoes: CATALOGO_DE_ETAPAS.implementar.capacidades.extensoes,
     modelo: { provedor: "falso", nome: "pai" },
     confianca: undefined,
-    modo: "autonomo",
   });
   const pi = spawn(harness.binarioPi(), args, {
     cwd: raiz,

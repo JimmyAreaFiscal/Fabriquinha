@@ -48,7 +48,7 @@ O estado de Demanda e Rodada é a Etapa corrente.
 | `Sessao` (pi) | `TrabalhoAgentico` (gerenciado) |
 | `ExecucaoSessao` (cada processo do pi) | `ProcessoDoTrabalho` |
 | `sessao_externa_demanda`, `origem_ferramenta`/`origem_sessao` | `TrabalhoNaoGerenciado {ferramenta, sessao}` |
-| `ModoExecucao` | `ModoTrabalho` (autonomo, interativo, consulta) |
+| `ModoExecucao` | `ModoTrabalho` (autonomo, interativo) |
 | `UsoModeloExecucao`, `custos_realizados`, `arvore_prs_criterios_custos` | `Uso` |
 | par modelo + effort (repetido em cinco lugares) | `ConfiguracaoAgente` |
 

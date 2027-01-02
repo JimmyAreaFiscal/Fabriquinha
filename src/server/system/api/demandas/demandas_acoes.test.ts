@@ -381,7 +381,7 @@ async function comSessao(autenticacaoDe: (banco: DatabaseSync) => OpcoesDeAutent
   });
   assert.equal(r.status, 200);
   assert.deepEqual(Object.keys(DecisaoDoPR.parse(r.json())), ["sessao"]);
-  const { id: sessao } = c.banco.prepare("SELECT id FROM trabalho_agentico WHERE ticket_id = 9").get() as {
+  const { id: sessao } = c.banco.prepare("SELECT id FROM trabalho_agentico WHERE dono_id LIKE '%.T9'").get() as {
     id: string;
   };
   await ate(async () => (await chat(c, sessao)).sessao.pendencia?.tipo === "dialogo_do_agente");

@@ -19,7 +19,7 @@ import {
   cadastrarProjetoLoja,
   gravarAgregadoPronto,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
-import { comSessoesDoContexto, pastasDoProcesso } from "../../../../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, pastasDoProcesso, donoDoTicket } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
 import { lerTextoTalvezComprimido } from "../../../../shared/infra/texto_comprimido.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
@@ -46,11 +46,11 @@ function demandaComExecucoes(
 ): void {
   gravarAgregadoPronto(banco, agregadoNoEstado(id, estado));
   const ref = { demanda_id: id, ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
     sessoes: Object.keys(execucoes).map((execucao) => ({
       id: `s-${execucao}`,
-      ...ref,
+      dono: donoDoTicket(ref),
       modo: "autonomo",
       conversa_referencia: "c",
     })),

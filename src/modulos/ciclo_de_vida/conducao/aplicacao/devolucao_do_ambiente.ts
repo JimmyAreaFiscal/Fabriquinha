@@ -1,4 +1,9 @@
-import { type AgregadoDemanda, carregarDemanda, type TicketDemanda } from "../../processo/publico.ts";
+import {
+  type AgregadoDemanda,
+  carregarDemanda,
+  type TicketDemanda,
+  listarSessoesDosTickets,
+} from "../../processo/publico.ts";
 import { espacoDoTicket, ocupanteDoDono } from "../../../repositorio/publico.ts";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { mensagem } from "../../../../shared/nucleo/erros.ts";
@@ -30,9 +35,9 @@ export async function devolverAmbienteDoEspaco(
   const tickets = demanda.tickets.filter((ticket) => ticket.rodada_id === dono.rodada_id);
   if (poupandoTicketEmExecucao && tickets.some((ticket) => ticket.estado === "em_execucao")) return;
   const ticketsDoEspaco = new Set(tickets.map((ticket) => ticket.ticket_id));
-  const temPiVivoNoEspaco = sessoes
-    .listar({ demandas: [dono.demanda_id] })
-    .some((sessao) => sessao.situacao !== undefined && ticketsDoEspaco.has(sessao.ticket_id));
+  const temPiVivoNoEspaco = listarSessoesDosTickets(sessoes, { demandas: [dono.demanda_id] }).some(
+    (sessao) => sessao.situacao !== undefined && ticketsDoEspaco.has(sessao.ticket_id),
+  );
   if (temPiVivoNoEspaco) return;
   const projeto = projetosCadastrados().carregarProjeto(banco, demanda.demanda.projeto);
   const raiz = raizDo(banco);

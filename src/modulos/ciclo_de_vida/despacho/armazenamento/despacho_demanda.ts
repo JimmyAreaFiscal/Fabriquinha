@@ -5,6 +5,7 @@ import {
   demandasComDecisaoAprovadaDoGate,
   demandasNosEstados,
   type EstadoDemanda,
+  listarSessoesDosTickets,
 } from "../../processo/publico.ts";
 import { Endereco } from "../../etapas/publico.ts";
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
@@ -23,6 +24,6 @@ export const demandasComRevisaoIntegralAprovada = (banco: DatabaseSync, demandaI
 
 /** Os tickets com trabalho vivo: execução aberta, com ou sem o pi no ar. */
 export const trabalhosVivos = (banco: DatabaseSync): Endereco[] =>
-  montarSessoesDeAgente({ banco })
-    .listar({ abertas: true })
-    .map(({ demanda_id, ticket_id }) => Endereco.doTicket(demanda_id, ticket_id));
+  listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { abertas: true }).map(({ demanda_id, ticket_id }) =>
+    Endereco.doTicket(demanda_id, ticket_id),
+  );

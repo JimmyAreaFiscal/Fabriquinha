@@ -1,6 +1,8 @@
-// Sessões dos tickets da demanda para o Histórico, a navegação e as Pendências (comparacao-sdlc-implementacao.md §9.1):
-// as sessões e as execuções, de Sessões, e as demandas, do Ciclo de Vida, lidas em lote, com o estado que o chat calcula;
-// as sessões migradas pelo backfill entram como as novas.
+/**
+ * Sessões dos tickets da demanda para o Histórico, a navegação e as Pendências (comparacao-sdlc-implementacao.md
+ * §9.1): as sessões e as execuções, de Sessões, e as demandas, do Ciclo de Vida, lidas em lote, com o estado que o
+ * chat calcula; as sessões migradas pelo backfill entram como as novas.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
@@ -9,13 +11,10 @@ import {
   Endereco,
   type EtapaTicket,
   type ResumoDaDemanda,
+  listarSessoesDosTickets,
+  type ResumoDaSessaoDoTicket,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
-import {
-  type Execucao,
-  type IdDaSessao,
-  montarSessoesDeAgente,
-  type ResumoDaSessao,
-} from "../../../../modulos/sessoes/publico.ts";
+import { type Execucao, type IdDaSessao, montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
 import type { Resultado, SessaoDeDemanda } from "../contrato/sessoes/historico.ts";
 import { montarCabecalhoDaSessao } from "./consulta_chat.ts";
@@ -32,7 +31,7 @@ interface FiltroSessoesDemanda {
 /** As sessões dos `resumos` que casam com o filtro, cada uma com o resumo da demanda dela em `resumoDaDemanda`. */
 function sessoesDosResumos(
   cicloDeVida: CicloDeVida,
-  resumos: readonly ResumoDaSessao[],
+  resumos: readonly ResumoDaSessaoDoTicket[],
   resumoDaDemanda: ReadonlyMap<string, ResumoDaDemanda>,
   filtro: FiltroSessoesDemanda,
 ): SessaoDeDemanda[] {
@@ -51,7 +50,6 @@ function sessoesDosResumos(
     )
     .map((sessaoDoTicket): SessaoDeDemanda => {
       const { sessao, execucoes, ...resto } = montarCabecalhoDaSessao(sessaoDoTicket);
-      // O cabeçalho já recusa a sessão sem execução.
       const [primeira, ultima] = [execucoes[0], execucoes.at(-1)] as [Execucao, Execucao];
       return {
         sessao: sessao.sessao,
@@ -87,7 +85,7 @@ export function sessoesDasDemandas(
   filtro: FiltroSessoesDemanda,
 ): SessaoDeDemanda[] {
   const resumoDaDemanda = new Map(demandas.map((ag) => [ag.demanda.id, ag]));
-  const resumos = montarSessoesDeAgente({ banco }).listar({ demandas: [...resumoDaDemanda.keys()] });
+  const resumos = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { demandas: [...resumoDaDemanda.keys()] });
   return sessoesDosResumos(cicloDeVida, resumos, resumoDaDemanda, filtro);
 }
 
@@ -107,7 +105,8 @@ export function sessoesDeDemanda(
       : filtro.projeto !== undefined
         ? gestaoDeDemandas.pedidos({ projeto: filtro.projeto }).map(({ id }) => id)
         : undefined;
-  const resumos = montarSessoesDeAgente({ banco }).listar(
+  const resumos = listarSessoesDosTickets(
+    montarSessoesDeAgente({ banco }),
     demandasDoFiltro === undefined ? {} : { demandas: demandasDoFiltro },
   );
   const resumosDasDemandasLidas = cicloDeVida.andamentos({
@@ -127,8 +126,7 @@ export function sessoesDeDemanda(
  */
 export const ticketsComPiAtivo = (banco: DatabaseSync): Set<string> =>
   new Set(
-    montarSessoesDeAgente({ banco })
-      .listar({ abertas: true })
+    listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { abertas: true })
       .filter(({ execucoes }) => execucoes.some((e) => e.fim == null && e.grupo_processo !== undefined))
       .map(({ demanda_id, ticket_id }) => Endereco.doTicket(demanda_id, ticket_id).toString()),
   );
@@ -138,6 +136,9 @@ export function sessaoDeCadaTicketDasDemandas(
   banco: DatabaseSync,
   ids: readonly string[],
 ): Map<string, Map<number, IdDaSessao>> {
-  const porDemanda = Map.groupBy(montarSessoesDeAgente({ banco }).listar({ demandas: ids }), (s) => s.demanda_id);
+  const porDemanda = Map.groupBy(
+    listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { demandas: ids }),
+    (s) => s.demanda_id,
+  );
   return new Map(ids.map((id) => [id, new Map((porDemanda.get(id) ?? []).map((s) => [s.ticket_id, s.id]))]));
 }

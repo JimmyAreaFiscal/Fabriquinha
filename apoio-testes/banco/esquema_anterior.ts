@@ -114,7 +114,7 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
     );
     banco.exec("ALTER TABLE uso_modelo_execucao DROP COLUMN preco_id; DROP TABLE preco_do_modelo;");
     banco.exec(
-      "DROP TABLE conversa_com_persona; DROP TABLE imagem_da_conversa; DROP TABLE faxina_demanda; DROP TABLE comentario_do_pr; DROP TABLE acao_externa_demanda; DROP TABLE encerramento_anterior_demanda; DROP TABLE problema_demanda; DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;",
+      "DROP TABLE imagem_da_conversa; DROP TABLE faxina_demanda; DROP TABLE comentario_do_pr; DROP TABLE acao_externa_demanda; DROP TABLE encerramento_anterior_demanda; DROP TABLE problema_demanda; DROP TABLE processo_demanda; DROP TABLE configuracao_ambiente;",
     );
     banco.exec(
       "DROP TABLE skill_execucao; DROP TABLE skill_ajuste_projeto; DROP TABLE skill_padrao_etapa; DROP TABLE versao_skill_conteudo; DROP TABLE skill;",
@@ -175,8 +175,20 @@ export function rebaixarParaEsquemaAnterior(banco: DatabaseSync): void {
       DROP TABLE uso_declarado;
       ALTER TABLE processo_do_trabalho RENAME COLUMN trabalho_id TO sessao_id;
       ALTER TABLE processo_do_trabalho RENAME TO execucao_sessao;
+      CREATE TABLE trabalho_do_ticket (
+        id TEXT PRIMARY KEY,
+        demanda_id TEXT NOT NULL,
+        ticket_id INTEGER NOT NULL,
+        modo TEXT NOT NULL,
+        conversa_referencia TEXT NOT NULL,
+        FOREIGN KEY (demanda_id, ticket_id) REFERENCES ticket_demanda(demanda_id, ticket_id)
+      );
+      INSERT INTO trabalho_do_ticket
+        SELECT id, dono_grupo, CAST(substr(dono_id, length(dono_grupo) + 3) AS INTEGER), modo, conversa_referencia
+        FROM trabalho_agentico ORDER BY rowid;
+      DROP TABLE trabalho_agentico;
+      ALTER TABLE trabalho_do_ticket RENAME TO trabalho_agentico;
       ALTER TABLE trabalho_agentico RENAME TO sessao;
-      DROP INDEX ix_trabalho_agentico_ticket;
       CREATE INDEX ix_sessao_ticket ON sessao(demanda_id, ticket_id);
       DROP INDEX ix_processo_do_trabalho_trabalho;
       CREATE INDEX ix_execucao_sessao_sessao ON execucao_sessao(sessao_id);

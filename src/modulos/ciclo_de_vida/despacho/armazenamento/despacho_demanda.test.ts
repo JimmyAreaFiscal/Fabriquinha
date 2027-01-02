@@ -25,7 +25,9 @@ const demanda = (b: DatabaseSync, id: string, estado: string) => {
 let execucoes = 0;
 const execucao = (b: DatabaseSync, id: string, n: number, inicio: string, fim: string | null) => {
   const sessao = `S-${id}-${String(n)}`;
-  b.exec(`INSERT OR IGNORE INTO trabalho_agentico VALUES ('${sessao}', '${id}', ${String(n)}, 'autonomo', 'ref')`);
+  b.exec(
+    `INSERT OR IGNORE INTO trabalho_agentico VALUES ('${sessao}', 'ticket', '${id}.T${String(n)}', '${id}', 'autonomo', 'ref')`,
+  );
   b.exec(
     `INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-${String(++execucoes)}', '${sessao}', ${inicio}, ${fim ?? "NULL"}, 0)`,
   );

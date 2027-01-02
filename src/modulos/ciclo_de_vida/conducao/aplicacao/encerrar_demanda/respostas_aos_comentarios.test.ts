@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { donoDoTicket } from "../../../processo/publico.ts";
 import { abrirBancoTemporario } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { commitarArquivo, criarRepositorioDeTeste } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { gravarAgregadoPronto } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
@@ -127,7 +128,15 @@ function cenario({ motivoDaRevisao, falaDaRevisao, saida }: Opcoes = {}) {
     sessoes: {
       ...modulos.sessoes,
       listar: () =>
-        falaDaRevisao === undefined ? [] : [{ id: "s1", ticket_id: 3, execucoes: [{ id: "e1" }] } as never],
+        falaDaRevisao === undefined
+          ? []
+          : [
+              {
+                id: "s1",
+                dono: donoDoTicket({ demanda_id: "I-1", ticket_id: 3 }),
+                execucoes: [{ id: "e1" }],
+              } as never,
+            ],
       conversa: () =>
         ({
           entradas: [

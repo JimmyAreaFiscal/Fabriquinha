@@ -20,7 +20,7 @@ import {
 function sessaoRodandoNoI206(raiz: string): void {
   const banco = abrirBancoDaFabriquinha(raiz);
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-i206-t3', 'I-206', 3, 'autonomo', 'c1');
+    INSERT INTO trabalho_agentico VALUES ('s-i206-t3', 'ticket', 'I-206.T3', 'I-206', 'autonomo', 'c1');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, grupo_processo) VALUES ('x1', 's-i206-t3', '${new Date().toISOString()}', NULL, 0, 4242);
   `);
   banco.close();

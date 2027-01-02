@@ -3,7 +3,7 @@ import type { DatabaseSync, SQLInputValue } from "node:sqlite";
 export { lerArquivo } from "../../src/shared/armazenamento/arquivos.ts";
 export { carregarDemanda } from "../ciclo_de_vida/ciclo_de_vida_internos.ts";
 export { comDemanda } from "../../src/modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
-export { comSessoesDoContexto as comTrabalhosDoTicket } from "../sessoes_de_teste.ts";
+export { comSessoesDoTicket as comTrabalhosDoTicket } from "../sessoes_de_teste.ts";
 
 /** Executa o `sql` (insert, update, delete) com os `parametros`. */
 export function executarSql(banco: DatabaseSync, sql: string, ...parametros: SQLInputValue[]): void {

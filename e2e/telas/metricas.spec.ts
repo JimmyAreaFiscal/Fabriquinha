@@ -20,7 +20,7 @@ function semear(raiz: string): void {
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES ('${id}', 1, 'implementar', 'aberto', '${em(mes)}');`;
   const execucao = (id: number, demandaId: string, mes: string, custo: number) =>
-    `INSERT INTO trabalho_agentico VALUES ('s${String(id)}', '${demandaId}', 1, 'autonomo', 'conv${String(id)}');
+    `INSERT INTO trabalho_agentico VALUES ('s${String(id)}', 'ticket', '${demandaId}.T1', '${demandaId}', 'autonomo', 'conv${String(id)}');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('x${String(id)}', 's${String(id)}', '${em(mes)}', '${em(mes)}', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('x${String(id)}', 'anthropic', 'claude-sonnet-5-5', ${String(custo * 1000)}, 500, 0, 0, ${String(custo)});`;
   banco.exec(`
@@ -222,7 +222,7 @@ test("o custo com uma sessão sem custo e outra com custo conhecido: o mesmo tex
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES
       ('I-1', 1, 'implementar', 'aberto', '${em(M0)}'), ('I-1', 2, 'implementar', 'aberto', '${em(M0)}');
-    INSERT INTO trabalho_agentico VALUES ('s-com-custo', 'I-1', 1, 'autonomo', 'c1'), ('s-sem-custo', 'I-1', 2, 'autonomo', 'c2');
+    INSERT INTO trabalho_agentico VALUES ('s-com-custo', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'c1'), ('s-sem-custo', 'ticket', 'I-1.T2', 'I-1', 'autonomo', 'c2');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
       ('xc', 's-com-custo', '${em(M0)}', '${em(M0)}', 0), ('xs', 's-sem-custo', '${em(M0)}', '${em(M0)}', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES
@@ -256,7 +256,7 @@ test("o custo estimado pelo catálogo: marcado no card, na Etapa, no nível, no 
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) VALUES ('I-1', 'em_execucao', '${em(M0)}', 'fabriquinha/I-1');
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES
       ('I-1', 1, 'implementar', 'aberto', '${em(M0)}'), ('I-1', 2, 'implementar', 'aberto', '${em(M0)}');
-    INSERT INTO trabalho_agentico VALUES ('s-informado', 'I-1', 1, 'autonomo', 'c1'), ('s-estimado', 'I-1', 2, 'autonomo', 'c2');
+    INSERT INTO trabalho_agentico VALUES ('s-informado', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'c1'), ('s-estimado', 'ticket', 'I-1.T2', 'I-1', 'autonomo', 'c2');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
       ('xc', 's-informado', '${em(M0)}', '${em(M0)}', 0), ('xe', 's-estimado', '${em(M0)}', '${em(M0)}', 0);
     INSERT INTO preco_do_modelo (id, modelo_provedor, modelo_nome, usd_por_milhao_entrada, usd_por_milhao_saida,
@@ -314,7 +314,7 @@ function semearNumerosGrandes(raiz: string): void {
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES
       ('I-1', 1, 'implementar', 'concluido', '${em(M0)}'), ('I-1', 2, 'implementar', 'concluido', '${em(M0)}');
-    INSERT INTO trabalho_agentico VALUES ('s1', 'I-1', 1, 'autonomo', 'conv1');
+    INSERT INTO trabalho_agentico VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'conv1');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ${execucoes.join(", ")},
       ('anterior', 's1', '${em(M1)}', '${em(M1)}', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES

@@ -1,16 +1,19 @@
-// O que o Auditor faz na sessão de um ticket pelo chat, além de mandar mensagem (mensagem_do_auditor.ts): responder o
-// diálogo aberto pelo agente e abortar a execução em andamento.
+/**
+ * O que o Auditor faz na sessão de um ticket pelo chat, além de mandar mensagem (mensagem_do_auditor.ts): responder o
+ * diálogo aberto pelo agente e abortar a execução em andamento.
+ */
 import type { DatabaseSync } from "node:sqlite";
+import { type TicketDaSessao, ticketDoDono } from "../../../processo/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { montarSessoesDeAgente, type RespostaAoDialogo } from "../../../../sessoes/publico.ts";
 import { interromperExecucaoDemanda } from "../execucao/execucao_demanda.ts";
 import { carregarSessaoDoTicket, execucaoDaSessao } from "./sessao_do_ticket.ts";
 import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
-/** O ticket da sessão `id`, ou `undefined` se o id não é de uma sessão. */
-export function ticketDaSessao(banco: DatabaseSync, id: string): { demanda_id: string; ticket_id: number } | undefined {
+/** O ticket da sessão `id`, ou `undefined` se o id não é de uma sessão de ticket. */
+export function ticketDaSessao(banco: DatabaseSync, id: string): TicketDaSessao | undefined {
   const [resumo] = montarSessoesDeAgente({ banco }).listar({ sessoes: [id] });
-  return resumo && { demanda_id: resumo.demanda_id, ticket_id: resumo.ticket_id };
+  return resumo && ticketDoDono(resumo.dono);
 }
 
 /** Responde o diálogo `dialogo` do agente; `false` se o id não é de uma sessão da demanda. */

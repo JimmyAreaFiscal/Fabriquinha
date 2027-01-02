@@ -178,3 +178,13 @@ export {
   ticketsDasDemandas,
   ticketsEmExecucaoDasEtapas,
 } from "./armazenamento/itens_do_planejamento.ts";
+export {
+  donoDoTicket,
+  donosDosTickets,
+  listarSessoesDosTickets,
+  metricasDosTickets,
+  type ResumoDaSessaoDoTicket,
+  type TicketDaSessao,
+  ticketDoDono,
+  type UsoDosTickets,
+} from "./aplicacao/sessoes_dos_tickets.ts";

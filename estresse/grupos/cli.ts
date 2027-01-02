@@ -13,7 +13,8 @@ import {
   gravarTokenDaExecucao,
   criarSessao,
   iniciarExecucao,
-  comSessoesDoContexto,
+  comSessoesDoTicket,
+  donoDoTicket,
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import { escrever, novoId } from "../../src/shared/armazenamento/banco.ts";
 import { abrirBancoDaFabriquinha, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
@@ -136,11 +137,10 @@ function semearAgente(banco: DatabaseSync, estadoDaRodada: string, etapa: string
   ).demanda.id;
   const execucao = `ex-${demanda}`;
   const token = `token-${execucao}`;
-  comSessoesDoContexto(banco, { demanda_id: demanda, ticket_id: 2 }, (e) => {
+  comSessoesDoTicket(banco, { demanda_id: demanda, ticket_id: 2 }, (e) => {
     const sessoes = criarSessao(e.sessoes, {
       id: `s-${execucao}`,
-      demanda_id: demanda,
-      ticket_id: 2,
+      dono: donoDoTicket({ demanda_id: demanda, ticket_id: 2 }),
       modo: "autonomo",
       conversa_referencia: `s-${execucao}`,
     });

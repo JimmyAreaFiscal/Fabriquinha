@@ -18,20 +18,20 @@ import {
 } from "../../metricas_de_execucao/publico.ts";
 import { lerPrecoVigente } from "../../modelos/publico.ts";
 import {
-  type ContextoDeTicketOuDeConversa,
+  type DonoDaSessao,
   encerrarExecucao,
   type Execucao,
   type IdDaExecucao,
   type IdDaSessao,
-  type SessaoDeTicketOuDeConversa,
+  type Sessao,
 } from "../nucleo/sessao.ts";
-import { carregarSessoesDoContexto, comSessoesDoContexto } from "./sessoes_do_contexto.ts";
+import { carregarSessoesDoDono, comSessoesDoDono } from "./sessoes_do_dono.ts";
 
-/** A execução a encerrar, com a sessão e o contexto dela. */
+/** A execução a encerrar, com a sessão e o dono dela. */
 interface ExecucaoEncerravel {
   banco: DatabaseSync;
-  ref: ContextoDeTicketOuDeConversa;
-  sessao: SessaoDeTicketOuDeConversa;
+  dono: DonoDaSessao;
+  sessao: Sessao;
   execucao: Execucao;
 }
 
@@ -63,7 +63,7 @@ function coletarUso(c: ExecucaoEncerravel, fim: string, log: string, harness: Le
   }
 }
 
-/** O único escritor do encerramento: fim, falha e uso na mesma transação; não toca o contexto de quem pediu. */
+/** O único escritor do encerramento: fim, falha e uso na mesma transação; não toca o que é de quem pediu. */
 export function encerrarExecucaoComUso(
   c: ExecucaoEncerravel,
   falhou: boolean,
@@ -73,23 +73,23 @@ export function encerrarExecucaoComUso(
 ): void {
   const fim = relogio.agora();
   const usos = coletarUso(c, fim, log, harness);
-  comSessoesDoContexto(c.banco, c.ref, (estado) => ({
+  comSessoesDoDono(c.banco, c.dono, (estado) => ({
     ...estado,
     execucoes: encerrarExecucao(estado.execucoes, c.execucao.id, fim, falhou),
     usos: usos.reduce((acumulado, uso) => acumularUso(acumulado, uso), estado.usos),
   }));
 }
 
-/** Soma o Uso de uma consulta à execução que a pediu, para ele contar no contexto dela, com o custo estimado se faltar. */
+/** Soma o Uso de uma consulta à execução que a pediu, para ele contar no dono dela, com o custo estimado se faltar. */
 export function registrarUsoDaConsulta(
   banco: DatabaseSync,
-  ref: ContextoDeTicketOuDeConversa,
+  dono: DonoDaSessao,
   execucao: IdDaExecucao,
   linhas: readonly LinhaDeUso[],
   relogio: Relogio = relogioDoSistema,
 ): void {
   const instante = relogio.agora();
-  comSessoesDoContexto(banco, ref, (estado) => ({
+  comSessoesDoDono(banco, dono, (estado) => ({
     ...estado,
     usos: linhas.reduce(
       (acumulado, linha) => acumularUso(acumulado, usoComCustoEstimado(banco, execucao, linha, instante)),
@@ -101,13 +101,13 @@ export function registrarUsoDaConsulta(
 /** Execução aberta sem processo vivo (o harness já foi morto): encerra com falha e devolve a sessão dela. */
 export function encerrarExecucaoOrfa(
   banco: DatabaseSync,
-  ref: ContextoDeTicketOuDeConversa,
+  dono: DonoDaSessao,
   id: IdDaExecucao,
   log: string,
   harness: LeitorDeUso,
   relogio: Relogio = relogioDoSistema,
 ): IdDaSessao {
-  const { sessoes, execucoes } = carregarSessoesDoContexto(banco, ref);
+  const { sessoes, execucoes } = carregarSessoesDoDono(banco, dono);
   const execucao = existe(
     execucoes.find((e) => e.id === id),
     `a execução ${id} não existe`,
@@ -118,6 +118,6 @@ export function encerrarExecucaoOrfa(
     `a execução ${id} não tem sessão`,
     "confira o banco",
   );
-  encerrarExecucaoComUso({ banco, ref, sessao, execucao }, true, log, harness, relogio);
+  encerrarExecucaoComUso({ banco, dono, sessao, execucao }, true, log, harness, relogio);
   return sessao.id;
 }

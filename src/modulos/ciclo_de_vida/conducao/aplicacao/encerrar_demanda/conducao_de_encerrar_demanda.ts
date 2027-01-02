@@ -1,3 +1,4 @@
+import type { DatabaseSync } from "node:sqlite";
 import {
   type Ator,
   DEFINICAO_DO_ENCERRAR_DEMANDA,
@@ -29,8 +30,8 @@ import {
   solicitarIntegracaoFinal,
   submeterEvidencia,
   ticketAtualDaEtapa,
+  metricasDosTickets,
 } from "../../../processo/publico.ts";
-import type { DatabaseSync } from "node:sqlite";
 import { escrever, raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { encontrado, ErroDeRegra, existe, mensagem } from "../../../../../shared/nucleo/erros.ts";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
@@ -506,7 +507,7 @@ export class ConducaoDeEncerrarDemanda extends ConducaoDeterministica {
               tipo: "arvore_prs_criterios_custos" as const,
               dados: montarArvorePRs(
                 carregarDemanda(banco, demanda_id),
-                this.deps.sessoes.metricas({ demandas: [demanda_id], periodo: {} }),
+                metricasDosTickets(this.deps.sessoes, { demandas: [demanda_id], periodo: {} }),
               ),
             },
           ]

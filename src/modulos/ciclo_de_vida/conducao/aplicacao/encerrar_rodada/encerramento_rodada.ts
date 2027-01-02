@@ -14,6 +14,7 @@ import {
   submeterEvidencia,
   ticketAtualDaEtapa,
   type TicketDemanda,
+  metricasDosTickets,
 } from "../../../processo/publico.ts";
 import { encontrado, ErroDeRegra, existe } from "../../../../../shared/nucleo/erros.ts";
 import { correcaoDoComentario, fundamentoDaRodada, gravarComentarioDaRodada } from "./comentarios_da_rodada.ts";
@@ -226,7 +227,10 @@ async function publicarEConferir(
   const log = logDaOperacao(raiz, `encerramento-${refRodada}`);
 
   const doRodada = ag.tickets.filter((t) => t.rodada_id === ref.rodada_id);
-  const relatorio = produtividadeDaRodada(sessoes.metricas({ demandas: [demanda.id], periodo: {} }), doRodada);
+  const relatorio = produtividadeDaRodada(
+    metricasDosTickets(sessoes, { demandas: [demanda.id], periodo: {} }),
+    doRodada,
+  );
   submeterEvidenciaDoEncerramento(banco, ticket, "relatorio_produtividade", relatorio);
 
   const espaco = espacoDoTicket(ag, { rodada_id: ref.rodada_id }, projeto, raiz);
