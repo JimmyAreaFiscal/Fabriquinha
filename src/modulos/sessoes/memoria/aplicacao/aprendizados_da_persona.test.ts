@@ -82,14 +82,14 @@ test("paginação devolve 50 itens e sinaliza se há mais", async () => {
   banco.close();
 });
 
-test("resolve o ticket da execução gravada no banco migrado", () => {
+test("resolve o dono da execução gravada no banco migrado", () => {
   const banco = bancoEmMemoria();
   const instante = "2026-10-01T12:00:00.000Z";
   banco.exec(`INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube) VALUES ('p', '/repo/p', 'main', 'github', 'k');
     INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch)
       VALUES ('I-10', 'p', 't', 'funcionalidade', 'd', 'em_execucao', '${instante}', 'f', 's', 1, 'fabriquinha/I-10');
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES ('I-10', 7, 'implementar', 'aberto', '${instante}');
-    INSERT INTO trabalho_agentico VALUES ('S-1', 'I-10', 7, 'autonomo', 'c');
+    INSERT INTO trabalho_agentico VALUES ('S-1', 'ticket', 'I-10.T7', 'I-10', 'autonomo', 'c');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 'S-1', '${instante}', '${instante}', 0);`);
   aprenderNaMemoria(banco, {
     persona_id: 1,
@@ -121,8 +121,8 @@ test("resolve o ticket da execução gravada no banco migrado", () => {
   });
   const itens = listarAprendizadosDaPersona(banco, 1).itens;
   assert.deepEqual(
-    itens.map((item) => (item.tipo === "aprender" ? item.ticket_id : undefined)),
-    [undefined, undefined, 7],
+    itens.map((item) => (item.tipo === "aprender" ? item.dono_da_execucao?.id : undefined)),
+    [undefined, undefined, "I-10.T7"],
   );
   banco.close();
 });
@@ -221,8 +221,7 @@ test("recusa desfazer a versão atual que não é de um aprender, o aprender sem
 test("lista o aprender e o refletir da conversa com a sessão no lugar da demanda (CA-3, CA-4)", async () => {
   const banco = bancoEmMemoria();
   const instante = "2026-10-01T12:00:00.000Z";
-  banco.exec(`INSERT INTO trabalho_agentico VALUES ('S-9', NULL, NULL, 'interativo', 'c');
-    INSERT INTO conversa_com_persona VALUES ('S-9', 1);
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('S-9', 'persona', '1', NULL, 'interativo', 'c');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-9', 'S-9', '${instante}', '${instante}', 0);`);
   aprenderNaMemoria(banco, {
     persona_id: 1,
@@ -243,6 +242,7 @@ test("lista o aprender e o refletir da conversa com a sessão no lugar da demand
     justificativa: "o usuário pediu",
     sessao_da_conversa: "S-9",
     execucao_id: "E-9",
+    dono_da_execucao: { tipo: "persona", id: "1" },
     em: "2026-10-02T12:00:00.000Z",
     conteudo: "memória da conversa",
   });

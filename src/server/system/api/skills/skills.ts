@@ -14,7 +14,7 @@ import {
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { escrever } from "../../../../shared/armazenamento/banco.ts";
 import {
-  contextoDaExecucao,
+  donoDaExecucao,
   criarSkillDeConteudo,
   extrairSkillDoGit,
   instalarSkillDaPasta,
@@ -106,7 +106,7 @@ async function listarSkillsComCommit(banco: DatabaseSync, raiz: string) {
 
 function lerSkillsDaExecucao(banco: DatabaseSync, endereco: string) {
   const idSemPrefixo = endereco.startsWith("E-") ? endereco.slice(2) : endereco;
-  const idGravado = [endereco, idSemPrefixo].find((id) => contextoDaExecucao(banco, id) !== undefined);
+  const idGravado = [endereco, idSemPrefixo].find((id) => donoDaExecucao(banco, id) !== undefined);
   if (idGravado === undefined)
     throw new ErroDeInexistente(`a execução ${endereco} não existe`, "confira o endereço E-<id> da execução");
   return listarSkillsDaExecucao(banco, idGravado);

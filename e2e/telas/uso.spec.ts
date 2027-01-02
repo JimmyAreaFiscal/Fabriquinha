@@ -26,7 +26,7 @@ function semearUsoDeDoisProjetos(raiz: string): void {
     `INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('${demandaId}', ${String(ticketId)}, '${etapa}', 'aberto', '${agora}');`;
   const execucao = (id: string, demandaId: string, ticketId: number, custo: number) =>
-    `INSERT INTO trabalho_agentico VALUES ('s-${id}', '${demandaId}', ${String(ticketId)}, 'autonomo', 'conversa-${id}');
+    `INSERT INTO trabalho_agentico VALUES ('s-${id}', 'ticket', '${demandaId}.T${String(ticketId)}', '${demandaId}', 'autonomo', 'conversa-${id}');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, modelo_provedor, modelo_nome)
       VALUES ('${id}', 's-${id}', '${agora}', '${agora}', 0, 'e2e', 'modelo-do-uso');
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo)

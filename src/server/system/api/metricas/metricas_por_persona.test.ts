@@ -78,7 +78,7 @@ function demandaDaRodadaAtribuida(): void {
     ["x2", 2, DESENVOLVIMENTO],
     ["x3", 4, REVISAO],
   ] as const) {
-    banco.exec(`INSERT INTO trabalho_agentico VALUES ('s${execucao}', 'I-1', ${String(ticket)}, 'autonomo', 'conv');
+    banco.exec(`INSERT INTO trabalho_agentico VALUES ('s${execucao}', 'ticket', 'I-1.T${String(ticket)}', 'I-1', 'autonomo', 'conv');
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, persona_id)
         VALUES ('${execucao}', 's${execucao}', '${JANEIRO}', '${JANEIRO}', 0, ${String(persona)});
       INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo)

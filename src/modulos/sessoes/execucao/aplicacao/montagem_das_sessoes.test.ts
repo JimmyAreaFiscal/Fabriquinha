@@ -4,10 +4,12 @@ import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_te
 import { gestaoQueSoUsa } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { hostLocalComPidDoWindows } from "../../../../../apoio-testes/falsos/host_local_com_pid_do_windows.ts";
 import { relogioFixo } from "../../../../shared/nucleo/relogio.ts";
-import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
+import { comSessoesDoDono } from "./sessoes_do_dono.ts";
 import { montarSessoesDeAgente, motorDoBanco } from "./montagem_das_sessoes.ts";
 
 const T = "2026-01-01T00:00:00.000Z";
+const TICKET = { tipo: "ticket", id: "I-1.T1", grupo: "I-1" };
+const PERSONA = { tipo: "persona", id: "2" };
 
 function bancoComUmaSessao() {
   const { banco } = abrirBancoTemporario();
@@ -17,9 +19,9 @@ function bancoComUmaSessao() {
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda;
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-1', 1, 'implementar', 'aberto', '${T}');`);
-  comSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 1 }, (estado) => ({
+  comSessoesDoDono(banco, TICKET, (estado) => ({
     ...estado,
-    sessoes: [{ demanda_id: "I-1", ticket_id: 1, id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
+    sessoes: [{ dono: TICKET, id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
     execucoes: [{ id: "e1", trabalho_id: "s1", inicio: T, fim: null, falha: false }],
   }));
   return banco;
@@ -119,19 +121,19 @@ test("interromper a execução órfã no Windows não manda taskkill ao PID dela
   const encerradas: unknown[] = [];
   montarSessoesDeAgente({ banco }).interromper("e1", {
     ambiente: () => ambiente,
-    aoEncerrar: (contexto) => encerradas.push(contexto),
+    aoEncerrar: (dono) => encerradas.push(dono),
     relogio: relogioFixo(T),
   });
   assert.deepEqual(pidsEncerrados, []);
-  assert.deepEqual(encerradas, [{ demanda_id: "I-1", ticket_id: 1 }]);
+  assert.deepEqual(encerradas, [TICKET]);
   banco.close();
 });
 
 function bancoComConversaAbertaDeOutraInstancia() {
   const banco = bancoComUmaSessao();
-  comSessoesDoContexto(banco, { persona_id: 2 }, (estado) => ({
+  comSessoesDoDono(banco, PERSONA, (estado) => ({
     ...estado,
-    sessoes: [{ persona_id: 2, id: "c1", modo: "interativo", conversa_referencia: "c1" }],
+    sessoes: [{ dono: PERSONA, id: "c1", modo: "interativo", conversa_referencia: "c1" }],
     execucoes: [{ id: "ec1", trabalho_id: "c1", inicio: T, falha: false, persona_id: 2 }],
   }));
   return banco;
@@ -140,7 +142,7 @@ function bancoComConversaAbertaDeOutraInstancia() {
 const fimDaExecucao = (banco: ReturnType<typeof bancoComUmaSessao>, id: string) =>
   banco.prepare("SELECT fim FROM processo_do_trabalho WHERE id = ?").get(id)?.fim;
 
-test("a subida encerra a conversa aberta de outra instância sem avisar quem pediu ticket", async () => {
+test("a subida encerra toda execução aberta de outra instância e avisa com o dono de cada uma", async () => {
   const banco = bancoComConversaAbertaDeOutraInstancia();
   const { ambiente } = hostLocalComPidDoWindows();
   const avisadas: unknown[] = [];
@@ -148,31 +150,31 @@ test("a subida encerra a conversa aberta de outra instância sem avisar quem ped
     banco,
     ambientes: gestaoQueSoUsa(ambiente),
     subida: {
-      aoEncerrarExecucaoOrfa: (contexto) => {
-        avisadas.push(contexto);
+      aoEncerrarExecucaoOrfa: (dono) => {
+        avisadas.push(dono);
       },
     },
   });
-  assert.deepEqual(avisadas, [{ demanda_id: "I-1", ticket_id: 1 }]);
+  assert.deepEqual(avisadas, [TICKET, PERSONA]);
   assert.notEqual(fimDaExecucao(banco, "ec1"), null);
   assert.equal(banco.prepare("SELECT falha FROM processo_do_trabalho WHERE id = 'ec1'").get()?.falha, 1);
   banco.close();
 });
 
-test("interromper a conversa órfã a encerra sem avisar quem pediu ticket, e execução fechada ou inexistente não se interrompe", () => {
+test("interromper a execução órfã a encerra e avisa com o dono dela, e execução fechada ou inexistente não se interrompe", () => {
   const banco = bancoComConversaAbertaDeOutraInstancia();
   const { ambiente } = hostLocalComPidDoWindows();
   const encerradas: unknown[] = [];
   const sessoes = montarSessoesDeAgente({ banco });
   const orfa = {
     ambiente: () => ambiente,
-    aoEncerrar: (contexto: unknown) => {
-      encerradas.push(contexto);
+    aoEncerrar: (dono: unknown) => {
+      encerradas.push(dono);
     },
     relogio: relogioFixo(T),
   };
   sessoes.interromper("ec1", orfa);
-  assert.deepEqual(encerradas, []);
+  assert.deepEqual(encerradas, [PERSONA]);
   assert.notEqual(fimDaExecucao(banco, "ec1"), null);
   assert.throws(() => {
     sessoes.interromper("ec1", orfa);
@@ -180,19 +182,5 @@ test("interromper a conversa órfã a encerra sem avisar quem pediu ticket, e ex
   assert.throws(() => {
     sessoes.interromper("nao-existe", orfa);
   }, /a execução nao-existe não está aberta/);
-  banco.close();
-});
-
-test("conversaComPersona traz o resumo da conversa, sem situação sem pi vivo, e nada da sessão de ticket ou inexistente", () => {
-  const banco = bancoComConversaAbertaDeOutraInstancia();
-  const sessoes = montarSessoesDeAgente({ banco });
-
-  assert.deepEqual(
-    sessoes.conversaComPersona("c1")?.execucoes.map((e) => e.id),
-    ["ec1"],
-  );
-  assert.equal(sessoes.conversaComPersona("c1")?.situacao, undefined);
-  assert.equal(sessoes.conversaComPersona("s1"), undefined);
-  assert.equal(sessoes.conversaComPersona("nao-existe"), undefined);
   banco.close();
 });

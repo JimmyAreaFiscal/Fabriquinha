@@ -4,7 +4,7 @@
  * processo. As telas leem por aqui o que antes liam do vocabulário do motor (`CICLO_DA_*`, `CATALOGO_DE_ETAPAS`).
  */
 import type { DatabaseSync } from "node:sqlite";
-import type { ConversaDaSessao, ResumoDaSessao, Situacao } from "../../../sessoes/publico.ts";
+import type { ConversaDaSessao, Situacao } from "../../../sessoes/publico.ts";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { Instante } from "../../../../shared/nucleo/primitivos.ts";
 import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
@@ -42,6 +42,7 @@ import {
   ticketAtualDaEtapa,
   type TrabalhoVivo,
   visaoDaDemanda,
+  type ResumoDaSessaoDoTicket,
 } from "../../processo/publico.ts";
 import { lerAnexo, schemaDoTipo } from "../../evidencias/publico.ts";
 import {
@@ -104,8 +105,8 @@ export interface SessaoNoCicloDeVida extends SessaoDoTicket {
   trabalhoVivo?: TrabalhoVivo;
   /** O motivo da última Tentativa do ticket, se ele falhou ou foi cancelado. */
   motivoDaFalha?: string;
-  primeira: ResumoDaSessao["execucoes"][number];
-  ultima: ResumoDaSessao["execucoes"][number];
+  primeira: ResumoDaSessaoDoTicket["execucoes"][number];
+  ultima: ResumoDaSessaoDoTicket["execucoes"][number];
 }
 
 /** O catálogo das Etapas e as regras dos estados que as telas mostram. */
@@ -193,7 +194,7 @@ export interface LeiturasDoCicloDeVida {
     },
   ): Pendencia[];
   /** A sessão do ticket da `demanda`, no estado que o chat e o Histórico mostram; recusa a de ticket que ela não tem. */
-  sessaoDoTicket(demanda: ResumoDaDemanda, sessao: ResumoDaSessao, relogio: Relogio): SessaoNoCicloDeVida;
+  sessaoDoTicket(demanda: ResumoDaDemanda, sessao: ResumoDaSessaoDoTicket, relogio: Relogio): SessaoNoCicloDeVida;
   /** A marca de cada mensagem da conversa: o prompt da Fabriquinha ou o Ator que a escreveu. */
   marcasDaConversa: typeof marcadorDaConversa;
   /** O anexo `sha256` da Evidência com o conteúdo inteiro; só lê o que a Evidência registra. */

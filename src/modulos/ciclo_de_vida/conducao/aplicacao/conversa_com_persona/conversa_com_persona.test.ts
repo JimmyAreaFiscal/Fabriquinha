@@ -3,11 +3,12 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
+import { donoDaConversa } from "./dono_da_conversa.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco/banco_temporario.ts";
 import { INSTANTE_DO_CENARIO } from "../../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
-import { carregarSessoesDoContexto, pastasDoProcesso } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoDono, pastasDoProcesso } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import { relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { buscarPersona, editarArquivoDaMemoria } from "../../../../sessoes/publico.ts";
 import { conversarComPersona } from "./conversa_com_persona.ts";
@@ -29,10 +30,10 @@ test("CA-2: lança a sessão interativa nova da persona, sem demanda, ticket nem
   const { sessao_id, fim } = conversarComPersona(modulos, DESENVOLVIMENTO, relogio);
   while (piFalso.prompts().length === 0) await dormir(20);
 
-  const { sessoes, execucoes } = carregarSessoesDoContexto(banco, { persona_id: DESENVOLVIMENTO });
+  const { sessoes, execucoes } = carregarSessoesDoDono(banco, donoDaConversa(DESENVOLVIMENTO));
   assert.deepEqual(
-    sessoes.map((sessao) => [sessao.id, sessao.modo, "demanda_id" in sessao]),
-    [[sessao_id, "interativo", false]],
+    sessoes.map((sessao) => [sessao.id, sessao.modo, sessao.dono]),
+    [[sessao_id, "interativo", { tipo: "persona", id: String(DESENVOLVIMENTO) }]],
   );
   const [execucao] = execucoes;
   assert.deepEqual(

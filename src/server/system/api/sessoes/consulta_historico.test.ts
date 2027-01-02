@@ -1,4 +1,6 @@
-// A consulta do Histórico: o filtro de demanda é o endereço de uma demanda e a leitura não deixa transação aberta.
+/**
+ * A consulta do Histórico: o filtro de demanda é o endereço de uma demanda e a leitura não deixa transação aberta.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -15,7 +17,7 @@ function cenario() {
     INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta, criada_por_sessao, enviada, branch) VALUES ('I-1', 'loja', 'Timeout', 'problema', 'd', 'em_execucao', '${T0}', 'f', 's', 1, 'fabriquinha/I-1');
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES ('I-1', 1, 'planejar', 'concluido', '${T0}');
-    INSERT INTO trabalho_agentico VALUES ('s1', 'I-1', 1, 'autonomo', 'c1');
+    INSERT INTO trabalho_agentico VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'c1');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('x1', 's1', '${T0}', '${T0}', 0);
   `);
   return banco;

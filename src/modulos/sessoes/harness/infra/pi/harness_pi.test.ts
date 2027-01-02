@@ -56,7 +56,12 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   assert.equal(existsSync(join(PACOTE, "extensions", "guarda.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "pergunta.ts")), true);
   assert.equal(existsSync(join(PACOTE, "extensions", "tempo_limite.ts")), true);
-  const comum = { raiz: RAIZ_DO_PI, sessao: "s-1", modo: "autonomo" as const, ferramentas: FERRAMENTAS_DA_ETAPA };
+  const comum = {
+    raiz: RAIZ_DO_PI,
+    sessao: "s-1",
+    ferramentas: FERRAMENTAS_DA_ETAPA,
+    extensoes: ["pergunta.ts"],
+  };
   assert.deepEqual(
     harness.argumentos({
       ...comum,
@@ -86,13 +91,13 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
       "-e",
       join(PACOTE, "extensions", "guarda.ts"),
       "-e",
-      join(PACOTE, "extensions", "pergunta.ts"),
-      "-e",
       join(PACOTE, "extensions", "tempo_limite.ts"),
       "-e",
       join(PACOTE, "extensions", "protecoes_dos_subagentes.ts"),
       "-e",
       join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
+      "-e",
+      join(PACOTE, "extensions", "pergunta.ts"),
       "--approve",
       "--exclude-tools",
       "ask_user_question",
@@ -113,13 +118,13 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
     "-e",
     join(PACOTE, "extensions", "guarda.ts"),
     "-e",
-    join(PACOTE, "extensions", "pergunta.ts"),
-    "-e",
     join(PACOTE, "extensions", "tempo_limite.ts"),
     "-e",
     join(PACOTE, "extensions", "protecoes_dos_subagentes.ts"),
     "-e",
     join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
+    "-e",
+    join(PACOTE, "extensions", "pergunta.ts"),
     "--no-approve",
     "--exclude-tools",
     "ask_user_question",
@@ -139,28 +144,25 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   ]);
   assert.ok(!comEffort.includes("--append-system-prompt"));
   assert.deepEqual(harness.argumentos({ ...comum, skills: [], modelo: undefined, confianca: undefined }).slice(-3), [
-    join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
+    join(PACOTE, "extensions", "pergunta.ts"),
     "--exclude-tools",
     "ask_user_question",
   ]);
-  const consulta = {
-    ...comum,
+});
+
+test("o MCP do Auditor vale por padrão, e quem pede a sessão o desliga com mcp: false", () => {
+  const agente = {
+    raiz: RAIZ_DO_PI,
+    sessao: "s-1",
     skills: [],
-    modelo: undefined,
+    ferramentas: ["read"],
+    extensoes: [],
     confianca: undefined,
-    modo: "consulta" as const,
   };
-  assert.deepEqual(harness.argumentos(consulta).slice(-3), [
-    join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
-    "--exclude-tools",
-    "ask_user_question,edit,write,bash,powershell",
-  ]);
-  assert.ok(
-    harness
-      .argumentos(consulta)
-      .join(" ")
-      .includes("--tools read,bash,edit,write,perguntar,Agent,get_subagent_result "),
-  );
+  for (const mcp of [undefined, true]) assert.ok(!harness.argumentos({ ...agente, mcp }).includes("--no-mcp"));
+  const semMcp = harness.argumentos({ ...agente, mcp: false });
+  const posicaoDasFerramentas = semMcp.indexOf("--tools");
+  assert.deepEqual(semMcp.slice(posicaoDasFerramentas, posicaoDasFerramentas + 3), ["--tools", "read", "--no-mcp"]);
 });
 
 test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num diretório vazio", () => {
@@ -490,14 +492,13 @@ test("lançamento do ticket: --no-skills e um --skill por pasta das skills entre
     const dir = join(RAIZ_DO_PI, "execucoes", "E-1");
     const args = harness.argumentosDoLancamento(
       {
-        tipo: "ticket",
         raiz: RAIZ_DO_PI,
         sessao: "s-1",
         dir,
         skills: ["artefato-plano", "revisao-sql"],
         ferramentas: FERRAMENTAS_DA_ETAPA,
+        extensoes: [],
         modelo: undefined,
-        modo: "autonomo",
         repositorio: base,
       },
       { caminhoNoAmbiente: (caminho) => `/no-ambiente${caminho}` },
@@ -526,14 +527,13 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
     const ticket = harness.lancar(
       new AmbienteHostLocal(),
       {
-        tipo: "ticket",
         raiz: base,
         sessao: "s-2",
         dir,
         skills: [],
         ferramentas: FERRAMENTAS_DA_ETAPA,
+        extensoes: [],
         modelo: undefined,
-        modo: "autonomo",
         repositorio: base,
       },
       { cwd: base, log, variaveisDoServico: { FABRIQUINHA_EXECUCAO: "do-servico" } },

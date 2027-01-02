@@ -1,11 +1,13 @@
-// CA-2 da I-270: o motivo da falha mora na última Tentativa do ticket. Banco novo aberto por `abrir` numa raiz temporária,
-// um ticket com duas Tentativas encerradas (motivos A e depois B): o esquema não tem mais os contadores nem o `erro`, e
-// o CLI do agente e a página da demanda mostram o motivo B.
-import { CATALOGO_DO_CICLO_DE_VIDA } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+/**
+ * CA-2 da I-270: o motivo da falha mora na última Tentativa do ticket. Banco novo aberto por `abrir` numa raiz
+ * temporária, um ticket com duas Tentativas encerradas (motivos A e depois B): o esquema não tem mais os contadores
+ * nem o `erro`, e o CLI do agente e a página da demanda mostram o motivo B.
+ */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
+import { CATALOGO_DO_CICLO_DE_VIDA } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
 import {
   cadastrarProjetoLoja,
@@ -21,7 +23,8 @@ import {
   gravarTokenDaExecucao,
   criarSessao,
   iniciarExecucao,
-  comSessoesDoContexto,
+  comSessoesDoTicket,
+  donoDoTicket,
 } from "../../apoio-testes/sessoes_de_teste.ts";
 import type { PaginaDaDemanda } from "../../src/server/system/api/contrato/demanda.ts";
 import { pagina } from "../../src/server/web/telas/demandas/demandas.ts";
@@ -61,11 +64,10 @@ test("CA-2: sem os contadores e o erro, o motivo B da última Tentativa aparece 
   }
   assert.ok(!colunas("processo_do_trabalho").includes("erro"));
 
-  comSessoesDoContexto(banco, { demanda_id: "I-206", ticket_id: 3 }, (estado) => {
+  comSessoesDoTicket(banco, { demanda_id: "I-206", ticket_id: 3 }, (estado) => {
     const sessoes = criarSessao(estado.sessoes, {
       id: "s-exec-3",
-      demanda_id: "I-206",
-      ticket_id: 3,
+      dono: donoDoTicket({ demanda_id: "I-206", ticket_id: 3 }),
       modo: "autonomo",
       conversa_referencia: "s-exec-3",
     });

@@ -13,7 +13,7 @@ import { reservadoPeloDespacho } from "../../../../../../apoio-testes/reserva_do
 import { modulosDoCicloDeTeste } from "../../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
 import { PULAR_CONSULTA_DO_PI_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
-import { carregarSessoesDoContexto } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import {
   carregarDemanda,
   comentarioEsperandoOAuditor,
@@ -63,7 +63,7 @@ async function cenarioComThreadTratada(...outrasThreads: { autor: string; texto:
     aceitar: () => {
       concordarComAResposta(base.banco, DEMANDA, 1, "T1", String(gravados()[0]?.resposta));
     },
-    execucoesDoAgente: () => carregarSessoesDoContexto(base.banco, { demanda_id: DEMANDA, ticket_id: 8 }).execucoes,
+    execucoesDoAgente: () => carregarSessoesDoTicket(base.banco, { demanda_id: DEMANDA, ticket_id: 8 }).execucoes,
     threads: () => hospedagem.prs()[0]?.comentarios ?? [],
   };
 }

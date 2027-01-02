@@ -83,8 +83,9 @@ import {
   pastasDoProcesso,
   criarSessao,
   iniciarExecucao,
-  comSessoesDoContexto,
-  carregarSessoesDoContexto,
+  comSessoesDoTicket,
+  donoDoTicket,
+  carregarSessoesDoTicket,
   motorDoBanco,
 } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import { recuperarAposReinicio } from "../../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -235,7 +236,7 @@ async function cenario({
     piFalso,
     /** O que o pi falso anotou, de todas as execuções. */
     registro: () => piFalso.registro(),
-    sessoes: (ticket_id: number) => carregarSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id }),
+    sessoes: (ticket_id: number) => carregarSessoesDoTicket(banco, { demanda_id: "I-1", ticket_id }),
   };
 }
 
@@ -301,8 +302,8 @@ test("CA-1: sessão ligada ao ticket e execução aberta com o grupo de processo
   }
   const [sessao] = sessoes(1).sessoes;
   assert.deepEqual(
-    { demanda: sessao?.demanda_id, ticket: sessao?.ticket_id, conversa: sessao?.conversa_referencia === sessao?.id },
-    { demanda: "I-1", ticket: 1, conversa: true },
+    { dono: sessao?.dono, conversa: sessao?.conversa_referencia === sessao?.id },
+    { dono: donoDoTicket(ref(1)), conversa: true },
   );
   assert.equal(sessao?.modo, "autonomo");
   assert.equal(e.fim, null);
@@ -378,7 +379,7 @@ test("I-406 CA-1, CA-2: o projeto com harness claude-code roda o ticket no claud
     const { execucoes, usos } = noClaude.sessoes(1);
     assert.equal(execucoes[0]?.falha, false);
     assert.equal(usos[0]?.modelo_nome, "claude-teste");
-    const [sessao] = montarSessoesDeAgente({ banco: noClaude.banco }).listar({ demandas: ["I-1"] });
+    const [sessao] = montarSessoesDeAgente({ banco: noClaude.banco }).listar({ donos: { grupos: ["I-1"] } });
     const conversa = montarSessoesDeAgente({ banco: noClaude.banco }).conversa(sessao?.id ?? "");
     assert.match(JSON.stringify(conversa.entradas), /feito no claude/);
     const noPi = await cenario();
@@ -702,6 +703,40 @@ test("I-364 CA-10: sem predecessora pendente, a branch parte da base e o prompt 
   assert.equal(carregarDemanda(banco, "I-2").demanda.partida, undefined);
   const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
   assert.doesNotMatch(prompt ?? "", /parte de fabriquinha\//);
+});
+
+test("predecessora de outro projeto: a branch dela não existe neste repositório, e a demanda parte da base do próprio projeto", async () => {
+  const { c, banco, registro } = await cenarioDeDependente();
+  const repoDaVitrine = join(c.raiz, "..", "vitrine");
+  rodarGit(c.repo, "clone", "-q", "--branch", "integracao", c.bare, repoDaVitrine);
+  registrarProjeto(banco, {
+    nome: "vitrine",
+    branch_base: "integracao",
+    chave_sonarqube: "k",
+    raiz_git: repoDaVitrine,
+    hospedagem: "github",
+    etapas: [],
+    verificacoes: {
+      preparacao: [],
+      fitness: [{ nome: "f", comando: comandoQueSaiComCodigo(0), descricao: "d" }],
+      linguagens: [{ caminho: ".", linguagem: "ts", comando_teste: comandoQueSaiComCodigo(0) }],
+    },
+  });
+  banco.exec("UPDATE demanda SET projeto = 'vitrine' WHERE id = 'I-2'");
+
+  await iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), refDaDependente, {
+    montarPrompt: promptDaEtapa,
+    limiteMin: 1,
+  }).fim;
+
+  assert.equal(
+    rodarGit(repoDaVitrine, "rev-parse", "fabriquinha/I-2"),
+    rodarGit(repoDaVitrine, "rev-parse", "origin/integracao"),
+  );
+  assert.equal(carregarDemanda(banco, "I-2").demanda.partida, undefined);
+  const prompt = registro().find((r) => r.comando?.type === "prompt")?.comando?.message;
+  assert.ok(prompt);
+  assert.doesNotMatch(prompt, /parte de fabriquinha\//);
 });
 
 test("CA-7: devolução e reabertura levam o motivo ao prompt", async () => {
@@ -1056,8 +1091,8 @@ test("o ouvinte da sessão recebe `estado` depois do fim gravado, no fim normal 
   assert.ok(fimNoUltimoEstado);
   parar();
   const orfa = await cenario();
-  comSessoesDoContexto(orfa.banco, ref(2), (estado) => {
-    const s = { ...ref(2), id: "s-aviso", modo: "autonomo" as const, conversa_referencia: "s-aviso" };
+  comSessoesDoTicket(orfa.banco, ref(2), (estado) => {
+    const s = { dono: donoDoTicket(ref(2)), id: "s-aviso", modo: "autonomo" as const, conversa_referencia: "s-aviso" };
     const sessoesNovas = criarSessao(estado.sessoes, s);
     const execucao = { id: "e-aviso", trabalho_id: "s-aviso", inicio: em, falha: false };
     return { ...estado, sessoes: sessoesNovas, execucoes: iniciarExecucao(sessoesNovas, estado.execucoes, execucao) };
@@ -1092,8 +1127,13 @@ test("CA-8: execução órfã (sem condutor) leva SIGKILL no grupo e é encerrad
   });
   const pgid = filho.pid ?? 0;
   const morreu = new Promise((r) => filho.on("exit", r));
-  comSessoesDoContexto(banco, ref(1), (estado) => {
-    const sessao = { ...ref(1), id: "s-orfa", modo: "autonomo" as const, conversa_referencia: "s-orfa" };
+  comSessoesDoTicket(banco, ref(1), (estado) => {
+    const sessao = {
+      dono: donoDoTicket(ref(1)),
+      id: "s-orfa",
+      modo: "autonomo" as const,
+      conversa_referencia: "s-orfa",
+    };
     const sessoesNovas = criarSessao(estado.sessoes, sessao);
     const execucao = { id: "e-orfa", trabalho_id: "s-orfa", inicio: em, falha: false, grupo_processo: pgid };
     return { ...estado, sessoes: sessoesNovas, execucoes: iniciarExecucao(sessoesNovas, estado.execucoes, execucao) };
@@ -1125,8 +1165,13 @@ test("CA-10, CA-14: reinício mata o grupo gravado e falha as abertas (com ou se
   });
   const morreu = new Promise((r) => filho.on("exit", r));
   const abrirOrfa = (ticket: number, id: string, grupo_processo?: number) =>
-    comSessoesDoContexto(banco, ref(ticket), (estado) => {
-      const sessao = { ...ref(ticket), id: `s-${id}`, modo: "autonomo" as const, conversa_referencia: id };
+    comSessoesDoTicket(banco, ref(ticket), (estado) => {
+      const sessao = {
+        dono: donoDoTicket(ref(ticket)),
+        id: `s-${id}`,
+        modo: "autonomo" as const,
+        conversa_referencia: id,
+      };
       const sessoesNovas = criarSessao(estado.sessoes, sessao);
       const execucao = {
         id,
@@ -1237,8 +1282,13 @@ test("interrupção do Auditor e reinício falham o ticket em execução", async
   const { banco } = await cenario();
   for (const t of [1, 2]) emExecucao(banco, t);
   const abrirOrfa = (ticket: number, id: string) =>
-    comSessoesDoContexto(banco, ref(ticket), (estado) => {
-      const sessao = { ...ref(ticket), id: `s-${id}`, modo: "autonomo" as const, conversa_referencia: id };
+    comSessoesDoTicket(banco, ref(ticket), (estado) => {
+      const sessao = {
+        dono: donoDoTicket(ref(ticket)),
+        id: `s-${id}`,
+        modo: "autonomo" as const,
+        conversa_referencia: id,
+      };
       const sessoesNovas = criarSessao(estado.sessoes, sessao);
       const execucao = { id, trabalho_id: sessao.id, inicio: em, falha: false };
       return { ...estado, sessoes: sessoesNovas, execucoes: iniciarExecucao(sessoesNovas, estado.execucoes, execucao) };
@@ -1285,8 +1335,8 @@ test("CA-12: reinício falha o planejar com execução aberta, com a demanda em 
   const { banco } = await cenario();
   banco.exec("UPDATE processo_demanda SET estado = 'planejar' WHERE demanda_id = 'I-1'");
   emExecucao(banco, 3);
-  comSessoesDoContexto(banco, ref(3), (estado) => {
-    const sessao = { ...ref(3), id: "s-p", modo: "autonomo" as const, conversa_referencia: "p" };
+  comSessoesDoTicket(banco, ref(3), (estado) => {
+    const sessao = { dono: donoDoTicket(ref(3)), id: "s-p", modo: "autonomo" as const, conversa_referencia: "p" };
     const sessoesNovas = criarSessao(estado.sessoes, sessao);
     const execucao = { id: "p", trabalho_id: sessao.id, inicio: em, falha: false };
     return { ...estado, sessoes: sessoesNovas, execucoes: iniciarExecucao(sessoesNovas, estado.execucoes, execucao) };
@@ -1339,7 +1389,7 @@ test("CA-13 e CA-14: reinício falha o encerrar_demanda e o resolver_conflito em
 });
 
 /** Espera o pi da execução subir e devolve o grupo dele. */
-async function grupoDoPi(sessoes: (t: number) => ReturnType<typeof carregarSessoesDoContexto>, ticket: number) {
+async function grupoDoPi(sessoes: (t: number) => ReturnType<typeof carregarSessoesDoTicket>, ticket: number) {
   let grupo = sessoes(ticket).execucoes[0]?.grupo_processo;
   while (grupo == null) {
     await dormir(20);
@@ -1463,7 +1513,7 @@ test("CA-3, CA-6: o prompt da revisão traz as perguntas respondidas das revisõ
     INSERT INTO decisao_ticket (demanda_id, ticket_id, decisao_id, gate, resultado, motivo, por_tipo, em) VALUES
       ('I-1', 8, 1, 'gate_revisao_rodada', 'reprovado', 'falta teste de X', 'agente', '${em}'),
       ('I-1', 9, 1, 'gate_revisao_rodada', 'reprovado', 'o teste de X quebrou Y', 'agente', '${em}');
-    INSERT INTO trabalho_agentico VALUES ('s-8', 'I-1', 8, 'autonomo', 'c8'), ('s-9', 'I-1', 9, 'autonomo', 'c9')`);
+    INSERT INTO trabalho_agentico VALUES ('s-8', 'ticket', 'I-1.T8', 'I-1', 'autonomo', 'c8'), ('s-9', 'ticket', 'I-1.T9', 'I-1', 'autonomo', 'c9')`);
   const chamada = (id: string, pergunta: string) => ({
     message: {
       role: "assistant",

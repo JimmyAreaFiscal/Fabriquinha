@@ -16,6 +16,8 @@ import {
   type EtapaTicket,
   type ResumoDaDemanda,
   type SessaoNoCicloDeVida,
+  conversaComPersona,
+  listarSessoesDosTickets,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import {
   buscarPersona,
@@ -107,7 +109,7 @@ function lerSessaoDoTicket(
   id: string,
   relogio: Relogio,
 ): SessaoNoCicloDeVida | undefined {
-  const [resumo] = montarSessoesDeAgente({ banco }).listar({ sessoes: [id] });
+  const [resumo] = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { sessoes: [id] });
   return resumo && cicloDeVida.sessaoDoTicket(cicloDeVida.andamento(resumo.demanda_id).agregado, resumo, relogio);
 }
 
@@ -171,8 +173,7 @@ export function lerSessaoParaMedicao(
 
 /** As sessões da demanda paradas no diálogo ou na conversa: o que as Pendências pedem dos trabalhos vivos. */
 function trabalhosVivosDaDemanda(banco: DatabaseSync, cicloDeVida: CicloDeVida, ag: ResumoDaDemanda, relogio: Relogio) {
-  return montarSessoesDeAgente({ banco })
-    .listar({ demandas: [ag.demanda.id] })
+  return listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { demandas: [ag.demanda.id] })
     .filter((resumo) => resumo.execucoes.length > 0)
     .flatMap((resumo) => cicloDeVida.sessaoDoTicket(ag, resumo, relogio).trabalhoVivo ?? []);
 }
@@ -269,7 +270,7 @@ export function abrirChatDaPersona(
   id: string,
 ): ChatDaPersona | undefined {
   const cabecalhoAtual = (): CabecalhoDaPersona | undefined => {
-    const conversa = montarSessoesDeAgente({ banco }).conversaComPersona(id);
+    const conversa = conversaComPersona(montarSessoesDeAgente({ banco }), id);
     if (!conversa) return undefined;
     const { execucoes, situacao, modo, persona_id } = conversa;
     const ultima = encontrado(execucoes.at(-1), `a sessão ${id} não tem execução`, "confira o banco");
@@ -336,7 +337,7 @@ export function exportarHistoricoDaPersona(
   banco: DatabaseSync,
   id: string,
 ): { nome: string; markdown: string } | undefined {
-  const resumo = montarSessoesDeAgente({ banco }).conversaComPersona(id);
+  const resumo = conversaComPersona(montarSessoesDeAgente({ banco }), id);
   if (!resumo) return undefined;
   const { conversa, mensagens, modelos } = lerMensagensDaSessao(banco, id);
   const { execucoes, persona_id } = resumo;

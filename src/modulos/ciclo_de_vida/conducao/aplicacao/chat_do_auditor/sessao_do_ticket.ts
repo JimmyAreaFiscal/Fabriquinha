@@ -12,8 +12,11 @@ import {
   type RetomadaPrevista,
   type TicketDemanda,
   type TrabalhoVivo,
+  listarSessoesDosTickets,
+  type ResumoDaSessaoDoTicket,
+  type TicketDaSessao,
 } from "../../../processo/publico.ts";
-import { type Execucao, montarSessoesDeAgente, type Sessao, type Situacao } from "../../../../sessoes/publico.ts";
+import { type Execucao, montarSessoesDeAgente, type Situacao } from "../../../../sessoes/publico.ts";
 
 /** O estado de uma sessão (F4 §5.2). */
 export type EstadoDaSessao = "rodando" | "aguardando_humano" | "terminada";
@@ -30,11 +33,9 @@ const pendenciaDoChat = (pendencia: Pendencia): PendenciaDoChat => ({
 export interface SessaoDoTicket {
   ag: ResumoDaDemanda;
   ticket: TicketDemanda;
-  sessao: Sessao;
+  sessao: Omit<ResumoDaSessaoDoTicket, "execucoes" | "situacao">;
   execucoes: Execucao[];
 }
-
-type TicketDaSessao = Pick<Sessao, "demanda_id" | "ticket_id">;
 
 export const execucaoDaSessao = (
   { sessao, execucoes }: SessaoDoTicket,
@@ -54,9 +55,9 @@ export function carregarSessaoDoTicket(
   ag = carregarDemanda(banco, ref.demanda_id),
 ): SessaoDoTicket {
   const erro = [`a sessão ${id} não existe`, "confira o endereço do chat"] as const;
-  const [resumo] = montarSessoesDeAgente({ banco })
-    .listar({ sessoes: [id] })
-    .filter((s) => s.demanda_id === ref.demanda_id && s.ticket_id === ref.ticket_id);
+  const [resumo] = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), { sessoes: [id] }).filter(
+    (s) => s.demanda_id === ref.demanda_id && s.ticket_id === ref.ticket_id,
+  );
   const { execucoes, situacao, ...sessao } = encontrado(resumo, ...erro);
   return {
     ag,

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { buscarPersona, type Effort, type LancamentoDoTicket, type Modelo } from "../../../sessoes/publico.ts";
+import { type AgenteDeclarado, buscarPersona, type Effort, type Modelo } from "../../../sessoes/publico.ts";
 import { ErroDeRegra, encontrado } from "../../../../shared/nucleo/erros.ts";
 import type { ConfiguracaoAgente, EtapaTicket } from "../../etapas/publico.ts";
 import type { ProjetoAVerificar } from "./verificacoes/publico.ts";
@@ -14,7 +14,7 @@ export interface ProjetoConduzido extends ProjetoAVerificar, ProjetoDoRepositori
     readonly configuracao_agente?: ConfiguracaoAgente;
   }[];
   readonly arquivos_de_dependencias?: readonly string[];
-  readonly harness?: LancamentoDoTicket["harness"];
+  readonly harness?: AgenteDeclarado["harness"];
   /** A persona alocada ao Auditor automático, e o effort e o modelo do projeto para ela; sem eles valem os da persona. */
   readonly persona_auditor_automatico: number;
   readonly effort_auditor_automatico?: Effort;

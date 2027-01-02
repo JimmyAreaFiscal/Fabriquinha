@@ -1,6 +1,6 @@
-import { CATALOGO_DO_CICLO_DE_VIDA } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CATALOGO_DO_CICLO_DE_VIDA } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { AUDITOR, cicloDoDespacho, configuracao } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import {
   bloqueiosDaDemanda,
@@ -37,7 +37,7 @@ import {
 } from "../../src/server/system/api/demandas/cancelamento_em_cascata.ts";
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { modulosDoCicloDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
-import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { cicloDeVidaNoContexto } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -64,7 +64,7 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
   const refA = ticketDe(c, a, 1);
   const refAlheia = ticketDe(c, alheia, 1);
   const antes = demanda(c, a);
-  const execucoesAntes = carregarSessoesDoContexto(c.banco, refA).execucoes.length;
+  const execucoesAntes = carregarSessoesDoTicket(c.banco, refA).execucoes.length;
 
   const { canceladas } = cancelarDemandaEmCascata(
     cicloDeVidaNoContexto(c.banco, CTX),
@@ -80,8 +80,8 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
 
   abrirPortao();
   await Promise.all(fins);
-  assert.ok(carregarSessoesDoContexto(c.banco, refA).execucoes.every((e) => e.fim));
-  assert.equal(carregarSessoesDoContexto(c.banco, refA).execucoes.length, execucoesAntes);
+  assert.ok(carregarSessoesDoTicket(c.banco, refA).execucoes.every((e) => e.fim));
+  assert.equal(carregarSessoesDoTicket(c.banco, refA).execucoes.length, execucoesAntes);
   assert.equal(statusDe(c, refA), "cancelado");
   assert.equal(demanda(c, alheia).demanda.estado, "em_execucao");
   assert.equal(rodadaDe(c, alheia, 1)?.estado, "revisar_rodada");
@@ -90,7 +90,7 @@ test("CA-SDLC-23: cancelar interrompe só a demanda e as dependentes abertas, ar
   assert.deepEqual(depois.decisoes, antes.decisoes);
   assert.deepEqual(depois.evidencias, antes.evidencias);
   assert.deepEqual(depois.rodadas, antes.rodadas);
-  assert.equal(carregarSessoesDoContexto(c.banco, refA).sessoes.length > 0, true);
+  assert.equal(carregarSessoesDoTicket(c.banco, refA).sessoes.length > 0, true);
   assert.throws(
     () =>
       cancelarDemandaEmCascata(cicloDeVidaNoContexto(c.banco, CTX), montarDemandasDoBanco(c.banco), terminada, AUDITOR),

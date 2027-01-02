@@ -1,4 +1,3 @@
-import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -7,6 +6,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
+import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../src/server/system/banco_da_fabriquinha.ts";
 import { servir } from "../../apoio-testes/servidor_web_de_teste.ts";
 import type { PassoPi } from "../../apoio-testes/falsos/pi_falso.ts";
 import {
@@ -26,7 +26,7 @@ import {
 import { interromperExecucaoDemanda } from "../../src/modulos/ciclo_de_vida/conducao/publico.ts";
 import {
   gravarTokenDaExecucao,
-  carregarSessoesDoContexto,
+  carregarSessoesDoTicket,
   motorDoBanco,
   pastasDoProcesso,
 } from "../../apoio-testes/sessoes_de_teste.ts";
@@ -474,7 +474,7 @@ test(
     const arquivo = readdirSync(join(c.raiz, "sessoes", sessao)).find((nome) => nome.endsWith(`_${sessao}.jsonl`));
     assert.ok(arquivo);
     const noJsonl = usoDoJsonlPorModelo(join(c.raiz, "sessoes", sessao, arquivo));
-    const gravado = carregarSessoesDoContexto(c.banco, ticket).usos.filter((u) => u.execucao_id === execucao.id);
+    const gravado = carregarSessoesDoTicket(c.banco, ticket).usos.filter((u) => u.execucao_id === execucao.id);
     assert.deepEqual(gravado.map((u) => `${u.modelo_provedor}/${u.modelo_nome}`).sort(), [...noJsonl.keys()].sort());
     for (const u of gravado) {
       assert.deepEqual(
@@ -687,7 +687,7 @@ test(
       .run(ref.demanda_id, ref.ticket_id);
     c.banco
       .prepare(
-        "INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', ?, ?, 'autonomo', 's1')",
+        "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', ?1 || '.T' || CAST(?2 AS INTEGER), ?1, 'autonomo', 's1')",
       )
       .run(ref.demanda_id, ref.ticket_id);
     c.banco
@@ -959,7 +959,7 @@ test(
       .run(id, revisao.ticket_id);
     c.banco
       .prepare(
-        "INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', ?, ?, 'autonomo', 's1')",
+        "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', ?1 || '.T' || CAST(?2 AS INTEGER), ?1, 'autonomo', 's1')",
       )
       .run(id, revisao.ticket_id);
     c.banco
