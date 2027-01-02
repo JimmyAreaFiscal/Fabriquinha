@@ -201,9 +201,10 @@ export class HarnessPi implements Harness {
   }
 
   /**
-   * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma as skills entregues, as
-   * proteções de toda sessão (a guarda, o `tempo_limite` do `bash`, as proteções e o Uso dos subagentes) e as extensões
-   * declaradas. A `ask_user_question` do Auditor sai sempre: é quebrada no modo RPC, e a `perguntar` toma o lugar dela.
+   * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma
+   * as skills entregues, as proteções de toda sessão (a guarda, o `tempo_limite` do `bash`, as proteções e o Uso dos
+   * subagentes) e as extensões declaradas. A `ask_user_question` do Auditor sai sempre: é quebrada no modo RPC, e a
+   * `perguntar` toma o lugar dela.
    */
   argumentos(l: LinhaDeComandoDoAgente): string[] {
     return [
