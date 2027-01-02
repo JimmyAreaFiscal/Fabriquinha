@@ -3,6 +3,7 @@ import {
   type CicloDeVida,
   classificarRespostaAPergunta,
   registrarEventoDeInteracao,
+  conversaComPersona,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import type { GestaoDeDemandas } from "../../../../modulos/demandas/publico.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
@@ -46,7 +47,7 @@ function chatDa(
 function conversaVivaDaPersona(banco: DatabaseSync, sessao: string) {
   const sessoes = montarSessoesDeAgente({ banco });
   const { situacao } = encontrado(
-    sessoes.conversaComPersona(sessao),
+    conversaComPersona(sessoes, sessao),
     `a sessão ${sessao} não existe`,
     "confira o endereço do chat",
   );

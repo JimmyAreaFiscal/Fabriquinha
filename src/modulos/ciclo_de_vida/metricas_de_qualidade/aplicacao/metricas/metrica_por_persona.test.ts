@@ -32,10 +32,9 @@ const gravarExecucaoDaPersona = (
   },
   uso?: { entrada: number; custo: number },
 ) => {
-  b.prepare("INSERT OR IGNORE INTO trabalho_agentico VALUES (?, 'I-1', ?, 'autonomo', 'conv')").run(
-    `s${String(ticket)}`,
-    Number(ticket),
-  );
+  b.prepare(
+    "INSERT OR IGNORE INTO trabalho_agentico VALUES (?, 'ticket', 'I-1.T' || CAST(? AS INTEGER), 'I-1', 'autonomo', 'conv')",
+  ).run(`s${String(ticket)}`, Number(ticket));
   b.prepare(
     "INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, persona_id) VALUES (?, ?, ?, ?, ?, ?)",
   ).run(String(id), `s${String(ticket)}`, inicio, "2026-01-01T00:01:00.000Z", falha, persona);

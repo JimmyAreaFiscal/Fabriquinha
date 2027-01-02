@@ -18,9 +18,10 @@ import { cancelarDemandaEmCascata, decidirGateDaDemanda } from "./cancelamento_e
 import { AUDITOR } from "../../../../shared/nucleo/demanda/ator.ts";
 import { montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import {
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
   motorDoBanco,
+  donoDoTicket,
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 import { cicloDeVidaDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { cicloDeVidaNoContexto } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
@@ -44,9 +45,9 @@ const colocarEmExecucao = (banco: DatabaseSync, id: string) => {
 /** Abre uma execução sem pi no ar no ticket 1 da demanda `id`. */
 function abrirExecucao(banco: DatabaseSync, id: string, sessao: string) {
   const ref = { demanda_id: id, ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
-    sessoes: [{ id: sessao, ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    sessoes: [{ id: sessao, dono: donoDoTicket(ref), modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [{ id: `e-${sessao}`, trabalho_id: sessao, inicio: ctx.agora, falha: false }],
   }));
   return ref;
@@ -103,7 +104,7 @@ test("CA-17: reprovar a demanda interrompe a execução aberta do dependente can
   const a = pedidoEnviadoDeTeste(banco);
   const ref = abrirExecucao(banco, registrarPedidoDeTeste(banco, [a]), "s1");
   decidirGateDaDemanda(cicloDeVidaDeTeste(banco), montarDemandasDoBanco(banco), a, reprovar, AUDITOR);
-  assert.ok(carregarSessoesDoContexto(banco, ref).execucoes[0]?.fim);
+  assert.ok(carregarSessoesDoTicket(banco, ref).execucoes[0]?.fim);
 });
 
 test("CA-18 e CA-20: a entrada inválida e a demanda em registro são recusadas sem mudar nada", () => {
@@ -163,8 +164,8 @@ test("CA-22: a execução órfã de um dependente é interrompida e fica com o f
   const ref = abrirExecucao(banco, registrarPedidoDeTeste(banco, [a]), "s1");
   const refAlheia = abrirExecucao(banco, registrarPedidoDeTeste(banco), "s2");
   cancelar(banco, a);
-  assert.equal(carregarSessoesDoContexto(banco, refAlheia).execucoes[0]?.fim, null);
-  assert.ok(carregarSessoesDoContexto(banco, ref).execucoes[0]?.fim);
+  assert.equal(carregarSessoesDoTicket(banco, refAlheia).execucoes[0]?.fim, null);
+  assert.ok(carregarSessoesDoTicket(banco, ref).execucoes[0]?.fim);
 });
 
 test("ordem: as execuções abertas só são interrompidas depois do commit do cancelamento", (t) => {
@@ -197,17 +198,17 @@ test("CA-25: cancelar mantém decisões, evidências e execuções", () => {
   const banco = bancoComProjeto();
   const a = pedidoEnviadoDeTeste(banco);
   const ref = { demanda_id: a, ticket_id: 1 };
-  comSessoesDoContexto(banco, ref, (x) => ({
+  comSessoesDoTicket(banco, ref, (x) => ({
     ...x,
-    sessoes: [{ id: "s1", ...ref, modo: "autonomo", conversa_referencia: "c" }],
+    sessoes: [{ id: "s1", dono: donoDoTicket(ref), modo: "autonomo", conversa_referencia: "c" }],
     execucoes: [{ id: "e1", trabalho_id: "s1", inicio: ctx.agora, falha: false, fim: ctx.agora }],
   }));
   decidirGateDaDemanda(cicloDeVidaDeTeste(banco), montarDemandasDoBanco(banco), a, aprovar, AUDITOR);
-  const antes = { processo: carregarDemanda(banco, a), execucoes: carregarSessoesDoContexto(banco, ref).execucoes };
+  const antes = { processo: carregarDemanda(banco, a), execucoes: carregarSessoesDoTicket(banco, ref).execucoes };
   const { demanda } = cancelar(banco, a);
   assert.deepEqual(demanda.decisoes, antes.processo.decisoes);
   assert.deepEqual(demanda.evidencias, antes.processo.evidencias);
-  assert.deepEqual(carregarSessoesDoContexto(banco, ref).execucoes, antes.execucoes);
+  assert.deepEqual(carregarSessoesDoTicket(banco, ref).execucoes, antes.execucoes);
 });
 
 test("CA-26 (atomicidade): a falha no processo de um dependente desfaz o pedido, os dependentes e os processos", () => {
@@ -227,7 +228,7 @@ test("CA-26 (atomicidade): a falha no processo de um dependente desfaz o pedido,
       ["entender_e_desenhar", "rascunho"],
     ],
   );
-  assert.equal(carregarSessoesDoContexto(banco, ref).execucoes[0]?.fim, null);
+  assert.equal(carregarSessoesDoTicket(banco, ref).execucoes[0]?.fim, null);
 });
 
 test("atomicidade: a falha ao gravar a situação dos pedidos desfaz o cancelamento dos processos", () => {

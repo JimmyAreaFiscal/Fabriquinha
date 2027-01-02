@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { montarSessoesDeAgente } from "../../src/modulos/sessoes/publico.ts";
+import { listarSessoesDosTickets } from "../../src/modulos/ciclo_de_vida/publico.ts";
 import { abrirBancoTemporario } from "../../apoio-testes/banco/banco_temporario.ts";
 import { carregarDemanda } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { semearVolume, VOLUMES_SINTETICOS } from "./semeadura_dos_volumes.ts";
-import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
 
 const AGORA = new Date("2026-11-12T12:00:00.000Z");
 
@@ -65,10 +66,11 @@ test("semeia demandas com tickets, tentativas, sessões e uso, espalhadas pelos 
 
     assert.equal(alvos.projeto, "loja");
     assert.equal(carregarDemanda(banco, alvos.demandaEmExecucao).demanda.estado, "em_execucao");
-    const sessaoTerminada = carregarSessoesDoContexto(banco, {
-      demanda_id: alvos.demandaEmExecucao,
-      ticket_id: null,
-    }).execucoes.find((execucao) => execucao.trabalho_id === alvos.sessaoTerminada);
+    const sessaoTerminada = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), {
+      demandas: [alvos.demandaEmExecucao],
+    })
+      .flatMap(({ execucoes }) => execucoes)
+      .find((execucao) => execucao.trabalho_id === alvos.sessaoTerminada);
     assert.ok(sessaoTerminada?.fim);
     assert.deepEqual(readdirSync(join(raiz, "sessoes", alvos.sessaoTerminada)), [
       `2026-01-01T00-00-00-000Z_${alvos.sessaoTerminada}.jsonl`,

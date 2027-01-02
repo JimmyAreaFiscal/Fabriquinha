@@ -1,7 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
 import { EtapaTicket, etapaDonaDoGate } from "../../etapas/publico.ts";
-import { type Decisao, MOTIVO_APROVACAO_AUTOMATICA_PR, type ResumoDaDemanda } from "../../processo/publico.ts";
+import {
+  type Decisao,
+  MOTIVO_APROVACAO_AUTOMATICA_PR,
+  type ResumoDaDemanda,
+  listarSessoesDosTickets,
+} from "../../processo/publico.ts";
 import { inicioDaMedicao, lerEventosDeInteracao, lerEventosDeVisita } from "../armazenamento/eventos_de_interacao.ts";
 import { type EventoDeInteracao, percentualDaParteNoTotal } from "../nucleo/interacao_do_auditor.ts";
 import { Periodo } from "../nucleo/periodo.ts";
@@ -111,7 +116,7 @@ export function consultarInteracaoDoAuditor(
   const recorte = periodo(filtro, relogio);
   const inicioMedicao = inicioDaMedicao(banco);
   const eventos = lerEventosDeInteracao(banco, { ...recorte, de: inicioMedicao });
-  const sessoes = montarSessoesDeAgente({ banco }).listar({
+  const sessoes = listarSessoesDosTickets(montarSessoesDeAgente({ banco }), {
     sessoes: [...new Set(eventos.map((evento) => evento.sessao))],
   });
   const sessaoPorId = new Map(sessoes.map(({ id, demanda_id, ticket_id }) => [id, { demanda_id, ticket_id }]));

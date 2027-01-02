@@ -27,7 +27,7 @@ import { criarRepositorioDeTeste } from "../repositorio_de_teste.ts";
 import { reservadoPeloDespacho } from "../reserva_do_despacho.ts";
 import { registrarDependencia, registrarProjeto } from "../demandas_de_teste.ts";
 import { modulosDoCicloDeTeste } from "../falsos/ambiente_falso.ts";
-import { carregarSessoesDoContexto } from "../sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../sessoes_de_teste.ts";
 import {
   comandoQueExecutaScriptEmNode,
   comandoQueSaiComCodigo,
@@ -182,7 +182,7 @@ export function cenarioDePlanejamento({
     banco,
     piFalso,
     prompts: () => piFalso.prompts().map((entrada) => entrada.prompt),
-    sessoes: () => carregarSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 1 }),
+    sessoes: () => carregarSessoesDoTicket(banco, { demanda_id: "I-1", ticket_id: 1 }),
     status: () => carregarDemanda(banco, "I-1").tickets[0]?.estado,
   };
 }

@@ -34,8 +34,8 @@ test("conta taxa de recomendação e gate depois do início da medição", () =>
     VALUES ('I-1', 1, 'planejar', 'concluido', '${instante}');
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
     VALUES ('I-1', 2, 'implementar', 'concluido', '${instante}');
-    INSERT INTO trabalho_agentico VALUES ('sessao-planejar', 'I-1', 1, 'autonomo', 'conv');
-    INSERT INTO trabalho_agentico VALUES ('sessao-pr', 'I-1', 2, 'autonomo', 'conv');`);
+    INSERT INTO trabalho_agentico VALUES ('sessao-planejar', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'conv');
+    INSERT INTO trabalho_agentico VALUES ('sessao-pr', 'ticket', 'I-1.T2', 'I-1', 'autonomo', 'conv');`);
   registrarEventoDeInteracao(banco, {
     tipo: "resposta_a_pergunta",
     sessao: "sessao-planejar",

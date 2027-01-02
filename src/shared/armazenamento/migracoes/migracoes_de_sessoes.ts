@@ -478,6 +478,43 @@ export const VERSAO_DA_PERSONA_DELETADA = 103;
 
 const MIGRACAO_DA_PERSONA_DELETADA = "ALTER TABLE persona ADD COLUMN deletada_em TEXT;";
 
+/** @testes o teste da migração monta o banco na versão anterior a ela */
+export const VERSAO_DO_DONO_DA_SESSAO = 105;
+
+/**
+ * A migração 105, de Sessões: a sessão passa a dizer de quem é em `dono_tipo`, `dono_id` e `dono_grupo`, sem conhecer
+ * ticket nem persona. A sessão de ticket vira do dono `ticket` (`I-1.T3`, do grupo `I-1`), e a de
+ * `conversa_com_persona`, do dono `persona`; a tabela sai, porque o dono já diz a persona. O modo `consulta` deixa de
+ * existir e vira `interativo`, que é como ele era conduzido. A ordem das linhas fica, porque a retomada usa a mais
+ * recente. Os índices começam pela coluna que escolhe poucas sessões: o tipo sozinho escolheria quase todas.
+ */
+const MIGRACAO_DO_DONO_DA_SESSAO = `
+CREATE TABLE trabalho_agentico_com_dono (
+    id                  TEXT PRIMARY KEY CHECK (length(id) > 0),
+    dono_tipo           TEXT NOT NULL CHECK (length(dono_tipo) > 0),
+    dono_id             TEXT NOT NULL CHECK (length(dono_id) > 0),
+    dono_grupo          TEXT CHECK (length(dono_grupo) > 0),
+    modo                TEXT NOT NULL CHECK (modo IN ('autonomo','interativo')),
+    conversa_referencia TEXT NOT NULL CHECK (length(conversa_referencia) > 0)
+  );
+INSERT INTO trabalho_agentico_com_dono (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia)
+  SELECT sessao.id,
+         CASE WHEN sessao.demanda_id IS NULL THEN 'persona' ELSE 'ticket' END,
+         CASE WHEN sessao.demanda_id IS NULL THEN CAST(conversa.persona_id AS TEXT)
+              ELSE sessao.demanda_id || '.T' || sessao.ticket_id END,
+         sessao.demanda_id,
+         CASE sessao.modo WHEN 'consulta' THEN 'interativo' ELSE sessao.modo END,
+         sessao.conversa_referencia
+    FROM trabalho_agentico AS sessao
+    LEFT JOIN conversa_com_persona AS conversa ON conversa.trabalho_id = sessao.id
+    ORDER BY sessao.rowid;
+DROP TABLE conversa_com_persona;
+DROP TABLE trabalho_agentico;
+ALTER TABLE trabalho_agentico_com_dono RENAME TO trabalho_agentico;
+CREATE INDEX ix_trabalho_agentico_dono ON trabalho_agentico (dono_id, dono_tipo);
+CREATE INDEX ix_trabalho_agentico_grupo ON trabalho_agentico (dono_grupo, dono_tipo);
+`;
+
 /** As migrações de Sessões, cada uma com a versão do banco que ela entrega; a composição as registra em `abrir`. */
 export const MIGRACOES_DE_SESSOES = {
   dominio: "sessoes",
@@ -500,5 +537,6 @@ export const MIGRACOES_DE_SESSOES = {
     { versao: VERSAO_DA_LEMBRANCA_DA_REFLEXAO, migracao: MIGRACAO_DA_LEMBRANCA_DA_REFLEXAO },
     { versao: VERSAO_DA_BUSCA_POR_SEMELHANCA, migracao: MIGRACAO_DA_BUSCA_POR_SEMELHANCA },
     { versao: VERSAO_DA_PERSONA_DELETADA, migracao: MIGRACAO_DA_PERSONA_DELETADA },
+    { versao: VERSAO_DO_DONO_DA_SESSAO, migracao: MIGRACAO_DO_DONO_DA_SESSAO },
   ],
 };

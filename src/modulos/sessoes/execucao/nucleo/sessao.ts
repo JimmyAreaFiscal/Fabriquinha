@@ -1,8 +1,8 @@
 /**
  * A Sessão e as execuções dela (MELHORIAS §9, regras 1 a 3). A sessão é a conversa com o agente (tabela
  * `trabalho_agentico`); cada execução é um processo do harness que a continua (`processo_do_trabalho`); as chamadas ao
- * modelo dentro de uma execução não têm registro próprio: o Uso delas fica somado por execução e modelo. O contexto da
- * demanda e do ticket chega como identificador opaco de correlação; a conversa com a persona não tem demanda nem ticket.
+ * modelo dentro de uma execução não têm registro próprio: o Uso delas fica somado por execução e modelo. O dono da
+ * sessão chega como identificador opaco de quem a pediu.
  * Funções puras sobre arrays: quem chama persiste.
  */
 import { z } from "zod";
@@ -18,32 +18,15 @@ export type IdDaExecucao = string;
 
 const IdTexto = z.string().trim().min(1);
 
-/** A correlação com quem pediu a sessão do ticket: identificadores opacos, que Sessões só guarda e filtra. */
-export const ContextoDaSessao = z.object({ demanda_id: IdTexto, ticket_id: Id });
-export type ContextoDaSessao = z.infer<typeof ContextoDaSessao>;
+/**
+ * De quem é a sessão, nas palavras de quem a pediu: Sessões guarda, compara e filtra, sem interpretar. O `tipo` e o `id`
+ * identificam o dono; o `grupo` junta donos que se leem e se apagam juntos.
+ */
+export const DonoDaSessao = z.object({ tipo: IdTexto, id: IdTexto, grupo: IdTexto.optional() });
+export type DonoDaSessao = z.infer<typeof DonoDaSessao>;
 
-/** A conversa com a persona: sem demanda nem ticket. */
-const ContextoDaConversa = z.object({ persona_id: Id });
-export type ContextoDaConversa = z.infer<typeof ContextoDaConversa>;
-
-export type ContextoDeTicketOuDeConversa = ContextoDaSessao | ContextoDaConversa;
-
-export const ehConversaComPersona = (contexto: ContextoDeTicketOuDeConversa): contexto is ContextoDaConversa =>
-  "persona_id" in contexto;
-
-const DadosDaSessao = { id: IdTexto, modo: ModoTrabalho, conversa_referencia: IdTexto };
-
-export const Sessao = ContextoDaSessao.extend(DadosDaSessao);
+export const Sessao = z.object({ id: IdTexto, dono: DonoDaSessao, modo: ModoTrabalho, conversa_referencia: IdTexto });
 export type Sessao = z.infer<typeof Sessao>;
-
-/** A sessão da conversa com a persona, sem demanda nem ticket. */
-const SessaoDeConversa = ContextoDaConversa.extend(DadosDaSessao);
-type SessaoDeConversa = z.infer<typeof SessaoDeConversa>;
-
-export const SessaoDeTicketOuDeConversa = z.union([Sessao, SessaoDeConversa]);
-export type SessaoDeTicketOuDeConversa = z.infer<typeof SessaoDeTicketOuDeConversa>;
-
-export type SessaoDoContexto<C> = C extends ContextoDaConversa ? SessaoDeConversa : Sessao;
 
 export const Execucao = z.object({
   id: IdTexto,
@@ -62,8 +45,8 @@ export const Execucao = z.object({
 });
 export type Execucao = z.infer<typeof Execucao>;
 
-export const criarSessao = <S extends SessaoDeTicketOuDeConversa>(sessoes: readonly S[], nova: S): S[] => {
-  const sessao = SessaoDeTicketOuDeConversa.parse(nova) as S;
+export const criarSessao = (sessoes: readonly Sessao[], nova: Sessao): Sessao[] => {
+  const sessao = Sessao.parse(nova);
   if (sessoes.some((s) => s.id === sessao.id)) throw new ErroDeRegra(`sessão ${sessao.id} já existe`, "use outro id");
   return [...sessoes, sessao];
 };
@@ -72,7 +55,7 @@ export const criarSessao = <S extends SessaoDeTicketOuDeConversa>(sessoes: reado
 const estaAberta = (execucao: Execucao): boolean => execucao.fim == null;
 
 const abrirExecucao = (
-  sessoes: readonly SessaoDeTicketOuDeConversa[],
+  sessoes: readonly Sessao[],
   execucoes: readonly Execucao[],
   nova: Execucao,
   ehRetomada: boolean,
@@ -90,18 +73,12 @@ const abrirExecucao = (
   return [...execucoes, execucao];
 };
 
-export const iniciarExecucao = (
-  sessoes: readonly SessaoDeTicketOuDeConversa[],
-  execucoes: readonly Execucao[],
-  nova: Execucao,
-) => abrirExecucao(sessoes, execucoes, nova, false);
+export const iniciarExecucao = (sessoes: readonly Sessao[], execucoes: readonly Execucao[], nova: Execucao) =>
+  abrirExecucao(sessoes, execucoes, nova, false);
 
 /** Execução nova (id distinto) na mesma sessão; `conversa_referencia` fica na sessão, que não muda. */
-export const retomarSessao = (
-  sessoes: readonly SessaoDeTicketOuDeConversa[],
-  execucoes: readonly Execucao[],
-  nova: Execucao,
-) => abrirExecucao(sessoes, execucoes, nova, true);
+export const retomarSessao = (sessoes: readonly Sessao[], execucoes: readonly Execucao[], nova: Execucao) =>
+  abrirExecucao(sessoes, execucoes, nova, true);
 
 export const encerrarExecucao = (
   execucoes: readonly Execucao[],

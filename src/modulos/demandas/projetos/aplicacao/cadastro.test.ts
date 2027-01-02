@@ -378,7 +378,7 @@ function popular(banco: DatabaseSync, nome: string, shaProprio: string): [number
     INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch) SELECT id, estado, estado_alterado_em, branch FROM demanda WHERE estado IS NOT NULL AND id NOT IN (SELECT demanda_id FROM processo_demanda);
       INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
         VALUES ('${d}', 1, 'implementar', 'concluido', 't');
-      INSERT INTO trabalho_agentico VALUES ('${d}s', '${d}', 1, 'autonomo', 's${n}');
+      INSERT INTO trabalho_agentico VALUES ('${d}s', 'ticket', '${d}.T1', '${d}', 'autonomo', 's${n}');
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('${execucao}', '${d}s', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0);
       INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('${execucao}', 'p', 'm', 1, 1, 0, 0, ${n}.5);
       INSERT INTO evidencia_demanda (id, demanda_id, rodada_id, ticket_id, tipo, dados, em) VALUES ('${d}e', '${d}', NULL, 1, 'comportamento', '{}', 't');
@@ -718,7 +718,7 @@ function popularDemanda(banco: DatabaseSync, nome: string, d: string): void {
     INSERT INTO limpeza_pendente_encerramento VALUES ('${d}', 'x');
     INSERT INTO problema_demanda VALUES ('${d}', 1, 'auditor', 'manual', 'd', 't', 1);
     INSERT INTO encerramento_anterior_demanda VALUES ('${d}', 1, 'main', 'i', 1, 'u', 'h', 'integrado', 't');
-    INSERT INTO trabalho_agentico VALUES ('${d}s', '${d}', 1, 'autonomo', 'c');
+    INSERT INTO trabalho_agentico VALUES ('${d}s', 'ticket', '${d}.T1', '${d}', 'autonomo', 'c');
     INSERT INTO uso_declarado VALUES ('pi', '${d}x', '${d}', '[]');
     INSERT INTO trabalho_nao_gerenciado VALUES ('pi', '${d}x', '${d}');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('${d}x1', '${d}s', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 0);

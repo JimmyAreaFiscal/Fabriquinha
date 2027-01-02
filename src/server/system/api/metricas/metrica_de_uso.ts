@@ -1,6 +1,8 @@
-// A Métrica de Uso de cada Etapa: tokens, modelo e custo, do Uso medido nas execuções e do Uso declarado das sessões
-// externas. Sessões dá o Uso de cada Trabalho com o contexto dele; aqui ele se junta pela Etapa do ticket, que o Ciclo de
-// Vida diz, e o custo vira o texto que as telas mostram.
+/**
+ * A Métrica de Uso de cada Etapa: tokens, modelo e custo, do Uso medido nas execuções e do Uso declarado das sessões
+ * externas. Sessões dá o Uso de cada Trabalho com o contexto dele; aqui ele se junta pela Etapa do ticket, que o
+ * Ciclo de Vida diz, e o custo vira o texto que as telas mostram.
+ */
 import type { DatabaseSync } from "node:sqlite";
 import { encontrado } from "../../../../shared/nucleo/erros.ts";
 import {
@@ -11,6 +13,7 @@ import {
   type OrigemDosFatos,
   type Recorte,
   type TipoMetrica,
+  metricasDosTickets,
 } from "../../../../modulos/ciclo_de_vida/publico.ts";
 import { type CustoDoUso, type LinhaDeUso, montarSessoesDeAgente, Uso } from "../../../../modulos/sessoes/publico.ts";
 
@@ -77,7 +80,7 @@ const noPeriodo = (instante: string, { inicio, fim }: Pick<Recorte, "inicio" | "
  * isso distorcer a série.
  */
 export function lerFatosDeUso(banco: DatabaseSync, processo: MetricasDoProcesso): FatosDeUso {
-  const { execucoes, usoPorExecucao, declarados } = montarSessoesDeAgente({ banco }).metricas({
+  const { execucoes, usoPorExecucao, declarados } = metricasDosTickets(montarSessoesDeAgente({ banco }), {
     demandas: processo.demandas,
     periodo: processo.periodo,
   });
@@ -105,13 +108,13 @@ export function lerFatosDeUso(banco: DatabaseSync, processo: MetricasDoProcesso)
 /** A soma dos Usos, cada um um Trabalho ou mais. */
 export const somarUsos = (usos: readonly Uso[]): Uso => usos.reduce((total, uso) => total.somar(uso), Uso.vazio());
 
-// shortcut: o Uso declarado não tem Etapa e conta na Etapa de executor externo (só uma o é); dar Etapa à declaração se houver sessão externa de outra.
+/** O Uso declarado não tem Etapa e conta na Etapa de executor externo: só uma o é. */
 const etapaDoUsoDeclarado = (porEtapa: DeclaracaoDasEtapas) =>
   EtapaTicket.options.find((etapa) => porEtapa[etapa].executor === "externo");
 
 const somar = (numeros: number[]) => numeros.reduce((soma, n) => soma + n, 0);
 
-// Instanciar o formatador é caro; `toLocaleString` o recriaria a cada chamada.
+/** Instanciar o formatador é caro; `toLocaleString` o recriaria a cada chamada. */
 const formatadorDeDolares = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const sessoes = (quantas: number): string => `${String(quantas)} ${quantas === 1 ? "sessão" : "sessões"}`;
