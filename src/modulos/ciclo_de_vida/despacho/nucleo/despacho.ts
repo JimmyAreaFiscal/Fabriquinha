@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   CICLO_DA_DEMANDA,
+  type CondicaoDeRetomada,
   type ContextoDaRetomada,
   EstadoDemanda,
   estaOcupado,
@@ -16,7 +17,7 @@ import {
 } from "../../processo/publico.ts";
 import { CATALOGO_DE_ETAPAS, Endereco, etapaDoPapel, NomeGate } from "../../etapas/publico.ts";
 import { GrafoDeDependencias } from "../../../../shared/nucleo/demanda/grafo_de_dependencias.ts";
-import { Motivo, motivo } from "../../../../shared/nucleo/primitivos.ts";
+import { Instante, Motivo, motivo } from "../../../../shared/nucleo/primitivos.ts";
 
 const ehEndereco = z.custom<Endereco>((candidato) => candidato instanceof Endereco);
 
@@ -59,6 +60,12 @@ export const MotivoDeRecusa = z.discriminatedUnion("tipo", [
   z.object({ tipo: z.literal("gate_aguardando"), gate: NomeGate }),
   z.object({ tipo: z.literal("ocupado"), por: ehEndereco }),
   z.object({ tipo: z.literal("bloqueado"), motivo: Motivo }),
+  z.object({
+    tipo: z.literal("retomada_automatica"),
+    volta_em: Instante.optional(),
+    condicao: z.custom<CondicaoDeRetomada>().optional(),
+    motivo: Motivo.optional(),
+  }),
   z.object({ tipo: z.literal("aguarda_acao_externa") }),
 ]);
 export type MotivoDeRecusa = z.infer<typeof MotivoDeRecusa>;
@@ -66,13 +73,15 @@ export type MotivoDeRecusa = z.infer<typeof MotivoDeRecusa>;
 /**
  * Uma demanda em andamento com os ids das predecessoras que ainda a bloqueiam (`predecessoras_pendentes`), a predecessora
  * de cuja branch ela parte (`partida`, só quando a revisão integral aprovada dela a liberou antes do merge) e as que
- * ainda não concluíram, cujo merge do PR final o encerramento aguarda (`por_integrar`, vazio quando omitido).
+ * ainda não concluíram, cujo merge do PR final o encerramento aguarda (`por_integrar`, vazio quando omitido). `retomadas`
+ * diz, por `ticket_id`, os tickets falhos que voltam sozinhos.
  */
 export interface DemandaParaDespacho {
   agregado: ResumoDaDemanda;
   predecessoras_pendentes: readonly string[];
   partida?: string;
   por_integrar?: readonly string[];
+  retomadas?: ReadonlyMap<number, RetomadaPrevista>;
 }
 
 /**
@@ -228,13 +237,19 @@ function prontosDaExecucao(ag: ResumoDaDemanda, recusar: Recusar): TicketDemanda
 }
 
 function avaliarDemanda(demanda: DemandaParaDespacho, vivos: readonly Endereco[], recusar: Recusar): TicketDemanda[] {
-  const { agregado: ag } = demanda;
+  const { agregado: ag, retomadas } = demanda;
   for (const t of ag.tickets.filter((x) => x.estado === "falhou")) {
     const causa = motivoDaFalhaDoTicket(ag.tentativas, t);
-    recusar(t, {
-      tipo: "bloqueado",
-      motivo: motivo(causa === undefined ? "Tentativas esgotadas" : `Tentativas esgotadas: ${causa}`),
-    });
+    const retomada = retomadas?.get(t.ticket_id);
+    recusar(
+      t,
+      retomada
+        ? { tipo: "retomada_automatica", ...retomada, ...(causa !== undefined && { motivo: motivo(causa) }) }
+        : {
+            tipo: "bloqueado",
+            motivo: motivo(causa === undefined ? "Tentativas esgotadas" : `Tentativas esgotadas: ${causa}`),
+          },
+    );
   }
   if (ag.demanda.estado === "em_execucao") return prontosDaExecucao(ag, recusar);
   const etapa = etapaDoEstado(ag.demanda.estado);

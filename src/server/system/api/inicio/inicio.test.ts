@@ -1,5 +1,4 @@
-// Rotas do Início: o painel das demandas em andamento, o contador de pendências do menu e as recusas do Despacho, com o
-// corpo conferido pelo contrato.
+/** Rotas do Início: o painel das demandas em andamento, o contador de pendências do menu e as recusas do Despacho, com o corpo conferido pelo contrato. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
@@ -19,6 +18,18 @@ import {
   modulosDoCicloDeTeste,
 } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { liberacaoDasDemandas } from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
+import {
+  cadastrarProjetoLoja,
+  gravarAgregadoPronto,
+  montarAgregadoDemanda,
+  montarRodada,
+  montarTicket,
+} from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { salvarConfiguracao } from "../../../../modulos/ciclo_de_vida/despacho/publico.ts";
+import { retomarFalhaDeInfraestruturaDoTicket } from "../../../../modulos/ciclo_de_vida/processo/publico.ts";
+import { apagarDesenvolvimentoDasDemandas } from "../../../../modulos/ciclo_de_vida/processo/armazenamento/agregado_da_demanda.ts";
+import { Endereco } from "../../../../modulos/ciclo_de_vida/publico.ts";
+import { relogioDoSistema, relogioFixo } from "../../../../shared/nucleo/relogio.ts";
 
 const abrirBancoTemporario = fabricaDeBancosTemporarios();
 
@@ -74,6 +85,69 @@ test("GET /api/despacho devolve as recusas do último ciclo, com os endereços e
     { item: "I-303.T4", motivo: { tipo: "ocupado", por: "I-303.T5" } },
   );
   assert.equal((await pedir("/api/despacho", { cookie: false })).status, 401);
+});
+
+async function cicloComTicketFalhoPorInfraestrutura(falhouEm: string) {
+  const { banco } = abrirBancoTemporario();
+  cadastrarProjetoLoja(banco);
+  salvarConfiguracao(banco, { ...configuracao(banco), agendadorAtivo: true });
+  gravarAgregadoPronto(
+    banco,
+    montarAgregadoDemanda("I-1", "em_execucao", {
+      rodadas: [montarRodada("I-1", 1, "implementar")],
+      tickets: [
+        montarTicket("I-1", 1, "implementar", {
+          rodada_id: 1,
+          estado: "falhou",
+          instrucao: "corrija",
+          estado_alterado_em: falhouEm,
+        }),
+      ],
+      tentativas: [
+        {
+          ticket: Endereco.doTicket("I-1", 1),
+          numero: 1,
+          inicio: falhouEm,
+          fim: falhouEm,
+          resultado: { tipo: "falha_infraestrutura", causa: "tempo_limite", motivo: "serviço fora do ar" },
+        },
+      ],
+    }),
+  );
+  await Promise.all(
+    cicloDoDespacho(
+      modulosDoCicloDeTeste(banco),
+      configuracao(banco),
+      despachoDasEtapas(),
+      liberacaoDasDemandas(banco),
+      relogioFixo(falhouEm),
+    ),
+  );
+  const { pedir } = await servir(banco);
+  const recusas = async () => RecusasDoDespacho.parse((await pedir("/api/despacho")).json()).recusas;
+  return { banco, recusas };
+}
+
+const recusaDeRetomada = (quando: object) => [
+  { item: "I-1.T1", motivo: { tipo: "retomada_automatica", motivo: "serviço fora do ar", ...quando } },
+];
+
+test("GET /api/despacho diz quando o ticket falho volta sozinho, e o tira da lista depois de reaberto (CA-4, CA-13, CA-14)", async () => {
+  const falhouEm = new Date().toISOString();
+  const { banco, recusas } = await cicloComTicketFalhoPorInfraestrutura(falhouEm);
+  const voltaEm = new Date(Date.parse(falhouEm) + 2 * 60_000).toISOString();
+  assert.deepEqual(await recusas(), recusaDeRetomada({ volta_em: voltaEm }));
+  salvarConfiguracao(banco, { ...configuracao(banco), agendadorAtivo: false });
+  assert.deepEqual(await recusas(), recusaDeRetomada({ condicao: "despacho_religado" }));
+  retomarFalhaDeInfraestruturaDoTicket(banco, { demanda_id: "I-1", ticket_id: 1 }, undefined, relogioDoSistema);
+  assert.deepEqual(await recusas(), []);
+});
+
+test("GET /api/despacho troca o horário vencido pelo próximo ciclo e ignora a demanda removida (CA-9)", async () => {
+  const { banco, recusas } = await cicloComTicketFalhoPorInfraestrutura(new Date(Date.now() - 3_600_000).toISOString());
+  assert.deepEqual(await recusas(), recusaDeRetomada({ condicao: "proximo_ciclo" }));
+  apagarDesenvolvimentoDasDemandas(banco, ["I-1"]);
+  assert.deepEqual(await recusas(), []);
 });
 
 test("GET /api/despacho acrescenta um item por ocupante na fila de sandbox livre, só quando há fila (CA-6, CA-10)", async () => {

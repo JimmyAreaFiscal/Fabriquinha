@@ -20,10 +20,10 @@ export const recusaEmJson = (motivo: MotivoDeRecusa): unknown =>
  * `GET /api/despacho`: por que cada item parado no último ciclo do Despacho não foi despachado, mais um item por ocupante
  * na fila de espera por sandbox livre: o ticket em execução do Espaço ou, sem ele, o endereço do Espaço.
  */
-const recusasDoDespacho = ({ cicloDeVida, ambientes, demandas }: Pedido) => ({
+const recusasDoDespacho = ({ cicloDeVida, ambientes, demandas, relogio }: Pedido) => ({
   recusas: [
     ...cicloDeVida
-      .recusasDoDespacho()
+      .recusasDoDespacho(relogio.agora())
       .map(({ item, motivo }) => ({ item: item.toString(), motivo: recusaEmJson(motivo) })),
     ...ambientes.gestao.ocupantesNaFilaDeEspera().map((ocupante, indice) => ({
       item: traduzirOcupanteEmDemanda(ocupante, cicloDeVida, demandas, ambientes.raiz).ticket ?? ocupante,

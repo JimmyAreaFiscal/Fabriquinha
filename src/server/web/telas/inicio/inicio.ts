@@ -81,7 +81,7 @@ export const textoDaRetomada = ({ volta_em, condicao }: Pick<PendenciaDoInicio, 
 export const motivoDaPendencia = (p: Pick<PendenciaDoInicio, "tipo" | "motivo" | "volta_em" | "condicao">): string =>
   p.tipo === "retomada_automatica" ? `${textoDaRetomada(p)} · ${p.motivo}` : p.motivo;
 
-/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige os oito tipos. */
+/** O texto de cada tipo de `MotivoDeRecusa`: por que o item não foi despachado. O `tsc` exige todos os tipos. */
 const ROTULO_DO_MOTIVO_DE_RECUSA: {
   [Tipo in MotivoDeRecusaEmJson["tipo"]]: (motivo: Extract<MotivoDeRecusaEmJson, { tipo: Tipo }>) => string;
 } = {
@@ -91,6 +91,7 @@ const ROTULO_DO_MOTIVO_DE_RECUSA: {
   gate_aguardando: (m) => `Aguarda a ${rotuloDoGate(m.gate)}`,
   ocupado: (m) => `Ocupado por ${m.por}`,
   bloqueado: (m) => `Bloqueado: ${m.motivo}`,
+  retomada_automatica: (m) => [textoDaRetomada(m), ...(m.motivo === undefined ? [] : [m.motivo])].join(" · "),
   aguarda_acao_externa: () => "Aguarda o merge do PR na plataforma",
   aguarda_sandbox_livre: (m) => `Aguarda sandbox livre: ${String(m.posicao_na_fila)}.º na fila`,
 };

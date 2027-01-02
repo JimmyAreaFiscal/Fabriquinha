@@ -199,8 +199,11 @@ export interface LeiturasDoCicloDeVida {
   /** O anexo `sha256` da Evidência com o conteúdo inteiro; só lê o que a Evidência registra. */
   anexo(chave: Parameters<typeof lerAnexo>[1], sha256: string): ReturnType<typeof lerAnexo>;
   etapas(): CatalogoDoCicloDeVida;
-  /** Por que cada item parado no último ciclo do Despacho não foi despachado. */
-  recusasDoDespacho(): { item: Endereco; motivo: MotivoDeRecusa }[];
+  /**
+   * Por que cada item parado no último ciclo do Despacho não foi despachado. A retomada prevista é a de `agora`, porque
+   * depois do ciclo o ticket pode ter sido reaberto, o horário vencido ou o despacho desligado.
+   */
+  recusasDoDespacho(agora: Instante): RecusaDoCiclo[];
   metricas(origem: OrigemDosFatos, recorte: Recorte): MetricasDoProcesso;
   /** As métricas de cada persona que atuou no recorte; a execução sem persona fica fora. */
   metricasPorPersona(origem: OrigemDosFatos, recorte: Recorte): MetricasDaPersona[];
@@ -228,6 +231,23 @@ export const retomadasDaDemanda = (banco: DatabaseSync, demanda: ResumoDaDemanda
     despachoLigado: configuracao(banco).agendadorAtivo,
     agora,
   });
+
+interface RecusaDoCiclo {
+  item: Endereco;
+  motivo: MotivoDeRecusa;
+}
+
+function recusaComARetomadaDeAgora(banco: DatabaseSync, recusa: RecusaDoCiclo, agora: Instante): RecusaDoCiclo[] {
+  const { item, motivo } = recusa;
+  if (motivo.tipo !== "retomada_automatica") return [recusa];
+  if (!andamentoDasDemandasEmLote(banco, [item.demanda_id]).has(item.demanda_id)) return [];
+  const retomada = resumosDasDemandas(banco, [item.demanda_id])
+    .flatMap((demanda) => [...retomadasDaDemanda(banco, demanda, agora)])
+    .find(([ticketId]) => ticketId === item.ticket_id)?.[1];
+  if (!retomada) return [];
+  const { tipo, motivo: falha } = motivo;
+  return [{ item, motivo: { tipo, ...(falha !== undefined && { motivo: falha }), ...retomada } }];
+}
 
 /** As leituras do Ciclo de Vida sobre o `banco`. */
 export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVida {
@@ -323,7 +343,8 @@ export function leiturasDoCicloDeVida(banco: DatabaseSync): LeiturasDoCicloDeVid
     marcasDaConversa: (conversa: Pick<ConversaDaSessao, "marcaDa">) => marcadorDaConversa(conversa),
     anexo: (chave, sha256) => lerAnexo(banco, chave, sha256),
     etapas: () => CATALOGO,
-    recusasDoDespacho: () => [...ultimasRecusas()].map(([item, motivo]) => ({ item, motivo })),
+    recusasDoDespacho: (agora) =>
+      [...ultimasRecusas()].flatMap(([item, motivo]) => recusaComARetomadaDeAgora(banco, { item, motivo }, agora)),
     metricas: (origem, recorte) => metricasDoCicloDeVida(origem, recorte),
     metricasPorPersona: (origem, recorte) => metricasPorPersona(origem, recorte),
   };

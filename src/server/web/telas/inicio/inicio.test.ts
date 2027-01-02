@@ -380,6 +380,11 @@ const MOTIVOS_E_TEXTOS: [MotivoDeRecusaEmJson, string][] = [
   [{ tipo: "ocupado", por: "I-3.T2" }, "Ocupado por I-3.T2"],
   [{ tipo: "bloqueado", motivo: "Tentativas esgotadas" }, "Bloqueado: Tentativas esgotadas"],
   [{ tipo: "aguarda_acao_externa" }, "Aguarda o merge do PR na plataforma"],
+  [
+    { tipo: "retomada_automatica", condicao: "despacho_religado", motivo: "serviço fora do ar" },
+    "Volta sozinho quando o despacho for religado · serviço fora do ar",
+  ],
+  [{ tipo: "retomada_automatica", condicao: "proximo_ciclo" }, "Volta sozinho no próximo ciclo"],
   [{ tipo: "aguarda_sandbox_livre", posicao_na_fila: 1 }, "Aguarda sandbox livre: 1.º na fila"],
   [{ tipo: "gate_aguardando", gate: "gate_demanda" }, "Aguarda a aprovação da demanda"],
   [{ tipo: "gate_aguardando", gate: "gate_planejamento" }, "Aguarda a aprovação do planejamento"],

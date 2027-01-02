@@ -14,6 +14,7 @@ import {
   type ResultadoDoDespacho,
   type SituacaoDoDespacho,
   ESTADOS_DESPACHADOS,
+  retomadasPrevistas,
 } from "../nucleo/despacho.ts";
 import { exigirSelecaoDoDespacho } from "../nucleo/reserva_ticket.ts";
 import { ErroDeRegra, existe } from "../../../../shared/nucleo/erros.ts";
@@ -28,7 +29,7 @@ import {
 import { lerEmSnapshot } from "../../../../shared/armazenamento/snapshot.ts";
 import { anotar, noLog } from "../../../../shared/infra/registro.ts";
 import { type Configuracao, limiteParalelismo } from "../armazenamento/configuracao_do_servico.ts";
-import { retomarFalhasDeInfraestrutura } from "./retomada_infraestrutura.ts";
+import { leitorDoModeloDoTicket, retomarFalhasDeInfraestrutura } from "./retomada_infraestrutura.ts";
 import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import { type DepsDaConducao, type DepsDespacho, type ModulosDoCiclo } from "../../conducao/publico.ts";
 
@@ -46,12 +47,16 @@ const agregadosDespachados = (banco: DatabaseSync): AgregadoDemanda[] =>
  * As demandas que o Despacho avalia, cada uma com as predecessoras não concluídas que `predecessorasPendentes` informa.
  * A demanda com no máximo uma não concluída, de revisão integral aprovada, está liberada: parte da branch dela
  * (`partida`) e só encerra depois do merge do PR final dela (`por_integrar`); com duas ou mais, ou sem a aprovação, espera.
+ * As `retomadas` são as previstas no instante do `relogio` com o despacho ligado, porque só há ciclo ligado.
  * @testes o teste confere os estados lidos e as predecessoras; a produção a usa só dentro do módulo
  */
 export function demandasParaDespacho(
   banco: DatabaseSync,
   predecessorasPendentes: PredecessorasPendentes,
+  relogio: Relogio = relogioDoSistema,
 ): DemandaParaDespacho[] {
+  const agora = relogio.agora();
+  const modelosDoProjeto = leitorDoModeloDoTicket(banco);
   const agregados = agregadosDespachados(banco);
   const naoConcluidas = predecessorasPendentes(agregados.map((agregado) => agregado.demanda.id));
   const comRevisaoIntegralAprovada = demandasComRevisaoIntegralAprovada(banco, [
@@ -64,6 +69,11 @@ export function demandasParaDespacho(
       predecessoras.length === 1 && liberadora !== undefined && comRevisaoIntegralAprovada.has(liberadora);
     return {
       agregado,
+      retomadas: retomadasPrevistas(agregado, {
+        modeloDoTicket: modelosDoProjeto(agregado.demanda.projeto),
+        despachoLigado: true,
+        agora,
+      }),
       predecessoras_pendentes: liberadaPelaRevisaoIntegral ? [] : predecessoras,
       por_integrar: predecessoras,
       ...(liberadaPelaRevisaoIntegral && { partida: liberadora }),
@@ -98,9 +108,10 @@ const ticketsNaFilaDeSandbox = (demandas: readonly DemandaParaDespacho[], donosN
 const situacaoDoDespacho = (
   { banco, ambientes }: ModulosDoCiclo,
   predecessorasPendentes: PredecessorasPendentes,
+  relogio: Relogio,
 ): SituacaoDoDespacho =>
   lerEmSnapshot(banco, () => {
-    const demandas = demandasParaDespacho(banco, predecessorasPendentes);
+    const demandas = demandasParaDespacho(banco, predecessorasPendentes, relogio);
     return {
       demandas,
       vivos: trabalhosVivos(banco),
@@ -193,7 +204,7 @@ export function cicloDoDespacho(
       noLog(erro);
     }
   }
-  const situacao = situacaoDoDespacho(modulos, predecessorasPendentes);
+  const situacao = situacaoDoDespacho(modulos, predecessorasPendentes, relogio);
   const { prontos, recusas } = selecionarNoLimiteGlobal(banco, situacao);
   recusasDoUltimoCiclo = recusas;
   const demandaDoTicket = (t: TicketDemanda) =>
@@ -223,7 +234,7 @@ export function executarAgora(
 ): MotivoDeRecusa | Promise<void> {
   const { banco } = modulos;
   return escrever(banco, () => {
-    const situacao = situacaoDoDespacho(modulos, predecessorasPendentes);
+    const situacao = situacaoDoDespacho(modulos, predecessorasPendentes, relogio);
     const demanda = existe(
       situacao.demandas.find((d) => d.agregado.demanda.id === ref.demanda_id),
       `a demanda ${ref.demanda_id} não está em planejamento, execução, revisão da demanda nem encerramento`,
