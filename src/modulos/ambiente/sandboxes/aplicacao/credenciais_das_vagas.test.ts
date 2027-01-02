@@ -31,11 +31,13 @@ function cenario(
       JSON.stringify({ claudeAiOauth: { accessToken, refreshToken: "renovacao", expiresAt } }),
     );
   };
-  const gravarPi = (access: string, expires: number) => {
-    writeFileSync(
-      join(dirDoPi, "auth.json"),
-      JSON.stringify({ "openai-codex": { type: "oauth", access, refresh: "renovacao", expires } }),
-    );
+  const gravarPi = (access: string, expires: number, vencimentoDosOutrosProvedores: Record<string, number> = {}) => {
+    const vencimentoPorProvedor = { "openai-codex": expires, ...vencimentoDosOutrosProvedores };
+    const auth = Object.entries(vencimentoPorProvedor).map(([provedor, venceEm]) => [
+      provedor,
+      { type: "oauth", access, refresh: "renovacao", expires: venceEm },
+    ]);
+    writeFileSync(join(dirDoPi, "auth.json"), JSON.stringify(Object.fromEntries(auth)));
   };
   gravarClaude("claude-1", INICIO + 8 * 60 * MINUTO);
   gravarPi("pi-1", INICIO + 10 * 24 * 60 * MINUTO);
@@ -109,6 +111,22 @@ test("exigirCredenciaisValidas recusa como falha externa a credencial cujos toke
   }, /do pi e do Claude no host venceu.*pi auth login openai-codex; claude auth login/s);
 });
 
+test("o pi com um provedor vencido e outro válido não recusa o trabalho", () => {
+  const { credenciais, gravarPi } = cenario();
+  gravarPi("pi-2", INICIO - MINUTO, { anthropic: INICIO + MINUTO });
+  credenciais.exigirCredenciaisValidas();
+});
+
+test("o token vence no instante exato do vencimento, e não 1 ms antes", () => {
+  const { credenciais, gravarPi } = cenario();
+  gravarPi("pi-2", INICIO + 1);
+  credenciais.exigirCredenciaisValidas();
+  gravarPi("pi-2", INICIO);
+  assert.throws(() => {
+    credenciais.exigirCredenciaisValidas();
+  }, /a credencial do pi no host venceu/);
+});
+
 test("manter renova no host o que está para vencer e leva o novo às vagas alocadas", async () => {
   const cenarioQueRenova = cenario((agente) => {
     if (agente === "Claude") cenarioQueRenova.gravarClaude("claude-renovado", INICIO + 16 * 60 * MINUTO);
@@ -143,18 +161,19 @@ test("manter registra uma vez a renovação que falha, e só tenta de novo 30 mi
   const { credenciais, relogio, renovacoes } = cenarioQueFalha;
   const erros: unknown[] = [];
   const registrar = (erro: unknown) => erros.push(erro);
-  relogio.instante = INICIO + 8 * 60 * MINUTO - MINUTO;
+  const instanteDaFalha = INICIO + 8 * 60 * MINUTO - MINUTO;
+  relogio.instante = instanteDaFalha;
   await credenciais.manter([vaga("vaga-que-falha")], registrar);
-  relogio.instante += MINUTO / 2;
+  relogio.instante = instanteDaFalha + 30 * MINUTO - 1;
   await credenciais.manter([], registrar);
-  assert.deepEqual(renovacoes, ["Claude/claude.ai"]);
+  assert.deepEqual(renovacoes, ["Claude/claude.ai"], "a nova tentativa aconteceu antes dos 30 min");
   assert.equal(erros.length, 2);
   assert.match(
     String(erros[0]),
     /renovação da credencial do Claude \(claude\.ai\) no host não a renovou.*claude auth login/s,
   );
   assert.match(String(erros[1]), /sbx fora do ar/);
-  relogio.instante += 30 * MINUTO;
+  relogio.instante = instanteDaFalha + 30 * MINUTO;
   await credenciais.manter([], registrar);
   assert.equal(renovacoes.length, 2);
   assert.equal(erros.length, 2);
@@ -163,6 +182,27 @@ test("manter registra uma vez a renovação que falha, e só tenta de novo 30 mi
   await credenciais.manter([], registrar);
   assert.equal(renovacoes.length, 3);
   assert.equal(erros.length, 2);
+});
+
+test("manter volta a registrar a falha de renovação que vem depois de uma renovação que deu certo", async () => {
+  let renovaDeVerdade = false;
+  const cenarioQueOscila = cenario(() => {
+    if (renovaDeVerdade) cenarioQueOscila.gravarClaude("claude-renovado", INICIO + 16 * 60 * MINUTO);
+    return Promise.resolve(renovaDeVerdade);
+  });
+  const { credenciais, relogio, renovacoes } = cenarioQueOscila;
+  const erros: unknown[] = [];
+  const registrar = (erro: unknown) => erros.push(erro);
+  relogio.instante = INICIO + 8 * 60 * MINUTO - MINUTO;
+  await credenciais.manter([], registrar);
+  relogio.instante += 30 * MINUTO;
+  renovaDeVerdade = true;
+  await credenciais.manter([], registrar);
+  relogio.instante = INICIO + 16 * 60 * MINUTO - MINUTO;
+  renovaDeVerdade = false;
+  await credenciais.manter([], registrar);
+  assert.equal(renovacoes.length, 3);
+  assert.equal(erros.length, 2, "a falha depois do sucesso não foi registrada");
 });
 
 test("manter conta como falha o agente que sai bem sem renovar", async () => {
