@@ -4,8 +4,9 @@ import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_te
 import { gravarCatalogoDePrecos } from "../../modelos/publico.ts";
 import { montarSessoesDeAgente } from "./montagem_das_sessoes.ts";
 import { precoDeSaidaDasExecucoes } from "./preco_de_saida_das_execucoes.ts";
-import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
+import { comSessoesDoDono } from "./sessoes_do_dono.ts";
 
+const TICKET = { tipo: "ticket", id: "I-1.T1", grupo: "I-1" };
 const ANTES_DO_PRECO = "2026-01-01T00:00:00.000Z";
 const PRIMEIRO_PRECO = "2026-02-01T00:00:00.000Z";
 const SEGUNDO_PRECO = "2026-03-01T00:00:00.000Z";
@@ -25,9 +26,9 @@ function bancoComExecucoesDeModelosDiferentes() {
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
       VALUES ('I-1', 1, 'implementar', 'aberto', '${ANTES_DO_PRECO}');`);
   const comSonnet = { configuracao_agente: { modelo: SONNET } };
-  comSessoesDoContexto(banco, { demanda_id: "I-1", ticket_id: 1 }, (estado) => ({
+  comSessoesDoDono(banco, TICKET, (estado) => ({
     ...estado,
-    sessoes: [{ demanda_id: "I-1", ticket_id: 1, id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
+    sessoes: [{ dono: TICKET, id: "s1", modo: "autonomo", conversa_referencia: "s1" }],
     execucoes: [
       {
         id: "antes-do-preco",

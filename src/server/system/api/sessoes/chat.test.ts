@@ -1,9 +1,3 @@
-import {
-  Endereco,
-  montarPromptDemanda,
-  iniciarExecucaoDemanda,
-  interromperExecucaoDemanda,
-} from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -13,6 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test, type TestContext } from "node:test";
 import { setTimeout as dormir } from "node:timers/promises";
+import {
+  Endereco,
+  montarPromptDemanda,
+  iniciarExecucaoDemanda,
+  interromperExecucaoDemanda,
+} from "../../../../../apoio-testes/ciclo_de_vida/ciclo_de_vida_internos.ts";
 import { iniciarServico, type Servico } from "../../montagem.ts";
 import { ConversaComPersonaAberta } from "../contrato/personas.ts";
 import { DadosDoChat, type DadosDoChatDaPersona, DadosDoChatDemanda } from "../contrato/sessoes/chat.ts";
@@ -27,9 +27,10 @@ import { registrarProjeto } from "../../../../../apoio-testes/demandas_de_teste.
 import { montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import { modulosDoCicloDeTeste } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import {
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
   motorDoBanco,
+  donoDoTicket,
 } from "../../../../../apoio-testes/sessoes_de_teste.ts";
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), "fabriquinha-chat-")));
@@ -165,9 +166,16 @@ test("sessão de ticket da demanda: o chat, o SSE e o histórico saem do serviç
       ],
     }),
   );
-  comSessoesDoContexto(servico.banco, { demanda_id: "I-310", ticket_id: 1 }, (e) => ({
+  comSessoesDoTicket(servico.banco, { demanda_id: "I-310", ticket_id: 1 }, (e) => ({
     ...e,
-    sessoes: [{ demanda_id: "I-310", ticket_id: 1, id: "sd-310", modo: "interativo", conversa_referencia: "sd-310" }],
+    sessoes: [
+      {
+        dono: donoDoTicket({ demanda_id: "I-310", ticket_id: 1 }),
+        id: "sd-310",
+        modo: "interativo",
+        conversa_referencia: "sd-310",
+      },
+    ],
     execucoes: [
       { id: "ed-falhou", trabalho_id: "sd-310", inicio: em, fim: em, falha: true },
       { id: "ed-310", trabalho_id: "sd-310", inicio: em, fim: em, falha: false },
@@ -294,7 +302,7 @@ function abrirSessaoVivaDaDemanda(demandaId: string, descricao: string) {
     modo: "interativo",
     fechar: () => Promise.resolve(),
   });
-  const sessao = String(carregarSessoesDoContexto(servico.banco, ref).sessoes[0]?.id);
+  const sessao = String(carregarSessoesDoTicket(servico.banco, ref).sessoes[0]?.id);
   const dialogos = () => motorDoBanco(servico.banco).situacao(sessao)?.dialogos ?? [];
   const ocioso = () => motorDoBanco(servico.banco).situacao(sessao)?.ocupado === false;
   const encerrar = async () => {
@@ -402,7 +410,7 @@ test("sessão de ticket da demanda com o pi vivo: responder o diálogo, enviar a
     modo: "interativo",
     fechar: () => Promise.resolve(),
   });
-  const sessao = String(carregarSessoesDoContexto(servico.banco, ref).sessoes[0]?.id);
+  const sessao = String(carregarSessoesDoTicket(servico.banco, ref).sessoes[0]?.id);
   const dialogos = () => motorDoBanco(servico.banco).situacao(sessao)?.dialogos ?? [];
   await ate(() => dialogos().length === 1, "o diálogo");
   const resposta = await postar(`/api/sessoes/${sessao}/dialogos/${String(dialogos()[0]?.id)}`, {

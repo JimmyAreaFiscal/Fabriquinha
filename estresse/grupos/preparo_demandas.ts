@@ -17,7 +17,7 @@ import { ghFalso } from "../../integracao/falsos.ts";
 import type { Ambiente } from "../instancia_descartavel.ts";
 import { AmbienteHostLocal } from "../../apoio-testes/falsos/ambiente_falso.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
-import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, donoDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -215,9 +215,11 @@ export async function criarPreparo(amb: Ambiente): Promise<Preparo> {
   /** Uma sessão interativa do ticket `ticket_id` com a execução dada. */
   function abrirSessao(demanda_id: string, ticket_id: number, aberta: boolean): string {
     const sessao = `sd-${String(proximo())}`;
-    comSessoesDoContexto(banco, { demanda_id, ticket_id }, (e) => ({
+    comSessoesDoTicket(banco, { demanda_id, ticket_id }, (e) => ({
       ...e,
-      sessoes: [{ demanda_id, ticket_id, id: sessao, modo: "interativo", conversa_referencia: sessao }],
+      sessoes: [
+        { dono: donoDoTicket({ demanda_id, ticket_id }), id: sessao, modo: "interativo", conversa_referencia: sessao },
+      ],
       execucoes: [
         {
           id: `ed-${String(proximo())}`,

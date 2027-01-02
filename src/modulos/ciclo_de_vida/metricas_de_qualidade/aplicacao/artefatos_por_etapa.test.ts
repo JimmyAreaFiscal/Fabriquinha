@@ -219,7 +219,7 @@ test("o custo de escrita são os tokens do texto do agente pelo preço de saída
     { id: "e-sem-preco", demanda: "I-3", modelo: "modelo-sem-preco" },
   ];
   for (const { id, demanda, modelo } of execucoes)
-    banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-${id}', '${demanda}', 1, 'autonomo', 'conv');
+    banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-${id}', 'ticket', '${demanda}.T1', '${demanda}', 'autonomo', 'conv');
       INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, modelo_provedor, modelo_nome)
         VALUES ('${id}', 's-${id}', '${NO_PERIODO}', 0, 'anthropic', '${modelo}')`);
   for (const [modelo, usdPorMilhaoDeSaida] of [

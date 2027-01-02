@@ -2,9 +2,9 @@
  * A consulta da página de uma demanda, montada no contrato da API (contrato/) a partir de um snapshot só, com as leituras
  * em lote, sem uma consulta por ticket ou por dependente. O board é de board_de_demandas.ts.
  */
+import type { DatabaseSync } from "node:sqlite";
 import { VezDoE2E } from "../../../../../modulos/ambiente/publico.ts";
 import { montarRepositorio } from "../../../../../modulos/repositorio/publico.ts";
-import type { DatabaseSync } from "node:sqlite";
 import type { Relogio } from "../../../../../shared/nucleo/relogio.ts";
 import { encontrado } from "../../../../../shared/nucleo/erros.ts";
 import { lerEmSnapshot } from "../../../../../shared/armazenamento/snapshot.ts";
@@ -23,6 +23,8 @@ import {
   lerComentariosDoPR,
   type PrevisaoDosGates,
   type ResumoDaDemanda,
+  donosDosTickets,
+  listarSessoesDosTickets,
 } from "../../../../../modulos/ciclo_de_vida/publico.ts";
 import { usoDaDemanda } from "../../metricas/metricas_do_periodo.ts";
 import { prDoEspaco } from "../../../../../modulos/repositorio/publico.ts";
@@ -126,9 +128,9 @@ export function consultarDemanda(
       const persona = persona_id == null ? undefined : personas.get(persona_id);
       return persona ? { id: persona.id, nome: persona.nome } : null;
     };
-    const execucoes = sessoesDeAgente
-      .listar({ demandas: [id] })
-      .flatMap((sessao) => sessao.execucoes.map((execucao) => ({ ...execucao, ticket_id: sessao.ticket_id })));
+    const execucoes = listarSessoesDosTickets(sessoesDeAgente, { demandas: [id] }).flatMap((sessao) =>
+      sessao.execucoes.map((execucao) => ({ ...execucao, ticket_id: sessao.ticket_id })),
+    );
     const personaIdPorExecucao = new Map(execucoes.map((e) => [e.id, e.persona_id]));
     const personaDoAtor = (ator: Ator) =>
       personaDoTrabalho(ator.tipo === "agente" ? personaIdPorExecucao.get(ator.trabalho_id) : undefined);
@@ -233,8 +235,8 @@ export function consultarDemanda(
           em: c.em,
           persona: personaDoTrabalho(c.persona_id),
         })),
-      respostas_automaticas: sessoesDeAgente.respostasAutomaticas(id).map((r) => ({
-        ticket: ticket(r.ticket_id),
+      respostas_automaticas: sessoesDeAgente.respostasAutomaticas(donosDosTickets([id])).map((r) => ({
+        ticket: r.dono.id,
         execucao: r.processo_id,
         pergunta: r.pergunta,
         resposta: r.resposta,

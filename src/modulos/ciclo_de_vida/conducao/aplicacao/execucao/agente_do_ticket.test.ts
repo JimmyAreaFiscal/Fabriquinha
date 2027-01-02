@@ -11,20 +11,29 @@ import { fabricaDeBancosTemporarios } from "../../../../../../apoio-testes/banco
 import { registrarProjeto } from "../../../../../../apoio-testes/demandas_de_teste.ts";
 import { alterarPersona } from "../../../../sessoes/publico.ts";
 import { projetosCadastrados } from "../projetos_cadastrados.ts";
-import { lancamentoDoTicket } from "./lancamento_do_ticket.ts";
+import type { ProjetoConduzido } from "../projetos_cadastrados.ts";
+import { agenteDoTicket, configuracaoDoAgenteDoTicket } from "./agente_do_ticket.ts";
 
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "fabriquinha-pi-do-auditor-"));
-const base = {
-  raiz: "/r",
-  sessao: "s",
-  dir: "/r/execucoes/E-1",
-  repositorio: tmpdir(),
-  modo: "autonomo" as const,
-  skills: [] as string[],
-};
-/** A linha de comando que o adapter pi monta do lançamento do ticket. */
-const argumentosDoAgenteDoTicket = (entrada: Parameters<typeof lancamentoDoTicket>[0]): string[] =>
-  new HarnessPi().argumentosDoLancamento(lancamentoDoTicket(entrada), { caminhoNoAmbiente: (caminho) => caminho });
+const PASTA_DA_EXECUCAO = "/r/execucoes/E-1";
+const PROJETO = { raiz_git: tmpdir() };
+interface LancamentoDeTeste {
+  ticket: TicketDemanda;
+  etapasDoProjeto: ProjetoConduzido["etapas"];
+  skills?: string[];
+}
+/** A linha de comando que o adapter pi monta do agente e da configuração que o ticket declara. */
+const argumentosDoAgenteDoTicket = ({ ticket, etapasDoProjeto, skills = [] }: LancamentoDeTeste): string[] =>
+  new HarnessPi().argumentosDoLancamento(
+    {
+      ...agenteDoTicket(ticket, PROJETO, { skills }),
+      ...configuracaoDoAgenteDoTicket(ticket, etapasDoProjeto),
+      raiz: "/r",
+      sessao: "s",
+      dir: PASTA_DA_EXECUCAO,
+    },
+    { caminhoNoAmbiente: (caminho) => caminho },
+  );
 const ticket = (campos: Partial<TicketDemanda> = {}) =>
   ({ etapa: "implementar", ...campos }) as unknown as TicketDemanda;
 const daEtapa = {
@@ -33,19 +42,18 @@ const daEtapa = {
 };
 const flags = (args: string[], flag: string) => args.flatMap((a, i) => (args[i - 1] === flag ? [a] : []));
 
-test("o lançamento é do ticket, com a sessão, a pasta e o repositório de onde vem a confiança", () => {
-  assert.partialDeepStrictEqual(lancamentoDoTicket({ ...base, ticket: ticket(), etapasDoProjeto: [] }), {
-    tipo: "ticket",
-    sessao: "s",
-    dir: "/r/execucoes/E-1",
+test("o agente do ticket traz o repositório de onde vem a confiança, o harness do projeto e o que foi entregue", () => {
+  const entregue = { skills: ["revisao-sql"], instrucoesDeSistema: "instruções" };
+  assert.partialDeepStrictEqual(agenteDoTicket(ticket(), { ...PROJETO, harness: "claude-code" }, entregue), {
+    ...entregue,
     repositorio: tmpdir(),
+    harness: "claude-code",
   });
 });
 
 test("o pi roda sem a descoberta de skills e só com as entregues, uma por --skill (CA-21)", () => {
   const skills = ["revisao-sql", "artefato-plano"];
   const args = argumentosDoAgenteDoTicket({
-    ...base,
     skills,
     ticket: ticket({ etapa: "planejar" }),
     etapasDoProjeto: [],
@@ -53,7 +61,7 @@ test("o pi roda sem a descoberta de skills e só com as entregues, uma por --ski
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
     flags(args, "--skill"),
-    skills.map((nome) => join(base.dir, "skills", nome)),
+    skills.map((nome) => join(PASTA_DA_EXECUCAO, "skills", nome)),
   );
 });
 
@@ -71,7 +79,6 @@ test("as ferramentas vão ao pi por etapa, sem SubagentWorkflow nem steer_subage
   } as const;
   for (const [etapa, ferramentas] of Object.entries(esperado)) {
     const args = argumentosDoAgenteDoTicket({
-      ...base,
       ticket: ticket({ etapa: etapa as EtapaTicket }),
       etapasDoProjeto: [],
     });
@@ -79,29 +86,24 @@ test("as ferramentas vão ao pi por etapa, sem SubagentWorkflow nem steer_subage
   }
 });
 
-test("a consulta de revisar_rodada traz as ferramentas da etapa e mantém as exclusões (CA-4, CA-5)", () => {
-  const args = argumentosDoAgenteDoTicket({
-    ...base,
-    modo: "consulta",
-    ticket: ticket({ etapa: "revisar_rodada" }),
-    etapasDoProjeto: [],
-  });
+test("o agente de revisar_rodada sai sem a descoberta de skills, sem a ask_user_question e com as extensões (CA-4, CA-5)", () => {
+  const args = argumentosDoAgenteDoTicket({ ticket: ticket({ etapa: "revisar_rodada" }), etapasDoProjeto: [] });
   assert.deepEqual(flags(args, "--tools"), ["read,bash,edit,write,perguntar,Agent,get_subagent_result"]);
-  assert.deepEqual(flags(args, "--exclude-tools"), ["ask_user_question,edit,write,bash,powershell"]);
+  assert.deepEqual(flags(args, "--exclude-tools"), ["ask_user_question"]);
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
     flags(args, "-e").map((e) => e.split(/[\\/]/).at(-1)),
-    ["guarda.ts", "pergunta.ts", "tempo_limite.ts", "protecoes_dos_subagentes.ts", "uso_dos_subagentes.ts"],
+    ["guarda.ts", "tempo_limite.ts", "protecoes_dos_subagentes.ts", "uso_dos_subagentes.ts", "pergunta.ts"],
   );
 });
 
 test("modelo e effort: ticket, senão etapa do projeto, senão nenhum flag (CA-4 a CA-6)", () => {
   const doTicket = ticket({ configuracao_agente: { modelo: { provedor: "p1", nome: "m1" }, effort: "high" } });
-  const a = argumentosDoAgenteDoTicket({ ...base, ticket: doTicket, etapasDoProjeto: [daEtapa] });
+  const a = argumentosDoAgenteDoTicket({ ticket: doTicket, etapasDoProjeto: [daEtapa] });
   assert.deepEqual([flags(a, "--provider"), flags(a, "--model"), flags(a, "--thinking")], [["p1"], ["m1"], ["high"]]);
-  const b = argumentosDoAgenteDoTicket({ ...base, ticket: ticket(), etapasDoProjeto: [daEtapa] });
+  const b = argumentosDoAgenteDoTicket({ ticket: ticket(), etapasDoProjeto: [daEtapa] });
   assert.deepEqual([flags(b, "--provider"), flags(b, "--model"), flags(b, "--thinking")], [["p2"], ["m2"], ["low"]]);
-  const c = argumentosDoAgenteDoTicket({ ...base, ticket: ticket(), etapasDoProjeto: [{ etapa: "planejar" }] });
+  const c = argumentosDoAgenteDoTicket({ ticket: ticket(), etapasDoProjeto: [{ etapa: "planejar" }] });
   for (const f of ["--provider", "--model", "--thinking"]) assert.deepEqual(flags(c, f), []);
 });
 
@@ -124,7 +126,7 @@ function argumentosDoTicketDoProjeto(
   ticketLancado: TicketDemanda,
 ): string[] {
   const { etapas } = projetosCadastrados().projetoExistente(banco, "loja");
-  return argumentosDoAgenteDoTicket({ ...base, ticket: ticketLancado, etapasDoProjeto: etapas });
+  return argumentosDoAgenteDoTicket({ ticket: ticketLancado, etapasDoProjeto: etapas });
 }
 
 function bancoComProjetoAlocado(etapas: { etapa: string; persona_id: number; effort?: "high" }[]) {

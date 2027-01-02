@@ -1,5 +1,8 @@
-// O fluxo da remoção do projeto: recusa enquanto um ticket do projeto executa, e apaga em cada domínio o que depende do
-// projeto, sem tocar o outro projeto nem deixar referência quebrada; no disco, só os anexos que ninguém mais cita saem.
+/**
+ * O fluxo da remoção do projeto: recusa enquanto um ticket do projeto executa, e apaga em cada domínio o que depende
+ * do projeto, sem tocar o outro projeto nem deixar referência quebrada; no disco, só os anexos que ninguém mais cita
+ * saem.
+ */
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -44,7 +47,7 @@ function cenario(): { banco: DatabaseSync; raiz: string; fechar: () => void } {
     INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em) VALUES
       ('I-1', 1, 'implementar', 'aberto', 'agora'), ('I-2', 1, 'implementar', 'em_execucao', 'agora');
     INSERT INTO dependencia_demanda VALUES ('I-2', 'I-1');
-    INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s1', 'I-1', 1, 'autonomo', 'conversa');
+    INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s1', 'ticket', 'I-1.T1', 'I-1', 'autonomo', 'conversa');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('execucao', 's1', '2026-01-01T00:00:00.000Z', NULL, 0);
     INSERT INTO usuario_simulado (id, projeto, nome, descricao) VALUES (1, 'a', 'Maria', 'd'), (2, 'b', 'João', 'd');
     INSERT INTO tarefa (id, projeto, texto, n, criada_em) VALUES (1, 'a', 't', 1, 'agora'), (2, 'b', 't', 1, 'agora');
@@ -92,7 +95,6 @@ test("recusa enquanto um ticket do projeto executa e, sem execução, apaga tudo
     "a",
   );
 
-  // Os repositórios do cenário não existem: só a limpeza das worktrees avisa.
   assert.deepEqual(avisos, [
     "git -C /repo/a worktree prune falhou: fatal: cannot change to '/repo/a': No such file or directory",
   ]);

@@ -93,7 +93,7 @@ test("o custo do board atualiza depois que um ticket encerra", async () => {
   const { pedir, banco } = await cenarioDemandas();
   const board = () => pedir("/api/demandas").then((resposta) => resposta.json<Board>());
   assert.equal((await board()).demandas[0]?.custo.conhecido, 0);
-  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-custo', 'I-206', 3, 'autonomo', 'conv');
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-custo', 'ticket', 'I-206.T3', 'I-206', 'autonomo', 'conv');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('xu-custo', 's-custo', '2026-01-01T00:00:00.000Z', '2026-01-02T00:00:00.000Z', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('xu-custo', 'p', 'm', 10, 1, 0, 0, 0.3);
     UPDATE ticket_demanda SET estado = 'concluido' WHERE demanda_id = 'I-206' AND ticket_id = 3;`);
@@ -271,7 +271,7 @@ test("CA-5: o trabalho global ativo traz o ticket em execução com a etapa e a 
 
 test("o trabalho ativo e a página marcam `pi_ativo` só quando o pi subiu, não na preparação da worktree", async () => {
   const { pedir, banco } = await cenarioDemandas();
-  banco.exec(`INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES ('s', 'I-206', 3, 'autonomo', 'c');
+  banco.exec(`INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES ('s', 'ticket', 'I-206.T3', 'I-206', 'autonomo', 'c');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('e', 's', '2026-01-01T00:00:00.000Z', NULL, 0)`);
   assert.deepEqual((await pedir("/api/demandas")).json<Board>().trabalho, [
     { ref: "I-206.T3", etapa: "implementar", rodada: "I-206.R2" },
@@ -330,7 +330,7 @@ test("a rodada em ajustar_resultado é Pendência do tipo diálogo do agente, no
 test("a conversa parada de uma sessão interativa é Pendência de diálogo do agente no ticket dela", async () => {
   const { pedir, banco } = await cenarioDemandas();
   banco.exec(`
-    INSERT INTO trabalho_agentico VALUES ('s-conversa', 'I-206', 3, 'interativo', 'c');
+    INSERT INTO trabalho_agentico VALUES ('s-conversa', 'ticket', 'I-206.T3', 'I-206', 'interativo', 'c');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
       ('e-conversa', 's-conversa', '2026-01-01T00:00:00.000Z', '2026-01-01T00:01:00.000Z', 0)`);
   const doBoard = (await pedir("/api/demandas")).json<Board>().demandas[0]?.pendencias;
@@ -364,7 +364,7 @@ test("a página traz o Uso da demanda já somado e o texto do custo, com ≥ qua
   const { uso: semUso } = (await pedir("/api/demandas/I-206")).json<Pagina>();
   assert.deepEqual([semUso.modelos, semUso.textoDoCusto], [[], "US$ 0,00"]);
   const agoraIso = new Date().toISOString();
-  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-uso', 'I-206', 1, 'autonomo', 'conv');
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-uso', 'ticket', 'I-206.T1', 'I-206', 'autonomo', 'conv');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('xu1', 's-uso', '${agoraIso}', '${agoraIso}', 0);
     INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida, tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('xu1', 'p', 'm', 10, 1, 0, 0, 4.2), ('xu1', 'p', 'n', 5, 1, 0, 0, NULL);`);
   const { uso } = (await pedir("/api/demandas/I-206")).json<Pagina>();
@@ -381,7 +381,7 @@ test("a página traz o Uso da demanda já somado e o texto do custo, com ≥ qua
 test("a página mostra o mesmo custo da linha da demanda em Métricas: uma sessão sem custo por execução e o Uso declarado somado", async () => {
   const { pedir, banco } = await cenarioDemandas();
   const agoraIso = new Date().toISOString();
-  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-uso', 'I-206', 1, 'autonomo', 'conv')`);
+  banco.exec(`INSERT INTO trabalho_agentico VALUES ('s-uso', 'ticket', 'I-206.T1', 'I-206', 'autonomo', 'conv')`);
   for (const [execucao, custo] of [
     ["xu1", "4.2"],
     ["xu2", "NULL"],
@@ -489,7 +489,7 @@ test("o ticket é elegível só se a seleção o escolheria agora", async () => 
 test("CA-16 e CA-17: a página traz a sessão mais recente só nos tickets que têm sessão", async () => {
   const { pedir, banco } = await cenarioDemandas();
   const nova = banco.prepare(
-    "INSERT INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES (?, 'I-206', 3, 'autonomo', 'c')",
+    "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES (?, 'ticket', 'I-206.T3', 'I-206', 'autonomo', 'c')",
   );
   nova.run("s-antiga");
   nova.run("s-nova");

@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { prDaDemanda, podeTentarEncerramento } from "../../../processo/publico.ts";
+import { prDaDemanda, podeTentarEncerramento, listarSessoesDosTickets } from "../../../processo/publico.ts";
 import { FABRIQUINHA, Endereco } from "../../../etapas/publico.ts";
 import { ErroDeRegra } from "../../../../../shared/nucleo/erros.ts";
 import { concluirResolucaoConflito } from "../../../processo/nucleo/transicoes/transicoes_encerramento.ts";
@@ -38,11 +38,12 @@ import {
 } from "../../../../../../apoio-testes/cenarios/cenario_de_encerramento_demanda.ts";
 import { instalarPiFalso } from "../../../../../../apoio-testes/falsos/pi_falso.ts";
 import {
-  carregarSessoesDoContexto,
-  comSessoesDoContexto,
+  carregarSessoesDoTicket,
+  comSessoesDoTicket,
   criarSessao,
   iniciarExecucao,
   pastasDoProcesso,
+  donoDoTicket,
 } from "../../../../../../apoio-testes/sessoes_de_teste.ts";
 import {
   buscarPersona,
@@ -877,9 +878,14 @@ const REVISAO = 2;
 
 function personasAtuaramNaDemanda(banco: DatabaseSync, personas: number[]) {
   for (const persona_id of personas) {
-    comSessoesDoContexto(banco, { demanda_id: D, ticket_id: 3 }, (estado) => {
+    comSessoesDoTicket(banco, { demanda_id: D, ticket_id: 3 }, (estado) => {
       const id = `s-atuou-${String(persona_id)}`;
-      const sessao = { demanda_id: D, ticket_id: 3, id, modo: "autonomo" as const, conversa_referencia: id };
+      const sessao = {
+        dono: donoDoTicket({ demanda_id: D, ticket_id: 3 }),
+        id,
+        modo: "autonomo" as const,
+        conversa_referencia: id,
+      };
       const sessoes = criarSessao(estado.sessoes, sessao);
       const execucao = {
         id: `e-atuou-${String(persona_id)}`,
@@ -901,8 +907,7 @@ function entradasPendentesDaPersona(banco: DatabaseSync, persona_id: number, tex
 }
 
 const execucoesDaPersona = (banco: DatabaseSync, persona_id: number) =>
-  modulosDoCicloDeTeste(banco)
-    .sessoes.listar({ demandas: [D] })
+  listarSessoesDosTickets(modulosDoCicloDeTeste(banco).sessoes, { demandas: [D] })
     .flatMap((sessao) => sessao.execucoes)
     .filter((execucao) => execucao.persona_id === persona_id && !execucao.id.startsWith("e-atuou"));
 
@@ -961,7 +966,7 @@ test("CA-9, CA-10 e CA-11: depois da integração, toda persona que atuou reproc
     [1, 1, 1],
   );
   assert.equal(listarReprocessamentosDaPersona(c.banco, DESENVOLVIMENTO)[0]?.execucao_id, reprocessamento.id);
-  assert.equal(carregarSessoesDoContexto(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 2);
+  assert.equal(carregarSessoesDoTicket(c.banco, { demanda_id: D, ticket_id: 8 }).sessoes.length, 2);
 });
 
 test("CA-2: a persona que atuou e não tem entrada pendente reprocessa a memória no encerramento", async () => {
@@ -1031,7 +1036,7 @@ test("o erro que escapa do reprocessamento vai ao log do encerramento e a demand
   const sessoes = {
     ...modulos.sessoes,
     listar: (filtro?: Parameters<typeof modulos.sessoes.listar>[0]) => {
-      if (filtro?.demandas !== undefined) throw new Error("leitura das sessões caiu");
+      if (filtro?.donos?.grupos !== undefined) throw new Error("leitura das sessões caiu");
       return modulos.sessoes.listar(filtro);
     },
   };

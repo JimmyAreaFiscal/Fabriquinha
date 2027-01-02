@@ -29,6 +29,7 @@ export {
   type SessaoDoTicket,
   trabalhoVivoDaSessao,
 } from "./aplicacao/chat_do_auditor/sessao_do_ticket.ts";
+export { conversaComPersona } from "./aplicacao/conversa_com_persona/dono_da_conversa.ts";
 export { conversarComPersona } from "./aplicacao/conversa_com_persona/conversa_com_persona.ts";
 export { ConducaoAgentica } from "./aplicacao/conducao_de_etapa/conducao_de_etapa.ts";
 export { enviarDemanda } from "./aplicacao/conducao_de_etapa/mensagem_do_auditor.ts";

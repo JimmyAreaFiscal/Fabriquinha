@@ -340,10 +340,10 @@ CREATE TABLE acao_externa_demanda (
 `;
 
 /** @testes o teste da migração monta o banco na versão anterior a ela */
-export const VERSAO_DOS_TIPOS_DO_PROBLEMA = 105;
+export const VERSAO_DOS_TIPOS_DO_PROBLEMA = 106;
 
 /**
- * A migração 105, do Ciclo de Vida: `problema_demanda` guarda os checks falhos (JSON) e a quantidade de comentários
+ * A migração 106, do Ciclo de Vida: `problema_demanda` guarda os checks falhos (JSON) e a quantidade de comentários
  * abertos de cada devolução automática. Os problemas que existem ficam sem os dois.
  */
 const MIGRACAO_DOS_TIPOS_DO_PROBLEMA = `

@@ -1,7 +1,9 @@
-// A semeadura do ensaio de desempenho: os três volumes sintéticos, gravados no banco migrado pelas mesmas gravações da
-// produção (o cadastro do projeto, `criarDemandaNova` com o agregado validado pelo schema do domínio e
-// `comTrabalhosDoTicket`). Cada demanda anda uma trilha fixa de Etapas, cortada pelo estado dela, e as demandas se
-// espalham pelos meses do volume: as mais recentes estão em andamento, as demais concluídas ou canceladas.
+/**
+ * A semeadura do ensaio de desempenho: os três volumes sintéticos, gravados no banco migrado pelas mesmas gravações
+ * da produção (o cadastro do projeto, `criarDemandaNova` com o agregado validado pelo schema do domínio e
+ * `comTrabalhosDoTicket`). Cada demanda anda uma trilha fixa de Etapas, cortada pelo estado dela, e as demandas se
+ * espalham pelos meses do volume: as mais recentes estão em andamento, as demais concluídas ou canceladas.
+ */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -21,7 +23,7 @@ import { encontrado } from "../../src/shared/nucleo/erros.ts";
 import { escrever, raizDo } from "../../src/shared/armazenamento/banco.ts";
 import { criarDemandaNova } from "../../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { registrarProjeto } from "../../apoio-testes/demandas_de_teste.ts";
-import { comSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { comSessoesDoTicket, donoDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 
 export interface VolumeSintetico {
   nome: string;
@@ -293,10 +295,15 @@ function semearDemanda(
 function semearTrabalhosDaDemanda(banco: DatabaseSync, { id, tentativasPorTicket }: DemandaSemeada): void {
   for (const [ticket_id, tentativas] of tentativasPorTicket) {
     const sessao = `sessao-${id}-T${String(ticket_id)}`;
-    comSessoesDoContexto(banco, { demanda_id: id, ticket_id }, (trabalhos) => ({
+    comSessoesDoTicket(banco, { demanda_id: id, ticket_id }, (trabalhos) => ({
       sessoes: [
         ...trabalhos.sessoes,
-        { demanda_id: id, ticket_id, id: sessao, modo: "autonomo", conversa_referencia: sessao },
+        {
+          dono: donoDoTicket({ demanda_id: id, ticket_id }),
+          id: sessao,
+          modo: "autonomo",
+          conversa_referencia: sessao,
+        },
       ],
       execucoes: [
         ...trabalhos.execucoes,

@@ -4,6 +4,8 @@
  */
 import type { DatabaseSync } from "node:sqlite";
 import { instrucaoPreparada } from "../../../../shared/armazenamento/banco.ts";
+import type { DonoDaSessao } from "../nucleo/sessao.ts";
+import { condicoesDosDonos, donoDaLinha, type FiltroDeDonos } from "./sessoes_e_execucoes.ts";
 
 interface RespostaAutomaticaGravada {
   pergunta: string;
@@ -22,27 +24,29 @@ export function gravarRespostaAutomatica(banco: DatabaseSync, registro: Resposta
   ).run(registro.pergunta, registro.resposta, registro.processo_id, registro.persona_id, registro.respondida_em);
 }
 
-/** Uma resposta do Auditor automático de uma demanda, com a execução e o ticket que perguntaram. */
-export interface RespostaAutomaticaDaDemanda extends RespostaAutomaticaGravada {
-  ticket_id: number;
+/** Uma resposta do Auditor automático, com o dono da sessão que perguntou. */
+export interface RespostaAutomaticaDoDono extends RespostaAutomaticaGravada {
+  dono: DonoDaSessao;
 }
 
-/** As respostas do Auditor automático às execuções da demanda, na ordem em que foram dadas. */
-export const respostasAutomaticasDaDemanda = (banco: DatabaseSync, demandaId: string): RespostaAutomaticaDaDemanda[] =>
-  instrucaoPreparada(
+/** As respostas do Auditor automático às execuções dos `donos`, na ordem em que foram dadas. */
+export function respostasAutomaticasDosDonos(banco: DatabaseSync, donos: FiltroDeDonos): RespostaAutomaticaDoDono[] {
+  const { condicoes, parametros } = condicoesDosDonos(donos, "s");
+  return instrucaoPreparada(
     banco,
-    `SELECT r.pergunta, r.resposta, r.processo_id, r.persona_id, r.respondida_em, t.ticket_id
+    `SELECT r.pergunta, r.resposta, r.processo_id, r.persona_id, r.respondida_em, s.dono_tipo, s.dono_id, s.dono_grupo
        FROM resposta_automatica r
        JOIN processo_do_trabalho p ON p.id = r.processo_id
-       JOIN trabalho_agentico t ON t.id = p.trabalho_id
-       WHERE t.demanda_id = ? ORDER BY r.id`,
+       JOIN trabalho_agentico s ON s.id = p.trabalho_id
+       WHERE ${["1", ...condicoes].join(" AND ")} ORDER BY r.id`,
   )
-    .all(demandaId)
+    .all(parametros)
     .map((linha) => ({
       pergunta: String(linha.pergunta),
       resposta: String(linha.resposta),
       processo_id: String(linha.processo_id),
       persona_id: Number(linha.persona_id),
       respondida_em: String(linha.respondida_em),
-      ticket_id: Number(linha.ticket_id),
+      dono: donoDaLinha(linha),
     }));
+}

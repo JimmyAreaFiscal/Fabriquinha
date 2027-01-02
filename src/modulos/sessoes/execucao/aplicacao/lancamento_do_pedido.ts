@@ -1,11 +1,11 @@
 /**
  * O lançamento de uma sessão pedida (MELHORIAS §9): abre a execução (sessão nova ou a retomada da mais recente do
- * contexto; a conversa com a persona é sempre sessão nova), espera quem pediu preparar o pi (o Espaço, o prompt, o
- * lançamento), sobe o pi pelo motor e encerra a execução com o Uso, venha o fim do pi, da preparação, da interrupção
- * ou da parada do serviço. O que cada fim significa é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
+ * dono, como o pedido diz), espera quem pediu preparar o pi (o Espaço, o prompt, o agente), sobe o pi pelo motor e
+ * encerra a execução com o Uso, venha o fim do pi, da preparação, da interrupção ou da parada do serviço. O que cada fim
+ * significa é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
  */
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
@@ -15,28 +15,32 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
-import type { LancamentoDoTicket } from "../../harness/publico.ts";
+import {
+  type AgenteDeclarado,
+  exigirExtensoesDoPacote,
+  type LancamentoDoAgente,
+  type ModoTrabalho,
+} from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
 import { exigirNomesDeFerramentasPreenchidos } from "../../tools/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
 import type { FalhaDaExecucao } from "../nucleo/falha_da_execucao.ts";
 import { pastasDoProcesso } from "../nucleo/pastas_da_execucao.ts";
 import {
-  type ContextoDeTicketOuDeConversa,
-  ehConversaComPersona,
+  type DonoDaSessao,
   criarSessao,
   type Execucao,
   iniciarExecucao,
   retomarSessao,
-  type SessaoDeTicketOuDeConversa,
+  type Sessao,
 } from "../nucleo/sessao.ts";
 import { encerrarExecucaoComUso } from "./encerramento.ts";
 import type { MotorDasSessoes } from "./motor_das_sessoes.ts";
-import { comSessoesDoContexto } from "./sessoes_do_contexto.ts";
+import { comSessoesDoDono } from "./sessoes_do_dono.ts";
 
 /** A execução que o lançamento abriu, com a sessão dela e as pastas fora do banco: `dir` para o prompt e a saída, e o `log`. */
 export interface ExecucaoAberta {
-  sessao: SessaoDeTicketOuDeConversa;
+  sessao: Sessao;
   execucao: Execucao;
   dir: string;
   log: string;
@@ -44,7 +48,7 @@ export interface ExecucaoAberta {
 
 /** O que quem pede prepara para o pi subir: o agente, onde ele roda e o prompt; a política da pergunta, se há. */
 export interface PreparoDoLancamento {
-  lancamento: LancamentoDoTicket;
+  agente: AgenteDeclarado;
   cwd: string;
   ambiente: Ambiente;
   prompt: string | undefined;
@@ -55,12 +59,15 @@ export interface PreparoDoLancamento {
 }
 
 export interface PedidoDeSessao {
-  /** A correlação de quem pede; a execução retoma a sessão mais recente dele, se há uma. */
-  contexto: ContextoDeTicketOuDeConversa;
+  /** De quem é a sessão, nas palavras de quem pede. */
+  dono: DonoDaSessao;
   /** O modo da sessão nova; a retomada segue no da sessão. */
-  modo: "autonomo" | "interativo";
-  /** Abre sessão nova mesmo com sessão no contexto: a conversa anterior foi descartada. */
-  sessaoNova?: boolean;
+  modo: ModoTrabalho;
+  /**
+   * `retomar_a_mais_recente` abre outra execução na última sessão do dono, ou a primeira sessão se não há nenhuma;
+   * `nova` sempre abre sessão.
+   */
+  conversa: "nova" | "retomar_a_mais_recente";
   configuracao_agente?: ConfiguracaoDoModelo;
   /** A persona que faz a execução, gravada com o modelo e o effort que ela usa. */
   persona_id?: number;
@@ -79,12 +86,12 @@ export interface ExecucaoLancada extends ExecucaoAberta {
   fim: Promise<FalhaDaExecucao | undefined>;
 }
 
-/** Abre a execução do pedido: retoma a sessão mais recente do contexto, ou cria a sessão no modo do pedido. */
+/** Abre a execução do pedido na conversa que ele declara; a sessão nova nasce no modo do pedido. */
 function abrirExecucao(
   banco: DatabaseSync,
   pedido: PedidoDeSessao,
   relogio: Relogio,
-): { sessao: SessaoDeTicketOuDeConversa; execucao: Execucao } {
+): { sessao: Sessao; execucao: Execucao } {
   const abrirNaSessao = (trabalho_id: string): Execucao => ({
     id: randomUUID(),
     trabalho_id,
@@ -93,17 +100,17 @@ function abrirExecucao(
     ...(pedido.configuracao_agente && { configuracao_agente: pedido.configuracao_agente }),
     ...(pedido.persona_id !== undefined && { persona_id: pedido.persona_id }),
   });
-  let sessao!: SessaoDeTicketOuDeConversa;
+  let sessao!: Sessao;
   let execucao!: Execucao;
-  comSessoesDoContexto(banco, pedido.contexto, (estado) => {
-    const existente = pedido.sessaoNova || ehConversaComPersona(pedido.contexto) ? undefined : estado.sessoes.at(-1);
+  comSessoesDoDono(banco, pedido.dono, (estado) => {
+    const existente = pedido.conversa === "nova" ? undefined : estado.sessoes.at(-1);
     if (existente) {
       sessao = existente;
       execucao = abrirNaSessao(sessao.id);
       return { ...estado, execucoes: retomarSessao(estado.sessoes, estado.execucoes, execucao) };
     }
     const id = randomUUID();
-    sessao = { ...pedido.contexto, id, modo: pedido.modo, conversa_referencia: id };
+    sessao = { id, dono: pedido.dono, modo: pedido.modo, conversa_referencia: id };
     execucao = abrirNaSessao(id);
     const sessoes = criarSessao(estado.sessoes, sessao);
     return { ...estado, sessoes, execucoes: iniciarExecucao(sessoes, estado.execucoes, execucao) };
@@ -118,7 +125,7 @@ function gravarGrupo(
   pgid: number,
   ambienteId: string,
 ): void {
-  comSessoesDoContexto(banco, sessao, (estado) => ({
+  comSessoesDoDono(banco, sessao.dono, (estado) => ({
     ...estado,
     execucoes: estado.execucoes.map((e) => (e.id === execucao.id ? { ...e, grupo_processo: pgid } : e)),
   }));
@@ -138,7 +145,7 @@ async function subirOPi(
     if (motor.emParada()) throw new Error("o serviço está parando");
     return await motor.lancarExecucao({
       execucao: { id: execucao.id, sessao: sessao.id, modo: sessao.modo },
-      lancamento: preparo.lancamento,
+      lancamento: lancamentoDoAgente(banco, aberta, preparo.agente),
       cwd: preparo.cwd,
       ambiente: preparo.ambiente,
       banco,
@@ -158,6 +165,40 @@ async function subirOPi(
   }
 }
 
+/** O agente declarado com a sessão, a pasta, e o modelo que Sessões já gravou na execução aberta. */
+const lancamentoDoAgente = (
+  banco: DatabaseSync,
+  { sessao, execucao, dir }: ExecucaoAberta,
+  agente: AgenteDeclarado,
+): LancamentoDoAgente => ({
+  ...agente,
+  raiz: raizDo(banco),
+  sessao: sessao.id,
+  dir,
+  modelo: execucao.configuracao_agente?.modelo,
+  effort: execucao.configuracao_agente?.effort,
+});
+
+/** Cria as pastas que o harness e o agente esperam na execução, antes de quem pediu preparar o resto. */
+function criarPastasDaExecucao({ dir }: ExecucaoAberta): void {
+  for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
+}
+
+/** Recebe o preparo de quem pediu e põe a execução ao alcance do Ambiente dele; a falha fica no log da execução. */
+async function prepararExecucao(pedido: PedidoDeSessao, aberta: ExecucaoAberta): Promise<PreparoDoLancamento> {
+  criarPastasDaExecucao(aberta);
+  try {
+    const preparo = await pedido.preparar(aberta);
+    exigirNomesDeFerramentasPreenchidos(preparo.agente.ferramentas);
+    exigirExtensoesDoPacote(preparo.agente.extensoes);
+    preparo.ambiente.abrigarProcesso(aberta.dir, aberta.sessao.id);
+    return preparo;
+  } catch (erro) {
+    anotar(aberta.log, `preparação falhou: ${motivo(mensagem(erro))}`);
+    throw erro;
+  }
+}
+
 async function conduzir(
   banco: DatabaseSync,
   motor: MotorDasSessoes,
@@ -169,11 +210,9 @@ async function conduzir(
   let falha: FalhaDaExecucao | undefined;
   let preparo: PreparoDoLancamento | undefined;
   try {
-    preparo = await pedido.preparar(aberta);
-    exigirNomesDeFerramentasPreenchidos(preparo.lancamento.ferramentas);
+    preparo = await prepararExecucao(pedido, aberta);
   } catch (erro) {
     falha = { tipo: "preparacao_falhou", erro };
-    preparo = undefined;
   }
   if (preparo) {
     if (preparo.prompt !== undefined) writeFileSync(join(aberta.dir, "prompt.md"), preparo.prompt);
@@ -182,7 +221,13 @@ async function conduzir(
   if (motor.foiInterrompido(execucao.id)) falha = { tipo: "interrompida" };
   else if (motor.emParada()) falha = { tipo: "servico_reiniciado" };
   motor.deixarDeAcompanhar(execucao.id);
-  encerrarExecucaoComUso({ banco, ref: sessao, sessao, execucao }, falha !== undefined, log, motor.harness, relogio);
+  encerrarExecucaoComUso(
+    { banco, dono: sessao.dono, sessao, execucao },
+    falha !== undefined,
+    log,
+    motor.harness,
+    relogio,
+  );
   await pedido.aoEncerrar(aberta, falha);
   motor.avisar(sessao.id, log);
   return falha;

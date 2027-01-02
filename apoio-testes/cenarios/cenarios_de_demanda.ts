@@ -267,7 +267,7 @@ export function abrirTrabalhoDoAgente(
   const trabalho_id = `e-${ref.demanda_id}-T${String(ref.ticket_id)}`;
   banco
     .prepare(
-      "INSERT OR IGNORE INTO trabalho_agentico (id, demanda_id, ticket_id, modo, conversa_referencia) VALUES (?, ?, ?, 'autonomo', 'c')",
+      "INSERT OR IGNORE INTO trabalho_agentico (id, dono_tipo, dono_id, dono_grupo, modo, conversa_referencia) VALUES (?1, 'ticket', ?2 || '.T' || CAST(?3 AS INTEGER), ?2, 'autonomo', 'c')",
     )
     .run(`s-${trabalho_id}`, ref.demanda_id, ref.ticket_id);
   banco
@@ -284,9 +284,10 @@ export function abrirConversaDoAgente(
   const trabalho_id = "e-conversa";
   const sessao = "s-e-conversa";
   banco
-    .prepare("INSERT INTO trabalho_agentico (id, modo, conversa_referencia) VALUES (?, 'interativo', 'c')")
-    .run(sessao);
-  banco.prepare("INSERT INTO conversa_com_persona (trabalho_id, persona_id) VALUES (?, ?)").run(sessao, persona_id);
+    .prepare(
+      "INSERT INTO trabalho_agentico (id, dono_tipo, dono_id, modo, conversa_referencia) VALUES (?, 'persona', ?, 'interativo', 'c')",
+    )
+    .run(sessao, String(persona_id));
   banco
     .prepare("INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha, persona_id) VALUES (?, ?, ?, 0, ?)")
     .run(trabalho_id, sessao, INSTANTE_DO_CENARIO, persona_id);

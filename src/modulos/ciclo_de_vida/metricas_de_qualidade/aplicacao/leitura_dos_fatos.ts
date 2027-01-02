@@ -13,6 +13,7 @@ import {
   lerTentativasDasDemandas,
   type ResumoDoTicket,
   ticketsDasDemandas,
+  metricasDosTickets,
 } from "../../processo/publico.ts";
 import { montarSessoesDeAgente } from "../../../sessoes/publico.ts";
 import type { PedidoDasMetricas, Recorte } from "../nucleo/metrica.ts";
@@ -106,7 +107,7 @@ export const lerDecisoesDoRecorte = lidaUmaVezPorEscopo((escopo) => {
  * atribuição por persona olha a rodada inteira, e quem corta o período é a Métrica.
  */
 export const lerExecucoesDoEscopo = lidaUmaVezPorEscopo((escopo) =>
-  montarSessoesDeAgente({ banco: escopo.banco }).metricas({ demandas: escopo.demandas, periodo: {} }),
+  metricasDosTickets(montarSessoesDeAgente({ banco: escopo.banco }), { demandas: escopo.demandas, periodo: {} }),
 );
 
 /** As Tentativas das demandas do escopo, de qualquer período. */

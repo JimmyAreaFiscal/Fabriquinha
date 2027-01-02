@@ -25,7 +25,7 @@ import {
   ligarGestaoDeAmbientesNosModulos,
   modulosDoCicloDeTeste,
 } from "../../apoio-testes/falsos/ambiente_falso.ts";
-import { carregarSessoesDoContexto } from "../../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
 const pi = instalarPiFalso(base);
@@ -86,7 +86,7 @@ async function ciclaPlanejamentos(c: Cenario, ids: string[], planoDe?: (id: stri
   await esperar(() => pi.prompts().length === ids.length, "o pi receber o prompt de cada planejamento");
   if (planoDe) for (const id of ids) proporPlanoDoAgente(c.banco, id, planoDe(id), agente(1));
   await Promise.all(fins);
-  return ids.map((id) => carregarSessoesDoContexto(c.banco, { demanda_id: id, ticket_id: PLANEJAR }).execucoes.length);
+  return ids.map((id) => carregarSessoesDoTicket(c.banco, { demanda_id: id, ticket_id: PLANEJAR }).execucoes.length);
 }
 
 const etapasEStatus = (c: Cenario, id: string) => demanda(c, id).tickets.map((t) => [t.etapa, t.estado]);
@@ -105,8 +105,8 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
   const id = await demandaAprovada(c);
   const ref = { demanda_id: id, ticket_id: PLANEJAR };
   await ciclaPlanejamentos(c, [id], () => plano(id, "v1"));
-  const [sessao] = carregarSessoesDoContexto(c.banco, ref).sessoes;
-  assert.equal(carregarSessoesDoContexto(c.banco, ref).sessoes.length, 1);
+  const [sessao] = carregarSessoesDoTicket(c.banco, ref).sessoes;
+  assert.equal(carregarSessoesDoTicket(c.banco, ref).sessoes.length, 1);
 
   assert.equal(demanda(c, id).demanda.estado, "gate_planejamento");
   assert.equal(
@@ -127,7 +127,7 @@ test("CA-SDLC-04: planejamento reprovado e reenviado retoma a mesma sessão, sem
   semDesenvolvimento(c, id);
   assert.deepEqual(await ciclaPlanejamentos(c, [id], () => plano(id, "v2")), [2]);
 
-  const estado = carregarSessoesDoContexto(c.banco, ref);
+  const estado = carregarSessoesDoTicket(c.banco, ref);
   assert.deepEqual(estado.sessoes, [sessao]);
   assert.deepEqual(
     estado.execucoes.map((e) => e.trabalho_id),

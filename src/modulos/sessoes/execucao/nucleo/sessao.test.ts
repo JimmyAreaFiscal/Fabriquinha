@@ -3,20 +3,18 @@ import { test } from "node:test";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import {
   criarSessao,
-  ehConversaComPersona,
+  type DonoDaSessao,
   encerrarExecucao,
   Execucao,
   iniciarExecucao,
   retomarSessao,
   Sessao,
-  SessaoDeTicketOuDeConversa,
 } from "./sessao.ts";
 import { acumularUso, registrarUso, UsoDaExecucao } from "../../metricas_de_execucao/publico.ts";
 
-const sessao = (id: string, ticket_id = 1, demanda_id = "D-1"): Sessao => ({
+const sessao = (id: string, dono: DonoDaSessao = { tipo: "ticket", id: "D-1.T1", grupo: "D-1" }): Sessao => ({
   id,
-  demanda_id,
-  ticket_id,
+  dono,
   modo: "autonomo",
   conversa_referencia: `conv-${id}`,
 });
@@ -65,17 +63,19 @@ test("CA-2: schemas de execução e uso", () => {
   assert.ok(!UsoDaExecucao.safeParse({ ...uso("e1", "m", 5), modelo_nome: undefined }).success);
 });
 
-test("CA-3: dois tickets e duas sessões no mesmo ticket", () => {
-  const todas = [sessao("s1"), sessao("s2"), sessao("s3", 2)].reduce<Sessao[]>((a, s) => criarSessao(a, s), []);
-  assert.equal(todas.length, 3);
+test("CA-3: o mesmo dono tem mais de uma sessão, e o id não se repete nem entre donos", () => {
+  const outroDono = { tipo: "persona", id: "4" };
+  const todas = [sessao("s1"), sessao("s2"), sessao("s3", outroDono)].reduce<Sessao[]>((a, s) => criarSessao(a, s), []);
   assert.deepEqual(
-    todas.slice(0, 2).map((s) => [s.demanda_id, s.ticket_id]),
+    todas.map(({ id, dono }) => [id, dono.id]),
     [
-      ["D-1", 1],
-      ["D-1", 1],
+      ["s1", "D-1.T1"],
+      ["s2", "D-1.T1"],
+      ["s3", "4"],
     ],
   );
-  assert.throws(() => criarSessao(todas, sessao("s1")), regra);
+  assert.throws(() => criarSessao(todas, sessao("s1", outroDono)), regra);
+  assert.equal(iniciarExecucao(todas, [], exec("e1", "s3")).length, 1);
 });
 
 test("CA-4: retomar cria execução distinta e preserva a conversa", () => {
@@ -134,7 +134,7 @@ test("CA-7: dois modelos e registro idempotente", () => {
 });
 
 test("CA-9: tokens e custo não são campos da sessão", () => {
-  assert.deepEqual(Object.keys(Sessao.shape).sort(), ["conversa_referencia", "demanda_id", "id", "modo", "ticket_id"]);
+  assert.deepEqual(Object.keys(Sessao.shape).sort(), ["conversa_referencia", "dono", "id", "modo"]);
 });
 
 test("controle da execução: campos opcionais e par do modelo", () => {
@@ -172,25 +172,13 @@ test("acumularUso soma à mesma chave, e o custo desconhecido de qualquer parcel
   assert.equal(acumularUso([uso("e1", "a", 1)], uso("e2", "a", 1)).length, 2);
 });
 
-test("a conversa com a persona é sessão sem demanda nem ticket, e a de ticket segue exigindo os dois", () => {
-  const conversa = { id: "c1", persona_id: 4, modo: "interativo" as const, conversa_referencia: "c1" };
-  const { demanda_id: _demanda, ...semDemanda } = sessao("s1");
-  const { ticket_id: _ticket, ...semTicket } = sessao("s1");
-  assert.ok(SessaoDeTicketOuDeConversa.safeParse(conversa).success);
-  assert.ok(SessaoDeTicketOuDeConversa.safeParse(sessao("s1")).success);
-  assert.ok(!SessaoDeTicketOuDeConversa.safeParse(semDemanda).success);
-  assert.ok(!SessaoDeTicketOuDeConversa.safeParse(semTicket).success);
-  assert.ok(!SessaoDeTicketOuDeConversa.safeParse({ ...conversa, persona_id: 0 }).success);
-  assert.ok(ehConversaComPersona({ persona_id: 4 }));
-  assert.ok(!ehConversaComPersona({ demanda_id: "D-1", ticket_id: 1 }));
-  const todas = criarSessao<SessaoDeTicketOuDeConversa>(
-    criarSessao<SessaoDeTicketOuDeConversa>([sessao("s1")], conversa),
-    { ...conversa, id: "c2" },
-  );
-  assert.deepEqual(
-    todas.map((s) => s.id),
-    ["s1", "c1", "c2"],
-  );
-  assert.throws(() => criarSessao(todas, conversa), regra);
-  assert.equal(iniciarExecucao(todas, [], exec("e1", "c1")).length, 1);
+test("o dono exige o tipo e o id, e o grupo é opcional", () => {
+  const comDono = (dono: unknown) => Sessao.safeParse({ ...sessao("s1"), dono }).success;
+  assert.ok(comDono({ tipo: "persona", id: "4" }));
+  assert.ok(comDono({ tipo: "ticket", id: "D-1.T1", grupo: "D-1" }));
+  assert.ok(!comDono(undefined));
+  assert.ok(!comDono({ id: "4" }));
+  assert.ok(!comDono({ tipo: "persona" }));
+  assert.ok(!comDono({ tipo: "persona", id: "" }));
+  assert.ok(!comDono({ tipo: "persona", id: "4", grupo: "" }));
 });

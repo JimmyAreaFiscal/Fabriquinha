@@ -82,7 +82,7 @@ const VersaoPlano = z.object({
 /**
  * Um problema registrado no encerramento: de quem veio, em que passo, o que é e o ticket `revisar_demanda` que abriu.
  * `checks_falhos` (a URL, ou o nome, de cada check) e `comentarios_abertos` dizem o que a devolução automática trouxe;
- * o problema registrado à mão e o anterior à migração 105 não os têm.
+ * o problema registrado à mão e o anterior à migração 106 não os têm.
  */
 export const ProblemaDaDemanda = z.object({
   demanda_id: DemandaId,

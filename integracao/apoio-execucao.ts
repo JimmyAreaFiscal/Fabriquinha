@@ -31,7 +31,7 @@ import { comEvidencia } from "../apoio-testes/cenarios/cenarios_de_demanda.ts";
 import { instalarPiFalso, type PassoPi } from "../apoio-testes/falsos/pi_falso.ts";
 import { reservadoPeloDespacho } from "../apoio-testes/reserva_do_despacho.ts";
 import { modulosDoCicloDeTeste } from "../apoio-testes/falsos/ambiente_falso.ts";
-import { carregarSessoesDoContexto } from "../apoio-testes/sessoes_de_teste.ts";
+import { carregarSessoesDoTicket } from "../apoio-testes/sessoes_de_teste.ts";
 import { liberacaoDasDemandas } from "../apoio-testes/ciclo_de_vida/ciclo_de_vida_de_teste.ts";
 
 export const pi = instalarPiFalso(base);
@@ -189,7 +189,7 @@ export const statusDe = (c: Cenario, ref: { demanda_id: string; ticket_id: numbe
   demanda(c, ref.demanda_id).tickets.find((t) => t.ticket_id === ref.ticket_id)?.estado;
 export const rodadaDe = (c: Cenario, id: string, n: number) => demanda(c, id).rodadas.find((r) => r.rodada_id === n);
 export const execucoesDe = (c: Cenario, ref: { demanda_id: string; ticket_id: number }) =>
-  carregarSessoesDoContexto(c.banco, ref).execucoes;
+  carregarSessoesDoTicket(c.banco, ref).execucoes;
 
 export const agora = () => new Date().toISOString();
 

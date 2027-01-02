@@ -25,6 +25,7 @@ import {
   VERSAO_DO_APRENDIZADO_NA_MEMORIA,
   VERSAO_DO_ARQUIVO_UNICO_DA_MEMORIA,
   VERSAO_DAS_ENTRADAS_DA_MEMORIA,
+  VERSAO_DO_DONO_DA_SESSAO,
   VERSAO_DO_FEEDBACK_NA_MEMORIA,
   VERSAO_DAS_PERSONAS,
   VERSAO_DO_CATALOGO_DE_PRECOS,
@@ -100,6 +101,7 @@ test("a migração cria o catálogo vazio e não muda o custo do Uso já gravado
       VERSAO_DA_LEMBRANCA_DA_REFLEXAO,
       VERSAO_DA_BUSCA_POR_SEMELHANCA,
       VERSAO_DA_PERSONA_DELETADA,
+      VERSAO_DO_DONO_DA_SESSAO,
     ],
   );
   banco.close();
@@ -571,6 +573,7 @@ test("CA-11: a migração marca as lembranças da reflexão do encerramento, que
       VALUES ('I-1', 1, 'implementar', 'aberto', '${T}'), ('I-1', 2, 'encerrar_demanda', 'aberto', '${T}');
     INSERT INTO trabalho_agentico VALUES ('trabalho', 'I-1', 1, 'autonomo', 'c1'),
       ('reflexao', 'I-1', 2, 'autonomo', 'c2'), ('conversa', NULL, NULL, 'interativo', 'c3');
+    INSERT INTO conversa_com_persona VALUES ('conversa', 1);
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES
       ('E-trabalho', 'trabalho', '${T}', '${T}', 0), ('E-reflexao', 'reflexao', '${T}', '${T}', 0),
       ('E-conversa', 'conversa', '${T}', '${T}', 0);
@@ -652,5 +655,57 @@ test("a migração da persona deletada mantém ativas as personas anteriores", (
 
   assert.equal(banco.prepare("PRAGMA user_version").get()?.user_version, VERSAO_DA_PERSONA_DELETADA);
   assert.equal(banco.prepare("SELECT count(*) AS total FROM persona WHERE deletada_em IS NULL").get()?.total, antes);
+  banco.close();
+});
+
+test("a migração do dono da sessão traduz ticket e persona, preserva a ordem, as execuções e o Uso, e troca o modo consulta", () => {
+  const banco = new DatabaseSync(":memory:");
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_DONO_DA_SESSAO - 1);
+  const T = "2026-10-01T12:00:00.000Z";
+  banco.exec(`
+    INSERT INTO projeto (nome, raiz_git, branch_base, hospedagem, chave_sonarqube)
+      VALUES ('loja', '/nao/existe/loja', 'main', 'github', 'loja');
+    INSERT INTO demanda (id, projeto, titulo, tipo, descricao, estado, estado_alterado_em, criada_por_ferramenta,
+      criada_por_sessao, enviada, branch)
+      VALUES ('I-1', 'loja', 'Busca', 'problema', 'd', 'em_execucao', '${T}', 'f', 's', 1, 'fabriquinha/I-1');
+    INSERT INTO processo_demanda (demanda_id, estado, estado_alterado_em, branch)
+      VALUES ('I-1', 'em_execucao', '${T}', 'fabriquinha/I-1');
+    INSERT INTO ticket_demanda (demanda_id, ticket_id, etapa, estado, estado_alterado_em)
+      VALUES ('I-1', 12, 'implementar', 'aberto', '${T}');
+    INSERT INTO trabalho_agentico VALUES ('z', 'I-1', 12, 'autonomo', 'cz'), ('b', NULL, NULL, 'interativo', 'cb'),
+      ('a', 'I-1', 12, 'consulta', 'ca');
+    INSERT INTO conversa_com_persona VALUES ('b', 2);
+    INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha) VALUES ('E-1', 'a', '${T}', '${T}', 0);
+    INSERT INTO uso_modelo_execucao (execucao_id, modelo_provedor, modelo_nome, tokens_entrada, tokens_saida,
+      tokens_cache_leitura, tokens_cache_escrita, custo) VALUES ('E-1', 'p', 'm', 1, 2, 3, 4, 0.5);`);
+  const execucoesEUso = () =>
+    JSON.stringify([
+      banco.prepare("SELECT * FROM processo_do_trabalho").all(),
+      banco.prepare("SELECT * FROM uso_modelo_execucao").all(),
+    ]);
+  const antes = execucoesEUso();
+
+  migrarBancoDaFabriquinha(banco, VERSAO_DO_DONO_DA_SESSAO);
+
+  const doTicket = { dono_tipo: "ticket", dono_id: "I-1.T12", dono_grupo: "I-1" };
+  assert.deepEqual(
+    banco
+      .prepare("SELECT * FROM trabalho_agentico ORDER BY rowid")
+      .all()
+      .map((s) => ({ ...s })),
+    [
+      { id: "z", ...doTicket, modo: "autonomo", conversa_referencia: "cz" },
+      { id: "b", dono_tipo: "persona", dono_id: "2", dono_grupo: null, modo: "interativo", conversa_referencia: "cb" },
+      { id: "a", ...doTicket, modo: "interativo", conversa_referencia: "ca" },
+    ],
+  );
+  assert.equal(execucoesEUso(), antes);
+  assert.deepEqual(banco.prepare("PRAGMA foreign_key_check").all(), []);
+  assert.throws(() => {
+    banco.exec("INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, falha) VALUES ('E-2', 'nao', '2026', 0)");
+  }, /FOREIGN KEY constraint failed/);
+  assert.throws(() => {
+    banco.exec("INSERT INTO trabalho_agentico VALUES ('x', 'ticket', 'I-1.T12', 'I-1', 'consulta', 'cx')");
+  }, /CHECK constraint failed/);
   banco.close();
 });
