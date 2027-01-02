@@ -18,7 +18,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plataforma.ts";
-import { comandoQueDormeSegundos, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
+import { comandoQueExecutaScriptEmNode, comandoQueSaiComCodigo } from "../../../../comandos_de_shell_para_teste.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../../apoio-testes/espera_de_condicao.ts";
 import { instalarProgramaFalsoEmNode } from "../../../../programa_falso_para_teste.ts";
 import {
   abrirBancoTemporario,
@@ -240,7 +241,6 @@ async function cenario({
 }
 
 const ref = (ticket_id: number) => ({ demanda_id: "I-1", ticket_id });
-/** O fechamento do implementar (falhar, devolver, concluir) é da condução; estes testes a usam para ver o ticket. */
 /** A condução do `implementar`, que para junto com o motor das Sessões, como na parada do serviço. */
 const conduzirImplementar = (banco: DatabaseSync, ticket_id: number) =>
   new ConducaoDeImplementar({
@@ -284,7 +284,7 @@ test("CA-1: sessão ligada ao ticket e execução aberta com o grupo de processo
     montarPrompt: promptDaEtapa,
     limiteMin: 0.05,
   });
-  let e = sessoes(1).execucoes[0];
+  const e = sessoes(1).execucoes[0];
   assert.equal(e?.id, id);
   assert.equal(e.fim, null);
   assert.deepEqual(carregarDemanda(banco, "I-1").tentativas, [
@@ -295,18 +295,15 @@ test("CA-1: sessão ligada ao ticket e execução aberta com o grupo de processo
       inicio: e.inicio,
     },
   ]);
-  while (e?.grupo_processo === undefined) {
-    await dormir(20);
-    e = sessoes(1).execucoes[0];
-  }
+  const grupo = await grupoDoPi(sessoes, 1);
   const [sessao] = sessoes(1).sessoes;
   assert.deepEqual(
     { demanda: sessao?.demanda_id, ticket: sessao?.ticket_id, conversa: sessao?.conversa_referencia === sessao?.id },
     { demanda: "I-1", ticket: 1, conversa: true },
   );
   assert.equal(sessao?.modo, "autonomo");
-  assert.equal(e.fim, null);
-  assert.equal(processoEstaVivo(e.grupo_processo), true);
+  assert.equal(sessoes(1).execucoes[0]?.fim, null);
+  assert.equal(processoEstaVivo(grupo), true);
   await fim;
 });
 
@@ -1032,7 +1029,7 @@ test("CA-8: interromper manda SIGTERM ao grupo do pi e a execução falha como i
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
   });
-  while (sessoes(1).execucoes[0]?.grupo_processo === undefined) await dormir(20);
+  await grupoDoPi(sessoes, 1);
   interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1));
   assert.deepEqual(await fim, falhaInterrompidaPeloAuditor);
   const [e] = sessoes(1).execucoes;
@@ -1070,14 +1067,42 @@ test("o ouvinte da sessão recebe `estado` depois do fim gravado, no fim normal 
   assert.equal(aberta, false);
 });
 
+/** Preparação que avisa que começou e fica presa até a ação do teste terminar. */
+function preparacaoComBarreira() {
+  const pasta = mkdtempSync(join(tmpdir(), "barreira-"));
+  const inicio = join(pasta, "inicio");
+  const libera = join(pasta, "libera");
+  const script = join(pasta, "barreira.mjs");
+  writeFileSync(
+    script,
+    `import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(inicio)}, "");
+do await new Promise((pronto) => setTimeout(pronto, 10));
+while (!existsSync(${JSON.stringify(libera)}));`,
+  );
+  return {
+    comando: comandoQueExecutaScriptEmNode(script),
+    async enquantoPresa(acao: () => unknown) {
+      try {
+        await esperarCondicaoOuFalhar(() => existsSync(inicio), "a preparação da worktree começar");
+        await acao();
+      } finally {
+        writeFileSync(libera, "");
+      }
+    },
+  };
+}
+
 test("CA-8: interromper durante a preparação da worktree encerra interrompida e o pi recebe o término ao subir", async () => {
-  const { banco, sessoes } = await cenario({ semWorktree: true, preparacao: comandoQueDormeSegundos(1) });
+  const preparacao = preparacaoComBarreira();
+  const { banco, sessoes } = await cenario({ semWorktree: true, preparacao: preparacao.comando });
   const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
   });
-  await dormir(300);
-  interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3));
+  await preparacao.enquantoPresa(() => {
+    interromperExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(3));
+  });
   assert.deepEqual(await fim, falhaInterrompidaPeloAuditor);
   const [e] = sessoes(3).execucoes;
   assert.deepEqual([e?.falha, Object.hasOwn(e ?? {}, "erro"), e?.fim !== null], [true, false, true]);
@@ -1340,12 +1365,9 @@ test("CA-13 e CA-14: reinício falha o encerrar_demanda e o resolver_conflito em
 
 /** Espera o pi da execução subir e devolve o grupo dele. */
 async function grupoDoPi(sessoes: (t: number) => ReturnType<typeof carregarSessoesDoContexto>, ticket: number) {
-  let grupo = sessoes(ticket).execucoes[0]?.grupo_processo;
-  while (grupo == null) {
-    await dormir(20);
-    grupo = sessoes(ticket).execucoes[0]?.grupo_processo;
-  }
-  return grupo;
+  const grupo = () => sessoes(ticket).execucoes[0]?.grupo_processo;
+  await esperarCondicaoOuFalhar(() => grupo() != null, "o pi da execução subir");
+  return Number(grupo());
 }
 
 test("I-246 CA-1: aguardarTodos espera o condutor gravar o fim, e o ticket falha com 'serviço reiniciado'", async () => {
@@ -1395,25 +1417,38 @@ test("I-246 CA-4: condutor que não termina no limite é morto, grava 'serviço 
   assert.equal(processoEstaVivo(grupo), false);
 });
 
+/** Só depois do cenário, para a worktree da demanda não ficar presa e a da rodada ficar. */
+function trocarPreparacaoDoProjeto(banco: DatabaseSync, comando: string) {
+  banco.prepare("UPDATE comando_preparacao_projeto SET comando = ? WHERE projeto = 'loja'").run(comando);
+}
+
 test("I-246 CA-4: condutor fora do pi que não acorda nem depois do SIGKILL: aguardarTodos volta no limite", async () => {
-  const { banco } = await cenario({ preparacao: comandoQueDormeSegundos(1) });
+  const preparacao = preparacaoComBarreira();
+  const { banco } = await cenario();
+  trocarPreparacaoDoProjeto(banco, preparacao.comando);
   emExecucao(banco, 1);
   const { fim } = iniciarExecucaoDemanda(modulosDoCicloDeTeste(banco), ref(1), {
     montarPrompt: promptDaEtapa,
     limiteMin: 1,
   });
-  await new Promise((r) => setTimeout(r, 300));
-  const inicio = Date.now();
-  await motorDoBanco(banco).aguardarTodos(50, 100);
-  assert.ok(Date.now() - inicio < 600);
+  await preparacao.enquantoPresa(async () => {
+    let voltou = false;
+    void motorDoBanco(banco)
+      .aguardarTodos(50, 100)
+      .then(() => (voltou = true));
+    await esperarCondicaoOuFalhar(() => voltou, "aguardarTodos voltar no limite com a preparação ainda presa");
+  });
   await fim;
 });
 
 test("I-246 CA-4: parada durante a preparação: o pi não é lançado e o ticket falha com 'serviço reiniciado'", async () => {
-  const { banco, sessoes, registro } = await cenario({ preparacao: comandoQueDormeSegundos(1) });
+  const preparacao = preparacaoComBarreira();
+  const { banco, sessoes, registro } = await cenario();
+  trocarPreparacaoDoProjeto(banco, preparacao.comando);
   const fim = conduzirImplementar(banco, 1);
-  await new Promise((r) => setTimeout(r, 300));
-  motorDoBanco(banco).marcarParada();
+  await preparacao.enquantoPresa(() => {
+    motorDoBanco(banco).marcarParada();
+  });
   await fim;
   assert.equal(Object.hasOwn(sessoes(1).execucoes[0] ?? {}, "erro"), false);
   assert.equal(motivoDe(banco, 1), "serviço reiniciado");
@@ -1437,8 +1472,10 @@ setTimeout(() => {}, 31000);`,
     : `'${process.execPath.replaceAll("'", `'\\''`)}' '${scriptDaColeta.replaceAll("'", `'\\''`)}'`;
   banco.prepare("UPDATE linguagem_projeto SET comando_teste = ? WHERE projeto = 'loja'").run(comandoDaColeta);
   const fim = conduzirImplementar(banco, 1);
-  while (!existsSync(arquivoComPidDaColeta) || readFileSync(arquivoComPidDaColeta, "utf8").trim() === "")
-    await dormir(50);
+  await esperarCondicaoOuFalhar(
+    () => existsSync(arquivoComPidDaColeta) && readFileSync(arquivoComPidDaColeta, "utf8").trim() !== "",
+    "a coleta gravar o PID do comando de testes",
+  );
   motorDoBanco(banco).marcarParada();
   process.kill(Number(readFileSync(arquivoComPidDaColeta, "utf8")), "SIGTERM");
   await fim;
@@ -1521,7 +1558,7 @@ export default async function gravarAmbiente() {
     limiteMin: 0.05,
   });
   const arquivoDoAmbiente = join(c.raiz, "worktrees", "loja", "I-1", "rodadas", "2", "ambiente-do-pi.txt");
-  while (!existsSync(arquivoDoAmbiente)) await dormir(20);
+  await esperarCondicaoOuFalhar(() => existsSync(arquivoDoAmbiente), "o pi gravar o arquivo do ambiente");
   const variaveis = new Map(
     Object.entries(JSON.parse(readFileSync(arquivoDoAmbiente, "utf8")) as Record<string, string>),
   );
