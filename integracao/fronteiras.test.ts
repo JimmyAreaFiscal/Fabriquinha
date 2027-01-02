@@ -191,7 +191,6 @@ test("CA-SDLC-21: configuração de projeto inválida é rejeitada na fronteira,
     modelo: { provedor: "anthropic", nome: "m-1" },
     effort: etapaGravada?.effort,
     confianca: true,
-    modo: "autonomo",
   });
   assert.deepEqual(args.slice(6, 10), ["--provider", "anthropic", "--model", "m-1"]);
 });

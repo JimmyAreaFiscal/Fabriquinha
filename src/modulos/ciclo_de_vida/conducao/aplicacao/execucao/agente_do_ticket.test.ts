@@ -31,7 +31,6 @@ const argumentosDoAgenteDoTicket = ({ ticket, etapasDoProjeto, skills = [] }: La
       raiz: "/r",
       sessao: "s",
       dir: PASTA_DA_EXECUCAO,
-      modo: "autonomo",
     },
     { caminhoNoAmbiente: (caminho) => caminho },
   );

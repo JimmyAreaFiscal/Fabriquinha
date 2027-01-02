@@ -40,8 +40,6 @@ const FERRAMENTAS_DO_CLAUDE: Readonly<Record<string, string>> = {
   write: "Write",
 };
 
-const FERRAMENTAS_DE_ESCRITA = new Set(["bash", "edit", "write"]);
-
 const MODELOS_DO_CLAUDE: readonly Modelo[] = ["opus", "sonnet", "haiku"].map((nome) => ({
   provedor: "anthropic",
   nome,
@@ -93,7 +91,7 @@ export class HarnessClaudeCode implements Harness {
   /**
    * A linha de comando do agente: conversa por `stream-json` nos dois sentidos, a sessão da Fabriquinha como sessão do
    * Claude Code (`--resume` se a conversa já existe) e só as ferramentas da etapa que o Claude Code tem, liberadas sem
-   * pedir permissão. A consulta (`modo` consulta) tira as de escrita. As skills entregues ficam em `dir/skills` e o prompt
+   * pedir permissão. As skills entregues ficam em `dir/skills` e o prompt
    * as cita pelo caminho.
    * ponytail: a `perguntar` e as demais ferramentas só do pi ficam de fora; o Auditor não é consultado no Claude Code.
    */
@@ -102,10 +100,7 @@ export class HarnessClaudeCode implements Harness {
     conversaExistente: boolean,
     arquivoDeInstrucoesDeSistema?: string,
   ): string[] {
-    const ferramentas = lancamento.ferramentas
-      .filter((nome) => lancamento.modo !== "consulta" || !FERRAMENTAS_DE_ESCRITA.has(nome))
-      .flatMap((nome) => FERRAMENTAS_DO_CLAUDE[nome] ?? [])
-      .join(",");
+    const ferramentas = lancamento.ferramentas.flatMap((nome) => FERRAMENTAS_DO_CLAUDE[nome] ?? []).join(",");
     return [
       "-p",
       "--input-format",

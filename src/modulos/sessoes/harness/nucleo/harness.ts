@@ -6,7 +6,7 @@ import type { EventoDoAgente } from "./eventos.ts";
 import type { LinhaDeUso } from "./uso.ts";
 
 /** Como o agente trabalha: sozinho até o fim, conversando com o Auditor, ou só lendo (sem ferramentas de escrita). */
-export const ModoTrabalho = z.enum(["autonomo", "interativo", "consulta"]);
+export const ModoTrabalho = z.enum(["autonomo", "interativo"]);
 export type ModoTrabalho = z.infer<typeof ModoTrabalho>;
 
 /** O que a consulta devolve: o stdout do agente e o Uso que ela gastou. */
@@ -38,7 +38,6 @@ export interface LancamentoDoAgente extends AgenteDeclarado {
   dir: string;
   modelo?: Modelo;
   effort?: Effort;
-  modo: ModoTrabalho;
 }
 
 /** O processo do agente lançado num Ambiente. */

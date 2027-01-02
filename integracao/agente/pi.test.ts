@@ -41,7 +41,6 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       extensoes: CATALOGO_DE_ETAPAS[etapa].capacidades.extensoes,
       modelo: undefined,
       confianca: undefined,
-      modo: "autonomo",
     });
     const pi = spawnSync(harness.binarioPi(), [...args, "-e", sonda], {
       cwd: dir,

@@ -179,7 +179,7 @@ type RodarComando = typeof executar;
 /** A linha de comando do agente, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
 interface LinhaDeComandoDoAgente extends Pick<
   LancamentoDoAgente,
-  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas" | "extensoes" | "mcp"
+  "raiz" | "sessao" | "modelo" | "effort" | "ferramentas" | "extensoes" | "mcp"
 > {
   skills: readonly string[];
   arquivoDeInstrucoesDeSistema?: string;
@@ -204,8 +204,6 @@ export class HarnessPi implements Harness {
    * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma as skills entregues, as
    * proteções de toda sessão (a guarda, o `tempo_limite` do `bash`, as proteções e o Uso dos subagentes) e as extensões
    * declaradas. A `ask_user_question` do Auditor sai sempre: é quebrada no modo RPC, e a `perguntar` toma o lugar dela.
-   * A consulta (F4 §6.5) copia a sessão principal para a sessão nova `sessaoPi` e tira só as ferramentas embutidas de
-   * escrita; além das três da spec, o `powershell`, que o pi 0.84.4 também embute e que altera arquivos se houver `pwsh`.
    */
   argumentos(l: LinhaDeComandoDoAgente): string[] {
     return [
@@ -226,7 +224,7 @@ export class HarnessPi implements Harness {
       ...arquivosDasExtensoes(l.extensoes).flatMap((arquivo) => ["-e", arquivo]),
       ...(l.confianca === undefined ? [] : [l.confianca ? "--approve" : "--no-approve"]),
       "--exclude-tools",
-      l.modo === "consulta" ? "ask_user_question,edit,write,bash,powershell" : "ask_user_question",
+      "ask_user_question",
     ];
   }
 

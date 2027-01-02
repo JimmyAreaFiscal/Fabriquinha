@@ -122,11 +122,7 @@ const ferramentaLonga: PassoPi = {
 
 let n = 0;
 /** O lançamento de um ticket na pasta `dir`, sem skills nem modelo: o que o condutor conduz, sem o motor por trás. */
-const lancamentoDeTeste = (
-  dir: string,
-  sessao: string,
-  modo: LancamentoDoAgente["modo"] = "autonomo",
-): LancamentoDoAgente => ({
+const lancamentoDeTeste = (dir: string, sessao: string): LancamentoDoAgente => ({
   raiz: dir,
   sessao,
   dir,
@@ -134,7 +130,6 @@ const lancamentoDeTeste = (
   ferramentas: [],
   extensoes: [],
   modelo: undefined,
-  modo,
   repositorio: dir,
 });
 /** Roda o roteiro no `modo`, com o `limiteMin`; devolve a sessão, o registro e a promessa do fim. */
@@ -172,7 +167,7 @@ function rodar(
   const fim = iniciarProcessoDoTicket(
     {
       execucao: { id: sessao, sessao, modo },
-      lancamento: lancamentoDeTeste(dir, sessao, modo),
+      lancamento: lancamentoDeTeste(dir, sessao),
       cwd: dir,
       ambiente,
       log: join(dir, "log"),
@@ -788,7 +783,7 @@ test("o lançamento que o harness recusa rejeita o iniciar e não deixa a sessã
   condutorQueRecusa.montarAmbientes(gestaoQueSoUsa(new AmbienteHostLocal()));
   await assert.rejects(
     condutorQueRecusa.lancarExecucao({
-      execucao: { id: "s-recusada", sessao: "s-recusada", modo: "consulta" },
+      execucao: { id: "s-recusada", sessao: "s-recusada", modo: "autonomo" },
       lancamento: lancamentoDeTeste(base, "s-recusada"),
       cwd: base,
       log: join(base, "log-recusado"),

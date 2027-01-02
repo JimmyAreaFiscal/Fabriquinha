@@ -130,7 +130,7 @@ test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem 
   fechar();
 });
 
-test("o agente declarado chega ao harness com a sessão, a pasta, o modelo e o modo da execução, já abrigada no Ambiente", async () => {
+test("o agente declarado chega ao harness com a sessão, a pasta e o modelo da execução, já abrigada no Ambiente", async () => {
   const { banco, fechar } = abrirBancoTemporario();
   const lancamentos: LancamentoDoAgente[] = [];
   const abrigadas: string[][] = [];
@@ -166,9 +166,7 @@ test("o agente declarado chega ao harness com a sessão, a pasta, o modelo e o m
   const { sessao, dir } = lancada;
   assert.deepEqual(pastasVistasPorQuemPrepara, [["saida", "vazio"]]);
   assert.deepEqual(abrigadas, [[dir, sessao.id]]);
-  assert.deepEqual(lancamentos, [
-    { ...agente, ...configuracao_agente, raiz: raizDo(banco), sessao: sessao.id, dir, modo: "interativo" },
-  ]);
+  assert.deepEqual(lancamentos, [{ ...agente, ...configuracao_agente, raiz: raizDo(banco), sessao: sessao.id, dir }]);
   fechar();
 });
 

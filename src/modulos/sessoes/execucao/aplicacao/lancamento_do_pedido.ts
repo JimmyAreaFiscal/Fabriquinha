@@ -15,7 +15,12 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
-import { type AgenteDeclarado, exigirExtensoesDoPacote, type LancamentoDoAgente } from "../../harness/publico.ts";
+import {
+  type AgenteDeclarado,
+  exigirExtensoesDoPacote,
+  type LancamentoDoAgente,
+  type ModoTrabalho,
+} from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
 import { exigirNomesDeFerramentasPreenchidos } from "../../tools/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
@@ -58,7 +63,7 @@ export interface PedidoDeSessao {
   /** A correlação de quem pede; a execução retoma a sessão mais recente dele, se há uma. */
   contexto: ContextoDeTicketOuDeConversa;
   /** O modo da sessão nova; a retomada segue no da sessão. */
-  modo: "autonomo" | "interativo";
+  modo: ModoTrabalho;
   /** Abre sessão nova mesmo com sessão no contexto: a conversa anterior foi descartada. */
   sessaoNova?: boolean;
   configuracao_agente?: ConfiguracaoDoModelo;
@@ -158,7 +163,7 @@ async function subirOPi(
   }
 }
 
-/** O agente declarado com a sessão, a pasta, o modelo e o modo que Sessões já gravou na execução aberta. */
+/** O agente declarado com a sessão, a pasta, e o modelo que Sessões já gravou na execução aberta. */
 const lancamentoDoAgente = (
   banco: DatabaseSync,
   { sessao, execucao, dir }: ExecucaoAberta,
@@ -170,7 +175,6 @@ const lancamentoDoAgente = (
   dir,
   modelo: execucao.configuracao_agente?.modelo,
   effort: execucao.configuracao_agente?.effort,
-  modo: sessao.modo,
 });
 
 /** Cria as pastas que o harness e o agente esperam na execução, antes de quem pediu preparar o resto. */

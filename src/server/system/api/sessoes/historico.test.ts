@@ -1,5 +1,7 @@
-// Rota das sessões (F7 §4.2) chamada como o servidor a chama, contra um banco de verdade: as ativas e as terminadas do
-// Histórico lidas das tabelas da demanda, as migradas pelo backfill inclusive.
+/**
+ * Rota das sessões (F7 §4.2) chamada como o servidor a chama, contra um banco de verdade: as ativas e as terminadas
+ * do Histórico lidas das tabelas da demanda, as migradas pelo backfill inclusive.
+ */
 import { montarCicloDeVidaDoBanco, montarDemandasDoBanco } from "../../banco_da_fabriquinha.ts";
 import type { AmbientesDoServico } from "../rotas.ts";
 import assert from "node:assert/strict";
@@ -45,7 +47,7 @@ beforeEach(() => {
       ('s1', 'I-1', 1, 'autonomo', 'c1'),
       ('s2', 'I-1', 2, 'interativo', 'c2'),
       ('s3', 'I-2', 1, 'autonomo', 'c3'),
-      ('s4', 'I-2', 1, 'consulta', 'c4');
+      ('s4', 'I-2', 1, 'interativo', 'c4');
     INSERT INTO processo_do_trabalho (id, trabalho_id, inicio, fim, falha, modelo_provedor, modelo_nome) VALUES
       ('x1', 's1', '${T0}', '2026-10-11T12:10:00.000Z', 1, NULL, NULL),
       ('x2', 's1', '2026-10-11T12:20:00.000Z', '2026-10-11T12:30:00.000Z', 0, 'anthropic', 'claude-opus-5-5'),

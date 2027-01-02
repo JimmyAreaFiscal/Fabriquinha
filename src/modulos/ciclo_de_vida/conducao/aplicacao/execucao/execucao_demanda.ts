@@ -51,7 +51,7 @@ import type { ModulosDoCiclo } from "../modulos_do_ciclo.ts";
 
 interface OpcoesComunsDaExecucao {
   limiteMin: number;
-  modo?: Exclude<ModoTrabalho, "consulta">;
+  modo?: ModoTrabalho;
   /** Devolução ou reabertura do Auditor: o motivo vai ao prompt. */
   retomada?: ContextoDoPrompt["retomada"];
   /** Abre sessão nova mesmo com sessão no ticket: a conversa anterior foi descartada (plano aprovado e reaberto). */

@@ -37,7 +37,6 @@ const lancamento = (sessao: string, extra: Partial<LancamentoDoAgente> = {}): La
   ferramentas: FERRAMENTAS_DA_ETAPA,
   extensoes: [],
   modelo: undefined,
-  modo: "autonomo",
   repositorio: base,
   harness: "claude-code",
   ...extra,
@@ -122,8 +121,8 @@ test("linha de comando: stream-json nos dois sentidos, sessão nova ou retomada,
   assert.deepEqual(retomada.slice(7, 9), ["--resume", "s-1"]);
   assert.ok(!retomada.includes("--model") && !retomada.includes("--effort"));
   assert.ok(!harness.argumentos(lancamento("s-1", { effort: "minimal" }), false).includes("--effort"));
-  const consulta = harness.argumentos(lancamento("s-1", { modo: "consulta" }), false);
-  assert.deepEqual(consulta.slice(-3), ["Read", "--allowedTools", "Read"]);
+  const soLeitura = harness.argumentos(lancamento("s-1", { ferramentas: ["read"] }), false);
+  assert.deepEqual(soLeitura.slice(-3), ["Read", "--allowedTools", "Read"]);
   assert.deepEqual(harness.argumentos(lancamento("s-1", { ferramentas: [] }), false).slice(-3), [
     "",
     "--allowedTools",
