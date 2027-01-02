@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import {
   instalarSbxFalso,
   PULAR_SBX_FALSO_NO_WINDOWS,
@@ -93,6 +94,9 @@ async function esperarAManutencaoDoConjunto(
   }
   assert.ok(manutencaoConcluida());
 }
+
+const esperarNaFila = (gestao: Awaited<ReturnType<typeof montarGestaoDeAmbientes>>, dono: string) =>
+  esperarCondicaoOuFalhar(() => gestao.ocupantesNaFilaDeEspera().includes(dono), `${dono} na fila de espera`);
 
 let cenarios = 0;
 async function cenario({
@@ -439,7 +443,7 @@ test("na capacidade, o ocupante espera na fila da gestão e parar rejeita a espe
   const ambiente = await alocar();
   const espera = gestao.alocar(espacoB, projeto);
   const rejeitada = assert.rejects(espera, (erro) => erro instanceof ErroExterno && erro.message.includes("parando"));
-  while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
+  await esperarNaFila(gestao, espacoB.dono);
   assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), [espacoB.dono]);
 
   await gestao.parar();
@@ -453,10 +457,10 @@ test("na capacidade, liberar acorda o primeiro da fila, que recebe uma vaga nova
   configuracao.atual = ConfiguracaoDoAmbiente.parse({ ...LIMITES, capacidade_do_conjunto: 1 });
   const ambiente = await alocar();
   const espera = gestao.alocar(espacoB, projeto);
-  while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
+  await esperarNaFila(gestao, espacoB.dono);
 
   const segundaEspera = gestao.alocar({ ...espacoA, dono: "I-3" }, projeto);
-  while (gestao.ocupantesNaFilaDeEspera().length < 2) await setTimeout(5);
+  await esperarNaFila(gestao, "I-3");
   await gestao.limpar(ambiente.id);
   const primeiroDaFila = comoMicrovm(await espera);
   assert.notEqual(primeiroDaFila.id, ambiente.id);
@@ -475,7 +479,7 @@ test("na capacidade, a manutenção elimina o sujo e acorda o primeiro da fila p
   sbx.falharComando("rm", "sbx travado");
   await gestao.limpar(antigo.id);
   const espera = gestao.alocar(espacoB, projeto);
-  while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
+  await esperarNaFila(gestao, espacoB.dono);
   const tentativas = () => sbx.registro().filter(([comando]) => comando === "rm").length;
   const passarUmMinuto = () => {
     t.mock.timers.tick(60_000);
@@ -679,6 +683,14 @@ test("alocar com configuração microvm cria a vaga no sbx e executa nela com a 
   assert.equal(gestao.ambienteDo(), gestao.ambienteDo("I-1.R2"));
   configuracao.atual = { ...configuracao.atual, tipo: "host_local" };
   assert.ok(gestao.ambienteDo("I-1") instanceof AmbienteHostLocal, "no host_local, sempre o do serviço");
+});
+
+test("o PATH da vaga começa pela pasta de comandos do pacote do harness", async () => {
+  const { alocar } = await cenario();
+  const vaga = await alocar();
+  const { saida } = await vaga.executar({ programa: "env", argumentos: [], cwd: base, env: {}, noShell: true });
+  const path = saida.split("\n").find((linha) => linha.startsWith("PATH="));
+  assert.equal(path?.split(":")[0], `PATH=${join(PACOTE, "bin")}`);
 });
 
 test("na subida a vaga alocada e rodando é recolhida ao Espaço e eliminada", async () => {
