@@ -18,13 +18,26 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const FERRAMENTAS_DE_SUBAGENTES = ["Agent", "get_subagent_result", "SubagentWorkflow", "steer_subagent"];
+
 const SONDA = `import { writeFileSync } from "node:fs";
-export default (pi) =>
+export default (pi) => {
+  for (const name of ${JSON.stringify(FERRAMENTAS_DE_SUBAGENTES)})
+    pi.registerTool({
+      name,
+      label: name,
+      description: name,
+      promptSnippet: name,
+      promptGuidelines: [],
+      parameters: { type: "object", properties: {} },
+      execute: async () => ({ content: [{ type: "text", text: name }] }),
+    });
   pi.on("session_start", (_evento, ctx) => {
     writeFileSync(process.env.FABRIQUINHA_SONDA, ctx.getSystemPrompt());
     writeFileSync(process.env.FABRIQUINHA_SONDA + ".ferramentas", JSON.stringify(pi.getActiveTools()));
     ctx.shutdown();
   });
+};
 `;
 
 const sonda = join(dir, "sonda.js");
@@ -72,7 +85,7 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
     const ativas = JSON.parse(readFileSync(`${prompt}.ferramentas`, "utf8")) as string[];
     const declaradas = CATALOGO_DE_ETAPAS[etapa].capacidades.ferramentas;
     for (const ferramenta of declaradas) assert.ok(ativas.includes(ferramenta), `${ferramenta} em ${ativas.join()}`);
-    for (const ferramenta of ["Agent", "get_subagent_result", "SubagentWorkflow", "steer_subagent"])
+    for (const ferramenta of FERRAMENTAS_DE_SUBAGENTES)
       assert.equal(ativas.includes(ferramenta), declaradas.includes(ferramenta), `${ferramenta} em ${ativas.join()}`);
   });
 }
