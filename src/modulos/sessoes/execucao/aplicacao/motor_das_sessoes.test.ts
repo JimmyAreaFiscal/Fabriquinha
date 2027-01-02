@@ -17,6 +17,7 @@ const lancamento = (harness?: LancamentoDoAgente["harness"]): LancamentoDoAgente
   dir: "dir",
   skills: [],
   ferramentas: [],
+  extensoes: [],
   modelo: undefined,
   modo: "autonomo",
   repositorio: "repositorio",

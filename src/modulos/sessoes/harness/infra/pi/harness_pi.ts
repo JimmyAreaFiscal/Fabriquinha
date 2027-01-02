@@ -41,6 +41,7 @@ import type { LinhaDeUso } from "../../nucleo/uso.ts";
 import { type RegistroDoPi, traduzirEventoDoPi } from "./eventos_do_pi.ts";
 import { lerUsoDoPi } from "./leitor_de_uso_pi.ts";
 import { PACOTE } from "../../../../../shared/infra/isolamento_do_ambiente.ts";
+import { arquivosDasExtensoes } from "./extensoes_do_pacote.ts";
 import { confianca } from "./pi.ts";
 
 /** O modelo como o `get_available_models` do RPC do pi o descreve: o `cost` em dólares por milhão de tokens. */
@@ -178,7 +179,7 @@ type RodarComando = typeof executar;
 /** A linha de comando do agente, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
 interface LinhaDeComandoDoAgente extends Pick<
   LancamentoDoAgente,
-  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas"
+  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas" | "extensoes"
 > {
   skills: readonly string[];
   arquivoDeInstrucoesDeSistema?: string;
@@ -200,9 +201,9 @@ export class HarnessPi implements Harness {
   }
 
   /**
-   * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma as skills entregues, a guarda, o `tempo_limite` do `bash`,
-   * as proteções e o Uso dos subagentes, e a `perguntar`, que toma o lugar da `ask_user_question` (quebrada no modo RPC;
-   * o pi não inicia com duas ferramentas de mesmo nome).
+   * F4 §6.1: a configuração do Auditor vale inteira, menos a descoberta de skills (`--no-skills`); a Fabriquinha só soma as skills entregues, as
+   * proteções de toda sessão (a guarda, o `tempo_limite` do `bash`, as proteções e o Uso dos subagentes) e as extensões
+   * declaradas. A `ask_user_question` do Auditor sai sempre: é quebrada no modo RPC, e a `perguntar` toma o lugar dela.
    * A consulta (F4 §6.5) copia a sessão principal para a sessão nova `sessaoPi` e tira só as ferramentas embutidas de
    * escrita; além das três da spec, o `powershell`, que o pi 0.84.4 também embute e que altera arquivos se houver `pwsh`.
    */
@@ -221,16 +222,7 @@ export class HarnessPi implements Harness {
       ...l.skills.flatMap((caminho) => ["--skill", caminho]),
       "--tools",
       l.ferramentas.join(","),
-      "-e",
-      join(PACOTE, "extensions", "guarda.ts"),
-      "-e",
-      join(PACOTE, "extensions", "pergunta.ts"),
-      "-e",
-      join(PACOTE, "extensions", "tempo_limite.ts"),
-      "-e",
-      join(PACOTE, "extensions", "protecoes_dos_subagentes.ts"),
-      "-e",
-      join(PACOTE, "extensions", "uso_dos_subagentes.ts"),
+      ...arquivosDasExtensoes(l.extensoes).flatMap((arquivo) => ["-e", arquivo]),
       ...(l.confianca === undefined ? [] : [l.confianca ? "--approve" : "--no-approve"]),
       "--exclude-tools",
       l.modo === "consulta" ? "ask_user_question,edit,write,bash,powershell" : "ask_user_question",

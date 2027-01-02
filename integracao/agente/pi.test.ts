@@ -38,6 +38,7 @@ for (const etapa of ["planejar", "revisar_rodada", "encerrar_rodada", "revisar_d
       sessao: `fumaca-${etapa}`,
       skills: skillsEmbutidasDaEtapa(etapa).map((skill) => join(PACOTE, "skills", skill)),
       ferramentas: CATALOGO_DE_ETAPAS[etapa].capacidades.ferramentas,
+      extensoes: CATALOGO_DE_ETAPAS[etapa].capacidades.extensoes,
       modelo: undefined,
       confianca: undefined,
       modo: "autonomo",

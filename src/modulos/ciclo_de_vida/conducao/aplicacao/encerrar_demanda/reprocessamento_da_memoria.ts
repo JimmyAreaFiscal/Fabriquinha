@@ -89,7 +89,12 @@ async function executarAPersonaSobreAMemoria(
     );
     const ambiente = ambientes.ambienteDo();
     return Promise.resolve({
-      agente: { skills: [], ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO, repositorio: projeto.raiz_git },
+      agente: {
+        skills: [],
+        extensoes: [],
+        ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO,
+        repositorio: projeto.raiz_git,
+      },
       cwd: dir,
       ambiente,
       prompt: promptDoReprocessamento(

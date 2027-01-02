@@ -63,7 +63,7 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
       preparar: ({ dir }) => {
         alocacoes.push(ambienteId);
         return Promise.resolve({
-          agente: { skills: [], ferramentas: [], repositorio: "/repo/p" },
+          agente: { skills: [], extensoes: [], ferramentas: [], repositorio: "/repo/p" },
           cwd: dir,
           ambiente: ambienteDoConjunto(ambienteId),
           prompt: undefined,
@@ -113,7 +113,7 @@ test("CA-3: a allowlist com um nome vazio recusa a montagem do lançamento com e
     aoAbrir: () => undefined,
     preparar: ({ dir }) =>
       Promise.resolve({
-        agente: { skills: [], ferramentas: ["read", ""], repositorio: "/repo/p" },
+        agente: { skills: [], extensoes: [], ferramentas: ["read", ""], repositorio: "/repo/p" },
         cwd: dir,
         ambiente: ambienteDoConjunto("amb-1"),
         prompt: undefined,

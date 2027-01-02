@@ -15,7 +15,7 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
-import type { AgenteDeclarado, LancamentoDoAgente } from "../../harness/publico.ts";
+import { type AgenteDeclarado, exigirExtensoesDoPacote, type LancamentoDoAgente } from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
 import { exigirNomesDeFerramentasPreenchidos } from "../../tools/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
@@ -184,6 +184,7 @@ async function prepararExecucao(pedido: PedidoDeSessao, aberta: ExecucaoAberta):
   try {
     const preparo = await pedido.preparar(aberta);
     exigirNomesDeFerramentasPreenchidos(preparo.agente.ferramentas);
+    exigirExtensoesDoPacote(preparo.agente.extensoes);
     preparo.ambiente.abrigarProcesso(aberta.dir, aberta.sessao.id);
     return preparo;
   } catch (erro) {

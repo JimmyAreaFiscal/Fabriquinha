@@ -22,6 +22,7 @@ export const agenteDoTicket = (
 ): AgenteDeclarado => ({
   ...entregue,
   ferramentas: CATALOGO_DE_ETAPAS[ticket.etapa].capacidades.ferramentas,
+  extensoes: CATALOGO_DE_ETAPAS[ticket.etapa].capacidades.extensoes,
   repositorio: projeto.raiz_git,
   harness: projeto.harness,
 });

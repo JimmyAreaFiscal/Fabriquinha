@@ -132,6 +132,7 @@ const lancamentoDeTeste = (
   dir,
   skills: [],
   ferramentas: [],
+  extensoes: [],
   modelo: undefined,
   modo,
   repositorio: dir,

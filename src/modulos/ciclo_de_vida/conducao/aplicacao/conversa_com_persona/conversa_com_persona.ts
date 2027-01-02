@@ -23,7 +23,7 @@ function prepararConversa(modulos: ModulosDoCiclo, persona: Persona, { dir }: Ex
   ).conteudo;
   const ambiente = ambientes.ambienteDo();
   const preparo: PreparoDoLancamento = {
-    agente: { skills: [], ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO, repositorio: dir },
+    agente: { skills: [], extensoes: [], ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO, repositorio: dir },
     cwd: dir,
     ambiente,
     prompt: montarPromptDaConversa({

@@ -52,7 +52,7 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
       aoAbrir: () => undefined,
       preparar: ({ dir }) =>
         Promise.resolve({
-          agente: { skills: [], ferramentas: [], repositorio: dir },
+          agente: { skills: [], extensoes: [], ferramentas: [], repositorio: dir },
           cwd: dir,
           ambiente: {
             id: "amb",
@@ -143,7 +143,7 @@ test("o agente declarado chega ao harness com a sessão, a pasta, o modelo e o m
     },
     lerUsoDaSessao: () => [],
   } as unknown as Harness;
-  const agente = { skills: ["s"], ferramentas: ["read"], repositorio: "/repo" };
+  const agente = { skills: ["s"], extensoes: ["pergunta.ts"], ferramentas: ["read"], repositorio: "/repo" };
   const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
     contexto: { persona_id: 2 },
     modo: "interativo",
@@ -187,5 +187,32 @@ test("o erro de quem prepara vira a falha da execução, com o motivo no log del
   });
   assert.deepEqual(await lancada.fim, { tipo: "preparacao_falhou", erro });
   assert.match(readFileSync(lancada.log, "utf8"), /preparação falhou: sem memória da persona/);
+  fechar();
+});
+
+test("a extensão que não existe no pacote do pi falha a preparação, e o agente não sobe sem ela", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  const harness = {
+    lancar: () => assert.fail("não deveria subir o agente"),
+    lerUsoDaSessao: () => [],
+  } as unknown as Harness;
+  const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
+    contexto: { persona_id: 2 },
+    modo: "interativo",
+    limiteMin: 30,
+    relogio: relogioDoSistema,
+    aoAbrir: () => undefined,
+    preparar: ({ dir }) =>
+      Promise.resolve({
+        agente: { skills: [], extensoes: ["plantao.ts"], ferramentas: [], repositorio: dir },
+        cwd: dir,
+        ambiente: { id: "amb" } as unknown as Ambiente,
+        prompt: undefined,
+      }),
+    aoEncerrar: () => Promise.resolve(),
+  });
+  const fim = await lancada.fim;
+  assert.equal(fim?.tipo, "preparacao_falhou");
+  assert.match(readFileSync(lancada.log, "utf8"), /a extensão "plantao.ts" não existe no pacote do pi/);
   fechar();
 });

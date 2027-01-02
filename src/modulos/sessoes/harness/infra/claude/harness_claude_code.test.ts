@@ -35,6 +35,7 @@ const lancamento = (sessao: string, extra: Partial<LancamentoDoAgente> = {}): La
   dir: join(base, `processo-${sessao}`),
   skills: [],
   ferramentas: FERRAMENTAS_DA_ETAPA,
+  extensoes: [],
   modelo: undefined,
   modo: "autonomo",
   repositorio: base,

@@ -94,7 +94,7 @@ test("o agente de revisar_rodada sai sem a descoberta de skills, sem a ask_user_
   assert.ok(args.includes("--no-skills"));
   assert.deepEqual(
     flags(args, "-e").map((e) => e.split(/[\\/]/).at(-1)),
-    ["guarda.ts", "pergunta.ts", "tempo_limite.ts", "protecoes_dos_subagentes.ts", "uso_dos_subagentes.ts"],
+    ["guarda.ts", "tempo_limite.ts", "protecoes_dos_subagentes.ts", "uso_dos_subagentes.ts", "pergunta.ts"],
   );
 });
 
