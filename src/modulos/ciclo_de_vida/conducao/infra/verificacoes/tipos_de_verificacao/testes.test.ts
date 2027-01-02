@@ -308,10 +308,31 @@ function bancoComAVezDoE2E(): VezDoE2E {
   return new VezDoE2E(banco);
 }
 
+const PRAZO_PELA_VEZ_MS = 14_000;
+
+function vezQueDesisteNoPrazo(vez: VezDoE2E): VezDoE2E {
+  const prazo = performance.now() + PRAZO_PELA_VEZ_MS;
+  let concedida = false;
+  const pedir: VezDoE2E["pedir"] = (nomeDoProjeto, quem) => {
+    const resposta = vez.pedir(nomeDoProjeto, quem);
+    concedida ||= resposta.temAVez;
+    if (!concedida && performance.now() >= prazo)
+      throw new Error(`tempo esgotado esperando: a vez do e2e de ${nomeDoProjeto} para ${quem.ocupante}`);
+    return resposta;
+  };
+  return { pedir, liberar: vez.liberar.bind(vez) } as unknown as VezDoE2E;
+}
+
 const esperandoAVez =
   (vez: VezDoE2E, nomeDoProjeto: string, ocupante: string) =>
   <T>(trabalho: () => Promise<T>) =>
-    comAVezDoE2E(vez, nomeDoProjeto, { ocupante, origem: "verificacao" }, trabalho, TEMPOS_DA_VEZ);
+    comAVezDoE2E(
+      vezQueDesisteNoPrazo(vez),
+      nomeDoProjeto,
+      { ocupante, origem: "verificacao" },
+      trabalho,
+      TEMPOS_DA_VEZ,
+    );
 
 const verificarE2EComAVez = (
   vez: VezDoE2E,
