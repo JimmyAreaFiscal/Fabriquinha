@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { after, type TestContext, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso, INSTALACAO_DO_PI_FALSO } from "../../../../../apoio-testes/falsos/pi_falso.ts";
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../apoio-testes/falsos/sbx_falso.ts";
@@ -572,7 +573,10 @@ test(
     const ciclo = Promise.all(
       cicloDoDespacho(modulosDoCicloDeTeste(banco), config, despachoDasEtapas(), liberacaoDasDemandas(banco)),
     );
-    while (gestao.ocupantesNaFilaDeEspera().length === 0) await setTimeout(5);
+    await esperarCondicaoOuFalhar(
+      () => gestao.ocupantesNaFilaDeEspera().length > 0,
+      "I-2.R1 entrar na fila de espera por vaga",
+    );
 
     assert.deepEqual(gestao.ocupantesNaFilaDeEspera(), ["I-2.R1"]);
     assert.equal(estadoDoTicket(banco, 2, 1), "em_execucao");

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import {
   agregadoNoEstado,
   cadastrarProjetoLoja,
@@ -69,7 +70,13 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
     });
   let encerradas = 0;
   const encerrar = async (lancada: ReturnType<typeof pedir>) => {
-    while (lancamentos.length <= encerradas) await new Promise((r) => setTimeout(r, 10));
+    await esperarCondicaoOuFalhar(
+      () => lancamentos.length > encerradas,
+      `o lançamento ${String(encerradas + 1)} do pi`,
+    ).catch((falha: unknown) => {
+      void sessoes.encerrar(lancada.execucao.id);
+      throw falha;
+    });
     encerradas++;
     await sessoes.encerrar(lancada.execucao.id);
     await lancada.fim;

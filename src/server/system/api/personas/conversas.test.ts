@@ -4,9 +4,9 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { instalarPiFalso } from "../../../../../apoio-testes/falsos/pi_falso.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import { montarSessoesDeAgente } from "../../../../modulos/sessoes/publico.ts";
 import { ConversaComPersonaAberta } from "../contrato/personas.ts";
@@ -35,7 +35,7 @@ test("CA-1: POST /api/personas/:id/conversas abre uma sessão nova da persona, s
       .map((l) => l.persona_id),
     [DESENVOLVIMENTO],
   );
-  while (piFalso.prompts().length === 0) await dormir(20);
+  await esperarCondicaoOuFalhar(() => piFalso.prompts().length > 0, "o prompt da conversa chegar ao pi");
   const execucao = String(banco.prepare("SELECT id FROM processo_do_trabalho").get()?.id);
   await montarSessoesDeAgente({ banco }).encerrar(execucao);
 });

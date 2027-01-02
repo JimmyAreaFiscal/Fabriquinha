@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { carregarDemanda } from "../../../processo/publico.ts";
 import { rodarGit } from "../../../../../../apoio-testes/repositorio_de_teste.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../../apoio-testes/espera_de_condicao.ts";
 import {
   gestaoQueSoUsa,
   AmbienteHostLocal,
@@ -142,7 +143,10 @@ test("a preparação solta não devolve o Ambiente da rodada cujo ticket a condu
     await rodadaAlocando.promise;
     banco.exec("UPDATE ticket_demanda SET estado = 'em_execucao' WHERE demanda_id = 'I-1' AND rodada_id = 1");
     alocacaoDaRodada.resolve(undefined);
-    while (limpezas.filter((dono) => dono === "I-1").length < 2) await new Promise((r) => setImmediate(r));
+    await esperarCondicaoOuFalhar(
+      () => limpezas.filter((dono) => dono === "I-1").length >= 2,
+      "a 2ª limpeza do Ambiente de I-1",
+    );
     assert.ok(limpezas.length > 0 && !limpezas.includes("I-1.R1"));
   } finally {
     ligarGestaoDeAmbientesNosModulos();

@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import fs, { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { type Mock, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { branchDemanda, branchRodada } from "../nucleo/nome_do_espaco.ts";
 import { limparDemanda, pendenciasDeLimpeza, sobrasDaDemanda } from "./limpeza_demanda.ts";
 import { criarRepositorioDeTeste, rodarGit as git } from "../../../../../apoio-testes/repositorio_de_teste.ts";
 import { caminhoDaWorktreeRodada, garantirWorktreeDemanda, garantirWorktreeRodada } from "./worktree-demanda.ts";
 import { AmbienteHostLocal } from "../../../../../apoio-testes/falsos/ambiente_falso.ts";
 import { travarArquivoNaRemocao } from "../../../arquivo_travado_para_teste.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 
 const ambiente = new AmbienteHostLocal();
 
@@ -93,18 +96,46 @@ function travarArquivoNaWorktree(t: TestContext, worktree: string): { arquivo: s
   return { arquivo, ...travarArquivoNaRemocao(t, arquivo) };
 }
 
+function contarRemocoesRecusadas(): number {
+  const rmSyncComTrava = fs.rmSync as Mock<typeof fs.rmSync>;
+  return rmSyncComTrava.mock.calls.filter((chamada) => chamada.error !== undefined).length;
+}
+
+async function limparAteAPrimeiraRemocaoRecusada(
+  t: TestContext,
+  c: Awaited<ReturnType<typeof cenario>>,
+  pendentes: string[],
+) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  syncBuiltinESMExports();
+  t.after(() => {
+    t.mock.timers.reset();
+    syncBuiltinESMExports();
+  });
+  const limpeza = limparDemanda(c.raiz, c.projeto, pendentes);
+  await esperarCondicaoOuFalhar(() => contarRemocoesRecusadas() > 0, "a primeira tentativa de apagar a worktree");
+  return { limpeza };
+}
+
+async function avancarRelogioSimulado(t: TestContext, milissegundos: number): Promise<void> {
+  t.mock.timers.tick(milissegundos);
+  await setImmediate();
+}
+
 test("arquivo travado que solta em até 3 s: a limpeza repete e a worktree some (CA-1)", async (t) => {
   const c = await cenario();
   const trava = travarArquivoNaWorktree(t, c.rodada);
-  const timer = setTimeout(trava.soltar, 1500);
   try {
-    const r = await limparDemanda(c.raiz, c.projeto, [`worktree:${c.rodada}`]);
-    assert.deepEqual(r, { removidos: [`worktree:${c.rodada}`], pendentes: [], motivos: [] });
+    const { limpeza } = await limparAteAPrimeiraRemocaoRecusada(t, c, [`worktree:${c.rodada}`]);
+    await avancarRelogioSimulado(t, 250);
+    trava.soltar();
+    await avancarRelogioSimulado(t, 250);
+    assert.deepEqual(await limpeza, { removidos: [`worktree:${c.rodada}`], pendentes: [], motivos: [] });
+    assert.equal(contarRemocoesRecusadas(), 2);
     assert.equal(existsSync(c.rodada), false);
     assert.ok(!worktreesListadas(c.repo).includes(comoListadaNoGit(c.rodada)));
   } finally {
-    clearTimeout(timer);
-    if (existsSync(trava.arquivo)) trava.soltar();
+    trava.soltar();
   }
 });
 
@@ -112,7 +143,18 @@ test("arquivo travado que não solta: falha com o caminho e a orientação, e a 
   const c = await cenario();
   const trava = travarArquivoNaWorktree(t, c.rodada);
   try {
-    const r = await limparDemanda(c.raiz, c.projeto, [`worktree:${c.rodada}`]);
+    const { limpeza } = await limparAteAPrimeiraRemocaoRecusada(t, c, [`worktree:${c.rodada}`]);
+    let limpezaTerminou = false;
+    void limpeza.then(() => (limpezaTerminou = true));
+    const avancarEConferirTentativas = async (milissegundos: number, tentativas: number) => {
+      await avancarRelogioSimulado(t, milissegundos);
+      assert.equal(contarRemocoesRecusadas(), tentativas, "a remoção desistiu antes da vigésima tentativa");
+    };
+    for (let tentativas = 2; tentativas <= 19; tentativas++) await avancarEConferirTentativas(250, tentativas);
+    await avancarEConferirTentativas(249, 19);
+    assert.equal(limpezaTerminou, false);
+    await avancarEConferirTentativas(1, 20);
+    const r = await limpeza;
     assert.deepEqual(r.pendentes, [`worktree:${c.rodada}`]);
     assert.ok(r.motivos.join().includes(trava.arquivo));
     assert.match(r.motivos.join(), /feche o programa que usa esse caminho e tente de novo/);
@@ -128,7 +170,13 @@ test("trava que não solta na rodada: ela segue registrada sem 'prunable' e a po
   const trava = travarArquivoNaWorktree(t, c.rodada);
   try {
     const pendentes = await pendenciasDeLimpeza(c.raiz, c.projeto, ag);
-    const r = await limparDemanda(c.raiz, c.projeto, pendentes);
+    const { limpeza } = await limparAteAPrimeiraRemocaoRecusada(t, c, pendentes);
+    let tentativasAntesDoAvanco = 0;
+    while (contarRemocoesRecusadas() > tentativasAntesDoAvanco) {
+      tentativasAntesDoAvanco = contarRemocoesRecusadas();
+      await avancarRelogioSimulado(t, 250);
+    }
+    const r = await limpeza;
     assert.ok(r.pendentes.includes(`worktree:${c.rodada}`));
     assert.ok(r.pendentes.includes(`branch_local:${br}`));
     assert.ok(!r.pendentes.includes(`worktree:${c.demanda}`));

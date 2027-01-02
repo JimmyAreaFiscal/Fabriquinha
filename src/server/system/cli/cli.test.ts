@@ -7,9 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { after, test } from "node:test";
-import { setTimeout as dormir } from "node:timers/promises";
 import { fabricaDeBancosTemporarios } from "../../../../apoio-testes/banco/banco_temporario.ts";
 import { servir } from "../../../../apoio-testes/servidor_web_de_teste.ts";
+import { esperarCondicaoOuFalhar } from "../../../../apoio-testes/espera_de_condicao.ts";
 import { plataformaDoSistema } from "../../../shared/infra/plataforma/plataforma.ts";
 import { executarFabriquinha } from "../executar_fabriquinha.ts";
 
@@ -224,7 +224,10 @@ test("abrir lê web.url e abre o navegador; sem o arquivo, diz que o serviço n�
   const url = "http://127.0.0.1:8123/entrar?token=abc";
   writeFileSync(join(raiz, "web.url"), `${url}\n`);
   assert.deepEqual(json(await cli(env, ["abrir"])), { url });
-  while (!existsSync(aberto) || readFileSync(aberto, "utf8") === "") await dormir(10);
+  await esperarCondicaoOuFalhar(
+    () => existsSync(aberto) && readFileSync(aberto, "utf8") !== "",
+    "o navegador gravar a URL no arquivo `aberto`",
+  );
   assert.equal(readFileSync(aberto, "utf8"), url);
 
   falha(

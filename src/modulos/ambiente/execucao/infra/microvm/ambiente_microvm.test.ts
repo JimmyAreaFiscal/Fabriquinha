@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { after, test as testeDoNode, type TestContext } from "node:test";
+import { esperarCondicaoOuFalhar } from "../../../../../../apoio-testes/espera_de_condicao.ts";
 import { instalarSbxFalso, PULAR_SBX_FALSO_NO_WINDOWS } from "../../../../../../apoio-testes/falsos/sbx_falso.ts";
 import { grupoEstaVivo } from "../../../../../../apoio-testes/grupo_de_processo.ts";
 import type { ComandoNoAmbiente } from "../ambiente.ts";
@@ -93,9 +94,29 @@ async function grupoMorre(grupo: number): Promise<boolean> {
 
 async function esperarOArquivoDePid(grupo: number): Promise<number> {
   const arquivo = join(dirDoSbxFalso, "pids", nomeDaVaga, String(grupo));
-  while (!existsSync(arquivo) || readFileSync(arquivo, "utf8").trim() === "")
-    await new Promise((resolve) => setTimeout(resolve, 20));
+  await esperarCondicaoOuFalhar(
+    () => existsSync(arquivo) && readFileSync(arquivo, "utf8").trim() !== "",
+    `o arquivo de pid da vaga em ${arquivo}`,
+  );
   return Number(readFileSync(arquivo, "utf8"));
+}
+
+function esperarOExecNaVaga(nome: string, trechoDoComando: string): Promise<void> {
+  return esperarCondicaoOuFalhar(
+    () =>
+      sbx
+        .registro()
+        .some(
+          (chamada) => chamada[0] === "exec" && chamada.includes(nome) && chamada.join(" ").includes(trechoDoComando),
+        ),
+    `o sbx exec com "${trechoDoComando}" na vaga ${nome}`,
+  );
+}
+
+function simularRelogioEContarSigkills(t: TestContext): () => number {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const kill = t.mock.method(process, "kill");
+  return () => kill.mock.calls.filter((chamada) => chamada.arguments[1] === "SIGKILL").length;
 }
 
 test("executar: o env da vaga tem só a lista permitida, nada do host", async () => {
@@ -364,22 +385,43 @@ test("sandboxCaiu: só a vaga rodando e com o sbx respondendo está de pé, e a 
   assert.equal(await ambienteDaVaga("amb-3", "sumido").sandboxCaiu(), true);
 });
 
-test("sandboxCaiu: vaga rodando que não responde ao sbx exec caiu em até 35 s", async () => {
+test("sandboxCaiu: vaga rodando que não responde ao sbx exec caiu aos 30 s, não antes", async (t) => {
   const { nome } = sbx.semearSandbox({ nome: "fabt-slot-4" });
-  const daVaga = ambienteDaVaga("amb-4", nome);
   sbx.travarSandbox(nome);
-  const inicio = Date.now();
-  assert.equal(await daVaga.sandboxCaiu(), true);
-  assert.ok(Date.now() - inicio < 35_000);
+  const contarSigkills = simularRelogioEContarSigkills(t);
+  const caiu = ambienteDaVaga("amb-4", nome).sandboxCaiu();
+  try {
+    await esperarOExecNaVaga(nome, "true");
+    t.mock.timers.tick(29_999);
+    assert.equal(contarSigkills(), 0, "a vaga foi dada como caída antes de 30 s");
+    assert.equal(await Promise.race([caiu, Promise.resolve("pendente")]), "pendente");
+    t.mock.timers.tick(1);
+    assert.equal(contarSigkills(), 1, "o sbx exec sem resposta não foi encerrado aos 30 s");
+    assert.equal(await caiu, true);
+  } finally {
+    t.mock.timers.tick(120_000);
+  }
 });
 
-test("executar: comando que não volta nem com o kill sai em limiteMs mais 30 s, com limiteEstourado", async () => {
+test("executar: comando que não volta nem com o kill sai em limiteMs mais 30 s, com limiteEstourado", async (t) => {
   const { nome } = sbx.semearSandbox({ nome: "fabt-slot-5" });
   sbx.travarSandbox(nome);
-  const inicio = Date.now();
-  const saida = await ambienteDaVaga("amb-5", nome).executar(comandoNoShell("npm run check", { limiteMs: 300 }));
-  assert.deepEqual([saida.codigo, saida.limiteEstourado], [null, true]);
-  assert.ok(Date.now() - inicio < 300 + 35_000);
+  const contarSigkills = simularRelogioEContarSigkills(t);
+  const execucao = ambienteDaVaga("amb-5", nome).executar(comandoNoShell("npm run check", { limiteMs: 300 }));
+  try {
+    await esperarOExecNaVaga(nome, "npm run check");
+    t.mock.timers.tick(300);
+    await esperarOExecNaVaga(nome, "kill -KILL");
+    t.mock.timers.tick(29_999);
+    assert.equal(contarSigkills(), 0, "o comando foi encerrado antes do limite dele mais 30 s");
+    assert.equal(await Promise.race([execucao, Promise.resolve("pendente")]), "pendente");
+    t.mock.timers.tick(1);
+    assert.equal(contarSigkills(), 2, "o comando e o kill sem resposta não foram encerrados no limite");
+    const saida = await execucao;
+    assert.deepEqual([saida.codigo, saida.limiteEstourado], [null, true]);
+  } finally {
+    t.mock.timers.tick(120_000);
+  }
 });
 
 test("o caminho no ambiente é o do host (mesmos caminhos nas montagens)", () => {

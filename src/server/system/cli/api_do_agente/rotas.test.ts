@@ -180,6 +180,35 @@ test("ticket criar cria o corretivo na rodada do agente e devolve o endereço de
   banco.close();
 });
 
+const UM_MIB = 1024 * 1024;
+
+const pedidoDeCorretivoComTitulo = (titulo: string) => ({
+  token: tokenDoTicket(TICKETS.corretivo),
+  corpo: { rodada: "I-206.R2", titulo },
+});
+
+test("a API do agente aceita corpo de 1 MiB, acima do limite da tela", async () => {
+  const { banco } = cenarioDaApiDoAgente();
+  const pedir = await servirApiDoAgente(banco);
+  const { json } = await pedir("POST", "/api/agente/tickets", pedidoDeCorretivoComTitulo("x".repeat(UM_MIB)));
+  assert.match(ErroDaApiDoAgente.parse(json).mensagem, /texto tivesse <= 120 caracteres/);
+  banco.close();
+});
+
+test("a API do agente recusa corpo de mais de 5 MiB sem gravar", async () => {
+  const { banco } = cenarioDaApiDoAgente();
+  const pedir = await servirApiDoAgente(banco);
+  const antes = contagemDasTabelas(banco);
+  const { status, json } = await pedir(
+    "POST",
+    "/api/agente/tickets",
+    pedidoDeCorretivoComTitulo("x".repeat(5 * UM_MIB)),
+  );
+  assert.deepEqual([status, json], [422, { mensagem: "o corpo passa de 5 MiB", codigo_de_saida: 1 }]);
+  assert.deepEqual(contagemDasTabelas(banco), antes);
+  banco.close();
+});
+
 test("revisao decidir lê correcoes do corpo: reprovar a revisão de rodada as aplica, e opção a mais na aprovação é recusada", async () => {
   const { banco } = cenarioDaApiDoAgente();
   const pedir = await servirApiDoAgente(banco);

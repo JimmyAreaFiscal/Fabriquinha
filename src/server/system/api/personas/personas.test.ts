@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { setTimeout as dormir } from "node:timers/promises";
 import { instalarPiFalso, type PassoPi } from "../../../../../apoio-testes/falsos/pi_falso.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { servir } from "../../../../../apoio-testes/servidor_web_de_teste.ts";
 import {
@@ -510,7 +510,7 @@ test("CA-14: a persona deletada é somente leitura, nada é gravado, e restaurad
     assert.ok(ultima.status === 200 || ultima.status === 204, `escrita ${String(indice)}: ${String(ultima.status)}`);
   }
   const { sessao_id } = ConversaComPersonaAberta.parse(ultima.json());
-  while (piFalso.prompts().length === 0) await dormir(20);
+  await esperarCondicaoOuFalhar(() => piFalso.prompts().length > 0, "o prompt da conversa chegar ao pi");
   const execucao = banco.prepare("SELECT id FROM processo_do_trabalho WHERE trabalho_id = ?").get(sessao_id);
   await montarSessoesDeAgente({ banco }).encerrar(String(execucao?.id));
 });

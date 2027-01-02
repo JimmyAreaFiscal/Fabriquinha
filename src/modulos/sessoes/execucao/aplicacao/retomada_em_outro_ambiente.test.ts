@@ -1,9 +1,7 @@
-// I-312, CA-4: a sessão interativa em gate não segura sandbox (o pi saiu e o Ambiente voltou ao conjunto). A mensagem
-// seguinte do Auditor abre outra execução na mesma sessão, e o pi sobe, com o mesmo session-id, no Ambiente que quem
-// pediu alocou de novo.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
+import { esperarCondicaoOuFalhar } from "../../../../../apoio-testes/espera_de_condicao.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
@@ -79,15 +77,21 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
       aoEncerrar: () => Promise.resolve(),
     });
 
-  // A sessão do plano assenta no gate, o pi sai e o Ambiente volta ao conjunto.
+  const esperarLancamento = (numero: number, { execucao }: ReturnType<typeof pedirExecucaoNoAmbiente>) =>
+    esperarCondicaoOuFalhar(() => lancamentos.length >= numero, `o ${String(numero)}º lançamento do pi`).catch(
+      (falha: unknown) => {
+        void sessoes.encerrar(execucao.id);
+        throw falha;
+      },
+    );
+
   const primeira = pedirExecucaoNoAmbiente("amb-1");
-  while (lancamentos.length < 1) await new Promise((r) => setTimeout(r, 10));
+  await esperarLancamento(1, primeira);
   await sessoes.encerrar(primeira.execucao.id);
   await primeira.fim;
 
-  // A mensagem do Auditor: nova execução, na mesma sessão, com Ambiente alocado de novo.
   const segunda = pedirExecucaoNoAmbiente("amb-2");
-  while (lancamentos.length < 2) await new Promise((r) => setTimeout(r, 10));
+  await esperarLancamento(2, segunda);
 
   assert.equal(segunda.sessao.id, primeira.sessao.id);
   assert.notEqual(segunda.execucao.id, primeira.execucao.id);
