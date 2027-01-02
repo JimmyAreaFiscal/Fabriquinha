@@ -15,25 +15,28 @@ export interface RespostaDaConsulta {
   uso: LinhaDeUso[];
 }
 
+/** O que quem pede a sessão declara do agente: o que ele pode usar, o que sabe e qual harness o roda. */
+export interface AgenteDeclarado extends EntregaDaSessao {
+  /** O texto que o agente recebe no prompt de sistema, além do prompt da execução. */
+  instrucoesDeSistema?: string;
+  /** A pasta de onde vem a confiança herdada do Auditor: a raiz git do projeto, ou a da execução sem projeto. */
+  repositorio: string;
+  /** O harness que roda o agente; ausente, o pi. */
+  harness?: "pi" | "claude-code";
+}
+
 /**
- * O agente do ticket de uma demanda, ou o da sessão de ajustes: o adapter monta a linha de comando, com só as skills
+ * O agente declarado com o que Sessões sabe da execução aberta: o adapter monta a linha de comando, com só as skills
  * entregues, e resolve a confiança do Auditor no `repositorio`.
  */
-export interface LancamentoDoTicket extends EntregaDaSessao {
-  tipo: "ticket";
+export interface LancamentoDoAgente extends AgenteDeclarado {
   raiz: string;
   sessao: string;
   /** A pasta do processo (`saida/`, `vazio/`), sob a raiz. */
   dir: string;
-  modelo: Modelo | undefined;
+  modelo?: Modelo;
   effort?: Effort;
   modo: ModoTrabalho;
-  /** O texto que o agente recebe no prompt de sistema, além do prompt do ticket. */
-  instrucoesDeSistema?: string;
-  /** A raiz git do projeto, de onde vem a confiança herdada do Auditor. */
-  repositorio: string;
-  /** O harness do projeto que roda o agente; ausente, o pi. */
-  harness?: "pi" | "claude-code";
 }
 
 /** O processo do agente lançado num Ambiente. */
@@ -67,7 +70,7 @@ export interface Harness {
    */
   lancar(
     ambiente: Ambiente,
-    lancamento: LancamentoDoTicket,
+    lancamento: LancamentoDoAgente,
     opcoes: { cwd: string; log: string; variaveisDoServico?: Record<string, string> },
     aoEvento: (evento: EventoDoAgente) => void,
   ): ProcessoDoAgente;

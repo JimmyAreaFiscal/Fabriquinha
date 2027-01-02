@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Ambiente } from "../../../ambiente/publico.ts";
-import type { Harness, LancamentoDoTicket } from "../../harness/publico.ts";
+import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { MotorDasSessoes } from "./motor_das_sessoes.ts";
 
 const harnessQueRecusaComo = (nome: string): Harness =>
@@ -11,8 +11,7 @@ const harnessQueRecusaComo = (nome: string): Harness =>
     },
   }) as unknown as Harness;
 
-const lancamento = (harness?: LancamentoDoTicket["harness"]): LancamentoDoTicket => ({
-  tipo: "ticket",
+const lancamento = (harness?: LancamentoDoAgente["harness"]): LancamentoDoAgente => ({
   raiz: "raiz",
   sessao: "s-escolha",
   dir: "dir",
@@ -24,13 +23,13 @@ const lancamento = (harness?: LancamentoDoTicket["harness"]): LancamentoDoTicket
   ...(harness && { harness }),
 });
 
-async function quemRodouO(lancamentoDoTicket: LancamentoDoTicket): Promise<string> {
+async function quemRodouO(lancamentoEscolhido: LancamentoDoAgente): Promise<string> {
   const motor = new MotorDasSessoes(harnessQueRecusaComo("pi"), harnessQueRecusaComo("claude-code"));
   const ambiente = {} as Ambiente;
   const recusa = await motor
     .lancarExecucao({
       execucao: { id: "e-escolha", sessao: "s-escolha", modo: "autonomo" },
-      lancamento: lancamentoDoTicket,
+      lancamento: lancamentoEscolhido,
       cwd: "cwd",
       ambiente,
       log: "log",

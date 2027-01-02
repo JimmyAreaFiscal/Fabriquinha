@@ -19,7 +19,7 @@ import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type {
   ConversaCompactada,
   Harness,
-  LancamentoDoTicket,
+  LancamentoDoAgente,
   ProcessoDoAgente,
   RespostaDaConsulta,
 } from "../../nucleo/harness.ts";
@@ -91,14 +91,14 @@ export class HarnessClaudeCode implements Harness {
   }
 
   /**
-   * A linha de comando do ticket: conversa por `stream-json` nos dois sentidos, a sessão da Fabriquinha como sessão do
+   * A linha de comando do agente: conversa por `stream-json` nos dois sentidos, a sessão da Fabriquinha como sessão do
    * Claude Code (`--resume` se a conversa já existe) e só as ferramentas da etapa que o Claude Code tem, liberadas sem
    * pedir permissão. A consulta (`modo` consulta) tira as de escrita. As skills entregues ficam em `dir/skills` e o prompt
    * as cita pelo caminho.
    * ponytail: a `perguntar` e as demais ferramentas só do pi ficam de fora; o Auditor não é consultado no Claude Code.
    */
   argumentos(
-    lancamento: LancamentoDoTicket,
+    lancamento: LancamentoDoAgente,
     conversaExistente: boolean,
     arquivoDeInstrucoesDeSistema?: string,
   ): string[] {
@@ -128,7 +128,7 @@ export class HarnessClaudeCode implements Harness {
 
   lancar(
     ambiente: Ambiente,
-    lancamento: LancamentoDoTicket,
+    lancamento: LancamentoDoAgente,
     { cwd, log, variaveisDoServico }: { cwd: string; log: string; variaveisDoServico?: Record<string, string> },
     aoEvento: (evento: EventoDoAgente) => void,
   ): ProcessoDoAgente {

@@ -33,7 +33,7 @@ import type { EventoDoAgente } from "../../nucleo/eventos.ts";
 import type {
   ConversaCompactada,
   Harness,
-  LancamentoDoTicket,
+  LancamentoDoAgente,
   ProcessoDoAgente,
   RespostaDaConsulta,
 } from "../../nucleo/harness.ts";
@@ -175,9 +175,9 @@ export const arquivoDeInstrucoesDeSistemaDoLancamento = (dir: string): string =>
 /** Como a consulta roda o pi: `executar` do host; os testes trocam. */
 type RodarComando = typeof executar;
 
-/** A linha de comando do ticket, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
-interface LinhaDeComandoDoTicket extends Pick<
-  LancamentoDoTicket,
+/** A linha de comando do agente, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
+interface LinhaDeComandoDoAgente extends Pick<
+  LancamentoDoAgente,
   "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas"
 > {
   skills: readonly string[];
@@ -206,7 +206,7 @@ export class HarnessPi implements Harness {
    * A consulta (F4 §6.5) copia a sessão principal para a sessão nova `sessaoPi` e tira só as ferramentas embutidas de
    * escrita; além das três da spec, o `powershell`, que o pi 0.84.4 também embute e que altera arquivos se houver `pwsh`.
    */
-  argumentos(l: LinhaDeComandoDoTicket): string[] {
+  argumentos(l: LinhaDeComandoDoAgente): string[] {
     return [
       "--mode",
       "rpc",
@@ -238,7 +238,7 @@ export class HarnessPi implements Harness {
   }
 
   /** A linha de comando do `lancamento`, com a pasta de cada skill entregue no `ambiente` e a confiança do Auditor no repositório. */
-  argumentosDoLancamento(lancamento: LancamentoDoTicket, ambiente: Pick<Ambiente, "caminhoNoAmbiente">): string[] {
+  argumentosDoLancamento(lancamento: LancamentoDoAgente, ambiente: Pick<Ambiente, "caminhoNoAmbiente">): string[] {
     return this.argumentos({
       ...lancamento,
       skills: lancamento.skills.map((nome) => ambiente.caminhoNoAmbiente(pastaDaSkillEntregue(lancamento.dir, nome))),
@@ -282,7 +282,7 @@ export class HarnessPi implements Harness {
   /** Lança o agente do `lancamento`, com a linha de comando no `log`. */
   lancar(
     ambiente: Ambiente,
-    lancamento: LancamentoDoTicket,
+    lancamento: LancamentoDoAgente,
     { cwd, log, variaveisDoServico }: { cwd: string; log: string; variaveisDoServico?: Record<string, string> },
     aoEvento: (evento: EventoDoAgente) => void,
   ): ProcessoDoAgente {

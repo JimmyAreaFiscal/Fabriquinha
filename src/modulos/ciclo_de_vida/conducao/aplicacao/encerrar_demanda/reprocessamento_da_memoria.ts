@@ -1,6 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { raizDo } from "../../../../../shared/armazenamento/banco.ts";
 import { existe } from "../../../../../shared/nucleo/erros.ts";
 import {
   ARQUIVO_DA_MEMORIA,
@@ -67,8 +66,7 @@ async function executarAPersonaSobreAMemoria(
 ): Promise<ExecucaoDoReprocessamento> {
   const { banco, sessoes, ambientes, relogio } = deps;
   const ticketId = existe(ticket.ticket_id, `${ticket.toString()} não é um ticket`, "use I-n.Tm, como I-206.T3");
-  const preparar = ({ dir, sessao }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
-    for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
+  const preparar = ({ dir }: ExecucaoAberta): Promise<PreparoDoLancamento> => {
     const memoriaMd = existe(
       entregarMemoriaDaPersona(banco, persona.id, dir, true).find(({ nome }) => nome === ARQUIVO_DA_MEMORIA),
       "a memória da persona veio sem o memoria.md",
@@ -90,20 +88,8 @@ async function executarAPersonaSobreAMemoria(
       ),
     );
     const ambiente = ambientes.ambienteDo();
-    ambiente.abrigarProcesso(dir, sessao.id);
     return Promise.resolve({
-      lancamento: {
-        tipo: "ticket",
-        raiz: raizDo(banco),
-        sessao: sessao.id,
-        dir,
-        skills: [],
-        ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO,
-        modelo: persona.modelo,
-        effort: persona.effort,
-        modo: "autonomo",
-        repositorio: projeto.raiz_git,
-      },
+      agente: { skills: [], ferramentas: FERRAMENTAS_DE_LEITURA_E_EDICAO, repositorio: projeto.raiz_git },
       cwd: dir,
       ambiente,
       prompt: promptDoReprocessamento(

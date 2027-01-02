@@ -1,8 +1,9 @@
 export { type EntregaDaSessao, type ItemEntregue, pastaDaSkillEntregue } from "./nucleo/entrega.ts";
 export type { EventoDoAgente, MensagemDoAgente, PedidoDeExtensao } from "./nucleo/eventos.ts";
 export {
+  type AgenteDeclarado,
   type Harness,
-  type LancamentoDoTicket,
+  type LancamentoDoAgente,
   ModoTrabalho,
   type ProcessoDoAgente,
   type RespostaDaConsulta,

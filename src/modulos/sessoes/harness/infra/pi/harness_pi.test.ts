@@ -490,7 +490,6 @@ test("lançamento do ticket: --no-skills e um --skill por pasta das skills entre
     const dir = join(RAIZ_DO_PI, "execucoes", "E-1");
     const args = harness.argumentosDoLancamento(
       {
-        tipo: "ticket",
         raiz: RAIZ_DO_PI,
         sessao: "s-1",
         dir,
@@ -526,7 +525,6 @@ test("lancar: o ticket vai com a linha de comando no log, o stdin aberto e as va
     const ticket = harness.lancar(
       new AmbienteHostLocal(),
       {
-        tipo: "ticket",
         raiz: base,
         sessao: "s-2",
         dir,

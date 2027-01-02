@@ -25,8 +25,8 @@ import { plataformaDoSistema } from "../../../../../shared/infra/plataforma/plat
 import { RESPOSTA_FORA_DA_REVISAO, triarPergunta } from "./auditor_automatico.ts";
 import { type Relogio, relogioFixo } from "../../../../../shared/nucleo/relogio.ts";
 import { falhaPorServicoReiniciado, falhaQueExigeOAuditor, type EtapaTicket } from "../../../etapas/publico.ts";
-import { type Harness, type LancamentoDoTicket, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
-import type { MensagemDoAgente } from "../../../../sessoes/harness/publico.ts";
+import { type Harness, montarSessoesDeAgente } from "../../../../sessoes/publico.ts";
+import type { LancamentoDoAgente, MensagemDoAgente } from "../../../../sessoes/harness/publico.ts";
 import {
   atividadeDo,
   HarnessPi,
@@ -125,9 +125,8 @@ let n = 0;
 const lancamentoDeTeste = (
   dir: string,
   sessao: string,
-  modo: LancamentoDoTicket["modo"] = "autonomo",
-): LancamentoDoTicket => ({
-  tipo: "ticket",
+  modo: LancamentoDoAgente["modo"] = "autonomo",
+): LancamentoDoAgente => ({
   raiz: dir,
   sessao,
   dir,

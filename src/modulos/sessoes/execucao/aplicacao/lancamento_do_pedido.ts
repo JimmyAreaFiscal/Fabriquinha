@@ -5,7 +5,7 @@
  * ou da parada do serviço. O que cada fim significa é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
  */
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
@@ -15,7 +15,7 @@ import type { Relogio } from "../../../../shared/nucleo/relogio.ts";
 import { anotar } from "../../../../shared/infra/registro.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
 import type { PerguntaDoAgente, RespostaAPergunta } from "../../conversa/publico.ts";
-import type { LancamentoDoTicket } from "../../harness/publico.ts";
+import type { AgenteDeclarado, LancamentoDoAgente } from "../../harness/publico.ts";
 import type { ConfiguracaoDoModelo } from "../../modelos/publico.ts";
 import { exigirNomesDeFerramentasPreenchidos } from "../../tools/publico.ts";
 import { gravarAmbienteDaExecucao } from "../armazenamento/sessoes_e_execucoes.ts";
@@ -44,7 +44,7 @@ export interface ExecucaoAberta {
 
 /** O que quem pede prepara para o pi subir: o agente, onde ele roda e o prompt; a política da pergunta, se há. */
 export interface PreparoDoLancamento {
-  lancamento: LancamentoDoTicket;
+  agente: AgenteDeclarado;
   cwd: string;
   ambiente: Ambiente;
   prompt: string | undefined;
@@ -138,7 +138,7 @@ async function subirOPi(
     if (motor.emParada()) throw new Error("o serviço está parando");
     return await motor.lancarExecucao({
       execucao: { id: execucao.id, sessao: sessao.id, modo: sessao.modo },
-      lancamento: preparo.lancamento,
+      lancamento: lancamentoDoAgente(banco, aberta, preparo.agente),
       cwd: preparo.cwd,
       ambiente: preparo.ambiente,
       banco,
@@ -158,6 +158,40 @@ async function subirOPi(
   }
 }
 
+/** O agente declarado com a sessão, a pasta, o modelo e o modo que Sessões já gravou na execução aberta. */
+const lancamentoDoAgente = (
+  banco: DatabaseSync,
+  { sessao, execucao, dir }: ExecucaoAberta,
+  agente: AgenteDeclarado,
+): LancamentoDoAgente => ({
+  ...agente,
+  raiz: raizDo(banco),
+  sessao: sessao.id,
+  dir,
+  modelo: execucao.configuracao_agente?.modelo,
+  effort: execucao.configuracao_agente?.effort,
+  modo: sessao.modo,
+});
+
+/** Cria as pastas que o harness e o agente esperam na execução, antes de quem pediu preparar o resto. */
+function criarPastasDaExecucao({ dir }: ExecucaoAberta): void {
+  for (const subpasta of ["saida", "vazio"]) mkdirSync(join(dir, subpasta), { recursive: true });
+}
+
+/** Recebe o preparo de quem pediu e põe a execução ao alcance do Ambiente dele; a falha fica no log da execução. */
+async function prepararExecucao(pedido: PedidoDeSessao, aberta: ExecucaoAberta): Promise<PreparoDoLancamento> {
+  criarPastasDaExecucao(aberta);
+  try {
+    const preparo = await pedido.preparar(aberta);
+    exigirNomesDeFerramentasPreenchidos(preparo.agente.ferramentas);
+    preparo.ambiente.abrigarProcesso(aberta.dir, aberta.sessao.id);
+    return preparo;
+  } catch (erro) {
+    anotar(aberta.log, `preparação falhou: ${motivo(mensagem(erro))}`);
+    throw erro;
+  }
+}
+
 async function conduzir(
   banco: DatabaseSync,
   motor: MotorDasSessoes,
@@ -169,11 +203,9 @@ async function conduzir(
   let falha: FalhaDaExecucao | undefined;
   let preparo: PreparoDoLancamento | undefined;
   try {
-    preparo = await pedido.preparar(aberta);
-    exigirNomesDeFerramentasPreenchidos(preparo.lancamento.ferramentas);
+    preparo = await prepararExecucao(pedido, aberta);
   } catch (erro) {
     falha = { tipo: "preparacao_falhou", erro };
-    preparo = undefined;
   }
   if (preparo) {
     if (preparo.prompt !== undefined) writeFileSync(join(aberta.dir, "prompt.md"), preparo.prompt);

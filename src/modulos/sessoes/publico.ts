@@ -27,7 +27,7 @@ export {
   type SubidaDasSessoes,
   type UsoPorContexto,
 } from "./execucao/publico.ts";
-export { type Harness, type LancamentoDoTicket, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
+export { type AgenteDeclarado, type Harness, type LinhaDeUso, ModoTrabalho } from "./harness/publico.ts";
 export {
   aprenderNaMemoria,
   arquivarFatoPeloUsuario,

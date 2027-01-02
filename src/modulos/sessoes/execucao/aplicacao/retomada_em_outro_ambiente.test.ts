@@ -1,25 +1,28 @@
-// I-312, CA-4: a sessão interativa em gate não segura sandbox (o pi saiu e o Ambiente voltou ao conjunto). A mensagem
-// seguinte do Auditor abre outra execução na mesma sessão, e o pi sobe, com o mesmo session-id, no Ambiente que quem
-// pediu alocou de novo.
+/**
+ * I-312, CA-4: a sessão interativa em gate não segura sandbox (o pi saiu e o Ambiente voltou ao conjunto). A mensagem
+ * seguinte do Auditor abre outra execução na mesma sessão, e o pi sobe, com o mesmo session-id, no Ambiente que quem
+ * pediu alocou de novo.
+ */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import { ErroDeRegra } from "../../../../shared/nucleo/erros.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
-import type { Harness, LancamentoDoTicket } from "../../harness/publico.ts";
+import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { montarSessoesDeAgente, motorDoBanco } from "./montagem_das_sessoes.ts";
 
 const T = "2026-01-01T00:00:00.000Z";
 const CONTEXTO = { demanda_id: "I-1", ticket_id: 1 };
 
-const ambienteDoConjunto = (id: string) => ({ id, processosMorremComOServico: false }) as unknown as Ambiente;
+const ambienteDoConjunto = (id: string) =>
+  ({ id, processosMorremComOServico: false, abrigarProcesso: () => undefined }) as unknown as Ambiente;
 
 /** Um harness cujo pi vive até ser parado e registra onde e com que sessão cada um foi lançado. */
 function harnessQueRegistraOsLancamentos() {
-  const lancamentos: { ambiente: Ambiente; lancamento: LancamentoDoTicket }[] = [];
+  const lancamentos: { ambiente: Ambiente; lancamento: LancamentoDoAgente }[] = [];
   const harness = {
-    lancar(ambiente: Ambiente, lancamento: LancamentoDoTicket) {
+    lancar(ambiente: Ambiente, lancamento: LancamentoDoAgente) {
       lancamentos.push({ ambiente, lancamento });
       let sair!: (codigo: number) => void;
       const saiu = new Promise<number>((resolve) => (sair = resolve));
@@ -57,20 +60,10 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
       limiteMin: 30,
       relogio: relogioDoSistema,
       aoAbrir: () => undefined,
-      preparar: ({ sessao, dir }) => {
+      preparar: ({ dir }) => {
         alocacoes.push(ambienteId);
         return Promise.resolve({
-          lancamento: {
-            tipo: "ticket",
-            raiz: dir,
-            sessao: sessao.id,
-            dir,
-            skills: [],
-            ferramentas: [],
-            modelo: undefined,
-            modo: "interativo",
-            repositorio: "/repo/p",
-          },
+          agente: { skills: [], ferramentas: [], repositorio: "/repo/p" },
           cwd: dir,
           ambiente: ambienteDoConjunto(ambienteId),
           prompt: undefined,
@@ -78,14 +71,10 @@ test("CA-4: a mensagem do Auditor depois da devolução do sandbox retoma o pi n
       },
       aoEncerrar: () => Promise.resolve(),
     });
-
-  // A sessão do plano assenta no gate, o pi sai e o Ambiente volta ao conjunto.
   const primeira = pedirExecucaoNoAmbiente("amb-1");
   while (lancamentos.length < 1) await new Promise((r) => setTimeout(r, 10));
   await sessoes.encerrar(primeira.execucao.id);
   await primeira.fim;
-
-  // A mensagem do Auditor: nova execução, na mesma sessão, com Ambiente alocado de novo.
   const segunda = pedirExecucaoNoAmbiente("amb-2");
   while (lancamentos.length < 2) await new Promise((r) => setTimeout(r, 10));
 
@@ -122,19 +111,9 @@ test("CA-3: a allowlist com um nome vazio recusa a montagem do lançamento com e
     limiteMin: 30,
     relogio: relogioDoSistema,
     aoAbrir: () => undefined,
-    preparar: ({ sessao, dir }) =>
+    preparar: ({ dir }) =>
       Promise.resolve({
-        lancamento: {
-          tipo: "ticket",
-          raiz: dir,
-          sessao: sessao.id,
-          dir,
-          skills: [],
-          ferramentas: ["read", ""],
-          modelo: undefined,
-          modo: "autonomo",
-          repositorio: "/repo/p",
-        },
+        agente: { skills: [], ferramentas: ["read", ""], repositorio: "/repo/p" },
         cwd: dir,
         ambiente: ambienteDoConjunto("amb-1"),
         prompt: undefined,

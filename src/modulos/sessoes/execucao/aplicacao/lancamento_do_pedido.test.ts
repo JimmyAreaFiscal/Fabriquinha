@@ -1,5 +1,6 @@
 /** O lançamento grava a sessão do ticket com a demanda e o ticket, e a conversa com a persona sem eles, sempre nova. */
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { abrirBancoTemporario } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import {
@@ -7,9 +8,10 @@ import {
   cadastrarProjetoLoja,
   gravarAgregadoPronto,
 } from "../../../../../apoio-testes/cenarios/cenarios_de_demanda.ts";
+import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
 import type { Ambiente } from "../../../ambiente/publico.ts";
-import type { Harness } from "../../harness/publico.ts";
+import type { Harness, LancamentoDoAgente } from "../../harness/publico.ts";
 import { lerSessoesEExecucoes } from "../armazenamento/sessoes_e_execucoes.ts";
 import type { ContextoDeTicketOuDeConversa } from "../nucleo/sessao.ts";
 import { montarSessoesDeAgente } from "./montagem_das_sessoes.ts";
@@ -48,21 +50,15 @@ function pedirNoBanco(contexto: ContextoDeTicketOuDeConversa) {
       limiteMin: 30,
       relogio: relogioDoSistema,
       aoAbrir: () => undefined,
-      preparar: ({ sessao, dir }) =>
+      preparar: ({ dir }) =>
         Promise.resolve({
-          lancamento: {
-            tipo: "ticket",
-            raiz: dir,
-            sessao: sessao.id,
-            dir,
-            skills: [],
-            ferramentas: [],
-            modelo: undefined,
-            modo: "interativo",
-            repositorio: dir,
-          },
+          agente: { skills: [], ferramentas: [], repositorio: dir },
           cwd: dir,
-          ambiente: { id: "amb", processosMorremComOServico: false } as unknown as Ambiente,
+          ambiente: {
+            id: "amb",
+            processosMorremComOServico: false,
+            abrigarProcesso: () => undefined,
+          } as unknown as Ambiente,
           prompt: undefined,
         }),
       aoEncerrar: () => Promise.resolve(),
@@ -131,5 +127,65 @@ test("a conversa com a persona abre sessão nova a cada pedido, sem demanda nem 
     ],
   );
   assert.deepEqual(lerSessoesEExecucoes(banco, { demanda_id: "I-1", ticket_id: null }).sessoes, []);
+  fechar();
+});
+
+test("o agente declarado chega ao harness com a sessão, a pasta, o modelo e o modo da execução, já abrigada no Ambiente", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  const lancamentos: LancamentoDoAgente[] = [];
+  const abrigadas: string[][] = [];
+  const pastasVistasPorQuemPrepara: string[][] = [];
+  const configuracao_agente = { modelo: { provedor: "p", nome: "m" }, effort: "high" as const };
+  const harness = {
+    lancar: (_ambiente: Ambiente, lancamento: LancamentoDoAgente) => {
+      lancamentos.push(lancamento);
+      throw new Error("basta o lançamento");
+    },
+    lerUsoDaSessao: () => [],
+  } as unknown as Harness;
+  const agente = { skills: ["s"], ferramentas: ["read"], repositorio: "/repo" };
+  const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
+    contexto: { persona_id: 2 },
+    modo: "interativo",
+    configuracao_agente,
+    limiteMin: 30,
+    relogio: relogioDoSistema,
+    aoAbrir: () => undefined,
+    preparar: ({ dir }) => {
+      pastasVistasPorQuemPrepara.push(readdirSync(dir));
+      const ambiente = {
+        id: "amb",
+        abrigarProcesso: (...pastaESessao: string[]) => abrigadas.push(pastaESessao),
+      } as unknown as Ambiente;
+      return Promise.resolve({ agente, cwd: dir, ambiente, prompt: undefined });
+    },
+    aoEncerrar: () => Promise.resolve(),
+  });
+  await lancada.fim;
+
+  const { sessao, dir } = lancada;
+  assert.deepEqual(pastasVistasPorQuemPrepara, [["saida", "vazio"]]);
+  assert.deepEqual(abrigadas, [[dir, sessao.id]]);
+  assert.deepEqual(lancamentos, [
+    { ...agente, ...configuracao_agente, raiz: raizDo(banco), sessao: sessao.id, dir, modo: "interativo" },
+  ]);
+  fechar();
+});
+
+test("o erro de quem prepara vira a falha da execução, com o motivo no log dela", async () => {
+  const { banco, fechar } = abrirBancoTemporario();
+  const erro = new Error("sem memória da persona");
+  const harness = { lerUsoDaSessao: () => [] } as unknown as Harness;
+  const lancada = montarSessoesDeAgente({ banco, harness }).lancar({
+    contexto: { persona_id: 2 },
+    modo: "interativo",
+    limiteMin: 30,
+    relogio: relogioDoSistema,
+    aoAbrir: () => undefined,
+    preparar: () => Promise.reject(erro),
+    aoEncerrar: () => Promise.resolve(),
+  });
+  assert.deepEqual(await lancada.fim, { tipo: "preparacao_falhou", erro });
+  assert.match(readFileSync(lancada.log, "utf8"), /preparação falhou: sem memória da persona/);
   fechar();
 });

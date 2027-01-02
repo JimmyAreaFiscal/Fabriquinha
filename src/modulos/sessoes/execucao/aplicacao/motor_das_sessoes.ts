@@ -28,7 +28,7 @@ import {
 import type {
   EventoDoAgente,
   Harness,
-  LancamentoDoTicket,
+  LancamentoDoAgente,
   MensagemDoAgente,
   ModoTrabalho,
   PedidoDeExtensao,
@@ -80,7 +80,7 @@ export interface PedidoDeProcesso {
   /** A execução a lançar, a sessão que ela continua e o modo. */
   execucao: { id: number | string; sessao: string; modo: ModoTrabalho };
   /** O agente a lançar, que o harness transforma em linha de comando e variáveis de ambiente. */
-  lancamento: LancamentoDoTicket;
+  lancamento: LancamentoDoAgente;
   cwd: string;
   /** Onde o pi roda: o Ambiente do Espaço do ticket; sem ele, o do serviço. */
   ambiente?: Ambiente;
@@ -152,7 +152,7 @@ export class MotorDasSessoes {
   }
 
   /** O harness que roda o agente do lançamento: o do projeto, ou o pi se o lançamento não diz. */
-  #harnessDoLancamento(lancamento: LancamentoDoTicket): Harness {
+  #harnessDoLancamento(lancamento: LancamentoDoAgente): Harness {
     return lancamento.harness === "claude-code" ? this.#harnessClaudeCode : this.#harness;
   }
 

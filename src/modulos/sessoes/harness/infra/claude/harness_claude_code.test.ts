@@ -17,7 +17,7 @@ import { after, test } from "node:test";
 import { erroDeProgramaQueNaoRodou, type executar } from "../../../../../shared/infra/processo.ts";
 import type { Ambiente, ComandoNoAmbiente } from "../../../../ambiente/publico.ts";
 import type { EventoDoAgente } from "../../nucleo/eventos.ts";
-import type { LancamentoDoTicket } from "../../nucleo/harness.ts";
+import type { LancamentoDoAgente } from "../../nucleo/harness.ts";
 import { criarWindows } from "../../../../../shared/infra/plataforma/windows.ts";
 import { HarnessClaudeCode } from "./harness_claude_code.ts";
 
@@ -29,8 +29,7 @@ after(() => {
 const RAIZ = join(base, "raiz");
 const FERRAMENTAS_DA_ETAPA = ["read", "bash", "edit", "write", "perguntar", "Agent", "get_subagent_result"];
 
-const lancamento = (sessao: string, extra: Partial<LancamentoDoTicket> = {}): LancamentoDoTicket => ({
-  tipo: "ticket",
+const lancamento = (sessao: string, extra: Partial<LancamentoDoAgente> = {}): LancamentoDoAgente => ({
   raiz: RAIZ,
   sessao,
   dir: join(base, `processo-${sessao}`),
