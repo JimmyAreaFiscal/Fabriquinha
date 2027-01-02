@@ -22,19 +22,26 @@ Pode também produzir **Evidências**.
 ### Variantes
 
 - **Gerenciado**: a Fabriquinha lança, observa, retoma e encerra o processo.
-  Modos: autônomo, interativo e consulta.
+  Modos da sessão: autônomo e interativo.
+  A chamada sem ferramentas não abre sessão: é uma consulta avulsa ao modelo.
+  A sessão guarda de quem ela é num **Dono** opaco: tipo, id e, se houver, grupo.
+  Sessões não interpreta o Dono; quem pede a sessão o traduz para ticket ou persona.
+  Quem pede também declara o agente (ferramentas, extensões, skills e MCP) e se a conversa é nova ou retoma a mais recente do Dono.
 - **Não Gerenciado**: sessão externa, identificada por ferramenta + id da sessão.
   A Fabriquinha só recebe as evidências e o Uso declarados.
 
 ### Onde está no código
 
-- `src/nucleo/trabalho_agentico.ts`: o Trabalho Gerenciado, o `ProcessoDoTrabalho`, o Trabalho Não Gerenciado e o `ModoTrabalho`.
-- `src/aplicacao/trabalho/condutor.ts`: o condutor único, que lança o pi e consulta o modelo nos modos autônomo, interativo e consulta.
-- `src/aplicacao/trabalho/processo_do_ticket.ts`: o processo do trabalho de um ticket.
-- `src/infra/agente/harness_pi.ts`, `src/infra/agente/pi.ts` e `src/infra/agente/leitor_de_uso_pi.ts`: o harness pi e a leitura do Uso.
-- `src/aplicacao/auditor_automatico.ts`: a chamada sem ferramentas, em modo consulta.
-- `src/aplicacao/auditoria.ts`: a conversa da avaliação, pelo mesmo condutor.
-- `src/armazenamento/trabalho_agentico.ts` e `src/armazenamento/uso_declarado.ts`: a persistência do Trabalho Gerenciado e do Uso declarado pelo Não Gerenciado.
+- `src/modulos/sessoes/publico.ts`: a interface de Sessões, com o pedido de sessão (`PedidoDeSessao`) e as operações sobre ela (`SessoesDeAgente`).
+- `src/modulos/sessoes/execucao/nucleo/sessao.ts`: a sessão, a execução e o Dono (`DonoDaSessao`).
+- `src/modulos/sessoes/harness/nucleo/harness.ts`: o agente declarado (`AgenteDeclarado`) e o `ModoTrabalho`.
+- `src/modulos/sessoes/execucao/aplicacao/lancamento_do_pedido.ts` e `motor_das_sessoes.ts`, na mesma pasta: o lançamento e a condução de toda sessão.
+- `src/modulos/ciclo_de_vida/processo/aplicacao/sessoes_dos_tickets.ts`: o ticket como Dono da sessão.
+- `src/modulos/ciclo_de_vida/conducao/aplicacao/conversa_com_persona/dono_da_conversa.ts`: a persona como Dono da conversa com ela.
+- `src/modulos/ciclo_de_vida/conducao/aplicacao/politica_dos_agentes/processo_do_ticket.ts`: as execuções de um ticket.
+- `src/modulos/sessoes/harness/infra/pi/`: o harness pi e a leitura do Uso.
+- `src/modulos/ciclo_de_vida/conducao/aplicacao/politica_dos_agentes/auditor_automatico.ts`: a resposta automática, por uma chamada sem ferramentas.
+- `src/modulos/sessoes/execucao/armazenamento/sessoes_e_execucoes.ts` e `src/modulos/sessoes/metricas_de_execucao/armazenamento/uso_declarado.ts`: a persistência do Trabalho Gerenciado e do Uso declarado pelo Não Gerenciado.
 
 ### O que o conceito resolve
 
@@ -44,7 +51,8 @@ Pode também produzir **Evidências**.
 
 ### Decisões
 
-- A chamada sem ferramentas (resumo do PR, auditor automático) é Trabalho Agêntico Gerenciado no modo consulta, com Uso medido.
+- A chamada sem ferramentas (resumo do PR, auditor automático) é Trabalho Agêntico Gerenciado sem sessão, com Uso medido.
+- Saber quando a sessão continua é regra do Ciclo de Vida; Sessões só reinicia ou retoma quando pedem.
 - A simulação e a avaliação de melhoria ficaram fora destes conceitos, por decisão do usuário.
 - A sessão de ajustes do PR é Trabalho Agêntico Gerenciado interativo, na Etapa "Ajustar Resultado".
 
