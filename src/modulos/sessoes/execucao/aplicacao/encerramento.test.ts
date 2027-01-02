@@ -1,8 +1,12 @@
 /**
  * A estimativa do custo no fim da execução e na consulta: o Uso que o harness não custeou recebe o custo pelo preço do
- * catálogo vigente no instante, gravado com a referência do preço; o custo informado fica como veio.
+ * catálogo vigente no instante, gravado com a referência do preço; o custo informado fica como veio, menos o zero com
+ * tokens, que vira aviso e custo desconhecido ou estimado.
  */
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fabricaDeBancosTemporarios } from "../../../../../apoio-testes/banco/banco_temporario.ts";
 import type { LinhaDeUso } from "../../harness/publico.ts";
@@ -90,4 +94,56 @@ test("a consulta sem custo informado também recebe a estimativa, somada ao Uso 
   registrarUsoDaConsulta(banco, TICKET, EXECUCAO.id, [linha("anthropic/claude-sonnet-5-5", null)], relogio);
   const preco = lerPrecoVigente(banco, { provedor: "anthropic", nome: "claude-sonnet-5-5" }, FIM);
   assert.deepEqual(usosGravados(banco), [{ modelo_nome: "claude-sonnet-5-5", custo: 3, preco_id: preco?.id }]);
+});
+
+test("o custo zero de um Uso com tokens é avisado e nunca gravado como zero", (t) => {
+  const avisos = t.mock.method(console, "error", () => undefined).mock;
+  const banco = bancoComExecucaoAberta();
+  const pasta = mkdtempSync(join(tmpdir(), "custo-zero-"));
+  t.after(() => {
+    rmSync(pasta, { recursive: true });
+  });
+  const log = join(pasta, "execucao.log");
+  const harness = {
+    lerUsoDaSessao: () => [linha("anthropic/claude-sonnet-5-5", 0), linha("claude-bridge/claude-opus-5-6", 0)],
+  };
+  encerrarExecucaoComUso({ banco, dono: TICKET, sessao: SESSAO, execucao: EXECUCAO }, false, log, harness, relogio);
+  const preco = lerPrecoVigente(banco, { provedor: "anthropic", nome: "claude-sonnet-5-5" }, FIM);
+  assert.deepEqual(usosGravados(banco), [
+    { modelo_nome: "claude-sonnet-5-5", custo: 3, preco_id: preco?.id },
+    { modelo_nome: "claude-opus-5-6", custo: undefined, preco_id: undefined },
+  ]);
+  assert.equal(carregarSessoesDoDono(banco, TICKET).usos[1]?.tokens_entrada, 1_000_000);
+  assert.deepEqual(
+    avisos.calls.map(({ arguments: [, erro] }) => (erro as Error).name),
+    ["ErroDeCustoNaoContabilizado", "ErroDeCustoNaoContabilizado"],
+  );
+  assert.match(
+    readFileSync(log, "utf8"),
+    /claude-bridge\/claude-opus-5-6 gastou 1100000 tokens na execução e1, mas o custo veio 0/,
+  );
+});
+
+test("o custo zero de um Uso sem tokens é gravado sem aviso", (t) => {
+  const avisos = t.mock.method(console, "error", () => undefined).mock;
+  const banco = bancoComExecucaoAberta();
+  const semTokens = { ...linha("claude-bridge/claude-opus-5-6", 0), tokens_entrada: 0, tokens_saida: 0 };
+  const harness = { lerUsoDaSessao: () => [semTokens] };
+  encerrarExecucaoComUso(
+    { banco, dono: TICKET, sessao: SESSAO, execucao: EXECUCAO },
+    false,
+    "/dev/null",
+    harness,
+    relogio,
+  );
+  assert.deepEqual(usosGravados(banco), [{ modelo_nome: "claude-opus-5-6", custo: 0, preco_id: undefined }]);
+  assert.equal(avisos.callCount(), 0);
+});
+
+test("o custo zero da consulta também é avisado no log do serviço", (t) => {
+  const avisos = t.mock.method(console, "error", () => undefined).mock;
+  const banco = bancoComExecucaoAberta();
+  registrarUsoDaConsulta(banco, TICKET, EXECUCAO.id, [linha("claude-bridge/claude-opus-5-6", 0)], relogio);
+  assert.deepEqual(usosGravados(banco), [{ modelo_nome: "claude-opus-5-6", custo: undefined, preco_id: undefined }]);
+  assert.equal(avisos.callCount(), 1);
 });

@@ -8,11 +8,12 @@ import type { DatabaseSync } from "node:sqlite";
 import { raizDo } from "../../../../shared/armazenamento/banco.ts";
 import { existe, mensagem } from "../../../../shared/nucleo/erros.ts";
 import { type Relogio, relogioDoSistema } from "../../../../shared/nucleo/relogio.ts";
-import { anotar } from "../../../../shared/infra/registro.ts";
+import { anotar, noLog } from "../../../../shared/infra/registro.ts";
 import type { Harness, LinhaDeUso } from "../../harness/publico.ts";
 import {
   acumularUso,
   estimarCustoPeloCatalogo,
+  exigirCustoContabilizado,
   type UsoDaExecucao,
   usoDaExecucaoDaLinha,
 } from "../../metricas_de_execucao/publico.ts";
@@ -38,14 +39,26 @@ interface ExecucaoEncerravel {
 /** Quem lê o Uso da sessão do agente: o harness. */
 type LeitorDeUso = Pick<Harness, "lerUsoDaSessao">;
 
+/** O Uso como veio; o que gastou tokens com custo 0 vai a `avisarDoErro` e segue com o custo desconhecido, sem perder os tokens. */
+function usoSemCustoZeroIndevido(uso: UsoDaExecucao, avisarDoErro: (erro: unknown) => void): UsoDaExecucao {
+  try {
+    exigirCustoContabilizado(uso);
+    return uso;
+  } catch (erro) {
+    avisarDoErro(erro);
+    return { ...uso, custo: undefined };
+  }
+}
+
 /** A linha de Uso como a execução a guarda, com o custo que o harness não informou estimado pelo preço vigente em `instante`. */
 function usoComCustoEstimado(
   banco: DatabaseSync,
   execucao: IdDaExecucao,
   linha: LinhaDeUso,
   instante: string,
+  avisarDoErro: (erro: unknown) => void,
 ): UsoDaExecucao {
-  const uso = usoDaExecucaoDaLinha(execucao, linha);
+  const uso = usoSemCustoZeroIndevido(usoDaExecucaoDaLinha(execucao, linha), avisarDoErro);
   if (uso.custo !== undefined) return uso;
   const preco = lerPrecoVigente(banco, { provedor: uso.modelo_provedor, nome: uso.modelo_nome }, instante);
   return estimarCustoPeloCatalogo(uso, preco);
@@ -53,10 +66,14 @@ function usoComCustoEstimado(
 
 /** O uso por modelo da janela da execução; custo ausente sem preço no catálogo, ou parcial, fica nulo, nunca zero. */
 function coletarUso(c: ExecucaoEncerravel, fim: string, log: string, harness: LeitorDeUso): UsoDaExecucao[] {
+  const avisarNosLogs = (erro: unknown): void => {
+    noLog(erro);
+    anotar(log, mensagem(erro));
+  };
   try {
     return harness
       .lerUsoDaSessao(raizDo(c.banco), c.sessao.id, Date.parse(c.execucao.inicio), Date.parse(fim))
-      .map((linha) => usoComCustoEstimado(c.banco, c.execucao.id, linha, fim));
+      .map((linha) => usoComCustoEstimado(c.banco, c.execucao.id, linha, fim, avisarNosLogs));
   } catch (error_) {
     anotar(log, `coleta de uso falhou: ${mensagem(error_)}`);
     return [];
@@ -92,7 +109,7 @@ export function registrarUsoDaConsulta(
   comSessoesDoDono(banco, dono, (estado) => ({
     ...estado,
     usos: linhas.reduce(
-      (acumulado, linha) => acumularUso(acumulado, usoComCustoEstimado(banco, execucao, linha, instante)),
+      (acumulado, linha) => acumularUso(acumulado, usoComCustoEstimado(banco, execucao, linha, instante, noLog)),
       estado.usos,
     ),
   }));
