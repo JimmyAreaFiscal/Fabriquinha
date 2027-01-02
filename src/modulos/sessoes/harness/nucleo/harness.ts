@@ -21,6 +21,8 @@ export interface AgenteDeclarado extends EntregaDaSessao {
   instrucoesDeSistema?: string;
   /** A pasta de onde vem a confiança herdada do Auditor: a raiz git do projeto, ou a da execução sem projeto. */
   repositorio: string;
+  /** `false` sobe o agente sem nenhum servidor MCP; ausente, valem os configurados pelo Auditor. */
+  mcp?: boolean;
   /** O harness que roda o agente; ausente, o pi. */
   harness?: "pi" | "claude-code";
 }

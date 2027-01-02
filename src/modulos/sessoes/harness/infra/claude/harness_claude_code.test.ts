@@ -129,6 +129,9 @@ test("linha de comando: stream-json nos dois sentidos, sessão nova ou retomada,
     "--allowedTools",
     "",
   ]);
+  for (const mcp of [undefined, true])
+    assert.ok(!harness.argumentos(lancamento("s-1", { mcp }), false).includes("--strict-mcp-config"));
+  assert.equal(harness.argumentos(lancamento("s-1", { mcp: false }), false).at(-1), "--strict-mcp-config");
 });
 
 test("lancar: sessão nova grava a conversa no formato do pi, traduz os eventos e dá o Uso, o arquivo e a compactação à Fabriquinha", async () => {

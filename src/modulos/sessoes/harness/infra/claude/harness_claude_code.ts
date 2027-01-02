@@ -123,6 +123,7 @@ export class HarnessClaudeCode implements Harness {
       ferramentas,
       "--allowedTools",
       ferramentas,
+      ...(lancamento.mcp === false ? ["--strict-mcp-config"] : []),
     ];
   }
 

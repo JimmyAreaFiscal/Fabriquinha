@@ -179,7 +179,7 @@ type RodarComando = typeof executar;
 /** A linha de comando do agente, com os caminhos das skills entregues e a confiança do `trust.json` já resolvidos. */
 interface LinhaDeComandoDoAgente extends Pick<
   LancamentoDoAgente,
-  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas" | "extensoes"
+  "raiz" | "sessao" | "modelo" | "effort" | "modo" | "ferramentas" | "extensoes" | "mcp"
 > {
   skills: readonly string[];
   arquivoDeInstrucoesDeSistema?: string;
@@ -222,6 +222,7 @@ export class HarnessPi implements Harness {
       ...l.skills.flatMap((caminho) => ["--skill", caminho]),
       "--tools",
       l.ferramentas.join(","),
+      ...(l.mcp === false ? ["--no-mcp"] : []),
       ...arquivosDasExtensoes(l.extensoes).flatMap((arquivo) => ["-e", arquivo]),
       ...(l.confianca === undefined ? [] : [l.confianca ? "--approve" : "--no-approve"]),
       "--exclude-tools",

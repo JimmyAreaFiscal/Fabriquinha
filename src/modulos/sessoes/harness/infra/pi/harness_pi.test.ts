@@ -169,6 +169,22 @@ test("linha de comando do F4 §6.1: sessão, modelo, skills da etapa, guarda e c
   );
 });
 
+test("o MCP do Auditor vale por padrão, e quem pede a sessão o desliga com mcp: false", () => {
+  const agente = {
+    raiz: RAIZ_DO_PI,
+    sessao: "s-1",
+    modo: "autonomo" as const,
+    skills: [],
+    ferramentas: ["read"],
+    extensoes: [],
+    confianca: undefined,
+  };
+  for (const mcp of [undefined, true]) assert.ok(!harness.argumentos({ ...agente, mcp }).includes("--no-mcp"));
+  const semMcp = harness.argumentos({ ...agente, mcp: false });
+  const posicaoDasFerramentas = semMcp.indexOf("--tools");
+  assert.deepEqual(semMcp.slice(posicaoDasFerramentas, posicaoDasFerramentas + 3), ["--tools", "read", "--no-mcp"]);
+});
+
 test("ambiente: variáveis da Fabriquinha, sem credenciais e com gh e az num diretório vazio", () => {
   process.env.FABRIQUINHA_EXECUCAO = "9";
   process.env.FABRIQUINHA_ROOT = "/herdada";
