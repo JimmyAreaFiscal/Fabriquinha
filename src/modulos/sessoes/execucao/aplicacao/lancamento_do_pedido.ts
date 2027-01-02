@@ -1,7 +1,6 @@
 /**
  * O lançamento de uma sessão pedida (MELHORIAS §9): abre a execução (sessão nova ou a retomada da mais recente do
- * contexto; a conversa com a persona é sempre sessão nova), espera quem pediu preparar o pi (o Espaço, o prompt, o
- * lançamento), sobe o pi pelo motor e encerra a execução com o Uso, venha o fim do pi, da preparação, da interrupção
+ * dono, como o pedido diz), espera quem pediu preparar o pi (o Espaço, o prompt, o agente), sobe o pi pelo motor e encerra a execução com o Uso, venha o fim do pi, da preparação, da interrupção
  * ou da parada do serviço. O que cada fim significa é de quem pediu, que o recebe antes de o chat saber que o estado mudou.
  */
 import { randomUUID } from "node:crypto";

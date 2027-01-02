@@ -5,7 +5,7 @@ import type { EntregaDaSessao } from "./entrega.ts";
 import type { EventoDoAgente } from "./eventos.ts";
 import type { LinhaDeUso } from "./uso.ts";
 
-/** Como o agente trabalha: sozinho até o fim, conversando com o Auditor, ou só lendo (sem ferramentas de escrita). */
+/** Como o agente trabalha: sozinho até o fim ou conversando com o Auditor. */
 export const ModoTrabalho = z.enum(["autonomo", "interativo"]);
 export type ModoTrabalho = z.infer<typeof ModoTrabalho>;
 

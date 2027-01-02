@@ -82,7 +82,7 @@ export interface PedidoDeProcesso {
   /** O agente a lançar, que o harness transforma em linha de comando e variáveis de ambiente. */
   lancamento: LancamentoDoAgente;
   cwd: string;
-  /** Onde o pi roda: o Ambiente do Espaço do ticket; sem ele, o do serviço. */
+  /** Onde o pi roda: o Ambiente que quem pediu preparou; sem ele, o do serviço. */
   ambiente?: Ambiente;
   /** Com o banco, a execução recebe o token com que o agente fala com a API (`FABRIQUINHA_TOKEN`). */
   banco?: DatabaseSync;
@@ -122,7 +122,7 @@ export class MotorDasSessoes {
   #ambientes: GestaoDeAmbientes | undefined;
   private readonly vivas = new Map<number | string, Viva>();
   private readonly ouvintes = new OuvintesDasSessoes();
-  /** Os processos de ticket com condutor vivo, por id, com o grupo do pi e o Ambiente que o lançou, depois de lançado. */
+  /** As execuções com condutor vivo, por id, com o grupo do pi e o Ambiente que o lançou, depois de lançado. */
   private readonly ativas = new Map<
     string,
     { identificador?: IdentificadorDoProcesso; ambienteDoPi?: Ambiente; interrompida?: boolean }
@@ -273,7 +273,7 @@ export class MotorDasSessoes {
   }
 
   /**
-   * Registra o processo do ticket `id` e conduz até `conducao` terminar, já interrompível durante a preparação. O
+   * Registra a execução `id` e conduz até `conducao` terminar, já interrompível durante a preparação. O
    * `aguardarTodos` espera esta promessa.
    */
   acompanhar<R>(id: string, conducao: () => Promise<R>): Promise<R> {
@@ -290,18 +290,18 @@ export class MotorDasSessoes {
     await this.condutores.get(id);
   }
 
-  /** O Auditor interrompeu o processo do ticket enquanto o condutor dele vivia. */
+  /** O Auditor interrompeu a execução enquanto o condutor dela vivia. */
   foiInterrompido(id: string): boolean {
     return this.ativas.get(id)?.interrompida === true;
   }
 
-  /** O processo do ticket terminou: sai do registro dos que podem ser interrompidos. */
+  /** A execução terminou: sai do registro dos que podem ser interrompidos. */
   deixarDeAcompanhar(id: string): void {
     this.ativas.delete(id);
   }
 
   /**
-   * Interrompe o processo do ticket com condutor vivo: o SIGTERM no grupo faz o condutor gravar a falha; ainda na
+   * Interrompe a execução com condutor vivo: o SIGTERM no grupo faz o condutor gravar a falha; ainda na
    * preparação, o pi que subir recebe o término já. `false`: não há condutor.
    */
   interromper(id: string): boolean {
@@ -327,7 +327,7 @@ export class MotorDasSessoes {
    * ainda aberto. Passado o limite, mata o grupo dos pi que restaram (SIGKILL) e espera os condutores gravarem a falha:
    * quem falha por causa da parada termina como "serviço reiniciado". A espera depois do SIGKILL também tem limite
    * (`aposKillMs`): o condutor fora do pi (preparação, verificações) pode não acordar; então volta assim mesmo, e a
-   * subida seguinte marca o ticket como "serviço reiniciado".
+   * subida seguinte encerra a execução como órfã.
    */
   async aguardarTodos(limiteMs: number, aposKillMs = 2000): Promise<void> {
     this.marcarParada();
