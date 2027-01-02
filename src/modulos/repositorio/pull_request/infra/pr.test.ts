@@ -196,6 +196,23 @@ test("PR conhecido fechado é reaberto antes de atualizar integralmente título 
   assert.deepEqual(contexto.estado.prs, [prExistente("1", { corpo: `${MARCA}\nnovo` })]);
 });
 
+test("PR conhecido já mergeado é devolvido sem editar título e corpo, que o Azure DevOps recusa num PR encerrado", async () => {
+  const contexto = cenario();
+  contexto.estado.prs.push(prExistente("1", { estado: "mergeado", corpo: "velho" }));
+  contexto.estado.falhas.atualizar = new ErroExterno(
+    "TF401181: The pull request cannot be edited due to its state.",
+    "confira o acesso",
+  );
+
+  assert.deepEqual(await contexto.publicar("novo", ["1"]), {
+    id: "1",
+    url: `${URL_DO_PR}1`,
+    branch: BRANCH,
+    head: contexto.head,
+  });
+  assert.deepEqual(contexto.chamadas, [{ metodo: "listar", argumentos: [contexto.repo, BRANCH] }]);
+});
+
 test("conferência de PR externo aberto ou mergeado recusa antes do push; fechado não barra nem é atualizado", async () => {
   const contexto = cenario();
   const externo = prExistente("1", { corpo: "criado fora" });
